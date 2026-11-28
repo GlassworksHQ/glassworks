@@ -12,6 +12,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
 - **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
   *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
   with the device's own views instead of a browser. Vitro draws a card natively only when it can match Home Assistant's
@@ -34,6 +35,12 @@ line of each version is what Home Assistant shows on the update card. A change o
   now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
   drawn under the video once it plays, so a dashboard with several live cameras leaves the device more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
+- **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
+  says how the view on screen is drawn: all natively, natively with some cards in small browser views of their own, or
+  by Home Assistant's frontend. It lists each card that runs in a browser view, with where it sits in the dashboard and
+  why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
+  page's Engine tile says the same in a few words and opens Labs.
+
 
 ### Changed
 - **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
@@ -42,17 +49,35 @@ line of each version is what Home Assistant shows on the update card. A change o
   update's details show the release's own notices, buttons and switches follow a theme that sets only its primary
   color, and a cover's More Info opens Home Assistant's redesigned dialog. On an older Home Assistant, Vitro keeps that
   version's look.
+- **The dashboard shows sooner after the app starts.** The app now waits to start its voice assistant, music player
+  and ESPHome device until the dashboard starts to show, or the setup screen does, so they no longer slow down the
+  first draw. If neither shows within 10 seconds, for example when Home Assistant can't be reached, they start
+  anyway. Once started, they work as before.
 - **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
   cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
   changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
   Nothing looks different.
+- **Vitro dashboards with many entities cards are ready sooner after they open.** With Vitro on, each plain row of an
+  entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
+  four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
+  and respond to taps exactly as before.
+
 
 ### Fixed
+- **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
+  lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
+  pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
+  entity shows Home Assistant's error card, and a long press on a tile without a hold action does what a tap does.
+  A triggered alarm's or jammed lock's tile icon pulses, and a timer's icon blinks when it finishes.
 - **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
   `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
   address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
   as a Home Assistant page: on the legacy build the screen said the address wasn't
   your Home Assistant's.
+- **Back from a Home Assistant page goes back to your dashboard, and Home does too.** With Vitro on, Back from a
+  page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
+  of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
+  Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
 
 ## [0.9.2] - 2026-11-28
 

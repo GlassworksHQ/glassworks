@@ -325,6 +325,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     internal var missingWarning: View? = null
         private set
 
+    /** The tile's primary sits in HA's 32 px fixed-info-height box ([buildTile]). */
+    private var fixedInfoTitle = false
+
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
     private var inlineFeatures: View? = null
 
@@ -362,6 +365,22 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         tileBody?.visibility = if (missing) INVISIBLE else VISIBLE
     }
 
+    // Declared before `init`: the first render runs while the card is built and sets them.
+    /** The state this tile last drew, for [timerJustFinished]. */
+    private var lastTileState: EntityState? = null
+
+    /** The icon pulses ([updatePulse]), started while on screen. */
+    private var pulsing = false
+    private var pulseAnimator: ValueAnimator? = null
+    private var timerBlink: ValueAnimator? = null
+
+    /** How many timer blinks this tile started, for tests. */
+    internal var blinksStarted = 0
+        private set
+
+    /** The pulse is animating now (drawn and pulsing), for tests. */
+    internal val isPulseRunning: Boolean get() = pulseAnimator != null
+
     init {
         if (config.type == MUSHROOM_TEMPLATE) buildMushroomTemplate() else buildTile()
     }
@@ -382,7 +401,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             stateView.textSize = sub
             stateView.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
             // The line boxes grow with the text (line-height 1.6 and 1.2).
-            titleView.layoutParams?.let { it.height = (scaled * 1.6f * ctx.dp).roundToInt(); titleView.layoutParams = it }
+            titleView.layoutParams?.let {
+                // A fixed info height keeps its 32 px primary box (`min-height`) unless the line outgrows it.
+                val line = (scaled * 1.6f * ctx.dp).roundToInt()
+                it.height = if (fixedInfoTitle) maxOf(line, ctx.px(32f)) else line
+                titleView.layoutParams = it
+            }
             stateView.layoutParams?.let { it.height = (sub * 1.2f * ctx.dp).roundToInt(); stateView.layoutParams = it }
         }
     }
@@ -390,12 +414,24 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private fun buildTile() {
         val pad = ctx.px(10f)
         val vertical = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+        // HA's own vertical tile (ha-tile-container `.vertical`), not a Mushroom card drawn with the tile's parts.
+        val tileVertical = vertical && isTile
+        // hui-tile-card's `fixedInfoHeight` (`layout === "grid" && grid_options.rows !== "auto"`, HA 2026.8+): a vertical
+        // tile in a sections grid reserves its info block (`.vertical.fixed-info-height`): a 2 px gap, a 48 px info
+        // block (`--ha-space-12`) and a 32 px primary line box (`--ha-space-8`), so sibling tiles line up.
+        val fixedInfo = tileVertical && ctx.cardLayout == "grid" && haAtLeast(2026, 8) &&
+            config.raw.optJSONObject("grid_options")?.opt("rows") != "auto"
         val row = LinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // hui-tile-card's `.content`: `min-height: 56px; padding: 0 10px`, children centred, so the 36.8 px info
-            // column fits in 56 px (a 10 px top and bottom padding would make the tile 56.8).
-            if (vertical) setPadding(pad, pad, pad, pad) else setPadding(pad, 0, pad, 0)
+            // column fits in 56 px (a 10 px top and bottom padding would make the tile 56.8). `.vertical`:
+            // `padding: 10px var(--ha-space-2)`.
+            when {
+                tileVertical -> setPadding(ctx.px(8f), pad, ctx.px(8f), pad)
+                vertical -> setPadding(pad, pad, pad, pad)
+                else -> setPadding(pad, 0, pad, 0)
+            }
             minimumHeight = ctx.px(56f)
         }
 
@@ -417,7 +453,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         row.clipChildren = false
         row.clipToPadding = false
         row.addView(iconFrame, LinearLayout.LayoutParams(badgeSize, badgeSize).apply {
-            if (vertical) bottomMargin = ctx.px(8f) else marginEnd = ctx.px(10f)
+            // The content's `gap`: 10 px, or 2 px with a fixed info height.
+            when {
+                tileVertical -> bottomMargin = ctx.px(if (fixedInfo) 2f else 10f)
+                vertical -> bottomMargin = ctx.px(8f)
+                else -> marginEnd = ctx.px(10f)
+            }
         })
 
         val labels = LinearLayout(ctx.context).apply {
@@ -432,9 +473,24 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             stateView.gravity = titleView.gravity
             titleView.letterSpacing = 0.1f / 14f
             stateView.letterSpacing = 0.4f / 12f
-            addView(titleView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (22.4f * ctx.dp).roundToInt()))
-            addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (14.4f * ctx.dp).roundToInt()))
+            // ha-tile-info's fixed-height cell: the primary centred in its 32 px box, 2 px over the secondary, the
+            // block at least 48 px tall and centred (`justify-content: center`), so a hidden state keeps the height.
+            if (fixedInfo) {
+                gravity = Gravity.CENTER
+                minimumHeight = ctx.px(48f)
+            }
+            addView(titleView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
+                if (fixedInfo) ctx.px(32f) else (22.4f * ctx.dp).roundToInt()))
+            // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
+            // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
+            // 48 px block, not 8.
+            val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
+            addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
+                if (emptySecondary) 0 else (14.4f * ctx.dp).roundToInt()).apply {
+                if (fixedInfo) topMargin = ctx.px(2f)
+            })
         }
+        fixedInfoTitle = fixedInfo
         row.addView(labels, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
 
         val featuresArr = config.raw.optJSONArray("features")
@@ -598,19 +654,42 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // toggle / press for the domains that have one. Otherwise a tap on it is a tap on the card.
         val iconDefault = if (entityId?.substringBefore('.') in ICON_TOGGLE_DOMAINS || entityId?.substringBefore('.') in PRESS_DOMAINS) "toggle" else "none"
         val iconTapAction = ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), iconDefault)
+        // hasTileIconAction: icon_hold_action and icon_double_tap_action are only ever `none` here (native-options.json).
         iconInteractive = iconTapAction.action != "none"
         iconToggles = iconTapAction.action == "toggle"
-        val holdAction = holdActionFor(config.raw, entityId)
+        // getTileActionDefaults gives the tile no hold action (a Mushroom card drawn here keeps Vitro's more-info). With
+        // none, HA's action handler takes a long press as a tap, as a click without a long-click listener does here.
+        val holdAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none") else holdActionFor(config.raw, entityId)
+        // hasTileCardAction: with no tap or hold action, ha-tile-container has no button role and its ripple is off.
+        val cardInteractive = !isTile || tapAction.action != "none" || holdAction.action != "none"
 
-        isClickable = true
-        setOnClickListener { ctx.performAction(tapAction, entityId) }
+        isClickable = cardInteractive
+        if (cardInteractive) {
+            setOnClickListener { ctx.performAction(tapAction, entityId) }
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        }
         bindHoldAction(holdAction, entityId)
-        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         if (iconInteractive) {
             iconWrap.isClickable = true
             applyHaRipple(iconWrap, 999f, ctx.theme.dark)
+            // ha-tile-icon[interactive]:active { transform: scale(1.2) }, over its 180 ms ease-in-out transition: the
+            // icon and its badge grow while pressed.
+            if (isTile) {
+                @Suppress("ClickableViewAccessibility")
+                iconWrap.setOnTouchListener { _, ev ->
+                    val frame = iconFrame
+                    when (ev.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> frame?.animate()?.scaleX(1.2f)?.scaleY(1.2f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                            frame?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
+                    }
+                    false
+                }
+            }
             iconWrap.setOnClickListener { ctx.performAction(iconTapAction, entityId) }
-            iconWrap.bindHoldAction(ctx, holdAction, entityId)
+            // The tile's icon has no hold action (icon_hold_action is `none`), so its long press is its tap. A Mushroom
+            // card drawn here keeps the card's hold on the icon.
+            if (!isTile) iconWrap.bindHoldAction(ctx, holdAction, entityId)
         }
 
         if (entityId != null) {
@@ -618,6 +697,15 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 showMissing(s == null && ctx.store.isMissing(entityId))
                 renderTileBadge(s)
                 renderState(s)
+                if (isTile) {
+                    updatePulse(s)
+                    // hui-tile-card's willUpdate: a timer that just finished blinks its icon.
+                    // HA blinks at the finish even off screen; a culled or hidden tile catches up later, so a finish
+                    // older than a second is past and doesn't blink then.
+                    if (s != null && s.domain == "timer" && timerJustFinished(lastTileState, s) &&
+                        ctx.now() - (s.lastChanged * 1000).toLong() <= TIMER_BLINK_FRESH_MS) blinkTimerFinished()
+                    lastTileState = s
+                }
                 brightnessSlider?.let { sb ->
                     // HA draws the feature only for a light that can dim (supportsLightBrightnessCardFeature); without
                     // it the info row takes the whole card, centred.
@@ -1529,7 +1617,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // HA's tile names an entity on a device "<device> <entity>" (the device alone for its main entity).
         titleView.setTextIfChanged(config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty())
         val hideState = config.raw.optBoolean("hide_state", false)
-        stateView.visibility = if (hideState) GONE else VISIBLE
+        // A fixed info height keeps the empty secondary in the layout (0 px tall, its 2 px gap): see [buildTile].
+        stateView.visibility = if (!hideState) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
         when {
             // HA's <state-display>: the `state_content` parts (or the domain's own), joined by " · ". A relative time
             // ("In 3 hours") or a running timer is drawn again each second, while on screen.
@@ -1546,8 +1635,130 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         if (isTile) renderPicture(s)
         updateBadge(s, active = s?.isActive == true)
-        // The icon's own action, named for TalkBack: "Toggle Desk lamp" for HA's default toggle, else the entity.
-        if (iconInteractive) iconWrap.contentDescription = if (iconToggles) "Toggle ${titleView.text}" else titleView.text
+        // The icon's own action, named for TalkBack as hui-tile-card's _computeIconLabel names it: "Toggle Desk lamp",
+        // "Press Doorbell" or "Activate Movie night" for a toggle, else the name.
+        if (iconInteractive) iconWrap.contentDescription = if (iconToggles) iconToggleLabel(titleView.text) else titleView.text
+    }
+
+    internal val isPulsing: Boolean get() = pulsing
+
+    /**
+     * hui-tile-card's `ha-tile-icon[data-domain="alarm_control_panel"][data-state="pending" | "arming" | "triggered"]`
+     * and `[data-domain="lock"][data-state="jammed"]`: `animation: pulse 1s infinite`, the icon and its badge fading
+     * out and back in each second. HA keeps it under reduced motion too (only the timer's blink has a reduced-motion rule).
+     */
+    private fun updatePulse(s: EntityState?) {
+        val want = s != null && ((s.domain == "alarm_control_panel" && s.state in PULSE_ALARM_STATES) ||
+            (s.domain == "lock" && s.state == "jammed"))
+        if (want == pulsing) return
+        pulsing = want
+        syncPulse()
+    }
+
+    /** The pulse runs only while it's drawn: attached, shown (not a hidden cached view) and not culled. */
+    private fun syncPulse() {
+        if (pulsing && isAttachedToWindow && isShown && !culled) startPulse() else stopPulse()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (pulsing || pulseAnimator != null) syncPulse()
+    }
+
+    override fun onCulledChanged(culled: Boolean) {
+        super.onCulledChanged(culled)
+        if (pulsing || pulseAnimator != null) syncPulse()
+    }
+
+    private fun startPulse() {
+        if (!pulsing || pulseAnimator != null || !isAttachedToWindow) return
+        val frame = iconFrame ?: return
+        pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1000L
+            interpolator = android.view.animation.LinearInterpolator()
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { frame.alpha = pulseAlpha(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    private fun stopPulse() {
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+        iconFrame?.alpha = 1f
+    }
+
+    /**
+     * `ha-tile-icon.timer-finished { animation: timer-finished-pulse 0.5s ease-in-out 2 }` with `50% { --tile-icon-color:
+     * var(--error-color) }`. `--tile-icon-color` isn't a registered property, so it doesn't blend: it flips halfway
+     * through each half of the keyframes, which ease-in-out leaves at 125 ms and 375 ms of each 500 ms run. The icon and
+     * its shape are in the error color for those 250 ms, twice. Reduced motion (`--ha-animation-duration-none`) and an
+     * animator scale of 0 skip it.
+     */
+    private fun blinkTimerFinished() {
+        if (!isAttachedToWindow) return
+        blinksStarted++
+        timerBlink?.cancel()
+        val error = ThemeResolver.parseColor(ctx.theme.vars["error-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+            ?: 0xFFDB4437.toInt()
+        var showingError = false
+        timerBlink = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1000L
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                val on = it.animatedFraction < 1f && timerBlinkShowsError((it.animatedValue as Float) * 1000f)
+                if (on == showingError) return@addUpdateListener
+                showingError = on
+                paintTileIcon(if (on) error else null)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (showingError) paintTileIcon(null)
+                    showingError = false
+                    if (timerBlink === animation) timerBlink = null
+                }
+            })
+            start()
+        }
+    }
+
+    /** The tile icon and its shape in [color] for the timer's blink, or back in `--tile-color` (null). */
+    internal fun paintTileIcon(color: Int?) {
+        blinkColor = color
+        val c = color ?: badgeColor ?: config.entity?.let { tileColor(ctx.store[it]) } ?: return
+        iconBadge.tintColor = c
+        if (iconWrap.background === badgeOval) badgeOval.setColor(withAlpha(c, 0.2f))
+    }
+
+    /** The timer's blink color while it shows ([paintTileIcon]): the icon's own tint and its fade wait until it's over. */
+    private var blinkColor: Int? = null
+
+    /** The icon's tint and its shape's, unless the timer's blink holds them ([blinkColor]). */
+    private fun tintIcon(color: Int, shape: Boolean) {
+        if (blinkColor != null) return
+        iconBadge.tintColor = color
+        if (shape) badgeOval.setColor(withAlpha(color, 0.2f))
+    }
+
+    /** hui-tile-card's `_computeIconLabel` for an icon whose action is `toggle`. */
+    private fun iconToggleLabel(name: CharSequence): String {
+        // Formatted once per name: a render that keeps the name keeps the label.
+        val n = name.toString()
+        iconLabelCache?.let { (forName, label) -> if (forName == n && iconLabelStrings == HaText.version) return label }
+        return iconToggleLabelOf(n).also { iconLabelCache = n to it; iconLabelStrings = HaText.version }
+    }
+
+    private var iconLabelCache: Pair<String, String>? = null
+    private var iconLabelStrings = -1L
+
+    private fun iconToggleLabelOf(name: String): String {
+        if (!isTile) return "Toggle $name"
+        val key = when (config.entity?.substringBefore('.')) {
+            "button", "input_button" -> "ui.card.tile.icon_press"
+            "scene" -> "ui.card.tile.icon_activate"
+            else -> "ui.card.tile.icon_toggle"
+        }
+        return HaText.ui(key, "name" to name).ifEmpty { "Toggle $name" }
     }
 
     /** This view draws HA's `tile` card (not a Mushroom card drawn with the tile's parts). */
@@ -1690,6 +1901,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        syncPulse()
         val first = !attachedBefore
         attachedBefore = true
         // The first time, only a line that counts on its own ("5 minutes ago") is drawn again, at the time it shows.
@@ -1717,7 +1929,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 badgeAnimator = null
                 badgeColor = null
                 iconWrap.background = null
-                iconBadge.tintColor = color
+                tintIcon(color, shape = false)
                 return
             }
             tintBadge(color)
@@ -1780,15 +1992,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         badgeAnimator = null
         badgeColor = color
         if (from == null || !isAttachedToWindow) {
-            iconBadge.tintColor = color
-            badgeOval.setColor(withAlpha(color, 0.2f))
+            tintIcon(color, shape = true)
             return
         }
         val start = iconBadge.tintColor
         badgeAnimator = HaMotion.run(this, BADGE_FADE_MS) { t ->
-            val c = HaMotion.lerpColor(start, color, t)
-            iconBadge.tintColor = c
-            badgeOval.setColor(withAlpha(c, 0.2f))
+            tintIcon(HaMotion.lerpColor(start, color, t), shape = true)
         }?.apply {
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -1799,6 +2008,11 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     override fun onDetachedFromWindow() {
+        // Off screen the pulse stops (the icon shown whole) and starts again on attach; a blink just ends.
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+        iconFrame?.alpha = 1f
+        timerBlink?.cancel()
         badgeAnimator?.cancel()
         badgeAnimator = null
         badgeColor?.let { c ->
@@ -1865,6 +2079,32 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             "lock" -> if (on) "mdi:lock-open-variant" else "mdi:lock"
             else -> if (on) "mdi:power" else "mdi:power-off"
         }
+
+        /** CSS's `ease-in-out`. */
+        private val EASE_IN_OUT = PathInterpolator(0.42f, 0f, 0.58f, 1f)
+
+        /** How recent a timer's finish must be for its tile to blink when it draws it ([blinkTimerFinished]). */
+        private const val TIMER_BLINK_FRESH_MS = 1500L
+
+        /** CSS's `ease`, each half of `pulse` runs on. */
+        private val CSS_EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+
+        /** `@keyframes pulse { 0% { opacity: 1 } 50% { opacity: 0 } 100% { opacity: 1 } }` at [t] (0..1 of the second). */
+        internal fun pulseAlpha(t: Float): Float =
+            if (t < 0.5f) 1f - CSS_EASE.getInterpolation(t * 2f) else CSS_EASE.getInterpolation((t - 0.5f) * 2f)
+
+        /**
+         * `timer-finished-pulse` (0.5 s ease-in-out, twice) [ms] after it starts: the unregistered `--tile-icon-color`
+         * flips halfway through each half, which ease-in-out leaves at 125 and 375 ms of each run.
+         */
+        internal fun timerBlinkShowsError(ms: Float): Boolean = ms >= 0f && ms < 1000f && (ms % 500f).let { it >= 125f && it < 375f }
+
+        /** The alarm states whose tile icon pulses (hui-tile-card's styles). */
+        private val PULSE_ALARM_STATES = setOf("pending", "arming", "triggered")
+
+        /** HA's `timerJustFinished` (`data/timer.ts`). */
+        internal fun timerJustFinished(old: EntityState?, s: EntityState): Boolean =
+            old != null && old.state != "idle" && s.state == "idle" && s.attributes["last_transition"] == "finished"
 
         /** HA's `CLIMATE_HVAC_ACTION_TO_MODE`. */
         private val CLIMATE_ACTION_MODE = mapOf(
@@ -2667,7 +2907,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 }
             }.toSet()
         }
-        val rowViews = ArrayList<LinearLayout>()
+        val rowViews = ArrayList<View>()
+        // One paint for every row this card draws as one view ([EntityRowView]).
+        val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
         // The rows (entity or special) that take the 8 px gap after another row.
         val gapRows = HashSet<View>()
         val rowVisible = ArrayList<Boolean>()
@@ -2694,7 +2936,69 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             refreshMaster()
         }
 
+        /**
+         * A row with a toggle or its state at the end and nothing else ([EntityRowView]): one view, the toggle its only
+         * child. It reads, taps and updates as [entityRow]'s row of views does.
+         */
+        fun flatEntityRow(rowCfg: EntityRowConfig, isSwitchable: Boolean): View {
+            val idx = rowViews.size
+            val switchView = if (isSwitchable) HaSwitchView(ctx) else null
+            val row = EntityRowView(ctx, rowPaint, switchView).apply {
+                isClickable = true
+                applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
+            }
+            rowViews += row
+            rowVisible += (stateFilter == null)
+            val tap = rowCfg.tapAction ?: ActionConfig("more-info")
+            row.setOnClickListener { ctx.performAction(tap, rowCfg.entity) }
+            row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+            switchView?.apply {
+                isClickable = true
+                setOnClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
+            }
+            // The state, set here and by hui-timestamp-display's ticker, which sets it each second for a timestamp. A
+            // ticker's set lays the row out itself; a render's sets (name and state) lay it out once, at its end.
+            val getState = { row.stateText }
+            var rendering = false
+            val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
+            observe(rowCfg.entity) { s ->
+                if (stateFilter != null) {
+                    rowVisible[idx] = s != null && s.state in stateFilter
+                    refreshFilter()
+                }
+                val active = s?.isActive == true
+                row.setIcon(
+                    MdiIcons.resolveIconName(rowCfg.icon, s),
+                    if (active) s.lightTintColor() ?: ctx.theme.activeColor(s.domain) else ctx.theme.stateIconColor,
+                )
+                val setsBefore = row.textSets
+                rendering = true
+                try {
+                    row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
+                    if (switchView != null) {
+                        // ha-entity-toggle's label: "Toggle Desk lamp".
+                        switchView.contentDescription = "Toggle ${row.nameText}"
+                        switchView.setOn(active)
+                    } else {
+                        // hui-sensor-entity-row and hui-simple-entity-row draw a timestamp with hui-timestamp-display.
+                        TimestampText.showRowState(row, getState, setState, s, s?.formattedState() ?: "…", ctx.now, { ctx.store[it] }, ctx.main)
+                    }
+                } finally {
+                    rendering = false
+                }
+                if (row.textSets != setsBefore) row.commit()
+            }
+            gapRows += row
+            return row
+        }
+
         fun entityRow(rowCfg: EntityRowConfig): View {
+            val isSwitchable = rowCfg.entity.substringBefore('.') in SWITCH_DOMAINS
+            if (EntityRowView.enabled && !rowCfg.entity.startsWith("cover.") && rowCfg.secondaryInfo in NO_SECONDARY_INFO &&
+                !EntityRowControls.hasControl(rowCfg.entity)
+            ) {
+                return flatEntityRow(rowCfg, isSwitchable)
+            }
             val idx = rowViews.size
             val row = EntityRowLayout(ctx.context, ctx.px(8f)).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2711,7 +3015,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val isSwitchable = rowCfg.entity.substringBefore('.') in SWITCH_DOMAINS
             val isCover = rowCfg.entity.startsWith("cover.")
             // A slider, a dropdown or HA's plain buttons (EntityRowControls), for the domains HA draws with one.
             val control = EntityRowControls.build(ctx, rowCfg, { nameView.text.toString() }, { row.contentWidth })
@@ -2726,7 +3029,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 null
             }
             // HA's `.secondary` line: 14 px, as HA's page draws it (the locale-* cases measure it).
-            val secondaryView = if (control?.hideName != true && rowCfg.secondaryInfo !in setOf(null, "", "none")) {
+            val secondaryView = if (control?.hideName != true && rowCfg.secondaryInfo !in NO_SECONDARY_INFO) {
                 textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -2960,6 +3263,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
 
     private companion object {
         val SWITCH_DOMAINS = setOf("light", "switch", "input_boolean", "fan", "automation", "humidifier", "siren")
+
+        /** A row's `secondary_info` that shows no secondary line. */
+        val NO_SECONDARY_INFO = setOf(null, "", "none")
 
         /**
          * state-badge's icon color on a row with a control: `--state-unavailable-color` when unavailable, else HA's
