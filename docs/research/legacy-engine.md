@@ -740,7 +740,10 @@ so the first question was who wrote it.
 history first, as before, and then to the latest entry of Vitro's history that Vitro draws itself, skipping the
 pages HA's frontend drew on the way. When there is none, it goes to the panel's dashboard, even one HA's frontend
 draws (no config), unless that is the page already. Home (`CATEGORY_HOME`, the panel being the home app) loads the
-dashboard unless the page is on it. `/` itself still reads as Overview (Vitro draws it when it has a config; else
+dashboard unless the page is on it (`FrontendUrls.onDashboard`: any host the app loads from, a dashboard set without
+a view on any of its views, `/` on `/home` or Overview), as a new start (`Page.loadHome`: Vitro drops its history, so
+Back on the dashboard doesn't reopen the page Home left). On a host java.net.URI reads none from (`home_assistant`),
+which Vitro leaves to HA's frontend, Back on the dashboard loads nothing instead of reloading it each time. `/` itself still reads as Overview (Vitro draws it when it has a config; else
 HA's frontend shows the default panel); that's unchanged.
 
 **Tests (verified 2026-11-28, unit tests only):** `VitroFallbackReturnTest`: HA's Home panel stays in the fallback

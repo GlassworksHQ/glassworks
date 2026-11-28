@@ -435,8 +435,39 @@ object FrontendUrls {
      */
     fun pathOn(base: String?, path: String): String? {
         if (path.startsWith("//") || path.any { it.code < 0x20 || it.code == 0x7f }) return null
-        val origin = base?.let { OAuth.origin(it) ?: authorityOrigin(it) } ?: return null
+        val origin = base?.let(::originOf) ?: return null
         return origin + if (path.startsWith("/")) path else "/$path"
+    }
+
+    /**
+     * [url]'s origin as the app loads from it: [OAuth.origin], else for a host java.net.URI reads none from
+     * (`home_assistant`, an IDN) as Android's Uri reads it ([authorityOrigin]). Lower case, the default port dropped.
+     */
+    fun originOf(url: String): String? = OAuth.origin(url) ?: authorityOrigin(url)
+
+    /**
+     * True when [url] is a page of [dashboard], the one the panel is set to: the same origin ([originOf]) and, whatever
+     * the query (`external_auth=1`), the same dashboard. A dashboard set without a view (`/dashboard-wall`) is on any
+     * of its views (`/dashboard-wall/0`, as Vitro reports the one on screen), and Home Assistant's root (`/`) is on
+     * what HA's frontend shows for it: its Home panel (`/home`, 2026.11's default panel) or Overview (`/lovelace/…`).
+     */
+    fun onDashboard(url: String, dashboard: String): Boolean {
+        val a = originOf(url) ?: return false
+        if (a != originOf(dashboard)) return false
+        val u = segments(url)
+        val d = segments(dashboard)
+        return when {
+            d.isEmpty() -> u.isEmpty() || u[0] == "home" || u[0] == "lovelace"
+            d.size == 1 -> u.isNotEmpty() && u[0] == d[0] && u.size <= 2
+            else -> u == d
+        }
+    }
+
+    /** [url]'s path, as its segments: after the authority, before any query or fragment. */
+    private fun segments(url: String): List<String> {
+        val rest = url.trim().substringAfter("://", "")
+        val path = rest.dropWhile { it != '/' && it != '?' && it != '#' }.substringBefore('?').substringBefore('#')
+        return path.split('/').filter { it.isNotEmpty() }
     }
 
     /**

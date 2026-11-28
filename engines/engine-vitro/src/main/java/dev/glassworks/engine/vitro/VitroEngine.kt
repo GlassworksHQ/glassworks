@@ -446,9 +446,12 @@ class VitroEngine(
         /** The signed-in Home Assistant user's id, or null while it isn't known. */
         private fun currentUserId(): String? = client?.currentUser?.optString("id", "")?.ifEmpty { null }
 
-        /** The dashboard the panel is set to, when it's one Vitro draws. */
+        /**
+         * The dashboard the panel is set to, when it's one Vitro draws. Not on a host java.net.URI reads none from
+         * (`home_assistant`): [load] sends those to HA's frontend.
+         */
         private fun configuredDashboard(): String? =
-            settings(activity.applicationContext).dashboard?.takeIf { LovelaceParser.isDashboardUrl(it) && !isWebDashboard(it) }
+            settings(activity.applicationContext).dashboard?.takeIf { LovelaceParser.isDashboardUrl(it) && OAuth.origin(it) != null && !isWebDashboard(it) }
         private var currentUrl: String? = null
         @Volatile var currentOrigin: String? = null
         private var currentDashboardPath: String? = null
@@ -1083,7 +1086,8 @@ class VitroEngine(
             failedDashboards.clear()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
-                val target = returnTarget()
+                // The page itself too: Reload tries a dashboard whose config failed natively again.
+                val target = returnTarget(orThePage = true)
                 if (target == null) {
                     activeFallback.reload()
                     return
@@ -1102,8 +1106,22 @@ class VitroEngine(
         /** The next config is built even when it's the one on screen (a reload the user asked for). */
         private var rebuildNextConfig = false
 
+        // As goBack: from a fallback page, only an entry Vitro draws is a step back (backToNative).
         override val canGoBack: Boolean
-            get() = history.isNotEmpty() || (fallbackInFront() && (fallbackPage?.canGoBack == true || returnTarget() != null))
+            get() = if (fallbackInFront()) fallbackPage?.canGoBack == true || history.any(::drawsNatively) || returnTarget() != null
+            else history.isNotEmpty()
+
+        /**
+         * Home: the dashboard as a new start. Vitro's history goes, so Back on it doesn't reopen the page Home left (or
+         * one HA's router sent to its Home panel on the way).
+         */
+        override fun loadHome(url: String) {
+            if (disposed) return
+            history.clear()
+            moreInfoReturn = null
+            currentUrl = null
+            load(url)
+        }
 
         override fun goBack() {
             val activeFallback = fallbackPage
@@ -1133,13 +1151,21 @@ class VitroEngine(
         /**
          * The native dashboard a fallback page returns to with no history to go back through, else the dashboard the
          * panel is set to even when HA's frontend draws it (no config: a strategy, an auto-generated Overview), so Back
-         * never strands the panel on another of HA's pages. Not once that is the page: Back has nowhere else to go.
+         * never strands the panel on another of HA's pages. Not once that is the page: Back has nowhere else to go
+         * ([orThePage]: Reload's, a native view or dashboard, the page itself too, which it tries again natively; else
+         * Reload reloads HA's page).
          */
-        private fun returnTarget(): String? = lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()
-            ?: settings(activity.applicationContext).dashboard?.takeUnless { d -> currentUrl?.let { samePage(it, d) } == true }
+        private fun returnTarget(orThePage: Boolean = false): String? =
+            if (orThePage) lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()
+            else listOf(lastNativeUrl?.takeUnless(::isWebDashboard), configuredDashboard(), settings(activity.applicationContext).dashboard)
+                .firstOrNull { t -> t != null && currentUrl?.let { samePage(it, t) } != true }
 
-        /** True when Vitro draws [url] itself: a dashboard of the panel's Home Assistant that has a config. */
-        private fun drawsNatively(url: String): Boolean = LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && !isWebDashboard(url)
+        /**
+         * True when Vitro draws [url] itself: a dashboard of the panel's Home Assistant that has a config, on an origin
+         * java.net.URI reads ([load] sends the others to HA's frontend).
+         */
+        private fun drawsNatively(url: String): Boolean =
+            LovelaceParser.isDashboardUrl(url) && OAuth.origin(url) != null && onPanelsHa(url) && !isWebDashboard(url)
 
         /**
          * Back from a fallback page: the latest entry of the page's history Vitro draws itself, the pages HA's frontend

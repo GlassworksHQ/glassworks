@@ -1,6 +1,7 @@
 package dev.glassworks.auth
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,10 +71,14 @@ class FrontendUrlsResolveTest {
      */
     @Test fun `no hostile path leaves Home Assistant's origin`() {
         val origin = "http://192.0.2.10:8123"
+        var resolved = 0
         for (ref in HOSTILE) {
             val url = FrontendUrls.resolve(ref, dash) ?: continue
+            resolved++
             assertTrue("${escape(ref)} -> ${escape(url)}", url.startsWith("$origin/"))
         }
+        // Not vacuous: most of the table resolves, on HA's origin.
+        assertTrue("$resolved of ${HOSTILE.size} resolved", resolved >= HOSTILE.size - HOSTILE_NOTHING.size)
         for (ref in HOSTILE_NOTHING) assertNull(escape(ref), FrontendUrls.resolve(ref, dash))
     }
 
@@ -126,6 +131,32 @@ class FrontendUrlsResolveTest {
         }
         assertNull(FrontendUrls.resolve("/history", "http://evil.example\uFF0Fh_a/"))
         assertNull(FrontendUrls.resolve("/history", "http://fa\u00df_x.example/"))
+    }
+
+    /** Home's "already on the dashboard" check (MainActivity.goHome): no reload when the page is the dashboard. */
+    @Test fun `onDashboard reads a page of the dashboard the panel is set to`() {
+        val d = "http://192.0.2.10:8123/dashboard-wall/0"
+        assertTrue(FrontendUrls.onDashboard("$d?external_auth=1", d))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/dashboard-wall/0/", d))
+        assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/dashboard-wall/1", d))
+        assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/history", d))
+        assertFalse(FrontendUrls.onDashboard("http://192.0.2.30:8123/dashboard-wall/0", d))
+        // Set without a view: any of its views, as Vitro reports the one on screen.
+        val noView = "http://192.0.2.10:8123/dashboard-wall"
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/dashboard-wall/0", noView))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/dashboard-wall/kitchen?external_auth=1", noView))
+        assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/dashboard-other/0", noView))
+        // HA's root: its Home panel or Overview, what HA's frontend shows for it.
+        val root = "http://192.0.2.10:8123/"
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/home?external_auth=1", root))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/lovelace/0", root))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123", root))
+        assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/history", root))
+        // Default ports, and hosts java.net.URI reads none from.
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10/dashboard-wall/0", "http://192.0.2.10:80/dashboard-wall/0"))
+        assertTrue(FrontendUrls.onDashboard("http://home_assistant:8123/dashboard-wall/0?external_auth=1", "http://Home_Assistant:8123/dashboard-wall/0"))
+        assertTrue(FrontendUrls.onDashboard("http://xn--lt-uia.example:8123/dashboard-wall/0", "http://ält.example:8123/dashboard-wall/0"))
+        assertFalse(FrontendUrls.onDashboard("about:blank", d))
     }
 
     companion object {

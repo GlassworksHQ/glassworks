@@ -69,6 +69,7 @@ class LockdownPolicyTest {
     @Test fun `no hostile path the app resolves leaves the lockdown's origin`() {
         val dashboard = "$ha/lovelace/0?external_auth=1"
         val fresh = LockdownPolicy().also { it.start(dashboard) }
+        var resolved = 0
         for (ref in listOf(
             "/\\evil.example", "\\\\evil.example", "\\/evil.example", "/\\/evil.example", "@evil.example", "/@evil.example",
             "%2F%2Fevil.example", "%5C%5Cevil.example", "\uFF0F\uFF0Fevil.example", "\u200B//evil.example",
@@ -76,9 +77,12 @@ class LockdownPolicyTest {
             "\u0000http://evil.example", "?//evil.example", "#//evil.example", "../../evil.example", "/history@evil.example",
         )) {
             val url = dev.glassworks.auth.FrontendUrls.resolve(ref, dashboard) ?: continue
+            resolved++
             assertEquals("$ref -> $url", ha, Origin.of(url))
             assertTrue("$ref -> $url", fresh.allows(Load.PAGE, url))
         }
+        // Not vacuous: all but the five that open nothing (a `//` once trimmed, a control character) resolve.
+        assertTrue("$resolved resolved", resolved >= 15)
     }
 
     /** A ref with a scheme reaches the engine as it is (FrontendUrls.resolve): the lockdown refuses each of these. */

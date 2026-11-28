@@ -199,6 +199,20 @@ class GeckoBehaviourPinTest {
         assertEquals(dash, KioskPrefs(h.app).urlSetting)
     }
 
+    /**
+     * On the dashboard, Home reloads nothing: a dashboard set without a view is on any of its views (FrontendUrlsResolveTest
+     * pins the hosts java.net.URI reads none from, and HA's root).
+     */
+    @Test
+    fun `home on a view of a dashboard set without one does nothing`() =
+        harness(prefs = { it.urlSetting = "$base/dashboard-wall" }).use { h ->
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            h.at("$base/dashboard-wall/kitchen")
+            assertEquals("a view of it", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+            h.at("$base/history")
+            assertEquals("not vacuous", listOf("s1.load $base/dashboard-wall"), h.eventsDuring { h.newIntent(home) })
+        }
+
     @Test
     fun `reload reloads, and comes before a one-off open in the same intent`() = harness().use { h ->
         assertEquals(listOf("s1.reload"), h.eventsDuring { h.newIntent(Intent().putExtra("reload", true)) })

@@ -637,6 +637,62 @@ class VitroFallbackReturnTest {
         assertFalse("nowhere else to go", page.canGoBack)
     }
 
+    /**
+     * Home (the core's loadHome) is a new start: Back on the dashboard after it doesn't reopen the page Home left, nor
+     * the one HA's router sent to its Home panel before it (#1006 review).
+     */
+    @Test fun homeThenBackStaysOnTheDashboard() {
+        val fb = RecordingEngine(lockedDown = true)
+        val page = readyPage(fb)
+        page.load("/config/dashboard")
+        idle()
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home?external_auth=1")
+        idle()
+        page.load("/history")
+        idle()
+
+        val before = host.messages("ready").size
+        page.loadHome("$living?external_auth=1")
+        awaitMain("the dashboard") { host.messages("ready").size > before }
+        assertNative(page, fp)
+        assertFalse("Home is a new start", page.canGoBack)
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals(listOf("$base/config/dashboard", "$base/history"), fp.loads.toList())
+    }
+
+    /**
+     * A dashboard on a host java.net.URI reads none from (`home_assistant`): HA's frontend draws it. On it, Back has
+     * nowhere to go and loads nothing (it reloaded the dashboard on every press); from another page, Back returns to it.
+     */
+    @Test fun backOnADashboardVitroCantReachLoadsNothingAndReturnsToItFromElsewhere() {
+        val dash = "http://home_assistant:8123/dashboard-wall/0"
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = dash)))
+        page.load(dash)
+        idle()
+        val fp = fb.fallbackPage()
+        assertEquals(listOf(dash), fp.loads.toList())
+        assertFalse(page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals("no reload", listOf(dash), fp.loads.toList())
+
+        page.load("/history")
+        idle()
+        assertEquals("http://home_assistant:8123/history", fp.loads.last())
+        assertTrue(page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(dash, fp.loads.last())
+        assertFalse("canGoBack agrees with goBack", page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(3, fp.loads.size)
+    }
+
     // ---- Admin-only dashboards (#887) ----
 
     private val wallUser = org.json.JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
