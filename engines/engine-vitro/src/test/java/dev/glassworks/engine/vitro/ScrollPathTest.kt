@@ -142,6 +142,18 @@ class ScrollPathTest {
         return card
     }
 
+    /**
+     * A clock draws the wall clock's time, seconds included: its two captures, a draw or two apart, can fall on either
+     * side of a second and differ in the digits alone (CI, #993). It draws one fixed instant for both.
+     */
+    private fun atOneInstant(card: CardSurface): CardSurface {
+        (card as? ClockCardView)?.let {
+            it.renderAt(java.util.Date(FIXED_TIME_MS))
+            idle()
+        }
+        return card
+    }
+
     private fun pixels(v: View): IntArray {
         val bmp = Bitmap.createBitmap(v.width.coerceAtLeast(1), v.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
@@ -177,10 +189,10 @@ class ScrollPathTest {
         val differ = ArrayList<String>()
         for ((name, json, _) in cards + Triple("clock", """{"type": "clock", "clock_size": "large", "show_seconds": true}""", false)) {
             ScrollPath.contentClip = false
-            val off = show(build(json))
+            val off = atOneInstant(show(build(json)))
             val offPixels = pixels(off)
             ScrollPath.contentClip = true
-            val on = show(build(json))
+            val on = atOneInstant(show(build(json)))
             assertEquals(name, off.width to off.height, on.width to on.height)
             if (!pixels(on).contentEquals(offPixels)) differ += name
         }
@@ -499,5 +511,8 @@ class ScrollPathTest {
 
         /** A heavy masonry column on the S1: 960 dp in three, at density 1.5. */
         const val COLUMN = 476
+
+        /** 2001-01-01 13:37:00 UTC: the instant a clock draws in a pixel comparison ([atOneInstant]). */
+        const val FIXED_TIME_MS = 978_356_220_000L
     }
 }

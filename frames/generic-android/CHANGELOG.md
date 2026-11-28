@@ -43,6 +43,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Changed
+- **The dashboard shows sooner after the app starts.** The app now waits to start its voice assistant, music player
+  and ESPHome device until the dashboard starts to show, or the setup screen does, so they no longer slow down the
+  first draw. If neither shows within 10 seconds, for example when Home Assistant can't be reached, they start
+  anyway. Once started, they work as before.
 - **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
   cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
   changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.

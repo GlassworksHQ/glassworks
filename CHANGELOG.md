@@ -45,6 +45,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
 
 
+
 ### Changed
 - **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
   rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
@@ -62,6 +63,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
   four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
   and respond to taps exactly as before.
+- **The dashboard shows sooner after the panel starts.** The panel now waits to start its voice assistant, music
+  player, wall base and ESPHome device until the dashboard starts to show, or the setup screen does, so they no
+  longer slow down the first draw. If neither shows within 10 seconds, for example when Home Assistant can't be
+  reached, they start anyway. Once started, they work as before. With Vitro on, the dashboard also asks Home
+  Assistant for its states as soon as it gets the layout.
 
 
 ### Fixed
