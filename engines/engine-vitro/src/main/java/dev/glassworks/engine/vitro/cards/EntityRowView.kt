@@ -291,6 +291,19 @@ internal class EntityRowView(
      * (Android 9 and up, and from Android 13 for the boring layout too).
      */
     private class RowText(private val paint: TextPaint, private val alignment: Layout.Alignment, private val ellipsize: Boolean) {
+        /**
+         * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
+         * verifier can't find them, and one inline here would have it verify RowText again at every start
+         * (docs/research/art-start-path.md, StartPathVerifyTest).
+         */
+        private object Api33 {
+            fun isBoring(text: CharSequence, paint: TextPaint, dir: TextDirectionHeuristic): BoringLayout.Metrics? =
+                BoringLayout.isBoring(text, paint, dir, true, null)
+
+            fun make(text: CharSequence, paint: TextPaint, width: Int, alignment: Layout.Alignment, m: BoringLayout.Metrics): Layout =
+                BoringLayout.make(text, paint, width, alignment, m, false, null, 0, true)
+        }
+
         var text: CharSequence = ""
             private set
         private var desired = -1
@@ -325,7 +338,7 @@ internal class EntityRowView(
             if (boringDir === dir) return boring
             boring = when {
                 // Android 13's TextView asks with its direction and fallback fonts' line heights.
-                Platform.hasBoringFallbackLineSpacing -> BoringLayout.isBoring(text, paint, dir, true, null)
+                Platform.hasBoringFallbackLineSpacing -> Api33.isBoring(text, paint, dir)
                 // Before it, the hidden form TextView uses refuses text its direction makes right-to-left first.
                 dir.isRtl(text, 0, text.length) -> null
                 else -> BoringLayout.isBoring(text, paint)
@@ -375,7 +388,7 @@ internal class EntityRowView(
             boring(dir)?.let { m ->
                 if (m.width <= w) {
                     return if (Platform.hasBoringFallbackLineSpacing) {
-                        BoringLayout.make(text, paint, w, alignment, m, false, null, 0, true)
+                        Api33.make(text, paint, w, alignment, m)
                     } else {
                         BoringLayout.make(text, paint, w, alignment, 1f, 0f, m, false)
                     }
