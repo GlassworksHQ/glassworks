@@ -53,15 +53,22 @@ object IslandCardSizes {
     private val stored = LinkedHashMap<String, Double>()
     @Volatile private var storedCount = 0
 
-    /** The file and the Home Assistant ([digest] of its origin) answers are kept for; null keeps nothing. */
+    /**
+     * The file and the Home Assistant ([digest] of its origin) answers are kept for; null keeps nothing. Changed only
+     * under the `stored` lock, with [generation], so a write that checks the generation there sees the store it names.
+     */
     @Volatile private var store: Pair<File, String>? = null
 
-    /** Moves on with each [useStore] and [clear]: a load or a write for an older one does nothing. */
+    /** Moves on with each [useStore] and [clear], under the `stored` lock: a load or a write for an older one does nothing. */
     private val generation = AtomicInteger()
     private val writePending = AtomicBoolean(false)
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-card-sizes").apply { isDaemon = true } }
 
-    /** What the card with config [raw] answered, this session or an earlier one, or null when no island has said. */
+    /**
+     * What the card with config [raw] answered, this session or an earlier one. Null when no island has said, and for a
+     * custom card a layout already read as unknown this session, until its island answers: a stored size that lands
+     * after that layout isn't what its view was placed with.
+     */
     fun size(raw: JSONObject): Double? {
         // Only a custom card goes to an island: a built-in one is never stored, and costs no digest.
         if (!isCustom(raw)) return if (sizes.isEmpty()) null else sizes[raw.toString()]
@@ -84,17 +91,17 @@ object IslandCardSizes {
         val key = raw.toString()
         unknown -= key
         val changed = sizes.put(key, size) != size
-        val target = store
-        if (target != null && isCustom(raw)) {
-            val d = digest(raw.toString())
-            val changed = synchronized(stored) {
+        if (store != null && isCustom(raw)) {
+            val d = digest(key)
+            val storeChanged = synchronized(stored) {
+                if (store == null) return@synchronized false
                 val old = stored.remove(d)
                 stored[d] = size // last answered goes last: the oldest go first past MAX_STORED
                 while (stored.size > MAX_STORED) stored.remove(stored.keys.first())
                 storedCount = stored.size
                 old != size
             }
-            if (changed) scheduleWrite()
+            if (storeChanged) scheduleWrite()
         }
         return changed
     }
@@ -109,13 +116,13 @@ object IslandCardSizes {
     fun useStore(cacheDir: File?, origin: String?) {
         val target = if (cacheDir == null || origin.isNullOrEmpty()) null
         else File(File(cacheDir, HaPageData.CARD_SIZES_CACHE), "sizes.json") to digest(origin)
-        if (target == store) return
-        val gen = generation.incrementAndGet()
-        synchronized(stored) {
+        val gen = synchronized(stored) {
+            if (target == store) return
             stored.clear()
             storedCount = 0
+            store = target
+            generation.incrementAndGet()
         }
-        store = target
         if (target == null) return
         io.execute {
             val read = readStore(target.first, target.second) ?: return@execute
@@ -134,14 +141,14 @@ object IslandCardSizes {
 
     /** Forgets every size (another Home Assistant, tests), in memory only: the next [useStore] reads its own. */
     fun clear() {
-        generation.incrementAndGet()
-        sizes.clear()
-        unknown.clear()
         synchronized(stored) {
             stored.clear()
             storedCount = 0
+            store = null
+            generation.incrementAndGet()
         }
-        store = null
+        sizes.clear()
+        unknown.clear()
     }
 
     /** Waits for the reads and writes queued so far (tests). */
@@ -154,14 +161,17 @@ object IslandCardSizes {
         val gen = generation.get()
         io.execute {
             writePending.set(false)
-            // Queued for an older store (another Home Assistant since, or a clear): its file may not be read yet, and
-            // writing now would replace it. Queued again, the write runs after that read.
-            if (generation.get() != gen) {
-                if (store != null) scheduleWrite()
-                return@execute
+            // The check and the copy under the lock useStore and clear move the store under: what's written is that
+            // store's. Queued for an older store (another Home Assistant since, or a clear), the new one's file may not
+            // be read yet and writing now would replace it: queued again, the write runs after that read.
+            val (target, snapshot) = synchronized(stored) {
+                if (generation.get() != gen) {
+                    if (store != null) scheduleWrite()
+                    return@execute
+                }
+                val t = store ?: return@execute
+                t to LinkedHashMap(stored)
             }
-            val target = store ?: return@execute
-            val snapshot = synchronized(stored) { LinkedHashMap(stored) }
             writeStore(target.first, target.second, snapshot)
         }
     }

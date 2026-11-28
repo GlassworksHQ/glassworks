@@ -9,6 +9,14 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
+- **One volume for everything the panel plays.** The new **Sound** page in the panel's settings and on the Manage
+  page sets the volume of voice replies, timers, notifications, Music Assistant, and the dashboard's own sound,
+  with a mute switch. Home Assistant's *Speaker* volume and mute now control the same thing, so turning the panel
+  down in Home Assistant quiets all of it, not only announcements. The Music page's slider is now called
+  **Music volume** and sets Music Assistant's level under it.
+- **Critical alerts play at full volume.** A critical notification's alert tone now plays at full volume, even
+  when the panel is turned down or muted, and the volume goes back to where it was after each tone.
 - **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
   *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
   with the panel's own views instead of a browser. Vitro draws a card natively only when it can match Home Assistant's
@@ -30,23 +38,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
   drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
-- **One volume for everything the panel plays.** The new **Sound** page in the panel's settings and on the Manage
-  page sets the volume of voice replies, timers, notifications, Music Assistant, and the dashboard's own sound,
-  with a mute switch. Home Assistant's *Speaker* volume and mute now control the same thing, so turning the panel
-  down in Home Assistant quiets all of it, not only announcements. The Music page's slider is now called
-  **Music volume** and sets Music Assistant's level under it.
-- **Critical alerts play at full volume.** A critical notification's alert tone now plays at full volume, even
-  when the panel is turned down or muted, and the volume goes back to where it was after each tone.
+
 
 ### Changed
-- **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
-  cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
-  changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
-  Nothing looks different.
-- **Vitro dashboards with many entities cards are ready sooner after they open.** With Vitro on, each plain row of an
-  entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
-  four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
-  and respond to taps exactly as before.
 - **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
   rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
   stands out as an alert.
@@ -55,12 +49,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   an install shows where you stopped and what's already on the device, with Continue and a way out. Start over asks
   first, in a dialog that says what starts again and what stays. On a phone, a slim step bar opens the full list of
   steps, and the main button stays at the bottom of the screen.
+- **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
+  cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
+  changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
+  Nothing looks different.
+- **Vitro dashboards with many entities cards are ready sooner after they open.** With Vitro on, each plain row of an
+  entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
+  four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
+  and respond to taps exactly as before.
 
 ### Fixed
-- **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
-  `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
-  address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
-  as a Home Assistant page.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
   saving an address with an explicit `:80` or `:443` used to mismatch the browser's normalized page origin, causing
   the panel to refuse dashboard authentication tokens, dashboard lists, theme updates, and permissions. Default ports
@@ -122,6 +120,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   **Join** and **Leave Zigbee network**, **Thread dataset**) need the key too, so a stranger on your network can't
   put an alert on the screen or move the panel's radio to another network. On an older Home Assistant, `notify`
   calls fail until you update it.
+- **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
+  `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
+  address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
+  as a Home Assistant page.
 
 ## [0.9.0] - 2026-11-24
 
