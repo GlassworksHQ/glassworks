@@ -321,6 +321,31 @@ class VoiceReadinessTest {
         assertEquals(VoiceReadiness.MicrophoneNotAllowed, states.last())
     }
 
+    private fun micThreads() = Thread.getAllStackTraces().keys.filter { it.name == "voice-mic" && it.isAlive }.toSet()
+
+    @Test
+    fun stoppingWhileTheMicrophoneOpensClosesIt() {
+        // stop() on the caller's thread while the engine's thread was opening the microphone missed it, and that
+        // microphone kept recording after stop(). The next test's recorder source then counted its reads (the flaky
+        // withoutThePermissionItNeverOpensTheMicrophone).
+        ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, isBlocking: Boolean): Int =
+                try { Thread.sleep(1); sizeInShorts } catch (_: InterruptedException) { 0 }
+        })
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val before = micThreads()
+        repeat(200) { i ->
+            val e = engine { Quiet }
+            eventually("ready") { e.readiness == VoiceReadiness.Ready }
+            e.setMuted(false)
+            // Stop at a different point of the engine's thread opening the microphone each time: 0 to 190 µs later.
+            val at = System.nanoTime() + (i % 20) * 10_000L
+            while (System.nanoTime() < at) Thread.onSpinWait()
+            e.stop()
+        }
+        eventually("every microphone closed") { (micThreads() - before).isEmpty() }
+    }
+
     @Test
     fun aMicrophoneThatWontOpenSaysWhetherItIsAllowed() {
         val e = engine { Quiet }
