@@ -41,6 +41,7 @@ line of each version is what Home Assistant shows on the update card. A change o
   why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
   page's Engine tile says the same in a few words and opens Labs.
 
+
 ### Changed
 - **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
   cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
@@ -50,6 +51,7 @@ line of each version is what Home Assistant shows on the update card. A change o
   entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
   four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
   and respond to taps exactly as before.
+
 
 ### Fixed
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
@@ -62,6 +64,10 @@ line of each version is what Home Assistant shows on the update card. A change o
   address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
   as a Home Assistant page: on the legacy build the screen said the address wasn't
   your Home Assistant's.
+- **Back from a Home Assistant page goes back to your dashboard, and Home does too.** With Vitro on, Back from a
+  page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
+  of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
+  Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
 
 ## [0.9.2] - 2026-11-28
 

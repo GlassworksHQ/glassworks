@@ -360,13 +360,15 @@ open class MainActivity : Activity() {
     /**
      * Loads the dashboard. Signed in with the QR code → with `external_auth=1` (the frontend then
      * gets tokens from the app); otherwise as before (the GeckoView's own login session). No URL
-     * yet (setting "auto", HA not found) → the "Where is Home Assistant?" screen.
+     * yet (setting "auto", HA not found) → the "Where is Home Assistant?" screen. [home]: the Home key's, a new start
+     * ([dev.glassworks.engine.Page.loadHome]).
      */
-    private fun loadDashboard() {
+    private fun loadDashboard(home: Boolean = false) {
+        fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
         glassworks.screen.testDashboard?.let { test ->
             Log.i(TAG, "Showing the test's dashboard (its hold); the saved dashboard and the sign-in stay as they are")
             dashboardLoadAt = SystemClock.elapsedRealtime()
-            page?.load(test)
+            go(test)
             return
         }
         val url = prefs.url
@@ -387,7 +389,7 @@ open class MainActivity : Activity() {
         }
         dashboardLoadAt = SystemClock.elapsedRealtime()
         authRedirectGuard.onDashboardLoad()
-        page?.load(externalize(url))
+        go(externalize(url))
     }
 
     private var dashboardLoadAt = 0L
@@ -917,6 +919,22 @@ open class MainActivity : Activity() {
         super.onNewIntent(intent)
         screenExtras(intent, runtime.app::trustsExtras)
         applyIntent(intent, fromNewIntent = true)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
+    }
+
+    /**
+     * Home (the panel is the home app): back to the dashboard the panel is set to, from any page Home Assistant's
+     * frontend shows (`/history`, a page HA's router sent to its own Home panel), with Vitro on or off, as a new start
+     * (Back doesn't return to the page Home left). Not during setup or with the settings menu open, and no reload when
+     * the page is the dashboard already. A pane's layer over the page (a notification's view) stays as it is.
+     */
+    private fun goHome() {
+        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return
+        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) return
+        val dashboard = glassworks.screen.testDashboard ?: prefs.url.ifEmpty { return }
+        if (currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
+        Log.i(TAG, "Home: back to the dashboard")
+        loadDashboard(home = true)
     }
 
     private fun applyIntent(intent: Intent?, fromNewIntent: Boolean) {
@@ -1018,7 +1036,7 @@ open class MainActivity : Activity() {
      * ([KioskPrefs.url]). The legacy engine's lockdown started with that same origin ([engineStartWanted]).
      */
     private fun openOnce(ref: String) {
-        val base = glassworks.screen.testDashboard ?: prefs.url.ifEmpty { prefs.haBase }
+        val base = glassworks.screen.testDashboard ?: prefs.url
         val url = FrontendUrls.resolve(ref, base)
         if (url == null) {
             Log.w(TAG, "open: not a URL, nor a path on a known Home Assistant; nothing opens")

@@ -63,6 +63,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
   and respond to taps exactly as before.
 
+
 ### Fixed
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
   lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
@@ -134,6 +135,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
   address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
   as a Home Assistant page.
+- **Back from a Home Assistant page goes back to your dashboard, and Home does too.** With Vitro on, Back from a
+  page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
+  of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
+  Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
 
 ## [0.9.0] - 2026-11-24
 
