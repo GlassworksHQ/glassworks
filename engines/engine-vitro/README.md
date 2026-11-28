@@ -151,7 +151,7 @@ The island server only serves islands. Its proxy forwards what a card loads (`/a
 
 | Card | Compared with HA | What to know |
 |---|---|---|
-| `tile` | Yes | Six tile features draw natively under the tile (listed under [What Vitro draws natively](#what-vitro-draws-natively)). Another feature, or `features_position: inline`, opens the view in Home Assistant's frontend. The climate, person, timer and update tiles show their badge, countdown or install status as Home Assistant does |
+| `tile` | Yes | Six tile features draw natively under the tile (listed under [What Vitro draws natively](#what-vitro-draws-natively)). Another feature, or `features_position: inline`, opens the view in Home Assistant's frontend. The climate, person, timer and update tiles show their badge, countdown or install status as Home Assistant does, and button, scene and input button tiles when they were last pressed or activated. How each of the tile's options is drawn, checked against Home Assistant's source, is in its [source audit](docs/source-audit/tile.md) |
 | `entities`, `entity-filter` | Yes | Entity rows of the domains Vitro draws with Home Assistant's own controls (toggles, `number` and `select` rows, script, scene, button and lock rows, and the plain state of sensors and the like), and the `divider`, `button`, `call-service`, `perform-action`, `text`, `weblink`, `buttons` and `conditional` rows. A row of another domain (such as `cover` or `climate`), a `section`, `attribute` or `cast` row, a custom row, or a header or footer opens the view in Home Assistant's frontend |
 | `button`, `entity`, `glance`, `heading`, `light`, `area`, `alarm-panel` | Yes | |
 | `entity-button` | Yes | Home Assistant's old name for `button`, drawn by the same card. Without an `entity`, it shows Home Assistant's error card, as Home Assistant does |
@@ -175,7 +175,7 @@ The island server only serves islands. Its proxy forwards what a card loads (`/a
 
 | Card | Compared with HA | What to know |
 |---|---|---|
-| Mushroom entity, light, fan, cover, climate, alarm, number, select, vacuum, template and title cards | Yes | |
+| Mushroom entity, light, fan, cover, climate, alarm, number, select, vacuum, template and title cards | Yes | How the shared parts, the template card and the entity card are drawn, checked against Mushroom's source, is in their [source audit](docs/source-audit/mushroom.md) |
 | Mushroom chips card | Yes | Entity, template, weather, light, action, menu, back, spacer and conditional chips. Its own card-mod styles aren't applied yet |
 | Mushroom person, lock, media player and humidifier cards | Yes, and they differ | Vitro's drawing doesn't match these yet, so they go to an island when Mushroom is a Lovelace resource |
 | Bubble Card | Yes | The separator and the switch, state and name buttons, drawn from Bubble Card 3.4.3's own styles. Sub-buttons, the slider, `styles`, `state_content`, other card types, climate, humidifier, water heater and timer entities go to an island, and so does every Bubble card on a Home Assistant that uses Bubble Card modules |
