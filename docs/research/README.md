@@ -170,7 +170,9 @@ The UI went through five mockups before *option E*, the one that shipped.
 - **Aqara's cloud.** Disabling Aqara's apps didn't stop it phoning home. A native daemon,
   `ha_master`, kept the cloud link up. A watchdog in Aqara's system manager also forced a Wi-Fi
   reassociation whenever that link dropped. The kiosk stops the daemon at start, and the panel
-  then holds no internet connections. → [debloat.md](../../frames/aqara-s1-plus/research/debloat.md)
+  then holds no internet connections. Later, Aqara's settings app turned out to queue analytics for Aqara too, so the
+  frame agent now keeps all of Aqara's software off the internet and refuses Aqara's domains to everyone.
+  → [debloat.md](../../frames/aqara-s1-plus/research/debloat.md) · [aqara-egress.md](../../frames/aqara-s1-plus/research/aqara-egress.md)
 - **Voice.** microWakeWord runs on the panel with LiteRT (TensorFlow Lite). The ESPHome native API makes the panel an
   Assist satellite, and the *Ambient Stage* overlay shows the conversation.
 
@@ -250,6 +252,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [web-installer.md](../../frames/aqara-s1-plus/research/web-installer.md) | The WebUSB installer's design spec: FEL port, fastboot, byte-exact boot patch, per-OS setup |
 | [screen-policy.md](../../frames/aqara-s1-plus/research/screen-policy.md) | Why the panel turned its screen off (Aqara's DND night rule) and what replaced it |
 | [debloat.md](../../frames/aqara-s1-plus/research/debloat.md) | Aqara's packages, the reversible de-bloat, and the cloud daemon and its Wi-Fi watchdog |
+| [aqara-egress.md](../../frames/aqara-s1-plus/research/aqara-egress.md) | Everything on the S1 that sends data to Aqara (SensorsData in LumiSettings, the gateway daemons), and the frame agent's block |
 | [bases.md](../../frames/aqara-s1-plus/research/bases.md) | Which wall bases exist, how the panel talks to them, the kiosk's driver |
 | [base-protocol.md](../../frames/aqara-s1-plus/research/base-protocol.md) | The wall base UART protocol, with the emulator proof against Aqara's own tool |
 | [zigbee2mqtt.md](../../frames/aqara-s1-plus/research/zigbee2mqtt.md) | Zigbee2MQTT on the stock radio: Silicon Labs' zigbeed 8.2.2 on Aqara's RCP, panel tests, licences |

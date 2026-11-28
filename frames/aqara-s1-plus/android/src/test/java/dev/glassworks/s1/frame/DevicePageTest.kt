@@ -80,12 +80,25 @@ class DevicePageTest {
         val s = s1()
         assertEquals("device", s.id)
         assertEquals("S1 Plus", s.title)
-        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara apps", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s))
+        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara's internet access", "Aqara apps", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s))
         assertEquals("Turned off: Firmware updater (1 of 2)", s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara apps" }.detail())
         val radio = s.items.filterIsInstance<SettingsItem.Link>().single()
         assertEquals("opens the Radio pane", "radio", radio.section)
         assertEquals("Thread border router", radio.detail)
         assertEquals("init said nothing", "Unknown", s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara cloud daemon" }.detail())
+        assertEquals("an agent without the block", "Not blocked: this panel's frame agent can't block it yet",
+            s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara's internet access" }.detail())
+    }
+
+    @Test fun aqarasInternetAccessSaysWhatTheFrameAgentDoes() {
+        val on = "on: 4 uids local only"
+        assertEquals("Blocked", S1Device.networkText("$on, names blocked"))
+        assertEquals("Blocked, except lookups of Aqara's names", S1Device.networkText("$on, names not checked (no string match)"))
+        assertEquals("Allowed", S1Device.networkText("off"))
+        assertEquals("Not blocked: iptables refused the rules", S1Device.networkText("error: iptables refused the rules"))
+        val row = S1Device(AqaraCloud(run = { if (it == listOf("getprop", AqaraCloud.BLOCK_STATUS)) "$on, names blocked" else "" }), props, reader = { it.run() })
+            .section(app) { null }.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara's internet access" }
+        assertEquals("Blocked", row.detail())
     }
 
     @Test fun getpropRunsOffTheCallingThreadAtMostEveryFiveSeconds() {
@@ -112,7 +125,7 @@ class DevicePageTest {
     }
 
     @Test fun aqaraAppsTheAppCantSeeAreLeftOut() {
-        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s1()))
+        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara's internet access", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s1()))
     }
 
     @Test fun blockAqaraCloudIsTheWallBasesSettingUnderItsOwnKey() {
@@ -210,7 +223,7 @@ class DevicePageTest {
     /** #139: an S1 without the loader in its boot image has no stamp, so it shows the version before the first. */
     @Test fun theS1sFrameVersionComesLast() {
         val s = S1Device(AqaraCloud(run = { "" }), props, reader = { it.run() }).section(app, AqaraS1Plus().frameRelease) { null }
-        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Radio mode", "Silent updates", "Frame loader", "Update channel", "Frame version"), titles(s))
+        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara's internet access", "Radio mode", "Silent updates", "Frame loader", "Update channel", "Frame version"), titles(s))
         assertEquals("Before 1.0.0", frameVersion(s).detail())
         assertFalse("no release checked: nothing to do", frameVersion(s).fixable())
     }

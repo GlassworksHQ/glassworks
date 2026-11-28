@@ -341,6 +341,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [web-installer.md](research/web-installer.md): WebUSB installer design spec (FEL, fastboot, byte-exact boot patching, per-OS setup)
 - [screen-policy.md](research/screen-policy.md): Investigating Aqara's stock night Do Not Disturb rule and replacing it
 - [debloat.md](research/debloat.md): Aqara package inventory, reversible de-bloating, and cloud daemon Wi-Fi watchdog
+- [aqara-egress.md](research/aqara-egress.md): Everything that sends data to Aqara, and how the frame agent blocks it
 - [bases.md](research/bases.md): Wall base variants, communication path, and kiosk driver architecture
 - [base-protocol.md](research/base-protocol.md): Wall base UART protocol specification and emulator proof against `bracket_cli`
 - [zigbee2mqtt.md](research/zigbee2mqtt.md): Running Silicon Labs `zigbeed` 8.2.2 on Aqara's RCP firmware

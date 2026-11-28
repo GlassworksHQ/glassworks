@@ -14,6 +14,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   with a mute switch. Home Assistant's *Speaker* volume and mute now control the same thing, so turning the panel
   down in Home Assistant quiets all of it, not only announcements. The Music page's slider is now called
   **Music volume** and sets Music Assistant's level under it.
+- **Nothing on the S1 reaches Aqara.** With **Block Aqara cloud** on (the default), the panel now keeps all of
+  Aqara's own software off the internet, not only its cloud service. That includes the analytics Aqara's settings
+  app was queueing with the panel's ID. No app on the panel can look up an Aqara address either, and Home Assistant
+  works as before. The S1 Plus settings page shows it under **Aqara's internet access**. Comes with the next frame
+  bundle.
 - **Critical alerts play at full volume.** A critical notification's alert tone now plays at full volume, even
   when the panel is turned down or muted, and the volume goes back to where it was after each tone.
 
