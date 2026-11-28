@@ -225,7 +225,9 @@ internal fun mushroomDangerColor(ctx: VitroCardContext): Int =
 /** The first of Mushroom's `--mush-rgb-*` [names] the card scope or the theme sets to three whole numbers, else [default]. */
 private fun mushroomRgb(ctx: VitroCardContext, names: List<String>, default: Int): Int {
     for (name in names) {
-        for (v in listOf(ctx.cardVars[name], ctx.theme.vars[name])) {
+        for (raw in listOf(ctx.cardVars[name], ctx.theme.vars[name])) {
+            // `var(--x)` chains resolve as the theme's do.
+            val v = raw?.let { if ("var(" in it) ThemeResolver.resolveValue(it, ctx.theme.vars, 0) else it }
             val parts = v?.split(',')?.map { it.trim().toIntOrNull() }
             if (parts != null && parts.size == 3 && parts.all { it != null && it in 0..255 }) return Color.rgb(parts[0]!!, parts[1]!!, parts[2]!!)
         }
@@ -270,10 +272,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val featureBinders = ArrayList<(EntityState?) -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
     private val mushroomDisabled = mushroomDisabledColor(ctx)
-    /** Mushroom's warning color, for its unavailable badge. */
-    private val mushroomWarning = mushroomWarningColor(ctx)
+    /** Mushroom's warning color, for its unavailable badge (read while built: the card scope is the build's). */
+    private val mushroomWarning = if (config.type.startsWith("custom:mushroom-")) mushroomWarningColor(ctx) else 0
     /** Mushroom's danger color, for its entity-not-found badge. */
-    private val mushroomDanger = mushroomDangerColor(ctx)
+    private val mushroomDanger = if (config.type.startsWith("custom:mushroom-")) mushroomDangerColor(ctx) else 0
     private val iconBadge = MdiIconView(ctx.context)
     private val iconWrap = LinearLayout(ctx.context)
     private val titleView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
@@ -408,6 +410,13 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     /** The pulse is animating now (drawn and pulsing), for tests. */
     internal val isPulseRunning: Boolean get() = pulseAnimator != null
+
+    /**
+     * The card's and its icon's actions as built ([buildTile]), turned off while a Mushroom card's entity is missing.
+     * Declared before `init`, whose first render sets them.
+     */
+    private var mushroomActionsOn = true
+    private var builtActions: (() -> Unit)? = null
 
     init {
         if (config.type == MUSHROOM_TEMPLATE) buildMushroomTemplate() else buildTile()
@@ -691,44 +700,22 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // hasTileCardAction: with no tap or hold action, ha-tile-container has no button role and its ripple is off.
         val cardInteractive = !isTile || tapAction.action != "none" || holdAction.action != "none"
 
-        isClickable = cardInteractive
-        if (cardInteractive) {
-            setOnClickListener { ctx.performAction(tapAction, entityId) }
-            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
-        }
-        bindHoldAction(holdAction, entityId)
-        if (iconInteractive) {
-            iconWrap.isClickable = true
-            applyHaRipple(iconWrap, 999f, ctx.theme.dark)
-            // ha-tile-icon[interactive]:active { transform: scale(1.2) }, over its 180 ms ease-in-out transition: the
-            // icon and its badge grow while pressed.
-            if (isTile) {
-                @Suppress("ClickableViewAccessibility")
-                iconWrap.setOnTouchListener { _, ev ->
-                    val frame = iconFrame
-                    when (ev.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN -> frame?.animate()?.scaleX(1.2f)?.scaleY(1.2f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
-                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
-                            frame?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
-                    }
-                    false
-                }
-            }
-            iconWrap.setOnClickListener { ctx.performAction(iconTapAction, entityId) }
-            // The tile's icon has no hold action (icon_hold_action is `none`), so its long press is its tap. A Mushroom
-            // card drawn here keeps the card's hold on the icon.
-            if (!isTile) iconWrap.bindHoldAction(ctx, holdAction, entityId)
-        }
-
+        builtActions = { bindTileActions(cardInteractive, tapAction, holdAction, iconTapAction, entityId) }
+        bindTileActions(cardInteractive, tapAction, holdAction, iconTapAction, entityId)
         if (entityId != null) {
             observe(entityId) { s ->
                 val missing = s == null && ctx.store.isMissing(entityId)
                 if (isTile) {
                     showMissing(missing)
-                } else if (missing) {
-                    // A Mushroom card draws its own `renderNotFound`, not HA's warning.
-                    renderMushroomNotFound(entityId)
-                    return@observe
+                } else {
+                    // renderNotFound's `mushroom-state-item disabled` has no action handler: no tap, hold or icon action
+                    // while the entity is missing, and they're back once it appears.
+                    setMushroomActions(!missing)
+                    if (missing) {
+                        // A Mushroom card draws its own `renderNotFound`, not HA's warning.
+                        renderMushroomNotFound(entityId)
+                        return@observe
+                    }
                 }
                 renderTileBadge(s)
                 renderState(s)
@@ -778,6 +765,38 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 ?: ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), "none").action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
             stateView.visibility = GONE
             updateBadge(null, active = false)
+        }
+    }
+
+    /** The card's tap and hold, and its icon's actions, as [buildTile] decided them. */
+    private fun bindTileActions(cardInteractive: Boolean, tapAction: ActionConfig, holdAction: ActionConfig, iconTapAction: ActionConfig, entityId: String?) {
+        isClickable = cardInteractive
+        if (cardInteractive) {
+            setOnClickListener { ctx.performAction(tapAction, entityId) }
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        }
+        bindHoldAction(holdAction, entityId)
+        if (iconInteractive) {
+            iconWrap.isClickable = true
+            applyHaRipple(iconWrap, 999f, ctx.theme.dark)
+            // ha-tile-icon[interactive]:active { transform: scale(1.2) }, over its 180 ms ease-in-out transition: the
+            // icon and its badge grow while pressed.
+            if (isTile) {
+                @Suppress("ClickableViewAccessibility")
+                iconWrap.setOnTouchListener { _, ev ->
+                    val frame = iconFrame
+                    when (ev.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> frame?.animate()?.scaleX(1.2f)?.scaleY(1.2f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                            frame?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
+                    }
+                    false
+                }
+            }
+            iconWrap.setOnClickListener { ctx.performAction(iconTapAction, entityId) }
+            // The tile's icon has no hold action (icon_hold_action is `none`), so its long press is its tap. A Mushroom
+            // card drawn here keeps the card's hold on the icon.
+            if (!isTile) iconWrap.bindHoldAction(ctx, holdAction, entityId)
         }
     }
 
@@ -1426,7 +1445,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      */
     private fun buildMushroomTemplate() {
         val raw = config.raw
-        val vertical = raw.optString("layout") == "vertical" || raw.optBoolean("vertical", false)
+        // migrateTemplateCardConfig: `layout` sets `vertical` only when `vertical` isn't set.
+        val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
         val multiline = raw.optBoolean("multiline_secondary", false)
         // Mushroom 5's `fixed-info-height` (HA 2026.8+, a card straight in a sections grid whose rows aren't "auto"):
         // a vertical card's primary sits on a 16 px line in a 32 px box, with 2 px gaps. Anywhere else (in a stack,
@@ -1598,6 +1618,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // HA's tile icon only draws its tinted shape when the icon is interactive.
             avatarBg.setColor(if (interactiveIcon && weather == null) withAlpha(tint, 0.2f) else Color.TRANSPARENT)
             if (iconName.isNotBlank() && weather == null) icon.setIcon(iconName.trim(), tint)
+            // No icon of its own (a picture still loading): nothing in the shape, not the last glyph.
+            if (iconName.isBlank() && !showPicture) icon.visibility = INVISIBLE
             // After setIcon, which drops a picture.
             icon.picture = weather
             mushroom?.iconColor = tint
@@ -1821,6 +1843,21 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      * `mdi:exclamation-thick` badge on `--rgb-danger`, the entity id as the primary line and "Entity not found" (Mushroom's
      * English; its other languages aren't bundled) as the secondary.
      */
+    private fun setMushroomActions(on: Boolean) {
+        if (on == mushroomActionsOn) return
+        mushroomActionsOn = on
+        if (on) {
+            builtActions?.invoke()
+        } else {
+            isClickable = false
+            isLongClickable = false
+            foreground = null
+            iconWrap.isClickable = false
+            iconWrap.isLongClickable = false
+            iconWrap.foreground = null
+        }
+    }
+
     private fun renderMushroomNotFound(entityId: String) {
         titleView.setTextIfChanged(entityId)
         stateView.visibility = VISIBLE

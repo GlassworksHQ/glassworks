@@ -230,6 +230,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 
     private fun renderShell(s: EntityState?) {
         primary.text = config.name(s) ?: s?.displayName ?: eid ?: ""
+        // Each render draws the badge afresh, as Mushroom's template does: none unless the card sets one (the climate
+        // card's action), so a "?" from an unavailable state goes when the entity comes back.
+        setBadge(null, 0)
         render(s)
         // Mushroom's `renderBadge` (utils/base-card.ts), which every one of these cards draws on its icon: an entity
         // that isn't available gets `mdi:help` on --rgb-warning, over any badge of the card's own.
@@ -733,13 +736,15 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val color = MushroomColors.parse(config.raw.optString("icon_color").ifEmpty { "blue" }, ctx.theme) ?: ctx.theme.primaryColor
     private val valueLabel = label(ctx, 15f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
     private var slider: HaHorizontalSliderView? = null
+    private var minus: FrameLayout? = null
+    private var plus: FrameLayout? = null
 
     init {
         val row = controlRow()
         if (buttons) {
-            addCell(row, mushroomButton("mdi:minus", "Decrease") { step(-1) })
+            minus = mushroomButton("mdi:minus", "Decrease") { step(-1) }.also { addCell(row, it) }
             addCell(row, valueLabel, 1.4f)
-            addCell(row, mushroomButton("mdi:plus", "Increase") { step(+1) })
+            plus = mushroomButton("mdi:plus", "Increase") { step(+1) }.also { addCell(row, it) }
         } else {
             val s = HaHorizontalSliderView(ctx, color) { frac ->
                 val st = eid?.let { ctx.store[it] }
@@ -774,7 +779,8 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     private fun step(dir: Int) {
-        val s = eid?.let { ctx.store[it] } ?: return
+        // Mushroom's controls are disabled while the entity isn't available: nothing is sent.
+        val s = eid?.let { ctx.store[it] }?.takeIf { !it.isUnavailable } ?: return
         val (min, max, stepSize) = bounds(s)
         // The pending target holds until HA reports it (an earlier press's ack doesn't end it), or for 5 s at most,
         // so a refused write doesn't keep the buttons ahead of the device. The 5 s count from the first unconfirmed press.
@@ -789,6 +795,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     private fun setValue(v: Double) {
         val id = eid ?: return
+        if (ctx.store[id]?.isUnavailable != false) return
         val domain = id.substringBefore('.')
         val svcDomain = if (domain == "input_number") "input_number" else "number"
         val clean: Number = if (abs(v - Math.rint(v)) < 1e-9) v.toLong() else Math.round(v * 1e6) / 1e6
@@ -803,14 +810,22 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // HA reported the value the last press asked for: nothing is pending any more (an earlier press's value
         // isn't it, so an ack of that one keeps the target).
         if (v != null && pendingValue == v) pendingValue = null
+        // `.disabled=${!isAvailable(entity)}` on the slider and the buttons: no value, no touch, no write.
+        val available = s != null && !s.isUnavailable
+        slider?.isEnabled = available
+        minus?.let { setMushroomButtonEnabled(it, available) }
+        plus?.let { setMushroomButtonEnabled(it, available) }
         val text = when {
-            v == null -> s?.state ?: "…"
+            // An unavailable or unknown number has no value to show (Mushroom formats NaN as nothing).
+            s == null -> "…"
+            v == null -> ""
             // Whole numbers only when the step, the range's start and the value all are: `min: 0.5, step: 1` shows 1.5.
             stepSize % 1.0 == 0.0 && min % 1.0 == 0.0 && v % 1.0 == 0.0 -> v.roundToInt().toString()
             else -> v.toString()
         }
-        valueLabel.text = s?.unit?.let { "$text $it" } ?: text
+        valueLabel.text = if (text.isEmpty()) "" else s?.unit?.let { "$text $it" } ?: text
         if (v != null) slider?.setValue(((v - min) / (max - min)).toFloat().coerceIn(0f, 1f), active = true)
+        else if (s != null) slider?.setValue(0f, active = false)
         // mushroom-number-value-control is always drawn (hasControls is true), disabled while unavailable.
         controls.visibility = if (s == null) GONE else VISIBLE
     }

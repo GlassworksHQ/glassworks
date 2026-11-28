@@ -23,6 +23,15 @@ changes, and each arm names the parity case or unit test that checks it.
   with upstream's render, or the unit test for an arm that acts rather than draws (a tap, an animation, a label).
   Parity cases stop CSS animations at their start, so animated arms are checked by unit tests.
 
+## State changes, not only states
+
+A branch table lists configs and states, but a card also has to get from one state to the next: a badge that goes when
+the entity comes back, controls that are disabled while it's unavailable, a "not found" card that gives way when the
+entity appears. Those arms only fail on a change, which a static parity case can't show. Each audit has a **State
+changes** section: unavailable and back, missing and found, and any state the card draws something extra for. Each
+change gets a `*-transition-*` parity case ([the harness's `before` key](../../../../tools/vitro-parity/README.md#state-changes))
+and a unit test for what it does (a tap, a write).
+
 ## When upstream moves
 
 1. Diff the pinned tag against the new one for the files each audit lists under **Sources**.

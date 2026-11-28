@@ -29,11 +29,12 @@ branch.
 | # | Arm | Mushroom | Vitro | Before | After | Checked by |
 |---|---|---|---|---|---|---|
 | M1 | No `entity` (every entity card's `render`) | `nothing`: an empty slot | `VitroView.buildCard`: an empty `View` for `MUSHROOM_ENTITY_CARDS` | missing (drew a card named after the config) | match | `mushroom-entity-no-entity` |
-| M2 | `renderNotFound`: the entity doesn't exist | Its card, a disabled `mdi:help` shape, `mdi:exclamation-thick` on `--rgb-danger`, the id over "Entity not found" | `TileCardView.renderMushroomNotFound` for the cards drawn with the tile's parts | missing (HA's "Entity not found" warning) | match in English; Mushroom's other languages aren't bundled | `mushroom-entity-not-found` |
+| M2 | `renderNotFound`: the entity doesn't exist | Its card, a disabled `mdi:help` shape, `mdi:exclamation-thick` on `--rgb-danger`, the id over "Entity not found"; `mushroom-state-item disabled`: no tap, hold or icon action | `TileCardView.renderMushroomNotFound`, `setMushroomActions(false)` for the cards drawn with the tile's parts | missing (HA's "Entity not found" warning, and its actions live) | match in English; Mushroom's other languages aren't bundled | `mushroom-entity-not-found`, `MushroomTemplateSourceTest.aMissingEntityHasNoActionsUntilItAppears` |
 | M3 | `renderNotFound` on a card with controls | Same | `MushroomShellCardView` | missing | missing | — |
-| M4 | `renderBadge`: unavailable | `mdi:help` on `--rgb-warning` (`--mush-rgb-warning`, `--mush-rgb-orange`, 255, 152, 0), 16 px, 3 px past the shape | `TileCardView.renderTileBadge` (not a tile), `MushroomShellCardView.renderShell` | missing (HA's `!` on the tile path, nothing on the shell) | match | `m-mushroom-*-unavailable` (8 cases) |
+| M4 | `renderBadge`: unavailable | `mdi:help` on `--rgb-warning` (`--mush-rgb-warning`, `--mush-rgb-orange`, 255, 152, 0), 16 px, 3 px past the shape; each render draws the badge afresh, so it goes when the entity comes back | `TileCardView.renderTileBadge` (not a tile), `MushroomShellCardView.renderShell` (badge cleared before each render) | missing (HA's `!` on the tile path, nothing on the shell) | match | `m-mushroom-*-unavailable` (8 cases), `mushroom-light-transition-unavailable-to-on`, `MushroomTemplateSourceTest.theUnavailableBadgeGoesWhenTheEntityComesBack*` |
 | M5 | `renderIcon` | `mushroom-shape-icon`, disabled while inactive | `updateBadge`, `setShape`, `setShapeDisabled` | match | match | the `m-mushroom-*` state matrix |
 | M6 | `renderStateInfo`: `formatEntityState` | "Unavailable", an option's label | `formattedState()`; the select card used the raw state, the climate card a lowercase "unavailable" | partial | match | `m-mushroom-select-*`, `m-mushroom-climate-*` |
+| M9 | The number card's controls while unavailable | Drawn, `.disabled=${!isAvailable}`: no value, no touch, no write | `MushroomNumberCardView.render`, `step`, `setValue` | hidden | match | `m-mushroom-number-number-unavailable`, `mushroom-number-transition-to-unavailable`, `MushroomTemplateSourceTest.theNumberCardsControlsAreDisabledWhileUnavailable` |
 | M7 | `setConfig`: `tap_action` and `hold_action` default to `more-info` | | `holdActionFor` | match | match | `HacsParityWaveTest` |
 | M8 | `getGridOptions`, `getCardSize` | Rows for the icon, the info and the controls; `min_rows` = `rows` | `HaGridSize.defaults` | not audited arm by arm | not audited | `d-mushroom-dense` |
 
@@ -42,26 +43,33 @@ branch.
 | # | Arm | Mushroom | Vitro | Before | After | Checked by |
 |---|---|---|---|---|---|---|
 | T1 | `migrateTemplateCardConfig`: `icon_color` → `color` (`color` wins) | | `buildMushroomTemplate`: reads `color`, else `icon_color` | missing (`color` not read; `native-options.json` sent it to an island) | match | `mushroom-template-color` |
-| T2 | `layout` → `vertical`; `fill_container` dropped | | `vertical`, `fill_container` ignored | match | match | `mushroom-template-vertical-grid` |
+| T2 | `layout` → `vertical` only when `vertical` isn't set; `fill_container` dropped | `layout: vertical` with `vertical: false` is horizontal | `buildMushroomTemplate`, `HaGridSize.defaults` | wrong (`layout` won over `vertical: false`) | match | `mushroom-template-vertical-grid`, `MushroomTemplateSourceTest.colorWinsOverIconColorAndLayoutYieldsToVertical` |
 | T3 | `setConfig` with an `entity`: `tap_action` more-info, `icon_tap_action` toggle for `DOMAINS_TOGGLE`, `button`, `input_button`, `scene` | | `mushroomIconDefault` | match | match | `mushroom-template` |
 | T4 | No `hold_action` by default | A long press is the tap | `ActionConfig.parse(hold_action, "none")` | missing (More Info) | match | `MushroomTemplateSourceTest` |
 | T5 | `_hasCardAction` false | No button role, no ripple | `cardAction` | missing | match | `MushroomTemplateSourceTest` |
 | T6 | `icon` or `picture` empty | No `ha-tile-icon` at all | `refreshAvatar`: the icon box is gone | missing (an `mdi:home` shape) | match | `mushroom-template-no-icon` |
 | T7 | `primary` and `secondary` empty | No `ha-tile-info` | Both lines gone | match | match | `mushroom-template-icon-only` |
 | T8 | `picture` | `ha-tile-icon` image, round | `CircleCropDrawable` | match | match | `mushroom-template-picture` |
-| T9 | `getWeatherSvgIcon`: icon `weather-<condition>` | Mushroom's weather picture at 36 px, no shape | `HaWeatherSvg.forCondition` in the icon | missing (an MDI glyph); a literal `weather-` icon still falls back (`native-options.json`) | match for a templated icon | `mushroom-template-weather-icon` |
+| T9 | `getWeatherSvgIcon`: icon `weather-<condition>`, one of the 14 `weatherSVGs` | Mushroom's weather picture at 36 px, no shape | `HaWeatherSvg.forCondition` in the icon | missing (an MDI glyph; a literal one went to the island) | match, literal or templated | `mushroom-template-weather-icon`, `native-options-cases.json` |
+| T9b | `weather-<name>` outside the 14 | `ha-state-icon` with a bare name: no glyph | — | routed (literal); a template that renders one draws a stand-in glyph | routed (literal); templated still differs | `native-options-cases.json` |
 | T10 | `badge_icon` | `ha-tile-badge` on `--badge-color`, else `--secondary-text-color` | `refreshBadge` | wrong (`--primary-color`) | match | `mushroom-template-badge-default` |
 | T11 | `badge_text` | Bold 0.8rem text in the badge | — | routed | routed | `native-options.json` |
 | T12 | `multiline_secondary` | `pre-wrap`, 10 px top and bottom padding | `buildMushroomTemplate` | match | match | — |
 | T13 | `fixedInfoHeight` (HA 2026.8+, a grid cell, rows not `auto`) | 2 px gaps, 16 px primary line in a 32 px box | `fixedInfo` | match | match | `mushroom-template-vertical-grid` |
 | T14 | `features`, `features_position`, `area`, `entity_id` | | — | routed | routed | `native-options.json` |
+| T14b | `double_tap_action` (part of `_hasCardAction`) | | — | routed (only `none`) | routed | `native-options.json` (`@doubleTap`) |
+| T16 | `getGridOptions`: rows 0 without content; `vertical` adds a row only for `primary`, or `secondary` without `icon`; `multiline_secondary` returns no `rows` | | `HaGridSize.defaults` | partial (`vertical` always added a row, and `layout` won over `vertical`) | match, except rows 0, which Vitro leaves to the content | — |
+| T17 | `getCardSize`: content or inline features, + vertical, + feature rows | | `HaCardSize` (the card's own height) | not checked | not checked | — |
+| T18 | `_tryConnectKey`'s catch: a template that fails `strict` rendering shows its raw text | | `ctx.subscribeTemplate` gets no result: the field stays empty | differs | differs (needs the render error passed through) | — |
+| T19 | An icon template that renders `""` while a `picture` loads | No icon in the shape | `refreshAvatar` hides the glyph | wrong (the last glyph stayed) | match | — |
 | T15 | Templates with `user`, `config` or `area` | Mushroom's variables | — | routed | routed | `native-options.json` |
 
 ## Entity card (`cards/entity-card/entity-card.ts`)
 
 | # | Arm | Mushroom | Vitro | Before | After | Checked by |
 |---|---|---|---|---|---|---|
-| E1 | No entity, entity not found | M1, M2 | | missing | match | M1, M2 |
+| E1 | No entity, entity not found, and found again | M1, M2; the card comes back whole, actions included | | missing | match | M1, M2, `mushroom-entity-transition-missing-to-found` |
+| E6 | `renderNotFound` with `icon_type: none`, or both infos `none` | The state item drops those slots | — | routed (`native-options.json` allows `icon`, `name` and `state` only) | routed | `native-options.json` |
 | E2 | `computeEntityPicture` with `icon_type: entity-picture` | The picture | `TileCardView.renderPicture` | match | match | `mushroom-person` (picture) |
 | E3 | `renderIcon` with `icon_color` | `--icon-color` and a 20% shape | `mushroomIconColor` | match | match | `m-mushroom-entity-*` |
 | E4 | `renderBadge` | M4 | | missing | match | `m-mushroom-entity-sensor-unavailable` |
@@ -87,11 +95,25 @@ branch.
 
 | | Arms | Matching before | Matching after | Routed | Still different |
 |---|---:|---:|---:|---:|---:|
-| Shared | 8 | 2 | 6 | 0 | 2 (M3, M8 not audited) |
-| Template | 15 | 6 | 12 | 3 (T11, T14, T15) | 0 |
-| Entity | 5 | 3 | 5 | 0 | 0 |
+| Shared | 9 | 2 | 7 | 0 | 2 (M3, M8 not audited) |
+| Template | 21 | 5 | 13 | 5 (T9b, T11, T14, T14b, T15) | 3 (T16's rows 0, T17 not checked, T18) |
+| Entity | 6 | 3 | 5 | 1 (E6) | 0 |
 | Weather chip | 2 | 0 | 2 | 0 | 0 |
-| **All** | **30** | **11** | **25** | **3** | **2** |
+| **All** | **38** | **10** | **27** | **6** | **5** |
+
+## State changes
+
+A static capture only shows a card drawn straight into one state. What a card has to undo when its entity changes (a
+badge, disabled controls, a not-found card) only shows when it draws one state and then another, so each family has
+transition cases: the parity case's `before` states are drawn first, then the case's own
+([the harness's state changes](../../../../tools/vitro-parity/README.md#state-changes)), and unit tests for what acts.
+
+| Change | Mushroom | Checked by |
+|---|---|---|
+| Unavailable → on (a card with controls) | The `?` badge goes, the controls come back | `mushroom-light-transition-unavailable-to-on`, `MushroomTemplateSourceTest.theUnavailableBadgeGoesWhenTheEntityComesBackOnACardWithControls` |
+| Unavailable → on (drawn with the tile's parts) | The `?` badge goes | `MushroomTemplateSourceTest.theUnavailableBadgeGoesWhenTheEntityComesBackOnACardDrawnWithTheTilesParts` |
+| Missing → found | The not-found card gives way to the entity, actions included | `mushroom-entity-transition-missing-to-found`, `MushroomTemplateSourceTest.aMissingEntityHasNoActionsUntilItAppears` |
+| A number → unavailable | The slider loses its value and is disabled; no write | `mushroom-number-transition-to-unavailable`, `MushroomTemplateSourceTest.theNumberCardsControlsAreDisabledWhileUnavailable` |
 
 ## What changes in 2026.12
 

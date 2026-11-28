@@ -6,7 +6,13 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.MushroomLightCardView
+import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.weatherChipLabel
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -22,10 +28,12 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /**
- * The arms of Mushroom 5.3.0's template card that act rather than draw (engines/engine-vitro/docs/source-audit/mushroom.md):
- * no default hold action, and no button without a card action.
+ * The arms of Mushroom 5.3.0 that act rather than draw, and the state changes a static parity capture can't see
+ * (engines/engine-vitro/docs/source-audit/mushroom.md): unavailable and back, missing and found, controls while
+ * unavailable, `color` versus `icon_color`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -33,11 +41,12 @@ class MushroomTemplateSourceTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val moreInfo = mutableListOf<String>()
+    private val calls = mutableListOf<String>()
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+        accessToken = { FakeHaServer.TOKEN }, callService = { d, svc, data, _ -> calls += "$d.$svc ${data?.opt("value")}" },
         navigate = {}, openMoreInfo = { moreInfo += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
@@ -63,5 +72,99 @@ class MushroomTemplateSourceTest {
         assertFalse(TileCardView(ctx(), card("""{"type": "custom:mushroom-template-card", "primary": "Hello"}""")).isClickable)
         assertTrue(TileCardView(ctx(), card("""{"type": "custom:mushroom-template-card", "primary": "Hello",
             "tap_action": {"action": "navigate", "navigation_path": "/lovelace/0"}}""")).isClickable)
+    }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** Whether Mushroom's unavailable badge (`mdi:help` in a disc) shows on [card]. */
+    private fun helpBadgeShown(card: View) = all(card).filterIsInstance<MdiIconView>()
+        .any { it.icon == "mdi:help" && (it.parent as View).visibility == View.VISIBLE && (it.parent as View).width >= 0 && isBadge(it) }
+
+    private fun isBadge(icon: MdiIconView): Boolean = (icon.parent as? ViewGroup)?.let { it.childCount == 1 } == true
+
+    private fun put(id: String, state: String, attrs: Map<String, Any?> = emptyMap()) {
+        store.putLocal(EntityState(id, state, mapOf("friendly_name" to id.substringAfter('.')) + attrs))
+        ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun theUnavailableBadgeGoesWhenTheEntityComesBackOnACardWithControls() {
+        val dims = mapOf("supported_color_modes" to listOf("brightness"), "brightness" to 128)
+        put("light.kitchen", "unavailable", dims)
+        val card = MushroomLightCardView(ctx(), card("""{"type": "custom:mushroom-light-card", "entity": "light.kitchen", "show_brightness_control": true}"""))
+        assertTrue(helpBadgeShown(card))
+        put("light.kitchen", "on", dims)
+        assertFalse(helpBadgeShown(card))
+        put("light.kitchen", "unavailable", dims)
+        assertTrue(helpBadgeShown(card))
+    }
+
+    @Test
+    fun theUnavailableBadgeGoesWhenTheEntityComesBackOnACardDrawnWithTheTilesParts() {
+        put("sensor.attic", "unavailable")
+        val card = TileCardView(ctx(), card("""{"type": "custom:mushroom-entity-card", "entity": "sensor.attic"}"""))
+        assertTrue(helpBadgeShown(card))
+        put("sensor.attic", "21")
+        assertFalse(helpBadgeShown(card))
+    }
+
+    @Test
+    fun aMissingEntityHasNoActionsUntilItAppears() {
+        store.markSnapshot(emptySet())
+        val card = TileCardView(ctx(), card("""{"type": "custom:mushroom-entity-card", "entity": "sensor.renamed"}"""))
+        ShadowLooper.idleMainLooper()
+        assertTrue(all(card).filterIsInstance<android.widget.TextView>().any { it.text == "Entity not found" })
+        assertFalse(card.isClickable)
+        assertFalse(card.isLongClickable)
+        put("sensor.renamed", "4")
+        assertTrue(card.isClickable)
+        assertTrue(card.isLongClickable)
+        assertFalse(all(card).filterIsInstance<android.widget.TextView>().any { it.text == "Entity not found" })
+        card.performClick()
+        assertEquals(listOf("sensor.renamed"), moreInfo)
+    }
+
+    @Test
+    fun theNumberCardsControlsAreDisabledWhileUnavailable() {
+        val range = mapOf("min" to 0.0, "max" to 10.0, "step" to 1.0)
+        put("input_number.volume", "4", range)
+        val card = MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "input_number.volume", "display_mode": "buttons"}"""))
+        val plus = all(card).first { it.contentDescription == "Increase" }
+        plus.performClick()
+        assertEquals(listOf("input_number.set_value 5"), calls)
+        calls.clear()
+        put("input_number.volume", "unavailable", range)
+        assertFalse(plus.isEnabled)
+        plus.performClick()
+        assertTrue(calls.toString(), calls.isEmpty())
+        // No value to show, not the raw "unavailable".
+        assertFalse(all(card).filterIsInstance<android.widget.TextView>().any { it.text == "unavailable" })
+        put("input_number.volume", "6", range)
+        assertTrue(plus.isEnabled)
+        // A slider is disabled too.
+        put("number.fan_level", "unavailable", range)
+        val slider = MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "number.fan_level"}"""))
+        assertTrue(all(slider).none { it is dev.glassworks.engine.vitro.cards.HaHorizontalSliderView && it.isEnabled })
+    }
+
+    @Test
+    fun colorWinsOverIconColorAndLayoutYieldsToVertical() {
+        fun tint(json: String) = TileCardView(ctx(), card(json)).mushroom!!.iconColor
+        val amber = tint("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "color": "amber"}""")
+        assertEquals(amber, tint("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "color": "amber", "icon_color": "red"}"""))
+        assertEquals(tint("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "color": "red"}"""),
+            tint("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "icon_color": "red"}"""))
+        // migrateTemplateCardConfig: `layout` sets `vertical` only when it isn't set.
+        fun vertical(json: String) = (TileCardView(ctx(), card(json)).mushroom!!.row.orientation == android.widget.LinearLayout.VERTICAL)
+        assertTrue(vertical("""{"type": "custom:mushroom-template-card", "primary": "A", "layout": "vertical"}"""))
+        assertFalse(vertical("""{"type": "custom:mushroom-template-card", "primary": "A", "layout": "vertical", "vertical": false}"""))
+    }
+
+    @Test
+    fun theWeatherChipSaysUnknownForAMissingTemperature() {
+        val chip = JSONObject("""{"type": "weather", "show_conditions": true, "show_temperature": true}""")
+        assertEquals("Unavailable \u2E31 Unknown", weatherChipLabel(chip, EntityState("weather.home", "unavailable", emptyMap())))
+        assertEquals("Unavailable", weatherChipLabel(JSONObject("""{"type": "weather", "show_conditions": true}"""), EntityState("weather.home", "unavailable", emptyMap())))
     }
 }

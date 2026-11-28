@@ -153,6 +153,14 @@ data class ParityCase(
      * compared) or `frontend` (its view opens in HA's frontend, so there is nothing of Vitro's to compare).
      */
     val route: String = ParityRoute.NATIVE,
+    /**
+     * `before`: a state change, for what a card must undo when its entity changes (a badge that has to go, controls
+     * that come back). `{"states": {"light.x": {"state": "unavailable", "attributes": {...}}, "sensor.y": null}}`: Vitro
+     * draws the case with these first (`null`: the entity doesn't exist yet), then with the reference's states, and the
+     * second drawing is compared. HA's reference is the final state as usual: HA's cards draw a state the same whatever
+     * came before it, so capture.mjs ignores the key.
+     */
+    val before: JSONObject? = null,
 ) {
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
@@ -194,6 +202,9 @@ data class ParityCase(
                 viewConfig = o.optJSONObject("view_config"),
                 moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
                 view = o.optString("view").ifBlank { null },
+                before = o.optJSONObject("before")?.also { b ->
+                    require(b.optJSONObject("states") != null) { "$id: `before` needs `states`" }
+                },
                 route = o.optString("route", ParityRoute.NATIVE).also {
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
