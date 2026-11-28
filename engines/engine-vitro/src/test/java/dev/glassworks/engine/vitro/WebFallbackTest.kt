@@ -52,6 +52,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class WebFallbackTest {
+    /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     /** The picture loads a test starts are all back before the next test: one in flight lands in its looper (D28). */
     private val pendingImagesBefore = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get()
 
@@ -1177,5 +1180,5 @@ class WebFallbackTest {
     }
 
     private fun hasText(v: View, text: String): Boolean =
-        (v is TextView && v.text.toString() == text) || (v is ViewGroup && (0 until v.childCount).any { hasText(v.getChildAt(it), text) })
+        text in drawnWords(v) || (v is ViewGroup && (0 until v.childCount).any { hasText(v.getChildAt(it), text) })
 }

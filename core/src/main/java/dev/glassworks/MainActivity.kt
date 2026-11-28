@@ -17,7 +17,6 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.net.Uri
 import android.widget.Toast
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
@@ -361,13 +360,15 @@ open class MainActivity : Activity() {
     /**
      * Loads the dashboard. Signed in with the QR code → with `external_auth=1` (the frontend then
      * gets tokens from the app); otherwise as before (the GeckoView's own login session). No URL
-     * yet (setting "auto", HA not found) → the "Where is Home Assistant?" screen.
+     * yet (setting "auto", HA not found) → the "Where is Home Assistant?" screen. [home]: the Home key's, a new start
+     * ([dev.glassworks.engine.Page.loadHome]).
      */
-    private fun loadDashboard() {
+    private fun loadDashboard(home: Boolean = false) {
+        fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
         glassworks.screen.testDashboard?.let { test ->
             Log.i(TAG, "Showing the test's dashboard (its hold); the saved dashboard and the sign-in stay as they are")
             dashboardLoadAt = SystemClock.elapsedRealtime()
-            page?.load(test)
+            go(test)
             return
         }
         val url = prefs.url
@@ -388,7 +389,7 @@ open class MainActivity : Activity() {
         }
         dashboardLoadAt = SystemClock.elapsedRealtime()
         authRedirectGuard.onDashboardLoad()
-        page?.load(externalize(url))
+        go(externalize(url))
     }
 
     private var dashboardLoadAt = 0L
@@ -900,7 +901,7 @@ open class MainActivity : Activity() {
     // ---- intents (see app/README.md):
     //   --es url <url>          set + persist the dashboard URL
     //   --es open <url>         navigate once, without persisting
-    //   --ez test_hold true [--ei test_hold_s 1800] [--es test_dashboard http://127.0.0.1:<port>/…]
+    //   --ez test_hold true [--ei test_hold_s 1800] [--es test_dashboard http://127.0.0.1:<port>/… or a LAN IP]
     //                           a test's hold (ScreenPolicy.testHold), and its own dashboard while it lasts
     //   --ef zoom 1.25          CSS px ratio (0 = auto); restarts the process
     //   --es secure_hosts a,b   extra secure-context hosts; restarts the process
@@ -918,6 +919,22 @@ open class MainActivity : Activity() {
         super.onNewIntent(intent)
         screenExtras(intent, runtime.app::trustsExtras)
         applyIntent(intent, fromNewIntent = true)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
+    }
+
+    /**
+     * Home (the panel is the home app): back to the dashboard the panel is set to, from any page Home Assistant's
+     * frontend shows (`/history`, a page HA's router sent to its own Home panel), with Vitro on or off, as a new start
+     * (Back doesn't return to the page Home left). Not during setup or with the settings menu open, and no reload when
+     * the page is the dashboard already. A pane's layer over the page (a notification's view) stays as it is.
+     */
+    private fun goHome() {
+        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return
+        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) return
+        val dashboard = glassworks.screen.testDashboard ?: prefs.url.ifEmpty { return }
+        if (currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
+        Log.i(TAG, "Home: back to the dashboard")
+        loadDashboard(home = true)
     }
 
     private fun applyIntent(intent: Intent?, fromNewIntent: Boolean) {
@@ -1010,7 +1027,22 @@ open class MainActivity : Activity() {
             page?.reload()
         }
         // One-off navigation that does NOT change the saved dashboard URL.
-        if (fromNewIntent) intent.getStringExtra("open")?.takeIf { it.isNotBlank() }?.let { page?.load(it) }
+        if (fromNewIntent) intent.getStringExtra("open")?.takeIf { it.isNotBlank() }?.let(::openOnce)
+    }
+
+    /**
+     * `--es open <url>`: a URL as it is, or a path on Home Assistant (`/history`, query and fragment kept) on the origin
+     * the dashboard loads from: the test hold's while it has one, else the saved dashboard's as the panel reaches it
+     * ([KioskPrefs.url]). The legacy engine's lockdown started with that same origin ([engineStartWanted]).
+     */
+    private fun openOnce(ref: String) {
+        val base = glassworks.screen.testDashboard ?: prefs.url
+        val url = FrontendUrls.resolve(ref, base)
+        if (url == null) {
+            Log.w(TAG, "open: not a URL, nor a path on a known Home Assistant; nothing opens")
+            return
+        }
+        page?.load(url)
     }
 
     // ---- immersive full screen
@@ -1253,11 +1285,9 @@ open class MainActivity : Activity() {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
-        // Home Assistant and the secure-context hosts, and a test's own dashboard while it has one (#847).
-        override fun trusts(url: String): Boolean = TrustedPages.trusts(
-            url, HaAuth.signedInBase,
-            prefs.secureHosts() + listOfNotNull(glassworks.screen.testDashboard?.let { Uri.parse(it).host }),
-        )
+        // Home Assistant and the secure-context hosts, and a test's own dashboard's origin while it has one (#847).
+        override fun trusts(url: String): Boolean =
+            TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts(), glassworks.screen.testDashboard)
 
         override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
             val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }

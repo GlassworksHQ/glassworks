@@ -121,8 +121,20 @@ open class PlatformApi(
     /** A drawable's rounded outline can be read back: `Outline.getRadius` (and `GradientDrawable`'s getters) exist (Android 7). */
     val hasGradientDrawableGetters: Boolean get() = apiLevel >= 24
 
+    /**
+     * A hardware-accelerated canvas draws `Paint.setShadowLayer` around shapes, not only text (Android 9). Below it,
+     * a shape's soft shadow has to be drawn some other way.
+     */
+    val hasHardwareShapeShadows: Boolean get() = apiLevel >= 28
+
     /** `TextView.setFallbackLineSpacing` exists, so text can keep CSS line boxes exact (Android 9). */
     val hasFallbackLineSpacing: Boolean get() = apiLevel >= 28
+
+    /**
+     * A TextView lays out even its "boring" one-line text with fallback fonts' line heights (`BoringLayout.isBoring`
+     * and `make` with `useFallbackLineSpacing`, Android 13): text a view draws itself the same way does too.
+     */
+    val hasBoringFallbackLineSpacing: Boolean get() = apiLevel >= 33
 
     /** `Font.Builder` can load a variable font from memory (Android 10). */
     val hasFontBuilder: Boolean get() = apiLevel >= 29

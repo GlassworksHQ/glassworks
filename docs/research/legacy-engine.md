@@ -667,6 +667,91 @@ legacy engine for chunks that don't load on an emulator, check `uptime` on the h
 Lesson for the next blank HA page on the legacy engine: open the same URL in a desktop browser before suspecting
 GeckoView 144. HA renames and removes frontend routes between releases.
 
+## `--es open /history` refused on the Mirror: a path has no origin (2026-11-28)
+
+**Result: the app handed the `open` extra to the engine as it came, so a bare path (`/history`) reached Vitro's
+fallback, and the legacy lockdown, without an origin. The app now puts a path on the dashboard's origin before any
+engine gets it (`FrontendUrls.resolve`), and Vitro does the same for a path that reaches its `load`.**
+
+**How we got here.** On the lululemon Mirror (Android 6, legacy GeckoView 144, a generic legacy test build of
+`exp/vitro` at 6e7f5b74e, Vitro on, HA 2026.11.0), `am start … --es open /history` (also `/logbook`,
+`/config/dashboard`) logged `Routing non-dashboard URL to fallback engine: /history`, then
+`Lockdown: refused page from a URL without a network origin`, and the screen showed the lockdown's "This address
+isn't the Home Assistant address the panel started with" note. On a Pixel Tablet (GeckoView 159), a fallback route
+had logged a full URL (`http://…/<dashboard>/camera`) and opened. Two readings fit: Vitro dropped the origin on its
+way to the fallback, or nothing ever added one. #983 had just changed how the app writes Home Assistant's address
+(default ports dropped), so a mismatch of `:80`/`:443` between the URL and the lockdown's origin was a third.
+
+The log settled it (**read**, `core/.../MainActivity.kt`, `applyIntent`): `open` went to `page.load(it)` as it
+came, and `VitroEngine.load` routes a URL that isn't a dashboard straight to `openInFallback`. The tablet's full URL
+was a dashboard view Vitro hands to the fallback, which `buildViewUrl` writes on the page's origin, so it never took
+this path. The lockdown
+was right to refuse: `Origin.of("/history")` is null, and a page with no origin never matches the dashboard's. #983
+isn't the cause: the refused URL had no port at all. Every other source of a URL already had an origin: a card's
+`navigate` and `url` actions and an island's links (`navigateInPlace`), More Info's "open in Home Assistant"
+(`buildViewUrl`), the core's notification views (absolute links, `NotifyRequest`), and Back (the URLs loaded before).
+
+**What changed.** A path (`/history`, `logbook?entity_id=…`, `#top`) goes on the origin the dashboard loads from:
+the test hold's while there is one, else `KioskPrefs.url`'s, which is what the lockdown started with
+(`engineStartWanted`). The origin is `OAuth.origin`'s (lower case, default port dropped), the query and fragment are
+kept, and a path in the dashboard's address is no prefix: Home Assistant serves its frontend at the root and has no
+setting for a base path. A URL with a scheme stays as it is, and a scheme-relative `//host` opens nothing.
+
+**Tests (verified 2026-11-28, unit tests only):** `FrontendUrlsResolveTest` (core), `VitroFallbackReturnTest`
+(`open /history` with Vitro on: the fallback gets `http://192.0.2.10:8123/history`, also on `:80`, `:443` and
+`:8443` dashboards, and from a card's `navigate`), `GeckoBehaviourPinTest` (the real `MainActivity` on GeckoView,
+Vitro off) and `LockdownPolicyTest` (the resolved URL loads under the lockdown for each port form, the bare path
+doesn't). **Untested** on the Mirror itself: the re-check is to run the same three `open`s there with Vitro on and
+off.
+
+## Back from History landed on HA's Home panel: `/home` isn't Overview (2026-11-28)
+
+**Result: Vitro read `/home` as Home Assistant's default Lovelace dashboard (Overview). In HA 2026.11 it's HA's own
+Home panel, and the route HA's router puts in place of one the user has no panel for. Vitro now leaves `/home` to HA's
+frontend, Back from a page HA's frontend draws returns to the last view Vitro drew (or the panel's dashboard), and
+the Home key goes back to the dashboard.**
+
+**How we got here.** After the `open` fix above, the same Mirror (legacy build of `exp/vitro` at 1c58990, Vitro on)
+opened `/history`, `/logbook` and `/history?…` correctly. But after `--es open /config/dashboard`, and after Back on
+History, the log read `Home Assistant didn't give the dashboard config for the default dashboard: config_not_found`,
+then `Routing non-dashboard URL to fallback engine: http://…/home?…`. The panel sat on HA's generated home page in
+the fallback, Back didn't leave it, and neither did `KEYCODE_HOME`. Only a restart did. Nothing had loaded `/home`,
+so the first question was who wrote it.
+
+1. **HA's router (read, the 2026.11 frontend, `hass_frontend-20261028.5`, `app.5ce0ede93b3f9512.js`,
+   `partial-panel-resolver`'s `beforeRender`, and `src/data/panel.ts`).** A route that isn't one of the user's panels,
+   or any route before the panels arrive, renders the default panel, and the router replaces the URL with
+   `/<default panel><search>` (`navigate(…, {replace: true})`). In 2026.11 `DEFAULT_PANEL` is `HOME_PANEL`, `home`.
+   The user's or the system's `default_panel` overrides it, and `lovelace` only counts while Overview has a config of
+   its own. So `/config/dashboard`, for a user who isn't an administrator, turns
+   into `/home?external_auth=1` in the fallback. Clarity's fake HA (`tools/perf/dashboards.py`, `panels()`) already
+   serves `home` as its own panel (`component_name: "home"`, no config).
+2. **Vitro (read, `LovelaceParser.parseRoute`, `isDashboardUrl`).** `home` was mapped to the default storage
+   dashboard, a mapping from v0.1. The fallback's `onLocationChange(/home?…)` then looked like a dashboard Vitro
+   draws, so Vitro took the page back and asked for Overview's config, which HA's generated Overview doesn't have
+   (`config_not_found`). Vitro then marked the default dashboard as HA's and put `/home?…` back in the fallback,
+   started over, without its history. HA dashboards' own `url_path` always has a hyphen, so `home` is never one.
+3. **Back (read, `VitroEngine.goBack`, `load`).** Every `load` pushed the URL before it, fallback pages included. The
+   hand-back had pushed `/config/dashboard` and then loaded `/home`, so Back on History went to `/home` again (the
+   second `config_not_found` in the log), and the Back after that went to `/config/dashboard`, which HA's router turns
+   into `/home` once more. The core's `onNewIntent` did nothing for the Home key.
+
+**What changed.** `home` is in `NON_DASHBOARD_PREFIXES`. Back from a fallback page goes through that page's own
+history first, as before, and then to the latest entry of Vitro's history that Vitro draws itself, skipping the
+pages HA's frontend drew on the way. When there is none, it goes to the panel's dashboard, even one HA's frontend
+draws (no config), unless that is the page already. Home (`CATEGORY_HOME`, the panel being the home app) loads the
+dashboard unless the page is on it (`FrontendUrls.onDashboard`: any host the app loads from, a dashboard set without
+a view on any of its views, `/` on `/home` or Overview), as a new start (`Page.loadHome`: Vitro drops its history, so
+Back on the dashboard doesn't reopen the page Home left). On a host java.net.URI reads none from (`home_assistant`),
+which Vitro leaves to HA's frontend, Back on the dashboard loads nothing instead of reloading it each time. `/` itself still reads as Overview (Vitro draws it when it has a config; else
+HA's frontend shows the default panel); that's unchanged.
+
+**Tests (verified 2026-11-28, unit tests only):** `VitroFallbackReturnTest`: HA's Home panel stays in the fallback
+with no Overview request; the Mirror's steps (`open /config/dashboard` → `/home`, `open /history`, Back) end on the
+panel's dashboard natively; fallback pages in a row are one step back; a configured dashboard with no config is still
+Back's target. `LovelaceModelTest` pins `/home` as no dashboard. `GeckoBehaviourPinTest` pins Home on GeckoView,
+Vitro off. **Untested** on the Mirror: the same steps with Vitro on and off, and Home where the app is the home app.
+
 ## How to reproduce
 
 Off-device: `./gradlew :engine-gecko-legacy:testDebugUnitTest` (the policy in Kotlin and in `policy.js`, the gate).

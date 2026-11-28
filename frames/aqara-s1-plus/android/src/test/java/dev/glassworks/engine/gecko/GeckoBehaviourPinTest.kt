@@ -162,6 +162,57 @@ class GeckoBehaviourPinTest {
         assertEquals(emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("open", "  ")) })
     }
 
+    /**
+     * A path opens on Home Assistant's origin, its query and fragment kept: the engine never gets the bare path, which
+     * GeckoView can't load and the legacy engine's lockdown refuses for its missing origin (the Mirror, Vitro's fallback).
+     */
+    @Test
+    fun `open with a path loads it on the dashboard's origin`() = harness().use { h ->
+        assertEquals(listOf("s1.load $base/history"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "/history")) })
+        assertEquals(
+            listOf("s1.load $base/logbook?entity_id=light.kitchen#top"),
+            h.eventsDuring { h.newIntent(Intent().putExtra("open", "/logbook?entity_id=light.kitchen#top")) },
+        )
+        assertEquals(listOf("s1.load $base/config/dashboard"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "config/dashboard")) })
+        assertEquals("a scheme-relative URL names a host", emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("open", "//192.0.2.30/history")) })
+        assertEquals(dash, KioskPrefs(h.app).urlSetting)
+    }
+
+    @Test
+    fun `open with a path drops the default port as the panel writes Home Assistant's address`() =
+        harness(prefs = { it.urlSetting = "http://192.0.2.10:80/lovelace/0" }).use { h ->
+            assertEquals(listOf("s1.load http://192.0.2.10/history"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "/history")) })
+        }
+
+    /**
+     * Home (the panel is the home app) goes back to the dashboard from any page HA's frontend shows: on the Mirror, a page
+     * HA's router had sent to its own Home panel stayed there until the app restarted. On the dashboard, nothing reloads.
+     */
+    @Test
+    fun `home goes back to the dashboard from another page, and does nothing on it`() = harness().use { h ->
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        h.newIntent(Intent().putExtra("open", "/history"))
+        h.at("$base/home?external_auth=1")
+        assertEquals(listOf("s1.load $dash"), h.eventsDuring { h.newIntent(home) })
+        h.at("$dash?external_auth=1")
+        assertEquals("already there", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+        assertEquals(dash, KioskPrefs(h.app).urlSetting)
+    }
+
+    /**
+     * On the dashboard, Home reloads nothing: a dashboard set without a view is on any of its views (FrontendUrlsResolveTest
+     * pins the hosts java.net.URI reads none from, and HA's root).
+     */
+    @Test
+    fun `home on a view of a dashboard set without one does nothing`() =
+        harness(prefs = { it.urlSetting = "$base/dashboard-wall" }).use { h ->
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            h.at("$base/dashboard-wall/kitchen")
+            assertEquals("a view of it", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+            h.at("$base/history")
+            assertEquals("not vacuous", listOf("s1.load $base/dashboard-wall"), h.eventsDuring { h.newIntent(home) })
+        }
+
     @Test
     fun `reload reloads, and comes before a one-off open in the same intent`() = harness().use { h ->
         assertEquals(listOf("s1.reload"), h.eventsDuring { h.newIntent(Intent().putExtra("reload", true)) })

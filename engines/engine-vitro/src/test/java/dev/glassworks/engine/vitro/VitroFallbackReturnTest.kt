@@ -15,6 +15,8 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -39,6 +41,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroFallbackReturnTest {
+    /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
     private val wall = "$base/wall-test/wall"
@@ -153,6 +158,78 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$base/history"), fp.loads.toList())
     }
 
+    // ---- Paths the app is asked to open ----
+
+    /**
+     * The Mirror (Android 6, legacy engine): `--es open /history` reached the fallback as the bare path, and its lockdown
+     * refused it as "a URL without a network origin". A path goes on Home Assistant's origin before the fallback gets
+     * it, its query and fragment kept, on the first load (the configured dashboard's origin) and on a later one.
+     */
+    @Test fun aPathTheAppIsAskedToOpenReachesTheFallbackAsAUrlOnHomeAssistant() {
+        val fb = RecordingEngine(lockedDown = true)
+        val page = page(engine(fb))
+        page.load("/history?entity_id=light.kitchen#top")
+        idle()
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+        assertEquals(listOf("$base/history?entity_id=light.kitchen#top"), fp.loads.toList())
+
+        page.goBack()
+        awaitMain("the dashboard") { host.messages("ready").isNotEmpty() }
+        page.load("/logbook")
+        idle()
+        page.load("config/dashboard")
+        idle()
+        assertEquals(listOf("$base/history?entity_id=light.kitchen#top", "$base/logbook", "$base/config/dashboard"), fp.loads.toList())
+        assertTrue("every load has Home Assistant's origin", fp.loads.all { it.startsWith("$base/") })
+
+        // A dashboard path draws natively, on Home Assistant's origin.
+        page.load("/wall-test/wall")
+        idle()
+        assertNative(page, fp)
+        assertEquals("$base/wall-test/wall", host.locations.last())
+    }
+
+    @Test fun aPathOnANonDefaultPortOrADefaultOneGoesOnTheOriginAsThePanelWritesIt() {
+        for ((dashboard, expected) in listOf(
+            "http://192.0.2.10:80/lovelace/0" to "http://192.0.2.10/history",
+            "https://192.0.2.10:443/lovelace/0" to "https://192.0.2.10/history",
+            "https://192.0.2.10:8443/lovelace/0" to "https://192.0.2.10:8443/history",
+            // A host java.net.URI reads none from (an underscore): the origin as Android's Uri reads it.
+            "http://home_assistant:8123/lovelace/0" to "http://home_assistant:8123/history",
+        )) {
+            val fb = RecordingEngine(lockedDown = true)
+            val page = page(engine(fb, settings.copy(dashboard = dashboard)))
+            page.load("/history")
+            idle()
+            assertEquals(dashboard, listOf(expected), fb.fallbackPage().loads.toList())
+        }
+    }
+
+    @Test fun aPathWithNoHomeAssistantToGoOnLoadsNothing() {
+        val fb = RecordingEngine(lockedDown = true)
+        val page = page(engine(fb, settings.copy(dashboard = null)))
+        page.load("/history")
+        idle()
+        assertTrue("no fallback page for it", fb.opens.none { it.background == Color.BLACK })
+    }
+
+    /** A card's `navigate` to a page Vitro doesn't draw: the fallback gets it on HA's origin, query and fragment kept. */
+    @Test fun aCardsNavigateToANonDashboardPathReachesTheFallbackAsAUrl() {
+        val fb = RecordingEngine(lockedDown = true)
+        val page = readyPage(fb)
+        val ctx = vitroView(page).contextFactory!!(ThemeResolver.resolve(ThemeCatalog(), true))
+        ctx.navigate("/history?hours_to_show=24#graph")
+        idle()
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+        assertEquals(listOf("$base/history?hours_to_show=24#graph"), fp.loads.toList())
+        // A scheme-relative path names a host: it goes nowhere.
+        ctx.navigate("//192.0.2.30/history")
+        idle()
+        assertEquals(1, fp.loads.size)
+    }
+
     @Test fun eachPageVitroSendsTheFallbackStartsWithNoHistory() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
@@ -170,19 +247,18 @@ class VitroFallbackReturnTest {
         page.load("$base/history")
         assertFallback(page, fp)
         assertEquals(1, fp.restarts)
-        // A second page Vitro sends while one shows starts over too: Vitro's history has the step back.
+        // A second page Vitro sends while one shows starts over too.
         page.load("$base/logbook")
         assertEquals(2, fp.restarts)
         assertEquals(listOf("$base/energy", "$base/history", "$base/logbook"), fp.loads.toList())
         assertEquals("one fallback page for all of them", 1, fb.opens.count { it.background == Color.BLACK })
 
-        page.goBack()
-        idle()
-        assertEquals("back to /history, in the fallback", "$base/history", fp.loads.last())
-        assertFallback(page, fp)
+        // Back from it goes to the native view, not through the pages HA's frontend drew on the way (one of them can
+        // be a route HA's router replaced with its Home panel: backFromFallbackPagesGoesToThePanelsDashboard).
         page.goBack()
         idle()
         assertNative(page, fp)
+        assertEquals(listOf("$base/energy", "$base/history", "$base/logbook"), fp.loads.toList())
     }
 
     @Test fun aMoreInfoOpenBeforeTheFallbackClosesAndDoesNotTakeTheFirstBack() {
@@ -464,6 +540,160 @@ class VitroFallbackReturnTest {
         fb.fallbackOpen().host.onLocationChange(living)
         awaitMain("native") { host.messages("ready").isNotEmpty() }
         assertNative(page, fp)
+    }
+
+    // ---- HA's Home panel and Back to the panel's dashboard (the lululemon Mirror, 2026-11-28) ----
+
+    /** `lovelace/config` requests for the default dashboard (no `url_path`): Overview's. */
+    private fun overviewRequests() = server.received.count { it.optString("type") == "lovelace/config" && !it.has("url_path") }
+
+    /**
+     * HA's router replaces a route the user has no panel for (or any, before its panels arrive) with its default panel,
+     * `/home?<query>` in 2026.11: HA's Home panel, not Overview. It stays HA's: Vitro neither asks for Overview's config
+     * nor hands the page back, which on the Mirror (Overview with no config) left the panel on HA's page.
+     */
+    @Test fun homeAssistantsHomePanelStaysInTheFallback() {
+        val fb = RecordingEngine(lockedDown = true)
+        val page = readyPage(fb)
+        page.load("$base/config/dashboard")
+        idle()
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home?external_auth=1")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
+        assertEquals(listOf("$base/config/dashboard"), fp.loads.toList())
+        assertEquals(0, overviewRequests())
+        assertEquals("$base/home?external_auth=1", host.locations.last())
+    }
+
+    /**
+     * The Mirror's steps: `open /config/dashboard` (HA's router sent it to `/home`), `open /history`, Back. Back goes to
+     * the panel's dashboard, not HA's Home panel, Overview or the page before.
+     */
+    @Test fun backFromFallbackPagesGoesToThePanelsDashboard() {
+        val fb = RecordingEngine(lockedDown = true)
+        val page = readyPage(fb)
+        page.load("/config/dashboard")
+        idle()
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home?external_auth=1")
+        idle()
+        page.load("/history")
+        idle()
+        assertFallback(page, fp)
+        assertEquals(listOf("$base/config/dashboard", "$base/history"), fp.loads.toList())
+
+        val before = host.messages("ready").size
+        page.goBack()
+        awaitMain("the panel's dashboard") { host.messages("ready").size > before }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+        assertEquals("HA's pages are no steps back", listOf("$base/config/dashboard", "$base/history"), fp.loads.toList())
+        assertEquals(0, overviewRequests())
+        assertFalse(page.canGoBack)
+    }
+
+    /** Fallback pages in a row are one step: Back from the last returns to the view before them, the native one. */
+    @Test fun backSkipsTheFallbackPagesBetweenItAndTheViewBefore() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load(wall)
+        idle()
+        page.load("$base/logbook")
+        idle()
+        page.load("$base/missing")
+        awaitMain("missing in the fallback") { fb.fallbackPage().loads.size == 2 }
+        page.load("$base/history")
+        idle()
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals(1, vitroView(page).currentViewIndex)
+        assertEquals(wall, host.locations.last())
+        assertEquals(3, fp.loads.size)
+    }
+
+    /**
+     * A panel set to a dashboard HA has no config for (an auto-generated one): HA's frontend draws it, and Back from
+     * another page still goes there, never stranding the panel on that page. On it, Back has nowhere else to go.
+     */
+    @Test fun backReturnsToAConfiguredDashboardHomeAssistantsFrontendDraws() {
+        val missing = "$base/missing/0"
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = missing)))
+        page.load(missing)
+        awaitMain("the dashboard in the fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        page.load("$base/history")
+        idle()
+        val fp = fb.fallbackPage()
+        assertEquals(listOf(missing, "$base/history"), fp.loads.toList())
+
+        assertTrue(page.canGoBack)
+        page.goBack()
+        awaitMain("back on the dashboard") { fp.loads.size == 3 }
+        assertEquals(missing, fp.loads.last())
+        assertFallback(page, fp)
+        assertFalse("nowhere else to go", page.canGoBack)
+    }
+
+    /**
+     * Home (the core's loadHome) is a new start: Back on the dashboard after it doesn't reopen the page Home left, nor
+     * the one HA's router sent to its Home panel before it (#1006 review).
+     */
+    @Test fun homeThenBackStaysOnTheDashboard() {
+        val fb = RecordingEngine(lockedDown = true)
+        val page = readyPage(fb)
+        page.load("/config/dashboard")
+        idle()
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home?external_auth=1")
+        idle()
+        page.load("/history")
+        idle()
+
+        val before = host.messages("ready").size
+        page.loadHome("$living?external_auth=1")
+        awaitMain("the dashboard") { host.messages("ready").size > before }
+        assertNative(page, fp)
+        assertFalse("Home is a new start", page.canGoBack)
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals(listOf("$base/config/dashboard", "$base/history"), fp.loads.toList())
+    }
+
+    /**
+     * A dashboard on a host java.net.URI reads none from (`home_assistant`): HA's frontend draws it. On it, Back has
+     * nowhere to go and loads nothing (it reloaded the dashboard on every press); from another page, Back returns to it.
+     */
+    @Test fun backOnADashboardVitroCantReachLoadsNothingAndReturnsToItFromElsewhere() {
+        val dash = "http://home_assistant:8123/dashboard-wall/0"
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = dash)))
+        page.load(dash)
+        idle()
+        val fp = fb.fallbackPage()
+        assertEquals(listOf(dash), fp.loads.toList())
+        assertFalse(page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals("no reload", listOf(dash), fp.loads.toList())
+
+        page.load("/history")
+        idle()
+        assertEquals("http://home_assistant:8123/history", fp.loads.last())
+        assertTrue(page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(dash, fp.loads.last())
+        assertFalse("canGoBack agrees with goBack", page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(3, fp.loads.size)
     }
 
     // ---- Admin-only dashboards (#887) ----

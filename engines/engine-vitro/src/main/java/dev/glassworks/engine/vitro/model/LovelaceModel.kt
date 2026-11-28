@@ -1261,10 +1261,10 @@ object LovelaceParser {
         if (path.isEmpty()) return null to null
         val parts = path.split('/').filter { it.isNotEmpty() }
         if (parts.isEmpty()) return null to null
-        val dash = when (parts[0]) {
-            "lovelace", "home" -> null // default storage dashboard
-            else -> parts[0]
-        }
+        // `lovelace` is HA's default storage dashboard (Overview). `home` isn't: it's HA's Home panel (2026.11
+        // `src/data/panel.ts` HOME_PANEL, a strategy of its own, no Lovelace config), which isDashboardUrl leaves to
+        // HA's frontend. A dashboard's own url_path always has a hyphen, so neither is ever one.
+        val dash = if (parts[0] == "lovelace") null else parts[0]
         val view = parts.getOrNull(1)
         return dash to view
     }
@@ -1286,8 +1286,15 @@ object LovelaceParser {
     /** A file name a web server hands out: a page, script, stylesheet, data or picture. */
     private val WEB_FILE = Regex("""\.(html?|m?js|json|css|xml|txt|png|jpe?g|gif|webp|svg|ico)$""", RegexOption.IGNORE_CASE)
 
+    /**
+     * HA's own panels and endpoints, not Lovelace dashboards. `home` is HA's Home panel and its default one (2026.11
+     * `src/data/panel.ts` DEFAULT_PANEL): HA's router replaces a route the user has no panel for with it
+     * (`partial-panel-resolver` beforeRender, `/home?<query>`, e.g. `/config/...` for a user who isn't an
+     * administrator, or any route before the panels arrive). Drawn as Overview, it took the page off the panel's
+     * dashboard (`config_not_found` where Overview has no config of its own) on the lululemon Mirror.
+     */
     private val NON_DASHBOARD_PREFIXES = setOf(
-        "auth", "config", "developer-tools", "profile", "hassio", "hacs",
+        "auth", "config", "developer-tools", "profile", "hassio", "hacs", "home",
         "logbook", "history", "energy", "map", "media-browser", "calendar",
         "todo", "api", "static", "frontend_latest", "local", "hacsfiles",
     )
@@ -1388,11 +1395,10 @@ object HaCardSize {
                 val rows = raw.optJSONArray("entities")?.length() ?: 0
                 (if (titled() || raw.optBoolean("show_header_toggle", false)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
             }
-            "tile" -> {
-                val features = raw.optJSONArray("features")?.length() ?: 0
-                val inline = features > 0 && raw.optString("features_position") == "inline"
-                1 + (if (raw.optBoolean("vertical", false)) 1 else 0) + (if (inline) 0 else features)
-            }
+            // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
+            // Without an entity, hui-error-card's 1.
+            "tile" -> if (card.entity == null) 1 else 1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
+                dev.glassworks.engine.vitro.ui.HaGridSize.tileFeatureLayout(raw).second
             "area" -> {
                 val compact = raw.optString("display_type", "picture") == "compact"
                 val features = raw.optJSONArray("features")?.length() ?: 0
