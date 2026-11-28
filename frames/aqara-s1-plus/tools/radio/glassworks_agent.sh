@@ -939,7 +939,7 @@ hn_apply() {
 # Once per agent start, taking effect at the next restart, when Magisk mounts it. persist.glassworks.adb_auth=off (the
 # undo; any app may set it, which can only turn the check off) removes the module. Safety: with the module mounted and
 # adb on, if adbd isn't running steadily ($AA_STEADY checks in a row) within $AA_WAIT s the module goes and $AA_FAILED (root 0600) keeps it from coming back,
-# so the next restart has Aqara's adbd again. Status: sys.glassworks.adb.auth = on | off | "on after a restart" |
+# and Aqara's adbd comes back at once: adbd stopped, Magisk's mount over it taken away, adbd started again. Status: sys.glassworks.adb.auth = on | off | "on after a restart" |
 # "off after a restart" | "off: ..." (why it can't be on) | "error: ..."
 AA_MOD=$HN_MODS/glassworks_adbd_auth
 AA_PATH=system/bin/adbd
@@ -997,7 +997,7 @@ aa_apply() {
   elif [ ! -f "$HN_MAGISK_BB" ]; then aa_say "off: Magisk loads no modules here (no $HN_MAGISK_BB)"
   else aa_say "on after a restart"; fi
 }
-aa_watch() { # the patched adbd is mounted: if adb is on and adbd doesn't run, take the module out for the next restart
+aa_watch() { # the patched adbd is mounted: if adb is on and adbd doesn't run, take the module out and Aqara's adbd back
   ( i_=0; up_=0
     while [ $i_ -lt "$AA_WAIT" ]; do
       # adb on: over USB (sys.usb.config lists adb) or TCP (a port set). Off, adbd isn't meant to run.
@@ -1007,7 +1007,16 @@ aa_watch() { # the patched adbd is mounted: if adb is on and adbd doesn't run, t
       sleep ${GWA_AA_EVERY:-5}; i_=$((i_ + ${GWA_AA_EVERY:-5}))
     done
     ( umask 077; : > "$AA_FAILED" ); aa_remove
-    aa_say "error: the patched adbd didn't run; Aqara's adbd is back from the next restart"
+    # Aqara's adbd back now, not only at the next restart: adbd stopped first (a running adbd's file can't be
+    # unmounted, run 20d), then Magisk's mount over it taken away, then adbd started from the panel's own file.
+    setprop ctl.stop adbd; sleep ${GWA_AA_SETTLE:-2}
+    umount "$AA_LIVE" 2>/dev/null || { sleep ${GWA_AA_SETTLE:-2}; umount "$AA_LIVE" 2>/dev/null; }
+    setprop ctl.start adbd
+    if [ "$(sha256 "$AA_LIVE")" = "$AA_STOCK" ]; then
+      aa_say "error: the patched adbd didn't run; Aqara's adbd is back"
+    else
+      aa_say "error: the patched adbd didn't run; Aqara's adbd is back from the next restart"
+    fi
   ) &
 }
 

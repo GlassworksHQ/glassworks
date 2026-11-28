@@ -1712,7 +1712,7 @@ AA=$T/aa; rm -rf "$AA"; mkdir -p "$AA/modules" "$AA/magisk"; : > "$AA/magisk/bus
 python3 -c 'import os,sys; b=bytearray(os.urandom(30336)); b[0x20ce:0x20d2]=bytes([0,0x20,0x20,0x70]); open(sys.argv[1],"wb").write(b); b[0x20d0:0x20d2]=bytes([0,0xbf]); open(sys.argv[2],"wb").write(b)' "$AA/adbd" "$AA/adbd.fixed"
 AS=$(sha256sum "$AA/adbd" | cut -d' ' -f1); AF=$(sha256sum "$AA/adbd.fixed" | cut -d' ' -f1)
 rm -f "$T/props/persist.glassworks.adb_auth" "$T/props/sys.glassworks.adb.auth"
-aa() { LOOPS=1 helper GWA_MODULES="$AA/modules" GWA_MAGISK_BB="$AA/magisk/busybox" GWA_AA_STOCK="$AS" GWA_AA_FIXED="$AF" GWA_AA_WAIT=3 GWA_AA_EVERY=1 GWA_AA_STEADY=2 "$@"; prop sys.glassworks.adb.auth; }
+aa() { LOOPS=1 helper GWA_MODULES="$AA/modules" GWA_MAGISK_BB="$AA/magisk/busybox" GWA_AA_STOCK="$AS" GWA_AA_FIXED="$AF" GWA_AA_WAIT=3 GWA_AA_EVERY=1 GWA_AA_STEADY=2 GWA_AA_SETTLE=0 "$@"; prop sys.glassworks.adb.auth; }
 AM=$AA/modules/glassworks_adbd_auth
 st=$(aa GWA_AA_LIVE="$AA/adbd")
 check "Aqara's adbd: the module is made, from the next restart" test "$st" = "on after a restart"
@@ -1733,6 +1733,7 @@ aa GWA_AA_LIVE="$AA/adbd.fixed" >/dev/null; sleep 5
 check "the patched adbd mounted but not running: the module goes" test ! -e "$AM"
 check "...remembered, root 0600" test "$(stat -c %a:%u /data/s1kiosk/radio/adbd-auth-failed)" = 600:0
 check "...and said" has "$(prop sys.glassworks.adb.auth)" "error: the patched adbd didn't run"
+check "...adbd stopped, then started again from the panel's own file" sh -c "grep -E '^ctl\.(stop|start)=adbd\$' /t/setprop.log | tail -2 | tr '\n' ' ' | grep -q 'ctl.stop=adbd ctl.start=adbd'"
 st=$(aa GWA_AA_LIVE="$AA/adbd")
 check "...not made again at the next start" test ! -e "$AM" -a "$st" = "off: the patched adbd didn't run, so it was taken out"
 rm -f /data/s1kiosk/radio/adbd-auth-failed; echo running > "$T/props/init.svc.adbd"
