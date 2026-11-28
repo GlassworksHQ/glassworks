@@ -35,6 +35,11 @@ line of each version is what Home Assistant shows on the update card. A change o
   now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
   drawn under the video once it plays, so a dashboard with several live cameras leaves the device more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
+- **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
+  says how the view on screen is drawn: all natively, natively with some cards in small browser views of their own, or
+  by Home Assistant's frontend. It lists each card that runs in a browser view, with where it sits in the dashboard and
+  why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
+  page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
 - **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
