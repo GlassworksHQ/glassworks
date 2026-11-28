@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.theme.HaPalette
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -134,5 +135,47 @@ class Ha202612Test {
         val ms = java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
         assertEquals(HaFormat.capitalize(HaFormat.formatDateTime(ms)), modern)
         assertNotEquals(modern, HaStateDisplay.of(timer, listOf("finishes_at"), now, cfg("2026.11.0")).text)
+    }
+
+    @Test
+    fun aCustomThemesPrimaryPaletteMatchesHas() {
+        // Expected values from HA 20261125.1's palette code run with culori 4.0.2 (its normalizeLuminance,
+        // generateColorPalette and convert-color.ts Lab shades), for colors in and out of the luminance range.
+        fun check(rgb: Int, normalized: String, palette: Map<String, String>, light: String, dark: String, darker: String) {
+            val n = HaPalette.normalizeLuminance(rgb)
+            assertEquals("normalized #%06x".format(rgb), normalized, "#%06x".format(n))
+            val rules = HaPalette.primaryRules(n)
+            assertEquals(palette, rules.filterKeys { it.startsWith("ha-color-primary-") })
+            assertEquals(Triple(light, dark, darker), Triple(rules["light-primary-color"], rules["dark-primary-color"], rules["darker-primary-color"]))
+        }
+        check(0xff5722, "#ff5a26", mapOf("ha-color-primary-05" to "#200000", "ha-color-primary-10" to "#390000", "ha-color-primary-20" to "#690000", "ha-color-primary-30" to "#9a0000", "ha-color-primary-40" to "#cc2900", "ha-color-primary-50" to "#ff5a26", "ha-color-primary-60" to "#ff8058", "ha-color-primary-70" to "#ffa281", "ha-color-primary-80" to "#ffc2a8", "ha-color-primary-90" to "#ffe2ce", "ha-color-primary-95" to "#fff1e2"), "#ff8d54", "#c42200", "#8c0000")
+        check(0x111111, "#969696", mapOf("ha-color-primary-05" to "#010101", "ha-color-primary-10" to "#080808", "ha-color-primary-20" to "#262626", "ha-color-primary-30" to "#494949", "ha-color-primary-40" to "#6e6e6e", "ha-color-primary-50" to "#969696", "ha-color-primary-60" to "#acacac", "ha-color-primary-70" to "#c3c3c3", "ha-color-primary-80" to "#dbdbdb", "ha-color-primary-90" to "#f3f3f3", "ha-color-primary-95" to "#ffffff"), "#c7c7c7", "#686868", "#3e3e3e")
+        check(0x3f51b5, "#738df7", mapOf("ha-color-primary-05" to "#08002e", "ha-color-primary-10" to "#090043", "ha-color-primary-20" to "#13116d", "ha-color-primary-30" to "#2d3c99", "ha-color-primary-40" to "#4e64c7", "ha-color-primary-50" to "#738df7", "ha-color-primary-60" to "#8ea6ff", "ha-color-primary-70" to "#a9c0ff", "ha-color-primary-80" to "#c6d9ff", "ha-color-primary-90" to "#e4f2ff", "ha-color-primary-95" to "#f3feff"), "#a8bdff", "#3a60c4", "#003792")
+        check(0xffeb3b, "#e3cf00", mapOf("ha-color-primary-05" to "#090100", "ha-color-primary-10" to "#1f0900", "ha-color-primary-20" to "#4a3500", "ha-color-primary-30" to "#7a6500", "ha-color-primary-40" to "#ad9900", "ha-color-primary-50" to "#e3cf00", "ha-color-primary-60" to "#eadb58", "ha-color-primary-70" to "#f2e682", "ha-color-primary-80" to "#faf1a6", "ha-color-primary-90" to "#fffcc8", "ha-color-primary-95" to "#ffffd8"), "#ffff50", "#ad9e00", "#797000")
+        check(0x9e9e9e, "#9e9e9e", mapOf("ha-color-primary-05" to "#010101", "ha-color-primary-10" to "#090909", "ha-color-primary-20" to "#292929", "ha-color-primary-30" to "#4d4d4d", "ha-color-primary-40" to "#747474", "ha-color-primary-50" to "#9e9e9e", "ha-color-primary-60" to "#b3b3b3", "ha-color-primary-70" to "#c8c8c8", "ha-color-primary-80" to "#dedede", "ha-color-primary-90" to "#f4f4f4", "ha-color-primary-95" to "#ffffff"), "#cfcfcf", "#707070", "#454545")
+    }
+
+    @Test
+    fun aThemeSettingOnlyPrimaryColorGetsItsPaletteFrom202612() {
+        val raw = JSONObject().put("default_theme", "t").put("themes", JSONObject()
+            .put("t", JSONObject().put("primary-color", "#ff5722"))
+            .put("palette", JSONObject().put("primary-color", "#ff5722").put("ha-color-primary-90", "#123456"))
+            .put("viaVar", JSONObject().put("primary-color", "var(--red-color)")))
+        fun resolve(theme: String, version: String?, dark: Boolean = false) =
+            ThemeResolver.resolve(ThemeCatalog.parse(raw, version), dark, theme)
+        // 2026.12, light: the filled button and the switch follow the theme (primary-90 and primary-40).
+        val light = resolve("t", "2026.12.0")
+        assertEquals(0xFFFFE2CE.toInt(), ThemeResolver.parseColor(light.vars["ha-color-fill-primary-normal-resting"]))
+        assertEquals(0xFFCC2900.toInt(), ThemeResolver.parseColor(light.vars["ha-color-on-primary-normal"]))
+        assertEquals("#ff5722", light.vars["primary-color"])
+        // Dark mode reads the dark steps (primary-10 and primary-60).
+        val dark = resolve("t", "2026.12.0", dark = true)
+        assertEquals(0xFF390000.toInt(), ThemeResolver.parseColor(dark.vars["ha-color-fill-primary-normal-resting"]))
+        assertEquals(0xFFFF8058.toInt(), ThemeResolver.parseColor(dark.vars["ha-color-on-primary-normal"]))
+        // Before 2026.12, and for a theme that sets a palette key or a var() primary: nothing generated.
+        assertNull(resolve("t", "2026.11.3").vars["ha-color-primary-40"])
+        assertNull(resolve("palette", "2026.12.0").vars["ha-color-primary-40"])
+        assertEquals("#123456", resolve("palette", "2026.12.0").vars["ha-color-primary-90"])
+        assertNull(resolve("viaVar", "2026.12.0").vars["ha-color-primary-40"])
     }
 }

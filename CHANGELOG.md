@@ -42,8 +42,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
   Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
   sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
-  update's details show the release's own notices, and a cover's More Info opens Home Assistant's redesigned dialog.
-  On an older Home Assistant, Vitro keeps that version's look.
+  update's details show the release's own notices, buttons and switches follow a theme that sets only its primary
+  color, and a cover's More Info opens Home Assistant's redesigned dialog. On an older Home Assistant, Vitro keeps that
+  version's look.
 - **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
   cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
   changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.

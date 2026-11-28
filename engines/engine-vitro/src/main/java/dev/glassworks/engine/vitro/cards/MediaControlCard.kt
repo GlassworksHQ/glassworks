@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -199,7 +200,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         nameView.text = config.name(s) ?: s?.displayName ?: eid.orEmpty()
         moreIcon.setIcon("mdi:dots-vertical", fg)
 
-        val buttons = if (s != null && !unavailableLook) removeSecondaryStop(s, mediaControls(s)) else null
+        val buttons = if (s != null && !unavailableLook) cardControls(s, HaRelease.is202612(ctx.haConfig())) else null
         val showControls = !unavailableLook && buttons != null &&
             (!veryNarrow || off || state == "idle" || state == "on")
         val title = cleanupMediaTitle(s?.attributes?.get("media_title") as? String)
@@ -635,6 +636,17 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if ((assumed || state == "playing" || state == "paused") && has(STOP)) out += Control("mdi:stop", "media_stop")
             if (playingOrPaused && has(NEXT_TRACK)) out += Control("mdi:skip-next", "media_next_track")
             return out.ifEmpty { null }
+        }
+
+        /**
+         * The card's main controls: HA 2026.12's `computeMediaControls` and `removeSecondaryStopControl`. Before 2026.12
+         * ([since202612] false) the one difference: a paused player that can't play showed no Stop (20261028.5 gave a
+         * player that wasn't assuming its state a Stop only while it played without Pause).
+         */
+        internal fun cardControls(s: EntityState, since202612: Boolean): List<Control>? {
+            val controls = removeSecondaryStop(s, mediaControls(s))
+            if (since202612 || s.state != "paused" || s.attributes["assumed_state"] == true || featuresOf(s) and PLAY != 0) return controls
+            return controls?.filter { it.action != "media_stop" }?.ifEmpty { null }
         }
 
         /** HA's `removeSecondaryStopControl`: stop goes when play or pause is there (assumed-state players keep it). */

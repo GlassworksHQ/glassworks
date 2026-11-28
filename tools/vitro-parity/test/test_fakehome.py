@@ -276,6 +276,20 @@ class Home(unittest.TestCase):
         self.assertTrue(all(k.startswith("component.") for k in H.translations("entity_component")))
         self.assertEqual(H.HACORE["version"], H.HA_VERSION)
 
+    def test_release_notes_answer_in_the_served_releases_shape(self):
+        # HA 2026.12: {release_notes, messages}; the 2026.11 release answers the Markdown alone (or null).
+        old = os.environ.get("GW_VITRO_PARITY_HA")
+        try:
+            os.environ["GW_VITRO_PARITY_HA"] = "2026.12"
+            self.assertEqual(H._release_notes({"entity_id": "update.none"}), {"release_notes": None, "messages": []})
+            os.environ["GW_VITRO_PARITY_HA"] = "2026.11"
+            self.assertIsNone(H._release_notes({"entity_id": "update.none"}))
+        finally:
+            if old is None:
+                os.environ.pop("GW_VITRO_PARITY_HA", None)
+            else:
+                os.environ["GW_VITRO_PARITY_HA"] = old
+
     def test_translations_in_the_users_language_fall_back_to_english_per_key(self):
         de = H.translations_for("entity_component", ["weather", "light"], "de")
         en = H.translations("entity_component", ["weather", "light"])

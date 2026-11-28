@@ -1,15 +1,19 @@
-"""The Home Assistant frontend the Vitro parity harness draws its references with (MIT; the frontend
-itself is Apache-2.0).
+"""The Home Assistant release the Vitro parity harness draws its references with (MIT; HA's frontend and core are
+Apache-2.0).
 
-Vitro follows the HA release it ships after, so the harness pins that release's frontend here,
-apart from Clarity's (tools/perf/hafrontend.py), whose grades must stay comparable. The wheel is
-fetched and checked by SHA-256 with Clarity's code, into the same cache (~/.cache/glassworks-perf).
-Nothing in it is executed on this computer; its files are only served to headless Chromium.
+Vitro follows the HA release it ships after, so the harness pins that release's frontend here, apart from Clarity's
+(tools/perf/hafrontend.py), whose grades must stay comparable. Older releases stay reproducible: a few corpus cases
+(`"ha": "2026.11"`) keep references from an older HA, captured with that release's pin (capture.mjs --ha 2026.11).
+GW_VITRO_PARITY_HA selects the release for the fake HA and the tools; DEFAULT is the corpus's own. A wheel is fetched
+and checked by SHA-256 with Clarity's code, into the same cache (~/.cache/glassworks-perf). Nothing in it is
+executed on this computer; its files are only served to headless Chromium.
 
-  python3 tools/vitro-parity/frontend_pin.py   # fetch and check it, print where it is
+  python3 tools/vitro-parity/frontend_pin.py             # fetch and check the selected release's frontend, print where it is
+  python3 tools/vitro-parity/frontend_pin.py --version   # the selected release's frontend build
+  python3 tools/vitro-parity/frontend_pin.py --default   # the corpus's default release
 
-Moving the pin: set VERSION and SHA256 (PyPI's `home-assistant-frontend`), HA_VERSION in fakehome.py
-and hacore.py's wheel to the core release that requires it, then follow the README's refresh.
+Moving the default: add the release below (PyPI's `home-assistant-frontend` and the `homeassistant` release that
+requires it), run hacore.py and locale-data.mjs for it, set DEFAULT, then a full refresh.
 """
 import os
 import sys
@@ -17,17 +21,49 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "perf"))
 import hafrontend as _clarity  # noqa: E402
 
-# HA 2026.12's frontend (the 2026.12.0b2 beta requires it).
-VERSION = "20261125.1"
-SHA256 = "56292fc59343a1e15e0eae2502c5443975f66ab085b12e7c0d68e3e72429df89"
 LICENSE = "Apache-2.0"
+
+# release: (frontend build, its wheel's SHA-256, the HA core release the fake reports and takes texts and icons from)
+RELEASES = {
+    "2026.12": ("20261125.1", "56292fc59343a1e15e0eae2502c5443975f66ab085b12e7c0d68e3e72429df89", "2026.12.0b2"),
+    "2026.11": ("20261028.5", "df2af7a45296c6701de41b1d7e8582179c48ccf942ca17df0bea99aab4258730", "2026.11.0"),
+}
+DEFAULT = "2026.12"
+
+
+def release():
+    """The selected release: GW_VITRO_PARITY_HA, else DEFAULT."""
+    r = os.environ.get("GW_VITRO_PARITY_HA") or DEFAULT
+    if r not in RELEASES:
+        raise SystemExit(f"GW_VITRO_PARITY_HA={r}: not a pinned release ({', '.join(RELEASES)})")
+    return r
+
+
+VERSION, SHA256, HA_VERSION = RELEASES[release()]
+
+
+def unpinned():
+    """The frontend GW_PERF_FRONTEND points at instead of the pin (a test's stub), or None."""
+    return os.environ.get("GW_PERF_FRONTEND") or None
+
+
+def served_version():
+    """What the fake serves: the pinned build, or a label that says it isn't one."""
+    return f"unpinned ({unpinned()})" if unpinned() else VERSION
 
 
 def root():
-    """The unpacked `hass_frontend` directory of the harness's build."""
+    """The unpacked `hass_frontend` directory of the selected release (GW_PERF_FRONTEND's stub in the tests)."""
     return _clarity.root(VERSION, SHA256)
 
 
 if __name__ == "__main__":
-    print(root())
+    if "--version" in sys.argv:
+        print(VERSION)
+    elif "--default" in sys.argv:
+        print(DEFAULT)
+    else:
+        if unpinned():
+            raise SystemExit("GW_PERF_FRONTEND is set: the harness serves and labels its pinned frontend only; unset it")
+        print(root())
     sys.exit(0)

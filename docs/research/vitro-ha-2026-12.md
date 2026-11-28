@@ -75,7 +75,15 @@ report its version.
 
 5. **The comparison** (2026-11-28, verified): with Vitro's changes, 760 match, 72 known drift, 51 open (all as
    before), and 3 regressions, the `todo-list` case on each frame, whose rows 2026.12 made taller. That geometry was
-   then ported (see the table).
+   then ported (see the table). Without them (the re-pin alone), the same references gave 36 regressions and 3 errors
+   (`more-info-update-notes`, whose 2026.12 answer Vitro couldn't read), which is why the re-pin and Vitro's changes
+   land together.
+
+6. **An inventory miss, found in review** (2026-11-28, read): frontend `0d84bb01e` ("Make switches and buttons follow
+   custom theme colors") generates a custom theme's primary palette from its `primary-color`. The first pass read
+   `apply_themes_on_element.ts` only for its default-theme branch. Its color math (culori 4.0.2's OKLCH and WCAG
+   luminance, `convert-color.ts`'s Lab) was ported and checked against HA's code run with culori itself
+   (`normalizeLuminance` and `generateColorPalette` on seven colors, in and out of the luminance range).
 
 ## What changed, and what Vitro does
 
@@ -89,7 +97,9 @@ report its version.
 | Cover active color | `--state-cover-active-color` is blue, was purple | Yes: tiles, rows, badges | Follows the connected HA (the theme catalog carries HA's version) |
 | Cover More Info | Redrawn (`ha-state-control-cover`: the cover's shape, drag, position and tilt modes) | Yes, the sheet drew the old one | On 2026.12 the dialog goes to HA's frontend; on 2026.11 the sheet still draws it |
 | Media player More Info | Stop moves to a row of secondary controls while play or pause is the main control | Yes, the sheet has no such row | On 2026.12, a player that shows that Stop opens HA's dialog |
-| Media control card | `removeSecondaryStopControl` | Already ported | Nothing |
+| Media control card | `computeMediaControls` rewritten with `removeSecondaryStopControl`: the same buttons, except a paused player that can't play now shows Stop | Vitro had ported 2026.12's ahead of the pin | That one case follows the connected HA (no Stop before 2026.12) |
+| Custom theme colors (`apply_themes_on_element.ts`, "Make switches and buttons follow custom theme colors") | A custom theme that sets `primary-color` and no `ha-color-primary-*` key gets its own primary palette (`--ha-color-primary-05` … `-95`, from the color with its luminance normalized to 0.3–0.6) and light, dark and darker primary shades, so switches, filled buttons, primary borders and links follow it | Yes: filled buttons (special rows), the calendar's toggles, the update dialog's buttons, the logbook's initials and every `--ha-color-*-primary-*` reader fell back to HA's default blue | Ported (`theme/HaPalette.kt`, OKLCH as culori 4.0.2 computes it, checked against HA's code run with culori); the semantic variables built on the palette follow it; follows the connected HA. The profile's own picked colors aren't read by Vitro, in either release |
+| Group attribute values (`compute_attribute_display.ts`, `data/icons.ts`) | A group's attribute value (a light group's effect) takes a member's translation and icon | Yes, where Vitro shows attribute values | Ported; follows the connected HA. A member's translations are there when its integration's were loaded (an entity of it on the dashboard) |
 | Update More Info | `update/release_notes` answers `{release_notes, messages}`; messages are `ha-alert`s of their severity | Yes: Vitro read a string and would show no notes on 2026.12 | Reads both answers, draws the messages, sends `language` only to 2026.12 (an older HA refuses the key) |
 | Timer display | A timer's `finishes_at` in `state_content` is a date and time | Yes | Follows the connected HA |
 | `timer_list` (new core domain) | State colored, active while its count isn't 0, its own More Info | Yes | Added to the state-color and active tables; its dialog goes to HA's frontend; tile domain not claimed |
@@ -105,12 +115,17 @@ report its version.
 | Camera More Info and stream | `ha-camera-player`, the dialog sized to the picture | Yes | Deferred to the camera work, which owns those files |
 | Sliders, tile icon, state badge, light pickers, toasts | Accessibility labels, focus and pending-value handling, brand images' dark variant, a toast's supporting text | No visible change in what Vitro draws | Nothing |
 
+The harness keeps 2026.11 reproducible: `frontend_pin.py` pins both releases (2026.12 the default), `hacore.py`
+cuts either release's texts and icons, and `capture.mjs --ha 2026.11` captures the cases marked `"ha": "2026.11"` with
+2026.11's frontend. Six such cases (`ha2611-*`, on the S1) keep 2026.11's references for the version-dependent cards,
+so the harness checks both looks.
+
 ## Version compatibility
 
 `HaRelease` (`data/HaRelease.kt`) reads the version HA reports; a version it can't read counts as the newest. These
 follow the connected HA, because the old look costs a branch or a constant to keep: the graph and timeline
 down-sampling and the quiet-stretch hold, the timeline's theme colors, the cover buttons and active color, the
-timer's `finishes_at`, the to-do list's rows, the fan speed width rule, the gauge's single level, the weather extrema, the release-notes
+timer's `finishes_at`, the to-do list's rows, a custom theme's primary palette, a group's attribute values, the media card's Stop for a paused player, the fan speed width rule, the gauge's single level, the weather extrema, the release-notes
 request's `language`, and the cover and media player More Info routing. Reading the new release-notes answer and the
 `timer_list` tables need no check: an older HA never sends them.
 

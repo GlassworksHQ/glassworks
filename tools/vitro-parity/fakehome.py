@@ -41,9 +41,10 @@ import cards as _cards  # noqa: E402
 import frontend_pin as _frontend  # noqa: E402  (the harness's frontend pin, not Clarity's)
 
 DASHBOARD = "vitro-harness"
-# The HA core release whose frontend the harness pins (frontend_pin.py): what the fake reports and whose texts
-# and icons it answers with (hacore-<version>.json).
-HA_VERSION = "2026.12.0b2"
+# The HA core release whose frontend the harness serves (frontend_pin.py, GW_VITRO_PARITY_HA): what the fake reports
+# and whose texts and icons it answers with (hacore-<version>.json).
+HA_VERSION = _frontend.HA_VERSION
+FRONTEND_VERSION = _frontend.served_version()
 frontend_root = _frontend.root
 FIXTURE_PREFIX = "/local/vitro-harness-fixtures/"
 with open(os.path.join(HERE, f"hacore-{HA_VERSION}.json")) as _f:
@@ -963,14 +964,20 @@ HANDLERS = {
     "recorder/statistics_during_period": lambda c, m: c.result(m["id"], statistics(
         m.get("statistic_ids"), m.get("start_time"), m.get("end_time"), m.get("period"), m.get("types"))),
     "logbook/event_stream": _logbook,
-    # An update entity's release notes (`update/release_notes`) as HA 2026.12 answers: the fixture's Markdown (or
-    # null) and the entity's messages (none in the corpus).
-    "update/release_notes": lambda c, m: c.result(m["id"], {
-        "release_notes": (fixture().get("release_notes") or {}).get(m.get("entity_id")), "messages": []}),
+    # An update entity's release notes (`update/release_notes`): the fixture's Markdown (or null), and from HA 2026.12
+    # in its new shape with the entity's messages (none in the corpus).
+    "update/release_notes": lambda c, m: c.result(m["id"], _release_notes(m)),
     "todo/item/subscribe": _todo,
     "weather/subscribe_forecast": _forecast,
     "calendar/event/subscribe": _calendar,
 }
+
+
+def _release_notes(m):
+    notes = (fixture().get("release_notes") or {}).get(m.get("entity_id"))
+    if _frontend.release() == "2026.11":
+        return notes
+    return {"release_notes": notes, "messages": []}
 
 
 # ---- HTTP: the harness's own routes, fixtures, community cards, REST history

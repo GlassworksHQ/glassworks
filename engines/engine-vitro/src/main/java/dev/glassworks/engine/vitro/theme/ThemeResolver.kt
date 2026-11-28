@@ -486,6 +486,11 @@ object ThemeResolver {
         val pickedName = pickedName(catalog, dark, overrideTheme)
 
         catalog.themes[pickedName]?.let { def ->
+            // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
+            // (HaPalette); its own keys, applied next, still win.
+            if (pickedName != "default" && HaRelease.atLeast(catalog.haVersion, 2026, 12)) {
+                raw.putAll(HaPalette.rulesFor(def.base + (if (dark) def.dark else def.light), dark, ::parseColor))
+            }
             raw.putAll(def.base)
             raw.putAll(if (dark) def.dark else def.light)
         }

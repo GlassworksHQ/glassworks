@@ -335,7 +335,7 @@ internal object HaStateDisplay {
             }
         }
         val text = jsString(value)
-        return HaDisplay.attributeLabel(s, attribute, text) ?: text
+        return HaDisplay.attributeLabel(s, attribute, text, HaRelease.is202612(config)) ?: text
     }
 
     /** HA's `formatDurationDigital` for whole hours, minutes and seconds: "1:02:03" or "2:03". */

@@ -44,9 +44,14 @@ const SRC = join(ROOT, 'engines/engine-vitro/src/main/java');
 const TEST_OUT = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale');
 // The languages the tests and the parity corpus read in.
 const TEST_LANGUAGES = ['en', 'de', 'fr'];
-const FRONTEND = process.env.GW_PERF_FRONTEND
-  || execFileSync('python3', [join(HERE, 'frontend_pin.py')], { encoding: 'utf8' }).trim();
-const FRONTEND_VERSION = (readFileSync(join(HERE, 'frontend_pin.py'), 'utf8').match(/VERSION = "([^"]+)"/) || [])[1];
+// The tables ship in the app, labelled with the frontend they came from: only the pinned build (the selected release's,
+// GW_VITRO_PARITY_HA, else the corpus's default), never a stub GW_PERF_FRONTEND points at.
+if (process.env.GW_PERF_FRONTEND) {
+  console.error('GW_PERF_FRONTEND is set: locale-data.mjs reads the pinned frontend only (unset it)');
+  process.exit(2);
+}
+const FRONTEND = execFileSync('python3', [join(HERE, 'frontend_pin.py')], { encoding: 'utf8' }).trim();
+const FRONTEND_VERSION = execFileSync('python3', [join(HERE, 'frontend_pin.py'), '--version'], { encoding: 'utf8' }).trim();
 
 // The number locales formatNumber picks for a number_format other than "language" (numberFormatToLocale).
 const NUMBER_TAGS = ['en-US', 'de-CH', 'it', 'sv', 'cs'];

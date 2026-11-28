@@ -18,9 +18,7 @@ import urllib.request
 import zipfile
 
 VERSION = "20261028.5"
-WHEEL = f"home_assistant_frontend-{VERSION}-py3-none-any.whl"
 SHA256 = "df2af7a45296c6701de41b1d7e8582179c48ccf942ca17df0bea99aab4258730"
-URL = ("https://files.pythonhosted.org/packages/py3/h/home-assistant-frontend/" + WHEEL)
 LICENSE = "Apache-2.0"
 
 CACHE = os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "glassworks-perf")

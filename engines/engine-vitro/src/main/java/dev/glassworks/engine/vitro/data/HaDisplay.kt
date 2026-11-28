@@ -334,13 +334,22 @@ object HaDisplay {
      * integration's icons for the entity's translation key, else the domain's for its device class or its default.
      * Null until HA's icons are loaded, or when none is set.
      */
-    fun attributeIcon(s: EntityState, attribute: String, value: String): String? {
+    fun attributeIcon(s: EntityState, attribute: String, value: String, since202612: Boolean = true): String? {
         val entry = registry[s.entityId]
         val domain = s.domain
         if (entry?.translationKey != null && entry.platform != null) {
             platformIcons[entry.platform]?.optJSONObject(domain)?.optJSONObject(entry.translationKey)
                 ?.optJSONObject("state_attributes")?.optJSONObject(attribute)
                 ?.let { fromAttributeTranslations(it, value) }?.let { return it }
+        }
+        // HA 2026.12: a group has no icons for its members' values (a light group's effects): a member's icon for
+        // that value, never a member's default.
+        if (since202612) {
+            for (m in groupMembers(s)) {
+                platformIcons[m.platform]?.optJSONObject(domain)?.optJSONObject(m.translationKey)
+                    ?.optJSONObject("state_attributes")?.optJSONObject(attribute)?.optJSONObject("state")
+                    ?.optString(value)?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
         }
         val comp = componentIcons[domain] ?: return null
         val t = s.deviceClass?.let { comp.optJSONObject(it)?.optJSONObject("state_attributes")?.optJSONObject(attribute) }
@@ -399,14 +408,44 @@ object HaDisplay {
      * HA's `formatEntityAttributeValue` lookup for a string attribute ([attribute] `hvac_action` = `heating`): the
      * integration's label, the device class's, the domain's. Null when none is loaded.
      */
-    fun attributeLabel(s: EntityState, attribute: String, value: String): String? {
+    fun attributeLabel(s: EntityState, attribute: String, value: String, since202612: Boolean = true): String? {
         val entry = registry[s.entityId]
         val domain = s.domain
         if (entry?.translationKey != null && entry.platform != null) {
             stateLabels["component.${entry.platform}.entity.$domain.${entry.translationKey}.state_attributes.$attribute.state.$value"]?.let { return it }
         }
+        // HA 2026.12 (`computeMemberAttributeValueDisplay`): a group has no words for its members' values, so a
+        // member's (in its domain, with a translation key), before the domain's.
+        if (since202612) {
+            for (m in groupMembers(s)) {
+                stateLabels["component.${m.platform}.entity.$domain.${m.translationKey}.state_attributes.$attribute.state.$value"]?.let { return it }
+            }
+        }
         s.deviceClass?.let { dc -> stateLabels["component.$domain.entity_component.$dc.state_attributes.$attribute.state.$value"]?.let { return it } }
         return stateLabels["component.$domain.entity_component._.state_attributes.$attribute.state.$value"]
+    }
+
+    private class Member(val platform: String, val translationKey: String)
+
+    /**
+     * `computeGroupMemberEntries`: [s]'s members (`group_entities`, else `entity_id`) in its own domain whose registry
+     * entries have a platform and a translation key; none when [s] isn't a group. A member's translations are there
+     * when its integration's were loaded (an entity of it on the dashboard).
+     */
+    private fun groupMembers(s: EntityState): List<Member> {
+        val ids = (s.attributes["group_entities"] ?: s.attributes["entity_id"]).let { v ->
+            when (v) {
+                is List<*> -> v.mapNotNull { it as? String }
+                is org.json.JSONArray -> (0 until v.length()).mapNotNull { v.opt(it) as? String }
+                else -> return emptyList()
+            }
+        }
+        return ids.filter { it.substringBefore('.') == s.domain }.mapNotNull { id ->
+            val e = registry[id] ?: return@mapNotNull null
+            val p = e.platform ?: return@mapNotNull null
+            val k = e.translationKey ?: return@mapNotNull null
+            Member(p, k)
+        }
     }
 
     /** The domain's own word for [state] (`component.<domain>.entity_component._.state.<state>`), when loaded. */

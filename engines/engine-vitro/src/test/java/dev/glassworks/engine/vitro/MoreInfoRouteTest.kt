@@ -9,8 +9,13 @@ import dev.glassworks.engine.vitro.data.EntityState
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Which More Info dialogs the sheet draws, and which go to HA's frontend because the sheet can't draw them as HA does. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class MoreInfoRouteTest {
     private fun s(id: String, vararg attrs: Pair<String, Any?>) = EntityState(id, "on", attrs.toMap())
 
