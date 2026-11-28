@@ -1389,7 +1389,8 @@ object HaCardSize {
                 (if (titled() || raw.optBoolean("show_header_toggle", false)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
             }
             // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
-            "tile" -> 1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
+            // Without an entity, hui-error-card's 1.
+            "tile" -> if (card.entity == null) 1 else 1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
                 dev.glassworks.engine.vitro.ui.HaGridSize.tileFeatureLayout(raw).second
             "area" -> {
                 val compact = raw.optString("display_type", "picture") == "compact"

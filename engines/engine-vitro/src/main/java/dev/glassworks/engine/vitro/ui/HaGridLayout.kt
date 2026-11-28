@@ -242,7 +242,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
         fun minimums(card: CardConfig): HaGridSize = when (card.type) {
             // hui-tile-card's getGridOptions: `min_columns` 6 (12 with inline features, 3 when vertical) and `min_rows`
             // its own rows, so a smaller `grid_options` is clamped up to them.
-            "tile" -> {
+            // A tile without an entity is HA's error card (setConfig threw): hui-error-card's minimums.
+            "tile" -> if (card.entity == null) HaGridSize(6, 1) else {
                 val (inline, rows) = tileFeatureLayout(card.raw)
                 val vertical = card.raw.optBoolean("vertical", false)
                 HaGridSize(if (vertical) 3 else if (inline) 12 else 6, 1 + rows + if (vertical) 1 else 0)
@@ -310,12 +311,13 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
                         HaGridSize(6, when (size) { "medium", "large" -> 2; else -> 1 })
                     }
                 }
-                "tile" -> {
+                // A tile without an entity is HA's error card: hui-error-card's 6 x 1.
+                "tile" -> if (card.entity == null) HaGridSize(6, 1) else {
                     val vertical = raw.optBoolean("vertical", false)
                     // Inline, the first feature sits beside the info; the others go below in up to two columns. HA's
-                    // `columns` is 6 then, clamped up to its `min_columns` of 12 ([minimums]).
-                    val (inline, featureRows) = tileFeatureLayout(raw)
-                    HaGridSize(if (inline) 12 else 6, 1 + featureRows + if (vertical) 1 else 0)
+                    // `columns` stays 6, and its `min_columns` of 12 clamps it ([minimums]).
+                    val (_, featureRows) = tileFeatureLayout(raw)
+                    HaGridSize(6, 1 + featureRows + if (vertical) 1 else 0)
                 }
                 // hui-error-card's getGridOptions: 6 columns, 1 row.
                 ErrorCardView.TYPE -> HaGridSize(6, 1)

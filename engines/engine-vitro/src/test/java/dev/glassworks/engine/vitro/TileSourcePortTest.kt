@@ -26,6 +26,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 /**
  * The arms of `hui-tile-card` (frontend 20261028.5) that the parity harness can't see because they act rather than
@@ -40,8 +43,11 @@ class TileSourcePortTest {
     private val calls = mutableListOf<String>()
     private val moreInfo = mutableListOf<String>()
 
+    /** The clock every card here reads (`VitroCardContext.now`). */
+    private val nowMs = 1_800_000_000_000L
+
     private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
+        context = activity, haBase = FakeHaServer.BASE, store = store, now = { nowMs },
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, _ -> calls += "$domain.$service ${data?.optString("entity_id")}" },
@@ -52,7 +58,8 @@ class TileSourcePortTest {
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
 
     private fun put(id: String, state: String, attrs: Map<String, Any?> = emptyMap()) =
-        store.putLocal(EntityState(id, state, mapOf("friendly_name" to id.substringAfter('.').replace('_', ' ')) + attrs))
+        store.putLocal(EntityState(id, state, mapOf("friendly_name" to id.substringAfter('.').replace('_', ' ')) + attrs,
+            lastChanged = (nowMs - 3_600_000) / 1000.0, lastUpdated = (nowMs - 3_600_000) / 1000.0))
 
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -150,5 +157,145 @@ class TileSourcePortTest {
         assertEquals(true to 1, HaGridSize.tileFeatureLayout(JSONObject("""{"features_position": "inline", "features": [{}, {}, {}]}""")))
         assertEquals(true to 2, HaGridSize.tileFeatureLayout(JSONObject("""{"features_position": "inline", "features": [{}, {}, {}, {}]}""")))
         assertEquals(false to 2, HaGridSize.tileFeatureLayout(JSONObject("""{"vertical": true, "features_position": "inline", "features": [{}, {}]}""")))
+    }
+
+    private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+
+    /** The tile on screen: attached to the activity's window, laid out at the S1's width. */
+    private fun attach(tile: TileCardView): TileCardView {
+        activity.setContentView(tile, ViewGroup.LayoutParams(600, ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle(0)
+        return tile
+    }
+
+    private fun stateText(tile: View): String =
+        all(tile).filterIsInstance<android.widget.TextView>().map { it.text.toString() }.drop(1).first()
+
+    @Test
+    fun buttonsScenesAndInputButtonsShowTheirStateAsARelativeTime() {
+        // HA's state-display: `hui-timestamp-display` relative, capitalized (T24).
+        fun iso(agoMs: Long) = Instant.ofEpochMilli(nowMs - agoMs).toString()
+        put("button.hallway_chime", iso(5 * 60_000))
+        put("input_button.reset_filter", iso(3 * 86_400_000L))
+        put("scene.movie_night", iso(2 * 3_600_000L))
+        put("scene.reading_corner", "unknown")
+        fun text(id: String) = stateText(TileCardView(ctx(), card("""{"type": "tile", "entity": "$id"}""")))
+        assertEquals("5 minutes ago", text("button.hallway_chime"))
+        assertEquals("3 days ago", text("input_button.reset_filter"))
+        assertEquals("2 hours ago", text("scene.movie_night"))
+        assertEquals("Unknown", text("scene.reading_corner"))
+    }
+
+    @Test
+    fun thePulseFadesOutAndBackEachSecond() {
+        // `pulse`: opacity 1 → 0 → 1 over 1 s, each half on CSS's ease.
+        assertEquals(1f, TileCardView.pulseAlpha(0f), 0.001f)
+        assertEquals(0f, TileCardView.pulseAlpha(0.5f), 0.001f)
+        assertEquals(1f, TileCardView.pulseAlpha(0.9999f), 0.01f)
+        // ease is fast in the middle: a quarter in, the icon is mostly gone.
+        assertTrue(TileCardView.pulseAlpha(0.25f) < 0.25f)
+    }
+
+    @Test
+    fun thePulseRunsOnlyWhileTheTileIsDrawn() {
+        put("lock.front_door", "jammed")
+        val tile = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "lock.front_door"}""")))
+        val frame = icon(tile).parent as View
+        assertTrue(tile.isPulseRunning)
+        // Culled (outside the drawn band): it stops, whole; drawn again, it pulses again.
+        tile.setCulled(true)
+        assertFalse(tile.isPulseRunning)
+        assertEquals(1f, frame.alpha, 0f)
+        tile.setCulled(false)
+        assertTrue(tile.isPulseRunning)
+        // A hidden cached view (its root hidden): it stops too, and starts when shown.
+        (tile.parent as View).visibility = View.GONE
+        assertFalse(tile.isPulseRunning)
+        (tile.parent as View).visibility = View.VISIBLE
+        assertTrue(tile.isPulseRunning)
+        // Unjammed: the pulse ends and the icon stays whole.
+        put("lock.front_door", "locked")
+        idle(0)
+        assertFalse(tile.isPulsing)
+        assertFalse(tile.isPulseRunning)
+        assertEquals(1f, frame.alpha, 0f)
+        // Detached: nothing runs.
+        put("lock.front_door", "jammed")
+        idle(0)
+        assertTrue(tile.isPulseRunning)
+        activity.setContentView(View(activity))
+        assertFalse(tile.isPulseRunning)
+    }
+
+    @Test
+    fun theTimerBlinksTheErrorColorTwice() {
+        // Error from 125 to 375 ms of each 500 ms run, twice; nothing after the second run.
+        val on = (0 until 1100 step 25).filter { TileCardView.timerBlinkShowsError(it.toFloat()) }
+        assertEquals((125 until 375 step 25).toList() + (625 until 875 step 25).toList(), on)
+    }
+
+    @Test
+    fun aStateChangeDuringTheBlinkKeepsTheErrorColor() {
+        val errorRed = 0xFFDB4437.toInt()
+        put("timer.tea", "active")
+        val tile = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "timer.tea", "icon_tap_action": {"action": "toggle"}}""")))
+        val glyph = all(tile).filterIsInstance<MdiIconView>().first()
+        tile.paintTileIcon(errorRed)
+        // The finish redraws the tile (its color fades to inactive): the blink keeps the icon until it ends.
+        put("timer.tea", "idle", mapOf("last_transition" to "finished"))
+        idle(200)
+        assertEquals(errorRed, glyph.tintColor)
+        tile.paintTileIcon(null)
+        assertTrue(glyph.tintColor != errorRed)
+    }
+
+    @Test
+    fun aTimerBlinksWhenItFinishesButNotWhenTheFinishIsSeenLate() {
+        put("timer.tea", "active")
+        val tile = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "timer.tea"}""")))
+        // Finished now: the blink starts.
+        store.putLocal(EntityState("timer.tea", "idle", mapOf("last_transition" to "finished"), lastChanged = nowMs / 1000.0))
+        idle(0)
+        assertEquals(1, tile.blinksStarted)
+        // Active again, then finished a minute ago (the tile was culled and catches up now): HA blinked at the finish,
+        // off screen, so nothing blinks now.
+        put("timer.tea", "active")
+        idle(0)
+        store.putLocal(EntityState("timer.tea", "idle", mapOf("last_transition" to "finished"), lastChanged = (nowMs - 60_000) / 1000.0))
+        idle(0)
+        assertEquals(1, tile.blinksStarted)
+        // Only a timer blinks (hui-tile-card's willUpdate checks the domain).
+        put("input_boolean.tea", "on")
+        val other = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "input_boolean.tea"}""")))
+        store.putLocal(EntityState("input_boolean.tea", "idle", mapOf("last_transition" to "finished"), lastChanged = nowMs / 1000.0))
+        idle(0)
+        assertEquals(0, other.blinksStarted)
+    }
+
+    @Test
+    fun aHiddenStateKeepsItsEmptyLineInAFixedInfoHeight() {
+        put("light.reading_lamp", "off")
+        // A vertical tile in a sections grid (the fixed info height), with hide_state: HA keeps an empty secondary, so
+        // the 32 px primary and its 2 px gap are centred in the 48 px block: the name's box starts 7 px down, not 8.
+        val c = ctx().apply { cardLayout = "grid" }
+        val tile = TileCardView(c, card("""{"type": "tile", "entity": "light.reading_lamp", "vertical": true, "hide_state": true}"""))
+        tile.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY))
+        tile.layout(0, 0, 300, 240)
+        val texts = all(tile).filterIsInstance<android.widget.TextView>()
+        val name = texts[0]
+        val labels = name.parent as View
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(48f * dp, labels.height.toFloat(), 1f)
+        assertEquals(7f * dp, name.top.toFloat(), 1f)
+        assertEquals(View.INVISIBLE, texts[1].visibility)
+    }
+
+    @Test
+    fun aTileWithoutAnEntityIsSizedAsHasErrorCard() {
+        // hui-error-card: 6 x 1, and a card size of 1, whatever the tile asked for.
+        assertEquals(HaGridSize(6, 1), HaGridSize.of(card("""{"type": "tile", "vertical": true, "features": [{"type": "toggle"}]}""")))
+        assertEquals(1.0, dev.glassworks.engine.vitro.model.HaCardSize.of(card("""{"type": "tile", "vertical": true}""")), 0.0)
+        // The config's own grid_options still apply on top, as hui-card's do.
+        assertEquals(HaGridSize(12, 1), HaGridSize.of(card("""{"type": "tile", "grid_options": {"columns": 12}}""")))
     }
 }
