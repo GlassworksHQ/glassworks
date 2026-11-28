@@ -468,6 +468,9 @@ class Corpus(unittest.TestCase):
         H.set_home(load(os.path.join(CORPUS, "home.json")))
         cases = dict(self.cases())
         stale = []
+        release = os.environ.get("GW_VITRO_PARITY_HA")
+        self.addCleanup(lambda: os.environ.pop("GW_VITRO_PARITY_HA", None) if release is None
+                        else os.environ.__setitem__("GW_VITRO_PARITY_HA", release))
         refs = os.path.join(CORPUS, "refs")
         for frame in sorted(os.listdir(refs)):
             if not os.path.isdir(os.path.join(refs, frame)):
@@ -478,6 +481,8 @@ class Corpus(unittest.TestCase):
                     continue
                 ref = load(os.path.join(refs, frame, f))
                 H.CASE.update(id=cid, fixture=cases[cid]["fixture"])
+                # The fake answers as the release that drew the reference (a case's `ha`, else the default).
+                os.environ["GW_VITRO_PARITY_HA"] = cases[cid].get("ha") or H._frontend.DEFAULT
                 if ref.get("now") != round(H.NOW * 1000):
                     stale.append(f"{frame}/{cid}: drawn at {ref.get('now')}, home.json says {round(H.NOW * 1000)}")
                     continue
