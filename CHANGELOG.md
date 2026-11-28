@@ -63,10 +63,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
   four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
   and respond to taps exactly as before.
+- **The dashboard shows sooner after the panel starts.** The panel now waits to start its voice assistant, music
+  player, wall base and ESPHome device until the dashboard starts to show, or the setup screen does, so they no
+  longer slow down the first draw. If neither shows within 10 seconds, for example when Home Assistant can't be
+  reached, they start anyway. Once started, they work as before. With Vitro on, the dashboard also asks Home
+  Assistant for its states as soon as it gets the layout.
 - **The app starts faster after a restart.** Android now checks the app's code once, when it installs an update,
   instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
   app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
   it optimizes its apps.
+
 
 ### Fixed
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
@@ -139,6 +145,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
   address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
   as a Home Assistant page.
+- **Back from a Home Assistant page goes back to your dashboard, and Home does too.** With Vitro on, Back from a
+  page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
+  of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
+  Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
 
 ## [0.9.0] - 2026-11-24
 

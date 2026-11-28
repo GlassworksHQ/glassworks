@@ -82,6 +82,13 @@ interface Page {
     val view: View
 
     fun load(url: String)
+
+    /**
+     * Loads [url], the dashboard the panel is set to, as the Home key asks: a new start, the pages before it no steps
+     * back. An engine whose Back goes through its own history (Vitro's) starts that over; GeckoView loads it as [load].
+     */
+    fun loadHome(url: String) = load(url)
+
     fun reload()
 
     /** Goes back one page, if the page has history. */

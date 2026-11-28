@@ -620,10 +620,23 @@ class LovelaceModelTest {
     }
 
     @Test
-    fun parseRouteTreatsLovelaceAndHomeAsTheDefaultDashboard() {
+    fun parseRouteTreatsLovelaceAsTheDefaultDashboard() {
         assertEquals(null to "0", LovelaceParser.parseRoute("http://192.0.2.10:8123/lovelace/0"))
-        assertEquals(null to "kitchen", LovelaceParser.parseRoute("http://192.0.2.10:8123/home/kitchen"))
         assertEquals(null to null, LovelaceParser.parseRoute("http://192.0.2.10:8123/lovelace"))
+    }
+
+    /**
+     * HA 2026.11's Home panel (`/home`, its default panel) isn't Overview: HA's router sends a route the user has no
+     * panel for there (`/home?external_auth=1`), and Vitro drawing Overview in its place stranded the Mirror there.
+     */
+    @Test
+    fun homeIsHomeAssistantsHomePanelNotADashboard() {
+        for (u in listOf("http://192.0.2.10:8123/home", "http://192.0.2.10:8123/home?external_auth=1", "http://192.0.2.10:8123/home/kitchen")) {
+            assertFalse(u, LovelaceParser.isDashboardUrl(u))
+        }
+        assertEquals("home" to "kitchen", LovelaceParser.parseRoute("http://192.0.2.10:8123/home/kitchen"))
+        // A dashboard's view named home is still the dashboard's.
+        assertTrue(LovelaceParser.isDashboardUrl("https://homeassistant.local:8123/dashboard-wall/home?kiosk=1"))
     }
 
     @Test
@@ -640,7 +653,6 @@ class LovelaceModelTest {
             "http://192.0.2.10:8123",
             "http://192.0.2.10:8123/",
             "http://192.0.2.10:8123/lovelace/0",
-            "http://192.0.2.10:8123/home/living",
             "http://192.0.2.10:8123/wall-test/living",
             "http://192.0.2.10:8123/clarity-ref",
             "https://homeassistant.local:8123/dashboard-wall/home?kiosk=1",
