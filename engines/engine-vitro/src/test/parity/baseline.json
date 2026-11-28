@@ -300,13 +300,6 @@
   "missingText": 0,
   "reason": "sub-pixel text: the name and state are the same text, size and place, and differ only in Chromium's and Skia's glyph antialiasing over a long name (2026-11-26, fake HA, state matrix)"
  },
- "s1/m-mushroom-climate-climate-unavailable": {
-  "pixel": 0.0207,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "sub-pixel text: Mushroom's icon, its color and its badge match, and the name and state are the same text, size and place; they differ only in Chromium's and Skia's glyph antialiasing over a long name (2026-11-28, fake HA, state matrix)"
- },
  "s1/m-mushroom-entity-sensor-temperature": {
   "pixel": 0.0222,
   "bounds": 0,
@@ -319,7 +312,7 @@
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "reason": "sub-pixel text: Mushroom's icon, its color and its badge match, and the name and state are the same text, size and place; they differ only in Chromium's and Skia's glyph antialiasing over a long name (2026-11-28, fake HA, state matrix)"
+  "reason": "sub-pixel text: drawn with the tile's parts, whose badge was never clipped: the icon, its color and the whole ? badge match (checked against HA's crop 2026-11-28); the long name and the state differ only in Chromium's and Skia's glyph antialiasing (fake HA, state matrix)"
  },
  "s1/m-tile-fan-unavailable": {
   "pixel": 0.0247,

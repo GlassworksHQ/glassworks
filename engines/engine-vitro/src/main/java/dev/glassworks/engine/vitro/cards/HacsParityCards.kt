@@ -139,6 +139,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val column = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             if (horizontal) setPadding(ctx.px(10f), ctx.px(10f), ctx.px(10f), ctx.px(10f))
+            // Beside the controls (horizontal), the badge's overflow lands in this padding instead.
+            clipChildren = false
+            clipToPadding = false
         }
         shape.addView(shapeIcon, FrameLayout.LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
         shape.addView(shapePicture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -156,6 +159,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val stateItem = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
+            // Its own end padding (horizontal) mustn't cut the badge either.
+            clipToPadding = false
             gravity = Gravity.CENTER_VERTICAL
             if (!config.raw.optBoolean("hide_icon", false)) {
                 // The shape, and Mushroom's badge on its top right (16 px, 3 px past the shape's edge).
@@ -175,6 +180,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // mushroom-badge-icon sits 3 px past the shape (`top: -3px; right: -3px`), into this padding: drawn there,
+            // as the card's padding holds it in Mushroom, not cut at the state item's edge.
+            clipChildren = false
+            clipToPadding = false
             addView(stateItem, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             // The state item's own 10 px end padding is the gap: a slider starts right after it (mushroom-light-horizontal).
             if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -1573,6 +1582,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // mushroom-badge-icon sits 3 px past the shape (`top: -3px; right: -3px`), into this padding: drawn there,
+            // as the card's padding holds it in Mushroom, not cut at the state item's edge.
+            clipChildren = false
+            clipToPadding = false
             if (!hidden("icon")) addView(iconBox, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)).apply { marginEnd = ctx.px(12f) })
             addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             if (!hidden("power")) addView(powerBtn, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)))
