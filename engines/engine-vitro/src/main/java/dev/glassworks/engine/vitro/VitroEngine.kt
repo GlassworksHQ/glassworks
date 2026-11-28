@@ -1115,7 +1115,10 @@ class VitroEngine(
                     activeFallback.goBack()
                     return
                 }
-                if (!backInHistory()) returnTarget()?.let { target ->
+                // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
+                // dashboard with no config, a route HA's router replaced with its default panel) is no step back, or
+                // Back would walk the panel through HA's pages, and land on one that strands it.
+                if (!backToNative()) returnTarget()?.let { target ->
                     currentUrl = null // the page the panel started on isn't a step to come back to
                     load(target)
                 }
@@ -1127,8 +1130,32 @@ class VitroEngine(
             backInHistory()
         }
 
-        /** The native dashboard a fallback page returns to with no history to go back through. */
+        /**
+         * The native dashboard a fallback page returns to with no history to go back through, else the dashboard the
+         * panel is set to even when HA's frontend draws it (no config: a strategy, an auto-generated Overview), so Back
+         * never strands the panel on another of HA's pages. Not once that is the page: Back has nowhere else to go.
+         */
         private fun returnTarget(): String? = lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()
+            ?: settings(activity.applicationContext).dashboard?.takeUnless { d -> currentUrl?.let { samePage(it, d) } == true }
+
+        /** True when Vitro draws [url] itself: a dashboard of the panel's Home Assistant that has a config. */
+        private fun drawsNatively(url: String): Boolean = LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && !isWebDashboard(url)
+
+        /**
+         * Back from a fallback page: the latest entry of the page's history Vitro draws itself, the pages HA's frontend
+         * drew after it dropped. False when there is none.
+         */
+        private fun backToNative(): Boolean {
+            while (history.isNotEmpty()) {
+                val prev = history.removeLast()
+                if (!drawsNatively(prev)) continue
+                moreInfoReturn = null
+                currentUrl = null // don't push onto history again
+                load(prev)
+                return true
+            }
+            return false
+        }
 
         /** Loads the previous entry of the page's history; false when there is none. */
         private fun backInHistory(): Boolean {

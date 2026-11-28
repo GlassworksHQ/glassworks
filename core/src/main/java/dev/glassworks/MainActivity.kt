@@ -918,6 +918,27 @@ open class MainActivity : Activity() {
         super.onNewIntent(intent)
         screenExtras(intent, runtime.app::trustsExtras)
         applyIntent(intent, fromNewIntent = true)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
+    }
+
+    /**
+     * Home (the panel is the home app): back to the dashboard the panel is set to, from any page Home Assistant's
+     * frontend shows (`/history`, a page HA's router sent to its own Home panel), with Vitro on or off. Not while a
+     * layer of the app is up, and no reload when the page is the dashboard already.
+     */
+    private fun goHome() {
+        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return
+        val dashboard = glassworks.screen.testDashboard ?: prefs.url.ifEmpty { return }
+        if (samePageAs(currentUrl, dashboard)) return
+        Log.i(TAG, "Home: back to the dashboard")
+        loadDashboard()
+    }
+
+    /** True when [url] is [dashboard]'s page: the same origin and path, whatever its query (`external_auth=1`). */
+    private fun samePageAs(url: String?, dashboard: String): Boolean {
+        if (url == null || !FrontendUrls.sameOrigin(url, dashboard)) return false
+        fun path(u: String) = runCatching { java.net.URI(u).rawPath }.getOrNull().orEmpty().trimEnd('/')
+        return path(url) == path(dashboard)
     }
 
     private fun applyIntent(intent: Intent?, fromNewIntent: Boolean) {

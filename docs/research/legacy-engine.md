@@ -704,6 +704,51 @@ Vitro off) and `LockdownPolicyTest` (the resolved URL loads under the lockdown f
 doesn't). **Untested** on the Mirror itself: the re-check is to run the same three `open`s there with Vitro on and
 off.
 
+## Back from History landed on HA's Home panel: `/home` isn't Overview (2026-11-28)
+
+**Result: Vitro read `/home` as Home Assistant's default Lovelace dashboard (Overview). In HA 2026.11 it's HA's own
+Home panel, and the route HA's router puts in place of one the user has no panel for. Vitro now leaves `/home` to HA's
+frontend, Back from a page HA's frontend draws returns to the last view Vitro drew (or the panel's dashboard), and
+the Home key goes back to the dashboard.**
+
+**How we got here.** After the `open` fix above, the same Mirror (legacy build of `exp/vitro` at 1c58990, Vitro on)
+opened `/history`, `/logbook` and `/history?…` correctly. But after `--es open /config/dashboard`, and after Back on
+History, the log read `Home Assistant didn't give the dashboard config for the default dashboard: config_not_found`,
+then `Routing non-dashboard URL to fallback engine: http://…/home?…`. The panel sat on HA's generated home page in
+the fallback, Back didn't leave it, and neither did `KEYCODE_HOME`. Only a restart did. Nothing had loaded `/home`,
+so the first question was who wrote it.
+
+1. **HA's router (read, the 2026.11 frontend, `hass_frontend-20261028.5`, `app.5ce0ede93b3f9512.js`,
+   `partial-panel-resolver`'s `beforeRender`, and `src/data/panel.ts`).** A route that isn't one of the user's panels,
+   or any route before the panels arrive, renders the default panel, and the router replaces the URL with
+   `/<default panel><search>` (`navigate(…, {replace: true})`). In 2026.11 `DEFAULT_PANEL` is `HOME_PANEL`, `home`.
+   The user's or the system's `default_panel` overrides it, and `lovelace` only counts while Overview has a config of
+   its own. So `/config/dashboard`, for a user who isn't an administrator, turns
+   into `/home?external_auth=1` in the fallback. Clarity's fake HA (`tools/perf/dashboards.py`, `panels()`) already
+   serves `home` as its own panel (`component_name: "home"`, no config).
+2. **Vitro (read, `LovelaceParser.parseRoute`, `isDashboardUrl`).** `home` was mapped to the default storage
+   dashboard, a mapping from v0.1. The fallback's `onLocationChange(/home?…)` then looked like a dashboard Vitro
+   draws, so Vitro took the page back and asked for Overview's config, which HA's generated Overview doesn't have
+   (`config_not_found`). Vitro then marked the default dashboard as HA's and put `/home?…` back in the fallback,
+   started over, without its history. HA dashboards' own `url_path` always has a hyphen, so `home` is never one.
+3. **Back (read, `VitroEngine.goBack`, `load`).** Every `load` pushed the URL before it, fallback pages included. The
+   hand-back had pushed `/config/dashboard` and then loaded `/home`, so Back on History went to `/home` again (the
+   second `config_not_found` in the log), and the Back after that went to `/config/dashboard`, which HA's router turns
+   into `/home` once more. The core's `onNewIntent` did nothing for the Home key.
+
+**What changed.** `home` is in `NON_DASHBOARD_PREFIXES`. Back from a fallback page goes through that page's own
+history first, as before, and then to the latest entry of Vitro's history that Vitro draws itself, skipping the
+pages HA's frontend drew on the way. When there is none, it goes to the panel's dashboard, even one HA's frontend
+draws (no config), unless that is the page already. Home (`CATEGORY_HOME`, the panel being the home app) loads the
+dashboard unless the page is on it. `/` itself still reads as Overview (Vitro draws it when it has a config; else
+HA's frontend shows the default panel); that's unchanged.
+
+**Tests (verified 2026-11-28, unit tests only):** `VitroFallbackReturnTest`: HA's Home panel stays in the fallback
+with no Overview request; the Mirror's steps (`open /config/dashboard` → `/home`, `open /history`, Back) end on the
+panel's dashboard natively; fallback pages in a row are one step back; a configured dashboard with no config is still
+Back's target. `LovelaceModelTest` pins `/home` as no dashboard. `GeckoBehaviourPinTest` pins Home on GeckoView,
+Vitro off. **Untested** on the Mirror: the same steps with Vitro on and off, and Home where the app is the home app.
+
 ## How to reproduce
 
 Off-device: `./gradlew :engine-gecko-legacy:testDebugUnitTest` (the policy in Kotlin and in `policy.js`, the gate).

@@ -184,6 +184,21 @@ class GeckoBehaviourPinTest {
             assertEquals(listOf("s1.load http://192.0.2.10/history"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "/history")) })
         }
 
+    /**
+     * Home (the panel is the home app) goes back to the dashboard from any page HA's frontend shows: on the Mirror, a page
+     * HA's router had sent to its own Home panel stayed there until the app restarted. On the dashboard, nothing reloads.
+     */
+    @Test
+    fun `home goes back to the dashboard from another page, and does nothing on it`() = harness().use { h ->
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        h.newIntent(Intent().putExtra("open", "/history"))
+        h.at("$base/home?external_auth=1")
+        assertEquals(listOf("s1.load $dash"), h.eventsDuring { h.newIntent(home) })
+        h.at("$dash?external_auth=1")
+        assertEquals("already there", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+        assertEquals(dash, KioskPrefs(h.app).urlSetting)
+    }
+
     @Test
     fun `reload reloads, and comes before a one-off open in the same intent`() = harness().use { h ->
         assertEquals(listOf("s1.reload"), h.eventsDuring { h.newIntent(Intent().putExtra("reload", true)) })
