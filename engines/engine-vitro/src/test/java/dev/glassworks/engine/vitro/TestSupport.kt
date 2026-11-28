@@ -89,6 +89,11 @@ class NoHaFrontendFetch : org.junit.rules.ExternalResource() {
     }
 
     override fun after() {
+        // A read the test's clients queued may still be waiting on the shared thread: retire it first (reset drops the
+        // owner, so a queued read skips its fetch) and let the thread drain while the stub is in, or it would reach
+        // the network with the fetch put back.
+        dev.glassworks.engine.vitro.data.HaFrontend.reset()
+        dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
         saved?.let { dev.glassworks.engine.vitro.data.HaFrontend.fetch = it }
     }
 }
