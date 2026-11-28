@@ -15,6 +15,7 @@
 //
 //   ./gradlew :engine-vitro:testDebugUnitTest --tests '*IslandPageDumpTest*' -PvitroIslandCase=<case.json>[,<case.json>…]
 //   node tools/vitro-parity/island-probe.mjs <case.json> [--frame tablet] [--click x,y] [--shot out.png] [--eval '<fn>'] [--snapshot-delay ms]
+//     [--timing [--cpu-throttle N]]   Chromium's style, layout and script time for the page and when the card drew
 //
 // <case.json>: `{"card": {...}, "resources": ["/hacsfiles/<card>/<file>.js?hacstag=<version>"], "fixture": {...}}`.
 // The resource names a file cards.json pins (or one in island-cases/cards/ under /__island-test/); the fixture is a
@@ -40,11 +41,12 @@ if (!existsSync(islandPagePath(ROOT, caseFile))) {
   process.exit(2);
 }
 const click = opt('--click');
-const r = await probeIsland(ROOT, caseFile, { frame: opt('--frame'), click: click && click.split(',').map(Number), shot: opt('--shot'), evaluate: opt('--eval'), snapshotDelayMs: Number(opt('--snapshot-delay') || 0) });
+const r = await probeIsland(ROOT, caseFile, { frame: opt('--frame'), click: click && click.split(',').map(Number), shot: opt('--shot'), evaluate: opt('--eval'), snapshotDelayMs: Number(opt('--snapshot-delay') || 0), timing: argv.includes('--timing'), cpuThrottle: Number(opt('--cpu-throttle') || 0) });
 if (r.storage) console.log(`localStorage: ${JSON.stringify(r.storage)}`);
 console.log(`island ${r.card}: ${JSON.stringify(r.before)}`);
 console.log(`bridge: ${JSON.stringify(r.bridge)}`);
 if (opt('--eval')) console.log(`eval: ${JSON.stringify(r.evaluated)}`);
+if (r.timing) console.log(`timing: ${JSON.stringify(r.timing)}`);
 if (r.tap) console.log(`tap at ${click} sent: ${JSON.stringify(r.tap)}`);
 if (r.errors.length) console.log(`page errors: ${r.errors.join(' | ')}`);
 process.exit(0);

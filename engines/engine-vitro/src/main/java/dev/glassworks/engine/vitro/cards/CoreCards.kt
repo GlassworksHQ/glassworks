@@ -1433,10 +1433,23 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
         val entityId = config.entity
         val tapAction = ActionConfig.parse(raw.optJSONObject("tap_action"), if (entityId != null) "more-info" else "none")
-        isClickable = true
-        setOnClickListener { ctx.performAction(tapAction, entityId) }
-        bindHoldAction(holdActionFor(raw, entityId), entityId)
-        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        val holdAction = holdActionFor(raw, entityId)
+        // Mushroom's `_hasCardAction`: the card is a button, with its ripple, only when it does something. A card with
+        // no entity and no action (an icon or a heading alone) is no control for TalkBack or the keyboard either.
+        if (tapAction.action != "none" || holdAction.action != "none") {
+            isClickable = true
+            if (tapAction.action != "none") setOnClickListener { ctx.performAction(tapAction, entityId) }
+            bindHoldAction(holdAction, entityId)
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            // HA names it by its info (`aria-labelledby="info"`); a card with an icon alone, by its entity.
+            VitroAccess.role(this, A11yRole.BUTTON, name = {
+                primary.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: secondary.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: entityId?.let { ctx.store[it]?.displayName ?: it }
+                    // Nothing to name it by: what it does ("Navigate"), as its icon is named.
+                    ?: (if (tapAction.action != "none") tapAction else holdAction).action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+            })
+        }
 
         var iconName = ""
         var iconColor: Int? = null
@@ -1483,7 +1496,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
 
         fun bindTpl(key: String, fallback: String, apply: (String) -> Unit) {
-            val tpl = raw.optString(key, fallback)
+            // Mushroom's `this._config[key] ?? ""`: a missing key or a JSON null is "" (org.json would say "null").
+            val tpl = if (raw.isNull(key)) fallback else raw.optString(key, fallback)
             if (isTemplate(tpl)) {
                 renewing { ctx.subscribeTemplate(withEntityVariable(tpl, entityId)) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
             } else {
@@ -1498,9 +1512,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             text = sb
             visibility = if (v.isEmpty()) GONE else VISIBLE
         }
-        bindTpl("primary", config.name(null).orEmpty()) { v -> primaryValue = v; primary.setLine(v); refreshParts() }
+        // No `name` fallback: Mushroom 5.3.0's template card reads `primary` alone.
+        bindTpl("primary", "") { v -> primaryValue = v; primary.setLine(v); refreshParts() }
         bindTpl("secondary", "") { v -> secondaryValue = v; secondary.setLine(v); refreshParts() }
-        bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
+        bindTpl("icon", "") { v -> iconName = v; refreshAvatar() }
         bindTpl("icon_color", "") { v -> iconColor = MushroomColors.parse(v, ctx.theme); refreshAvatar() }
         bindTpl("picture", "") { v ->
             if (v == pictureUrl) return@bindTpl
@@ -1516,8 +1531,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                     pictureLoaded = true
                     refreshAvatar()
                 } else {
-                    // Failed: the icon stays, and the next delivery of the same picture asks again.
+                    // Failed: the icon stays (none: no shape either), and the next delivery of the same picture asks
+                    // again.
                     pictureUrl = ""
+                    refreshAvatar()
                 }
             }
         }
@@ -1884,7 +1901,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
          */
         internal fun mushroomTemplateGridRows(raw: JSONObject): Int? {
             if (raw.optBoolean("multiline_secondary", false)) return null
-            fun has(key: String) = raw.optString(key).isNotEmpty()
+            fun has(key: String) = !raw.isNull(key) && raw.optString(key).isNotEmpty()
             val content = has("icon") || has("picture") || has("primary") || has("secondary")
             var rows = if (content) 1 else 0
             if (mushroomTemplateVertical(raw) && (has("primary") || (has("secondary") && !has("icon")))) rows++

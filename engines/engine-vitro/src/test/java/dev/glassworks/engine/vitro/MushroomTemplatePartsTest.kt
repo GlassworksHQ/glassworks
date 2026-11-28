@@ -162,6 +162,30 @@ class MushroomTemplatePartsTest {
     }
 
     @Test
+    fun aJsonNullOrANameIsNoText() {
+        // Mushroom's `this._config[key] ?? ""`: null is nothing (org.json reads it as "null"), and `name` isn't read.
+        val card = card("""{"type": "custom:mushroom-template-card", "primary": null, "name": "Hall", "icon": "mdi:door"}""")
+        assertFalse(shown(card, card.mushroom!!.primary.parent as View))
+        assertNull(TileCardView.mushroomTemplateGridRows(JSONObject("""{"primary": null}""")))
+    }
+
+    @Test
+    fun aCardThatDoesNothingIsNoControlAndOneThatDoesIsNamed() {
+        // Mushroom's `_hasCardAction`: no entity and no action, no button (and nothing TalkBack would read as one).
+        val still = card("""{"type": "custom:mushroom-template-card", "icon": "mdi:sofa"}""")
+        assertFalse(still.isClickable)
+        // An icon alone on an entity opens its More Info: a button, named after the entity.
+        val ctx = context()
+        ctx.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.reading_lamp", "off", mapOf("friendly_name" to "Reading lamp")))
+        val lamp = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-template-card", "entity": "light.reading_lamp", "icon": "mdi:lamp"}""")))
+        assertTrue(lamp.isClickable)
+        assertEquals("Reading lamp", lamp.createAccessibilityNodeInfo().contentDescription?.toString())
+        // With text, the text names it.
+        val hall = card("""{"type": "custom:mushroom-template-card", "primary": "Hall", "tap_action": {"action": "navigate", "navigation_path": "/x"}}""")
+        assertEquals("Hall", hall.createAccessibilityNodeInfo().contentDescription?.toString())
+    }
+
+    @Test
     fun gridRowsFollowMushroomsGetGridOptions() {
         fun rows(json: String) = TileCardView.mushroomTemplateGridRows(JSONObject(json))
         assertEquals(1, rows("""{"primary": "A"}"""))

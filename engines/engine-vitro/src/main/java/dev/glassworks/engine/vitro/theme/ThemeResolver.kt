@@ -152,11 +152,12 @@ data class ResolvedTheme(
      */
     val fontScale: Float = 1f,
     /**
-     * Names the theme sets that are invalid at computed-value time (a reference cycle, or a missing name with no
-     * fallback): left out of [vars], and in an island they hide HA's own default of that name, as the theme's
-     * declaration does in HA's page.
+     * The theme's own variables as HA's page sets them on `<html>` (applyThemesOnElement): the theme's values for this
+     * mode as written, `var()` and all, and the `rgb-<name>` HA derives from each `#hex` one the theme doesn't set
+     * itself ([ThemeResolver.derivedRgb]). An island declares them over HA's own ([HaRootVars]) and lets its browser
+     * resolve them, as HA's page does.
      */
-    val invalidVarNames: Set<String> = emptySet(),
+    val themeDeclared: Map<String, String> = emptyMap(),
 ) {
     private fun themeVar(key: String): String? =
         vars[key]?.takeIf { themeVarNames == null || key in themeVarNames }
@@ -195,10 +196,12 @@ data class ResolvedTheme(
 
     /** Export resolved CSS custom properties for Tier 3 Micro-Web Islands so web cards match native cards. */
     /**
-     * The island page's `:root`: HA's own variables for this mode ([HaRootVars], what every card in HA's page
-     * inherits), then the theme's resolved [vars] over them, then [inherited]: the custom properties the cards around
-     * the island set in their card_mod (`ha-card { --primary-text-color: … }` on a stack), which reach a card inside
-     * them through HA's shadow roots. A theme name that is invalid ([invalidVarNames]) hides HA's default, as in HA.
+     * The island page's `:root`, declared as HA's page has it: HA's own variables for this mode as its frontend
+     * declares them ([HaRootVars]), then the theme's ([themeDeclared]) over them, then [inherited]: the custom
+     * properties the cards around the island set in their card_mod (`ha-card { --primary-text-color: … }` on a stack),
+     * which reach a card inside them through HA's shadow roots. The island's browser resolves them, so a name HA derives
+     * from another (`--mdc-theme-primary: var(--primary-color)`) follows the theme, and a theme value in a reference
+     * cycle is invalid there as in HA.
      */
     fun toCssRootBlock(inherited: Map<String, String> = emptyMap()): String = buildString {
         append(":root {\n")
@@ -209,8 +212,8 @@ data class ResolvedTheme(
             val safeVal = v.replace("\n", " ").replace(";", "").filter { it != '<' && it != '>' }
             append("  --").append(safeKey).append(": ").append(safeVal).append(";\n")
         }
-        for ((k, v) in HaRootVars.of(dark)) if (k !in vars && k !in invalidVarNames && k !in inherited) put(k, v)
-        for ((k, v) in vars) if (k !in inherited) put(k, v)
+        for ((k, v) in HaRootVars.of(dark)) if (k !in themeDeclared && k !in inherited) put(k, v)
+        for ((k, v) in themeDeclared) if (k !in inherited) put(k, v)
         for ((k, v) in inherited) put(k, v)
         append("}\n")
     }
@@ -474,6 +477,36 @@ object ThemeResolver {
         "state-inactive-color" to "#9e9e9e",
     )
 
+    /**
+     * The `rgb-<name>` variables HA's frontend derives when it applies a theme (`processTheme` in
+     * apply_themes_on_element.ts, frontend 20261028.5): for each value that starts with `#` and parses as a color,
+     * unless the theme sets that `rgb-` name itself, the color's red, green and blue joined by commas (`56,189,248`;
+     * `#rgb` widened, an alpha dropped).
+     */
+    internal fun derivedRgb(theme: Map<String, String>): Map<String, String> {
+        var out: LinkedHashMap<String, String>? = null
+        for ((k, v) in theme) {
+            if (!v.startsWith("#")) continue
+            val key = "rgb-$k"
+            if (key in theme) continue
+            val rgb = hexRgb(v) ?: continue
+            (out ?: LinkedHashMap<String, String>().also { out = it })[key] = rgb
+        }
+        return out ?: emptyMap()
+    }
+
+    /** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` as `r,g,b` (HA's hex2rgb after culori's formatHex); null otherwise. */
+    internal fun hexRgb(value: String): String? {
+        val h = value.trim().removePrefix("#")
+        if (h.any { Character.digit(it, 16) < 0 }) return null
+        val six = when (h.length) {
+            3, 4 -> buildString { for (c in h.take(3)) append(c).append(c) }
+            6, 8 -> h.take(6)
+            else -> return null
+        }
+        return (0 until 3).joinToString(",") { six.substring(it * 2, it * 2 + 2).toInt(16).toString() }
+    }
+
     /** The theme [resolve] draws [overrideTheme] with: that one, or else the catalog's default for the mode. */
     fun pickedName(catalog: ThemeCatalog, dark: Boolean, overrideTheme: String?): String =
         overrideTheme?.takeIf { it.isNotBlank() && it != "Backend-selected" }
@@ -489,10 +522,17 @@ object ThemeResolver {
         val raw = LinkedHashMap<String, String>(if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS)
         val pickedName = pickedName(catalog, dark, overrideTheme)
 
+        // The theme as HA's applyThemesOnElement sets it: its values for the mode, and an `rgb-<name>` for each `#hex`
+        // one it doesn't give an rgb of its own. Those replace Vitro's defaults of the same names.
+        val declared = LinkedHashMap<String, String>()
         catalog.themes[pickedName]?.let { def ->
-            raw.putAll(def.base)
-            raw.putAll(if (dark) def.dark else def.light)
+            declared.putAll(def.base)
+            declared.putAll(if (dark) def.dark else def.light)
         }
+        val derived = derivedRgb(declared)
+        raw.putAll(declared)
+        raw.putAll(derived)
+        val themeDeclared: Map<String, String> = if (derived.isEmpty()) declared else declared + derived
 
         val themeVarNames = LinkedHashSet<String>()
         catalog.themes[pickedName]?.let { def ->
@@ -504,8 +544,9 @@ object ThemeResolver {
         // one with no fallback (`b: var(--a)` with `a` in a cycle): left out of the scope, so a `var()` of one takes
         // its fallback (as the card parser does). They're left out of the result entirely, not exported empty:
         // `--b: ;` would be a valid empty value, and an island's `var(--b, fallback)` would never take its fallback.
-        // HA's own variables for the mode ([HaRootVars]) are defined around the theme, as on HA's page: a theme value
-        // that names one (`var(--ha-color-surface-default)`) takes HA's value instead of being invalid.
+        // HA's own variables for the mode ([HaRootVars], as its frontend declares them) are defined around the theme, as
+        // on HA's page: a theme value that names one (`var(--ha-color-surface-default)`) takes HA's value instead of
+        // being invalid, and one of HA's that names a theme's (`--mdc-theme-primary: var(--primary-color)`) the theme's.
         val ha = HaRootVars.of(dark)
         val invalid = invalidNames(raw, ha.keys)
         val own: Map<String, String> = if (invalid.isEmpty()) raw else raw - invalid
@@ -561,7 +602,7 @@ object ThemeResolver {
             cardGapDp = cardGap,
             viewPaddingDp = viewPad,
             themeVarNames = themeVarNames,
-            invalidVarNames = invalid,
+            themeDeclared = themeDeclared,
             fontScale = parseFontScale(resolved),
         )
     }

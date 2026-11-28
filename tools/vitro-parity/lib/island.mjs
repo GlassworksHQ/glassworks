@@ -84,11 +84,31 @@ export async function probeIsland(root, caseFile, opts = {}) {
       ws.send(JSON.stringify({ type: 'conn', connected: true, epoch: 1 }) + '\n');
       // A card a stack-in-card holds (`in_stack`: its `keep` options): the panel says so in its theme message, as Vitro
       // does for an island in a native stack-in-card. No css: the page keeps the theme it was written with.
-      if (c.in_stack) ws.send(JSON.stringify({ type: 'theme', dark: c.dark !== false, name: '', stack: c.in_stack }) + '\n');
+      // `opts.inStack` overrides the case's (false: the card alone).
+      const inStack = opts.inStack !== undefined ? opts.inStack : c.in_stack;
+      if (inStack) ws.send(JSON.stringify({ type: 'theme', dark: c.dark !== false, name: '', stack: inStack }) + '\n');
       const snapshot = () => ws.send(JSON.stringify({ type: 'snapshot', states }) + '\n');
       if (opts.snapshotDelayMs) setTimeout(snapshot, opts.snapshotDelayMs); else snapshot();
     });
     const page = await ctx.newPage();
+    // `timing`: Chromium's own style, layout and script time for the page, and when the card first took room, with the
+    // CPU slowed `cpuThrottle` times (a panel's CPU is several times slower than a computer's).
+    let cdp = null;
+    if (opts.timing) {
+      cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable');
+      if (opts.cpuThrottle) await cdp.send('Emulation.setCPUThrottlingRate', { rate: opts.cpuThrottle });
+      await page.addInitScript((tag) => {
+        const tick = () => {
+          const mount = document.getElementById('mount');
+          const card = mount && [...mount.children].find((e) => e.localName === tag);
+          const drawn = card && [...(card.shadowRoot ? card.shadowRoot.children : card.children)].some((e) => e.localName !== 'style' && e.getBoundingClientRect().height > 0);
+          if (drawn) { window.__vitroDrawnAt = performance.now(); return; }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }, tag);
+    }
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 200)); });
@@ -113,6 +133,17 @@ export async function probeIsland(root, caseFile, opts = {}) {
       ? await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => !k.startsWith('__vitro')).map((k) => [k, localStorage.getItem(k)])))
       : undefined;
     const out = { card: c.card.type, before, bridge: bridge(sent), tap: null, errors, storage };
+    if (cdp) {
+      const { metrics } = await cdp.send('Performance.getMetrics');
+      const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
+      const ms = (v) => Math.round((v || 0) * 10000) / 10;
+      out.timing = {
+        drawnMs: await page.evaluate(() => (window.__vitroDrawnAt ? Math.round(window.__vitroDrawnAt) : null)),
+        styleMs: ms(m.RecalcStyleDuration), layoutMs: ms(m.LayoutDuration), scriptMs: ms(m.ScriptDuration), taskMs: ms(m.TaskDuration),
+        styleRecalcs: m.RecalcStyleCount, pageBytes: readFileSync(pageFile).length,
+        rootVariables: await page.evaluate(() => [...getComputedStyle(document.documentElement)].filter((p) => p.startsWith('--')).length),
+      };
+    }
     if (opts.evaluate) {
       out.evaluated = await page.evaluate(([src, tag]) => {
         const mount = document.getElementById('mount');

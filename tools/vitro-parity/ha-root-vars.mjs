@@ -29,11 +29,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
 const OUT = join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'theme', 'ha-root-vars.json');
 const FRONTEND = readFileSync(join(ROOT, 'tools', 'perf', 'hafrontend.py'), 'utf8').match(/^VERSION = "([^"]+)"/m)[1];
-const SKIP = /^(safe-|direction$|float-|margin-title-|header-height$|(rgb-)?codemirror-|wa-)/;
+const SKIP = /^(direction$|float-|margin-title-|header-height$|(rgb-)?codemirror-|wa-)/;
 
 const { origin, path } = await startFake(ROOT, CORPUS, { cards: [], fixture: {}, id: 'ha-root-vars' });
 const browser = await launch();
-const table = { _comment: `Home Assistant frontend ${FRONTEND}'s :root custom properties with its default theme (Apache-2.0, Copyright Home Assistant contributors), from tools/vitro-parity/ha-root-vars.mjs. Don't edit: run the script again.`, frontend: FRONTEND };
+const table = { _comment: `Home Assistant frontend ${FRONTEND}'s :root custom properties with its default theme, as it declares them (Apache-2.0, Copyright Home Assistant contributors), from tools/vitro-parity/ha-root-vars.mjs. Don't edit: run the script again.`, frontend: FRONTEND };
+const problems = [];
 try {
   for (const mode of ['light', 'dark']) {
     const ctx = await browser.newContext({ viewport: { width: 960, height: 480 }, colorScheme: mode });
@@ -48,23 +49,66 @@ try {
       return v && (dark ? v !== '#fff' && v !== '#ffffff' : v === '#fff' || v === '#ffffff');
     }, mode === 'dark', { timeout: 60000 });
     await page.waitForTimeout(1500);
-    const vars = await page.evaluate(() => {
-      const cs = getComputedStyle(document.documentElement);
-      const out = {};
-      for (const p of cs) if (p.startsWith('--')) out[p.slice(2)] = cs.getPropertyValue(p).trim();
-      return out;
+    // What HA declares on <html>: its stylesheets' `html` rules in order (all of one specificity, which the script
+    // checks), then the inline style its applyThemesOnElement sets (dark mode, a theme). Declared, not computed: a
+    // value that names another variable (`--mdc-theme-primary: var(--primary-color)`) follows the theme put over it.
+    const found = await page.evaluate(() => {
+      const el = document.documentElement;
+      const declared = {};
+      const selectors = new Set();
+      const walk = (list) => {
+        for (const r of list) {
+          if (r.cssRules && !r.selectorText) {
+            if (r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches) continue;
+            if (r instanceof CSSSupportsRule && !CSS.supports(r.conditionText)) continue;
+            walk(r.cssRules);
+            continue;
+          }
+          if (!r.selectorText || !r.style) continue;
+          let hit = false;
+          try { hit = el.matches(r.selectorText); } catch (e) {}
+          if (!hit) continue;
+          let any = false;
+          for (const p of r.style) if (p.startsWith('--')) { declared[p.slice(2)] = r.style.getPropertyValue(p).trim(); any = true; }
+          if (any) selectors.add(r.selectorText);
+        }
+      };
+      for (const sheet of [...document.styleSheets, ...(document.adoptedStyleSheets || [])]) { try { walk(sheet.cssRules); } catch (e) {} }
+      for (const p of el.style) if (p.startsWith('--')) declared[p.slice(2)] = el.style.getPropertyValue(p).trim();
+      const cs = getComputedStyle(el);
+      const computed = {};
+      for (const p of cs) if (p.startsWith('--')) computed[p.slice(2)] = cs.getPropertyValue(p).trim();
+      return { declared, computed, selectors: [...selectors] };
     });
-    table[mode] = Object.fromEntries(Object.keys(vars).filter((k) => !SKIP.test(k) && vars[k] !== '').sort().map((k) => [k, vars[k]]));
+    const odd = found.selectors.filter((s) => s !== 'html' && s !== ':root');
+    if (odd.length) problems.push(`${mode}: rules on <html> with other selectors (${odd.join(', ')}): their order isn't the cascade's`);
+    const kept = Object.fromEntries(Object.keys(found.declared).filter((k) => !SKIP.test(k) && found.declared[k] !== '').sort().map((k) => [k, found.declared[k]]));
+    // The table, alone on a blank page of the same size, has to compute every name as HA's page does: nothing it
+    // names is missing, and nothing else on HA's page changes them.
+    const blank = await ctx.newPage();
+    await blank.setContent('<!DOCTYPE html><html><head><style>:root {' + Object.entries(kept).map(([k, v]) => `--${k}: ${v};`).join('') + '}</style></head><body></body></html>');
+    const again = await blank.evaluate((names) => {
+      const cs = getComputedStyle(document.documentElement);
+      return Object.fromEntries(names.map((k) => [k, cs.getPropertyValue('--' + k).trim()]));
+    }, Object.keys(kept));
+    for (const k of Object.keys(kept)) {
+      if (again[k] !== (found.computed[k] ?? '')) problems.push(`${mode}: --${k} computes to "${again[k]}" from the table, "${found.computed[k]}" on HA's page`);
+    }
+    table[mode] = kept;
     await ctx.close();
   }
 } finally {
   await browser.close();
 }
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}
 const json = JSON.stringify(table, null, 1) + '\n';
 if (process.argv.includes('--check')) {
   let committed = '';
   try { committed = readFileSync(OUT, 'utf8'); } catch {}
-  if (committed !== json) { console.error(`${OUT} differs from what frontend ${FRONTEND} computes: run node tools/vitro-parity/ha-root-vars.mjs`); process.exit(1); }
+  if (committed !== json) { console.error(`${OUT} differs from what frontend ${FRONTEND} declares: run node tools/vitro-parity/ha-root-vars.mjs`); process.exit(1); }
   console.log(`ha-root-vars.json matches frontend ${FRONTEND}`);
   process.exit(0);
 }

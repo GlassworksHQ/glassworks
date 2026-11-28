@@ -467,13 +467,14 @@ class ThemeResolverTest {
     fun aCyclicThemeVariableTakesItsFallback() {
         val t = resolveWith("""{"a": "var(--a)", "primary-color": "var(--a, #123456)"}""")
         assertEquals(argb(0xFF123456), t.primaryColor)
-        // Left out of what islands get, not exported empty (`--a: ;` would be valid and hide the fallback).
-        assertFalse(t.toCssRootBlock(), "--a:" in t.toCssRootBlock())
+        // An island gets it as HA's page does, as written: its browser finds the cycle and takes the fallback itself
+        // (never `--a: ;`, a valid empty value that would hide it).
+        assertTrue(t.toCssRootBlock(), "  --a: var(--a);\n" in t.toCssRootBlock())
         // A name that needs the invalid one without a fallback is invalid too; one with a fallback stays.
         val chained = resolveWith("""{"a": "var(--a)", "b": "var(--a)", "c": "var(--a, #222222)", "primary-color": "var(--b, #123456)"}""")
         assertEquals(argb(0xFF123456), chained.primaryColor)
-        assertFalse(chained.toCssRootBlock(), "--b:" in chained.toCssRootBlock())
-        assertTrue(chained.toCssRootBlock(), "--c: #222222" in chained.toCssRootBlock())
+        assertFalse("invalid natively", "b" in chained.vars)
+        assertEquals("#222222", chained.vars["c"])
         // A stylesheet with one missing reference keeps its other declarations.
         val sheet = resolveWith("""{"card-mod-card": "ha-card { color: var(--missing); background: #123456; border-radius: 24px; }"}""")
         assertEquals(argb(0xFF123456), sheet.cardBackgroundColor)
@@ -614,11 +615,10 @@ class ThemeResolverTest {
     fun aThemeValueThatNamesOneOfHasOwnVariablesTakesHasValue() {
         // HA's page defines its tokens around the theme, so `var(--ha-color-…)` in a theme is valid there. Without them
         // the name was missing, the theme's card background invalid, and an island fell back to `white`.
-        val ha = dev.glassworks.engine.vitro.theme.HaRootVars.of(true)
-        val token = ha.getValue("ha-color-fill-disabled-normal-resting")
+        // HA's dark --ha-color-fill-disabled-normal-resting is var(--ha-color-neutral-20), which computes to #363636.
         val t = resolveWith("""{"card-background-color": "var(--ha-color-fill-disabled-normal-resting)", "ha-card-background": "var(--card-background-color)"}""")
-        assertEquals(token, t.vars["card-background-color"])
-        assertEquals(ThemeResolver.parseColor(token), t.cardBackgroundColor)
+        assertEquals("#363636", t.vars["card-background-color"])
+        assertEquals(argb(0xFF363636), t.cardBackgroundColor)
         // Light mode reads light mode's.
         val light = ThemeResolver.resolve(catalog("""{"themes": {"t": {"x": "var(--disabled-color)"}}}"""), false, "t")
         assertEquals("#bdbdbd", light.vars["x"])
@@ -626,10 +626,35 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun hasVariablesThatNameTheThemesFollowIt() {
+        // HA declares --mdc-theme-primary and --slider-color as var(--primary-color): with a theme's primary color, HA's
+        // page computes them to it. They stay declared in the island (its browser resolves them), and resolve natively.
+        val t = resolveWith("""{"primary-color": "#ff5722", "x": "var(--mdc-theme-primary)", "y": "var(--slider-color)"}""")
+        val css = t.toCssRootBlock()
+        assertTrue(css, css.contains("  --mdc-theme-primary: var(--primary-color);\n"))
+        assertTrue(css, css.contains("  --primary-color: #ff5722;\n"))
+        assertEquals("#ff5722", t.vars["x"])
+        assertEquals("#ff5722", t.vars["y"])
+        // And the rgb HA derives from the theme's hex color, natively too.
+        assertEquals("255,87,34", t.vars["rgb-primary-color"])
+        assertTrue(css, css.contains("  --rgb-primary-color: 255,87,34;\n"))
+    }
+
+    @Test
+    fun rgbIsDerivedAsHasApplyThemesDoesIt() {
+        // processTheme (frontend 20261028.5): every `#` value that parses, unless the theme sets that rgb- name itself.
+        assertEquals(
+            mapOf("rgb-a" to "255,87,34", "rgb-b" to "17,34,51", "rgb-c" to "16,32,48"),
+            ThemeResolver.derivedRgb(mapOf("a" to "#ff5722", "b" to "#123", "c" to "#10203080", "d" to "rgb(1, 2, 3)", "e" to "#xyz", "f" to "#ff0000", "rgb-f" to "1,1,1")),
+        )
+        assertNull(ThemeResolver.hexRgb("#12345"))
+    }
+
+    @Test
     fun anIslandsRootStartsFromHasVariablesThenTheThemeThenTheCardsAroundIt() {
         val ha = dev.glassworks.engine.vitro.theme.HaRootVars.of(true)
         assertTrue("HA's page has hundreds", ha.size > 400)
-        val t = resolveWith("""{"primary-color": "#ff5722", "secondary-text-color": "var(--a)", "a": "var(--a)"}""")
+        val t = resolveWith("""{"primary-color": "#ff5722"}""")
         val css = t.toCssRootBlock(mapOf("primary-text-color" to "#abcdef"))
         fun count(name: String) = Regex("\\s--" + Regex.escape(name) + ":").findAll(css).count()
         assertTrue("one of HA's own", css.contains("  --rgb-disabled-color: ${ha.getValue("rgb-disabled-color")};\n"))
@@ -637,11 +662,11 @@ class ThemeResolverTest {
         assertEquals("each name once", 1, count("primary-color"))
         assertTrue("an enclosing card's variable over the theme", css.contains("  --primary-text-color: #abcdef;\n"))
         assertEquals(1, count("primary-text-color"))
-        // An invalid theme name hides HA's default, as the theme's declaration does in HA's page.
-        assertEquals(0, count("secondary-text-color"))
-        // Window- and direction-bound names aren't in the table.
-        assertFalse(css.contains("--safe-area-inset-top"))
-        assertFalse(css.contains("--header-height"))
+        // Vitro's own defaults stay native: the island has HA's, as HA declares them.
+        assertTrue(css.contains("  --primary-background-color: ${ha.getValue("primary-background-color")};\n"))
+        // Direction-bound names and the header aren't in the table.
+        assertFalse(css.contains("--direction:"))
+        assertFalse(css.contains("--header-height:"))
     }
 
     @Test
@@ -660,8 +685,8 @@ class ThemeResolverTest {
         assertTrue(css.startsWith(":root {\n"))
         assertTrue(css.endsWith("}\n"))
         assertTrue(css.contains("  --primary-color: #ff5722;\n"))
-        assertTrue(css.contains("  --primary-background-color: #111111;\n")) // a default is exported too
-        assertTrue(css.contains("  --rgb-primary-color: 0, 154, 199;\n"))
+        assertTrue("HA's own default, as HA declares it", css.contains("  --primary-background-color: #111;\n"))
+        assertTrue("HA derives the rgb of a theme's hex color", css.contains("  --rgb-primary-color: 255,87,34;\n"))
         assertTrue("; and newlines in values cannot break out of the declaration", css.contains("  --multi: ab c;\n"))
         assertFalse(css.contains("card-mod"))
     }
