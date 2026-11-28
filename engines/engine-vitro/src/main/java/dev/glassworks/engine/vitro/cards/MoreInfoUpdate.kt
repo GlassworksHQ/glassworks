@@ -294,8 +294,10 @@ internal class MoreInfoUpdateView(
 
     private fun fetchReleaseNotes() {
         val msg = JSONObject().put("type", "update/release_notes").put("entity_id", entityId)
-        // HA 2026.12 translates the messages into the user's language; an older HA refuses a key it doesn't know.
-        if (HaRelease.is202612(ctx.haConfig())) msg.put("language", HaLocale.current.language)
+        // HA 2026.12 translates the messages into the user's language; an older HA refuses a key it doesn't know, so
+        // it goes only to an HA known to be 2026.12 or later (not to one whose config hasn't come yet).
+        val version = ctx.haConfig().optString("version", "")
+        if (version.isNotEmpty() && HaRelease.atLeast(version, 2026, 12)) msg.put("language", HaLocale.current.language)
         ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
                 if (detached) return@post

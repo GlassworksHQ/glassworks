@@ -1135,9 +1135,11 @@ class VitroView(
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one
-        // (for the HA release the themes came from: the connected one).
+        // (for the connected HA's release: get_config's version, as every other gate reads it, else the themes').
         if (inFrontend != null && trace == null && view != null) {
-            MoreInfoRoute.handOff(entityId, store[entityId], themeCatalog.haVersion)?.let { reason ->
+            val haVersion = contextFactory?.invoke(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
+                ?.haConfig()?.optString("version")?.takeIf { it.isNotEmpty() } ?: themeCatalog.haVersion
+            MoreInfoRoute.handOff(entityId, store[entityId], haVersion)?.let { reason ->
                 closeMoreInfo()
                 inFrontend(view, entityId, "More Info: $reason", null)
                 return
