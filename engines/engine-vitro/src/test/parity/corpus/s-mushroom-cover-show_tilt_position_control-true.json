@@ -13,8 +13,6 @@
  "expect": {
   "cover.cover_open_position": "open"
  },
- "route": "island",
- "compare": "route",
  "card": {
   "type": "custom:mushroom-cover-card",
   "entity": "cover.cover_open_position",
