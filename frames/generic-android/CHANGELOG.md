@@ -35,6 +35,11 @@ line of each version is what Home Assistant shows on the update card. A change o
   now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
   drawn under the video once it plays, so a dashboard with several live cameras leaves the device more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
+- **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
+  says how the view on screen is drawn: all natively, natively with some cards in small browser views of their own, or
+  by Home Assistant's frontend. It lists each card that runs in a browser view, with where it sits in the dashboard and
+  why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
+  page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
 - **The dashboard shows sooner after the app starts.** The app now waits to start its voice assistant, music player
@@ -45,8 +50,17 @@ line of each version is what Home Assistant shows on the update card. A change o
   cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
   changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
   Nothing looks different.
+- **Vitro dashboards with many entities cards are ready sooner after they open.** With Vitro on, each plain row of an
+  entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
+  four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
+  and respond to taps exactly as before.
 
 ### Fixed
+- **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
+  lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
+  pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
+  entity shows Home Assistant's error card, and a long press on a tile without a hold action does what a tap does.
+  A triggered alarm's or jammed lock's tile icon pulses, and a timer's icon blinks when it finishes.
 - **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
   `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
   address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
