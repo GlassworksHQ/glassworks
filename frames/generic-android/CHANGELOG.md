@@ -12,6 +12,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
+  Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
+  sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
+  update's details show the release's own notices, and a cover's More Info opens Home Assistant's redesigned dialog.
+  On an older Home Assistant, Vitro keeps that version's look.
 - **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
   rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
   stands out as an alert.

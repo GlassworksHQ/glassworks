@@ -2899,7 +2899,7 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
     }
 }
 
-/** HA's `ALARM_MODES` (data/alarm_control_panel.ts, frontend 20261028.5): the alarm's modes, as its More Info offers them. */
+/** HA's `ALARM_MODES` (data/alarm_control_panel.ts, frontend 20261125.1): the alarm's modes, as its More Info offers them. */
 internal object AlarmModes {
     private class Mode(val feature: Int?, val service: String, val icon: String, val label: () -> String)
 

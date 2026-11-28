@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -18,7 +19,7 @@ import kotlin.math.max
 import kotlin.math.roundToLong
 
 /**
- * HA's `stateActive` (frontend 20261028.5, `common/entity/state_active.ts`): whether an entity's state counts as on
+ * HA's `stateActive` (frontend 20261125.1, `common/entity/state_active.ts`): whether an entity's state counts as on
  * for its domain, which a tile's color and its features follow.
  */
 internal object HaStateActive {
@@ -45,6 +46,8 @@ internal object HaStateActive {
             "plant" -> state == "problem"
             "group" -> state in setOf("on", "home", "open", "locked", "problem")
             "timer" -> state == "active"
+            // HA 2026.12's timer list: its state is the number of timers running.
+            "timer_list" -> state != "0"
             "camera" -> state in setOf("streaming", "recording")
             else -> true
         }
@@ -52,7 +55,7 @@ internal object HaStateActive {
 }
 
 /**
- * HA's `<state-display>` (frontend 20261028.5, `state-display/state-display.ts`) as a tile draws it: the `state_content`
+ * HA's `<state-display>` (frontend 20261125.1, `state-display/state-display.ts`) as a tile draws it: the `state_content`
  * parts (or the domain's default ones), each formatted as HA formats it, joined by " · ". [text] is what it shows at
  * [nowMs]; [tickMs] is how soon it changes on its own (a relative time, a running timer), or null.
  */
@@ -162,6 +165,16 @@ internal object HaStateDisplay {
             }
         }
         if (hasTs) return timestamp(ts, "relative", nowMs, ticks)
+        // HA 2026.12 shows a timer's `finishes_at` as a date and time (`TIMESTAMP_DOMAIN_CONTENTS`' `datetime` format);
+        // before, as any other attribute.
+        if (domain == "timer" && content == "finishes_at" && HaRelease.is202612(config)) {
+            when (val v = s.attributes[content]) {
+                null -> Unit
+                is String -> if (v.isNotEmpty()) return dateTime(jsDate(v))
+                is Number -> return dateTime(v.toLong())
+                else -> return dateTime(null)
+            }
+        }
 
         if (content == "remaining_time" && domain == "timer") return timerDisplay(s, nowMs, ticks)
         if (content == "install_status" && domain == "update") return updateDisplay(s)
@@ -190,6 +203,12 @@ internal object HaStateDisplay {
         val text = if (format == "relative") HaFormat.relativeTime(ms, nowMs)
         else HaFormat.relativeTime(nowMs, ms, includeTense = false)
         return HaFormat.capitalize(text)
+    }
+
+    /** `<hui-timestamp-display format="datetime" capitalize>`: the date and time; HA's "Invalid date" for none. */
+    private fun dateTime(ms: Long?): String {
+        if (ms == null) return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid")
+        return HaFormat.capitalize(HaFormat.formatDateTime(ms))
     }
 
     /** `new Date(text)` for the ISO forms HA sends, in milliseconds; null when it isn't one. */

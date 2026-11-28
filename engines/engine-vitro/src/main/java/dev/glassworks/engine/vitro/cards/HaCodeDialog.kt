@@ -41,7 +41,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * HA's `showEnterCodeDialog` (`dialog-enter-code`, frontend 20261028.5), as the alarm and lock controls open it
+ * HA's `showEnterCodeDialog` (`dialog-enter-code`, frontend 20261125.1), as the alarm and lock controls open it
  * (`setProtectedAlarmControlPanelMode`, `callProtectedLockService`): an `ha-adaptive-dialog` titled with the action,
  * holding a masked `ha-input` labelled "Code".
  *

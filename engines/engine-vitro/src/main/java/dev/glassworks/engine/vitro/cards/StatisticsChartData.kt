@@ -74,6 +74,8 @@ object StatisticsChartData {
         val minYAxis: Double?,
         val maxYAxis: Double?,
         val fitYData: Boolean,
+        /** Down-sample as HA 2026.12's frontend does ([HaGraph.downSample]'s `holdLast`). */
+        val since202612: Boolean = true,
     )
 
     /** One series before sampling: its points, and for a band's top edge the band's bottom edge at the same rows. */
@@ -246,7 +248,7 @@ object StatisticsChartData {
                 val bottom = s.bandBottom?.let { b -> ChartLine(xs, DoubleArray(keep.size) { b[keep[it]] }, 0, smooth = 0.4) }
                 ChartLine(xs, ys, s.color, 1.5f, smooth = 0.4, bandBottom = bottom, areaColor = s.areaColor)
             } else {
-                val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, null, false)
+                val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, null, false, input.since202612)
                 ChartLine(DoubleArray(sampled.size) { sampled[it][0] }, DoubleArray(sampled.size) { sampled[it][1] }, s.color, 1.5f, smooth = 0.4)
             }
         }

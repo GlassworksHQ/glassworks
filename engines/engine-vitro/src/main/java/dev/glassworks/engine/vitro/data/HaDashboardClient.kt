@@ -197,6 +197,10 @@ class HaDashboardClient(
     @Volatile var haConfig: JSONObject = JSONObject()
         private set
 
+    /** The version HA's `auth_ok` reported, which the themes carry (HA's base theme follows its frontend release). */
+    @Volatile var haVersion: String = ""
+        private set
+
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     @Volatile var currentUser: JSONObject = JSONObject()
         private set
@@ -978,7 +982,8 @@ class HaDashboardClient(
                         backoffMs = 1_000L
                         authenticated = true
                         lastHeard = System.nanoTime()
-                        listener.onConnected(auth.optString("ha_version", ""))
+                        haVersion = auth.optString("ha_version", "")
+                        listener.onConnected(haVersion)
                         onAuthenticated()
                         keepAlive(ws, connectionGen.get())
                     }
@@ -1297,14 +1302,14 @@ class HaDashboardClient(
         // 1. Themes
         request(JSONObject().put("type", "frontend/get_themes")) { res ->
             if (res.optBoolean("success", false)) {
-                listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result")))
+                listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result"), haVersion))
             }
         }
         // Subscribe to live theme updates
         subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "themes_updated")) {
             request(JSONObject().put("type", "frontend/get_themes")) { res ->
                 if (res.optBoolean("success", false)) {
-                    listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result")))
+                    listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result"), haVersion))
                 }
             }
         }

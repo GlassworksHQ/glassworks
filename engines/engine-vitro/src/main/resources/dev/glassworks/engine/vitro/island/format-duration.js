@@ -5,7 +5,7 @@
 // Vitro island: a duration sensor's state as HA's frontend writes it ("1h 30m", "2d 6h", "45m 30s").
 //
 // HA's computeStateDisplay formats the state of a numeric entity whose device class is `duration` and whose unit is
-// `min`, `h` or `d` with formatDuration (common/datetime/format_duration.ts, frontend 20261028.5): the value, rounded
+// `min`, `h` or `d` with formatDuration (common/datetime/format_duration.ts, frontend 20261125.1): the value, rounded
 // to the entity's display precision, is split into that unit and the next smaller one and written by
 // Intl.DurationFormat in its narrow style, the larger unit always shown. Where the browser has no
 // Intl.DurationFormat (older Gecko), HA's own fallback writes the same thing with Intl.NumberFormat's units and

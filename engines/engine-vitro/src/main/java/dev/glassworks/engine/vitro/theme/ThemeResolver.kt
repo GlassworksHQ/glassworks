@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.cards.CssSelector
 import org.json.JSONObject
 import java.util.Locale
@@ -107,7 +108,7 @@ data class CardModStyle(
 /** HA's base theme (`color.globals`): the domains whose `--state-<domain>-active-color` it defines itself. */
 private val HA_BASE_ACTIVE: Map<String, Int> = mapOf(
     "light" to 0xFFFFC107, "switch" to 0xFFFFC107, "input_boolean" to 0xFFFFC107, "binary_sensor" to 0xFFFFC107,
-    "fan" to 0xFF00BCD4, "cover" to 0xFF926BC7, "media_player" to 0xFF03A9F4, "vacuum" to 0xFF009688,
+    "fan" to 0xFF00BCD4, "cover" to 0xFF2196F3, "media_player" to 0xFF03A9F4, "vacuum" to 0xFF009688,
     "valve" to 0xFF2196F3, "siren" to 0xFFF44336, "update" to 0xFFFF9800, "lawn_mower" to 0xFF009688,
     "climate" to 0xFFFF6F22,
 ).mapValues { it.value.toInt() }
@@ -181,7 +182,7 @@ data class ResolvedTheme(
             "binary_sensor" -> ThemeResolver.parseColor(vars["state-binary_sensor-active-color"]) ?: 0xFFFFC107.toInt()
             "sensor" -> ThemeResolver.parseColor(vars["state-sensor-active-color"]) ?: 0xFF2196F3.toInt()
             "fan" -> ThemeResolver.parseColor(vars["state-fan-active-color"]) ?: 0xFF00BCD4.toInt()
-            "cover" -> ThemeResolver.parseColor(vars["state-cover-active-color"]) ?: 0xFF926BC7.toInt()
+            "cover" -> ThemeResolver.parseColor(vars["state-cover-active-color"]) ?: 0xFF2196F3.toInt()
             "person", "device_tracker" -> ThemeResolver.parseColor(vars["state-person-home-color"]) ?: 0xFF4CAF50.toInt()
             else -> primaryColor
         }
@@ -209,6 +210,11 @@ data class ThemeCatalog(
     val defaultTheme: String = "default",
     val defaultDarkTheme: String? = null,
     val themes: Map<String, ThemeDefinition> = emptyMap(),
+    /**
+     * The HA release that sent them, for HA's base theme of that release's frontend (null: the newest, see
+     * [dev.glassworks.engine.vitro.data.HaRelease]).
+     */
+    val haVersion: String? = null,
 ) {
     data class ThemeDefinition(
         val base: Map<String, String>,
@@ -217,7 +223,10 @@ data class ThemeCatalog(
     )
 
     companion object {
-        fun parse(raw: JSONObject?): ThemeCatalog {
+        fun parse(raw: JSONObject?, haVersion: String? = null): ThemeCatalog =
+            parse(raw).copy(haVersion = haVersion?.takeIf { it.isNotEmpty() })
+
+        private fun parse(raw: JSONObject?): ThemeCatalog {
             if (raw == null) return ThemeCatalog()
             val defTheme = raw.optString("default_theme", "default").ifEmpty { "default" }
             val defDark = raw.optString("default_dark_theme", "").ifEmpty { null }
@@ -399,7 +408,7 @@ object ThemeResolver {
         "primary-color" to "#009ac7",
         "accent-color" to "#ff9800",
         "primary-background-color" to "#111111",
-        // HA's dark theme (frontend 20261028.5, `darkColorStyles`): #282828, not the neutral-10 #202020. Bubble Card's
+        // HA's dark theme (frontend 20261125.1, `darkColorStyles`): #282828, not the neutral-10 #202020. Bubble Card's
         // buttons draw on it (tablet Vitro run 3: #202020 here, #282828 in HA).
         "secondary-background-color" to "#282828",
         "card-background-color" to "#1c1c1c",
@@ -422,7 +431,7 @@ object ThemeResolver {
         "state-binary_sensor-active-color" to "#ffc107",
         "state-sensor-active-color" to "#2196f3",
         "state-fan-active-color" to "#00BCD4",
-        "state-cover-active-color" to "#926bc7",
+        "state-cover-active-color" to "#2196f3",
         "state-person-home-color" to "#4caf50",
         "state-icon-color" to "#44739e",
         "state-inactive-color" to "#9e9e9e",
@@ -453,7 +462,7 @@ object ThemeResolver {
         "state-binary_sensor-active-color" to "#ffc107",
         "state-sensor-active-color" to "#2196f3",
         "state-fan-active-color" to "#00BCD4",
-        "state-cover-active-color" to "#926bc7",
+        "state-cover-active-color" to "#2196f3",
         "state-person-home-color" to "#4caf50",
         "state-icon-color" to "#44739e",
         "state-inactive-color" to "#9e9e9e",
@@ -472,6 +481,8 @@ object ThemeResolver {
         viewBackground: String? = null,
     ): ResolvedTheme {
         val raw = LinkedHashMap<String, String>(if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS)
+        // HA 2026.12's base theme made a cover's active color blue; before, it was purple.
+        if (!HaRelease.atLeast(catalog.haVersion, 2026, 12)) raw["state-cover-active-color"] = "#926bc7"
         val pickedName = pickedName(catalog, dark, overrideTheme)
 
         catalog.themes[pickedName]?.let { def ->

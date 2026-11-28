@@ -370,7 +370,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                 )
             }
-            shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it)) }
+            shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             val dash = LovelaceParser.parseDashboard(case.dashboardJson(root))
             view.setDashboard(dash, case.view ?: case.id)

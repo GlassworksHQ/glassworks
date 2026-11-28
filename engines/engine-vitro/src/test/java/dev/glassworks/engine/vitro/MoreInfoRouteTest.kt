@@ -14,7 +14,8 @@ import org.junit.Test
 class MoreInfoRouteTest {
     private fun s(id: String, vararg attrs: Pair<String, Any?>) = EntityState(id, "on", attrs.toMap())
 
-    private fun native(id: String, vararg attrs: Pair<String, Any?>) = assertNull(id, MoreInfoRoute.handOff(id, s(id, *attrs)))
+    // HA 2026.11: the release whose cover dialog the sheet draws (2026.12 redrew it).
+    private fun native(id: String, vararg attrs: Pair<String, Any?>) = assertNull(id, MoreInfoRoute.handOff(id, s(id, *attrs), "2026.11.3"))
     private fun web(id: String, vararg attrs: Pair<String, Any?>) = assertNotNull(id, MoreInfoRoute.handOff(id, s(id, *attrs)))
 
     @Test
@@ -34,6 +35,8 @@ class MoreInfoRouteTest {
             "counter.visits", "input_datetime.alarm", "input_text.note", "text.label", "remote.tv", "sun.sun",
             "calendar.home", "group.all", "automation.night", "humidifier.bedroom", "date.day", "time.at",
             "datetime.when", "image.map", "conversation.ha",
+            // HA 2026.12's timer list.
+            "timer_list.kitchen",
         ).forEach { web(it) }
         assertNotNull(MoreInfoRoute.handOff("timer.tea", null))
     }
@@ -52,5 +55,32 @@ class MoreInfoRouteTest {
         web("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
         // A custom more-info element.
         web("sensor.temp", "custom_ui_more_info" to "my-more-info")
+    }
+
+    @Test
+    fun theCoverDialogFollowsTheReleaseHaRuns() {
+        val blind = s("cover.blind", "supported_features" to 15)
+        // Before 2026.12: the sheet's cover dialog is HA's.
+        assertNull(MoreInfoRoute.handOff("cover.blind", blind, "2026.11.3"))
+        // HA 2026.12 (its betas too) redrew it, and an unknown release counts as the newest.
+        assertNotNull(MoreInfoRoute.handOff("cover.blind", blind, "2026.12.0b2"))
+        assertNotNull(MoreInfoRoute.handOff("cover.blind", blind, "2027.1.0"))
+        assertNotNull(MoreInfoRoute.handOff("cover.blind", blind, null))
+    }
+
+    @Test
+    fun aMediaPlayersSecondaryStopFollowsTheReleaseHaRuns() {
+        // PAUSE 1, STOP 4096, PLAY 16384.
+        val playing = EntityState("media_player.tv", "playing", mapOf("supported_features" to (1 or 4096 or 16384)))
+        assertNull(MoreInfoRoute.handOff("media_player.tv", playing, "2026.11.3"))
+        assertNotNull(MoreInfoRoute.handOff("media_player.tv", playing, "2026.12.0"))
+        // No Stop, or an assumed-state player (Stop stays a main control): the sheet's.
+        assertNull(MoreInfoRoute.handOff("media_player.tv",
+            EntityState("media_player.tv", "playing", mapOf("supported_features" to (1 or 16384))), "2026.12.0"))
+        assertNull(MoreInfoRoute.handOff("media_player.tv",
+            EntityState("media_player.tv", "playing", mapOf("supported_features" to (1 or 4096 or 16384), "assumed_state" to true)), "2026.12.0"))
+        // Idle has no Stop.
+        assertNull(MoreInfoRoute.handOff("media_player.tv",
+            EntityState("media_player.tv", "idle", mapOf("supported_features" to (1 or 4096 or 16384))), "2026.12.0"))
     }
 }

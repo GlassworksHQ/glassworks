@@ -32,6 +32,7 @@ import android.widget.Space
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -533,15 +534,15 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                     (b.view.layoutParams as LinearLayout.LayoutParams).marginStart = if (first) 0 else ctx.px(12f)
                     first = false
                     val enabled = when (b.bit) {
-                        COVER_OPEN -> CoverState.canOpen(s)
+                        COVER_OPEN -> CoverState.canOpen(s, HaRelease.is202612(ctx.haConfig()))
                         COVER_CLOSE -> CoverState.canClose(s)
                         else -> s.state != "unavailable"
                     }
                     b.view.isEnabled = enabled
                     b.view.isClickable = enabled
                     val iconName = when (b.bit) {
-                        COVER_OPEN -> CoverState.openIcon(s)
-                        COVER_CLOSE -> CoverState.closeIcon(s)
+                        COVER_OPEN -> CoverState.openIcon(s, HaRelease.is202612(ctx.haConfig()))
+                        COVER_CLOSE -> CoverState.closeIcon(s, HaRelease.is202612(ctx.haConfig()))
                         else -> "mdi:stop"
                     }
                     // ha-control-button:disabled: the icon in --disabled-text-color on the same fill.
@@ -554,7 +555,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             addExtraFeatures(rootCol, featuresArr, featureTypes, entityId, pad)
         }
         // `features_position: inline`: HA shows the first feature beside the info, 36 px tall and centered, and the
-        // others below it in up to two columns (frontend 20261028's computeCardFeatureLayout).
+        // others below it in up to two columns (frontend 20261125.1's computeCardFeatureLayout).
         if (!vertical && config.raw.optString("features_position") == "inline" && rootCol.childCount > 1) {
             val built = (1 until rootCol.childCount).map { rootCol.getChildAt(it) }
             val first = featureTypes.firstNotNullOfOrNull { t -> built.firstOrNull { it.tag == FEATURE_TAG + t } } ?: built.first()
@@ -889,14 +890,21 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                     rootCol.addView(holder, lp())
                     var lastPct: Double? = null
                     var shownSpeeds: List<String>? = null
-                    featureBinders += { s ->
+                    var bound: EntityState? = null
+                    val bind: (EntityState?) -> Unit = { s ->
+                        bound = s
                         val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
                         val supported = s != null && s.domain == "fan" && (features and FAN_SET_SPEED) != 0
                         holder.visibility = if (supported) VISIBLE else GONE
                         if (s != null && supported) {
                             val color = if (isTile) tileColor(s) else ctx.theme.activeColor("fan")
                             val active = HaStateActive.of(s)
-                            val speeds = FanSpeeds.speeds(step(s))
+                            // HA 2026.12: the slider instead when the buttons don't fit the feature's width at 24 px each
+                            // (WCAG's target size); before the first measure, the buttons.
+                            val speeds = FanSpeeds.speeds(step(s))?.takeIf { sp ->
+                                holder.width == 0 || !HaRelease.is202612(ctx.haConfig()) ||
+                                    holder.width / ctx.dp >= sp.size * FanSpeeds.BUTTON_MIN_WIDTH
+                            }
                             slider.visibility = if (speeds == null) VISIBLE else GONE
                             select.visibility = if (speeds == null) GONE else VISIBLE
                             // HA disables both while the fan is unavailable (off, it still sets a speed).
@@ -932,6 +940,11 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                                 }
                             }
                         }
+                    }
+                    featureBinders += bind
+                    // A new width can change whether the buttons fit: bind the same state again, after this layout.
+                    holder.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
+                        if (r - l != or - ol) holder.post { bind(bound) }
                     }
                 }
                 "cover-position" -> {
@@ -1510,12 +1523,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     /** True when the HA this card shows is [year].[month] or later (or doesn't say: the current one). */
-    private fun haAtLeast(year: Int, month: Int): Boolean {
-        val parts = ctx.haConfig().optString("version", "").split('.')
-        val y = parts.getOrNull(0)?.toIntOrNull() ?: return true
-        val m = parts.getOrNull(1)?.toIntOrNull() ?: return true
-        return y > year || (y == year && m >= month)
-    }
+    private fun haAtLeast(year: Int, month: Int): Boolean = HaRelease.atLeast(ctx.haConfig(), year, month)
 
     private fun renderState(s: EntityState?) {
         // HA's tile names an entity on a device "<device> <entity>" (the device alone for its main entity).
@@ -1847,7 +1855,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "camera", "climate", "cover",
             "device_tracker", "fan", "group", "humidifier", "input_boolean", "lawn_mower", "light", "lock",
             "media_player", "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer",
-            "update", "vacuum", "valve", "water_heater", "weather",
+            "timer_list", "update", "vacuum", "valve", "water_heater", "weather",
         )
         /** The toggle knob's icon before HA's icon data arrives. */
         fun toggleIcon(domain: String, on: Boolean): String = when (domain) {
@@ -2587,7 +2595,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
         val title = config.title
         val rows = config.entities()
-        // HA's header toggle (hui-entities-card's `_showHeaderToggle`, frontend 20261028.5): with a title and no
+        // HA's header toggle (hui-entities-card's `_showHeaderToggle`, frontend 20261125.1): with a title and no
         // `show_header_toggle`, shown once two of the rows that name an entity (`"entity" in conf`, a button row's
         // included) are of a toggle domain (DOMAINS_TOGGLE). An entity filter builds its card from the rows that pass,
         // so only those count, and the switch comes and goes as they change. `hui-entities-toggle` then switches the
@@ -3331,7 +3339,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     /**
-     * One right-side heading badge, HA's `hui-entity-heading-badge` (frontend 20261028.5): the entity's 16 px icon
+     * One right-side heading badge, HA's `hui-entity-heading-badge` (frontend 20261125.1): the entity's 16 px icon
      * (`show_icon`), 3 px, then its `<state-display dash-unavailable>` (`show_state`, `state_content`), 14 px / 400 in
      * the secondary text color with 0.1 px letter spacing on a 20 px row, badges 8 px apart. The icon takes `color`
      * (`state`: the state color, a light's own; a theme or CSS color while active; none by default). It acts only on

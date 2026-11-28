@@ -1006,7 +1006,8 @@ class VitroView(
             v.badges.forEach { cardThemes(it.raw) }
             v.sections.forEach { section -> section.cards.forEach { cardThemes(it.raw) } }
         }
-        return listOf<Any?>(dark) + asked.map { name ->
+        // The HA release too: its base theme changes with it (a cover's active color in 2026.12).
+        return listOf<Any?>(dark, catalog.haVersion) + asked.map { name ->
             val picked = ThemeResolver.pickedName(catalog, dark, name)
             picked to catalog.themes[picked]
         }
@@ -1133,9 +1134,10 @@ class VitroView(
     internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
-        // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
+        // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one
+        // (for the HA release the themes came from: the connected one).
         if (inFrontend != null && trace == null && view != null) {
-            MoreInfoRoute.handOff(entityId, store[entityId])?.let { reason ->
+            MoreInfoRoute.handOff(entityId, store[entityId], themeCatalog.haVersion)?.let { reason ->
                 closeMoreInfo()
                 inFrontend(view, entityId, "More Info: $reason", null)
                 return
@@ -1221,7 +1223,7 @@ class VitroView(
     }
 
     /**
-     * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261028.5): `--app-header-background-color`,
+     * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
      * with no fallback of its own. HA's theme sets it to `--sidebar-background-color`, which it sets to
      * `--card-background-color`: the theme variable, never the card-only `--ha-card-background` or a card-mod style, so
      * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
