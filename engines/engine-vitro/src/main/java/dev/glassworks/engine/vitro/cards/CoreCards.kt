@@ -364,6 +364,15 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         tileBody?.visibility = if (missing) INVISIBLE else VISIBLE
     }
 
+    // Declared before `init`: the first render runs while the card is built and sets them.
+    /** The state this tile last drew, for [timerJustFinished]. */
+    private var lastTileState: EntityState? = null
+
+    /** The icon pulses ([updatePulse]), started while on screen. */
+    private var pulsing = false
+    private var pulseAnimator: ValueAnimator? = null
+    private var timerBlink: ValueAnimator? = null
+
     init {
         if (config.type == MUSHROOM_TEMPLATE) buildMushroomTemplate() else buildTile()
     }
@@ -650,6 +659,20 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if (iconInteractive) {
             iconWrap.isClickable = true
             applyHaRipple(iconWrap, 999f, ctx.theme.dark)
+            // ha-tile-icon[interactive]:active { transform: scale(1.2) }, over its 180 ms ease-in-out transition: the
+            // icon and its badge grow while pressed.
+            if (isTile) {
+                @Suppress("ClickableViewAccessibility")
+                iconWrap.setOnTouchListener { _, ev ->
+                    val frame = iconFrame
+                    when (ev.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> frame?.animate()?.scaleX(1.2f)?.scaleY(1.2f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                            frame?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
+                    }
+                    false
+                }
+            }
             iconWrap.setOnClickListener { ctx.performAction(iconTapAction, entityId) }
             // The tile's icon has no hold action (icon_hold_action is `none`), so its long press is its tap. A Mushroom
             // card drawn here keeps the card's hold on the icon.
@@ -1593,14 +1616,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if (iconInteractive) iconWrap.contentDescription = if (iconToggles) iconToggleLabel(titleView.text) else titleView.text
     }
 
-    /** The state this tile last drew, for [timerJustFinished]. */
-    private var lastTileState: EntityState? = null
-
-    /** The icon pulses ([updatePulse]), started while on screen. */
-    private var pulsing = false
     internal val isPulsing: Boolean get() = pulsing
-    private var pulseAnimator: ValueAnimator? = null
-    private var timerBlink: ValueAnimator? = null
 
     /**
      * hui-tile-card's `ha-tile-icon[data-domain="alarm_control_panel"][data-state="pending" | "arming" | "triggered"]`
@@ -2011,6 +2027,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             "lock" -> if (on) "mdi:lock-open-variant" else "mdi:lock"
             else -> if (on) "mdi:power" else "mdi:power-off"
         }
+
+        /** CSS's `ease-in-out`. */
+        private val EASE_IN_OUT = PathInterpolator(0.42f, 0f, 0.58f, 1f)
 
         /** The alarm states whose tile icon pulses (hui-tile-card's styles). */
         private val PULSE_ALARM_STATES = setOf("pending", "arming", "triggered")

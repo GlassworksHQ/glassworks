@@ -82,7 +82,7 @@ Before: `exp/vitro` at 117d1026c. After: this branch.
 | C6 | `.vertical` | `padding: 10px 8px`, centered column, `gap: 10px`; with `.fixed-info-height`: `gap: 2px`, info `min-height: 48px`, primary `min-height: 32px`, 2 px between the lines | `buildTile`: `tileVertical`, `fixedInfo` | missing (10 px padding, 8 px gap, no fixed height: the text sat about 4 px low) | match | `m-tile-vertical-*`, `tile-vertical-*`, `tile-scene-relative` |
 | C7 | `ha-tile-info` | 14 px / 500 on 22.4 px, `0.1px`; 12 px / 400 on 14.4 px, `0.4px`; ellipsis | `buildTile` labels | match | match | every tile case |
 | C8 | `ha-tile-icon` | 36 px shape, `--tile-icon-color` at 20%, 24 px icon, shape only when interactive and not an image | `updateBadge`, `tintBadge` | match | match | `tile-light`, `tile-sensor` |
-| C9 | `ha-tile-icon[interactive]:active` | `transform: scale(1.2)` while pressed | — | missing | missing (press feedback only) | — |
+| C9 | `ha-tile-icon[interactive]:active` | `transform: scale(1.2)` while pressed, 180 ms ease-in-out | `buildTile`: the icon box scales on press | missing | match | `TileSourcePortTest.thePressedIconGrows` |
 | C10 | `ha-tile-container` ripple | `--tile-color`, 12% pressed | `applyHaRipple`: HA's neutral ripple | differs | differs (press feedback only) | — |
 | C11 | Keyboard focus | `border-color` and a 1 px ring in `--tile-color` | Android's focus highlight | differs | differs | — |
 | C12 | Color transitions | 180 ms on the icon and its shape | `tintBadge` | match | match | — |
@@ -114,5 +114,5 @@ and captured from the harness's fake Home Assistant.
 |---|---:|---:|---:|---:|---:|
 | Config and lifecycle | 33 | 18 | 28 | 4 (T23, T25, T32, T33) | 1 (T28) |
 | Badges | 6 | 5 | 5 | 1 (B5, and `device_tracker` in B3) | 0 |
-| Styles | 12 | 7 | 9 | 0 | 3 (C9, C10, C11) |
-| **All** | **51** | **30** | **42** | **5** | **4** |
+| Styles | 12 | 7 | 10 | 0 | 2 (C10, C11) |
+| **All** | **51** | **30** | **43** | **5** | **3** |

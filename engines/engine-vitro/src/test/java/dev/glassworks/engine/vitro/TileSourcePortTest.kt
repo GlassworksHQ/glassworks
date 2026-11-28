@@ -97,6 +97,21 @@ class TileSourcePortTest {
     }
 
     @Test
+    fun thePressedIconGrows() {
+        put("light.porch", "off")
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.porch"}"""))
+        val wrap = icon(tile)
+        val frame = wrap.parent as View
+        fun touch(action: Int) = wrap.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, action, 1f, 1f, 0))
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1.2f, frame.scaleX, 0.01f)
+        touch(android.view.MotionEvent.ACTION_UP)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1f, frame.scaleX, 0.01f)
+    }
+
+    @Test
     fun alarmsAndJammedLocksPulseOtherStatesDont() {
         fun pulsing(id: String, state: String): Boolean {
             put(id, state)
