@@ -83,6 +83,7 @@ object S1Settings {
             panelIp = { dev.glassworks.platform.PanelAddress.now(context) },
             volume = runtime.volume(context),
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },
+            drawing = { runtime.engine.drawing() },
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->

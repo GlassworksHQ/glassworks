@@ -762,7 +762,9 @@ class HacsParityWaveTest {
         assertEquals(5, size("""{"type": "entities", "title": "T", "entities": ["a.a", "a.b", "a.c"]}"""))
         assertEquals(1, size("""{"type": "entities", "entities": []}"""))
         assertEquals(3, size("""{"type": "tile", "entity": "a.a", "features": [{"type": "x"}, {"type": "y"}]}"""))
-        assertEquals(2, size("""{"type": "tile", "entity": "a.a", "vertical": true, "features": [{"type": "x"}], "features_position": "inline"}"""))
+        // hui-tile-card's _featurePosition: a vertical tile's features sit at the bottom, inline or not (1 + 1 + 1).
+        assertEquals(3, size("""{"type": "tile", "entity": "a.a", "vertical": true, "features": [{"type": "x"}], "features_position": "inline"}"""))
+        assertEquals(2, size("""{"type": "tile", "entity": "a.a", "features": [{"type": "x"}, {"type": "y"}, {"type": "z"}], "features_position": "inline"}"""))
         // 7 entities in 5 columns: 2 rows of 3 lines, and the title's 2.
         assertEquals(8, size("""{"type": "glance", "title": "G", "entities": ["a.a", "a.b", "a.c", "a.d", "a.e", "a.f", "a.g"]}"""))
         assertEquals(5, size("""{"type": "button", "entity": "a.a"}"""))

@@ -32,6 +32,7 @@ then. Every `PageHost` call comes on the main thread.
 | `open(activity, host, background)` | Return a page whose `view` the core adds to its layout. Opening loads nothing but an empty first page (`about:blank`) |
 | `load(dashboard URL)` | Report `onPageStart(url)`, with nothing of the dashboard before it. After it, report a first paint (`onFirstPaint`), `onPageStop(true)` and a `{"type": "ready"}` message from a top-level port the host was given in `onConnect`. The core shows the page on `ready` and keeps the other two as fallbacks, so their order among themselves is free: GeckoView paints after it stops, Vitro before |
 | `load(another page)`, such as Home Assistant's sign-in | Load it and report where the page is with `onLocationChange`. An engine with a fallback opens the fallback's page for it, inside its own view |
+| `loadHome(dashboard URL)` | The Home key: load the dashboard as `load` does. An engine with a history of its own (Vitro) starts it over, so Back doesn't return to the page Home left. The default is `load` |
 | `post({"type": "navigate", "url": …})` | Move the page to that URL on the same Home Assistant (a notification's view) |
 | `goBack()` | Return to the previous page or view |
 | `reload()` | Load the page again: another `onPageStop(true)` and another `ready` |
