@@ -1,12 +1,12 @@
 ---
 topic: android
-evidence: read
+evidence: verified
 ---
 
 # Aqara egress: what on the S1 sends data to Aqara, and how the frame agent stops all of it
 
-**Status (2026-11-28): built, untested on a panel.** The firmware inventory is **read** from 4.5.80. The panel
-probe of what runs and what it queues is **verified** (run 23). The block itself is tested off-device only.
+**Status (2026-11-28): working, verified on a panel (run 24).** The firmware inventory is **read** from 4.5.80. The
+panel probe of what runs and what it queues (run 23) and the block itself (run 24) are **verified**.
 
 Device: Aqara Panel Hub S1 Plus, firmware 4.5.80 (`peony_evb2-user 10 QP1A.191105.004`). Tools: `sdat2img.py`,
 `debugfs` (e2fsprogs), `aapt2`, `strings`, `grep`.
@@ -123,6 +123,39 @@ panel can still send data to Aqara, and a way to stop all of it that holds as Aq
      `persist.glassworks.aqara_block` (`on`/`off`); the agent treats anything but `off` as on. The status is in
      `sys.glassworks.aqara.block`, Diagnostics, and the Device page's "Aqara's internet access" row.
 
+5. **Run 24: the block on the panel** (2026-11-28, verified; driven from METIS, the agent pinned at `79328cc5`
+   through the loader's dev override, no reboot, app 0.9.0 as found).
+   - **As found:** `ntp_server` was `null` (Android's own default, not an Aqara host), `private_dns_mode` was
+     `null`, and Wi-Fi was validated. `ha_agent`, `ha_basis`, `ha_lanbox`, `ha_driven`, `mosquitto` and
+     `siri_metrics` were running, and `ha_master` was stopped by the app. The log held 190 `datasink.aqara.cn not
+     verified` lines, and 437 SensorsData events were queued.
+   - **The kernel took the strongest form,** `ctdir string`: `sys.glassworks.aqara.block` = `on: 9 uids local
+     only, names blocked`. The uids were 0, 1000 and seven Aqara apps. iptables printed the name rules as
+     `-m string --hex-string "|05617161726103636f6d00|" --algo bm --to 65535 --icase -j REJECT`, and `-j GWAQARA`
+     was the first OUTPUT rule in both families.
+   - **Behaviour:**
+
+     | Test | Result |
+     |---|---|
+     | shell: `ping datasink.aqara.cn` (also `aqara.com`) | "unknown host", rc 2 |
+     | shell: `ping www.google.com` | rc 0 |
+     | root: `ping 1.1.1.1` | refused, rc 1 |
+     | root: ping the LAN gateway | rc 0 |
+     | `datasink.aqara.cn not verified` in the log | 192, then 192 three minutes later: the TLS tries stopped |
+     | Wi-Fi | still `VALIDATED` |
+     | Clock | right to the second |
+     | Radio, Home Assistant | `ok thread_router`, the ESPHome API connected |
+
+     The SDK now fails before any connection:
+     `SA.AnalyticsMessages: Connection error: java.net.UnknownHostException: Unable to resolve host
+     "datasink.aqara.cn"`. Its events stay queued on the panel (439, then 441). None leave.
+   - **Off and on again:** the rules were gone in both families, and `captive_portal_mode` went back to `null`.
+     Then on again: 36 IPv4 and 33 IPv6 rules, and one jump per family.
+   - **An agent restart** kept exactly one jump per family. With the block off, `datasink.aqara.cn` resolved
+     again. The panel was restored as found.
+   - **One harmless oddity.** The panel has two addresses in one `fd…::/64` (the Thread network's ULA), so that
+     prefix appeared twice in `GWAQARA_DST`. `fc00::/7` covers it anyway.
+
 ## Result
 
 | Who | Could reach Aqara before | With the block |
@@ -151,13 +184,10 @@ chains and puts `captive_portal_mode` back. A reboot without the agent leaves no
 
 ## Open questions
 
-- **On a panel:**
-  - Does the kernel take `-m string` and `--ctdir`? The status says which form held.
-  - Does Wi-Fi stay validated with the check skipped?
-  - Does NTP still set the clock?
-  - Does anything of Android's own break with uid 1000 off the internet?
-- **`ntp_server`:** if Aqara set it to a host under its own domains, the name block stops time sync. Read
-  `settings get global ntp_server` on a panel first.
+- **Other panels:** run 24 covered the dev panel, whose `ntp_server` is unset. A panel where Aqara set it to a host
+  under its own domains would lose time sync under the name block. None has been seen.
+- **Over days:** nothing of Android's own broke in run 24, but that was about ten minutes with uid 1000 off the
+  internet.
 - **The SensorsData queue keeps growing** (433 rows in 19 days) with nowhere to go. The SDK has opt-out prefs that
   could stop it from queuing at all, and they haven't been tried. Clearing the queue is a separate decision.
 - **The window at boot:** Aqara's daemons start before the agent applies the rules. That's a few seconds, as with
