@@ -1,7 +1,7 @@
 {
  "case": "m-tile-cover-unknown",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -96,9 +96,9 @@
    "entity_component": {
     "cover": {
      "_": {
-      "default": "mdi:window-open",
+      "default": "mdi:dock-top",
       "state": {
-       "closed": "mdi:window-closed",
+       "closed": "mdi:card",
        "closing": "mdi:arrow-down-box",
        "opening": "mdi:arrow-up-box"
       }
@@ -121,7 +121,13 @@
     "component.cover.entity_component._.state.closing": "Closing",
     "component.cover.entity_component._.state.open": "Open",
     "component.cover.entity_component._.state.opening": "Opening",
-    "component.cover.entity_component._.state.stopped": "Stopped"
+    "component.cover.entity_component._.state.stopped": "Stopped",
+    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
+    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Tilt position",
+    "component.cover.entity_component._.state_attributes.speed.name": "Speed",
+    "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
+    "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
    },
    "entity": {}
   }

@@ -24,7 +24,7 @@
 // (core, then the fragments) into engines/engine-vitro/src/test/resources/…/locale/strings-<lang>.json, and fails on
 // a key the frontend doesn't have.
 //
-// Touches: reads the pinned frontend (tools/perf/hafrontend.py fetches it into ~/.cache/glassworks-perf on first
+// Touches: reads the harness's pinned frontend (tools/vitro-parity/frontend_pin.py fetches it into ~/.cache/glassworks-perf on first
 // use), reads engines/engine-vitro's Kotlin sources, launches headless Chromium (playwright-core; CHROME=<path>, or
 // Google Chrome) on about:blank with no network, and writes
 // engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/ (<tag>.json per locale and
@@ -45,8 +45,8 @@ const TEST_OUT = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glasswo
 // The languages the tests and the parity corpus read in.
 const TEST_LANGUAGES = ['en', 'de', 'fr'];
 const FRONTEND = process.env.GW_PERF_FRONTEND
-  || execFileSync('python3', [join(ROOT, 'tools/perf/hafrontend.py')], { encoding: 'utf8' }).trim();
-const FRONTEND_VERSION = (readFileSync(join(ROOT, 'tools/perf/hafrontend.py'), 'utf8').match(/VERSION = "([^"]+)"/) || [])[1];
+  || execFileSync('python3', [join(HERE, 'frontend_pin.py')], { encoding: 'utf8' }).trim();
+const FRONTEND_VERSION = (readFileSync(join(HERE, 'frontend_pin.py'), 'utf8').match(/VERSION = "([^"]+)"/) || [])[1];
 
 // The number locales formatNumber picks for a number_format other than "language" (numberFormatToLocale).
 const NUMBER_TAGS = ['en-US', 'de-CH', 'it', 'sv', 'cs'];

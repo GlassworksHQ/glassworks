@@ -1,7 +1,7 @@
 {
  "case": "m-button-lock-locked",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -104,7 +104,9 @@
     "component.lock.entity_component._.state.open": "Open",
     "component.lock.entity_component._.state.opening": "Opening",
     "component.lock.entity_component._.state.unlocked": "Unlocked",
-    "component.lock.entity_component._.state.unlocking": "Unlocking"
+    "component.lock.entity_component._.state.unlocking": "Unlocking",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.lock.entity_component._.state_attributes.code_format.name": "Code format"
    },
    "entity": {}
   }

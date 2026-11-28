@@ -681,8 +681,11 @@ renders above:
   filled in with the test's harness script added first (`tools/perf/fakeha.py`). The project neither
   ships nor hosts it. `tools/showcase/render.mjs` serves the same build the same way to a headless
   Chrome on that computer, to make the device renders (section 4); only those screenshots are kept.
+  Vitro's parity harness pins its own build the same way: `home-assistant-frontend` 20261125.1, the build HA
+  2026.12 serves (tag `20261125.1`, SHA-256 `56292fc5…72429df89`, `tools/vitro-parity/frontend_pin.py`), fetched
+  and checked on the computer that captures the references and served there to a headless Chromium.
 - **Vitro's parity references** (`engines/engine-vitro/src/test/parity/refs/*/*.png`, test data in the repo,
-  #793): screenshots of the Home Assistant frontend (the build HA 2026.11 serves, Apache-2.0, as above)
+  #793): screenshots of the Home Assistant frontend (the build HA 2026.12 serves, 20261125.1, Apache-2.0, as above)
   drawing single cards, made by `tools/vitro-parity/capture.mjs` in a headless Chromium, with the Material
   Design Icons and Roboto it serves. One frontend file is kept as it is, for a card that shows it:
   `engines/engine-vitro/src/test/parity/assets/static/icons/favicon-192x192.png`, the frontend's app icon
@@ -693,20 +696,20 @@ renders above:
   they draw made-up fixtures: the album art and person picture they show
   (`engines/engine-vitro/src/test/parity/fixtures/images/`) are drawn by `tools/vitro-parity/fixture_images.py`
   (this project's, MIT).
-- **Home Assistant core's English entity texts and icons** (`tools/vitro-parity/hacore-2026.11.0.json`, test
+- **Home Assistant core's English entity texts and icons** (`tools/vitro-parity/hacore-2026.12.0b2.json`, test
   data in the repo): the `entity_component`, `entity` and `title` parts of each integration's
   `translations/en.json` and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut from the
-  `homeassistant` 2026.11.0 wheel on PyPI (SHA-256 `7ca5fbde…391b00f7`) by `tools/vitro-parity/hacore.py`.
+  `homeassistant` 2026.12.0b2 wheel on PyPI (SHA-256 `bfad648f…f431890ae6`) by `tools/vitro-parity/hacore.py`.
   Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
-  https://github.com/home-assistant/core (tag `2026.11.0`). **Distributed in the source tree** under Apache-2.0
+  https://github.com/home-assistant/core (tag `2026.12.0b2`). **Distributed in the source tree** under Apache-2.0
   with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the frontend's
   `frontend/get_translations` and `frontend/get_icons` with it.
 - **Home Assistant frontend's English, German and French UI strings**
   (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr}.json`, test data
   in the repo): the values, unmodified, of the frontend keys Vitro's code names, copied from the pinned frontend
-  20261028.5's `static/translations` by `tools/vitro-parity/locale-data.mjs`. Apache-2.0
+  20261125.1's `static/translations` by `tools/vitro-parity/locale-data.mjs`. Apache-2.0
   ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
-  https://github.com/home-assistant/frontend (tag `20261028.5`). **Distributed in the source tree** under
+  https://github.com/home-assistant/frontend (tag `20261125.1`). **Distributed in the source tree** under
   Apache-2.0 with this notice; not in an APK, the bundle or a web page. Vitro's tests read them; on a panel, Vitro
   reads HA's strings from the signed-in Home Assistant.
 - **Community Lovelace cards** (host only, test inputs of the parity harness): `tools/vitro-parity/cards.py`

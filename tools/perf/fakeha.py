@@ -345,12 +345,14 @@ class Conn:
                 pass
 
     def run(self):
-        self.send({"type": "auth_required", "ha_version": HA_VERSION})
+        # A home module that pins its own frontend says which HA serves it (the parity harness's).
+        version = getattr(D, "HA_VERSION", HA_VERSION)
+        self.send({"type": "auth_required", "ha_version": version})
         op, data = ws_read(self.sock)
         msg = json.loads(data)
         if msg.get("type") != "auth":
             return
-        self.send({"type": "auth_ok", "ha_version": HA_VERSION})
+        self.send({"type": "auth_ok", "ha_version": version})
         self.hub.conns.add(self)
         try:
             while True:
@@ -912,10 +914,11 @@ def harness_url():
 def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", home=None):
     """turn_port: where the WebRTC relay listens (0: any free port; None: port + 1). The panel reaches
     it through adb reverse, as it reaches `port`. `home`: a module like dashboards.py to serve instead
-    of Clarity's (tools/showcase/home.py); the WebRTC peer serves Clarity's cameras only."""
+    of Clarity's (tools/showcase/home.py); the WebRTC peer serves Clarity's cameras only. A home with
+    a `frontend_root()` serves that frontend build instead of Clarity's pin (the parity harness's)."""
     global D
     D = home or CLARITY
-    front = hafrontend.root()
+    front = getattr(D, "frontend_root", hafrontend.root)()
     Handler.front = os.path.realpath(front)
     Handler.harness = harness_url()
     Handler.index = render_index(front, Handler.harness if harness else None)

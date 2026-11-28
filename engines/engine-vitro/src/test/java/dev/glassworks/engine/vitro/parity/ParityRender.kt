@@ -322,7 +322,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val templates = ref?.templates.orEmpty()
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
-        val haConfig = shared?.haConfig ?: JSONObject()
+        // The config Vitro reads, with the version of the HA that drew the reference: Vitro draws what that release's
+        // frontend draws (HaRelease), so a reference from an older HA still compares like for like.
+        val haConfig = JSONObject((shared?.haConfig ?: JSONObject()).toString()).apply {
+            (ref?.json?.optString("haVersion")?.takeIf { it.isNotBlank() && it != "?" } ?: shared?.haVersion?.takeIf { it != "?" })
+                ?.let { put("version", it) }
+        }
         val ws = ParityWs(ref?.ws)
         val main = android.os.Handler(Looper.getMainLooper())
         FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures")).use { http ->

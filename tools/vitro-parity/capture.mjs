@@ -272,7 +272,17 @@ const slotsInPage = (topLevelViewCards) => {
       slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: inner ? inner.localName : null });
     }
   }
-  return { slots, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight };
+  // The page's size without a card's helper hung on <body> that draws nothing until pressed and takes no pointer:
+  // bar-card's `action-handler-bar` (absolute, 100 px on a touch screen, half below <body>'s content) would make every
+  // page 50 px taller than its window, whatever the window's height, so a grown page would never fit. Hidden for the
+  // measurement only, in the same task (nothing is drawn in between).
+  const helpers = [...document.body.children].filter((e) => e.localName !== 'home-assistant' && e.localName !== 'script'
+    && getComputedStyle(e).position === 'absolute' && getComputedStyle(e).pointerEvents === 'none');
+  const shown = helpers.map((e) => e.style.display);
+  helpers.forEach((e) => { e.style.display = 'none'; });
+  const size = { docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight };
+  helpers.forEach((e, i) => { e.style.display = shown[i]; });
+  return { slots, ...size };
 };
 /** [slotsInPage] as the expression page.evaluate runs, with lib/slots.mjs's walk inlined. */
 const SLOTS_JS = `(${slotsInPage})(${topLevelViewCards})`;
@@ -902,7 +912,7 @@ srv.serve_forever()`;
   const home = JSON.parse(readFileSync(homeFile, 'utf8'));
   fakeHomeProfile = home.user_data?.language ?? null;
   const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard: harnessConfig(cases) });
-  log(`fake HA on 127.0.0.1, frontend pinned (tools/perf/hafrontend.py), now ${new Date(res.now * 1000).toISOString()}`);
+  log(`fake HA on 127.0.0.1, frontend pinned (tools/vitro-parity/frontend_pin.py), now ${new Date(res.now * 1000).toISOString()}`);
   return Math.round(res.now * 1000);
 }
 

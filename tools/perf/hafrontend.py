@@ -6,6 +6,9 @@ fetched on first use and checked by SHA-256, then unpacked into a cache. Nothing
 on this computer; its files are only served to the panel.
 
   python3 tools/perf/hafrontend.py          # fetch and check it, print where it is
+
+The Vitro parity harness pins its own build (tools/vitro-parity/frontend_pin.py) and fetches it with
+the same code: `root(version, sha256)`. Clarity's pin is VERSION and SHA256 here, and only Clarity's.
 """
 import hashlib
 import os
@@ -31,38 +34,41 @@ def sha256(path):
     return h.hexdigest()
 
 
-def wheel_path():
+def wheel_path(version=VERSION, digest=SHA256):
     """The wheel, fetched if it isn't cached; refused if its hash isn't the pinned one."""
+    wheel = f"home_assistant_frontend-{version}-py3-none-any.whl"
     os.makedirs(os.path.join(CACHE, "dl"), exist_ok=True)
-    path = os.path.join(CACHE, "dl", WHEEL)
+    path = os.path.join(CACHE, "dl", wheel)
     if not os.path.exists(path):
         tmp = path + ".part"
-        with urllib.request.urlopen(URL, timeout=300) as r, open(tmp, "wb") as f:
+        url = "https://files.pythonhosted.org/packages/py3/h/home-assistant-frontend/" + wheel
+        with urllib.request.urlopen(url, timeout=300) as r, open(tmp, "wb") as f:
             shutil.copyfileobj(r, f)
         os.replace(tmp, path)
     got = sha256(path)
-    if got != SHA256:
-        raise SystemExit(f"{WHEEL}: SHA-256 {got}, expected {SHA256}; not used (delete it to fetch again)")
+    if got != digest:
+        raise SystemExit(f"{wheel}: SHA-256 {got}, expected {digest}; not used (delete it to fetch again)")
     return path
 
 
-def root():
-    """The unpacked `hass_frontend` directory of the pinned build. GW_PERF_FRONTEND points at another
-    one instead (the off-device tests use a stub: their fake adb never fetches a page)."""
+def root(version=VERSION, digest=SHA256):
+    """The unpacked `hass_frontend` directory of the pinned build (Clarity's unless another pin is
+    given). GW_PERF_FRONTEND points at another one instead (the off-device tests use a stub: their
+    fake adb never fetches a page)."""
     if os.environ.get("GW_PERF_FRONTEND"):
         return os.environ["GW_PERF_FRONTEND"]
-    out = os.path.join(CACHE, f"hass_frontend-{VERSION}")
+    out = os.path.join(CACHE, f"hass_frontend-{version}")
     done = os.path.join(out, ".unpacked")
     if not os.path.exists(done):
         shutil.rmtree(out, ignore_errors=True)
-        with zipfile.ZipFile(wheel_path()) as z:
+        with zipfile.ZipFile(wheel_path(version, digest)) as z:
             for name in z.namelist():
                 # Only hass_frontend/, and never a path that climbs out of the cache.
                 if not name.startswith("hass_frontend/") or ".." in name.split("/"):
                     continue
                 z.extract(name, out)
         with open(done, "w") as f:
-            f.write(SHA256 + "\n")
+            f.write(digest + "\n")
     return os.path.join(out, "hass_frontend")
 
 

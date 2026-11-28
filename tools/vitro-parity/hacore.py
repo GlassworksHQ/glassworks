@@ -5,7 +5,7 @@ HA core's, Apache-2.0).
 The frontend doesn't carry the words a card shows for a state ("Heat/Cool", "Armed away") or the icon of a state:
 Home Assistant's backend sends them (`frontend/get_translations`, `frontend/get_icons`) from each integration's
 compiled `translations/en.json` and `icons.json`. This script takes them from the `homeassistant` wheel on PyPI,
-pinned by version and SHA-256 (the release that ships the frontend build Clarity pins, hafrontend.py), and writes
+pinned by version and SHA-256 (the release that ships the frontend build the harness pins, frontend_pin.py), and writes
 the part the fake answers with to hacore-<version>.json next to it, which is committed. Rerun it for a newer HA.
 
 Touches: downloads the wheel once into the cache Clarity uses (GW_PERF_CACHE, default ~/.cache/glassworks-perf/dl),
@@ -21,10 +21,10 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION = "2026.11.0"
+VERSION = "2026.12.0b2"
 WHEEL = f"homeassistant-{VERSION}-py3-none-any.whl"
-SHA256 = "7ca5fbde9dea879ac7723949fc84347aac5182e6309c357b2e4973fd391b00f7"
-URL = ("https://files.pythonhosted.org/packages/28/0a/10c900142dfff3c8bda64e75d0077519c4ee9a3e0f18aabc67c023ac079f/"
+SHA256 = "bfad648f673ef53cb51e79e0a14fe4e9a86ba232b0e5b69bc3604ef431890ae6"
+URL = ("https://files.pythonhosted.org/packages/c3/99/08d483a1bb5467fa23af8d8c5eda9644ed1dfd1285057830a7c1afcec9d9/"
        + WHEEL)
 LICENSE = "Apache-2.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
