@@ -60,6 +60,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Fixed
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
   lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
   pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
@@ -85,11 +90,6 @@ line of each version is what Home Assistant shows on the update card. A change o
   stands out as an alert.
 
 ### Fixed
-- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
-  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
-  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
-  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
-  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
 - **Listen and connect works on Android 6, the Mirror included.** In *Listen and connect*, Home Assistant could
   connect to a Bluetooth device through the panel but then saw only one of its services, so a lock, a heart-rate
   strap or anything else it has to connect to never worked. It now sees every service the device has. Legacy

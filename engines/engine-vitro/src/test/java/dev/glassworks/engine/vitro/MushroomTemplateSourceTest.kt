@@ -162,6 +162,21 @@ class MushroomTemplateSourceTest {
     }
 
     @Test
+    fun aThemeThatRedefinesAColorNameWinsOnTheTemplateCard() {
+        // computeCssColor: `red` is var(--red-color), so the theme's own red is the icon's.
+        val green = android.graphics.Color.rgb(0, 255, 0)
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true)
+        val themed = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = theme.copy(vars = theme.vars + ("red-color" to "#00ff00")), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        assertEquals(green, TileCardView(themed, card("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "color": "red"}""")).mushroom!!.iconColor)
+        assertEquals(green, TileCardView(themed, card("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "badge_icon": "mdi:alert", "badge_color": "red"}""")).mushroom!!.badgeColor)
+    }
+
+    @Test
     fun theWeatherChipSaysUnknownForAMissingTemperature() {
         val chip = JSONObject("""{"type": "weather", "show_conditions": true, "show_temperature": true}""")
         assertEquals("Unavailable \u2E31 Unknown", weatherChipLabel(chip, EntityState("weather.home", "unavailable", emptyMap())))

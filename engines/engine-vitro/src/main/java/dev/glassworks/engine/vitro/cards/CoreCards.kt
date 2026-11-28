@@ -1654,7 +1654,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
         // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins when both are set.
         bindTpl(if (raw.has("color") || !raw.has("icon_color")) "color" else "icon_color", "") { v ->
-            iconColor = MushroomColors.parse(v, ctx.theme); refreshAvatar()
+            // template-card.ts's computeCssColor: a theme color name is the theme's `--<name>-color`, anything else a CSS color.
+            iconColor = templateCssColor(v); refreshAvatar()
         }
         bindTpl("picture", "") { v ->
             if (v == pictureUrl) return@bindTpl
@@ -1676,11 +1677,19 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
         }
         bindTpl("badge_icon", "") { v -> badgeIconName = v; refreshBadge() }
-        bindTpl("badge_color", "") { v -> badgeColorValue = MushroomColors.parse(v, ctx.theme); refreshBadge() }
+        bindTpl("badge_color", "") { v -> badgeColorValue = templateCssColor(v); refreshBadge() }
         refreshAvatar()
         refreshBadge()
         entityId?.let { eid -> observe(eid) { /* keep the entity warm for tap actions */ } }
     }
+
+    /**
+     * Mushroom's `computeCssColor` (`ha/common/color/compute-color.ts`), as the template card reads `color` and
+     * `badge_color`: a theme color name (`red`, `primary`, `disabled`, ...) is the theme's `--<name>-color`, so a theme
+     * that redefines it wins; anything else is a CSS color. Blank or unreadable: null (the card's default).
+     */
+    private fun templateCssColor(v: String): Int? =
+        v.trim().takeIf { it.isNotEmpty() && it != "none" }?.let { HaStateColor.cssColor(ctx, it) ?: MushroomColors.parse(it, ctx.theme) }
 
     /** True when the HA this card shows is [year].[month] or later (or doesn't say: the current one). */
     private fun haAtLeast(year: Int, month: Int): Boolean {
@@ -4581,7 +4590,9 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         chip.addView(icon, iconLp)
         chip.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         fun syncGap() {
-            iconLp.marginEnd = if (label.visibility == VISIBLE && icon.visibility == VISIBLE) chipPx(st.height * 0.15f) else 0
+            // An icon kept INVISIBLE (the weather chip's empty picture) keeps its box, and the gap after it, as the
+            // empty <svg> does in the chip's flex row.
+            iconLp.marginEnd = if (label.visibility == VISIBLE && icon.visibility != GONE) chipPx(st.height * 0.15f) else 0
             icon.layoutParams = iconLp
         }
         fun setLabel(text: String) {
