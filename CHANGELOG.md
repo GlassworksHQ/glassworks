@@ -53,6 +53,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   steps, and the main button stays at the bottom of the screen.
 
 ### Fixed
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
 - **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
   `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
   address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it

@@ -1660,6 +1660,7 @@
         "primary": "@mushroomTemplate",
         "secondary": "@mushroomTemplate",
         "icon": "@mushroomTemplateIcon",
+        "color": "@mushroomTemplateCssColor",
         "icon_color": "@mushroomTemplateCssColor",
         "picture": "@mushroomTemplate",
         "badge_icon": "@mushroomTemplate",

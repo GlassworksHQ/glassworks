@@ -2647,6 +2647,9 @@ class VitroView(
         // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
         val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
             WebIslandCardView(ctx, card, fillViewport = fillViewport, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType)))
+        } else if (card.type in MUSHROOM_ENTITY_CARDS && card.entity == null) {
+            // Mushroom's entity cards render `nothing` without an `entity` (each card's render): an empty slot.
+            View(context)
         } else when (card.type) {
             // Layout containers
             "vertical-stack" -> stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
@@ -2998,6 +3001,15 @@ class VitroView(
     }
 
     companion object {
+        /** Mushroom 5.3.0's cards that render `nothing` without an `entity` (`!this._config.entity` in their render). */
+        private val MUSHROOM_ENTITY_CARDS = setOf(
+            "custom:mushroom-alarm-control-panel-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card",
+            "custom:mushroom-fan-card", "custom:mushroom-entity-card", "custom:mushroom-humidifier-card",
+            "custom:mushroom-lock-card", "custom:mushroom-light-card", "custom:mushroom-select-card",
+            "custom:mushroom-media-player-card", "custom:mushroom-vacuum-card", "custom:mushroom-person-card",
+            "custom:mushroom-number-card",
+        )
+
         /**
          * Takes every hardware layer off the views between [island] and the VitroView holding it ([cacheCardAsLayer]):
          * an island attached into a card that already has a layer (an auto-entities or conditional child made later,

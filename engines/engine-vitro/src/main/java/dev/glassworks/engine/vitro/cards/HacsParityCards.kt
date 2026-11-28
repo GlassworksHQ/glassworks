@@ -105,6 +105,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected val eid: String? = config.entity
     /** Mushroom's off color, from the card scope in force while the card is built. */
     protected val mushroomDisabled = mushroomDisabledColor(ctx)
+    /** Mushroom's `--rgb-warning`, for the unavailable badge ([renderShell]). */
+    private val mushroomWarning = mushroomWarningColor(ctx)
     protected val shape = FrameLayout(ctx.context)
     protected val shapeIcon = MdiIconView(ctx.context)
     protected val shapePicture = ImageView(ctx.context).apply {
@@ -229,6 +231,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     private fun renderShell(s: EntityState?) {
         primary.text = config.name(s) ?: s?.displayName ?: eid ?: ""
         render(s)
+        // Mushroom's `renderBadge` (utils/base-card.ts), which every one of these cards draws on its icon: an entity
+        // that isn't available gets `mdi:help` on --rgb-warning, over any badge of the card's own.
+        if (s?.state == "unavailable") setBadge(MUSHROOM_UNAVAILABLE_BADGE, mushroomWarning)
     }
 
     /** Draws the state: the shape, [secondary] and the controls. */
@@ -806,7 +811,8 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         }
         valueLabel.text = s?.unit?.let { "$text $it" } ?: text
         if (v != null) slider?.setValue(((v - min) / (max - min)).toFloat().coerceIn(0f, 1f), active = true)
-        controls.visibility = if (s == null || s.isUnavailable) GONE else VISIBLE
+        // mushroom-number-value-control is always drawn (hasControls is true), disabled while unavailable.
+        controls.visibility = if (s == null) GONE else VISIBLE
     }
 }
 
@@ -1322,7 +1328,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         setBadge(badgeIcon, ACTION_COLORS[action] ?: ctx.theme.disabledTextColor)
         val unit = (s?.attributes?.get("temperature_unit") as? String) ?: "°C"
         // HA's label for the mode ("Heat"), not the action.
-        val line = StringBuilder(s?.let { dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) ?: it.state.replace('_', ' ').replaceFirstChar { c -> c.titlecase(Locale.ROOT) } } ?: "…")
+        // climate-card.ts: `formatEntityState(stateObj)`, whose "Unavailable" and "Unknown" are the frontend's own words.
+        val line = StringBuilder(s?.let { if (it.isUnavailable) it.formattedState() else dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) ?: it.state.replace('_', ' ').replaceFirstChar { c -> c.titlecase(Locale.ROOT) } } ?: "…")
         (s?.attributes?.get("current_temperature") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} $unit") }
         (s?.attributes?.get("current_humidity") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} %") }
         setSecondary(line.toString())
@@ -1449,9 +1456,12 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     override fun render(s: EntityState?) {
         // `--rgb-state-entity`: Mushroom's blue. The state shows under the name as well as in the dropdown.
         setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:format-list-bulleted", BLUE, s != null && !s.isUnavailable)
-        setSecondary(if (s == null) "…" else s.state)
-        current.text = s?.state.orEmpty()
-        controls.visibility = if (s == null || s.isUnavailable) GONE else VISIBLE
+        // renderStateInfo: HA's formatEntityState ("Unavailable", an option's label).
+        setSecondary(s?.formattedState() ?: "…")
+        // mushroom-select-option-control is always drawn (hasControls is true); an option that isn't in the list
+        // (unavailable, unknown) leaves the box empty.
+        current.text = s?.state?.takeIf { st -> (s.attributes["options"] as? List<*>)?.any { it?.toString() == st } == true }.orEmpty()
+        controls.visibility = if (s == null) GONE else VISIBLE
     }
 
     private companion object {

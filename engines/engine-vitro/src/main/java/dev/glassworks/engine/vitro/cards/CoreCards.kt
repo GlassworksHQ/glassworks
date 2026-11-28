@@ -211,6 +211,31 @@ internal fun mushroomDisabledColor(ctx: VitroCardContext): Int {
     return if (ctx.theme.dark) Color.rgb(111, 111, 111) else Color.rgb(189, 189, 189)
 }
 
+/**
+ * Mushroom's `--rgb-warning` (`var(--mush-rgb-warning, var(--rgb-orange))`, `--rgb-orange` being `--mush-rgb-orange` or
+ * 255, 152, 0): the disc of the unavailable badge ([MUSHROOM_UNAVAILABLE_BADGE]). Read while the card is built.
+ */
+internal fun mushroomWarningColor(ctx: VitroCardContext): Int =
+    mushroomRgb(ctx, listOf("mush-rgb-warning", "mush-rgb-orange"), Color.rgb(255, 152, 0))
+
+/** Mushroom's `--rgb-danger` (`--mush-rgb-danger`, else `--rgb-red`: `--mush-rgb-red` or 244, 67, 54). */
+internal fun mushroomDangerColor(ctx: VitroCardContext): Int =
+    mushroomRgb(ctx, listOf("mush-rgb-danger", "mush-rgb-red"), Color.rgb(244, 67, 54))
+
+/** The first of Mushroom's `--mush-rgb-*` [names] the card scope or the theme sets to three whole numbers, else [default]. */
+private fun mushroomRgb(ctx: VitroCardContext, names: List<String>, default: Int): Int {
+    for (name in names) {
+        for (v in listOf(ctx.cardVars[name], ctx.theme.vars[name])) {
+            val parts = v?.split(',')?.map { it.trim().toIntOrNull() }
+            if (parts != null && parts.size == 3 && parts.all { it != null && it in 0..255 }) return Color.rgb(parts[0]!!, parts[1]!!, parts[2]!!)
+        }
+    }
+    return default
+}
+
+/** Mushroom's `renderBadge` (`utils/base-card.ts`): an unavailable entity gets `mdi:help` on `--rgb-warning`. */
+internal const val MUSHROOM_UNAVAILABLE_BADGE = "mdi:help"
+
 /** Mushroom's color names (`--rgb-<name>`), plus `primary` / `accent` from the theme and any CSS color. */
 internal object MushroomColors {
     private val NAMED = mapOf(
@@ -245,6 +270,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val featureBinders = ArrayList<(EntityState?) -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
     private val mushroomDisabled = mushroomDisabledColor(ctx)
+    /** Mushroom's warning color, for its unavailable badge. */
+    private val mushroomWarning = mushroomWarningColor(ctx)
+    /** Mushroom's danger color, for its entity-not-found badge. */
+    private val mushroomDanger = mushroomDangerColor(ctx)
     private val iconBadge = MdiIconView(ctx.context)
     private val iconWrap = LinearLayout(ctx.context)
     private val titleView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
@@ -614,7 +643,14 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
         if (entityId != null) {
             observe(entityId) { s ->
-                showMissing(s == null && ctx.store.isMissing(entityId))
+                val missing = s == null && ctx.store.isMissing(entityId)
+                if (isTile) {
+                    showMissing(missing)
+                } else if (missing) {
+                    // A Mushroom card draws its own `renderNotFound`, not HA's warning.
+                    renderMushroomNotFound(entityId)
+                    return@observe
+                }
                 renderTileBadge(s)
                 renderState(s)
                 brightnessSlider?.let { sb ->
@@ -1431,11 +1467,17 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
 
         val entityId = config.entity
+        // Mushroom 5's setConfig: `tap_action` more-info with an entity, and no hold action (a long press is the tap).
         val tapAction = ActionConfig.parse(raw.optJSONObject("tap_action"), if (entityId != null) "more-info" else "none")
-        isClickable = true
-        setOnClickListener { ctx.performAction(tapAction, entityId) }
-        bindHoldAction(holdActionFor(raw, entityId), entityId)
-        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        val holdAction = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+        // `_hasCardAction`: without one the background has no button role and its ripple is off.
+        val cardAction = tapAction.action != "none" || holdAction.action != "none"
+        isClickable = cardAction
+        if (cardAction) {
+            setOnClickListener { ctx.performAction(tapAction, entityId) }
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        }
+        bindHoldAction(holdAction, entityId)
 
         var iconName = ""
         var iconColor: Int? = null
@@ -1445,19 +1487,37 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         var badgeIconName = ""
         var badgeColorValue: Int? = null
         fun refreshAvatar() {
+            // template-card.ts renders `ha-tile-icon` only for `icon || picture`: with neither, no shape at all.
+            val noIcon = iconName.isBlank() && pictureUrl.isBlank()
+            avatarFrame.visibility = if (noIcon) GONE else VISIBLE
+            // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so
+            // without the icon the text starts at 10 px.
+            mushroom?.row?.let { r -> if (!vertical) r.setPaddingRelative(if (noIcon) ctx.px(10f) else gap, 0, ctx.px(10f), 0) }
             val showPicture = pictureUrl.isNotBlank() && pictureLoaded
             picture.visibility = if (showPicture) VISIBLE else GONE
             icon.visibility = if (showPicture) GONE else VISIBLE
+            // getWeatherSvgIcon: an icon `weather-<condition>` draws Mushroom's weather picture, 36 px, with no shape
+            // (`ha-tile-icon.weather`: `--tile-icon-opacity: 0`, square corners).
+            val weather = iconName.trim().takeIf { it.startsWith("weather-") }?.removePrefix("weather-")
+                ?.takeIf { it in MUSHROOM_WEATHER_SVGS }
+                ?.let { HaWeatherSvg.forCondition(it, night = true, vars = ctx.theme.vars, mushroom = true) }
+            (icon.layoutParams as? LayoutParams)?.let { lp ->
+                val size = ctx.px(if (weather != null) 36f else 24f)
+                if (lp.width != size) { lp.width = size; lp.height = size; icon.layoutParams = lp }
+            }
             avatar.background = if (showPicture) null else avatarBg
             val tint = iconColor ?: ctx.theme.stateInactiveColor
             // HA's tile icon only draws its tinted shape when the icon is interactive.
-            avatarBg.setColor(if (interactiveIcon) withAlpha(tint, 0.2f) else Color.TRANSPARENT)
-            icon.setIcon(iconName.trim().ifBlank { "mdi:home" }, tint)
+            avatarBg.setColor(if (interactiveIcon && weather == null) withAlpha(tint, 0.2f) else Color.TRANSPARENT)
+            if (iconName.isNotBlank() && weather == null) icon.setIcon(iconName.trim(), tint)
+            // After setIcon, which drops a picture.
+            icon.picture = weather
             mushroom?.iconColor = tint
         }
         fun refreshBadge() {
             badge.visibility = if (badgeIconName.isBlank()) GONE else VISIBLE
-            val bg = badgeColorValue ?: ctx.theme.primaryColor
+            // `--tile-badge-background-color: var(--badge-color, var(--secondary-text-color))`.
+            val bg = badgeColorValue ?: ctx.theme.secondaryTextColor
             badgeOvalBg.setColor(bg)
             badgeIcon.setIcon(badgeIconName.trim().ifBlank { "mdi:home" }, Color.WHITE)
             mushroom?.badgeColor = bg
@@ -1482,7 +1542,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         bindTpl("primary", config.name(null).orEmpty()) { v -> primary.setLine(v) }
         bindTpl("secondary", "") { v -> secondary.setLine(v) }
         bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
-        bindTpl("icon_color", "") { v -> iconColor = MushroomColors.parse(v, ctx.theme); refreshAvatar() }
+        // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins when both are set.
+        bindTpl(if (raw.has("color") || !raw.has("icon_color")) "color" else "icon_color", "") { v ->
+            iconColor = MushroomColors.parse(v, ctx.theme); refreshAvatar()
+        }
         bindTpl("picture", "") { v ->
             if (v == pictureUrl) return@bindTpl
             // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails).
@@ -1542,6 +1605,25 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if (iconInteractive) iconWrap.contentDescription = if (iconToggles) "Toggle ${titleView.text}" else titleView.text
     }
 
+    /**
+     * Mushroom's `renderNotFound` (`utils/base-card.ts`): its usual card with a disabled `mdi:help` shape, an
+     * `mdi:exclamation-thick` badge on `--rgb-danger`, the entity id as the primary line and "Entity not found" (Mushroom's
+     * English; its other languages aren't bundled) as the secondary.
+     */
+    private fun renderMushroomNotFound(entityId: String) {
+        titleView.setTextIfChanged(entityId)
+        stateView.visibility = VISIBLE
+        stateView.setTextIfChanged("Entity not found")
+        val inset = ctx.px(6f)
+        iconWrap.setPadding(inset, inset, inset, inset)
+        iconBadge.setIcon("mdi:help", iconBadge.tintColor)
+        tintBadge(mushroomDisabled)
+        val badge = badge()
+        badge.visibility = VISIBLE
+        tileBadgeFill.setColor(mushroomDanger)
+        tileBadgeIcon?.let { it.visibility = VISIBLE; it.setIcon("mdi:exclamation-thick", Color.WHITE) }
+    }
+
     /** This view draws HA's `tile` card (not a Mushroom card drawn with the tile's parts). */
     private val isTile: Boolean get() = config.type == "tile"
 
@@ -1583,6 +1665,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         unavailableBadge?.contentDescription = null
         when {
             s == null || s.state == "unknown" -> unavailableBadge?.visibility = GONE
+            // A Mushroom card drawn with the tile's parts takes Mushroom's own badge (`renderBadge`): `?` on --rgb-warning.
+            s.state == "unavailable" && !isTile -> show(MUSHROOM_UNAVAILABLE_BADGE, mushroomWarning)
             s.state == "unavailable" -> show("mdi:exclamation-thick", HaStateColor.property(ctx, "orange-color") ?: 0xFFFF9800.toInt())
             !isTile -> unavailableBadge?.visibility = GONE
             s.domain == "person" || s.domain == "device_tracker" -> {
@@ -1832,6 +1916,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     companion object {
         const val MUSHROOM_TEMPLATE = "custom:mushroom-template-card"
+
+        /** Mushroom's `weatherSVGs` (`utils/icons/weather-icon.ts`): the conditions an icon `weather-<name>` draws. */
+        private val MUSHROOM_WEATHER_SVGS = setOf(
+            "clear-night", "cloudy", "fog", "lightning", "lightning-rainy", "partlycloudy", "pouring", "rainy", "hail",
+            "snowy", "snowy-rainy", "sunny", "windy", "windy-variant",
+        )
 
         /** The domains whose entity's icon Mushroom's template card toggles by default (its `_e` and buttons). */
         private val MUSHROOM_TOGGLE_DOMAINS = setOf(
@@ -4197,7 +4287,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                         // Mushroom's weather chip: its copy of HA's weather picture (night variant), then the
                         // conditions and the temperature, each only when asked for, joined by " ⸱ ".
                         icon.setIcon(MdiIcons.weatherIcon(s?.state.orEmpty()), staticColor ?: ctx.theme.stateIconColor)
-                        icon.picture = s?.let { HaWeatherSvg.forCondition(it.state, night = true, vars = ctx.theme.vars, mushroom = true) }
+                        val picture = s?.let { HaWeatherSvg.forCondition(it.state, night = true, vars = ctx.theme.vars, mushroom = true) }
+                        icon.picture = picture
+                        // weather-chip.ts draws `getWeatherStateSVG(state)` alone: for a state with no picture
+                        // (unavailable, unknown) that's an empty <svg>, which keeps its box but draws nothing.
+                        icon.visibility = if (picture == null && s != null) INVISIBLE else VISIBLE
                         setLabel(weatherChipLabel(c, s))
                     } else {
                         // Mushroom's entity chip: `ha-state-icon.active { color: var(--color) }`, where `--color` is
@@ -4300,6 +4394,8 @@ internal fun weatherChipLabel(c: JSONObject, s: EntityState?): String {
         when {
             v != null -> parts += HaDisplay.formatValue(v, 3) + when (unit) { "" -> ""; "%", "°" -> unit; else -> " $unit" }
             raw != null -> parts += raw.toString()
+            // formatEntityAttributeValue of a missing attribute: HA's "Unknown".
+            else -> parts += HaText.ui("state.default.unknown").ifEmpty { "Unknown" }
         }
     }
     return parts.joinToString(" \u2E31 ")
