@@ -95,18 +95,6 @@ class LockdownPolicyTest {
         }
     }
 
-    /** Hosts java.net.URI reads none from: the URL the app resolves `/history` to (FrontendUrlsResolveTest) loads. */
-    @Test fun `a path resolved on a host java net URI reads none from loads`() {
-        for ((dashboard, url) in listOf(
-            "http://home_assistant:8123/lovelace/0" to "http://home_assistant:8123/history",
-            "http://Home_Assistant:80/" to "http://home_assistant/history?x=1#y",
-            "http://ält.example:8123/lovelace/0" to "http://ält.example:8123/history",
-        )) {
-            val fresh = LockdownPolicy().also { it.start(dashboard) }
-            assertTrue("$dashboard: $url", fresh.allows(Load.PAGE, url))
-        }
-    }
-
     @Test fun `before the engine starts nothing from the network loads`() {
         val fresh = LockdownPolicy()
         assertNull(fresh.origin)

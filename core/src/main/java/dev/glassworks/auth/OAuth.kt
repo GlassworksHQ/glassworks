@@ -3,6 +3,7 @@ package dev.glassworks.auth
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.net.IDN
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -80,7 +81,9 @@ object OAuth {
 
     /**
      * `scheme://authority` as Android's Uri reads it, for URLs [origin] reads no host from: java.net.URI refuses a
-     * non-ASCII host, and reads none from a name with an underscore (`home_assistant`). Written as given.
+     * non-ASCII host, and reads none from a name with an underscore (`home_assistant`). Percent escapes decoded, as
+     * Uri's [android.net.Uri.getAuthority] reads them (`%3A` is a `:`): for the secure-context list, not for an origin
+     * to load from (FrontendUrls.pathOn reads the encoded authority).
      */
     fun authority(url: String): String? =
         android.net.Uri.parse(url.trim()).let { u -> if (u.scheme.isNullOrEmpty() || u.authority.isNullOrEmpty()) null else "${u.scheme}://${u.authority}" }
@@ -437,19 +440,34 @@ object FrontendUrls {
     }
 
     /**
-     * [base]'s origin from [OAuth.authority], for a host java.net.URI reads none from (`home_assistant`, an IDN), as
-     * the engines start with it ([dev.glassworks.KioskPrefs.engineStart]): http(s) only, lower case, the default port
-     * dropped. Null for an authority with user info or a character that could end it or name another host.
+     * [base]'s origin as Android's Uri reads its authority, for a host java.net.URI reads none from (`home_assistant`,
+     * an IDN), as the engines start with it ([dev.glassworks.KioskPrefs.engineStart]): http(s) only, lower case, a
+     * non-ASCII host in punycode (as Gecko and the legacy lockdown's `Origin.of` write it), the default port dropped.
+     *
+     * The authority is read encoded: [android.net.Uri.getAuthority] decodes, and `ha_x%3A99` would read as port 99, a
+     * different origin than the one the dashboard names. Null for an escape, user info, an IPv6 literal (java.net.URI
+     * reads those), a port that isn't one, a character that could end the authority or name another host (also once
+     * IDNA maps a fullwidth `／` to `/`), and an IDNA deviation character (ß, ς, ZWNJ, ZWJ: Android's IDNA 2003 and
+     * Gecko's UTS 46 write those hosts differently, as `Origin.of` refuses them).
      */
     private fun authorityOrigin(base: String): String? {
-        val a = OAuth.authority(base) ?: return null
-        val scheme = a.substringBefore("://").lowercase(Locale.ROOT)
+        val u = android.net.Uri.parse(base.trim()) ?: return null
+        val scheme = u.scheme?.lowercase(Locale.ROOT)
         if (scheme != "http" && scheme != "https") return null
-        val authority = a.substringAfter("://").lowercase(Locale.ROOT)
-        if (authority.isEmpty() || authority.any { it in "@\\/?#%" || it.isWhitespace() || it.code < 0x20 || it.code == 0x7f }) return null
-        val defaultPort = if (scheme == "http") ":80" else ":443"
-        return "$scheme://" + authority.removeSuffix(defaultPort)
+        val raw = u.encodedAuthority?.takeIf { it.isNotEmpty() } ?: return null
+        if (raw.any { it in "%@[]" } || DEVIATION.containsMatchIn(raw)) return null
+        val colon = raw.lastIndexOf(':')
+        val host = if (colon >= 0) raw.substring(0, colon) else raw
+        val port = if (colon >= 0) raw.substring(colon + 1) else ""
+        if (colon >= 0 && (port.isEmpty() || !port.all { it in '0'..'9' } || port.toIntOrNull()?.takeIf { it in 1..65535 } == null)) return null
+        val ascii = if (host.all { it.code < 0x80 }) host else runCatching { IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return null
+        val h = ascii.lowercase(Locale.ROOT)
+        if (h.isEmpty() || h.any { it in "@\\/?#%:[]" || it.isWhitespace() || it.code < 0x20 || it.code >= 0x7f }) return null
+        val defaultPort = if (scheme == "http") "80" else "443"
+        return if (port.isEmpty() || port.trimStart('0') == defaultPort) "$scheme://$h" else "$scheme://$h:$port"
     }
+
+    private val DEVIATION = Regex("[\\u00df\\u03c2\\u200c\\u200d]")
 
     /** A URL's scheme (RFC 3986): `http:`, `about:`. `homeassistant.local:8123/x` reads as one too, and stays as it is. */
     private val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")

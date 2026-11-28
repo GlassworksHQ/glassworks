@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
  * engine gets it: the legacy engine's lockdown refused the bare path on the lululemon Mirror. Addresses are RFC 5737.
  */
 @RunWith(RobolectricTestRunner::class) // android.net.Uri, for the hosts java.net.URI reads none from
-@Config(sdk = [34])
+@Config(sdk = [23, 34]) // Android 6's Uri reads some authorities differently (`\\` ends one only from API 24)
 class FrontendUrlsResolveTest {
     private val dash = "http://192.0.2.10:8123/lovelace/0?external_auth=1"
 
@@ -87,11 +87,45 @@ class FrontendUrlsResolveTest {
         assertEquals("http://home_assistant:8123/history", FrontendUrls.resolve("/history", "http://home_assistant:8123/lovelace/0"))
         assertEquals("http://home_assistant/history?x=1#y", FrontendUrls.resolve("/history?x=1#y", "http://Home_Assistant:80/"))
         assertEquals("https://home_assistant/history", FrontendUrls.resolve("history", "https://home_assistant:443"))
-        assertEquals("http://ält.example:8123/history", FrontendUrls.resolve("/history", "http://ält.example:8123/lovelace/0"))
+        // A non-ASCII host in punycode, as Gecko writes it and the legacy lockdown compares it.
+        assertEquals("http://xn--lt-uia.example:8123/history", FrontendUrls.resolve("/history", "http://ält.example:8123/lovelace/0"))
+        assertEquals("http://xn--lt-uia.example/history", FrontendUrls.resolve("/history", "http://ÄLT.example:80/"))
         // Nothing that could end the authority or name another host comes through the fallback.
         assertNull(FrontendUrls.resolve("/history", "http://user@home_assistant:8123/"))
         assertNull(FrontendUrls.resolve("/history", "ftp://home_assistant/"))
         assertNull(FrontendUrls.resolve("/history", "http://home_assistant%2Fevil:8123/"))
+        assertNull(FrontendUrls.resolve("/history", "http://home_assistant:99999/"))
+        assertNull(FrontendUrls.resolve("/history", "http://home_assistant:8x/"))
+    }
+
+    /**
+     * Uri's getAuthority() decodes: `ha_x%3A99` read as `ha_x:99`, port 99, another origin than the one the dashboard
+     * names (a browser refuses that host). The escape is refused, so is one that would only rename the host.
+     */
+    @Test fun `a percent escape in the address opens nothing, it never changes the port or host`() {
+        for (base in listOf("http://ha_x%3A99/", "http://ha_x%3a99:8123/", "http://ha_x%2Eevil.example/", "http://ha_x%40evil.example/")) {
+            assertNull(base, FrontendUrls.resolve("/history", base))
+        }
+    }
+
+    /** API 24 ends the authority at a `\` (as WHATWG does), API 23 doesn't: either way, never evil.example's. */
+    @Test fun `a backslash in the address keeps the path off another host`() {
+        val url = FrontendUrls.resolve("/history", "http://ha_x:8123\\@evil.example/")
+        assertTrue("$url", url == null || url == "http://ha_x:8123/history")
+    }
+
+    /**
+     * Fullwidth `／＠＼？＃` map to their ASCII forms under IDNA, which end the authority: refused, so is a deviation
+     * character (ß), which Android's IDNA 2003 and Gecko's UTS 46 write as different hosts.
+     */
+    @Test fun `a host IDNA would read as another, or write differently than Gecko, opens nothing`() {
+        for (base in listOf("http://evil.example\uFF0Fh_a/", "http://h_a\uFF20evil.example/", "http://h_a\uFF3Cevil.example/",
+            "http://h_a\uFF1Fx/", "http://h_a\uFF03x/", "http://fa\u00df_x.example/")) {
+            val url = FrontendUrls.resolve("/history", base)
+            assertTrue("${escape(base)} -> ${url?.let(::escape)}", url == null || (!url.contains("evil") && url.endsWith("/history")))
+        }
+        assertNull(FrontendUrls.resolve("/history", "http://evil.example\uFF0Fh_a/"))
+        assertNull(FrontendUrls.resolve("/history", "http://fa\u00df_x.example/"))
     }
 
     companion object {
