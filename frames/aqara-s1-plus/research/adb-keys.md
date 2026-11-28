@@ -5,11 +5,11 @@ evidence: verified
 
 # adb keys on the S1: how does a new computer get in, and why does Android 10 forget keys?
 
-**Status (2026-11-28): the S1's adbd doesn't check keys (verified).** On a panel, adbd let in a key it had never seen,
-over TCP, with a working shell. It sent no request to Android, and no dialog appeared. That happened with
-`ro.adb.secure=1` and `ro.debuggable=0`. The reason is one store Aqara's adbd makes right after reading
-`ro.adb.secure`. The frame agent now patches that store out through a Magisk module ([the fix](#the-fix)); that's
-untested on a panel. Until it runs, "Allow a new computer" has nothing to answer. The rest of this note, Android 10's key handling and the agent's side, still holds, and is read from AOSP
+**Status (2026-11-28): Aqara's adbd doesn't check keys; with the frame agent's Magisk module it does (both
+verified).** Aqara's adbd skips the key exchange: it never asks a computer to sign, although `ro.adb.secure=1`. The
+reason is one store it makes right after reading `ro.adb.secure`. The frame agent patches that store out through a
+Magisk module ([the fix](#the-fix)). Across a reboot (attempt 7), the patched adbd lets in the keys in `adb_keys`,
+refuses a key it doesn't know, and puts it up as asking for Manage's Allow. The rest of this note, Android 10's key handling and the agent's side, still holds, and is read from AOSP
 `android10-release` or tested off-device in `frames/aqara-s1-plus/tools/radio/test/`.
 
 Device: Aqara Panel Hub S1 Plus, Android 10 (Aqara firmware 4.5.80). Source: AOSP `platform/frameworks/base`,
@@ -118,8 +118,12 @@ remove it like any other key. The agent records that removal and doesn't undo it
      window drew on the screen. adbd's own log shows the connection go straight from transport to shell, with no auth
      step. Android's AdbDebuggingManager lost its socket to adbd at the restart ("Connection refused"), so nothing
      there could have approved it either.
-   - **What it rules out.** It isn't Android approving computers on its own: nothing reached the framework. It isn't
-     a stored key either: the throwaway key was new and in no key file. The maintainer never approved METIS or their
+   - **Corrected by attempt 7: the throwaway wasn't one.** METIS's second adb server (`-P 5099`) also loaded
+     METIS's own key from the real profile folder: adb 37.0.3 on Windows ignores `USERPROFILE`, `HOME` and
+     `ANDROID_USER_HOME` for the user key (`ADB_TRACE=auth`). So the "fresh key" was signed with METIS's key too, and
+     `device` alone shows nothing. What still holds is adbd's own log. It went straight from transport to shell, with
+     no `send_auth_request`, which the patched adbd always logs (attempt 7). That fits the binary (the store, below).
+   - **What it rules out.** It isn't Android approving computers on its own: nothing reached the framework. The maintainer never approved METIS or their
      MacBook, and both got in with an empty `/data/misc/adb/`, which fits.
    - **Not proven yet.** Only TCP was tested with a fresh key; that USB behaves the same is inferred from the two
      computers above. Why adbd skips the check is open too: an Aqara build of adbd without authentication is the
@@ -217,11 +221,45 @@ pinned at `e9087d59`, no reboot).
   computer once however many copies the file holds. The panel was otherwise restored as found, and
   `adb_temp_keys.xml` now exists (Android's record of MF's connection).
 
+**Attempt 7: run 20e, the Magisk module across a reboot** (2026-11-28, verified; driven from METIS, the agent
+pinned at `9b393f8c` through the dev override; Magisk `31.1:MAGISK:R` / `31100`).
+- **Magisk's mount works.** The agent made the module (`on after a restart`; `cmp -l` showed the two bytes), and
+  `adb reboot` followed. USB was back 20 s later, through the patched adbd (exe `a5648f6c`), with the status `on`. The
+  watch never fired. Magisk mounts the file from the block device, not through `/data`, so it doesn't carry `nosuid`:
+  ```
+  /dev/block/by-name/UDISK /system/bin/adbd f2fs ro,lazytime,seclabel,noatime,…
+  ```
+  (`/data` itself is `rw,…,nosuid,nodev`). So attempt 5's wall was the trial's own bind mount, not Magisk's.
+- **A listed key gets in through the key exchange.** adbd's log shows `Calling send_auth_request`, `Loading keys
+  from /data/misc/adb/adb_keys` and `adb client authorized`, and system_server logged `Received connected key
+  message` for METIS's key (MF).
+- **An unknown key is refused.** Windows' adb always adds the user's own key (attempt 4's correction), so METIS
+  used a small Python adb client that holds one key only. With MF's key as a control, it got `device` and a shell.
+  With a fresh key:
+  - **`unauthorized`.** adbd refused the signature and sent a new token, and the client offered its public key.
+  - **It was put up as asking.** system_server logged `Received public key: <fingerprint>`, Android's "Allow USB
+    debugging?" (`UsbDebuggingActivity`) opened on the panel, and the agent's `adb-asking` showed the fingerprint
+    within a second.
+  - **`once`** answered `ok once`, with `adb_keys` unchanged. After a reconnect the computer was `unauthorized` and
+    asking again.
+  - **`allow`** answered `ok allowed`, and the key went into `adb_keys`. After a reconnect: `device` and a shell.
+  - **`remove`** answered `ok removed`, and `adb_keys` was as before. After a reconnect: `unauthorized`.
+  - The status `sys.glassworks.adb.auth` stayed `on` throughout.
+- **Not seen: a waiting computer let in live.** After `once` and after `allow`, adbd logged `adb client authorized`,
+  but the connection that was waiting never got its `CNXN`. Only a reconnect let it in. This run had an earlier
+  asking connection that had closed. A likely explanation is Android 10's adbd keeping that closed transport as the
+  one waiting for auth (`usb_transport` in `auth.cpp`) and sending the OK there. **untested** whether a single
+  computer that stays connected gets in live.
+- **Android's own dialog stays on the screen** after Manage answers, over the kiosk, until someone dismisses it.
+- The panel was restored as found: the module removed, Aqara's adbd put back without a reboot (stop, unmount,
+  start), and `adb_keys` back to METIS's key.
+
 ## Result
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Does the S1 let in any key? | **Yes.** adbd let in a key it had never seen, with no request to Android and no dialog, although `ro.adb.secure=1` | Attempt 4 (run 20b, 2026-11-28) |
+| Does Aqara's adbd check keys? | **No.** It never starts the key exchange, although `ro.adb.secure=1` | The binary (the store at 0x20d0); adbd's log in attempt 4 (no `send_auth_request`) |
+| Does the patched adbd check keys? | **Yes.** Through Magisk across a reboot, listed keys get in and an unknown key is `unauthorized` and asks; Allow, once and Remove act from the next connection | Attempt 7 (run 20e, 2026-11-28) |
 | Why? | Aqara's adbd stores `false` over `auth_required` right after reading `ro.adb.secure` | adbd_main 0x20ce–0x20d0 ([the fix](#the-fix)) |
 | Can root answer "Allow USB debugging?" | Yes, through `service call adb 1 i32 1 s16 <key>`, only for the computer asking | `IAdbManager.aidl`, `AdbService.java:238`, `AdbDebuggingManager.java:358` |
 | Does Android 10 forget keys? | Yes, 7 days after the last connection, and the installer's key with them | `AdbDebuggingManager.java:943`–`1028`, `Settings.java:12393` |
@@ -244,12 +282,9 @@ out of `adb_keys`.
 
 ## Open questions
 
-- **Does Magisk's boot-time mount of the module run adbd?** A bind mount from `/data` can't (attempt 5): `nosuid`
-  blocks init's switch into adbd's domain. If Magisk v31.1 mounts module files the same way, the module needs another
-  route, such as the agent binding a tmpfs copy at each start.
-- **Does the patched adbd refuse a key that isn't listed?** It checks keys and lets a listed one in (attempt 6).
-  The refusal itself is still to see. Expected: a fresh key shows `unauthorized`, the agent sees it asking,
-  and Allow lets it in. The installer's key (restored by the agent) and any key in `adb_keys` get in.
+- **Does Allow let a waiting computer in live?** In attempt 7 it took a reconnect, possibly because an earlier
+  asking connection had closed first. Try one computer that stays plugged in, and allow it from Manage.
+- **Android's dialog stays on the screen** after Manage answers. Should the agent close it?
 - **USB:** is it the same as TCP? Plug in a computer with a fresh key over USB. The expected answer is yes.
 - **Stock firmware:** stock ships with adb off (`persist.sys.usb.config=none`), so only panels where adb is on are open.
   Glassworks' first boot turns it on.
