@@ -10,6 +10,10 @@
    "arm": "base"
   },
   {
+   "field": "border",
+   "arm": "unset"
+  },
+  {
    "field": "clock_size",
    "arm": "unset"
   },
@@ -18,7 +22,35 @@
    "arm": "unset"
   },
   {
+   "field": "date_format",
+   "arm": "unset"
+  },
+  {
+   "field": "face_style",
+   "arm": "unset"
+  },
+  {
    "field": "no_background",
+   "arm": "unset"
+  },
+  {
+   "field": "seconds_motion",
+   "arm": "unset"
+  },
+  {
+   "field": "show_seconds",
+   "arm": "unset"
+  },
+  {
+   "field": "ticks",
+   "arm": "unset"
+  },
+  {
+   "field": "time_format",
+   "arm": "unset"
+  },
+  {
+   "field": "time_zone",
    "arm": "unset"
   },
   {

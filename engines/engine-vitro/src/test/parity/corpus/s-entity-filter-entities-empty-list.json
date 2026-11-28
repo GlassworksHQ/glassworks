@@ -16,7 +16,10 @@
  },
  "card": {
   "type": "entity-filter",
-  "entities": []
+  "entities": [],
+  "state_filter": [
+   "on"
+  ]
  },
  "fixture": {
   "states": {

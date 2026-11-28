@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { extractTarget, typeIndex } from '../branches.mjs';
 
 const TYPES = `
+import { MODES } from "./values";
 export type Layout = "default" | "horizontal" | "vertical";
 export interface DemoCardConfig extends LovelaceCardConfig {
   entity: string;
@@ -19,7 +20,13 @@ export interface DemoCardConfig extends LovelaceCardConfig {
   entities?: string[];
   tap_action?: ActionConfig;
   unused?: string;
+  density?: (typeof MODES)[number];
+  detail?: number;
+  shade?: string;
 }`;
+
+// a constant array in a file with no types: the type above reads it
+const VALUES = `export const MODES = ["compact", "wide"] as const;`;
 
 const CARD = `
 export class DemoCard extends LitElement {
@@ -31,16 +38,24 @@ export class DemoCard extends LitElement {
     switch (this._config.mode) { case "compact": break; case "wide": break; }
     const showState = this._config.show_state !== false;
     const n = this._config.entities?.length;
+    const d = this._config.density;
+    const det = this._config.detail;
+    const shade = this._config.shade;
+    // a callback with a parameter of the same name: its comparison isn't about the card's field
+    [1, 2].map((shade) => shade === "unrelated");
+    switch (this._config.layout) { case LAYOUT_CONST: break; }
     return html\`\${primary ? html\`<b>\${primary}</b>\` : nothing}\`;
   }
 }`;
 
-const EDITOR = `const SCHEMA = [{ name: "mode", selector: { select: { options: [{ value: "compact" }, { value: "tall" }] } } }];`;
+const EDITOR = `const SCHEMA = [{ name: "mode", selector: { select: { options: [{ value: "compact" }, { value: "tall" }] } } },
+  { name: "detail", selector: { boolean: {} } }];`;
 
 function extract() {
   const root = mkdtempSync(join(tmpdir(), 'branches-'));
   mkdirSync(join(root, 'src'));
   writeFileSync(join(root, 'src/types.ts'), TYPES);
+  writeFileSync(join(root, 'src/values.ts'), VALUES);
   writeFileSync(join(root, 'src/demo-card.ts'), CARD);
   writeFileSync(join(root, 'src/demo-card-editor.ts'), EDITOR);
   const native = { cards: { 'custom:demo-card': { keys: { entity: 'any', icon: 'any' } } }, defs: {} };
@@ -89,4 +104,18 @@ test('a field the render never reads has no arms; claimed follows native-options
   assert.equal(r.fields.icon.claimed, true);
   assert.equal(r.fields.layout.claimed, false);
   assert.equal(r.fields.entity.required, true);
+});
+
+test('a constant array in a file with no types gives the values of a type that reads it', () => {
+  const v = values(extract().fields.density);
+  for (const want of ['compact', 'wide']) assert.ok(v.includes(want), want);
+});
+
+test('a parameter that shadows a local holding a field is not a read of the field', () => {
+  assert.ok(!values(extract().fields.shade).includes('unrelated'));
+});
+
+test('an editor toggle on a field that is not a boolean gives no true or false', () => {
+  const v = values(extract().fields.detail);
+  assert.ok(!v.includes(true) && !v.includes(false), JSON.stringify(v));
 });

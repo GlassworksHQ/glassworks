@@ -26,12 +26,13 @@ try {
       colorScheme: s.dark ? 'dark' : 'light',
       reducedMotion: 'reduce',
     });
+    // Loopback only, as the header says: a card that asks a CDN for anything gets nothing, here as on CI.
+    await ctx.route((url) => !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), (route) => route.abort());
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 200)));
     try {
       await page.goto(s.url, { waitUntil: 'load' });
-      // The card is in #mount once its script has defined it.
       // The card is in #mount once its script has defined it, and has drawn once something in it has a box (a card's
       // host can be display: contents, with its ha-card in its shadow root).
       await page.waitForFunction(() => {

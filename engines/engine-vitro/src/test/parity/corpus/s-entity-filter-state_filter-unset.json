@@ -1,5 +1,5 @@
 {
- "title": "card:entity-filter: state_filter = [\"on\"] (branch sweep)",
+ "title": "card:entity-filter: state_filter = left out (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -7,7 +7,7 @@
  "branches": [
   {
    "field": "state_filter",
-   "arm": "on"
+   "arm": "unset"
   }
  ],
  "expect": {
@@ -19,9 +19,6 @@
   "entities": [
    "light.light_on_dimmed",
    "light.light_off"
-  ],
-  "state_filter": [
-   "on"
   ]
  },
  "fixture": {

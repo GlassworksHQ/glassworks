@@ -100,9 +100,14 @@ object ParityIslands {
                 try { result = IslandNode.run(node, listOf(File(RepoFiles.root, "engines/engine-vitro/src/test/js/island-shot.mjs").path, job.path), timeoutSeconds = 120) }
                 catch (t: Throwable) { failure = t }
             }
+            // The main looper keeps time with the wall clock while Chromium draws: the bridge's timers (its ping) fire
+            // when they would on a panel, not twice as often.
+            var last = System.nanoTime()
             while (runner.isAlive) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
                 Thread.sleep(25)
+                val now = System.nanoTime()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofNanos(now - last))
+                last = now
             }
             failure?.let { return null to "island-shot.mjs: ${it.message}" }
             val (code, log) = result!!
@@ -122,7 +127,12 @@ object ParityIslands {
                 val (x, y) = ParityViews.offsetIn(root, island)
                 // The shot is the page at the island's width: its height is what the page told the island.
                 val h = minOf(island.height, shot.height)
-                canvas.drawBitmap(shot, Rect(0, 0, minOf(shot.width, island.width), h), Rect(x.toInt(), y.toInt(), x.toInt() + minOf(shot.width, island.width), y.toInt() + h), null)
+                // As faded as Vitro draws it: the island and every container above it (a stack's card_mod opacity).
+                var alpha = 1f
+                var v: View? = island
+                while (v != null && v !== root) { alpha *= v.alpha; v = v.parent as? View }
+                val paint = android.graphics.Paint().apply { this.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt() }
+                canvas.drawBitmap(shot, Rect(0, 0, minOf(shot.width, island.width), h), Rect(x.toInt(), y.toInt(), x.toInt() + minOf(shot.width, island.width), y.toInt() + h), paint)
             }
             return bmp to null
         } finally {

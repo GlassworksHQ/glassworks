@@ -65,10 +65,12 @@ KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "cam
         "stat_type", "period", "conditions", "layout_type", "filter", "card_type", "button_type", "row", "action", "heading",
         "area", "primary", "text", "name"}
 
-# A target that the compat rule hands off without one more field keeps it, so its other arms are drawn by Vitro: without
-# `forecast_type` HA's weather card shows no forecast (Vitro hands that to HA's frontend), and without `style` a numeric
+# A target that is handed off or refused without one more field keeps it, so its other arms are drawn by Vitro: without
+# `forecast_type` HA's weather card shows no forecast (Vitro hands that to HA's frontend), without `style` a numeric
 # input is a slider (Vitro draws only the buttons). Leaving it out is still an arm of its own.
-KEEP_FOR = {"card:weather-forecast": {"forecast_type"}, "feature:numeric-input": {"style"}}
+KEEP_FOR = {"card:weather-forecast": {"forecast_type"}, "feature:numeric-input": {"style"},
+            # an entity-filter needs `state_filter` (or `conditions`): without it HA refuses the card
+            "card:entity-filter": {"state_filter"}}
 
 LIGHT, SWITCH = ("light", "on-dimmed"), ("switch", "on")
 
@@ -121,7 +123,7 @@ def bases():
         "card:logbook": "logbook", "card:todo-list": "todo-list", "card:shopping-list": "todo-list", "card:statistic": "statistic-mean",
         "card:picture": "picture", "card:picture-entity": "picture-entity", "card:picture-glance": "picture-glance",
         "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
-        "card:shortcut": "shortcut", "card:alert": "alert", "card:section": "section-card", "card:custom:auto-entities": "auto-entities",
+        "card:shortcut": "shortcut", "card:alert": "alert", "card:custom:auto-entities": "auto-entities",
         "card:custom:layout-card": "layout-card",
     }.items():
         card, fx, expect = hand(case_id)
@@ -202,7 +204,7 @@ SAMPLES = {
     "entity_picture": "/local/vitro-harness-fixtures/images/person.png", "action_name": "Go",
     "image": "/local/vitro-harness-fixtures/images/album.png", "state_image": None, "camera_view": "auto",
     "features": [{"type": "toggle"}], "label": "Lounge", "sub_button": None, "time_format": "relative",
-    "secondary_info": "last-changed", "entity": E("switch", "on"), "period": "day", "chart_type": "line", "days_to_show": 7, "fit_mode": "cover",
+    "secondary_info": "last-changed", "time_zone": "Europe/Berlin", "entity": E("switch", "on"), "period": "day", "chart_type": "line", "days_to_show": 7, "fit_mode": "cover",
 }
 KIND_SAMPLES = {"string": "Lounge", "number": 2, "boolean": True, "array": None, "object": None, "any": None}
 
@@ -317,9 +319,12 @@ def plan():
     for target, t in sorted(branches["targets"].items()):
         if target not in base:
             if not (t.get("gap") or t.get("unpinned")) and t.get("fields"):
+                # `section`: the extractor reads a view's grid section (hui-grid-section.ts), while a `type: section`
+                # card is HA's error card; its arms have no config of their own to try
+                why = "a `type: section` card is HA's error card: no config draws these arms" if target == "card:section" else "no minimal config for this target"
                 for f, spec in t["fields"].items():
                     for a in spec["arms"]:
-                        arms.append({"target": target, "field": f, "arm": a["value"], "skip": "no minimal config for this target"})
+                        arms.append({"target": target, "field": f, "arm": a["value"], "skip": why})
             continue
         card0, fx, expect = base[target]
         fields = t.get("fields", {})

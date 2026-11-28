@@ -34,21 +34,17 @@ object ParityFiles {
     /** -PvitroParityUpdateBaseline=true: rewrite baseline.json with the drift found now. */
     val updateBaseline: Boolean get() = System.getProperty("vitro.parity.updateBaseline") == "true"
 
-    /** -PvitroParityCases=a,b and -PvitroParityFrames=s1: run part of the corpus. */
     /**
-     * -PvitroParityRouteAuto=true: a case goes where the compat rule sends it, whatever its `route` says (the fuzzer's
-     * generated corpus, tools/vitro-parity/fuzz.py, whose configs nobody routed by hand). A case Vitro hands off is
-     * then checked for nothing but that.
+     * -PvitroParityRouteAuto=true: a case goes where the compat rule sends it, whatever its `route` says (a generated
+     * corpus whose configs nobody routed by hand). A case Vitro hands off is then checked for nothing but that.
      */
     val routeAuto: Boolean get() = System.getProperty("vitro.parity.routeAuto") == "true"
 
-    val onlyCases: Set<String>? get() = System.getProperty("vitro.parity.cases")?.takeIf { it.isNotBlank() }?.split(',')?.toSet()
+    /** -PvitroParityCases=a,b (globs too: `s-tile-*`) and -PvitroParityFrames=s1: run part of the corpus. */
+    val onlyCases: Set<String>? get() = System.getProperty("vitro.parity.cases")?.takeIf { it.isNotBlank() }
+        ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.also { require(it.isNotEmpty()) { "-PvitroParityCases names no case" } }
     val onlyFrames: Set<String>? get() = System.getProperty("vitro.parity.frames")?.takeIf { it.isNotBlank() }?.split(',')?.toSet()
 
-    /**
-     * What's wrong with a selection: each requested case id in none of [caseIds] and each requested frame id not in
-     * [frameIds]. A typo would otherwise select nothing, and a run that compares nothing passes.
-     */
     /**
      * Whether -PvitroParityCases selects [id]: every case without it, else an entry that names it or a glob that matches
      * it (`s-tile-*`, a subset of a generated sweep).
@@ -58,6 +54,10 @@ object ParityFiles {
     fun matches(entry: String, id: String): Boolean =
         if ('*' in entry) Regex(entry.split('*').joinToString(".*") { Regex.escape(it) }).matches(id) else entry == id
 
+    /**
+     * What's wrong with a selection: each requested case (or glob) matching none of [caseIds] and each requested frame
+     * id not in [frameIds]. A typo would otherwise select nothing, and a run that compares nothing passes.
+     */
     fun unknownSelections(cases: Set<String>?, caseIds: Set<String>, frames: Set<String>?, frameIds: Set<String>): List<String> =
         cases.orEmpty().filter { c -> caseIds.none { matches(c, it) } }.map { "no case \"$it\" in any corpus (vitroParityCases)" } +
             frames.orEmpty().filter { it !in frameIds }.map { "no frame \"$it\" in frames.json (vitroParityFrames); known: ${frameIds.sorted().joinToString()}" }
@@ -227,7 +227,11 @@ data class ParityCase(
                 },
                 compareRouteOnly = when (val c = o.optString("compare", "render")) {
                     "render" -> false
-                    "route" -> true.also { require(o.optString("route", ParityRoute.NATIVE) != ParityRoute.NATIVE) { "$id: `compare: route` is for a case Vitro hands off (route island or frontend)" } }
+                    "route" -> true.also {
+                        require(o.optString("route", ParityRoute.NATIVE) != ParityRoute.NATIVE) { "$id: `compare: route` is for a case Vitro hands off (route island or frontend)" }
+                        // a real dashboard's view has no route the harness works out (ParityRoute.of): nothing to check
+                        require(o.optString("dashboard").isBlank()) { "$id: `compare: route` needs a card or a view_config, not a dashboard" }
+                    }
                     else -> throw IllegalArgumentException("$id: `compare` is render or route, not $c")
                 },
                 islands = o.optBoolean("islands", false),
@@ -295,7 +299,7 @@ class ParityReference(val png: File, val json: JSONObject) {
     val stable: Boolean get() = json.optBoolean("stable", true)
     val states: JSONObject get() = json.optJSONObject("states") ?: JSONObject()
 
-    /** A transition case's states before the change (tools/vitro-parity/transitions.py): what the card drew first. */
+    /** A transition case's states before its change (`transition` in the case): what the card drew first. */
     val statesBefore: JSONObject? get() = json.optJSONObject("statesBefore")
 
     /** A transition case: the controls HA's card shows after the change, and how many it leaves enabled. */

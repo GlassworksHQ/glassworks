@@ -125,8 +125,8 @@ const CONTROLS_JS = () => {
   return { total: shown.length, enabled: enabled.length };
 };
 
-/** Whether HA's error card is a valid render of [c]: a generated case's config can be one HA refuses. */
-const errorCardOk = (c) => ['tools/vitro-parity/sweep.py', 'tools/vitro-parity/fuzz.py', 'tools/vitro-parity/transitions.py'].includes(c.generated);
+/** Whether HA's error card is a valid render of [c]: a generated case's config (the branch sweep's, the combinations') can be one HA refuses. The state matrix's never is. */
+const errorCardOk = (c) => typeof c.generated === 'string' && c.generated !== 'tools/vitro-parity/matrix.py';
 
 /** Generators whose cases HA's frontend draws get no reference: the harness checks their route alone. */
 const GENERATED_ONLY_ROUTED = ['tools/vitro-parity/sweep.py', 'tools/vitro-parity/combos.py'];
@@ -140,7 +140,7 @@ function loadCases() {
   const cases = loadCasesAll();
   let ids;
   try {
-    ids = pick(args.cases, cases.map((c) => c.id), `case in ${join(corpusRoot, 'corpus')}:`);
+    ids = pick(args.cases, cases.map((c) => c.id), `case in ${join(corpusRoot, 'corpus')}:`, { glob: true });
   } catch (e) {
     fail(e.message);
   }
@@ -1107,7 +1107,7 @@ async function capture() {
             // A window an earlier attempt (or a failed case) grew goes back to the panel's size first.
             await restoreWindow(page);
             ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c)));
-            // A transition case (tools/vitro-parity/transitions.py): the card drew its first states; the fake HA now
+            // A transition case (`transition`: a change pushed after the first render): the card drew its first states; the fake HA now
             // changes them (an entity going unavailable, coming back, removed, added, a control's state) and the
             // page draws again. The states before are kept, so Vitro draws the same change.
             if (c.transition && fakeMode && !statesBefore) {

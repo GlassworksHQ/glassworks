@@ -15,7 +15,10 @@
   "light.light_off": "off"
  },
  "card": {
-  "type": "entity-filter"
+  "type": "entity-filter",
+  "state_filter": [
+   "on"
+  ]
  },
  "fixture": {
   "states": {

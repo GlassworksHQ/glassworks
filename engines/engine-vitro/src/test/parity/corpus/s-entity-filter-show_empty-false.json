@@ -21,6 +21,9 @@
    "light.light_on_dimmed",
    "light.light_off"
   ],
+  "state_filter": [
+   "on"
+  ],
   "show_empty": false
  },
  "fixture": {

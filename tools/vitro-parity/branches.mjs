@@ -34,6 +34,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import ts from "typescript";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -78,12 +79,17 @@ export function sources() {
 }
 
 const srcDir = (s) => path.join(CACHE, `${s.repo.replace("/", "__")}-${s.ref}`);
+/** Written once a source's clone and checkout have both succeeded: a half-made one is never reused or read. */
+const COMPLETE = ".glassworks-complete";
+const complete = (dir) => fs.existsSync(path.join(dir, COMPLETE));
 
 function fetchSources() {
   fs.mkdirSync(CACHE, { recursive: true });
   for (const [id, s] of Object.entries(sources())) {
     const dir = srcDir(s);
-    if (fs.existsSync(path.join(dir, ".git"))) { console.log(`${id}: ${s.repo} ${s.ref} (cached)`); continue; }
+    if (complete(dir)) { console.log(`${id}: ${s.repo} ${s.ref} (cached)`); continue; }
+    // a clone an earlier fetch left halfway: start over
+    fs.rmSync(dir, { recursive: true, force: true });
     const url = `https://github.com/${s.repo}`;
     if (s.sparse) {
       execFileSync("git", ["clone", "-q", "--filter=blob:none", "--no-checkout", "--depth", "1", "--branch", s.ref, url, dir], { stdio: "inherit" });
@@ -92,6 +98,7 @@ function fetchSources() {
     } else {
       execFileSync("git", ["-c", "advice.detachedHead=false", "clone", "-q", "--depth", "1", "--branch", s.ref, url, dir], { stdio: "inherit" });
     }
+    fs.writeFileSync(path.join(dir, COMPLETE), `${commitOf(dir)}\n`);
     console.log(`${id}: ${s.repo} ${s.ref} -> ${dir}`);
   }
 }
@@ -108,6 +115,7 @@ const CARD_FILES = {
   grid: [`${FE}/cards/hui-grid-card.ts`, `${FE}/cards/hui-stack-card.ts`],
   section: [`${FE}/sections/hui-grid-section.ts`],
   tile: [`${FE}/cards/hui-tile-card.ts`, `${FE}/cards/tile/badges/tile-badge.ts`],
+  clock: [`${FE}/cards/hui-clock-card.ts`, `${FE}/cards/clock/hui-clock-card-digital.ts`, `${FE}/cards/clock/hui-clock-card-analog.ts`, `${FE}/cards/clock/clock-date-format.ts`],
   "entity-button": [`${FE}/cards/hui-entity-button-card.ts`, `${FE}/cards/hui-button-card.ts`],
   "shopping-list": [`${FE}/cards/hui-todo-list-card.ts`],
   entities: [`${FE}/cards/hui-entities-card.ts`],
@@ -212,7 +220,8 @@ export function typeIndex(root, dirs) {
   const idx = new Map();
   for (const f of tsFiles(root, dirs)) {
     const text = fs.readFileSync(f, "utf8");
-    if (!/\b(interface|type)\s+\w/.test(text)) continue;
+    // types, and the constant arrays a type reads (`(typeof MODES)[number]`), which may sit in a file of their own
+    if (!/\b(interface|type)\s+\w/.test(text) && !/\bconst\s+\w+\s*=\s*\[/.test(text)) continue;
     const sf = parse(f);
     for (const st of sf.statements) {
       if ((ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) && !idx.has(st.name.text)) idx.set(st.name.text, [st, sf]);
@@ -262,9 +271,10 @@ function kindOf(node, idx, seen = new Set()) {
   if (ts.isParenthesizedTypeNode(node)) return kindOf(node.type, idx, seen);
   if (ts.isArrayTypeNode(node) || ts.isTupleTypeNode(node)) { k.kinds.add("array"); return k; }
   if (ts.isTypeLiteralNode(node)) { k.kinds.add("object"); return k; }
-  if (ts.isIndexedAccessTypeNode(node) && ts.isTypeQueryNode(node.objectType)) {
+  const queried = ts.isIndexedAccessTypeNode(node) && (ts.isParenthesizedTypeNode(node.objectType) ? node.objectType.type : node.objectType);
+  if (queried && ts.isTypeQueryNode(queried)) {
     // (typeof X)[number] over `const X = [...] as const`
-    const name = node.objectType.exprName.getText();
+    const name = queried.exprName.getText();
     const d = idx.get(`const:${name}`);
     let init = d && d[0].initializer;
     while (init && (ts.isAsExpression(init) || ts.isParenthesizedExpression(init))) init = init.expression;
@@ -538,14 +548,30 @@ function reads(sf, fields) {
       out.push({ field: n.arguments[0].text, node: n });
     }
   });
+  /** Whether a function-like [n] (not the alias's own scope) declares [name] itself: a parameter or a local. */
+  const shadows = (n, name) => {
+    let found = false;
+    for (const p of n.parameters || []) walk(p.name, (b) => { if (ts.isIdentifier(b) && b.text === name) found = true; });
+    if (!found && n.body) walk(n.body, (d) => {
+      if (found || d === n.body) return;
+      if ((ts.isVariableDeclaration(d) || ts.isBindingElement(d)) && ts.isIdentifier(d.name) && d.name.text === name) found = true;
+    });
+    return found;
+  };
   for (const { f, scope, name } of aliasByName.values()) {
     if (!scope) continue;
-    walk(scope, (n) => {
+    const walkScope = (node) => {
+      if (node !== scope && ts.isFunctionLike(node) && shadows(node, name)) return;
+      ts.forEachChild(node, walkScope);
+      visit(node);
+    };
+    const visit = (n) => {
       if (ts.isIdentifier(n) && n.text === name && !(ts.isVariableDeclaration(n.parent) && n.parent.name === n)
         && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) && !ts.isBindingElement(n.parent)) {
         out.push({ field: f, node: n });
       }
-    });
+    };
+    walkScope(scope);
   }
   return out;
 }
@@ -571,7 +597,7 @@ function editorValues(sf, fields) {
             else { const lv = literalValue(e); if (lv !== undefined) vals.values.push({ value: lv, how: "editor-option" }); }
           }
         }
-        if (ts.isPropertyAssignment(m) && m.name.getText() === "boolean") { vals.values.push({ value: true, how: "editor-option" }, { value: false, how: "editor-option" }); }
+        if (ts.isPropertyAssignment(m) && m.name.getText() === "boolean") vals.values.push({ value: true, how: "editor-option", boolean: true }, { value: false, how: "editor-option", boolean: true });
       });
     }
     if (vals.values.length) out.set(name, vals);
@@ -660,12 +686,17 @@ export function extractTarget(id, t, root, idx, native) {
     if (!fs.existsSync(p)) continue;
     for (const [f, vals] of editorValues(parse(p), names)) {
       if (!readAt.has(f)) continue;
-      for (const v of vals.values) addArm(f, v.value, `${e}:${vals.line} ${v.how}`);
+      for (const v of vals.values) {
+        // an editor toggle the editor saves as something else (the sensor card's `detail` is 1 or 2): not a config value
+        const kind = fields.get(f).kinds;
+        if (v.boolean && !kind.has("boolean") && !kind.has("any")) continue;
+        addArm(f, v.value, `${e}:${vals.line} ${v.how}`);
+      }
     }
   }
   // Where the render path checks the entity's availability (`isAvailable`, `UNAVAILABLE`, `isUnavailableState`) or
-  // disables a control (`.disabled=${…}`, `?disabled=${…}`, `disabled: …`): what tools/vitro-parity/transitions.py
-  // makes its availability flips from, and where a control HA disables must not act in Vitro.
+  // disables a control (`.disabled=${…}`, `?disabled=${…}`, `disabled: …`): what transition cases
+  // flip availability from, and where a control HA disables must not act in Vitro.
   const availability = [];
   for (const f of files) {
     const sf = parse(path.join(root, f));
@@ -690,6 +721,8 @@ export function extractTarget(id, t, root, idx, native) {
     };
     if (!readAt.has(f)) { entry.reads = []; entry.arms = []; out[f] = entry; continue; }
     entry.reads = [...new Set(readAt.get(f))].sort(sortLoc);
+    // a read whose branch values didn't resolve (a `case` on a constant): still a read, with its plain arms
+    if (!arms.has(f)) { addArm(f, "$unset", `${entry.reads[0]} read`); addArm(f, "$set", `${entry.reads[0]} read`); }
     // A boolean's "any value" is true: `$set` and true are one arm.
     if (entry.kind === "boolean" && arms.get(f).has(key("$set"))) {
       const set = arms.get(f).get(key("$set"));
@@ -737,7 +770,7 @@ export function extract() {
   const meta = {};
   for (const [id, s] of Object.entries(src)) {
     const dir = srcDir(s);
-    if (!fs.existsSync(path.join(dir, ".git"))) throw new Error(`${s.repo} ${s.ref} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
+    if (!complete(dir)) throw new Error(`${s.repo} ${s.ref} isn't fetched (or its fetch didn't finish): node tools/vitro-parity/branches.mjs fetch`);
     roots[id] = dir;
     meta[id] = { repo: s.repo, ref: s.ref, commit: commitOf(dir) };
   }
@@ -747,6 +780,9 @@ export function extract() {
     _comment: "Generated by tools/vitro-parity/branches.mjs from the upstream sources at their pins: every config field the render path of each card, row, tile feature and chip Vitro draws natively reads, and each branch arm on it (a value, `$unset` for the field left out, `$set` for any value). `claimed`: native-options.json lets the target use the field. tools/vitro-parity/sweep.py makes the parity cases. Don't edit by hand.",
     generated: MARK,
     sources: meta,
+    // What the targets and the card pins come from: test_sweep.py fails when either changed since this was written.
+    inputs: Object.fromEntries([["native-options.json", NATIVE], ["cards.json", path.join(HERE, "cards.json")]]
+      .map(([k, f]) => [k, createHash("sha256").update(fs.readFileSync(f)).digest("hex")])),
     targets: {},
   };
   const all = targets(native);

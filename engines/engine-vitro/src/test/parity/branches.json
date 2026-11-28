@@ -33,6 +33,10 @@
    "commit": "6d8401dd2c90f25565bfc5e913dff262ddd331ef"
   }
  },
+ "inputs": {
+  "native-options.json": "4e5857c6fe97397a4753c70792f5a77d3b63d3397900e27d1b9162c2017da48c",
+  "cards.json": "8d8198ea8ab8d9dda42dbeacc3b3c5301c03f7819e6d1238cf3f679eb217c4aa"
+ },
  "targets": {
   "card:alarm-panel": {
    "source": "frontend",
@@ -1710,20 +1714,51 @@
    "source": "frontend",
    "type": "ClockCardConfig",
    "files": [
-    "src/panels/lovelace/cards/hui-clock-card.ts"
+    "src/panels/lovelace/cards/hui-clock-card.ts",
+    "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts",
+    "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts",
+    "src/panels/lovelace/cards/clock/clock-date-format.ts"
    ],
    "availability": [],
    "fields": {
     "border": {
      "kind": "boolean",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292 default",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:132 editor-default",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:132 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292 default",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:132 editor-option"
+       ]
+      }
+     ]
     },
     "clock_size": {
      "kind": "string",
      "claimed": true,
      "reads": [
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266",
+      "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172",
+      "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173",
       "src/panels/lovelace/cards/hui-clock-card.ts:39",
       "src/panels/lovelace/cards/hui-clock-card.ts:46",
       "src/panels/lovelace/cards/hui-clock-card.ts:70",
@@ -1733,6 +1768,11 @@
       {
        "value": "",
        "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:110 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:110 truthiness"
        ]
@@ -1740,6 +1780,11 @@
       {
        "value": "$set",
        "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:110 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:110 truthiness"
        ]
@@ -1747,6 +1792,11 @@
       {
        "value": "$unset",
        "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:39 compare",
         "src/panels/lovelace/cards/hui-clock-card.ts:46 switch",
         "src/panels/lovelace/cards/hui-clock-card.ts:70 switch",
@@ -1816,14 +1866,78 @@
     "date_format": {
      "kind": "array",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:178"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:178 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:178 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:178 read"
+       ]
+      }
+     ]
     },
     "face_style": {
      "kind": "string",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:229",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:262"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:229 read(.split)"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:229 read(.split)"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:229 read(.split)",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:262 compare"
+       ]
+      },
+      {
+       "value": "markers",
+       "from": [
+        "ClockCardConfig.face_style: type",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:262 compare",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:196 editor-default"
+       ]
+      },
+      {
+       "value": "numbers_upright",
+       "from": [
+        "ClockCardConfig.face_style: type"
+       ]
+      },
+      {
+       "value": "roman",
+       "from": [
+        "ClockCardConfig.face_style: type"
+       ]
+      }
+     ]
     },
     "no_background": {
      "kind": "boolean",
@@ -1857,32 +1971,193 @@
     "seconds_motion": {
      "kind": "string",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:391",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:395"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:391 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:395 compare"
+       ]
+      },
+      {
+       "value": "continuous",
+       "from": [
+        "ClockCardConfig.seconds_motion: type",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:169 editor-default"
+       ]
+      },
+      {
+       "value": "tick",
+       "from": [
+        "ClockCardConfig.seconds_motion: type",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:391 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:395 compare"
+       ]
+      }
+     ]
     },
     "show_seconds": {
      "kind": "boolean|object",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386",
+      "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:105 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:105 editor-option"
+       ]
+      }
+     ]
     },
     "ticks": {
      "kind": "string",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:296",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:311",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:325"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:296 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:311 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:325 compare"
+       ]
+      },
+      {
+       "value": "hour",
+       "from": [
+        "ClockCardConfig.ticks: type",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:311 compare",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:145 editor-default"
+       ]
+      },
+      {
+       "value": "minute",
+       "from": [
+        "ClockCardConfig.ticks: type",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:325 compare"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "ClockCardConfig.ticks: type"
+       ]
+      },
+      {
+       "value": "quarter",
+       "from": [
+        "ClockCardConfig.ticks: type",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:296 compare"
+       ]
+      }
+     ]
     },
     "time_format": {
      "kind": "object",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:30",
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:31"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:30 truthiness",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:31 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:30 truthiness",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:31 read"
+       ]
+      }
+     ]
     },
     "time_zone": {
      "kind": "string",
      "claimed": true,
-     "reads": [],
-     "arms": []
+     "reads": [
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:35",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:66",
+      "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:41"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:66 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:41 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:35 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:66 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:41 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:35 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:66 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:41 read"
+       ]
+      }
+     ]
     },
     "title": {
      "kind": "string",
@@ -7665,12 +7940,18 @@
    ],
    "fields": {
     "display_mode": {
-     "kind": "object",
+     "kind": "string",
      "claimed": true,
      "reads": [
       "src/cards/number-card/number-card.ts:142"
      ],
      "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/number-card/number-card.ts:142 read"
+       ]
+      },
       {
        "value": "$set",
        "from": [
@@ -7681,6 +7962,18 @@
        "value": "$unset",
        "from": [
         "src/cards/number-card/number-card.ts:142 read"
+       ]
+      },
+      {
+       "value": "buttons",
+       "from": [
+        "NumberCardConfig.display_mode: type"
+       ]
+      },
+      {
+       "value": "slider",
+       "from": [
+        "NumberCardConfig.display_mode: type"
        ]
       }
      ]
@@ -15685,18 +15978,6 @@
        "from": [
         "src/panels/lovelace/cards/hui-sensor-card.ts:65 default"
        ]
-      },
-      {
-       "value": false,
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-sensor-card-editor.ts:113 editor-option"
-       ]
-      },
-      {
-       "value": true,
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-sensor-card-editor.ts:113 editor-option"
-       ]
       }
      ]
     },
@@ -17715,12 +17996,18 @@
      "arms": []
     },
     "time_format": {
-     "kind": "object",
+     "kind": "object|string",
      "claimed": false,
      "reads": [
       "src/panels/lovelace/cards/hui-tile-card.ts:279"
      ],
      "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-tile-card.ts:279 read"
+       ]
+      },
       {
        "value": "$set",
        "from": [
@@ -17731,6 +18018,36 @@
        "value": "$unset",
        "from": [
         "src/panels/lovelace/cards/hui-tile-card.ts:279 read"
+       ]
+      },
+      {
+       "value": "date",
+       "from": [
+        "TileCardConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "datetime",
+       "from": [
+        "TileCardConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "relative",
+       "from": [
+        "TileCardConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "time",
+       "from": [
+        "TileCardConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "total",
+       "from": [
+        "TileCardConfig.time_format: type"
        ]
       }
      ]
@@ -18718,7 +19035,7 @@
    ],
    "fields": {
     "content_info": {
-     "kind": "object",
+     "kind": "string",
      "claimed": true,
      "reads": [
       "src/cards/chips-card/chips/entity-chip.ts:92"
@@ -18737,8 +19054,33 @@
        ]
       },
       {
+       "value": "last-changed",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
        "value": "state",
        "from": [
+        "EntityChipConfig.content_info: type",
         "src/cards/chips-card/chips/entity-chip.ts:92 default"
        ]
       }
@@ -19602,12 +19944,18 @@
      ]
     },
     "time_format": {
-     "kind": "object",
+     "kind": "object|string",
      "claimed": false,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:101"
      ],
      "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read"
+       ]
+      },
       {
        "value": "$set",
        "from": [
@@ -19618,6 +19966,36 @@
        "value": "$unset",
        "from": [
         "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read"
+       ]
+      },
+      {
+       "value": "date",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "datetime",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "relative",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "time",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "total",
+       "from": [
+        "EntityConfig.time_format: type"
        ]
       }
      ]
@@ -19958,13 +20336,19 @@
      ]
     },
     "time_format": {
-     "kind": "object",
+     "kind": "object|string",
      "claimed": false,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:101",
       "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:63"
      ],
      "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read"
+       ]
+      },
       {
        "value": "$set",
        "from": [
@@ -19977,6 +20361,36 @@
        "from": [
         "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read",
         "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:63 default"
+       ]
+      },
+      {
+       "value": "date",
+       "from": [
+        "SensorEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "datetime",
+       "from": [
+        "SensorEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "relative",
+       "from": [
+        "SensorEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "time",
+       "from": [
+        "SensorEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "total",
+       "from": [
+        "SensorEntityConfig.time_format: type"
        ]
       }
      ]
@@ -20188,7 +20602,7 @@
      "arms": []
     },
     "time_format": {
-     "kind": "object",
+     "kind": "object|string",
      "claimed": false,
      "reads": [],
      "arms": []
@@ -20428,7 +20842,7 @@
      "arms": []
     },
     "time_format": {
-     "kind": "object",
+     "kind": "object|string",
      "claimed": false,
      "reads": [],
      "arms": []
@@ -20526,7 +20940,7 @@
      ]
     },
     "time_format": {
-     "kind": "object",
+     "kind": "object|string",
      "claimed": false,
      "reads": [],
      "arms": []
@@ -20766,7 +21180,7 @@
      "arms": []
     },
     "time_format": {
-     "kind": "object",
+     "kind": "object|string",
      "claimed": false,
      "reads": [],
      "arms": []

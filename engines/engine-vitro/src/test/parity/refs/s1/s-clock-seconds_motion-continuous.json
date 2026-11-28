@@ -1,5 +1,5 @@
 {
- "case": "s-section-base",
+ "case": "s-clock-seconds_motion-continuous",
  "frame": "s1",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
@@ -26,20 +26,46 @@
    "y": 24,
    "w": 246,
    "h": 56,
-   "type": "hui-error-card"
+   "type": "hui-clock-card"
   }
  ],
  "texts": [
   {
    "slot": 0,
    "clipped": false,
-   "text": "Configuration error",
-   "x": 48,
-   "y": 19.95,
-   "w": 119.92,
-   "h": 16,
-   "size": 14,
-   "weight": 700,
+   "text": "10",
+   "x": 80.81,
+   "y": 13.41,
+   "w": 27.28,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "08",
+   "x": 118.47,
+   "y": 13.41,
+   "w": 27.28,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "AM",
+   "x": 149.75,
+   "y": 27.59,
+   "w": 15.42,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

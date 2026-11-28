@@ -180,7 +180,7 @@ def states():
 
 
 def transition(changes, hub):
-    """A transition case's change (tools/vitro-parity/transitions.py): each entity id to its new state as a fixture writes
+    """A transition case's change (its `transition.states`): each entity id to its new state as a fixture writes
     one, or None to remove it. Applied to the served states and pushed to every subscribe_entities subscriber as HA
     does: a changed or added entity in full (`a`), a removed one by id (`r`)."""
     import fakeha

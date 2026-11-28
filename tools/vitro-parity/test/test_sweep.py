@@ -86,6 +86,18 @@ class SweepTest(unittest.TestCase):
         for s in b["sources"].values():
             self.assertRegex(s["commit"], r"^[0-9a-f]{40}$")
 
+    def test_the_branch_list_is_from_the_current_targets_and_pins(self):
+        # A card or option made native (native-options.json) or a card pin moved (cards.json) needs a new branch list:
+        # node tools/vitro-parity/branches.mjs fetch && node tools/vitro-parity/branches.mjs && python3 tools/vitro-parity/sweep.py
+        import hashlib
+        with open(S.BRANCHES, encoding="utf-8") as fh:
+            inputs = json.load(fh)["inputs"]
+        native = os.path.join(os.path.dirname(HERE), "..", "..", "engines", "engine-vitro", "src", "main", "resources", "dev", "glassworks",
+                              "engine", "vitro", "compat", "native-options.json")
+        for name, path in (("native-options.json", native), ("cards.json", os.path.join(os.path.dirname(HERE), "cards.json"))):
+            with open(path, "rb") as fh:
+                self.assertEqual(inputs[name], hashlib.sha256(fh.read()).hexdigest(), f"{name} changed since branches.json was written")
+
     def test_coverage_counts_every_target(self):
         with tempfile.TemporaryDirectory() as d:
             report = os.path.join(d, "report.json")

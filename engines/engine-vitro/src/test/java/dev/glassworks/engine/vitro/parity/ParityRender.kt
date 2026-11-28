@@ -391,7 +391,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val haConfig = (shared?.haConfig ?: JSONObject()).let { c ->
             // An island's card reads HA's version from the config on every render (Mushroom 5.3 draws nothing without
             // it), as get_config always has it: the reference's HA, for a case whose islands are drawn.
-            if (case.islands && !c.has("version")) JSONObject(c.toString()).put("version", shared?.haVersion?.substringBefore(" ") ?: "2026.11.0") else c
+            if (case.islands && !c.has("version")) JSONObject(c.toString()).put("version", shared?.haVersion?.substringBefore(" ") ?: error("${case.id}: refs/shared.json has no haVersion for its islands")) else c
         }
         val ws = ParityWs(ref?.ws)
         val main = android.os.Handler(Looper.getMainLooper())

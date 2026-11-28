@@ -13,8 +13,8 @@
  "clip": {
   "x": 222,
   "y": 16,
-  "width": 262,
-  "height": 72
+  "width": 516,
+  "height": 90
  },
  "docSize": {
   "width": 960,
@@ -24,22 +24,22 @@
   {
    "x": 230,
    "y": 24,
-   "w": 246,
-   "h": 56,
-   "type": "hui-error-card"
+   "w": 500,
+   "h": 74,
+   "type": "hui-entity-filter-card"
   }
  ],
  "texts": [
   {
    "slot": 0,
    "clipped": false,
-   "text": "Configuration error",
-   "x": 48,
-   "y": 19.95,
-   "w": 119.92,
+   "text": "Kitchen Pendant",
+   "x": 73,
+   "y": 28.8,
+   "w": 102.09,
    "h": 16,
    "size": 14,
-   "weight": 700,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

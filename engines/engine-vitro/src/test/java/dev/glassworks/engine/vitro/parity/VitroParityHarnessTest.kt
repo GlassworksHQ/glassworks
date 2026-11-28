@@ -145,7 +145,7 @@ class VitroParityHarnessTest {
                     return ParityResult(label, frame, case, ParityStatus.ERROR, null,
                         listOf("Vitro routes it `$route`" + (why?.let { " ($it)" } ?: "") + ", the case says `${case.route}`"), emptyList(), null)
                 }
-                if (route == ParityRoute.FRONTEND || case.compareRouteOnly || (ParityFiles.routeAuto && route == ParityRoute.ISLAND && !case.islands)) {
+                if (route == ParityRoute.FRONTEND || (case.compareRouteOnly && route != ParityRoute.NATIVE) || (ParityFiles.routeAuto && route == ParityRoute.ISLAND && !case.islands)) {
                     // An open entry here names a bug nothing checks: never reported as an ordinary match.
                     val note = if (route == ParityRoute.FRONTEND) "HA's frontend draws its view: $why" else "its route alone is checked (an island draws it): $why"
                     open.judgeFrontend("${frame.id}/${case.id}")?.let { (status, reasons) ->
@@ -155,9 +155,9 @@ class VitroParityHarnessTest {
                 }
             }
             // A case whose islands Chromium draws can't be drawn without it: said, never compared with a stand-in.
+            // Only where islands can be drawn (GW_VITRO_ISLAND_E2E=1: pr.yml's app job, which sets up Chromium and the
+            // cards), as IslandEndToEndTest: a test build's `./gradlew test` has neither and reports them not drawn.
             if (case.islands && !ParityIslands.available) {
-                if (System.getenv("CI") != null) return ParityResult(label, frame, case, ParityStatus.ERROR, null,
-                    listOf("its islands need GW_VITRO_ISLAND_E2E=1, node and the parity tools' Chromium (pr.yml's app job sets them up)"), emptyList(), null)
                 return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(),
                     listOf("not drawn: its islands need GW_VITRO_ISLAND_E2E=1 (node, npm ci --prefix tools/vitro-parity, cards.py fetch)"), null)
             }
@@ -198,7 +198,7 @@ class VitroParityHarnessTest {
             // A tap on a control HA disables that acts in Vitro is a mismatch like a wrong pixel.
             val over = m.over(case.threshold) + render.disabledTaps.distinct().map { "a tap on a control HA's card disables called $it" }
             val known = baseline.entry("${frame.id}/${case.id}")
-            open.judge("${frame.id}/${case.id}", over, known != null)?.let { (status, why) ->
+            open.judge("${frame.id}/${case.id}", over, known != null, m, case.threshold)?.let { (status, why) ->
                 return ParityResult(label, frame, case, status, m, why, notes, img)
             }
             when {
@@ -209,7 +209,8 @@ class VitroParityHarnessTest {
                 else -> {
                     val worse = baseline.worse("${frame.id}/${case.id}", m, case.threshold)
                     val reason = known?.optString("reason")?.takeIf { it.isNotBlank() }?.let { listOf("known: $it") }.orEmpty()
-                    if (worse.isEmpty()) ParityResult(label, frame, case, ParityStatus.DRIFT, m, over + reason, notes, img)
+                    // A tap on a control HA disables that acts is never drift, whatever the baseline accepts of the picture.
+                    if (worse.isEmpty() && render.disabledTaps.isEmpty()) ParityResult(label, frame, case, ParityStatus.DRIFT, m, over + reason, notes, img)
                     else ParityResult(label, frame, case, ParityStatus.REGRESSION, m, over + worse, notes, img)
                 }
             }

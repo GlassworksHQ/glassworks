@@ -27,7 +27,7 @@
   },
   {
    "field": "state_filter",
-   "arm": "unset"
+   "arm": "on"
   }
  ],
  "expect": {
@@ -39,6 +39,9 @@
   "entities": [
    "light.light_on_dimmed",
    "light.light_off"
+  ],
+  "state_filter": [
+   "on"
   ]
  },
  "fixture": {
