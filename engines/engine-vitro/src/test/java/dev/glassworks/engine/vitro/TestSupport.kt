@@ -74,6 +74,30 @@ fun View.isInvalidated(): Boolean = privateFlags.getInt(this) and pflagInvalidat
  * Every message the client sends lands in [received] in order, so tests assert on the wire. [connect] has the
  * `(String) -> HaSocket` shape both [HaDashboardClient] and `VitroEngine` take. Addresses are RFC 5737.
  */
+/**
+ * Serves no HA frontend files (HaFrontend) for each test, and puts back the fetch that was there after it. HA's
+ * frontend files are fetched over HTTP, not through [FakeHaServer]'s socket: without this a test's clients would go to
+ * the network for them (192.0.2.10 only times out, on the one thread every frontend read shares). A test that serves
+ * them sets [dev.glassworks.engine.vitro.data.HaFrontend.fetch] itself, after this has run.
+ */
+class NoHaFrontendFetch : org.junit.rules.ExternalResource() {
+    private var saved: ((String) -> ByteArray?)? = null
+
+    override fun before() {
+        saved = dev.glassworks.engine.vitro.data.HaFrontend.fetch
+        dev.glassworks.engine.vitro.data.HaFrontend.fetch = { null }
+    }
+
+    override fun after() {
+        // A read the test's clients queued may still be waiting on the shared thread: retire it first (reset drops the
+        // owner, so a queued read skips its fetch) and let the thread drain while the stub is in, or it would reach
+        // the network with the fetch put back.
+        dev.glassworks.engine.vitro.data.HaFrontend.reset()
+        dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
+        saved?.let { dev.glassworks.engine.vitro.data.HaFrontend.fetch = it }
+    }
+}
+
 class FakeHaServer {
     companion object {
         const val TOKEN = "test-token"

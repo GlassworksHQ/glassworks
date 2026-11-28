@@ -5,6 +5,13 @@ What changed in each release of `dev.glassworks:voice` on Maven Central. Version
 cut from `libs/voice/v<version>` tags ([docs/releasing.md](../../docs/releasing.md#libraries)), which
 publish the matching section below as the release notes.
 
+## [Unreleased]
+
+### Changed
+- **The licence texts moved to a folder of their own.** The AAR's Apache-2.0 and BSD-3-Clause texts and its NOTICE
+  are now in `META-INF/dev.glassworks/voice/` instead of at the top of `META-INF/`, as every Glassworks library's are,
+  so an app can use it beside another library that carries the same licence without a duplicate-file error.
+
 ## [0.2.0] - 2026-11-26
 
 ### Changed

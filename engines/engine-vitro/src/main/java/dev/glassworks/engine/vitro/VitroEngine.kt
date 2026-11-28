@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.GlassworksApp
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.WsHaSocket
@@ -30,6 +31,7 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.compat.CompatWarmup
+import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
@@ -72,7 +74,7 @@ class VitroEngine(
     private val socketFactory: (String) -> HaSocket = HaDashboardClient::connectLongLived,
     private val logTag: String = "Glassworks.Vitro",
     /**
-     * The test hold's dashboard (ScreenPolicy.testDashboard: a loopback page, only while a test holds the screen), or
+     * The test hold's dashboard (ScreenPolicy.testDashboard: a loopback or local network page, only while a test holds the screen), or
      * null. Clarity's native harness runs only while it is Clarity's reference dashboard ([VitroClarity]).
      */
     private val testDashboard: (Context) -> String? = { c ->
@@ -467,7 +469,7 @@ class VitroEngine(
 
         /**
          * Starts Clarity's harness when the page shows the reference dashboard (`/clarity-ref/…`) on the origin of the
-         * test hold's dashboard, a loopback fake Home Assistant; stops it on anything else. Outside a Clarity run this
+         * test hold's dashboard, Clarity's fake (loopback or LAN); stops it on anything else. Outside a Clarity run this
          * is one lookup per load.
          */
         private fun followClarity(origin: String, dashPath: String?, viewPath: String?) {
@@ -940,6 +942,19 @@ class VitroEngine(
         override fun load(url: String) {
             // A navigation queued before the activity went away: a new client here would outlive the page.
             if (disposed) return
+            // A path (`/history`) is one on Home Assistant: no engine loads a bare path, and the legacy one's lockdown
+            // refuses it for its missing origin. The core sends URLs; a path that reaches here goes on HA's origin too.
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                val resolved = FrontendUrls.resolve(url, currentOrigin ?: configuredOrigin())
+                if (resolved == null) {
+                    Log.w(logTag, "Not a URL, nor a path on a known Home Assistant: nothing loads")
+                    return
+                }
+                if (resolved != url) {
+                    load(resolved)
+                    return
+                }
+            }
             val redirected = host.redirect(url)
             if (redirected != null) {
                 if (redirected == "about:blank") return
@@ -1006,6 +1021,8 @@ class VitroEngine(
                 failedDashboards.clear()
             }
             currentOrigin = origin
+            // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
+            IslandCardSizes.useStore(vitroView.context.applicationContext.cacheDir, origin)
             displayedDashboard = null
             firstPaintReported = false
             vitroView.showStatus("Connecting to Home Assistant…")
@@ -1190,11 +1207,12 @@ class VitroEngine(
          * true})` (`navigation_replace`), so the page it leaves is no step in the history and back skips it.
          */
         private fun navigateInPlace(path: String, replace: Boolean = false) {
+            // Anything else is a path on Home Assistant, its query and fragment kept. One with another scheme stays a
+            // path there (`/javascript:…`), as before: it never runs in the page.
             val url = if (path.startsWith("http://") || path.startsWith("https://")) {
                 path
             } else {
-                val origin = currentOrigin ?: return
-                origin + if (path.startsWith("/")) path else "/$path"
+                FrontendUrls.pathOn(currentOrigin, path) ?: return
             }
             if (replace) currentUrl = null // the page left isn't a step to come back to
             load(url)

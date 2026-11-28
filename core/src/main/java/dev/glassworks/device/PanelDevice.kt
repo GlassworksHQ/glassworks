@@ -46,6 +46,7 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.StableChange
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.update.UpdateManager
+import dev.glassworks.assist.Chimes
 import dev.glassworks.assist.ExoAudioPlayer
 import dev.glassworks.assist.TtsPlayer
 
@@ -236,6 +237,7 @@ class PanelDevice(
 
     fun start() {
         exec.execute { startInternal() }
+        Chimes.prepare()
     }
 
     fun stop() {
@@ -399,7 +401,7 @@ class PanelDevice(
 
     /** Fixed object_id (so the key never changes); only the options change between rebuilds. */
     private fun dashboardSelect(options: List<String>) = SelectEntity(
-        "dashboard", "Dashboard", "mdi:view-dashboard", disabledByDefault = true, options = options,
+        "dashboard", "Dashboard", "mdi:view-dashboard", disabledByDefault = false, options = options,
         get = { currentDashboardOption(appliedDashboards) },
         set = { option ->
             val url = DashboardOptions.urlFor(option, prefs.urlSetting, prefs.settingBase, prefs.haUrl, appliedDashboards)
