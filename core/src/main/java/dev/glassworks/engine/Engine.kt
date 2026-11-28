@@ -46,6 +46,12 @@ interface Engine {
      * the page's storage and the app keep it: with any other engine, nothing is copied.
      */
     val keepsPageStorage: Boolean get() = false
+
+    /**
+     * How the engine draws the dashboard now, for Settings → Labs ([Drawing]). Null for an engine that shows the whole
+     * dashboard in a browser, as GeckoView does, and so whenever Vitro is off. Cheap, and safe on any thread.
+     */
+    fun drawing(): Drawing? = null
 }
 
 /** What an engine starts with. */
@@ -76,6 +82,13 @@ interface Page {
     val view: View
 
     fun load(url: String)
+
+    /**
+     * Loads [url], the dashboard the panel is set to, as the Home key asks: a new start, the pages before it no steps
+     * back. An engine whose Back goes through its own history (Vitro's) starts that over; GeckoView loads it as [load].
+     */
+    fun loadHome(url: String) = load(url)
+
     fun reload()
 
     /** Goes back one page, if the page has history. */

@@ -48,6 +48,8 @@ class CoreSettings(
     private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
     private val dashboards: () -> List<Dashboard> = { emptyList() },
+    /** How Vitro draws the dashboard now, for Labs ([dev.glassworks.engine.Engine.drawing]); null while Vitro is off. */
+    private val drawing: () -> dev.glassworks.engine.Drawing? = { null },
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -137,7 +139,7 @@ class CoreSettings(
             SettingsItem.Note { LABS_NOTE },
             vitroTurnedOff(),
             vitro(),
-        )),
+        ) + VitroDrawingRows.items(drawing)),
         SettingsPlace.ABOUT to SettingsSection("about", "About", listOf(
             SettingsItem.Info(title = { "$product $version" }, detail = { "" }),
             licences,
