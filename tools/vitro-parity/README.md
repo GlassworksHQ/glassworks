@@ -151,11 +151,13 @@ node tools/vitro-parity/island-probe.mjs tools/vitro-parity/island-cases/better-
 GW_VITRO_ISLAND_E2E=1 node --test tools/vitro-parity/test/island-detect.e2e.test.mjs
 ```
 
-`island-probe.mjs` also takes a case's `"in_stack": {"background": false, "border_radius": false}`: the card is one a stack-in-card holds, with those `keep` options, and the probe tells the page so as Vitro does for an island in a native stack-in-card. `island-cases/mushroom-media-card-mod.json` is such a card, with card-mod and Mushroom as its resources: its `ha-card` should come out transparent, square and borderless, as HA draws it.
+`island-probe.mjs` also takes a case's `"in_stack": {"background": false, "border_radius": false}`: the card is one a stack-in-card holds, with those `keep` options, and the probe tells the page so as Vitro does for an island in a native stack-in-card. `island-cases/mushroom-media-card-mod.json` is such a card, with card-mod and Mushroom as its resources: its `ha-card` should come out transparent, square and borderless, as HA draws it. `test/island-cardmod.e2e.test.mjs` checks that, alone and in a stack, behind `GW_VITRO_ISLAND_E2E=1` like the detection test (it needs the page, the fake HA and the pinned cards).
+
+`--timing` adds what the island page costs Chromium: its style, layout and script time, when the card first took room, and how many variables its `:root` holds, with `--cpu-throttle N` to slow the CPU N times (a panel's is several times slower). Run it on the page as two commits wrote it to compare them.
 
 ### HA's own variables in an island
 
-An island's page starts its `:root` from every CSS variable Home Assistant's page defines with its default theme, in light and dark mode, and puts the dashboard's theme over them. The table is `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-root-vars.json`, read from the pinned frontend on the fake HA:
+An island's page starts its `:root` from every CSS variable Home Assistant's page declares on `<html>` with its default theme, in light and dark mode, and puts the dashboard's theme over them as HA's page does: the theme's values as written, with the `rgb-<name>` HA derives from each `#hex` one. The table holds the declarations, not their computed values, so a name HA derives from another (`--mdc-theme-primary: var(--primary-color)`) follows the theme. The script checks that the table alone computes every name exactly as HA's page does. The table is `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-root-vars.json`, read from the pinned frontend on the fake HA:
 
 ```sh
 node tools/vitro-parity/ha-root-vars.mjs           # write the table again (after a frontend update)
