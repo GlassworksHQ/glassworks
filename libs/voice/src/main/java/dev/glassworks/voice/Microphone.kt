@@ -120,6 +120,8 @@ internal class Microphone(
             }
             filled += n
             if (filled < frameSamples) continue
+            // Nor does it deliver the audio of a read that outlived stop().
+            if (!running.get()) return
             val g = gain
             if (g != 1f) applyGain(frame, g)
             try {

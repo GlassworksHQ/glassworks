@@ -5,6 +5,13 @@ What changed in each release of `dev.glassworks:voice` on Maven Central. Version
 cut from `libs/voice/v<version>` tags ([docs/releasing.md](../../docs/releasing.md#libraries)), which
 publish the matching section below as the release notes.
 
+## [Unreleased]
+
+### Fixed
+- **Stopping the engine while the microphone opens closes it.** `stop()` on one thread while the engine's own thread
+  was opening the microphone (just after `setMuted(false)`) could miss it, and that microphone kept recording after
+  `stop()`, with nothing left that could close it. A read that outlives `stop()` no longer delivers its audio either.
+
 ## [0.2.0] - 2026-11-26
 
 ### Changed
