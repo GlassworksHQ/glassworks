@@ -104,6 +104,38 @@ try {
 }
 const frames = allFrames.filter((f) => frameIds.has(f.id));
 
+/**
+ * The controls in the case's card (shadow roots included) and how many are enabled: buttons, switches, sliders,
+ * selects and inputs HA's and Mushroom's cards draw.
+ */
+const CONTROLS_JS = () => {
+  const SEL = 'ha-control-button, ha-control-switch, ha-control-slider, ha-control-select, ha-slider, ha-switch, ha-entity-toggle, ' +
+    'ha-icon-button, mushroom-button, mushroom-slider, mushroom-select, ha-select, ha-textfield, button, input, select';
+  const card = document.querySelector('home-assistant')?.shadowRoot?.querySelector('home-assistant-main');
+  const found = [];
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.matches(SEL)) found.push(el);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  if (card) walk(card.shadowRoot || card);
+  const shown = found.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+  const enabled = shown.filter((e) => !e.disabled && !e.hasAttribute('disabled') && e.getAttribute('aria-disabled') !== 'true');
+  return { total: shown.length, enabled: enabled.length };
+};
+
+/** Whether HA's error card is a valid render of [c]: a generated case's config can be one HA refuses. */
+const errorCardOk = (c) => ['tools/vitro-parity/sweep.py', 'tools/vitro-parity/fuzz.py', 'tools/vitro-parity/transitions.py'].includes(c.generated);
+
+/** Generators whose cases HA's frontend draws get no reference: the harness checks their route alone. */
+const GENERATED_ONLY_ROUTED = ['tools/vitro-parity/sweep.py', 'tools/vitro-parity/combos.py'];
+
+/** Whether the harness compares [c] with a reference (a generated case Vitro hands off isn't). */
+function needsReference(c) {
+  return !(c.compare === 'route' || (c.route === 'frontend' && GENERATED_ONLY_ROUTED.includes(c.generated)));
+}
+
 function loadCases() {
   const cases = loadCasesAll();
   let ids;
@@ -820,13 +852,20 @@ async function awaitMediaMeasure(page) {
   }
 }
 
-async function settle(page, expectType, timeoutMs, plain = false) {
+async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false) {
   const t0 = Date.now();
   let info;
+  let errorSince = 0;
   while (Date.now() - t0 < timeoutMs) {
     info = await page.evaluate(SLOTS_JS);
     // After an in-app navigation the last view's card can linger for a moment: wait for this case's card.
     if (info.slots.length && (!expectType || info.slots[0].type === expectType)) break;
+    // A generated case whose config HA refuses (a branch sweep's arm that leaves out a required field): HA's error
+    // card is HA's drawing of it, once it has stayed for 5 s (a custom card's script still loading shows it briefly).
+    if (errorCardOk && info.slots[0]?.type === 'hui-error-card') {
+      errorSince ||= Date.now();
+      if (Date.now() - errorSince > 5000) { expectType = 'hui-error-card'; break; }
+    } else errorSince = 0;
     // A real dashboard can legitimately show no card (everything hidden by conditions, e.g. a night mode).
     if (!expectType && Date.now() - t0 > 8000) break;
     await page.waitForTimeout(250);
@@ -1010,7 +1049,9 @@ async function capture() {
   const now = fakeNow ?? pinnedNow(haConfig.time_zone);
   let failures = 0;
   for (const frame of frames) {
-    const mine = cases.filter((c) => !c.frames || c.frames.includes(frame.id));
+    // A generated case Vitro hands off (HA's frontend draws it, or only its route is checked) is compared with
+    // nothing: it gets no reference.
+    const mine = cases.filter((c) => (!c.frames || c.frames.includes(frame.id)) && needsReference(c));
     for (const dark of [true, false]) {
       const group = mine.filter((c) => (c.dark ?? true) === dark);
       if (!group.length) continue;
@@ -1059,12 +1100,24 @@ async function capture() {
           const outDir = join(refs, frame.id);
           mkdirSync(outDir, { recursive: true });
           let info, stable, clip, slots, png, texts, templates, ids, drawnStates, drawn, display, drawnGraphs, loadedAtShot, mode;
+          let statesBefore = null;
           // The PNG, its texts and the states saved with them must be one instant: an entity that changes while
           // they're taken makes the pair disagree, so the capture starts over (three tries).
           for (let attempt = 1; ; attempt++) {
             // A window an earlier attempt (or a failed case) grew goes back to the panel's size first.
             await restoreWindow(page);
-            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, Boolean(c.more_info)));
+            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c)));
+            // A transition case (tools/vitro-parity/transitions.py): the card drew its first states; the fake HA now
+            // changes them (an entity going unavailable, coming back, removed, added, a control's state) and the
+            // page draws again. The states before are kept, so Vitro draws the same change.
+            if (c.transition && fakeMode && !statesBefore) {
+              const before = referencedEntities(config, states);
+              for (const id of Object.keys(c.transition.states)) before.add(id);
+              statesBefore = snapshotStates(states, before);
+              await fakePost('/vitro-parity/transition', { states: c.transition.states });
+              await page.waitForTimeout(300);
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c)));
+            }
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
               await openMoreInfo(page, c.more_info);
@@ -1090,7 +1143,7 @@ async function capture() {
               // grown for, or the screenshot would cut it short. Grown again if not, a few times at most.
               for (let grows = 1; ; grows++) {
                 await growTo(page, Math.ceil(info.docH));
-                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000));
+                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
                 if (afterGrow({ docHeight: info.docH, viewportHeight: page.viewportSize().height, grows }) === 'fits') break;
               }
             }
@@ -1100,7 +1153,7 @@ async function capture() {
               log(`${frame.id}/${c.id}: a pinned card on a page taller than the window: captured with a fine pointer`);
               touchOff.add(page);
               await setTouch(page, false);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
             }
             if (!info.slots.length && c.card) throw new Error('no card on the page');
             if (!info.slots.length) log(`${frame.id}/${c.id}: HA shows no card (all hidden?): comparing the whole page`);
@@ -1198,6 +1251,9 @@ async function capture() {
             viewport: { width: frame.width, height: frame.height, density: frame.density, ...(capturedWithTouch(mode) ? { touch: true } : {}) },
             clip, docSize: { width: info.docW, height: info.docH }, slots: slots.map(roundRect), texts,
             states: caseStates, templates, display,
+            // A transition case: the states the card drew first, and the controls HA's card has after the change and
+            // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
+            ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),
             // The user's language and formats HA's page drew with (its `language` user data), for Vitro's same
             // settings. Only written when the case sets some, so an English reference doesn't change.
             ...(userLocale ? { locale: userLocale } : {}),

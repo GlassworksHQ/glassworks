@@ -1,0 +1,44 @@
+{
+ "title": "card:alert: clear_color = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "clear_color",
+   "arm": "empty"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "alert",
+  "entity": "binary_sensor.back_door",
+  "clear_color": ""
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}

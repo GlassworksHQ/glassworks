@@ -159,7 +159,7 @@ class ParityHarnessSelfTest {
     @Test
     fun anOpenBugIsReportedNotFailedAndFailsOnceItMatches() {
         val f = File.createTempFile("open", ".json")
-        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("reason", "the brightness bar is a square")).toString())
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("issue", "#927").put("reason", "the brightness bar is a square")).toString())
         val open = ParityOpen(f)
         assertEquals(null, open.judge("s1/other", listOf("pixels 30%"), false))
         val (still, why) = open.judge("s1/c", listOf("pixels 30% > 2%"), false)!!
@@ -189,8 +189,23 @@ class ParityHarnessSelfTest {
     @Test
     fun anOpenEntryNamesItsOwnerPr() {
         val f = File.createTempFile("open", ".json")
-        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "someone").put("reason", "x")).toString())
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "someone").put("issue", "#1").put("reason", "x")).toString())
         assertTrue(runCatching { ParityOpen(f).judge("s1/c", listOf("x"), false) }.isFailure)
+    }
+
+    @Test
+    fun anOpenEntryLinksItsIssue() {
+        // A known difference is a tracked issue, never only a note (#799's 11-26 run noted one that nothing tracked).
+        val f = File.createTempFile("open", ".json")
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#799").put("reason", "x")).toString())
+        assertTrue(runCatching { ParityOpen(f).judge("s1/c", listOf("x"), false) }.isFailure)
+    }
+
+    @Test
+    fun everyCommittedOpenEntryLinksAnIssue() {
+        val open = ParityOpen(File(ParityFiles.committed, "open.json"))
+        val bad = open.keys.filter { runCatching { open.entry(it) }.isFailure }
+        assertTrue("open.json entries without an owner PR or an issue: $bad", bad.isEmpty())
     }
 
     @Test

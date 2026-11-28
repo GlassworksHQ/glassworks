@@ -83,7 +83,7 @@ class VitroParityHarnessTest {
                 dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
                 shared?.haConfig?.optString("time_zone")?.takeIf { it.isNotBlank() }?.let { TimeZone.setDefault(TimeZone.getTimeZone(it)) }
                 dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
-                val cases = ParityCase.loadAll(root).filter { ParityFiles.onlyCases == null || it.id in ParityFiles.onlyCases!! }
+                val cases = ParityCase.loadAll(root).filter { ParityFiles.selects(it.id) }
                 val baseline = ParityBaseline(File(root, "baseline.json"))
                 val open = ParityOpen(File(root, "open.json"))
                 val wanted = LinkedHashMap<String, LinkedHashSet<String>>()
@@ -141,17 +141,25 @@ class VitroParityHarnessTest {
             // The strict compat rule decides first: a case whose view opens in HA's frontend has nothing of Vitro's to
             // compare, and a case that routes elsewhere than it says is a change in what Vitro claims to draw.
             ParityRoute.of(case, root)?.let { (route, why) ->
-                if (route != case.route) {
+                if (route != case.route && !ParityFiles.routeAuto) {
                     return ParityResult(label, frame, case, ParityStatus.ERROR, null,
                         listOf("Vitro routes it `$route`" + (why?.let { " ($it)" } ?: "") + ", the case says `${case.route}`"), emptyList(), null)
                 }
-                if (route == ParityRoute.FRONTEND) {
+                if (route == ParityRoute.FRONTEND || case.compareRouteOnly || (ParityFiles.routeAuto && route == ParityRoute.ISLAND && !case.islands)) {
                     // An open entry here names a bug nothing checks: never reported as an ordinary match.
+                    val note = if (route == ParityRoute.FRONTEND) "HA's frontend draws its view: $why" else "its route alone is checked (an island draws it): $why"
                     open.judgeFrontend("${frame.id}/${case.id}")?.let { (status, reasons) ->
-                        return ParityResult(label, frame, case, status, null, reasons, listOf("HA's frontend draws its view: $why"), null)
+                        return ParityResult(label, frame, case, status, null, reasons, listOf(note), null)
                     }
-                    return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(), listOf("HA's frontend draws its view: $why"), null)
+                    return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(), listOf(note), null)
                 }
+            }
+            // A case whose islands Chromium draws can't be drawn without it: said, never compared with a stand-in.
+            if (case.islands && !ParityIslands.available) {
+                if (System.getenv("CI") != null) return ParityResult(label, frame, case, ParityStatus.ERROR, null,
+                    listOf("its islands need GW_VITRO_ISLAND_E2E=1, node and the parity tools' Chromium (pr.yml's app job sets them up)"), emptyList(), null)
+                return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(),
+                    listOf("not drawn: its islands need GW_VITRO_ISLAND_E2E=1 (node, npm ci --prefix tools/vitro-parity, cards.py fetch)"), null)
             }
             // Inside the try: unreadable reference metadata is this case's error, not the end of the run.
             val ref = ParityReference.find(root, frame, case)
@@ -187,7 +195,8 @@ class VitroParityHarnessTest {
             if (m.slotsHa == 0 && m.slotsVitro == 0) notes += "pixels only: no card slots to compare (not a Sections view), so bounds and texts weren't checked"
             val img = "img/$label/${frame.id}/${case.id}.png"
             File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            val over = m.over(case.threshold)
+            // A tap on a control HA disables that acts in Vitro is a mismatch like a wrong pixel.
+            val over = m.over(case.threshold) + render.disabledTaps.distinct().map { "a tap on a control HA's card disables called $it" }
             val known = baseline.entry("${frame.id}/${case.id}")
             open.judge("${frame.id}/${case.id}", over, known != null)?.let { (status, why) ->
                 return ParityResult(label, frame, case, status, m, why, notes, img)

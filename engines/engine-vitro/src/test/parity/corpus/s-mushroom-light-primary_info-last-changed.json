@@ -1,0 +1,55 @@
+{
+ "title": "card:custom:mushroom-light-card: primary_info = \"last-changed\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "primary_info",
+   "arm": "last-changed"
+  }
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "route": "island",
+ "compare": "route",
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.light_on_dimmed",
+  "primary_info": "last-changed"
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

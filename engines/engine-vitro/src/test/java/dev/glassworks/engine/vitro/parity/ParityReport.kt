@@ -262,7 +262,7 @@ class ParityBaseline(private val file: File) {
 
 /**
  * open.json: cases Vitro draws wrong today whose fix an open PR owns, per frame/case, each with its `owner` (the PR,
- * `#928`) and `reason`. Unlike baseline.json, which is for drift HA's and Vitro's text engines can't avoid (sub-pixel
+ * `#928`), the `issue` that tracks the bug (never only a note) and `reason`. Unlike baseline.json, which is for drift HA's and Vitro's text engines can't avoid (sub-pixel
  * metrics), these are real bugs: the run reports them as open (not failing, so the case can land before its fix) and
  * fails once one matches, so the fix drops its entry and the case guards it from then on. A case is never in both files.
  */
@@ -272,6 +272,7 @@ class ParityOpen(private val file: File) {
     /** The entry for [key] (`frame/case`), or null. An entry without an owner PR is an error, not an open bug. */
     fun entry(key: String): JSONObject? = json.optJSONObject(key)?.also {
         require(Regex("^#\\d+$").matches(it.optString("owner"))) { "open.json $key: `owner` must be the PR that fixes it (#123)" }
+        require(Regex("^#\\d+$").matches(it.optString("issue"))) { "open.json $key: `issue` must be the GitHub issue that tracks the bug (#123)" }
         require(it.optString("reason").isNotBlank()) { "open.json $key: `reason` says what Vitro draws wrong" }
     }
 

@@ -1,0 +1,53 @@
+{
+ "title": "row:call-service: entity = \"switch.switch_on\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "entity",
+   "arm": "switch-switch-on"
+  }
+ ],
+ "expect": {
+  "switch.switch_on": "on"
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "call-service",
+    "name": "Wake",
+    "action": "homeassistant.update_entity",
+    "entity": "switch.switch_on"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

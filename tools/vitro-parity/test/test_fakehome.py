@@ -419,6 +419,10 @@ class Corpus(unittest.TestCase):
                 continue
             named = {m for m in ID.findall(json.dumps(doc.get("card") or doc.get("view_config"))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
             named = {m for m in named if not re.match(r"^(todo|calendar|person)\.(item|event)", m)}
+            # A transition case (transitions.py): its states before, then its change; what it expects is the state after.
+            change = (doc.get("transition") or {}).get("states") or {}
+            fx = dict(fx, states={k: v for k, v in dict(fx.get("states") or {}, **change).items() if v is not None})
+            named -= {k for k, v in change.items() if v is None} | {k for k in change if k not in (doc["fixture"].get("states") or {})}
             for e in sorted(named - set(fx.get("states") or {})):
                 missing.append(f"{cid}: {e} has no state")
             for e in sorted(set(doc.get("expect") or {}) - set(fx.get("states") or {})):

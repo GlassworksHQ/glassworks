@@ -1,0 +1,87 @@
+{
+ "title": "card:custom:mushroom-select-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "entity",
+   "arm": "select-select-option"
+  },
+  {
+   "field": "fill_container",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_color",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_type",
+   "arm": "unset"
+  },
+  {
+   "field": "layout",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "primary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "secondary_info",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "select.select_option": "Eco"
+ },
+ "card": {
+  "type": "custom:mushroom-select-card",
+  "entity": "select.select_option"
+ },
+ "fixture": {
+  "states": {
+   "select.select_option": {
+    "state": "Eco",
+    "last_changed": "-1h",
+    "attributes": {
+     "options": [
+      "Comfort",
+      "Eco",
+      "Away"
+     ],
+     "friendly_name": "Heat Pump Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "select.select_option",
+    "pl": "demo",
+    "di": "dev-heat-pump",
+    "en": "Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-heat-pump",
+    "name": "Heat Pump"
+   }
+  ]
+ }
+}

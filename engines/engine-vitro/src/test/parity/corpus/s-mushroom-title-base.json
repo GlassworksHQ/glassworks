@@ -1,0 +1,32 @@
+{
+ "title": "card:custom:mushroom-title-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "alignment",
+   "arm": "unset"
+  },
+  {
+   "field": "subtitle",
+   "arm": "unset"
+  },
+  {
+   "field": "title",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "custom:mushroom-title-card"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

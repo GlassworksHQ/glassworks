@@ -1,0 +1,120 @@
+{
+ "title": "card:statistics-graph: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "chart_type",
+   "arm": "unset"
+  },
+  {
+   "field": "collection_key",
+   "arm": "unset"
+  },
+  {
+   "field": "days_to_show",
+   "arm": "unset"
+  },
+  {
+   "field": "energy_date_selection",
+   "arm": "unset"
+  },
+  {
+   "field": "entities",
+   "arm": "entity-sensor-living-room-temperature-na"
+  },
+  {
+   "field": "expand_legend",
+   "arm": "unset"
+  },
+  {
+   "field": "fit_y_data",
+   "arm": "unset"
+  },
+  {
+   "field": "hide_legend",
+   "arm": "unset"
+  },
+  {
+   "field": "logarithmic_scale",
+   "arm": "unset"
+  },
+  {
+   "field": "max_y_axis",
+   "arm": "unset"
+  },
+  {
+   "field": "min_y_axis",
+   "arm": "unset"
+  },
+  {
+   "field": "period",
+   "arm": "unset"
+  },
+  {
+   "field": "stat_types",
+   "arm": "unset"
+  },
+  {
+   "field": "unit",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "statistics-graph",
+  "entities": [
+   {
+    "entity": "sensor.living_room_temperature",
+    "name": "Living room"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "19.72",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Sensor Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "dev-living-room-sensor",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-sensor",
+    "name": "Living Room Sensor"
+   }
+  ],
+  "history": {
+   "sensor.living_room_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 4.4
+    }
+   }
+  }
+ }
+}

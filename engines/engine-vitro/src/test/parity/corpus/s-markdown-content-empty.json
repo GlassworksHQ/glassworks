@@ -1,0 +1,22 @@
+{
+ "title": "card:markdown: content = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "content",
+   "arm": "empty"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "markdown",
+  "content": ""
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

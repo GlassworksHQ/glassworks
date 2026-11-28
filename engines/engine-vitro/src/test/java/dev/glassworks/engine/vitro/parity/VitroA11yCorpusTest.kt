@@ -46,7 +46,7 @@ class VitroA11yCorpusTest {
         val root = ParityFiles.committed
         val shared = ParityShared.load(root)
         val frame = ParityFrame.load().first { it.id == "s1" }
-        val cases = ParityCase.loadAll(root).filter { it.runsOn(frame) && (ParityFiles.onlyCases == null || it.id in ParityFiles.onlyCases!!) }
+        val cases = ParityCase.loadAll(root).filter { it.runsOn(frame) && ParityFiles.selects(it.id) }
         val problems = LinkedHashSet<String>()
         val locale = Locale.getDefault()
         try {

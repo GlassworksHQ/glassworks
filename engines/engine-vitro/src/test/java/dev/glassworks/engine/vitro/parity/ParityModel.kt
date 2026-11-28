@@ -35,6 +35,13 @@ object ParityFiles {
     val updateBaseline: Boolean get() = System.getProperty("vitro.parity.updateBaseline") == "true"
 
     /** -PvitroParityCases=a,b and -PvitroParityFrames=s1: run part of the corpus. */
+    /**
+     * -PvitroParityRouteAuto=true: a case goes where the compat rule sends it, whatever its `route` says (the fuzzer's
+     * generated corpus, tools/vitro-parity/fuzz.py, whose configs nobody routed by hand). A case Vitro hands off is
+     * then checked for nothing but that.
+     */
+    val routeAuto: Boolean get() = System.getProperty("vitro.parity.routeAuto") == "true"
+
     val onlyCases: Set<String>? get() = System.getProperty("vitro.parity.cases")?.takeIf { it.isNotBlank() }?.split(',')?.toSet()
     val onlyFrames: Set<String>? get() = System.getProperty("vitro.parity.frames")?.takeIf { it.isNotBlank() }?.split(',')?.toSet()
 
@@ -42,8 +49,17 @@ object ParityFiles {
      * What's wrong with a selection: each requested case id in none of [caseIds] and each requested frame id not in
      * [frameIds]. A typo would otherwise select nothing, and a run that compares nothing passes.
      */
+    /**
+     * Whether -PvitroParityCases selects [id]: every case without it, else an entry that names it or a glob that matches
+     * it (`s-tile-*`, a subset of a generated sweep).
+     */
+    fun selects(id: String): Boolean = onlyCases?.any { matches(it, id) } ?: true
+
+    fun matches(entry: String, id: String): Boolean =
+        if ('*' in entry) Regex(entry.split('*').joinToString(".*") { Regex.escape(it) }).matches(id) else entry == id
+
     fun unknownSelections(cases: Set<String>?, caseIds: Set<String>, frames: Set<String>?, frameIds: Set<String>): List<String> =
-        cases.orEmpty().filter { it !in caseIds }.map { "no case \"$it\" in any corpus (vitroParityCases)" } +
+        cases.orEmpty().filter { c -> caseIds.none { matches(c, it) } }.map { "no case \"$it\" in any corpus (vitroParityCases)" } +
             frames.orEmpty().filter { it !in frameIds }.map { "no frame \"$it\" in frames.json (vitroParityFrames); known: ${frameIds.sorted().joinToString()}" }
 }
 
@@ -153,6 +169,18 @@ data class ParityCase(
      * compared) or `frontend` (its view opens in HA's frontend, so there is nothing of Vitro's to compare).
      */
     val route: String = ParityRoute.NATIVE,
+    /**
+     * `compare`: `render` (the default) compares Vitro's drawing with HA's; `route` checks only where the compat rule
+     * sends the card. The branch sweep (tools/vitro-parity/sweep.py) sets it on its island cases: the committed corpus
+     * loads no card scripts, so Vitro would draw its native card there, not the island the panel shows.
+     */
+    val compareRouteOnly: Boolean = false,
+    /**
+     * `islands: true`: the case's island cards are drawn for real (ParityIslands): every pinned card's script is a
+     * Lovelace resource, and Chromium draws each island page, laid over Vitro's render. Needs GW_VITRO_ISLAND_E2E=1
+     * (CI's app job); without it the case is reported as not drawn.
+     */
+    val islands: Boolean = false,
 ) {
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
@@ -197,6 +225,12 @@ data class ParityCase(
                 route = o.optString("route", ParityRoute.NATIVE).also {
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
+                compareRouteOnly = when (val c = o.optString("compare", "render")) {
+                    "render" -> false
+                    "route" -> true.also { require(o.optString("route", ParityRoute.NATIVE) != ParityRoute.NATIVE) { "$id: `compare: route` is for a case Vitro hands off (route island or frontend)" } }
+                    else -> throw IllegalArgumentException("$id: `compare` is render or route, not $c")
+                },
+                islands = o.optBoolean("islands", false),
                 frames = frames,
                 dark = o.optBoolean("dark", true),
                 theme = o.optString("theme").ifBlank { null },
@@ -260,6 +294,12 @@ class ParityReference(val png: File, val json: JSONObject) {
     val clip: CssRect get() = CssRect.finite(json.getJSONObject("clip"), "clip")
     val stable: Boolean get() = json.optBoolean("stable", true)
     val states: JSONObject get() = json.optJSONObject("states") ?: JSONObject()
+
+    /** A transition case's states before the change (tools/vitro-parity/transitions.py): what the card drew first. */
+    val statesBefore: JSONObject? get() = json.optJSONObject("statesBefore")
+
+    /** A transition case: the controls HA's card shows after the change, and how many it leaves enabled. */
+    val controls: JSONObject? get() = json.optJSONObject("controls")
 
     /** Image paths HA's page asked for and didn't get (written by the capture only when there are some). */
     val imagesHaMissing: Set<String> get() = json.optJSONArray("imagesHaMissing")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()

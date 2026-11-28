@@ -83,13 +83,14 @@ A local corpus's real HA comes from `~/.t3/glassworks-m1/vitro-parity/ha.json` (
 | Path | What |
 |---|---|
 | `engines/engine-vitro/src/test/parity/frames.json` | The panels: S1 960×480 CSS at 1.5, Pixel Tablet 1280×800 at 2, Mirror 720×1280 at 1.5, and whether each has a touch screen |
-| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), and `generated` marks a case `matrix.py` writes |
+| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), `compare: route` checks only that route (a case Vitro hands off, with no reference), `generated` marks a case a generator writes (`matrix.py`, `sweep.py`, `combos.py`), and `branches` lists the source branch arms a sweep case covers |
 | `…/refs/<frame>/<case>.png` and `.json` | Home Assistant's render and what came with it |
 | `…/refs/shared.json` | HA's version, the config fields Vitro reads, and the themes |
 | `…/home.json` | The fake HA's shared inputs: the fixed instant, the config, the themes and the signed-in user |
 | `…/assets/` | Images the fixture server hands Vitro, standing in for HA's `/static` |
 | `…/fixtures/` | A case's own pictures (`images/`), stylesheets and fonts, at `/local/vitro-harness-fixtures/` on HA's origin. The capture answers those requests in the browser and adds each sheet to HA's page the way HA loads a `type: css` resource, so nothing is added to Home Assistant. Vitro gets the same files from the fixture server |
 | `…/baseline.json` | Known drift per `frame/case`, with a `reason` |
+| `…/branches.json` | Every config field each native target's upstream render path reads, and each branch arm on it, from `branches.mjs` (see [The branch sweep](#the-branch-sweep-cases-from-the-upstream-source)) |
 | `…/open.json` | Known mismatches per `frame/case`, each with the `owner` of its fix and a `reason` (see [Open bugs](#open-bugs-openjson)) |
 
 A local corpus (`--local [dir]`, default `~/.t3/glassworks-m1/vitro-parity/harness-local`) has the same layout. Its cases name a real dashboard view instead of a card, `{"dashboard": "s1-home-vitro", "view": "home", "frames": ["s1"]}`, and compare the whole view: every card slot in order, plus the full page.
@@ -110,6 +111,52 @@ python3 tools/vitro-parity/matrix.py --list    # print the case ids
 ```
 
 After a change to `matrix.py`, run it, then capture the new or changed cases' references (`run.sh --refresh --cases <ids>`). `test/test_matrix.py` checks that the committed cases are what the generator makes and that each has its references. It never overwrites a hand-written case with a generated case's name. When it retires a case, it names it: remove its `open.json` and `baseline.json` entries (and its refs) before refreshing the rest.
+
+### The branch sweep: cases from the upstream source
+
+The matrix covers entity states. The branch sweep covers the card's own options, taken from the upstream source rather than from anyone's idea of which edge cases matter. Two misses on a real dashboard showed why: a Mushroom template card with no `icon` (Mushroom 5.3.0 draws none, Vitro drew a house), and a card inside another with card_mod. The strict compat rule checks which options a config uses, never what a card does when one is left out.
+
+`branches.mjs` reads the render path of every card, row, tile feature and Mushroom chip that `native-options.json` declares, at the harness's own pins: HA's frontend at the version `tools/perf/hafrontend.py` serves (its git tag), and Mushroom, Bubble Card, auto-entities, layout-card and stack-in-card at the releases `cards.json` pins. With TypeScript's parser it finds each field of the card's config type that the render reads, and every branch on it, and writes them to `branches.json` with the file and line each came from:
+
+| In the source | Arms |
+|---|---|
+| `if (x)`, `!x`, `x ? a : b`, `x && …` | left out, a value, `""` for a string, `false` for a boolean |
+| `x ?? "d"`, `x \|\| "d"` | left out, the default |
+| `x === "lit"`, `switch (x)`, `["a", "b"].includes(x)` | each literal |
+| `x.length` | `[]`, a list |
+| passed on (to an element or a helper) | left out, a value, empty |
+| a union of literals in the type, an editor schema's select options and `default` | each value |
+
+`sweep.py` turns each arm into a case on the S1, `s-<target>-<field>-<arm>`, from a minimal valid config of the target: the card itself, or an entities card holding the row, a tile holding the feature, a chips card holding the chip. Arms that give the same config share one case, which lists them under `branches`. Fields that only change what a tap does (`*_action`) get no case, and neither does a field with no plain value to try. Each case's `route` is what the compat rule says. A case Vitro hands to HA's frontend, or to an island (`"compare": "route"`: the committed corpus loads no card scripts, so Vitro would draw its native card there), checks its route only and gets no reference.
+
+```sh
+node tools/vitro-parity/branches.mjs fetch      # clone the sources at their pins into ~/.cache/glassworks-perf/src (once per pin)
+node tools/vitro-parity/branches.mjs            # write branches.json (--check: exit 1 when it differs from the sources)
+python3 tools/vitro-parity/sweep.py             # write the s-* cases (--check, --list 's-tile-*')
+./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityRoutes=/tmp/routes.json
+python3 tools/vitro-parity/sweep.py --routes /tmp/routes.json   # stamp each case's route
+tools/vitro-parity/run.sh --refresh --cases 's-tile-*'          # capture a subset's references (globs work in --cases)
+python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json
+```
+
+When a pin moves (HA's frontend to a new release, say), run `fetch`, the extractor and the generator again: new fields and new branches become cases by themselves. `test/test_sweep.py` fails while `branches.json` names another frontend version than `hafrontend.py` serves.
+
+`coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. CI writes it to the app job's summary after the unit tests.
+
+### Combinations and real-shaped dashboards
+
+`combos.py` writes two more kinds of case, marked `"generated": "tools/vitro-parity/combos.py"`:
+
+| Cases | What | Frames |
+|---|---|---|
+| `x-<container>-<child>-<mod>-<theme>` | Every container Vitro handles (vertical-stack, horizontal-stack, grid, conditional, stack-in-card, vertical-stack-in-card, layout-card, and a sections grid with no container) × a native child (a tile) and a child Vitro draws in an island (Mushroom's lock card) × with or without `card_mod` on the child (`ha-card { background: none; border: none; }`) × a light and a dark theme | The S1 |
+| `r-<name>` | Dashboards shaped like real tablet and wall-panel homes: chips, a media cluster in stack-in-card, rooms built from Mushroom template cards, a to-do list, camera tiles with features, a subview. Made-up entities; they're for structure, not content | Every frame |
+
+```sh
+python3 tools/vitro-parity/combos.py            # write them (--check, --list, --routes FILE as for sweep.py)
+```
+
+The island child is drawn for real. A case with `"islands": true` gets every pinned community card's script as a Lovelace resource, as a panel has, so the compat rule builds its islands; Vitro's own island server and bridge serve each island page, headless Chromium draws it at the island's width and the frame's density (`ParityIslands.kt`, `src/test/js/island-shot.mjs`), and the shot is laid over Vitro's render where the island sits. What's compared is then what the panel shows, inside its container, with its card_mod and its theme. It needs node, the tools' Chromium and the pinned cards, as the island end to end does: CI's app job sets `GW_VITRO_ISLAND_E2E=1`, and on a desk without it such a case is reported as not drawn.
 
 ### The route key
 
@@ -190,6 +237,8 @@ A case over its threshold is a **known drift** if `baseline.json` lists it and i
 ### Open bugs: `open.json`
 
 The baseline is for drift Vitro can't remove because it comes from the two text engines, such as text metrics and anti-aliasing. A case Vitro draws wrong goes in the corpus's `open.json` instead, even before anyone fixes it, keyed `frame/case` with its `owner` (the PR that fixes it, or `#799` for one filed on the exp/vitro list with no fixer yet) and a `reason` that says what's wrong:
+
+Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"`), so a known difference is never only a note: a run fails on an entry without one, and `ParityHarnessSelfTest` checks every committed entry.
 
 - **Over its threshold, listed in `open.json`:** the run reports it as **open**, not as a regression, and doesn't fail on it.
 - **Back within its threshold, still listed:** the run **fails** with "matches HA now: drop it from open.json". The fix's PR removes the entry, and from then on the case guards the fix.

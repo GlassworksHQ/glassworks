@@ -217,6 +217,15 @@ jobs:
           GW_VITRO_ISLAND_E2E: '1'
         run: ./gradlew --no-daemon --parallel test
 
+      # The branch sweep's coverage per card (tools/vitro-parity/sweep.py): arms found in the upstream source, arms with
+      # a case, and arms whose case matches HA. The "pass % of drawn" column is the number to watch.
+      - name: Vitro branch coverage
+        if: always() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        run: |
+          python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json \
+            --md engines/engine-vitro/build/reports/vitro-parity/coverage.md --json engines/engine-vitro/build/reports/vitro-parity/coverage.json \
+            >> "$GITHUB_STEP_SUMMARY"
+
       # When the Vitro parity harness fails, its report says which card drifted and how (HA, Vitro and the diff side
       # by side), and the test's XML lists every failing case: the log only shows the assertion's line.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -609,6 +618,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/vitro-parity-venv"
           "$RUNNER_TEMP/vitro-parity-venv/bin/pip" install --quiet --require-hashes -r tools/vitro-parity/requirements.txt
           "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest discover -s tools/vitro-parity/test -v
+          # The branch extractor's test parses TypeScript (branches.mjs): the tools' pinned packages, without scripts.
+          npm ci --prefix tools/vitro-parity --ignore-scripts --no-audit --no-fund
           node --test tools/vitro-parity/test/*.test.mjs
       - name: Docs links
         run: python3 tools/check-doc-links.py

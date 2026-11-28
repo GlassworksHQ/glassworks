@@ -1,0 +1,52 @@
+{
+ "title": "card:custom:mushroom-fan-card: icon_type = \"entity-picture\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon_type",
+   "arm": "entity-picture"
+  }
+ ],
+ "expect": {
+  "fan.fan_on_speed": "on"
+ },
+ "route": "island",
+ "compare": "route",
+ "card": {
+  "type": "custom:mushroom-fan-card",
+  "entity": "fan.fan_on_speed",
+  "icon_type": "entity-picture"
+ },
+ "fixture": {
+  "states": {
+   "fan.fan_on_speed": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 67,
+     "percentage_step": 33.333333333333336,
+     "supported_features": 49,
+     "friendly_name": "Bedroom Ceiling Fan"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.fan_on_speed",
+    "pl": "demo",
+    "di": "dev-bedroom",
+    "en": "Ceiling Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom",
+    "name": "Bedroom"
+   }
+  ]
+ }
+}

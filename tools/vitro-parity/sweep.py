@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""The branch sweep: one parity case per branch arm the upstream source has, from branches.json.
+
+What it touches: writes `corpus/s-*.json` in engines/engine-vitro/src/test/parity (and deletes the ones it wrote before
+that it no longer makes). `coverage` reads a harness report and writes only the files it's told to. No network, no HA,
+no device.
+
+    python3 tools/vitro-parity/sweep.py                     write the cases
+    python3 tools/vitro-parity/sweep.py --check             exit 1 when the committed cases differ from what it makes (CI)
+    python3 tools/vitro-parity/sweep.py --list [glob]       print the case ids (all, or those matching a glob: 's-tile-*')
+    python3 tools/vitro-parity/sweep.py --routes FILE       stamp each case's route from the harness's route dump
+    python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json
+
+Why it exists: hand-written cases, and the state matrix, cover what someone thought of. Two misses on 2026-11-28 were
+an option left out (a Mushroom template card without `icon`, which Mushroom draws without one) and a combination. The
+branch list (branches.json, from tools/vitro-parity/branches.mjs) is every config field each native card's render path
+reads in its upstream source at the pinned version, with every arm of every branch on it: left out, empty, each enum
+value, each literal it's compared with, the default a `??` falls back to. This makes one case per distinct config.
+
+Each case starts from a minimal valid config for its target (the card, or an entities card holding the row, a tile
+holding the feature, a chips card holding the chip) and changes one field. Cases whose config is the same are one case
+that covers several arms (`branches`). Fields that only change what a tap does (`*_action`) aren't drawn, so they get no
+case; coverage lists them as behavior. A case's `route` is what the strict compat rule says (native, island, frontend):
+an arm Vitro doesn't claim goes to HA's frontend or an island, which the harness checks without a reference.
+"""
+import argparse
+import copy
+import fnmatch
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import matrix  # noqa: E402  (the state matrix's entities and fixtures)
+
+PARITY = os.path.normpath(os.path.join(HERE, "..", "..", "engines", "engine-vitro", "src", "test", "parity"))
+CORPUS = os.path.join(PARITY, "corpus")
+BRANCHES = os.path.join(PARITY, "branches.json")
+MARK = "tools/vitro-parity/sweep.py"
+PREFIX = "s-"
+
+E = lambda d, v: matrix.entity(d, v)[0]  # noqa: E731
+
+
+# ---- the minimal configs
+
+def hand(case_id):
+    """A hand-written case's card and fixture: the base of a card whose inputs (history, events, a camera) it has."""
+    with open(os.path.join(CORPUS, case_id + ".json"), encoding="utf-8") as fh:
+        c = json.load(fh)
+    return c["card"], c["fixture"], c.get("expect")
+
+
+def mat(card, *pairs):
+    eids, fx = matrix.fixture(list(pairs))
+    expect = {e: fx["states"][e]["state"] for e in dict.fromkeys(eids)}
+    return card, fx, expect
+
+
+# The fields a minimal config keeps from its base (besides `type` and the type's required fields): without them the card
+# has nothing to draw, which is one arm, not the start of every other.
+KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "camera_image", "elements", "url", "statistic",
+        "stat_type", "period", "conditions", "layout_type", "filter", "card_type", "button_type", "row", "action", "heading",
+        "area", "primary", "text", "name"}
+
+# A target that the compat rule hands off without one more field keeps it, so its other arms are drawn by Vitro: without
+# `forecast_type` HA's weather card shows no forecast (Vitro hands that to HA's frontend), and without `style` a numeric
+# input is a slider (Vitro draws only the buttons). Leaving it out is still an arm of its own.
+KEEP_FOR = {"card:weather-forecast": {"forecast_type"}, "feature:numeric-input": {"style"}}
+
+LIGHT, SWITCH = ("light", "on-dimmed"), ("switch", "on")
+
+
+def bases():
+    """target -> (card, fixture, expect). Built per call: the fixtures are fresh dicts."""
+    b = {
+        "card:tile": mat({"type": "tile", "entity": E(*LIGHT)}, LIGHT),
+        "card:button": mat({"type": "button", "entity": E(*LIGHT)}, LIGHT),
+        "card:entity-button": mat({"type": "entity-button", "entity": E(*LIGHT)}, LIGHT),
+        "card:entity": mat({"type": "entity", "entity": E("sensor", "temperature")}, ("sensor", "temperature")),
+        "card:light": mat({"type": "light", "entity": E(*LIGHT)}, LIGHT),
+        "card:thermostat": mat({"type": "thermostat", "entity": E("climate", "heat")}, ("climate", "heat")),
+        "card:humidifier": mat({"type": "humidifier", "entity": E("humidifier", "on")}, ("humidifier", "on")),
+        "card:alarm-panel": mat({"type": "alarm-panel", "entity": E("alarm_control_panel", "disarmed")}, ("alarm_control_panel", "disarmed")),
+        "card:media-control": mat({"type": "media-control", "entity": E("media_player", "playing")}, ("media_player", "playing")),
+        "card:weather-forecast": mat({"type": "weather-forecast", "entity": E("weather", "sunny"), "forecast_type": "daily"}, ("weather", "sunny")),
+        "card:entities": mat({"type": "entities", "entities": [E(*LIGHT), E(*SWITCH)]}, LIGHT, SWITCH),
+        "card:glance": mat({"type": "glance", "entities": [E(*LIGHT), E(*SWITCH)]}, LIGHT, SWITCH),
+        "card:toggle-group": mat({"type": "toggle-group", "entities": [E(*LIGHT), E(*SWITCH)]}, LIGHT, SWITCH),
+        "card:entity-filter": mat({"type": "entity-filter", "entities": [E(*LIGHT), E("light", "off")], "state_filter": ["on"]}, LIGHT, ("light", "off")),
+        "card:heading": mat({"type": "heading", "heading": "Living Room"}),
+        "card:markdown": mat({"type": "markdown", "content": "Hello **there**"}),
+        "card:iframe": mat({"type": "iframe", "url": "/local/vitro-harness-fixtures/images/album.png"}),
+        "card:vertical-stack": mat({"type": "vertical-stack", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
+        "card:horizontal-stack": mat({"type": "horizontal-stack", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
+        "card:grid": mat({"type": "grid", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
+        "card:conditional": mat({"type": "conditional", "conditions": [{"condition": "state", "entity": E(*SWITCH), "state": "on"}],
+                                 "card": {"type": "tile", "entity": E(*LIGHT)}}, LIGHT, SWITCH),
+        "card:custom:stack-in-card": mat({"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
+        "card:custom:mushroom-entity-card": mat({"type": "custom:mushroom-entity-card", "entity": E(*LIGHT)}, LIGHT),
+        "card:custom:mushroom-light-card": mat({"type": "custom:mushroom-light-card", "entity": E(*LIGHT)}, LIGHT),
+        "card:custom:mushroom-fan-card": mat({"type": "custom:mushroom-fan-card", "entity": E("fan", "on-speed")}, ("fan", "on-speed")),
+        "card:custom:mushroom-cover-card": mat({"type": "custom:mushroom-cover-card", "entity": E("cover", "open-position")}, ("cover", "open-position")),
+        "card:custom:mushroom-climate-card": mat({"type": "custom:mushroom-climate-card", "entity": E("climate", "heat")}, ("climate", "heat")),
+        "card:custom:mushroom-alarm-control-panel-card": mat({"type": "custom:mushroom-alarm-control-panel-card", "entity": E("alarm_control_panel", "disarmed")}, ("alarm_control_panel", "disarmed")),
+        "card:custom:mushroom-vacuum-card": mat({"type": "custom:mushroom-vacuum-card", "entity": E("vacuum", "docked")}, ("vacuum", "docked")),
+        "card:custom:mushroom-number-card": mat({"type": "custom:mushroom-number-card", "entity": E("number", "value")}, ("number", "value")),
+        "card:custom:mushroom-select-card": mat({"type": "custom:mushroom-select-card", "entity": E("select", "option")}, ("select", "option")),
+        "card:custom:mushroom-template-card": mat({"type": "custom:mushroom-template-card", "entity": E(*LIGHT), "primary": "Reading Lamp"}, LIGHT),
+        "card:custom:mushroom-title-card": mat({"type": "custom:mushroom-title-card", "title": "Good evening"}),
+        "card:custom:mushroom-chips-card": mat({"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": E(*LIGHT)}, {"type": "entity", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
+        "card:custom:mushroom-empty-card": mat({"type": "custom:mushroom-empty-card"}),
+        "card:custom:bubble-card": mat({"type": "custom:bubble-card", "card_type": "button", "button_type": "switch", "entity": E(*LIGHT)}, LIGHT),
+    }
+    # Cards whose inputs (history, statistics, events, items, pictures, a camera) a hand-written case already has.
+    for target, case_id in {
+        "card:calendar": "calendar-list", "card:clock": "clock", "card:date": "date", "card:gauge": "gauge",
+        "card:history-graph": "history-graph-two", "card:statistics-graph": "statistics-graph", "card:sensor": "sensor-graph",
+        "card:logbook": "logbook", "card:todo-list": "todo-list", "card:shopping-list": "todo-list", "card:statistic": "statistic-mean",
+        "card:picture": "picture", "card:picture-entity": "picture-entity", "card:picture-glance": "picture-glance",
+        "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
+        "card:shortcut": "shortcut", "card:alert": "alert", "card:section": "section-card", "card:custom:auto-entities": "auto-entities",
+        "card:custom:layout-card": "layout-card",
+    }.items():
+        card, fx, expect = hand(case_id)
+        if target == "card:shopping-list":
+            card = dict(card, type="shopping-list")
+        b[target] = (card, fx, expect)
+    # Rows, in an entities card; features, in a tile; chips, in a chips card.
+    rows = {
+        "row:(entity)": ({"entity": E(*LIGHT)}, [LIGHT]),
+        "row:(entity:sensor)": ({"entity": E("sensor", "temperature")}, [("sensor", "temperature")]),
+        "row:button": ({"type": "button", "entity": E(*LIGHT), "name": "Run"}, [LIGHT]),
+        "row:call-service": ({"type": "call-service", "name": "Wake", "action": "homeassistant.update_entity"}, []),
+        "row:perform-action": ({"type": "perform-action", "name": "Wake", "action": "homeassistant.update_entity"}, []),
+        "row:text": ({"type": "text", "name": "Note", "text": "Bins go out tonight"}, []),
+        "row:weblink": ({"type": "weblink", "name": "Help", "url": "/config"}, []),
+        "row:buttons": ({"type": "buttons", "entities": [E(*LIGHT), E(*SWITCH)]}, [LIGHT, SWITCH]),
+        "row:conditional": ({"type": "conditional", "conditions": [{"entity": E(*SWITCH), "state": "on"}], "row": {"entity": E(*LIGHT)}}, [LIGHT, SWITCH]),
+        "row:divider": ({"type": "divider"}, []),
+    }
+    for target, (row, pairs) in rows.items():
+        b[target] = mat({"type": "entities", "entities": [row]}, *pairs)
+    features = {
+        "feature:light-brightness": ({"type": "light-brightness"}, LIGHT),
+        "feature:toggle": ({"type": "toggle"}, SWITCH),
+        "feature:cover-open-close": ({"type": "cover-open-close"}, ("cover", "open-position")),
+        "feature:fan-speed": ({"type": "fan-speed"}, ("fan", "on-speed")),
+        "feature:select-options": ({"type": "select-options"}, ("select", "option")),
+        "feature:numeric-input": ({"type": "numeric-input", "style": "buttons"}, ("number", "value")),
+    }
+    for target, (feat, pair) in features.items():
+        b[target] = mat({"type": "tile", "entity": E(*pair), "features": [feat]}, pair)
+    chips = {
+        "chip:entity": ({"type": "entity", "entity": E(*LIGHT)}, [LIGHT]),
+        "chip:template": ({"type": "template", "entity": E(*LIGHT), "content": "Reading"}, [LIGHT]),
+        "chip:weather": ({"type": "weather", "entity": E("weather", "sunny")}, [("weather", "sunny")]),
+        "chip:action": ({"type": "action"}, []),
+        "chip:spacer": ({"type": "spacer"}, []),
+    }
+    for target, (chip, pairs) in chips.items():
+        b[target] = mat({"type": "custom:mushroom-chips-card", "chips": [chip]}, *pairs)
+    return b
+
+
+def inner(target, card):
+    """The object a target's fields live in: the card, or its one row, feature or chip."""
+    kind = target.split(":", 1)[0]
+    if kind == "row":
+        return card["entities"][0]
+    if kind == "feature":
+        return card["features"][0]
+    if kind == "chip":
+        return card["chips"][0]
+    return card
+
+
+def minimal(target, card, fields):
+    """[card] cut to its type, the fields the type requires, and KEEP."""
+    card = copy.deepcopy(card)
+    obj = inner(target, card)
+    for k in list(obj):
+        if k == "type" or k in KEEP or k in KEEP_FOR.get(target, ()) or fields.get(k, {}).get("required"):
+            continue
+        del obj[k]
+    return card
+
+
+# ---- values for `$set`
+
+# A plain value for a field left to "any value", by its name first, then its kind. Made up, and the same everywhere.
+SAMPLES = {
+    "icon": "mdi:lamp", "badge_icon": "mdi:alert-circle", "name": "Reading Lamp", "title": "Living Room", "heading": "Living Room",
+    "primary": "Reading Lamp", "secondary": "Warm white", "subtitle": "All quiet", "content": "Hello **there**",
+    "color": "red", "icon_color": "red", "badge_color": "orange", "badge_text": "3", "text": "Bins go out tonight",
+    "unit": "kWh", "attribute": "brightness", "state_content": "last_changed", "theme": "", "format": "relative",
+    "aspect_ratio": "2:1", "footer": None, "header": None, "min": 10, "max": 40, "hours_to_show": 6, "columns": 3,
+    "column_width": "50%", "precision": 2, "decimals": 2, "hide_state": True, "show_name": False, "show_icon": False,
+    "show_state": False, "picture": "/local/vitro-harness-fixtures/images/album.png",
+    "entity_picture": "/local/vitro-harness-fixtures/images/person.png", "action_name": "Go",
+    "image": "/local/vitro-harness-fixtures/images/album.png", "state_image": None, "camera_view": "auto",
+    "features": [{"type": "toggle"}], "label": "Lounge", "sub_button": None, "time_format": "relative",
+    "secondary_info": "last-changed", "entity": E("switch", "on"), "period": "day", "chart_type": "line", "days_to_show": 7, "fit_mode": "cover",
+}
+KIND_SAMPLES = {"string": "Lounge", "number": 2, "boolean": True, "array": None, "object": None, "any": None}
+
+
+def sample(field, kind, base_value):
+    if base_value is not None:
+        return base_value
+    if field in SAMPLES:
+        return SAMPLES[field]
+    for k in kind.split("|"):
+        if KIND_SAMPLES.get(k) is not None:
+            return KIND_SAMPLES[k]
+    return None
+
+
+def resolve(value, field, kind, base_value):
+    """An arm's value as a config value, or (None, why) when there is none to write."""
+    if value == "$unset":
+        return "unset", None
+    if value == "$set":
+        v = sample(field, kind, base_value)
+        return (v, None) if v is not None else (None, "no sample value for this kind of field")
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if v == "$set":
+                return None, "no sample value for a sub-field"
+            out[k] = v
+        return out, None
+    return value, None
+
+
+def slug(v):
+    if v == "unset":
+        return "unset"
+    if v == "":
+        return "empty"
+    if v == []:
+        return "empty-list"
+    if v is True:
+        return "true"
+    if v is False:
+        return "false"
+    s = re.sub(r"[^a-z0-9]+", "-", json.dumps(v, ensure_ascii=False).lower()).strip("-")
+    return s[:40] or "value"
+
+
+def target_slug(target):
+    kind, name = target.split(":", 1)
+    name = name.replace("custom:", "").replace("mushroom-", "mushroom-").removesuffix("-card")
+    name = name.replace("(entity:sensor)", "entity-sensor").replace("(entity)", "entity")
+    return name if kind == "card" else f"{kind}-{name}"
+
+
+BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
+
+# Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
+UNCAPTURED = {
+    "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
+    # the harness can't compare a graph whose data Vitro asks for differently: an error, never an open case
+    "s-statistics-graph-stat_types-empty-list": "Vitro asks HA's recorder for other statistic types than HA's page does (#1037)",
+}
+
+
+def uncaptured_id(target, field, value):
+    return re.sub(r"-+", "-", f"{PREFIX}{target_slug(target)}-{field}-{slug(value)}")
+
+
+def draws_nothing(target, card):
+    """A config HA draws as nothing at all, so the capture has no card to crop: a chips card with no chips, or whose
+    one chip is a spacer or an entity or weather chip with no entity (Mushroom renders no chip). Found by the capture of
+    2026-11-28."""
+    if target == "card:custom:mushroom-chips-card":
+        return not card.get("chips")
+    if not target.startswith("chip:"):
+        return False
+    chip = card["chips"][0]
+    return chip.get("type") == "spacer" or (chip.get("type") in ("entity", "weather") and "entity" not in chip)
+
+
+def plan():
+    """Every case and every arm: (cases {id: case}, arms [{target, field, arm, case|skip}])."""
+    with open(BRANCHES, encoding="utf-8") as fh:
+        branches = json.load(fh)
+    base = bases()
+    cases, arms = {}, []
+    by_config = {}
+
+    def add(target, title, card, fx, expect, covers):
+        key = json.dumps(card, sort_keys=True)
+        if key in by_config:
+            cid = by_config[key]
+            cases[cid]["branches"].extend(covers)
+            return cid
+        cid = f"{PREFIX}{target_slug(target)}-{covers[0]['field']}-{covers[0]['arm']}" if covers[0]["field"] else f"{PREFIX}{target_slug(target)}-base"
+        cid = re.sub(r"-+", "-", cid)
+        if cid in UNCAPTURED:
+            return None
+        n = 2
+        while cid in cases:
+            cid = f"{cid.rstrip('0123456789-')}-{n}"
+            n += 1
+        case = {"title": title, "generated": MARK, "frames": ["s1"], "branches": list(covers)}
+        if expect:
+            case["expect"] = expect
+        case["card"] = card
+        case["fixture"] = fx
+        cases[cid] = case
+        by_config[key] = cid
+        return cid
+
+    for target, t in sorted(branches["targets"].items()):
+        if target not in base:
+            if not (t.get("gap") or t.get("unpinned")) and t.get("fields"):
+                for f, spec in t["fields"].items():
+                    for a in spec["arms"]:
+                        arms.append({"target": target, "field": f, "arm": a["value"], "skip": "no minimal config for this target"})
+            continue
+        card0, fx, expect = base[target]
+        fields = t.get("fields", {})
+        card = minimal(target, card0, fields)
+        if draws_nothing(target, card):
+            for f, spec in sorted(fields.items()):
+                for a in spec["arms"]:
+                    arms.append({"target": target, "field": f, "arm": a["value"], "skip": "HA draws nothing for its minimal config: no card to compare"})
+            continue
+        add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
+        for f, spec in sorted(fields.items()):
+            for a in spec["arms"]:
+                rec = {"target": target, "field": f, "arm": a["value"]}
+                if BEHAVIOR.search(f) or spec["kind"] == "action":
+                    rec["skip"] = "behavior: changes what a tap does, not the drawing"
+                    arms.append(rec)
+                    continue
+                obj = inner(target, card)
+                literals = [x["value"] for x in spec["arms"] if isinstance(x["value"], str) and x["value"] and not x["value"].startswith("$")]
+                if a["value"] == "$set" and literals and inner(target, card0).get(f) is None:
+                    # "any value" of a field with an enum: its values are the arms, a made-up one would be invalid
+                    rec["skip"] = "covered by the field's own values"
+                    arms.append(rec)
+                    continue
+                value, why = resolve(a["value"], f, spec["kind"], inner(target, card0).get(f))
+                if why:
+                    rec["skip"] = why
+                    arms.append(rec)
+                    continue
+                c = copy.deepcopy(card)
+                o = inner(target, c)
+                if value == "unset":
+                    o.pop(f, None)
+                else:
+                    o[f] = value
+                if draws_nothing(target, c):
+                    rec["skip"] = "HA draws nothing for it: no card to compare"
+                    arms.append(rec)
+                    continue
+                cfx, cexpect = fx, expect
+                if f == "entity" and value == SAMPLES["entity"] and value not in fx.get("states", {}):
+                    # the sample entity joins the fixture, as any entity a case names
+                    _, sfx = matrix.fixture([("switch", "on")])
+                    cfx = copy.deepcopy(fx)
+                    for k in ("states",):
+                        cfx.setdefault(k, {}).update(sfx[k])
+                    for k in ("entities", "devices"):
+                        cfx[k] = cfx.get(k, []) + [x for x in sfx.get(k, []) if x not in cfx.get(k, [])]
+                    cexpect = dict(expect or {}, **{value: "on"})
+                cid = add(target, f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)} (branch sweep)",
+                          c, cfx, cexpect, [{"field": f, "arm": slug(value)}])
+                if cid is None:
+                    rec["skip"] = "no case: " + UNCAPTURED[uncaptured_id(target, f, value)]
+                else:
+                    rec["case"] = cid
+                arms.append(rec)
+                del obj
+    for c in cases.values():
+        seen = []
+        for b in c["branches"]:
+            if b not in seen:
+                seen.append(b)
+        c["branches"] = seen
+    return cases, arms
+
+
+def dump(case):
+    return json.dumps(case, indent=1, ensure_ascii=False) + "\n"
+
+
+def on_disk():
+    out = {}
+    for f in sorted(os.listdir(CORPUS)):
+        if f.startswith(PREFIX) and f.endswith(".json"):
+            with open(os.path.join(CORPUS, f), encoding="utf-8") as fh:
+                text = fh.read()
+            try:
+                if json.loads(text).get("generated") == MARK:
+                    out[f[:-5]] = text
+            except ValueError:
+                pass
+    return out
+
+
+def with_routes(cases, routes):
+    """Each case's `route`: from the route dump when given, else the committed case's, else native."""
+    have = on_disk()
+    for cid, c in cases.items():
+        r = None
+        if routes is not None and cid in routes:
+            r = routes[cid]
+        elif cid in have:
+            r = json.loads(have[cid]).get("route")
+        if r and r != "native":
+            # `route` goes before the card, as hand-written cases put it. An island case checks its route only: the
+            # committed corpus loads no card scripts, so Vitro would draw its native card, not the island.
+            items = list(c.items())
+            i = [k for k, _ in items].index("card")
+            extra = [("route", r)] + ([("compare", "route")] if r == "island" else [])
+            c.clear()
+            c.update(items[:i] + extra + items[i:])
+    return cases
+
+
+# ---- coverage
+
+def coverage(report_path, out_md=None, out_json=None):
+    """Per target: arms found in the source, arms with a case, and arms whose case passes (from a harness report)."""
+    _, arms = plan()
+    status = {}
+    if report_path and os.path.exists(report_path):
+        with open(report_path, encoding="utf-8") as fh:
+            for r in json.load(fh)["results"]:
+                if r.get("frame") == "s1":
+                    status[r["case"]] = r["status"]
+    cases = {cid: json.loads(t) for cid, t in on_disk().items()}
+    rows = {}
+    for a in arms:
+        t = rows.setdefault(a["target"], {"found": 0, "visual": 0, "case": 0, "pass": 0, "away": 0, "open": 0, "fail": 0})
+        t["found"] += 1
+        if a.get("skip", "").startswith(("behavior", "covered")):
+            continue
+        t["visual"] += 1
+        cid = a.get("case")
+        if not cid:
+            continue
+        t["case"] += 1
+        route = cases.get(cid, {}).get("route", "native")
+        st = status.get(cid)
+        if route != "native":
+            t["away"] += 1
+        if st == "match" and route == "native":
+            t["pass"] += 1
+        elif st == "open":
+            t["open"] += 1
+        elif st in ("regression", "drift", "error", "no_reference"):
+            t["fail"] += 1
+    total = {k: sum(r[k] for r in rows.values()) for k in ("found", "visual", "case", "pass", "away", "open", "fail")}
+    lines = ["# Vitro branch coverage", "",
+             "Arms of every branch on a config field the upstream render path reads (branches.json), per target. "
+             "*Drawn arms* leave out the ones that only change what a tap does. *Passes*: the case's route is native and it "
+             "matches HA. *Handed off*: the arm's config goes to an island or HA's frontend (nothing of Vitro's to compare).", "",
+             "| Target | Arms found | Drawn arms | With a case | Passes | Handed off | Open | Failing | Pass % of drawn |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for t in sorted(rows):
+        r = rows[t]
+        pct = f"{100 * r['pass'] / r['visual']:.0f}%" if r["visual"] else "-"
+        lines.append(f"| {t} | {r['found']} | {r['visual']} | {r['case']} | {r['pass']} | {r['away']} | {r['open']} | {r['fail']} | {pct} |")
+    pct = f"{100 * total['pass'] / total['visual']:.0f}%" if total["visual"] else "-"
+    lines.append(f"| **all** | {total['found']} | {total['visual']} | {total['case']} | {total['pass']} | {total['away']} | {total['open']} | {total['fail']} | {pct} |")
+    md = "\n".join(lines) + "\n"
+    if out_md:
+        with open(out_md, "w", encoding="utf-8") as fh:
+            fh.write(md)
+    if out_json:
+        with open(out_json, "w", encoding="utf-8") as fh:
+            json.dump({"targets": rows, "total": total}, fh, indent=1)
+    return md
+
+
+# ---- main
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("command", nargs="?", choices=["coverage"])
+    ap.add_argument("--check", action="store_true", help="fail when the committed cases differ from the generated ones")
+    ap.add_argument("--list", nargs="?", const="*", metavar="GLOB", help="print the case ids (matching GLOB)")
+    ap.add_argument("--routes", metavar="FILE", help="the harness's route dump (ParityRoutesDumpTest) to stamp routes from")
+    ap.add_argument("--report", help="coverage: the harness's report.json")
+    ap.add_argument("--md", help="coverage: write the table here")
+    ap.add_argument("--json", help="coverage: write the numbers here")
+    a = ap.parse_args(argv)
+    if a.command == "coverage":
+        print(coverage(a.report, a.md, a.json), end="")
+        return 0
+    cases, arms = plan()
+    routes = None
+    if a.routes:
+        with open(a.routes, encoding="utf-8") as fh:
+            routes = {k: v["route"] for k, v in json.load(fh).items()}
+    with_routes(cases, routes)
+    if a.list:
+        print("\n".join(c for c in cases if fnmatch.fnmatch(c, a.list)))
+        return 0
+    have = on_disk()
+    taken = sorted(cid for cid in cases if cid not in have and os.path.exists(os.path.join(CORPUS, cid + ".json")))
+    if taken:
+        print(f"sweep.py: generated id(s) name hand-written cases, which it won't overwrite: {', '.join(taken)}", file=sys.stderr)
+        return 1
+    stale = sorted(set(have) - set(cases))
+    changed = sorted(cid for cid, c in cases.items() if have.get(cid) != dump(c))
+    if a.check:
+        if stale or changed:
+            print(f"sweep.py: {len(changed)} case(s) differ, {len(stale)} stale: run python3 tools/vitro-parity/sweep.py "
+                  f"(then refresh their refs). {', '.join((changed + stale)[:12])}", file=sys.stderr)
+            return 1
+        print(f"sweep.py: {len(cases)} generated cases match")
+        return 0
+    for cid in stale:
+        os.remove(os.path.join(CORPUS, cid + ".json"))
+    for cid in changed:
+        with open(os.path.join(CORPUS, cid + ".json"), "w", encoding="utf-8") as fh:
+            fh.write(dump(cases[cid]))
+    skipped = sum(1 for x in arms if x.get("skip"))
+    print(f"sweep.py: {len(cases)} cases for {len(arms)} arms ({skipped} without a case), {len(changed)} written, {len(stale)} removed")
+    if stale:
+        print(f"sweep.py: retired {', '.join(stale)}: remove their entries from open.json and baseline.json (and their refs)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

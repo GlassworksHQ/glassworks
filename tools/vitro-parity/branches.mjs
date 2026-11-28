@@ -1,0 +1,778 @@
+#!/usr/bin/env node
+// The branch list: every config field the render path of each card, row, tile feature and chip Vitro draws natively
+// reads in its upstream source, and every branch arm on it, so the parity corpus's cases come from the source instead of
+// from someone's guess at which edge cases matter.
+//
+// What it touches: `fetch` clones the upstream sources at their pins into ~/.cache/glassworks-perf/src (network,
+// read-only upstream). Without it, reads those clones and engines/engine-vitro's native-options.json, and writes only
+// engines/engine-vitro/src/test/parity/branches.json. No HA, no device.
+//
+//     node tools/vitro-parity/branches.mjs fetch     clone each source at its pin (once per pin)
+//     node tools/vitro-parity/branches.mjs           write branches.json
+//     node tools/vitro-parity/branches.mjs --check   exit 1 when the committed branches.json differs from the sources
+//
+// The pins are the harness's own: HA's frontend is the version tools/perf/hafrontend.py serves (its git tag in
+// home-assistant/frontend), and each community card is the release tools/vitro-parity/cards.json pins. When a pin moves,
+// `fetch` then a run lists the new fields and branches, and tools/vitro-parity/sweep.py turns them into cases.
+//
+// What counts as a branch (TypeScript's parser, no type checker): every read of a field of the card's config type, from
+// the config itself (`this._config.icon`, `config.icon`, `context.config.icon`), a string-keyed getter
+// (`this.getValue("icon")`) or a local that holds one (`const icon = this._config.icon`), classified by where it sits:
+//
+//   truthiness   `if (x)`, `!x`, `x ? a : b`, `x && …`        arms: set, unset (and "" for a string, false for a boolean)
+//   default      `x ?? d`, `x || d`                           arms: unset, the default when it's a literal
+//   compare      `x === "lit"`, `x !== false`                 arms: each literal
+//   switch       `switch (x) { case "a": … }`                 arms: each case
+//   includes     `["a", "b"].includes(x)`                     arms: each element
+//   length       `x.length`, `x?.length`                      arms: [] and a list
+//   read         passed on (to an element, a helper)          arms: set, unset, empty
+//
+// plus the values of an enum (a union of literals in the config type, an editor schema's select options). The editor
+// schemas (`name: "field"` with a selector) add their options and their `default`.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, "..", "..");
+const OUT = path.join(REPO, "engines/engine-vitro/src/test/parity/branches.json");
+const NATIVE = path.join(REPO, "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json");
+const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
+export const MARK = "tools/vitro-parity/branches.mjs";
+
+// ---- the sources and their pins
+
+/** HA's frontend version the harness serves (tools/perf/hafrontend.py's VERSION), which is also its git tag. */
+export function frontendPin() {
+  const py = fs.readFileSync(path.join(REPO, "tools/perf/hafrontend.py"), "utf8");
+  const m = py.match(/^VERSION\s*=\s*"([^"]+)"/m);
+  if (!m) throw new Error("tools/perf/hafrontend.py has no VERSION");
+  return m[1];
+}
+
+function cardPin(name) {
+  const cards = JSON.parse(fs.readFileSync(path.join(HERE, "cards.json"), "utf8")).cards;
+  const c = cards.find((x) => x.name === name);
+  if (!c) throw new Error(`cards.json pins no ${name}`);
+  return { repo: c.repo, ref: c.version };
+}
+
+/** Native custom cards other than Mushroom's, by the cards.json name of their source. */
+const CUSTOM = {
+  "custom:bubble-card": "Bubble-Card",
+  "custom:auto-entities": "lovelace-auto-entities",
+  "custom:layout-card": "lovelace-layout-card",
+  "custom:stack-in-card": "stack-in-card",
+};
+
+export function sources() {
+  const out = {
+    frontend: { repo: "home-assistant/frontend", ref: frontendPin(), sparse: ["src/panels/lovelace/", "src/data/", "src/common/"] },
+    mushroom: cardPin("lovelace-mushroom"),
+  };
+  for (const name of Object.values(CUSTOM)) out[name] = cardPin(name);
+  return out;
+}
+
+const srcDir = (s) => path.join(CACHE, `${s.repo.replace("/", "__")}-${s.ref}`);
+
+function fetchSources() {
+  fs.mkdirSync(CACHE, { recursive: true });
+  for (const [id, s] of Object.entries(sources())) {
+    const dir = srcDir(s);
+    if (fs.existsSync(path.join(dir, ".git"))) { console.log(`${id}: ${s.repo} ${s.ref} (cached)`); continue; }
+    const url = `https://github.com/${s.repo}`;
+    if (s.sparse) {
+      execFileSync("git", ["clone", "-q", "--filter=blob:none", "--no-checkout", "--depth", "1", "--branch", s.ref, url, dir], { stdio: "inherit" });
+      execFileSync("git", ["-C", dir, "sparse-checkout", "set", "--no-cone", ...s.sparse], { stdio: "inherit" });
+      execFileSync("git", ["-C", dir, "-c", "advice.detachedHead=false", "checkout", "-q", s.ref], { stdio: "inherit" });
+    } else {
+      execFileSync("git", ["-c", "advice.detachedHead=false", "clone", "-q", "--depth", "1", "--branch", s.ref, url, dir], { stdio: "inherit" });
+    }
+    console.log(`${id}: ${s.repo} ${s.ref} -> ${dir}`);
+  }
+}
+
+const commitOf = (dir) => execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+
+// ---- the targets: what Vitro draws natively, from native-options.json
+
+const FE = "src/panels/lovelace";
+/** Cards whose file doesn't follow hui-<type>-card.ts. */
+const CARD_FILES = {
+  "vertical-stack": [`${FE}/cards/hui-vertical-stack-card.ts`, `${FE}/cards/hui-stack-card.ts`],
+  "horizontal-stack": [`${FE}/cards/hui-horizontal-stack-card.ts`, `${FE}/cards/hui-stack-card.ts`],
+  grid: [`${FE}/cards/hui-grid-card.ts`, `${FE}/cards/hui-stack-card.ts`],
+  section: [`${FE}/sections/hui-grid-section.ts`],
+  tile: [`${FE}/cards/hui-tile-card.ts`, `${FE}/cards/tile/badges/tile-badge.ts`],
+  "entity-button": [`${FE}/cards/hui-entity-button-card.ts`, `${FE}/cards/hui-button-card.ts`],
+  "shopping-list": [`${FE}/cards/hui-todo-list-card.ts`],
+  entities: [`${FE}/cards/hui-entities-card.ts`],
+};
+/** Mushroom's shared helpers that read the card config (its appearance and its state info). */
+const MUSHROOM_SHARED = ["src/utils/appearance.ts", "src/utils/base-card.ts", "src/utils/info.ts", "src/shared/state-info.ts"];
+/** Rows by their `type` (special rows), and the plain entity row (no type), by the domain the generator uses. */
+const ROW_FILES = {
+  "(entity)": [`${FE}/entity-rows/hui-toggle-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  "(entity:sensor)": [`${FE}/entity-rows/hui-sensor-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  button: [`${FE}/special-rows/hui-button-row.ts`],
+  "call-service": [`${FE}/special-rows/hui-call-service-row.ts`, `${FE}/special-rows/hui-button-row.ts`],
+  "perform-action": [`${FE}/special-rows/hui-call-service-row.ts`, `${FE}/special-rows/hui-button-row.ts`],
+  text: [`${FE}/special-rows/hui-text-row.ts`],
+  weblink: [`${FE}/special-rows/hui-weblink-row.ts`],
+  buttons: [`${FE}/special-rows/hui-buttons-row.ts`, `${FE}/components/hui-buttons-base.ts`],
+  conditional: [`${FE}/special-rows/hui-conditional-row.ts`, `${FE}/components/hui-conditional-base.ts`],
+  divider: [`${FE}/special-rows/hui-divider-row.ts`],
+};
+
+/** Every target native-options.json declares, with the source files its render path is in. */
+export function targets(native) {
+  const out = {};
+  for (const [type, spec] of Object.entries(native.cards)) {
+    // A card native-options.json marks as a gap always falls back: Vitro draws none of it.
+    if (spec.gap) { out[`card:${type}`] = { gap: spec.gap }; continue; }
+    if (CUSTOM[type]) {
+      out[`card:${type}`] = { source: CUSTOM[type], files: "src", js: type === "custom:bubble-card" };
+    } else if (type.startsWith("custom:") && !type.startsWith("custom:mushroom-")) {
+      out[`card:${type}`] = { unpinned: "cards.json pins no source for it, so the harness can't load it in HA either" };
+    } else if (type.startsWith("custom:mushroom-")) {
+      const n = type.slice("custom:mushroom-".length).replace(/-card$/, "");
+      const d = `src/cards/${n}-card`;
+      out[`card:${type}`] = { source: "mushroom", files: [`${d}/${n}-card.ts`, ...MUSHROOM_SHARED], types: [`${d}/${n}-card-config.ts`], editors: [`${d}/${n}-card-editor.ts`] };
+    } else {
+      const files = CARD_FILES[type] || [`${FE}/cards/hui-${type}-card.ts`];
+      out[`card:${type}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${type}-card-editor.ts`] };
+    }
+  }
+  for (const row of Object.keys(native.defs.rowConfig.cases).concat(["(entity:sensor)"])) {
+    out[`row:${row}`] = { source: "frontend", files: ROW_FILES[row] || [`${FE}/special-rows/hui-${row}-row.ts`] };
+  }
+  for (const f of Object.keys(native.defs.tileFeature.cases)) {
+    out[`feature:${f}`] = { source: "frontend", files: [`${FE}/card-features/hui-${f}-card-feature.ts`], editors: [`${FE}/editor/config-elements/hui-${f}-card-feature-editor.ts`] };
+  }
+  for (const [chip, spec] of Object.entries(native.defs.mushroomChipInner.cases)) {
+    if (spec.gap) continue;
+    out[`chip:${chip}`] = { source: "mushroom", files: [`src/cards/chips-card/chips/${chip}-chip.ts`], types: ["src/utils/lovelace/chip/types.ts"], editors: [`src/cards/chips-card/chips/${chip}-chip-editor.ts`] };
+  }
+  return out;
+}
+
+// ---- parsing
+
+const parsed = new Map();
+function parse(file) {
+  if (!parsed.has(file)) {
+    const text = fs.readFileSync(file, "utf8");
+    parsed.set(file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".js") ? ts.ScriptKind.JS : ts.ScriptKind.TS));
+  }
+  return parsed.get(file);
+}
+
+function walk(node, fn) {
+  fn(node);
+  ts.forEachChild(node, (c) => walk(c, fn));
+}
+
+const lineOf = (sf, node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+/** A community card's own source files: everything under src/ but its editor, translations and tests. */
+function sourceFiles(root) {
+  const out = [];
+  const visit = (d) => {
+    for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
+      const p = `${d}/${e.name}`;
+      if (e.isDirectory()) { if (!/^(editor|localize|locales|translations|test|tests|__tests__)$/.test(e.name)) visit(p); }
+      else if (/\.(ts|js)$/.test(e.name) && !/(\.d\.ts|\.test\.[tj]s|editor\.[tj]s)$/.test(e.name)) out.push(p);
+    }
+  };
+  visit("src");
+  return out.sort();
+}
+
+/** Every .ts file under [root]'s [dirs], for finding a type by name. */
+function tsFiles(root, dirs) {
+  const out = [];
+  const visit = (d) => {
+    if (!fs.existsSync(d)) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) visit(p);
+      else if (e.name.endsWith(".ts") && !e.name.endsWith(".d.ts")) out.push(p);
+    }
+  };
+  for (const d of dirs) visit(path.join(root, d));
+  return out.sort();
+}
+
+/** Type declarations by name across a source tree: name -> [node, sourceFile]. Found by a text scan first, then parsed. */
+export function typeIndex(root, dirs) {
+  const idx = new Map();
+  for (const f of tsFiles(root, dirs)) {
+    const text = fs.readFileSync(f, "utf8");
+    if (!/\b(interface|type)\s+\w/.test(text)) continue;
+    const sf = parse(f);
+    for (const st of sf.statements) {
+      if ((ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) && !idx.has(st.name.text)) idx.set(st.name.text, [st, sf]);
+      // `const X = ["a", "b"] as const` backs `(typeof X)[number]`
+      if (ts.isVariableStatement(st)) {
+        for (const d of st.declarationList.declarations) {
+          if (ts.isIdentifier(d.name) && d.initializer && !idx.has(`const:${d.name.text}`)) idx.set(`const:${d.name.text}`, [d, sf]);
+        }
+      }
+    }
+  }
+  return idx;
+}
+
+/** Fields every card config has, from LovelaceCardConfig: not the card's own. */
+const BASE_FIELDS = new Set(["type", "index", "view_index", "view_layout", "layout_options", "grid_options", "visibility", "disabled", "card_mod", "theme", "entity_id"]);
+
+function literalValue(n) {
+  if (!n) return undefined;
+  if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n)) return literalValue(n.expression);
+  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return n.text;
+  if (ts.isNumericLiteral(n)) return Number(n.text);
+  if (n.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (n.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(n.operand)) return -Number(n.operand.text);
+  if (ts.isLiteralTypeNode(n)) return literalValue(n.literal);
+  return undefined;
+}
+
+/** A type node as a field kind: {kind: string|boolean|number|array|object|action, values: [literals]}. */
+function kindOf(node, idx, seen = new Set()) {
+  const k = { kinds: new Set(), values: [] };
+  const add = (o) => { o.kinds.forEach((x) => k.kinds.add(x)); k.values.push(...o.values); };
+  if (!node) { k.kinds.add("any"); return k; }
+  switch (node.kind) {
+    case ts.SyntaxKind.StringKeyword: k.kinds.add("string"); return k;
+    case ts.SyntaxKind.BooleanKeyword: k.kinds.add("boolean"); return k;
+    case ts.SyntaxKind.NumberKeyword: k.kinds.add("number"); return k;
+    case ts.SyntaxKind.AnyKeyword: case ts.SyntaxKind.UnknownKeyword: k.kinds.add("any"); return k;
+  }
+  if (ts.isLiteralTypeNode(node)) {
+    const v = literalValue(node.literal);
+    if (v !== undefined) { k.kinds.add(typeof v); k.values.push(v); }
+    return k;
+  }
+  if (ts.isUnionTypeNode(node)) { node.types.forEach((t) => add(kindOf(t, idx, seen))); return k; }
+  if (ts.isParenthesizedTypeNode(node)) return kindOf(node.type, idx, seen);
+  if (ts.isArrayTypeNode(node) || ts.isTupleTypeNode(node)) { k.kinds.add("array"); return k; }
+  if (ts.isTypeLiteralNode(node)) { k.kinds.add("object"); return k; }
+  if (ts.isIndexedAccessTypeNode(node) && ts.isTypeQueryNode(node.objectType)) {
+    // (typeof X)[number] over `const X = [...] as const`
+    const name = node.objectType.exprName.getText();
+    const d = idx.get(`const:${name}`);
+    let init = d && d[0].initializer;
+    while (init && (ts.isAsExpression(init) || ts.isParenthesizedExpression(init))) init = init.expression;
+    if (init && ts.isArrayLiteralExpression(init)) init.elements.forEach((e) => { const v = literalValue(e); if (v !== undefined) { k.kinds.add(typeof v); k.values.push(v); } });
+    else k.kinds.add("any");
+    return k;
+  }
+  if (ts.isTypeReferenceNode(node)) {
+    const name = node.typeName.getText();
+    if (name === "Array" || name === "ReadonlyArray") { k.kinds.add("array"); return k; }
+    if (name === "Record") { k.kinds.add("object"); return k; }
+    if (/ActionConfig$/.test(name)) { k.kinds.add("action"); return k; }
+    if (seen.has(name)) { k.kinds.add("object"); return k; }
+    const d = idx.get(name);
+    if (!d) { k.kinds.add("object"); return k; }
+    if (ts.isTypeAliasDeclaration(d[0])) return kindOf(d[0].type, idx, new Set([...seen, name]));
+    k.kinds.add("object");
+    return k;
+  }
+  k.kinds.add("object");
+  return k;
+}
+
+/** A superstruct schema's kind: `string()`, `optional(enums(LAYOUTS))`, `layoutStruct`, `union([...])`. */
+function structKind(n, idx, seen = new Set()) {
+  const k = { kinds: new Set(), values: [], optional: false };
+  n = strip(n);
+  if (!n) { k.kinds.add("any"); return k; }
+  if (ts.isIdentifier(n)) {
+    if (seen.has(n.text)) { k.kinds.add("any"); return k; }
+    const d = idx.get(`const:${n.text}`);
+    if (d && d[0].initializer) return structKind(d[0].initializer, idx, new Set([...seen, n.text]));
+    k.kinds.add("any");
+    return k;
+  }
+  if (!ts.isCallExpression(n)) { k.kinds.add("any"); return k; }
+  const fn = n.expression.getText();
+  const arg = n.arguments[0];
+  switch (fn) {
+    case "optional": { const i = structKind(arg, idx, seen); i.optional = true; return i; }
+    case "string": k.kinds.add("string"); return k;
+    case "boolean": k.kinds.add("boolean"); return k;
+    case "number": case "integer": k.kinds.add("number"); return k;
+    case "array": k.kinds.add("array"); return k;
+    case "object": case "type": case "record": case "assign": k.kinds.add("object"); return k;
+    case "literal": { const v = literalValue(arg); if (v !== undefined) { k.kinds.add(typeof v); k.values.push(v); } return k; }
+    case "enums": {
+      let a = strip(arg);
+      if (a && ts.isIdentifier(a)) { const d = idx.get(`const:${a.text}`); a = d && strip(d[0].initializer); }
+      if (a && ts.isArrayLiteralExpression(a)) for (const e of a.elements) { const v = literalValue(e); if (v !== undefined) { k.kinds.add(typeof v); k.values.push(v); } }
+      if (!k.kinds.size) k.kinds.add("string");
+      return k;
+    }
+    case "union": {
+      if (arg && ts.isArrayLiteralExpression(arg)) for (const e of arg.elements) { const i = structKind(e, idx, seen); i.kinds.forEach((x) => k.kinds.add(x)); k.values.push(...i.values); }
+      return k;
+    }
+  }
+  if (/actionConfigStruct/i.test(fn) || /actionConfigStruct/i.test(n.getText())) { k.kinds.add("action"); return k; }
+  k.kinds.add("any");
+  return k;
+}
+
+/** A superstruct `object({...})` (or `assign(a, b)`) const's keys into [out]. */
+function structFields(name, idx, out, seen = new Set()) {
+  if (seen.has(name)) return;
+  seen.add(name);
+  const d = idx.get(`const:${name}`);
+  let init = d && strip(d[0].initializer);
+  if (!init || !ts.isCallExpression(init)) return;
+  const fn = init.expression.getText();
+  if (fn === "assign") { for (const a of init.arguments) if (ts.isIdentifier(strip(a))) structFields(strip(a).text, idx, out, seen); return; }
+  if ((fn === "object" || fn === "type") && init.arguments[0] && ts.isObjectLiteralExpression(init.arguments[0])) {
+    for (const p of init.arguments[0].properties) {
+      if (!ts.isPropertyAssignment(p)) continue;
+      const f = p.name.getText().replace(/["']/g, "");
+      if (BASE_FIELDS.has(f) || out.has(f)) continue;
+      const sk = structKind(p.initializer, idx);
+      if (/action$/.test(f) && sk.kinds.has("any")) { sk.kinds.delete("any"); sk.kinds.add("action"); }
+      out.set(f, { kinds: sk.kinds, values: sk.values, optional: sk.optional, deprecated: false });
+    }
+  }
+}
+
+/** The fields of a config type: name -> {kind, values, optional}, through `extends`, intersections and aliases. */
+function fieldsOf(name, idx, out = new Map(), seen = new Set()) {
+  if (seen.has(name)) return out;
+  seen.add(name);
+  const d = idx.get(name);
+  if (!d) return out;
+  const [decl] = d;
+  const members = (list) => {
+    for (const m of list) {
+      if (!ts.isPropertySignature(m) || !m.name) continue;
+      const f = m.name.getText().replace(/^["']|["']$/g, "");
+      if (BASE_FIELDS.has(f) || out.has(f)) continue;
+      const deprecated = ts.getJSDocTags(m).some((t) => t.tagName.text === "deprecated");
+      out.set(f, { ...kindOf(m.type, idx), optional: !!m.questionToken, deprecated });
+    }
+  };
+  const fromType = (t) => {
+    if (!t) return;
+    if (ts.isTypeReferenceNode(t) && t.typeName.getText() === "Infer" && t.typeArguments?.[0] && ts.isTypeQueryNode(t.typeArguments[0])) {
+      structFields(t.typeArguments[0].exprName.getText(), idx, out);
+      return;
+    }
+    if (ts.isTypeReferenceNode(t) && t.typeName.getText() === "Omit" && t.typeArguments?.length === 2) {
+      const inner = new Map();
+      fromTypeInto(t.typeArguments[0], inner);
+      const drop = kindOf(t.typeArguments[1], idx).values;
+      for (const [k, v] of inner) if (!drop.includes(k) && !out.has(k)) out.set(k, v);
+      return;
+    }
+    if (ts.isTypeLiteralNode(t)) members(t.members);
+    else if (ts.isIntersectionTypeNode(t)) t.types.forEach(fromType);
+    else if (ts.isParenthesizedTypeNode(t)) fromType(t.type);
+    else if (ts.isTypeReferenceNode(t)) fieldsOf(t.typeName.getText(), idx, out, seen);
+    else if (ts.isUnionTypeNode(t)) t.types.forEach(fromType);
+  };
+  function fromTypeInto(t, into) {
+    // an Omit's inner type, read into its own map first
+    if (ts.isTypeReferenceNode(t) && t.typeName.getText() === "Infer" && t.typeArguments?.[0] && ts.isTypeQueryNode(t.typeArguments[0])) structFields(t.typeArguments[0].exprName.getText(), idx, into);
+    else if (ts.isTypeReferenceNode(t)) fieldsOf(t.typeName.getText(), idx, into, new Set(seen));
+    else if (ts.isTypeLiteralNode(t)) for (const m of t.members) if (ts.isPropertySignature(m) && m.name) into.set(m.name.getText(), { ...kindOf(m.type, idx), optional: !!m.questionToken });
+    else if (ts.isTypeReferenceNode(t) || ts.isIntersectionTypeNode(t)) fromType(t);
+  }
+  if (ts.isInterfaceDeclaration(decl)) {
+    members(decl.members);
+    for (const h of decl.heritageClauses || []) for (const e of h.types) fieldsOf(e.expression.getText(), idx, out, seen);
+  } else fromType(decl.type);
+  return out;
+}
+
+/** The config type a file's element keeps: `_config?: X`, `config?: X` or `setConfig(config: X)`. */
+function configTypeOf(sf) {
+  let found = null;
+  const isParam = (name, n) => {
+    for (let p = n; p; p = p.parent) if (p.typeParameters?.some((tp) => tp.name.text === name)) return true;
+    return false;
+  };
+  // `class X extends MushroomBaseCard<PersonCardConfig>`: the base keeps `_config?: T`
+  walk(sf, (n) => {
+    if (found || !ts.isClassDeclaration(n)) return;
+    for (const h of n.heritageClauses || []) for (const e of h.types) {
+      const arg = e.typeArguments?.[0];
+      if (!found && arg && ts.isTypeReferenceNode(arg) && /Config$/.test(arg.typeName.getText())) found = arg.typeName.getText();
+    }
+  });
+  walk(sf, (n) => {
+    if (found) return;
+    if ((ts.isPropertyDeclaration(n) || ts.isMethodDeclaration(n)) && n.type && ts.isTypeReferenceNode(n.type) && isParam(n.type.typeName.getText(), n)) return;
+    if (ts.isPropertyDeclaration(n) && n.name && /^_?config$/.test(n.name.getText()) && n.type && ts.isTypeReferenceNode(n.type)) found = n.type.typeName.getText();
+    if (ts.isMethodDeclaration(n) && n.name.getText() === "setConfig" && n.parameters[0]?.type && ts.isTypeReferenceNode(n.parameters[0].type)) found = n.parameters[0].type.typeName.getText();
+  });
+  return found;
+}
+
+// ---- reads and branches
+
+const strip = (n) => {
+  while (n && (ts.isNonNullExpression(n) || ts.isParenthesizedExpression(n) || ts.isAsExpression(n))) n = n.expression;
+  return n;
+};
+
+/** Whether [n] is the config object: `this._config`, `this.config`, `config`, `_config`, `context.config`, `cardConfig`. */
+function isConfigExpr(n) {
+  n = strip(n);
+  if (!n) return false;
+  if (ts.isIdentifier(n)) return /^(_?config|cardConfig|card_config)$/.test(n.text);
+  if (ts.isPropertyAccessExpression(n)) return /^_?config$/.test(n.name.text) && (n.expression.kind === ts.SyntaxKind.ThisKeyword || ts.isIdentifier(strip(n.expression)));
+  return false;
+}
+
+/** The outermost node of a read: through `!`, `?.` and parentheses, and a sub-field (`x.action`). */
+function climb(n) {
+  let sub = null;
+  for (;;) {
+    const p = n.parent;
+    if (p && (ts.isNonNullExpression(p) || ts.isParenthesizedExpression(p) || ts.isAsExpression(p))) { n = p; continue; }
+    if (p && ts.isPropertyAccessExpression(p) && p.expression === n && sub === null && p.name.text !== "length") { sub = p.name.text; n = p; continue; }
+    return { node: n, sub };
+  }
+}
+
+/** How a read is used: [{how, value?}] (see the header). */
+function classify(read) {
+  const { node, sub } = climb(read);
+  const p = node.parent;
+  const out = [];
+  const lit = (x) => literalValue(strip(x));
+  if (p && ts.isPropertyAccessExpression(p) && p.name.text === "length") return [{ how: "length", sub }];
+  if (p && ts.isBinaryExpression(p)) {
+    const op = p.operatorToken.kind;
+    if ((op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.BarBarToken) && p.left === node) {
+      const v = lit(p.right);
+      out.push({ how: "default", sub, value: v, expr: v === undefined ? p.right.getText().slice(0, 60) : undefined });
+      // `x || y` in a condition is truthiness too
+      return out;
+    }
+    if ([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(op)) {
+      const other = p.left === node ? p.right : p.left;
+      const v = lit(other);
+      if (v !== undefined) return [{ how: "compare", sub, value: v }];
+      if (strip(other)?.kind === ts.SyntaxKind.UndefinedKeyword || (ts.isIdentifier(strip(other)) && strip(other).text === "undefined")) return [{ how: "truthiness", sub }];
+      return [{ how: "read", sub }];
+    }
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) return [{ how: "truthiness", sub }];
+  }
+  if (p && ts.isPrefixUnaryExpression(p) && p.operator === ts.SyntaxKind.ExclamationToken) return [{ how: "truthiness", sub }];
+  if (p && (ts.isIfStatement(p) || ts.isWhileStatement(p)) && p.expression === node) return [{ how: "truthiness", sub }];
+  if (p && ts.isConditionalExpression(p) && p.condition === node) return [{ how: "truthiness", sub }];
+  if (p && ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.expression.text === "Boolean") return [{ how: "truthiness", sub }];
+  if (p && ts.isSwitchStatement(p) && p.expression === node) {
+    const values = [];
+    for (const c of p.caseBlock.clauses) if (ts.isCaseClause(c)) { const v = lit(c.expression); if (v !== undefined) values.push(v); }
+    return values.map((value) => ({ how: "switch", sub, value }));
+  }
+  if (p && ts.isCallExpression(p) && p.arguments.includes(node) && ts.isPropertyAccessExpression(p.expression) && p.expression.name.text === "includes") {
+    const arr = strip(p.expression.expression);
+    if (arr && ts.isArrayLiteralExpression(arr)) return arr.elements.map(lit).filter((v) => v !== undefined).map((value) => ({ how: "includes", sub, value }));
+  }
+  return [{ how: "read", sub }];
+}
+
+/**
+ * Every read of [fields] in [sf]: from the config, a string-keyed getter (`this.getValue("icon")`, `getValue("icon")`),
+ * and locals holding one in the same function (`const icon = …`, `const { icon } = this._config`).
+ */
+function reads(sf, fields) {
+  const out = [];
+  const aliases = new Map(); // identifier declaration -> field
+  const fieldOfInit = (init) => {
+    init = strip(init);
+    if (!init) return null;
+    if (ts.isPropertyAccessExpression(init) && isConfigExpr(init.expression) && fields.has(init.name.text)) return init.name.text;
+    if (ts.isCallExpression(init) && init.arguments.length === 1 && ts.isStringLiteral(init.arguments[0]) && fields.has(init.arguments[0].text)
+      && /get|value|template/i.test(init.expression.getText())) return init.arguments[0].text;
+    if (ts.isBinaryExpression(init) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(init.operatorToken.kind)) return null;
+    return null;
+  };
+  walk(sf, (n) => {
+    if (ts.isVariableDeclaration(n) && n.initializer) {
+      if (ts.isIdentifier(n.name)) {
+        const f = fieldOfInit(n.initializer);
+        if (f) aliases.set(n.name, f);
+      } else if (ts.isObjectBindingPattern(n.name) && isConfigExpr(n.initializer)) {
+        for (const el of n.name.elements) {
+          const key = (el.propertyName || el.name).getText();
+          if (fields.has(key) && ts.isIdentifier(el.name)) aliases.set(el.name, key);
+        }
+      }
+    }
+  });
+  const aliasByName = new Map();
+  for (const [decl, f] of aliases) {
+    // the function the local lives in: its uses are reads of the field
+    let scope = decl.parent;
+    while (scope && !ts.isFunctionLike(scope) && !ts.isSourceFile(scope)) scope = scope.parent;
+    aliasByName.set(decl, { f, scope, name: decl.text });
+  }
+  walk(sf, (n) => {
+    if (ts.isPropertyAccessExpression(n) && fields.has(n.name.text) && isConfigExpr(n.expression)) {
+      // an assignment target (`this._config.tap_action = …`) is no read
+      const p = climb(n).node.parent;
+      if (p && ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.EqualsToken && p.left === climb(n).node) return;
+      out.push({ field: n.name.text, node: n });
+    } else if (ts.isElementAccessExpression(n) && isConfigExpr(n.expression) && ts.isStringLiteral(n.argumentExpression) && fields.has(n.argumentExpression.text)) {
+      out.push({ field: n.argumentExpression.text, node: n });
+    } else if (ts.isCallExpression(n) && n.arguments.length === 1 && ts.isStringLiteral(n.arguments[0]) && fields.has(n.arguments[0].text)
+      && /^(this\.)?(get\w*|_get\w*|\w*[vV]alue)$/.test(n.expression.getText())) {
+      out.push({ field: n.arguments[0].text, node: n });
+    }
+  });
+  for (const { f, scope, name } of aliasByName.values()) {
+    if (!scope) continue;
+    walk(scope, (n) => {
+      if (ts.isIdentifier(n) && n.text === name && !(ts.isVariableDeclaration(n.parent) && n.parent.name === n)
+        && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) && !ts.isBindingElement(n.parent)) {
+        out.push({ field: f, node: n });
+      }
+    });
+  }
+  return out;
+}
+
+/** An editor schema's options per field: `{name: "x", selector: {select: {options: [...]}}, default: …}`. */
+function editorValues(sf, fields) {
+  const out = new Map();
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    const prop = (o, k) => o.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText().replace(/["']/g, "") === k);
+    const nameP = prop(n, "name");
+    const name = nameP && literalValue(nameP.initializer);
+    if (typeof name !== "string" || !fields.has(name)) return;
+    const vals = out.get(name) || { values: [], line: lineOf(sf, n) };
+    const def = prop(n, "default");
+    if (def) { const v = literalValue(def.initializer); if (v !== undefined) vals.values.push({ value: v, how: "editor-default" }); }
+    const selector = prop(n, "selector");
+    if (selector && ts.isObjectLiteralExpression(selector.initializer)) {
+      walk(selector.initializer, (m) => {
+        if (ts.isPropertyAssignment(m) && m.name.getText() === "options" && ts.isArrayLiteralExpression(m.initializer)) {
+          for (const e of m.initializer.elements) {
+            if (ts.isObjectLiteralExpression(e)) { const v = prop(e, "value"); const lv = v && literalValue(v.initializer); if (lv !== undefined) vals.values.push({ value: lv, how: "editor-option" }); }
+            else { const lv = literalValue(e); if (lv !== undefined) vals.values.push({ value: lv, how: "editor-option" }); }
+          }
+        }
+        if (ts.isPropertyAssignment(m) && m.name.getText() === "boolean") { vals.values.push({ value: true, how: "editor-option" }, { value: false, how: "editor-option" }); }
+      });
+    }
+    if (vals.values.length) out.set(name, vals);
+  });
+  return out;
+}
+
+// ---- arms
+
+const key = (v) => JSON.stringify(v);
+
+/** One target's fields and their arms, with where in the source each comes from. */
+export function extractTarget(id, t, root, idx, native) {
+  if (t.gap) return { gap: t.gap, fields: {} };
+  if (t.unpinned) return { unpinned: t.unpinned, fields: {} };
+  if (t.files === "src") t = { ...t, files: sourceFiles(root) };
+  const files = t.files.filter((f) => fs.existsSync(path.join(root, f)));
+  const missing = t.files.filter((f) => !fs.existsSync(path.join(root, f)));
+  if (!files.length) return { source: t.source, files: [], missing, fields: {}, note: "no source file found at the pin" };
+  let fields = new Map();
+  let typeName = null;
+  if (!t.js) {
+    for (const f of files) { typeName = configTypeOf(parse(path.join(root, f))); if (typeName) break; }
+    if (typeName) fieldsOf(typeName, idx, fields);
+  }
+  // A JS card (or a type the parser can't follow) reads the fields native-options.json names for it: the list Vitro
+  // claims, checked against the source's own reads below.
+  const declared = nativeKeys(id, native);
+  if (!fields.size) for (const k of declared) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+  const names = new Set(fields.keys());
+  const arms = new Map(); // field -> Map(key -> arm)
+  const readAt = new Map();
+  const addArm = (field, value, from) => {
+    if (!arms.has(field)) arms.set(field, new Map());
+    const m = arms.get(field);
+    const k = key(value);
+    if (!m.has(k)) m.set(k, { value, from: [] });
+    if (!m.get(k).from.includes(from)) m.get(k).from.push(from);
+  };
+  for (const f of files) {
+    const sf = parse(path.join(root, f));
+    for (const r of reads(sf, names)) {
+      const where = `${f}:${lineOf(sf, r.node)}`;
+      if (!readAt.has(r.field)) readAt.set(r.field, []);
+      readAt.get(r.field).push(where);
+      const kind = fields.get(r.field);
+      for (const c of classify(r.node)) {
+        const from = `${where} ${c.how}${c.sub ? `(.${c.sub})` : ""}`;
+        const wrap = (v) => (c.sub ? { [c.sub]: v } : v);
+        switch (c.how) {
+          case "truthiness":
+            addArm(r.field, "$unset", from);
+            addArm(r.field, c.sub ? wrap("$set") : "$set", from);
+            if (!c.sub && kind.kinds.has("string")) addArm(r.field, "", from);
+            if (!c.sub && kind.kinds.has("boolean")) { addArm(r.field, false, from); addArm(r.field, true, from); }
+            break;
+          case "default":
+            addArm(r.field, "$unset", from);
+            if (c.value !== undefined) addArm(r.field, wrap(c.value), from);
+            addArm(r.field, c.sub ? wrap("$set") : "$set", from);
+            break;
+          case "compare": case "switch": case "includes":
+            addArm(r.field, wrap(c.value), from);
+            addArm(r.field, "$unset", from);
+            break;
+          case "length":
+            addArm(r.field, c.sub ? wrap([]) : [], from);
+            addArm(r.field, "$set", from);
+            break;
+          default:
+            addArm(r.field, "$unset", from);
+            addArm(r.field, "$set", from);
+            if (kind.kinds.has("string") && kind.optional) addArm(r.field, "", from);
+            if (kind.kinds.has("array") && kind.optional) addArm(r.field, [], from);
+        }
+      }
+    }
+  }
+  // An enum's values (the config type), and the editor's options and defaults, for every field the render reads.
+  for (const [f, kind] of fields) {
+    if (!readAt.has(f)) continue;
+    for (const v of kind.values) addArm(f, v, `${typeName}.${f}: type`);
+  }
+  for (const e of t.editors || []) {
+    const p = path.join(root, e);
+    if (!fs.existsSync(p)) continue;
+    for (const [f, vals] of editorValues(parse(p), names)) {
+      if (!readAt.has(f)) continue;
+      for (const v of vals.values) addArm(f, v.value, `${e}:${vals.line} ${v.how}`);
+    }
+  }
+  // Where the render path checks the entity's availability (`isAvailable`, `UNAVAILABLE`, `isUnavailableState`) or
+  // disables a control (`.disabled=${…}`, `?disabled=${…}`, `disabled: …`): what tools/vitro-parity/transitions.py
+  // makes its availability flips from, and where a control HA disables must not act in Vitro.
+  const availability = [];
+  for (const f of files) {
+    const sf = parse(path.join(root, f));
+    const text = sf.getFullText();
+    const AVAIL = /\b(isAvailable|isUnavailableState|UNAVAILABLE_STATES|UNAVAILABLE|isActive|"unavailable")\b|[.?]disabled=\$\{/g;
+    for (const m of text.matchAll(AVAIL)) {
+      const line = sf.getLineAndCharacterOfPosition(m.index).line + 1;
+      // an import line names the helper, it doesn't check anything
+      const src = text.split("\n")[line - 1].trim();
+      if (/^import\b|^\}\s*from\b|^[A-Za-z_]+,$/.test(src)) continue;
+      availability.push(`${f}:${line} ${m[0].includes("disabled") ? "disabled" : m[1]}`);
+    }
+  }
+  const out = {};
+  for (const f of [...names].sort()) {
+    const kind = fields.get(f);
+    const entry = {
+      kind: [...kind.kinds].sort().join("|"),
+      ...(kind.optional === false ? { required: true } : {}),
+      ...(kind.deprecated ? { deprecated: true } : {}),
+      claimed: declared.has(f),
+    };
+    if (!readAt.has(f)) { entry.reads = []; entry.arms = []; out[f] = entry; continue; }
+    entry.reads = [...new Set(readAt.get(f))].sort(sortLoc);
+    // A boolean's "any value" is true: `$set` and true are one arm.
+    if (entry.kind === "boolean" && arms.get(f).has(key("$set"))) {
+      const set = arms.get(f).get(key("$set"));
+      arms.get(f).delete(key("$set"));
+      for (const fr of set.from) addArm(f, true, fr);
+    }
+    entry.arms = [...arms.get(f).values()].map((a) => ({ value: a.value, from: [...new Set(a.from)].sort(sortLoc) }))
+      .sort((a, b) => key(a.value).localeCompare(key(b.value)));
+    out[f] = entry;
+  }
+  return { source: t.source, type: typeName, files, ...(missing.length ? { missing } : {}), availability: [...new Set(availability)].sort(sortLoc), fields: out };
+}
+
+const sortLoc = (a, b) => {
+  const [fa, la] = a.split(" ")[0].split(":");
+  const [fb, lb] = b.split(" ")[0].split(":");
+  return fa === fb ? Number(la) - Number(lb) || a.localeCompare(b) : fa.localeCompare(fb);
+};
+
+/** The keys native-options.json lets a target use (what Vitro claims), for the coverage's `claimed`. */
+function nativeKeys(id, native) {
+  const [kind, name] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+  const resolve = (spec) => (typeof spec === "string" && spec.startsWith("@") ? native.defs[spec.slice(1)] : spec);
+  let spec;
+  if (kind === "card") spec = native.cards[name];
+  else if (kind === "row") spec = resolve(native.defs.rowConfig.cases[name.startsWith("(entity") ? "(entity)" : name]);
+  else if (kind === "feature") spec = native.defs.tileFeature.cases[name];
+  else if (kind === "chip") spec = native.defs.mushroomChipInner.cases[name];
+  const keys = new Set();
+  const collect = (s) => {
+    s = resolve(s);
+    if (!s || typeof s !== "object") return;
+    if (s.keys) Object.keys(s.keys).forEach((k) => keys.add(k));
+    if (s.cases) Object.values(s.cases).forEach(collect);
+    if (s.anyOf) s.anyOf.forEach(collect);
+  };
+  collect(spec);
+  return keys;
+}
+
+export function extract() {
+  const native = JSON.parse(fs.readFileSync(NATIVE, "utf8"));
+  const src = sources();
+  const roots = {};
+  const meta = {};
+  for (const [id, s] of Object.entries(src)) {
+    const dir = srcDir(s);
+    if (!fs.existsSync(path.join(dir, ".git"))) throw new Error(`${s.repo} ${s.ref} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
+    roots[id] = dir;
+    meta[id] = { repo: s.repo, ref: s.ref, commit: commitOf(dir) };
+  }
+  const indexes = {};
+  for (const id of Object.keys(roots)) indexes[id] = typeIndex(roots[id], id === "frontend" ? ["src/panels/lovelace", "src/data"] : ["src"]);
+  const out = {
+    _comment: "Generated by tools/vitro-parity/branches.mjs from the upstream sources at their pins: every config field the render path of each card, row, tile feature and chip Vitro draws natively reads, and each branch arm on it (a value, `$unset` for the field left out, `$set` for any value). `claimed`: native-options.json lets the target use the field. tools/vitro-parity/sweep.py makes the parity cases. Don't edit by hand.",
+    generated: MARK,
+    sources: meta,
+    targets: {},
+  };
+  const all = targets(native);
+  for (const id of Object.keys(all).sort()) {
+    const t = all[id];
+    out.targets[id] = extractTarget(id, t, roots[t.source], indexes[t.source] || new Map(), native);
+  }
+  return out;
+}
+
+export const dump = (o) => JSON.stringify(o, null, 1) + "\n";
+
+function main(argv) {
+  if (argv[0] === "fetch") { fetchSources(); return 0; }
+  const out = dump(extract());
+  if (argv.includes("--check")) {
+    const have = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
+    if (have !== out) { console.error("branches.mjs: branches.json differs from the sources at their pins: run node tools/vitro-parity/branches.mjs, then python3 tools/vitro-parity/sweep.py"); return 1; }
+    console.log("branches.mjs: branches.json matches the sources");
+    return 0;
+  }
+  fs.writeFileSync(OUT, out);
+  const t = JSON.parse(out).targets;
+  const arms = Object.values(t).reduce((n, x) => n + Object.values(x.fields).reduce((m, f) => m + f.arms.length, 0), 0);
+  console.log(`branches.mjs: ${Object.keys(t).length} targets, ${arms} arms -> ${path.relative(REPO, OUT)}`);
+  return 0;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) process.exit(main(process.argv.slice(2)));

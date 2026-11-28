@@ -1,0 +1,398 @@
+{
+ "case": "s-statistics-graph-period-day",
+ "frame": "s1",
+ "haVersion": "2026.11.0",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 335
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 319,
+   "type": "hui-statistics-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room (min)",
+   "x": 78.23,
+   "y": 274.8,
+   "w": 93.88,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room (mean)",
+   "x": 213.11,
+   "y": 274.8,
+   "w": 103.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room (max)",
+   "x": 357.95,
+   "y": 274.8,
+   "w": 96.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.living_room_temperature": {
+   "s": "19.72",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Living Room Sensor Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Living Room Sensor"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.living_room_temperature"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.living_room_temperature",
+     "display_unit_of_measurement": "°C",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "°C",
+     "unit_class": "temperature"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-10-13T15:08:00.000Z",
+    "statistic_ids": [
+     "sensor.living_room_temperature"
+    ],
+    "period": "day",
+    "units": {
+     "temperature": "°C"
+    },
+    "types": [
+     "change",
+     "state",
+     "sum",
+     "min",
+     "max",
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.living_room_temperature": [
+     {
+      "start": 1791849600000,
+      "end": 1791936000000,
+      "mean": 21.510208,
+      "min": 19.68,
+      "max": 23.33
+     },
+     {
+      "start": 1791936000000,
+      "end": 1792022400000,
+      "mean": 21.515486,
+      "min": 19.63,
+      "max": 23.3
+     },
+     {
+      "start": 1792022400000,
+      "end": 1792108800000,
+      "mean": 21.524167,
+      "min": 19.62,
+      "max": 23.37
+     },
+     {
+      "start": 1792108800000,
+      "end": 1792195200000,
+      "mean": 21.526944,
+      "min": 19.64,
+      "max": 23.37
+     },
+     {
+      "start": 1792195200000,
+      "end": 1792281600000,
+      "mean": 21.495,
+      "min": 19.65,
+      "max": 23.34
+     },
+     {
+      "start": 1792281600000,
+      "end": 1792368000000,
+      "mean": 21.508403,
+      "min": 19.68,
+      "max": 23.32
+     },
+     {
+      "start": 1792368000000,
+      "end": 1792454400000,
+      "mean": 21.496319,
+      "min": 19.66,
+      "max": 23.39
+     },
+     {
+      "start": 1792454400000,
+      "end": 1792540800000,
+      "mean": 21.505625,
+      "min": 19.68,
+      "max": 23.32
+     },
+     {
+      "start": 1792540800000,
+      "end": 1792627200000,
+      "mean": 21.503819,
+      "min": 19.65,
+      "max": 23.39
+     },
+     {
+      "start": 1792627200000,
+      "end": 1792713600000,
+      "mean": 21.481944,
+      "min": 19.64,
+      "max": 23.28
+     },
+     {
+      "start": 1792713600000,
+      "end": 1792800000000,
+      "mean": 21.482778,
+      "min": 19.61,
+      "max": 23.29
+     },
+     {
+      "start": 1792800000000,
+      "end": 1792886400000,
+      "mean": 21.522153,
+      "min": 19.64,
+      "max": 23.32
+     },
+     {
+      "start": 1792886400000,
+      "end": 1792972800000,
+      "mean": 21.497639,
+      "min": 19.65,
+      "max": 23.35
+     },
+     {
+      "start": 1792972800000,
+      "end": 1793059200000,
+      "mean": 21.499583,
+      "min": 19.62,
+      "max": 23.33
+     },
+     {
+      "start": 1793059200000,
+      "end": 1793145600000,
+      "mean": 21.478542,
+      "min": 19.6,
+      "max": 23.32
+     },
+     {
+      "start": 1793145600000,
+      "end": 1793232000000,
+      "mean": 21.522083,
+      "min": 19.65,
+      "max": 23.34
+     },
+     {
+      "start": 1793232000000,
+      "end": 1793318400000,
+      "mean": 21.515486,
+      "min": 19.67,
+      "max": 23.32
+     },
+     {
+      "start": 1793318400000,
+      "end": 1793404800000,
+      "mean": 21.522778,
+      "min": 19.67,
+      "max": 23.37
+     },
+     {
+      "start": 1793404800000,
+      "end": 1793491200000,
+      "mean": 21.487361,
+      "min": 19.64,
+      "max": 23.39
+     },
+     {
+      "start": 1793491200000,
+      "end": 1793577600000,
+      "mean": 21.485625,
+      "min": 19.65,
+      "max": 23.39
+     },
+     {
+      "start": 1793577600000,
+      "end": 1793664000000,
+      "mean": 21.511806,
+      "min": 19.63,
+      "max": 23.36
+     },
+     {
+      "start": 1793664000000,
+      "end": 1793750400000,
+      "mean": 21.492778,
+      "min": 19.74,
+      "max": 23.35
+     },
+     {
+      "start": 1793750400000,
+      "end": 1793836800000,
+      "mean": 21.509028,
+      "min": 19.7,
+      "max": 23.37
+     },
+     {
+      "start": 1793836800000,
+      "end": 1793923200000,
+      "mean": 21.522639,
+      "min": 19.63,
+      "max": 23.37
+     },
+     {
+      "start": 1793923200000,
+      "end": 1794009600000,
+      "mean": 21.533542,
+      "min": 19.68,
+      "max": 23.39
+     },
+     {
+      "start": 1794009600000,
+      "end": 1794096000000,
+      "mean": 21.492153,
+      "min": 19.64,
+      "max": 23.36
+     },
+     {
+      "start": 1794096000000,
+      "end": 1794182400000,
+      "mean": 21.5075,
+      "min": 19.63,
+      "max": 23.38
+     },
+     {
+      "start": 1794182400000,
+      "end": 1794268800000,
+      "mean": 21.520139,
+      "min": 19.61,
+      "max": 23.33
+     },
+     {
+      "start": 1794268800000,
+      "end": 1794355200000,
+      "mean": 21.470694,
+      "min": 19.63,
+      "max": 23.32
+     },
+     {
+      "start": 1794355200000,
+      "end": 1794441600000,
+      "mean": 21.498194,
+      "min": 19.61,
+      "max": 23.35
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -42,7 +42,14 @@ export function parseArgs(argv) {
 export function pick(requested, ids, what) {
   if (requested === undefined) return new Set(ids);
   const want = requested.split(',').map((s) => s.trim()).filter(Boolean);
-  const unknown = want.filter((w) => !ids.includes(w));
+  // A `*` in an entry is a glob (`s-tile-*`): a subset of a generated sweep without listing it.
+  const matches = (w) => (w.includes('*') ? ids.filter((id) => globRegex(w).test(id)) : ids.includes(w) ? [w] : []);
+  const unknown = want.filter((w) => !matches(w).length);
   if (!want.length || unknown.length) throw new Error(`no ${what} ${unknown.join(', ') || '(empty list)'}; known: ${ids.join(', ')}`);
-  return new Set(want);
+  return new Set(want.flatMap(matches));
+}
+
+/** A `*` glob as an anchored regex: `*` is any run of characters, everything else is literal. */
+export function globRegex(glob) {
+  return new RegExp(`^${glob.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 }

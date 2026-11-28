@@ -8,6 +8,7 @@ HTTP on 127.0.0.1:
   POST /vitro-parity/home   {"now", "config", "themes", "user", "fixtures_dir", "dashboard"}: the shared inputs
                             (the corpus's home.json), the harness dashboard (one view per case) and where the
                             corpus's fixtures/ folder is (served at /local/vitro-harness-fixtures/)
+  POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
   POST /vitro-parity/case   {"id", "fixture"}: the case whose fixture the home serves from now on (its states,
                             registries, history, statistics, to-do items, logbook, forecast, calendar events)
 
@@ -176,6 +177,39 @@ def states():
         out[eid] = {"entity_id": eid, "state": state, "attributes": attrs, "last_changed": changed, "last_updated": updated,
                     "context_id": "01JPAR1TY" + hashlib.sha1(eid.encode()).hexdigest()[:17].upper()}
     return out
+
+
+def transition(changes, hub):
+    """A transition case's change (tools/vitro-parity/transitions.py): each entity id to its new state as a fixture writes
+    one, or None to remove it. Applied to the served states and pushed to every subscribe_entities subscriber as HA
+    does: a changed or added entity in full (`a`), a removed one by id (`r`)."""
+    import fakeha
+    added, removed = {}, []
+    with hub.lock:
+        for eid, st in changes.items():
+            if st is None:
+                if hub.states.pop(eid, None) is not None:
+                    removed.append(eid)
+                continue
+            changed = at(st.get("last_changed", -60))
+            updated = at(st["last_updated"]) if "last_updated" in st else changed
+            hub.states[eid] = {"entity_id": eid, "state": str(resolve_state(st["state"])), "attributes": resolve(st.get("attributes") or {}),
+                               "last_changed": changed, "last_updated": updated,
+                               "context_id": "01JTRANS" + hashlib.sha1(eid.encode()).hexdigest()[:18].upper()}
+            added[eid] = fakeha.compressed(hub.states[eid])
+        conns = list(hub.conns)
+    event = {}
+    if added:
+        event["a"] = added
+    if removed:
+        event["r"] = removed
+    for c in conns:
+        for mid in list(c.entity_subs):
+            try:
+                c.event(mid, event)
+            except OSError:
+                pass
+    return {"added": sorted(added), "removed": removed}
 
 
 def state_objects(sts):
@@ -1046,6 +1080,8 @@ def http_post(path, body):
         doc = json.loads(body)
         set_case(doc["id"], doc.get("fixture"), _hub())
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
+    if path == "/vitro-parity/transition":
+        return 200, json.dumps(transition(json.loads(body)["states"], _hub())).encode(), "application/json"
     return None
 
 

@@ -1,0 +1,28 @@
+{
+ "title": "chip:action: icon_color = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon_color",
+   "arm": "empty"
+  }
+ ],
+ "route": "island",
+ "compare": "route",
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "action",
+    "icon_color": ""
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

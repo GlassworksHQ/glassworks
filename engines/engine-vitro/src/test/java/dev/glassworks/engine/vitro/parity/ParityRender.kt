@@ -54,13 +54,24 @@ class VitroRender(
     val assetsMissing: List<String>,
     /** History or statistics calls Vitro made that HA's page didn't (ParityWs.canonical form). */
     val wsUnmatched: List<String> = emptyList(),
+    /** What each island drawn by Chromium shows (ParityIslands): text no TextView of Vitro's holds. */
+    val islandTexts: Map<View, String> = emptyMap(),
+    /** Service calls Vitro made when its card's controls were tapped where HA's card disables them all. */
+    val disabledTaps: List<String> = emptyList(),
 ) {
     /**
      * The texts slot [i] draws on a canvas (a thermostat dial, a gauge), from the content description those views set
      * for screen readers: whitespace collapsed. They have no position or size to compare, only presence.
      */
-    fun describedTexts(i: Int): List<String> = ParityViews.describedViews(slotViews[i])
-        .map { it.contentDescription.toString().replace(Regex("\\s+"), " ").trim() }
+    fun describedTexts(i: Int): List<String> = (ParityViews.describedViews(slotViews[i])
+        .map { it.contentDescription.toString() } + islandTexts.filterKeys { isUnder(it, slotViews[i]) }.values)
+        .map { it.replace(Regex("\\s+"), " ").trim() }
+
+    private fun isUnder(v: View, ancestor: View): Boolean {
+        var cur: View? = v
+        while (cur != null) { if (cur === ancestor) return true; cur = cur.parent as? View }
+        return false
+    }
 
     /** The texts under slot [i]: every visible TextView with text. Canvas-drawn text is in [describedTexts]. */
     fun texts(i: Int): List<VitroText> = ParityViews.textViews(slotViews[i]).map { tv ->
@@ -230,6 +241,17 @@ class FixtureHttp(
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
             val path = ex.requestURI.rawPath
+            // A pinned community card's script, for a case whose islands are drawn (ParityIslands).
+            if (path.startsWith("/hacsfiles/")) {
+                val card = ParityIslands.cardFile(path)
+                if (card != null) {
+                    val bytes = card.readBytes()
+                    ex.responseHeaders.add("Content-Type", "application/javascript; charset=utf-8")
+                    ex.sendResponseHeaders(200, bytes.size.toLong())
+                    ex.responseBody.use { it.write(bytes) }
+                    return@createContext
+                }
+            }
             val fixture = fixtures != null && path.startsWith(ParityCase.FIXTURE_PREFIX)
             val dir = if (fixture) fixtures!! else assets
             val rel = if (fixture) path.removePrefix(ParityCase.FIXTURE_PREFIX) else path.removePrefix("/")
@@ -314,7 +336,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
-        ref?.states?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
+        // A transition case draws its first states, then the change (below); any other case draws HA's states.
+        val before = ref?.statesBefore
+        (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
         // A reference's states are every one HA's page held for the case's entities: one it had none for doesn't exist
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
         // Without a reference nothing is known, and nothing is missing.
@@ -322,10 +346,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val templates = ref?.templates.orEmpty()
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
-        val haConfig = shared?.haConfig ?: JSONObject()
+        val haConfig = (shared?.haConfig ?: JSONObject()).let { c ->
+            // An island's card reads HA's version from the config on every render (Mushroom 5.3 draws nothing without
+            // it), as get_config always has it: the reference's HA, for a case whose islands are drawn.
+            if (case.islands && !c.has("version")) JSONObject(c.toString()).put("version", shared?.haVersion?.substringBefore(" ") ?: "2026.11.0") else c
+        }
         val ws = ParityWs(ref?.ws)
         val main = android.os.Handler(Looper.getMainLooper())
+        val serviceCalls = CopyOnWriteArrayList<String>()
         FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures")).use { http ->
+            // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
+            // and Vitro's own island server and bridge serve its islands, which Chromium draws (ParityIslands).
+            val islands = case.islands
+            val islandServer = if (islands) ParityIslands.server(http.base) else null
             val view = VitroView(activity, store, Color.BLACK)
             view.cardLayers = VitroView.CardLayers.forTotalMem(frame.memTotalKb * 1024)
             view.contextFactory = { theme ->
@@ -334,12 +367,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     haBase = http.base,
                     store = store,
                     theme = theme,
-                    resources = case.resources,
-                    accessToken = { null },
+                    resources = if (islands) case.resources + ParityIslands.resources else case.resources,
+                    accessToken = { if (islands) ParityIslands.TOKEN else null },
+                    islandServer = islandServer,
+                    openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
                     // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
                     haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", "Harness") },
-                    callService = { _, _, _, _ -> },
+                    callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
                     navigate = {},
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
@@ -376,6 +411,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             var h = frame.pxHeight
             layout(view, w, h)
             settle(view, ref, w, h)
+            // A transition case (#1033's misses: a badge that never cleared, controls live while unavailable): the
+            // entities change as HA's subscription tells it, an entity HA no longer has removed, and the view draws again.
+            if (before != null) {
+                val after = ref.states
+                val removed = org.json.JSONArray(before.keys().asSequence().filter { !after.has(it) }.toList())
+                store.applyCompressedEvent(JSONObject().put("a", after).put("r", removed))
+                settle(view, ref, w, h)
+            }
             // A More Info case (#885): the sheet opens over the view, as a tap on the card opens it, at the panel's size
             // (HA's dialog is shot in the window as it shows it). Its surface is the one slot.
             case.moreInfo?.let { id ->
@@ -410,12 +453,25 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 layout(view, w, h)
                 settle(view, ref, w, h)
             }
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            // What shows through where Vitro paints nothing (a radial backdrop's transparent stops): the window
-            // behind the engine, black like the kiosk's.
-            val canvas = Canvas(bmp)
-            canvas.drawColor(Color.BLACK)
-            view.draw(canvas)
+            fun draw(): Bitmap {
+                val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                // What shows through where Vitro paints nothing (a radial backdrop's transparent stops): the window
+                // behind the engine, black like the kiosk's.
+                val c = Canvas(b)
+                c.drawColor(Color.BLACK)
+                view.draw(c)
+                return b
+            }
+            var bmp = draw()
+            val islandTexts = HashMap<View, String>()
+            if (islands) {
+                try {
+                    val (shot, why) = ParityIslands.shoot(view, frame.density, case.dark, relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts)
+                    bmp = shot ?: error("${case.id}: islands: $why")
+                } finally {
+                    islandServer?.stop()
+                }
+            }
             val content = scroll?.getChildAt(0) ?: view
             val overlay = (0 until view.overlayLayer.childCount).map { view.overlayLayer.getChildAt(it) }.firstOrNull { it.visibility == View.VISIBLE }
             val pinned = (overlay as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) } }.orEmpty()
@@ -424,7 +480,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val (x, y) = ParityViews.offsetIn(view, s)
                 CssRect(x / frame.density.toDouble(), y / frame.density.toDouble(), s.width / frame.density.toDouble(), s.height / frame.density.toDouble())
             }
-            return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList())
+            // HA's card disables every control it has after the change (an entity gone unavailable): a tap on each of
+            // Vitro's controls in it must call no service. Tapped after the shot, so the picture is the one HA drew.
+            val disabledTaps = ref?.controls?.takeIf { it.optInt("total") > 0 && it.optInt("enabled") == 0 }?.let {
+                serviceCalls.clear()
+                for (s in slotViews) {
+                    for (v in ParityViews.all(s).toList()) {
+                        if (v === s || !v.isShown || !v.isEnabled || !v.isClickable) continue
+                        // the card's own surface opens More Info, as HA's does: not a control
+                        if (v.width >= s.width - 2 && v.height >= s.height - 2) continue
+                        v.performClick()
+                        shadowOf(Looper.getMainLooper()).idle()
+                    }
+                }
+                serviceCalls.toList()
+            }.orEmpty()
+            return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps)
         }
     }
 

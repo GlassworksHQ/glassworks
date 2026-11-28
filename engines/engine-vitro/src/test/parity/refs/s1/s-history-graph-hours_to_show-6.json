@@ -1,0 +1,395 @@
+{
+ "case": "s-history-graph-hours_to_show-6",
+ "frame": "s1",
+ "haVersion": "2026.11.0",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 319
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 303,
+   "type": "hui-history-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room",
+   "x": 133.41,
+   "y": 266.8,
+   "w": 62.58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1,017 hPa",
+   "x": 199.98,
+   "y": 267,
+   "w": 52.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 293.91,
+   "y": 266.8,
+   "w": 48.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1,017 hPa",
+   "x": 346.66,
+   "y": 267,
+   "w": 52.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.bedroom_pressure": {
+   "s": "1017.0",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "hPa",
+    "device_class": "atmospheric_pressure",
+    "friendly_name": "Bedroom Sensor Pressure"
+   },
+   "lc": 1794496200,
+   "lu": 1794496200
+  },
+  "sensor.living_room_pressure": {
+   "s": "1017.0",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "hPa",
+    "device_class": "atmospheric_pressure",
+    "friendly_name": "Living Room Sensor Pressure"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.bedroom_pressure",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-1",
+    "en": "Pressure",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_pressure",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-2",
+    "en": "Pressure",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Bedroom Sensor"
+   },
+   {
+    "id": "device-2",
+    "name": "Living Room Sensor"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "atmospheric_pressure": {
+      "default": "mdi:thermometer-lines"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.living_room_pressure",
+     "sensor.bedroom_pressure"
+    ],
+    "start_time": "2026-11-12T10:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.living_room_pressure": [
+       {
+        "s": "1014.0",
+        "lu": 1794478080
+       },
+       {
+        "s": "1013.0",
+        "lu": 1794479400
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794480000
+       },
+       {
+        "s": "1013.0",
+        "lu": 1794480600
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794481200
+       },
+       {
+        "s": "1013.0",
+        "lu": 1794482400
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794483600
+       },
+       {
+        "s": "1015.0",
+        "lu": 1794487800
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794488400
+       },
+       {
+        "s": "1015.0",
+        "lu": 1794489600
+       },
+       {
+        "s": "1016.0",
+        "lu": 1794493800
+       },
+       {
+        "s": "1017.0",
+        "lu": 1794497400
+       }
+      ],
+      "sensor.bedroom_pressure": [
+       {
+        "s": "1013.0",
+        "lu": 1794478080
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794478200
+       },
+       {
+        "s": "1015.0",
+        "lu": 1794483600
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794484200
+       },
+       {
+        "s": "1015.0",
+        "lu": 1794485400
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794486000
+       },
+       {
+        "s": "1015.0",
+        "lu": 1794486600
+       },
+       {
+        "s": "1014.0",
+        "lu": 1794487200
+       },
+       {
+        "s": "1015.0",
+        "lu": 1794487800
+       },
+       {
+        "s": "1016.0",
+        "lu": 1794490800
+       },
+       {
+        "s": "1017.0",
+        "lu": 1794494400
+       },
+       {
+        "s": "1016.0",
+        "lu": 1794495600
+       },
+       {
+        "s": "1017.0",
+        "lu": 1794496200
+       }
+      ]
+     },
+     "start_time": 1794478080,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T09:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "statistic_ids": [
+     "sensor.living_room_pressure",
+     "sensor.bedroom_pressure"
+    ],
+    "period": "hour",
+    "types": [
+     "mean",
+     "state"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.living_room_pressure": [
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 1013.5
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 1013.666667
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 1013.666667
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 1014.166667
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 1014.666667
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 1015.5
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 1016.5
+     }
+    ],
+    "sensor.bedroom_pressure": [
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 1013.5
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 1013.833333
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 1014.166667
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 1014.5
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 1015.333333
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 1016.333333
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 1016.833333
+     }
+    ]
+   }
+  }
+ ]
+}
