@@ -152,6 +152,18 @@ async function main() {
   const nowEpoch = Math.round(res.now);
   const fakePort = new URL(fake.origin).port;
 
+  // toybox's date (Android 10) sets MMDDhhmmCCYY.ss; -u reads it as UTC. Checked, because a date it can't parse
+  // leaves the clock as it was without failing, and every relative time would then read the runner's clock.
+  const setClock = async (epoch) => {
+    const d = new Date(epoch * 1000);
+    const p = (n) => String(n).padStart(2, '0');
+    const stamp = `${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${d.getUTCFullYear()}.${p(d.getUTCSeconds())}`;
+    await shell(`date -u ${stamp}`);
+    const now = parseInt((await shell('date +%s')).trim(), 10);
+    if (!(Math.abs(now - epoch) < 30)) throw new Error(`the emulator's clock didn't take ${stamp} UTC (it reads ${now}, wanted ${epoch})`);
+  };
+  await setClock(nowEpoch);
+
   const queue = [...mine];
   let current = null;
   let currentStart = 0;
@@ -184,7 +196,7 @@ async function main() {
         await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
         // The clock every card reads (relative times, the clock card): the fake's instant, set again before each
         // engine draws so a long batch doesn't drift a minute.
-        await shell(`date @${nowEpoch}`).catch(async () => shell(`toybox date @${nowEpoch}`));
+        await setClock(nowEpoch);
         return send(res, 200, {});
       }
       if (req.method === 'POST' && u.pathname === '/result') {
@@ -214,13 +226,13 @@ async function main() {
   await adb('reverse', `tcp:${controlPort}`, `tcp:${controlPort}`);
   await adb('reverse', `tcp:${fakePort}`, `tcp:${fakePort}`);
 
+  await shell('logcat -c').catch(() => {});
   const t0 = Date.now();
   let launches = 0;
   try {
     while (queue.length || current) {
       launches++;
       await shell(`am force-stop ${PKG}`).catch(() => {});
-      await shell('logcat -c').catch(() => {});
       const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
       let log = '';
       child.stdout.on('data', (d) => { log += d; });
@@ -268,6 +280,11 @@ async function main() {
     server.close();
     try { fake.child.kill(); } catch {}
   }
+  // What the app, Gecko and the page logged: the first place to look when a screen isn't ready.
+  try {
+    const lc = await shell('logcat -d -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W AndroidRuntime:E *:S');
+    writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), lc.split('\n').slice(-4000).join('\n'));
+  } catch (e) { console.warn(`  logcat: ${e.message}`); }
   const summary = {
     frame: frame.id, shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, screenMs: done,

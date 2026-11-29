@@ -25,6 +25,13 @@
 #            Robolectric can't run. The first frame within a budget, real frames on screen, a pause when hidden, and
 #            nothing left after the card goes. The fake runs on the runner, and the emulator reaches it through
 #            adb reverse (the WebRTC media through its TURN relay over TCP)
+#   vitro-parity  Vitro's device parity run (tools/vitro-parity/README.md, "On the device"): every corpus card drawn
+#            on an API 29 emulator (Android 10, the S1's) by HA's frontend in GeckoView and by Vitro, many cards per
+#            screenshot, then compared with the strict gates (ink share, the visible text exactly, each text's weight
+#            and width, the worst ink square's shape). vitro-parity-build makes the APK once, eight shards draw, and
+#            vitro-parity-report compares them into one report. API 29 with SwiftShader: the panel's HWUI, Skia,
+#            Minikin and Roboto; text is rasterized on the CPU either way. A difference past a gate is reported, not
+#            failed; a card the run couldn't draw or compare fails the report job. A manual run takes `parity_cases`
 #   report   opens, updates or closes the issue for a red main
 #
 # Cost: eight jobs in parallel (conformance on four APIs, libs-api23, legacy-verify and the two Vitro camera jobs),
@@ -65,11 +72,18 @@ on:
       - 'tools/perf/haicons.py'
       - 'tools/perf/haicons.json'
       - 'tools/perf/page/tiers.json'
+      # vitro-parity's harness: the corpus, the driver and the fake's home and cards.
+      - 'tools/vitro-parity/**'
       - '.github/workflows/core-emulators.yml'
   # pr.yml's nightly time: the same net under the paths above.
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+    inputs:
+      parity_cases:
+        description: vitro-parity's cases, ids or globs, comma-separated (empty for every case)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -345,8 +359,141 @@ jobs:
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+  vitro-parity-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - name: The device parity APK
+        run: ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=x86_64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vitro-device-parity-apk
+          path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+          retention-days: 3
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  vitro-parity:
+    needs: vitro-parity-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    name: Vitro device parity (shard ${{ matrix.shard }} of 8)
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vitro-device-parity-apk
+          path: apk
+      # HA's pinned frontend and the pinned community cards, fetched once (SHA-256 checked) and cached.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/cards.json') }}
+      - name: The fake Home Assistant
+        run: |
+          python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
+          python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
+          python3 tools/vitro-parity/cards.py fetch
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Draw the shard
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          disable-animations: true
+          disk-size: 4096M
+          ram-size: 4096M
+          # The S1's width at its density, and a tall screen so a batch of cards fits one screenshot (device.mjs sets
+          # the same with wm size/density); the fake HA's time zone.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago
+          script: node tools/vitro-parity/device.mjs --apk apk/engine-vitro-debug-androidTest.apk --frames s1 --shard ${{ matrix.shard }}/8 --out build/vitro-parity-device ${{ inputs.parity_cases && format('--cases {0}', inputs.parity_cases) || '' }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: vitro-device-parity-shard-${{ matrix.shard }}
+          path: build/vitro-parity-device/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  vitro-parity-report:
+    needs: vitro-parity
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: vitro-device-parity-shard-*
+          path: build/vitro-parity-device
+          merge-multiple: true
+      - name: Compare
+        run: ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
+      - name: Summary
+        if: always()
+        run: |
+          for f in engines/engine-vitro/build/reports/vitro-parity-device/*/report.md; do
+            [ -f "$f" ] && head -c 60000 "$f" >> "$GITHUB_STEP_SUMMARY"
+          done
+          for f in build/vitro-parity-device/*/run-*.json; do
+            [ -f "$f" ] && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(f"shard {d[\"shard\"]}: {d[\"screens\"]} screens in {d[\"ms\"]//1000} s, {d[\"launches\"]} app start(s), {len(d[\"failures\"])} card(s) failed alone")' "$f" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: vitro-device-parity-report
+          path: engines/engine-vitro/build/reports/vitro-parity-device/
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
   report:
-    needs: [conformance, libs-api23, legacy-verify, vitro-camera]
+    needs: [conformance, libs-api23, legacy-verify, vitro-camera, vitro-parity-build, vitro-parity, vitro-parity-report]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -357,7 +504,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RESULTS: ${{ needs.conformance.result }} ${{ needs.libs-api23.result }} ${{ needs.legacy-verify.result }} ${{ needs.vitro-camera.result }}
+          RESULTS: ${{ needs.conformance.result }} ${{ needs.libs-api23.result }} ${{ needs.legacy-verify.result }} ${{ needs.vitro-camera.result }} ${{ needs.vitro-parity-build.result }} ${{ needs.vitro-parity.result }} ${{ needs.vitro-parity-report.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EVENT: ${{ github.event_name }}
           SHA: ${{ github.sha }}
@@ -394,7 +541,7 @@ jobs:
               if [ "$(gh issue view "$keep" --json state --jq .state)" != OPEN ]; then
                 gh issue reopen "$keep" --comment "Reopened: $RUN failed after this issue closed."
               fi ;;
-            ' success success success success ')
+            ' success success success success success success success ')
               issues=$(open_issues)
               [ -n "$issues" ] || echo 'Green, and no open issue.'
               for n in $issues; do

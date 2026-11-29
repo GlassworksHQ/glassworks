@@ -86,13 +86,8 @@ Android PR in a shared pool (see above).
 | `libs-api23` | `esphome-api-android` and `improv` androidTest on Android 6 | the same |
 | `legacy-verify` | The generic app's legacy APK (the Mirror's) installed on Android 6: fails when its verifier rejects a Glassworks class (`tools/legacy/verify-api23.sh`, #435). Before a Mirror flash, run the script on the build you flash | the same |
 | `Vitro cameras on API 23, 29` (`vitro-camera`) | Vitro's camera end-to-end test ([tools/vitro-camera-e2e](../tools/vitro-camera-e2e/README.md)): a live camera card over each transport Vitro plays, against Clarity's fake Home Assistant on the runner, checked on screen | the same |
+| `vitro-parity-build`, `Vitro device parity (shard 0–7 of 8)` (`vitro-parity`), `vitro-parity-report` | Vitro's device parity run ([On the device](../tools/vitro-parity/README.md#on-the-device)): every corpus card drawn on an API 29 emulator by HA's frontend in GeckoView and by Vitro, in eight shards, then one report with the strict gates. A manual run takes `parity_cases` (ids or globs). A difference past a gate is reported, not failed | the same, and when `tools/vitro-parity` changes on `main` |
 | `report` | Opens, updates or closes the red-main issue | after the jobs above, on `main` only |
-
-One emulator workflow runs on pull requests on purpose: `vitro-parity-device.yml`, Vitro's device parity run
-([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer asked for the whole corpus on every
-PR that touches Vitro, the Gecko engine or the parity harness (2026-11-28), as long as its wall time stays around
-10 to 15 minutes: one build job, eight draw shards (each an API 29 emulator drawing an eighth of the corpus,
-many per screenshot) and a report job. It runs nightly too. It isn't a required check.
 
 A PR still gets the fast checks for the same code: the unit tests (`app`), lint's NewApi at minSdk 23
 (`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits

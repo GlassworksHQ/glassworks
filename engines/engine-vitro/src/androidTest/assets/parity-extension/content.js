@@ -48,25 +48,34 @@
   };
   inject(boot);
 
+  // The app registers its side of the port when the page's session has its extension, which can be after this
+  // script runs at document_start: a port opened before then closes at once, so it's opened again until one stays.
   let port = null;
-  try {
-    port = browser.runtime.connectNative("glassworks-parity");
-  } catch (e) {
-    return;
-  }
+  const connect = () => {
+    let p;
+    try {
+      p = browser.runtime.connectNative("glassworks-parity");
+    } catch (e) {
+      setTimeout(connect, 300);
+      return;
+    }
+    port = p;
+    p.onDisconnect.addListener(() => { if (port === p) port = null; setTimeout(connect, 300); });
+    p.onMessage.addListener((m) => {
+      if (!m || m.type !== "probe" || typeof m.src !== "string") return;
+      const id = JSON.stringify(String(m.id || ""));
+      inject(`(async () => {
+        let out;
+        try { out = { id: ${id}, result: await (${m.src}) }; } catch (e) { out = { id: ${id}, error: String(e && e.stack || e) }; }
+        document.dispatchEvent(new CustomEvent('gw-parity-result', { detail: JSON.stringify(out) }));
+      })();`);
+    });
+    try { p.postMessage({ type: "hello", url: location.href }); } catch (e) { /* closed already: onDisconnect reconnects */ }
+  };
   // The page's answer comes back as a DOM event with a string detail: a string crosses from the page's world to
   // this one unchanged.
   document.addEventListener("gw-parity-result", (e) => {
-    try { port.postMessage({ type: "probe", json: String(e.detail) }); } catch (err) { /* port gone */ }
+    try { if (port) port.postMessage({ type: "probe", json: String(e.detail) }); } catch (err) { /* port gone */ }
   });
-  port.onMessage.addListener((m) => {
-    if (!m || m.type !== "probe" || typeof m.src !== "string") return;
-    const id = JSON.stringify(String(m.id || ""));
-    inject(`(async () => {
-      let out;
-      try { out = { id: ${id}, result: await (${m.src}) }; } catch (e) { out = { id: ${id}, error: String(e && e.stack || e) }; }
-      document.dispatchEvent(new CustomEvent('gw-parity-result', { detail: JSON.stringify(out) }));
-    })();`);
-  });
-  try { port.postMessage({ type: "hello", url: location.href }); } catch (e) { /* port gone */ }
+  connect();
 })();
