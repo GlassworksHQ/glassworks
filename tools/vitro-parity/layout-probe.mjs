@@ -66,7 +66,10 @@ await ctx.addInitScript(([origin, now]) => {
     const ask = proto.getCardSize;
     proto.getCardSize = function () {
       const answer = ask.call(this);
-      if (!this.__gwFirstSize) this.__gwFirstSize = Promise.resolve(answer);
+      // As computeCardSize takes it: the answer within 500 ms, else (or if it fails) 1.
+      if (!this.__gwFirstSize) {
+        this.__gwFirstSize = Promise.race([Promise.resolve(answer), new Promise((ok) => setTimeout(() => ok(1), 500))]).catch(() => 1);
+      }
       return answer;
     };
   });
@@ -103,7 +106,10 @@ if (all) {
           entity_id: id, state: e.s, attributes: e.a || {}, context: { id: '', parent_id: null, user_id: null },
           last_changed: new Date((e.lc ?? 0) * 1000).toISOString(), last_updated: new Date((e.lu ?? e.lc ?? 0) * 1000).toISOString(),
         }]));
-      } catch { /* no reference on this frame */ }
+      } catch (e) {
+        // A frame without the case's reference: try the next. A reference that can't be read or parsed stops the run.
+        if (e.code !== 'ENOENT') throw new Error(`refs/${f}/${c.id}.json: ${e.message}`);
+      }
     }
     return null;
   };

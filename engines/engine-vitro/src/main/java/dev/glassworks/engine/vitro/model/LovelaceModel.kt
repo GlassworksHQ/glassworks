@@ -1412,7 +1412,8 @@ object HaCardSize {
      * feature below, or the ones after the inline feature (a vertical card's are never inline) in up to two columns.
      */
     private fun mushroomTemplateSize(raw: JSONObject): Int {
-        fun has(k: String) = raw.optString(k).isNotBlank()
+        // JavaScript truthiness: a string with only spaces counts, an empty one doesn't.
+        fun has(k: String) = raw.optString(k).isNotEmpty()
         val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
         val features = raw.optJSONArray("features")?.length() ?: 0
         val inline = !vertical && raw.optString("features_position") == "inline"

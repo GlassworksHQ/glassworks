@@ -395,8 +395,19 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
          * cover and climate read as any option on ([mushroomHasControls]).
          */
         internal fun mushroomCardHasControls(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?, stateless: Boolean = false): Boolean = when (type) {
-            "custom:mushroom-light-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card", "custom:mushroom-vacuum-card" ->
+            "custom:mushroom-light-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card" ->
                 !stateless && mushroomHasControls(type, raw, s)
+            // vacuum-card.ts: `isCommandsControlSupported`, a configured command one of whose buttons the vacuum
+            // supports (VACUUM_BUTTONS: on_off TURN_ON 1 or TURN_OFF 2, start_pause START 8192 or PAUSE 4, stop 8,
+            // clean_spot 1024, locate 512, return_home 16). With no state yet, any configured command.
+            "custom:mushroom-vacuum-card" -> !stateless && raw.optJSONArray("commands").let { cmds ->
+                val listed = (0 until (cmds?.length() ?: 0)).map { cmds!!.optString(it) }
+                if (s == null) listed.isNotEmpty() else {
+                    val f = (s.attributes["supported_features"] as? Number)?.toInt() ?: 0
+                    val masks = mapOf("on_off" to 3, "start_pause" to (8192 or 4), "stop" to 8, "clean_spot" to 1024, "locate" to 512, "return_home" to 16)
+                    listed.any { c -> masks[c]?.let { f and it != 0 } == true }
+                }
+            }
             // update-card.ts: `show_buttons_control` and an entity that supports INSTALL (1).
             "custom:mushroom-update-card" -> !stateless && raw.optBoolean("show_buttons_control") &&
                 (s == null || ((s.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0)

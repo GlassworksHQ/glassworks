@@ -8710,6 +8710,109 @@
    "grid": {}
   },
   {
+   "case": "mushroom-template-empty-parts",
+   "tag": "hui-grid-card",
+   "config": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Living Room",
+      "secondary": "Lights off"
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "vertical": true,
+      "primary": "Kitchen",
+      "secondary": "2 lights on"
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "entity": "light.reading_lamp",
+      "primary": "Reading lamp",
+      "secondary": "{{ states('light.reading_lamp') | title }}",
+      "icon": "{{ 'mdi:lamp' if is_state('light.reading_lamp', 'on') else '' }}",
+      "badge_icon": "mdi:alert",
+      "tap_action": {
+       "action": "none"
+      }
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "icon": "mdi:sofa",
+      "icon_color": "amber"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "mushroom-template-empty-parts",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Living Room",
+    "secondary": "Lights off"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-template-empty-parts",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "vertical": true,
+    "primary": "Kitchen",
+    "secondary": "2 lights on"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "mushroom-template-empty-parts",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.reading_lamp",
+    "primary": "Reading lamp",
+    "secondary": "{{ states('light.reading_lamp') | title }}",
+    "icon": "{{ 'mdi:lamp' if is_state('light.reading_lamp', 'on') else '' }}",
+    "badge_icon": "mdi:alert",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-template-empty-parts",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "icon": "mdi:sofa",
+    "icon_color": "amber"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "mushroom-template-icon-only",
    "tag": "mushroom-template-card",
    "config": {
@@ -15927,6 +16030,21 @@
     "type": "custom:mushroom-template-card",
     "entity": "light.light_on_dimmed",
     "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-color-red",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "color": "red"
    },
    "size": 1,
    "grid": {
