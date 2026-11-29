@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.errorCardContent
@@ -109,6 +110,22 @@ class WebIslandCardView(
     }
 
     private val watchedEntities = CopyOnWriteArraySet<String>()
+
+    /**
+     * The custom properties the cards around this one set in their card_mod, which reach it through HA's shadow roots
+     * (a stack's `ha-card { --primary-text-color: … }`): the card scope it was built in, less the card's own card_mod
+     * properties, which card-mod sets on the card's `ha-card` in the island as in HA.
+     */
+    private val inheritedVars: Map<String, String> = run {
+        val own = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).customProperties.keys
+        if (own.isEmpty()) ctx.cardVars.toMap() else ctx.cardVars.filterKeys { it !in own }
+    }
+
+    /**
+     * stack-in-card's style for the card it holds, when this island is one of its cards ([onMadeSeamless]): which of
+     * the card's own `keep` options are on. Null for a card in no such container.
+     */
+    @Volatile private var stackKeep: JSONObject? = null
     private var slotId: String? = null
     private var islandPage: Page? = null
 
@@ -209,7 +226,7 @@ class WebIslandCardView(
             lateinit var idRef: String
             val handler = object : VitroIslandServer.SlotHandler {
                 override val html: String
-                    get() = buildIslandHtml(ctx, config, fillViewport, slotId = idRef, base = server.capPath, grid = grid)
+                    get() = buildIslandHtml(ctx, config, fillViewport, slotId = idRef, base = server.capPath, inherited = inheritedVars, grid = grid)
 
                 override fun onConnected(send: (JSONObject) -> Unit) {
                     // The snapshot goes first: no patch for this socket can be queued before it (the observer
@@ -845,12 +862,26 @@ class WebIslandCardView(
         all.forEach { it.cancel() }
     }
 
-    /** The bridge message that restyles the island to this card's theme. */
+    /**
+     * The bridge message that restyles the island to this card's theme, and to stack-in-card's style on its cards when
+     * it is one of them (`stack`, null otherwise).
+     */
     private fun themeMessage(): JSONObject = JSONObject()
         .put("type", "theme")
-        .put("css", themeCss(ctx, fillViewport))
+        .put("css", themeCss(ctx, fillViewport, inheritedVars))
         .put("dark", ctx.theme.dark)
         .put("name", ctx.theme.name)
+        .put("stack", stackKeep ?: JSONObject.NULL)
+
+    override fun onMadeSeamless(keepBackground: Boolean, keepRadius: Boolean, keepBoxShadow: Boolean, keepMargin: Boolean) {
+        stackKeep = JSONObject().put("background", keepBackground).put("border_radius", keepRadius)
+            .put("box_shadow", keepBoxShadow).put("margin", keepMargin)
+        // A page already connected (one handed over from an earlier build) is told now; a new one hears it on connect.
+        if (senders.isNotEmpty()) {
+            val msg = themeMessage()
+            senders.forEach { it(msg) }
+        }
+    }
 
     /** The token and the user (`hass.user`, as JSON text) sent to the page last (under [seedLock]). */
     private var sentToken: String? = null
@@ -1022,8 +1053,8 @@ class WebIslandCardView(
          * view, not the white GeckoView draws behind a transparent page. A theme change sends it again. `html:root`
          * outranks the page's own `html, body { background: transparent }`, which comes after this block.
          */
-        internal fun themeCss(ctx: VitroCardContext, fillViewport: Boolean): String {
-            val vars = ctx.theme.toCssRootBlock()
+        internal fun themeCss(ctx: VitroCardContext, fillViewport: Boolean, inherited: Map<String, String> = emptyMap()): String {
+            val vars = ctx.theme.toCssRootBlock(inherited)
             if (fillViewport) return vars + "html:root { background-color: ${ctx.theme.hex(ctx.theme.backgroundColor)}; }\n"
             // An inline island on a view of one opaque color paints that color itself: what it shows at its edges
             // (a card's rounded corners and ends) is then drawn by the page, never left half transparent for the
@@ -1208,10 +1239,11 @@ function vitroSeedStorage(store, origin, seed) {
             fillViewport: Boolean = false,
             slotId: String = "s0",
             base: String = "",
+            inherited: Map<String, String> = emptyMap(),
             grid: IslandGrid? = null,
         ): String {
             val tag = config.type.removePrefix("custom:")
-            val themeCss = themeCss(ctx, fillViewport)
+            val themeCss = themeCss(ctx, fillViewport, inherited)
             val resourceScripts = ctx.resources.joinToString("\n") { r ->
                 val inlineJs = decodeInlineModule(r.url)
                 val src = resourceUrl(r.url, base)
@@ -1290,7 +1322,21 @@ if (!customElements.get('ha-card')) {
       root.innerHTML = '<slot></slot><style>' + HA_CARD_CSS + '</style>';
       this._h = null;
     }
-    connectedCallback() { vitroUpgradeCard(this); }
+    connectedCallback() {
+      vitroUpgradeCard(this);
+      // HA's ha-card is a LitElement, and card-mod applies a card's card_mod from its firstUpdated, which card-mod
+      // patches onto ha-card's class (patch/ha-card.ts): Lit calls it once, in a microtask after the first connect,
+      // once the card that holds it has its config. This element calls it the same way, so card-mod (a Lovelace
+      // resource like any other) styles an island's card as it does in HA. Without card-mod, there is none to call.
+      if (this._vitroFirstUpdated) return;
+      this._vitroFirstUpdated = true;
+      Promise.resolve().then(() => {
+        if (typeof this.firstUpdated !== 'function') return;
+        // card-mod was there to style this card: its later hook (vitroCardModHook) leaves the page's card alone.
+        window.__vitroCardModOnHaCard = true;
+        try { Promise.resolve(this.firstUpdated(new Map())).catch(() => {}); } catch (e) {}
+      });
+    }
     attributeChangedCallback(name, _old, v) { if (name === 'header') this.header = v; }
     // HA: the header, when set, as an h1 above the card's content; none without one.
     set header(v) {
@@ -1313,6 +1359,19 @@ if (!customElements.get('ha-card')) {
       if (Object.prototype.hasOwnProperty.call(el, p)) { const v = el[p]; delete el[p]; el[p] = v; }
     }
   }
+}
+// Where card-mod (and the helpers thomasloven's cards share, auto-entities') find hass: HA's `home-assistant`, or
+// `hc-main`, the element of HA's Cast receiver, which holds the same hass. card-mod styles nothing until one has a
+// hass with its themes: without it, an island's card_mod never applied. The island stands in as `hc-main`, a hidden
+// element whose hass is the card's: `home-assistant` stays undefined, as cards that look inside HA's own page (Bubble
+// Card's view lookups) expect of an island. card-mod's templates then see `browser` as "CAST", as on a Cast screen.
+if (!customElements.get('home-assistant') && !customElements.get('hc-main')) {
+  customElements.define('hc-main', class extends HTMLElement {
+    get hass() { return window.__vitroHass; }
+    connectedCallback() { this.style.display = 'none'; }
+  });
+  const addMain = () => { if (!document.querySelector('hc-main')) document.body.appendChild(document.createElement('hc-main')); };
+  if (document.body) addMain(); else document.addEventListener('DOMContentLoaded', addMain);
 }
 if (!customElements.get('ha-icon')) {
   const iconCache = new Map();
@@ -1748,7 +1807,10 @@ function vitroFallbackCard(c) {
     });
     if (!cfg.title && !rowEls.length) card.textContent = cfg.type || 'card';
   };
-  card.setConfig = (next) => { cfg = next || {}; render(); };
+  // Its own config where card-mod looks for one (findConfig: `_config` before the host's), so the card_mod of the card
+  // around it never styles it.
+  card._config = cfg;
+  card.setConfig = (next) => { cfg = next || {}; card._config = cfg; render(); };
   Object.defineProperty(card, 'hass', { get() { return card._hass; }, set(h) { card._hass = h; render(); } });
   card.getCardSize = () => 1 + ids().length;
   render();
@@ -2395,6 +2457,9 @@ async function vitroCallApi(method, path, parameters, headers) {
   return body;
 }
 
+// Who listens for HA's themes_updated on this page (card-mod): told when the panel sends a new theme after the first.
+const vitroThemeListeners = new Set();
+let vitroThemeSeen = false;
 // hass.connection, as HA's own client (home-assistant-js-websocket's Connection) gives it to cards: commands and
 // subscriptions go over the bridge to the panel's one connection. A subscription the panel starts on HA's connection
 // is followed by its id (sid); the bridge sends its events, and the page asks for each again on a new bridge.
@@ -2447,6 +2512,12 @@ const vitroConnection = {
   get connected() { return haConnected; },
   subscribeMessage: vitroSubscribeMessage,
   subscribeEvents(callback, eventType) {
+    // HA's themes_updated, which card-mod listens for on every page: heard here from the panel's theme messages, not
+    // through one Home Assistant subscription per island page.
+    if (eventType === 'themes_updated' && typeof callback === 'function') {
+      vitroThemeListeners.add(callback);
+      return Promise.resolve(() => { vitroThemeListeners.delete(callback); return Promise.resolve(); });
+    }
     const msg = { type: 'subscribe_events' };
     if (eventType) msg.event_type = eventType;
     return vitroSubscribeMessage(callback, msg);
@@ -2727,7 +2798,14 @@ function connectBridge() {
         const style = document.getElementById('vitro-theme');
         if (style && typeof m.css === 'string') style.textContent = m.css;
         hassBase.themes = Object.assign({}, hassBase.themes, { darkMode: !!m.dark, default_theme: String(m.name || '') });
-        if (cardEl) feedCard();
+        vitroStackKeep = m.stack && typeof m.stack === 'object' ? m.stack : null;
+        if (cardEl) { feedCard(); vitroStackStyleCard(cardEl); }
+        // A theme after the first: HA's themes_updated for whoever listens (card-mod restyles from its themes).
+        if (vitroThemeSeen) {
+          const event = { event_type: 'themes_updated', data: {}, origin: 'LOCAL', time_fired: new Date().toISOString(), context: { id: '', parent_id: null, user_id: null } };
+          vitroThemeListeners.forEach((cb) => setTimeout(() => cb(event), 0));
+        }
+        vitroThemeSeen = true;
       } else if (m.type === 'config' && m.config && typeof m.config === 'object') {
         // HA's config as the panel has it now (a page made before it arrived had none): hass.config follows it.
         haConfig = m.config;
@@ -2829,6 +2907,7 @@ function feedCard() {
   cardUpdate += 1;
   threwThisUpdate = false;
   cardEl.hass = makeHass();
+  vitroStackRefresh();
 }
 function vitroOnCardThrow(err) {
   if (brokenSent || !cardEl) return;
@@ -2922,6 +3001,8 @@ async function boot() {
   wireEvents();
   if (!resizeWired) wireResize();
   settleCard(cardEl);
+  vitroStackStyleCard(cardEl);
+  vitroCardModHook(cardEl);
   // HA's own elements the card draws with that this page lacks (frontend-watch.js): its view goes to HA's frontend.
   vitroWatchFrontend(cardEl, { report: (tags, cards) => sendBridge({ type: 'needsFrontend', tags, cards }) });
 }
@@ -3035,6 +3116,122 @@ function wireResize() {
   if (window.ResizeObserver) new ResizeObserver(scheduleResize).observe(mount);
   resizeNow = scheduleResize;
   scheduleResize();
+}
+// stack-in-card 0.2.0's style on each card it holds (its _updateChildren and _updateStyle), when this island is one
+// of them (the panel's `stack` in its theme message, null otherwise): inline on the card's ha-card, `box-shadow:
+// none` and `border-radius: 0` once the card has rendered, and `background: transparent` half a second later (unless
+// a `keep` option or the card's `--keep-background: true` says otherwise). Inline, so card_mod's own sheet can't bring
+// them back, as in HA. A card that holds its cards in a #root or #card (a stack of its own) gets it on each of them.
+let vitroStackKeep = null;
+// Each element stack-in-card's style is on, with its own inline values from before: they come back when the style
+// changes or goes. An element the card dropped from the page is forgotten.
+const vitroStackStyled = new Map();
+// Saved and put back as longhands: a shorthand reads empty when only some of its longhands are set (an element's own
+// `margin-top` alone), and putting that back would drop them.
+const VITRO_STACK_PROPS = [
+  'box-shadow',
+  'background-color', 'background-image', 'background-position-x', 'background-position-y', 'background-size',
+  'background-repeat', 'background-attachment', 'background-origin', 'background-clip',
+  'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
+  'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+];
+function vitroStackRemember(e) {
+  if (!vitroStackStyled.has(e)) vitroStackStyled.set(e, VITRO_STACK_PROPS.map((p) => [p, e.style.getPropertyValue(p), e.style.getPropertyPriority(p)]));
+}
+function vitroStackRestore() {
+  vitroStackStyled.forEach((saved, e) => {
+    for (const [p, v, priority] of saved) { if (v) e.style.setProperty(p, v, priority); else e.style.removeProperty(p); }
+  });
+  vitroStackStyled.clear();
+}
+function vitroStackPrune() {
+  vitroStackStyled.forEach((_, e) => { if (!e.isConnected) vitroStackStyled.delete(e); });
+}
+function vitroStackStyleOne(e, withBg) {
+  if (!e || !e.style) return;
+  vitroStackRemember(e);
+  const keep = vitroStackKeep || {};
+  if (!keep.box_shadow) e.style.boxShadow = 'none';
+  if (!keep.background && withBg && getComputedStyle(e).getPropertyValue('--keep-background').trim() !== 'true') e.style.background = 'transparent';
+  if (!keep.border_radius) e.style.borderRadius = '0';
+}
+function vitroStackChildren(e, withBg, depth) {
+  if (!e || depth > 8) return;
+  const visit = (root) => root.childNodes.forEach((c) => {
+    if (c.tagName === 'STACK-IN-CARD') return;
+    if (c.style && !(vitroStackKeep && vitroStackKeep.margin)) { vitroStackRemember(c); c.style.margin = '0px'; }
+    vitroStackWait(c, withBg, depth + 1);
+  });
+  if (e.shadowRoot) {
+    const card = e.shadowRoot.querySelector('ha-card');
+    if (card) { vitroStackStyleOne(card, withBg); return; }
+    const root = e.shadowRoot.getElementById('root') || e.shadowRoot.getElementById('card');
+    if (root) visit(root);
+  } else {
+    if (typeof e.querySelector === 'function') { const card = e.querySelector('ha-card'); if (card) vitroStackStyleOne(card, withBg); }
+    if (e.childNodes) visit(e);
+  }
+}
+// Bumped whenever the stack's style is put back (other options, or no stack): a walk still waiting on a card's
+// update from before then styles nothing.
+let vitroStackGen = 0;
+function vitroStackWait(e, withBg, depth) {
+  const gen = vitroStackGen;
+  const done = e && e.updateComplete && typeof e.updateComplete.then === 'function' ? e.updateComplete : Promise.resolve();
+  Promise.resolve(done).catch(() => {}).then(() => {
+    if (gen !== vitroStackGen || !vitroStackKeep) return;
+    vitroStackChildren(e, withBg, depth || 0);
+  });
+}
+// The `keep` options and the card the style was last put on: the same again (a theme message that changed nothing
+// about the stack) only refreshes it, with no half second of the card's own background.
+let vitroStackAppliedKey = null;
+let vitroStackAppliedEl = null;
+let vitroStackBg = false;
+function vitroStackStyleCard(el) {
+  if (!el) return;
+  const key = vitroStackKeep ? JSON.stringify(vitroStackKeep) : null;
+  if (key === vitroStackAppliedKey && el === vitroStackAppliedEl) { vitroStackRefresh(); return; }
+  // Other options, or no longer a stack's card (a page handed to another build): the card's own look back first,
+  // and no walk still waiting styles it again.
+  vitroStackGen += 1;
+  vitroStackRestore();
+  vitroStackBg = false;
+  vitroStackAppliedKey = key;
+  vitroStackAppliedEl = el;
+  if (!vitroStackKeep) return;
+  vitroStackWait(el, false, 0);
+  setTimeout(() => {
+    if (!vitroStackKeep || cardEl !== el || vitroStackAppliedKey !== key) return;
+    vitroStackBg = true;
+    vitroStackWait(el, true, 0);
+  }, 500);
+}
+// The style again after each update the card gets (a card may draw a new ha-card), once per update, after it renders.
+let vitroStackQueued = false;
+function vitroStackRefresh() {
+  if (!vitroStackKeep || !cardEl || vitroStackQueued) return;
+  vitroStackQueued = true;
+  const el = cardEl;
+  Promise.resolve().then(() => {
+    vitroStackQueued = false;
+    if (!vitroStackKeep || cardEl !== el) return;
+    vitroStackPrune();
+    vitroStackWait(el, vitroStackBg, 0);
+  });
+}
+// card-mod's second way in, as HA's hui-card patch has it (patch/hui-card.ts): the card's card_mod applied on the card
+// itself, into its shadow root, once card-mod is defined. Only when the first way (the ha-card hook above) didn't run:
+// card-mod's script loaded after the card had drawn, so its ha-card's firstUpdated ran before card-mod patched it.
+function vitroCardModHook(el) {
+  customElements.whenDefined('card-mod').then(() => setTimeout(() => {
+    if (cardEl !== el || window.__vitroCardModOnHaCard || (el._cardMod && el._cardMod.length)) return;
+    const CardMod = customElements.get('card-mod');
+    const apply = CardMod && CardMod.applyToElement;
+    if (typeof apply !== 'function') return;
+    const cls = 'type-' + String(cfg.type || '').replace(':', '-');
+    try { Promise.resolve(apply(el, 'card', cfg.card_mod, { config: cfg }, true, cls)).catch(() => {}); } catch (e) {}
+  }, 0));
 }
 // Set once the card had its first render (its updateComplete, or a second after it was made): a 0 px card from then
 // on draws nothing, and its island collapses.

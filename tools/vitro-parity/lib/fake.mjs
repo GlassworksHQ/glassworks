@@ -33,5 +33,6 @@ srv.serve_forever()`;
   const home = JSON.parse(readFileSync(join(corpus, 'home.json'), 'utf8'));
   const res = await post('/vitro-parity/home', { ...home, fixtures_dir: join(corpus, 'fixtures'), dashboard: { title: id, views: views || [{ title: id, path: id, type: 'masonry', cards }] } });
   await post('/vitro-parity/case', { id, fixture: fixture || {} });
-  return { origin, home, now: Math.round(res.now * 1000), path: `/vitro-harness/${id}`, post };
+  // stop(): the fake ends now (otherwise it ends with this process), so a caller that goes on, a test, isn't kept alive.
+  return { origin, home, now: Math.round(res.now * 1000), path: `/vitro-harness/${id}`, post, stop: () => { try { child.kill(); } catch {} } };
 }

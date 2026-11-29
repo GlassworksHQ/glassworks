@@ -152,6 +152,13 @@ data class ResolvedTheme(
      * clamped to 0.7..2.2. Cards apply it through [dev.glassworks.engine.vitro.ui.VitroCardContext.scaledSp].
      */
     val fontScale: Float = 1f,
+    /**
+     * The theme's own variables as HA's page sets them on `<html>` (applyThemesOnElement): the theme's values for this
+     * mode as written, `var()` and all, and the `rgb-<name>` HA derives from each `#hex` one the theme doesn't set
+     * itself ([ThemeResolver.derivedRgb]). An island declares them over HA's own ([HaRootVars]) and lets its browser
+     * resolve them, as HA's page does.
+     */
+    val themeDeclared: Map<String, String> = emptyMap(),
 ) {
     private fun themeVar(key: String): String? =
         vars[key]?.takeIf { themeVarNames == null || key in themeVarNames }
@@ -189,15 +196,26 @@ data class ResolvedTheme(
     }
 
     /** Export resolved CSS custom properties for Tier 3 Micro-Web Islands so web cards match native cards. */
-    fun toCssRootBlock(): String = buildString {
+    /**
+     * The island page's `:root`, declared as HA's page has it: HA's own variables for this mode as its frontend
+     * declares them ([HaRootVars]), then the theme's ([themeDeclared]) over them, then [inherited]: the custom
+     * properties the cards around the island set in their card_mod (`ha-card { --primary-text-color: … }` on a stack),
+     * which reach a card inside them through HA's shadow roots. The island's browser resolves them, so a name HA derives
+     * from another (`--mdc-theme-primary: var(--primary-color)`) follows the theme, and a theme value in a reference
+     * cycle is invalid there as in HA.
+     */
+    fun toCssRootBlock(inherited: Map<String, String> = emptyMap()): String = buildString {
         append(":root {\n")
-        for ((k, v) in vars) {
-            if (k.startsWith("card-mod-")) continue
+        fun put(k: String, v: String) {
+            if (k.startsWith("card-mod-")) return
             // This block goes inside an island's <style>: no angle brackets, so a theme value can't close it.
             val safeKey = k.filter { it != '<' && it != '>' && it != '\n' && it != ';' && it != '{' && it != '}' }
             val safeVal = v.replace("\n", " ").replace(";", "").filter { it != '<' && it != '>' }
             append("  --").append(safeKey).append(": ").append(safeVal).append(";\n")
         }
+        for ((k, v) in HaRootVars.of(dark)) if (k !in themeDeclared && k !in inherited) put(k, v)
+        for ((k, v) in themeDeclared) if (k !in inherited) put(k, v)
+        for ((k, v) in inherited) put(k, v)
         append("}\n")
     }
 
@@ -468,6 +486,36 @@ object ThemeResolver {
         "state-inactive-color" to "#9e9e9e",
     )
 
+    /**
+     * The `rgb-<name>` variables HA's frontend derives when it applies a theme (`processTheme` in
+     * apply_themes_on_element.ts, frontends 20261028.5 and 20261125.1): for each value that starts with `#` and parses
+     * as a color, unless the theme sets that `rgb-` name itself, the color's red, green and blue joined by commas
+     * (`56,189,248`; `#rgb` widened, an alpha dropped).
+     */
+    internal fun derivedRgb(theme: Map<String, String>): Map<String, String> {
+        var out: LinkedHashMap<String, String>? = null
+        for ((k, v) in theme) {
+            if (!v.startsWith("#")) continue
+            val key = "rgb-$k"
+            if (key in theme) continue
+            val rgb = hexRgb(v) ?: continue
+            (out ?: LinkedHashMap<String, String>().also { out = it })[key] = rgb
+        }
+        return out ?: emptyMap()
+    }
+
+    /** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` as `r,g,b` (HA's hex2rgb after culori's formatHex); null otherwise. */
+    internal fun hexRgb(value: String): String? {
+        val h = value.trim().removePrefix("#")
+        if (h.any { Character.digit(it, 16) < 0 }) return null
+        val six = when (h.length) {
+            3, 4 -> buildString { for (c in h.take(3)) append(c).append(c) }
+            6, 8 -> h.take(6)
+            else -> return null
+        }
+        return (0 until 3).joinToString(",") { six.substring(it * 2, it * 2 + 2).toInt(16).toString() }
+    }
+
     /** The theme [resolve] draws [overrideTheme] with: that one, or else the catalog's default for the mode. */
     fun pickedName(catalog: ThemeCatalog, dark: Boolean, overrideTheme: String?): String =
         overrideTheme?.takeIf { it.isNotBlank() && it != "Backend-selected" }
@@ -480,20 +528,36 @@ object ThemeResolver {
         overrideTheme: String? = null,
         viewBackground: String? = null,
     ): ResolvedTheme {
-        val raw = LinkedHashMap<String, String>(if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS)
-        // HA 2026.12's base theme made a cover's active color blue; before, it was purple.
-        if (!HaRelease.atLeast(catalog.haVersion, 2026, 12)) raw["state-cover-active-color"] = "#926bc7"
+        // HA's own variables for the mode ([HaRootVars], as its frontend declares them).
+        val ha = HaRootVars.of(dark)
+        // Vitro's defaults, except where HA's page declares the name: there HA's declaration, which may follow another
+        // of HA's (`--primary-color: var(--ha-color-primary-40)`), so a theme that sets that one moves both, as in HA.
+        val defaults = if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS
+        val raw = LinkedHashMap<String, String>(defaults.size + 32)
+        for ((k, v) in defaults) raw[k] = ha[k] ?: v
+        // What the Home Assistant in use declares otherwise than the release [HaRootVars] was read from: in an island
+        // too. HA 2026.12's base theme made a cover's active color blue; before, it was purple.
+        val release = LinkedHashMap<String, String>()
+        if (!HaRelease.atLeast(catalog.haVersion, 2026, 12)) release["state-cover-active-color"] = "#926bc7"
+        raw.putAll(release)
         val pickedName = pickedName(catalog, dark, overrideTheme)
 
+        // The theme as HA's applyThemesOnElement sets it: its values for the mode, and an `rgb-<name>` for each `#hex`
+        // one it doesn't give an rgb of its own. Those replace Vitro's defaults of the same names.
+        val declared = LinkedHashMap<String, String>()
         catalog.themes[pickedName]?.let { def ->
             // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
-            // (HaPalette); its own keys, applied next, still win.
+            // (HaPalette), set with the theme as HA's applyThemesOnElement sets it; its own keys, applied next, still win.
             if (pickedName != "default" && HaRelease.atLeast(catalog.haVersion, 2026, 12)) {
-                raw.putAll(HaPalette.rulesFor(def.base + (if (dark) def.dark else def.light), dark, ::parseColor))
+                declared.putAll(HaPalette.rulesFor(def.base + (if (dark) def.dark else def.light), dark, ::parseColor))
             }
-            raw.putAll(def.base)
-            raw.putAll(if (dark) def.dark else def.light)
+            declared.putAll(def.base)
+            declared.putAll(if (dark) def.dark else def.light)
         }
+        val derived = derivedRgb(declared)
+        raw.putAll(declared)
+        raw.putAll(derived)
+        val themeDeclared: Map<String, String> = release + declared + derived
 
         val themeVarNames = LinkedHashSet<String>()
         catalog.themes[pickedName]?.let { def ->
@@ -505,8 +569,15 @@ object ThemeResolver {
         // one with no fallback (`b: var(--a)` with `a` in a cycle): left out of the scope, so a `var()` of one takes
         // its fallback (as the card parser does). They're left out of the result entirely, not exported empty:
         // `--b: ;` would be a valid empty value, and an island's `var(--b, fallback)` would never take its fallback.
-        val invalid = invalidNames(raw)
-        val scope: Map<String, String> = if (invalid.isEmpty()) raw else raw - invalid
+        // HA's variables are defined around the theme, as on HA's page: a theme value that names one
+        // (`var(--ha-color-surface-default)`) takes HA's value instead of being invalid, and one of HA's that names a
+        // theme's (`--mdc-theme-primary: var(--primary-color)`) the theme's. Validity is decided over that combined map,
+        // as the browser does, so a cycle through one of HA's (`primary-color: var(--mdc-theme-primary)`) is one. HA's
+        // table alone is valid, so only what [raw]'s values reach can be invalid: that part is checked.
+        val invalid = invalidNames(reachedThrough(raw, ha))
+        val own: Map<String, String> = if (invalid.isEmpty()) raw else raw - invalid
+        // An invalid name hides HA's default of that name: a `var()` of it takes its fallback.
+        val scope: Map<String, String> = if (ha.isEmpty()) own else (if (invalid.isEmpty()) ha else ha - invalid) + own
         val resolved = LinkedHashMap<String, String>(raw.size)
         for (k in raw.keys) {
             if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0)
@@ -557,6 +628,7 @@ object ThemeResolver {
             cardGapDp = cardGap,
             viewPaddingDp = viewPad,
             themeVarNames = themeVarNames,
+            themeDeclared = themeDeclared,
             fontScale = parseFontScale(resolved),
         )
     }
@@ -613,6 +685,28 @@ object ThemeResolver {
      * The names of [raw] that are invalid at computed-value time: those in a cycle, and (to a fixed point) those whose
      * value uses a missing or invalid name through a `var()` with no fallback (a fallback that does the same counts).
      */
+    /**
+     * [raw] with [ha] around it, cut to what [raw]'s values reach: every name of [raw], and each of [ha]'s that a
+     * value reached names (through any number of [ha]'s), with the value in force ([raw]'s over [ha]'s).
+     */
+    internal fun reachedThrough(raw: Map<String, String>, ha: Map<String, String>): Map<String, String> {
+        if (ha.isEmpty()) return raw
+        val out = LinkedHashMap<String, String>(raw)
+        val queue = ArrayDeque(raw.values)
+        while (queue.isNotEmpty()) {
+            val v = queue.removeFirst()
+            if ("var(" !in v) continue
+            for (m in VAR_NAME.findAll(v)) {
+                val name = m.groupValues[1]
+                if (name in out) continue
+                val haValue = ha[name] ?: continue
+                out[name] = haValue
+                queue.addLast(haValue)
+            }
+        }
+        return out
+    }
+
     internal fun invalidNames(raw: Map<String, String>, outside: Set<String> = emptySet()): Set<String> {
         val invalid = HashSet(cyclicNames(raw))
         while (true) {
