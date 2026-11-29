@@ -55,6 +55,8 @@ line of each version is what Home Assistant shows on the update card. A change o
   entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
   four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
   and respond to taps exactly as before.
+- **The app starts faster.** The app now tells Android which of its code runs at start, so Android prepares that code
+  ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
 
 
 ### Fixed

@@ -68,6 +68,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   longer slow down the first draw. If neither shows within 10 seconds, for example when Home Assistant can't be
   reached, they start anyway. Once started, they work as before. With Vitro on, the dashboard also asks Home
   Assistant for its states as soon as it gets the layout.
+- **The app starts faster after a restart.** Android now checks the app's code once, when it installs an update,
+  instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
+  app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
+  it optimizes its apps.
 
 
 ### Fixed
