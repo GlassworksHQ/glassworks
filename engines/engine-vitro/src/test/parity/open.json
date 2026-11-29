@@ -3,7 +3,7 @@
  "mirror/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",
-  "pixel": 0.0167,
+  "pixel": 0.0168,
   "bounds": 1.9,
   "font": 8,
   "missingText": 0,
@@ -13,11 +13,11 @@
  "mirror/d-sections-home": {
   "owner": "#799",
   "issue": "#1024",
-  "pixel": 0.0157,
+  "pixel": 0.0144,
   "bounds": 2.0,
   "font": 0.0,
   "missingText": 0,
-  "region": 0.17,
+  "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
  },
  "mirror/entities-secondary-info": {
@@ -84,10 +84,10 @@
   "owner": "#799",
   "issue": "#1048",
   "pixel": 0.0198,
-  "bounds": 11.2,
+  "bounds": 7.7,
   "font": 0.0,
   "missingText": 0,
-  "region": 0.26,
+  "region": 0.22,
   "reason": "small height differences add up on a real-shaped tablet home (found by the generated cases: a 16 px region differs in color: Δ0.26 > 0.10 at 132,1280; bounds Δ11.2 px > 2.0)"
  },
  "mirror/r-wall-panel": {
@@ -113,7 +113,7 @@
  "s1/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",
-  "pixel": 0.0172,
+  "pixel": 0.0173,
   "bounds": 1.8,
   "font": 8,
   "missingText": 0,
@@ -123,11 +123,11 @@
  "s1/d-sections-home": {
   "owner": "#799",
   "issue": "#1024",
-  "pixel": 0.0173,
+  "pixel": 0.0153,
   "bounds": 1.5,
   "font": 0.0,
   "missingText": 1,
-  "region": 0.17,
+  "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
  },
  "s1/entities-secondary-info": {
@@ -149,6 +149,16 @@
   "missingText": 0,
   "region": 0.19,
   "reason": "Header toggle shown where HA shows none (#928's _showHeaderToggle fix)"
+ },
+ "s1/entities-special-rows-theme-primary": {
+  "owner": "#799",
+  "issue": "#1051",
+  "pixel": 0.0088,
+  "bounds": 0.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.16,
+  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
  },
  "s1/m-alarm-panel-alarm-control-panel-unavailable": {
   "owner": "#799",
@@ -293,7 +303,7 @@
  "s1/r-subview-room": {
   "owner": "#799",
   "issue": "#1047",
-  "pixel": 0.0558,
+  "pixel": 0.0543,
   "bounds": 220,
   "font": 0,
   "missingText": 0,
@@ -303,11 +313,11 @@
  "s1/r-tablet-home": {
   "owner": "#799",
   "issue": "#1048",
-  "pixel": 0.0134,
-  "bounds": 10.6,
+  "pixel": 0.0132,
+  "bounds": 7.1,
   "font": 0.0,
   "missingText": 0,
-  "region": 0.24,
+  "region": 0.21,
   "reason": "small height differences add up on a real-shaped tablet home (found by the generated cases: a 16 px region differs in color: Δ0.24 > 0.10 at 56,1064; bounds Δ10.6 px > 2.0)"
  },
  "s1/r-wall-panel": {
@@ -1880,11 +1890,11 @@
  "s1/s-shopping-list-title-living-room": {
   "owner": "#799",
   "issue": "#1044",
-  "pixel": 0.0588,
-  "bounds": 25.6,
+  "pixel": 0.0488,
+  "bounds": 26.6,
   "font": 0,
   "missingText": 0,
-  "region": 0.47,
+  "region": 0.48,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
  },
  "s1/s-shortcut-description-lights-and-blinds": {
@@ -2250,21 +2260,21 @@
  "s1/s-todo-list-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.0836,
+  "pixel": 0.0429,
   "bounds": 254,
   "font": 0,
   "missingText": 1,
-  "region": 0.2,
+  "region": 0.14,
   "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 8.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,24; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-todo-list-title-living-room": {
   "owner": "#799",
   "issue": "#1044",
-  "pixel": 0.0588,
-  "bounds": 25.6,
+  "pixel": 0.0488,
+  "bounds": 26.6,
   "font": 0,
   "missingText": 0,
-  "region": 0.47,
+  "region": 0.48,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
  },
  "s1/s-vertical-stack-cards-unset": {
@@ -2441,11 +2451,11 @@
  "tablet/d-sections-home": {
   "owner": "#799",
   "issue": "#1024",
-  "pixel": 0.0083,
+  "pixel": 0.0068,
   "bounds": 0.2,
   "font": 0.0,
   "missingText": 1,
-  "region": 0.18,
+  "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
  },
  "tablet/entities-secondary-info": {
@@ -2468,6 +2478,16 @@
   "region": 0.18,
   "reason": "Header toggle shown where HA shows none (#928's _showHeaderToggle fix)"
  },
+ "tablet/entities-special-rows-theme-primary": {
+  "owner": "#799",
+  "issue": "#1051",
+  "pixel": 0.0058,
+  "bounds": 0.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.2,
+  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
+ },
  "tablet/mushroom-light-horizontal": {
   "owner": "#799",
   "issue": "#1013",
@@ -2481,7 +2501,7 @@
  "tablet/r-subview-room": {
   "owner": "#799",
   "issue": "#1047",
-  "pixel": 0.0284,
+  "pixel": 0.0272,
   "bounds": 254,
   "font": 0,
   "missingText": 0,
@@ -2491,8 +2511,8 @@
  "tablet/r-tablet-home": {
   "owner": "#799",
   "issue": "#1048",
-  "pixel": 0.0074,
-  "bounds": 8.0,
+  "pixel": 0.0062,
+  "bounds": 4.6,
   "font": 0.0,
   "missingText": 0,
   "region": 0.21,
@@ -2517,13 +2537,5 @@
   "missingText": 0,
   "region": 0.2,
   "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
- },
- "s1/entities-special-rows-theme-primary": {
-  "owner": "#799",
-  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
- },
- "tablet/entities-special-rows-theme-primary": {
-  "owner": "#799",
-  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
  }
 }
