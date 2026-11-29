@@ -64,6 +64,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /** Inter's semibold weight (the variable font takes any weight; core's [Inter] names only up to medium). */
 private const val INTER_SEMIBOLD = 600
@@ -509,8 +510,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // ha-tile-info: 14 px / 500 on a 22.4 px line over 12 px on a 14.4 px line, both centered in their box.
             titleView.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             stateView.gravity = titleView.gravity
-            titleView.letterSpacing = 0.1f / 14f
-            stateView.letterSpacing = 0.4f / 12f
+            titleView.setCssLetterSpacing(0.1f / 14f)
+            stateView.setCssLetterSpacing(0.4f / 12f)
             // ha-tile-info's fixed-height cell: the primary centred in its 32 px box, 2 px over the secondary, the
             // block at least 48 px tall and centred (`justify-content: center`), so a hidden state keeps the height.
             if (fixedInfo) {
@@ -2081,12 +2082,14 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val domain = s?.domain ?: config.entity?.substringBefore('.').orEmpty()
         val iconName = MdiIcons.resolveIconName(config.icon, s)
         if (isTile && s != null) {
-            // ha-tile-icon: a 24 px glyph in the 36 px shape, in `--tile-color`; the shape only when the icon acts.
+            // ha-tile-icon: a 24 px glyph in the 36 px shape, in `--tile-color`; the shape (`.container.background`)
+            // only when the icon acts and shows no picture. An unavailable entity keeps it, in the unavailable color:
+            // ha-tile-icon's `interactive` follows the config alone (hasTileIconAction), not the state.
             val inset = ctx.px(6f)
             iconWrap.setPadding(inset, inset, inset, inset)
             val color = tileColor(s)
             iconBadge.setIcon(iconName, iconBadge.tintColor)
-            if (!iconInteractive || s.state == "unavailable" || pictureShown) {
+            if (!iconInteractive || pictureShown) {
                 badgeAnimator?.cancel()
                 badgeAnimator = null
                 badgeColor = null
@@ -2916,6 +2919,19 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
 
     val isOn: Boolean get() = on
 
+    init {
+        // A switch is always a control: focusable from the start, so one built disabled (an unavailable entity) still
+        // takes keyboard focus once it's enabled, when no layout pass runs VitroAccess's defaults again.
+        isFocusable = true
+    }
+
+    /** ha-switch disabled (an unavailable entity): the control at `--ha-switch-disabled-opacity`, 0.3. */
+    override fun setEnabled(enabled: Boolean) {
+        if (enabled == isEnabled) return
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else DISABLED_OPACITY
+    }
+
     /** `ha-switch`: a switch for TalkBack, checked while on. */
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
@@ -2975,6 +2991,7 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         const val OFF_THUMB_LIGHT = 0xFF757575.toInt()
         const val OFF_THUMB_DARK = 0xFF9E9E9E.toInt()
         const val SLIDE_MS = 180L
+        const val DISABLED_OPACITY = 0.3f
     }
 }
 
@@ -3135,10 +3152,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     refreshFilter()
                 }
                 val active = s?.isActive == true
-                row.setIcon(
-                    MdiIcons.resolveIconName(rowCfg.icon, s),
-                    if (active) s.lightTintColor() ?: ctx.theme.activeColor(s.domain) else ctx.theme.stateIconColor,
-                )
+                row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), rowBadgeTint(ctx, s))
                 val setsBefore = row.textSets
                 rendering = true
                 try {
@@ -3147,6 +3161,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                         // ha-entity-toggle's label: "Toggle Desk lamp".
                         switchView.contentDescription = "Toggle ${row.nameText}"
                         switchView.setOn(active)
+                        // ha-entity-toggle: `.disabled=${stateObj.state === UNAVAILABLE}`.
+                        switchView.isEnabled = s?.state != "unavailable"
                     } else {
                         // hui-sensor-entity-row and hui-simple-entity-row draw a timestamp with hui-timestamp-display.
                         TimestampText.showRowState(row, getState, setState, s, s?.formattedState() ?: "…", ctx.now, { ctx.store[it] }, ctx.main)
@@ -3272,11 +3288,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
 
             fun renderRow(s: EntityState?) {
                 val active = s?.isActive == true
-                val tint = when {
-                    control != null -> controlRowTint(ctx, s)
-                    active -> s.lightTintColor() ?: ctx.theme.activeColor(s.domain)
-                    else -> ctx.theme.stateIconColor
-                }
+                val tint = if (control != null) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
                 // Only a text that changed is set: setText lays the row out again even for the same words.
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
@@ -3294,7 +3306,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 when {
                     control != null -> control.update(s)
                     // The header switch follows its entities through its own subscriptions (below), not the rows'.
-                    switchView != null -> switchView.setOn(active)
+                    switchView != null -> {
+                        switchView.setOn(active)
+                        // ha-entity-toggle: `.disabled=${stateObj.state === UNAVAILABLE}`.
+                        switchView.isEnabled = s?.state != "unavailable"
+                    }
                     isCover -> Unit
                     // hui-sensor-entity-row and hui-simple-entity-row draw a timestamp with hui-timestamp-display.
                     valueView != null -> ctx.showTimestampOr(valueView, s, s?.formattedState() ?: "…")
@@ -3456,6 +3472,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             for (p in props) HaStateColor.property(ctx, p)?.let { return it }
             return ctx.theme.stateIconColor
         }
+        /**
+         * state-badge's icon color on an entity row: hui-entities-card gives its rows `color: "state"` (its default,
+         * the only one the compat rule claims), so the badge takes `stateColorCss` (`--state-unavailable-color` when
+         * unavailable, an inactive state keeping `--state-icon-color`), then `rgb_color`, then the climate's
+         * `hvac_action`, under the brightness filter (`stateColorBrightness`): a dimmed light's icon is darker.
+         */
+        fun rowBadgeTint(ctx: VitroCardContext, s: EntityState?): Int =
+            stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
+
         /** The header toggle counts and switches HA's DOMAINS_TOGGLE ([ActionConfig.DOMAINS_TOGGLE]). */
         fun EntityRowConfig.countsForHeaderToggle(): Boolean =
             (isEntity || rowType == "button") && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
@@ -3757,7 +3782,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val hView = textView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            letterSpacing = 0.1f / (if (isSubtitle) 14f else 16f)
+            setCssLetterSpacing(0.1f / (if (isSubtitle) 14f else 16f))
         }
         if ("{{" in heading) {
             bind { ctx.subscribeTemplate(heading) { rendered -> ctx.main.post { hView.text = rendered } } }
@@ -3830,7 +3855,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
         val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
         val icon = MdiIconView(ctx.context)
-        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; letterSpacing = 0.1f / 14f }
+        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; setCssLetterSpacing(0.1f / 14f) }
         val item = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -3958,7 +3983,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 setTextColor(ctx.theme.primaryTextColor)
                 typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 24f)
                 includeFontPadding = false
-                letterSpacing = -0.012f
+                setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
