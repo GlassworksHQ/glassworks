@@ -25,6 +25,18 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
     assert.match(ell.visible, /^Hallway Ceil.*…$/);
     assert.equal(ell.ellipsized, true);
     assert.equal(ell.lines, 1);
+    // The run's box takes the ellipsis in, as Vitro's dump does: it ends where the ellipsis does, at most the
+    // container's edge (120 px), and past the last character kept.
+    const kept = await page.evaluate(() => {
+      const n = document.querySelector('.c.e').firstChild;
+      const r = document.createRange();
+      const t = n.textContent;
+      let right = 0;
+      for (let i = 0; i < t.length; i++) { r.setStart(n, i); r.setEnd(n, i + 1); const b = r.getBoundingClientRect(); if (b.right <= 120 && t[i] !== ' ') right = Math.max(right, b.right); }
+      return right;
+    });
+    assert.ok(ell.box.x + ell.box.w > kept + 4, `box ends at ${ell.box.x + ell.box.w}, last kept character at ${kept}`);
+    assert.ok(ell.box.x + ell.box.w <= 120.5, `box ends at ${ell.box.x + ell.box.w}`);
     assert.ok(!clip.visible.includes('…') && clip.visible.length < clip.text.length, clip.visible);
     assert.equal(clamp.lines, 2);
     assert.ok(clamp.visible.endsWith('…'), clamp.visible);

@@ -37,6 +37,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 // ---------------------------------------------------------------------------------------------
 // The data: HA's computeHistory, mergeHistoryResults and the chart data modules
@@ -479,7 +480,7 @@ internal fun historyPath(entityIds: List<String>, startMs: Long): String {
 internal fun cssText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR) = TextView(ctx.context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
-    typeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
+    cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
     includeFontPadding = false
 }
 

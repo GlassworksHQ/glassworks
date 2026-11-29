@@ -40,6 +40,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** One calendar event: times in epoch ms, an all-day event from its first day's local midnight. */
 data class CalendarEvent(
@@ -474,7 +475,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
     }
 

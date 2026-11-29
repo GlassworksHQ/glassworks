@@ -50,6 +50,7 @@ import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHis
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
+import { interBytes } from './lib/inter.mjs';
 import { launch } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 
@@ -617,12 +618,9 @@ async function robotoFaces() {
  * collection resolves every weight under 400 to Inter Thin, and HA's light text came out hairline-thin. One face for
  * the whole weight axis; Chromium sets the optical size from the font size, as Vitro does (Inter.opticalSize).
  */
-const INTER_FILE = join(ROOT, 'core', 'src', 'main', 'res', 'font', 'inter.ttf');
-const INTER_SHA256 = '29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031';
 function interFace() {
-  const bytes = readFileSync(INTER_FILE);
-  const digest = createHash('sha256').update(bytes).digest('hex');
-  if (digest !== INTER_SHA256) fail(`Inter: ${INTER_FILE} isn't the pinned file (SHA-256 ${digest})`);
+  let bytes;
+  try { bytes = interBytes(); } catch (e) { fail(e.message); }
   return { family: 'Inter', weight: '100 900', data: bytes.toString('base64') };
 }
 

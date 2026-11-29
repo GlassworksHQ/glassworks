@@ -64,6 +64,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** HA's `hold_action` for a card: the configured one, else `more-info` when there's an entity to show. */
 private fun holdFor(raw: JSONObject, entityId: String?): ActionConfig =
@@ -76,7 +77,7 @@ private fun label(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = In
     TextView(ctx.context).apply {
         textSize = sp
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, sp)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
         includeFontPadding = false
     }
 
@@ -651,7 +652,7 @@ private class GaugeCanvasView(
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = textColor
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
         textAlign = Paint.Align.CENTER
     }
     private val oval = RectF()
@@ -1412,7 +1413,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val big = if (tall) 28f else 24f
         for (v in listOf(condition, temp)) {
             v.textSize = ctx.scaledSp(big)
-            v.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(big))
+            v.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(big))
             v.layoutParams = v.layoutParams.apply { height = (big * 1.2f * ctx.dp).roundToInt() }
         }
         (forecastRow.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (tall) 16f else 12f)
@@ -1732,18 +1733,18 @@ internal class GaugeRingView(
     }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = textColor
-        typeface = VitroFonts.typeface(context, Inter.MEDIUM, 32f)
+        cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 32f)
         textAlign = Paint.Align.LEFT
         fontFeatureSettings = "tnum"
     }
     private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = secondaryColor
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
         textAlign = Paint.Align.LEFT
     }
     private val secondaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = secondaryColor
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 12f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 12f)
         textAlign = Paint.Align.CENTER
         fontFeatureSettings = "tnum"
     }

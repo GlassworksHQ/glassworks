@@ -44,6 +44,7 @@ import java.util.TimeZone
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 // The small built-in cards of Home Assistant 2026.11 (frontend 20261028.8), each drawn as its `hui-*-card.ts` draws
 // it: statistic, date, plant-status, toggle-group, shortcut and alert, and HA's error card for a config HA can't build.
@@ -59,7 +60,7 @@ private fun smallText(ctx: VitroCardContext, cssPx: Float, color: Int, weight: I
         val sp = ctx.scaledSp(cssPx)
         textSize = sp
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, sp)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
