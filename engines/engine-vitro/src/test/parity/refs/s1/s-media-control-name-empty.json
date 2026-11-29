@@ -1,7 +1,7 @@
 {
  "case": "s-media-control-name-empty",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -132,7 +132,6 @@
     "component.media_player.entity_component._.state.on": "On",
     "component.media_player.entity_component._.state.paused": "Paused",
     "component.media_player.entity_component._.state.playing": "Playing",
-    "component.media_player.entity_component._.state.standby": "Standby",
     "component.media_player.entity_component._.state_attributes.app_id.name": "App ID",
     "component.media_player.entity_component._.state_attributes.app_name.name": "App",
     "component.media_player.entity_component._.state_attributes.entity_picture_local.name": "Local accessible entity picture",
