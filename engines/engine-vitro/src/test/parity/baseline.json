@@ -599,5 +599,271 @@
   "font": 0.0,
   "missingText": 0,
   "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.44% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's card_mod surface, slot and height match HA's"
+ },
+ "s1/s-mushroom-climate-fill_container-true": {
+  "pixel": 0.04,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-icon_type-entity-picture": {
+  "pixel": 0.04,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-icon_type-none": {
+  "pixel": 0.04,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-primary_info-last-changed": {
+  "pixel": 0.0201,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-primary_info-last-updated": {
+  "pixel": 0.0201,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-primary_info-state": {
+  "pixel": 0.0315,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-secondary_info-last-changed": {
+  "pixel": 0.0337,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-secondary_info-last-updated": {
+  "pixel": 0.0337,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-secondary_info-name": {
+  "pixel": 0.0447,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-climate-secondary_info-none": {
+  "pixel": 0.0268,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-cover-fill_container-true": {
+  "pixel": 0.0213,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-cover-icon_type-entity-picture": {
+  "pixel": 0.0213,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-cover-icon_type-none": {
+  "pixel": 0.0213,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-cover-primary_info-state": {
+  "pixel": 0.0239,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-cover-secondary_info-name": {
+  "pixel": 0.0213,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-entity-secondary_info-last-changed": {
+  "pixel": 0.0303,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-entity-secondary_info-last-updated": {
+  "pixel": 0.0303,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-entity-secondary_info-name": {
+  "pixel": 0.0308,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-fill_container-true": {
+  "pixel": 0.026,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-icon_animation-true": {
+  "pixel": 0.026,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-icon_type-entity-picture": {
+  "pixel": 0.026,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-icon_type-none": {
+  "pixel": 0.026,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-secondary_info-last-changed": {
+  "pixel": 0.0374,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-secondary_info-last-updated": {
+  "pixel": 0.0374,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-secondary_info-name": {
+  "pixel": 0.0365,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-fan-secondary_info-none": {
+  "pixel": 0.0251,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-light-secondary_info-last-changed": {
+  "pixel": 0.0303,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-light-secondary_info-last-updated": {
+  "pixel": 0.0303,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-light-secondary_info-name": {
+  "pixel": 0.0308,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-number-secondary_info-name": {
+  "pixel": 0.0263,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-fill_container-true": {
+  "pixel": 0.0256,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-icon_animation-true": {
+  "pixel": 0.0256,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-icon_type-entity-picture": {
+  "pixel": 0.0256,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-icon_type-none": {
+  "pixel": 0.0256,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-secondary_info-last-changed": {
+  "pixel": 0.0282,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-secondary_info-last-updated": {
+  "pixel": 0.0282,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-secondary_info-name": {
+  "pixel": 0.0351,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "s1/s-mushroom-vacuum-secondary_info-none": {
+  "pixel": 0.0213,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
  }
 }
