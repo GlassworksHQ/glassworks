@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.SensorGraphCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.cards.StatisticCardView
@@ -257,6 +258,30 @@ class ConfigOptionParityTest {
             "title": "Kitchen", "entities": ["light.kitchen"]}"""))
         assertTrue(shownTexts(titled).toString(), "Kitchen" in shownTexts(titled))
         assertFalse(shownTexts(titled).toString(), shownTexts(titled).any { "Kettle" in it })
+    }
+
+    @Test
+    fun anEmptyNameHidesTheDrawnNameButTalkBackStillReadsTheEntity() {
+        // HeyDeer on #1101: name "" empties what's drawn, never what TalkBack reads.
+        val glance = PictureCardView(ctx(), card("""{"type": "picture-glance", "image": "/static/x.png",
+            "entities": [{"entity": "light.kitchen", "name": ""}]}"""))
+        assertTrue(all(glance).map { it.contentDescription?.toString() }.toString(),
+            all(glance).any { it.contentDescription?.toString() == "Kitchen Pendant" })
+        // The full row layout (secondary_info), with a toggle: "Toggle Kettle", not "Toggle ".
+        val row = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [{"entity": "switch.kettle", "name": "",
+            "secondary_info": "last-changed"}]}"""))
+        val labels = all(row).mapNotNull { it.contentDescription?.toString() }
+        assertTrue(labels.toString(), "Toggle Kettle" in labels)
+        assertFalse(labels.toString(), "Toggle " in labels)
+        assertFalse(shownTexts(row).toString(), shownTexts(row).any { it == "Kettle" })
+    }
+
+    @Test
+    fun miniGraphCardFallsBackOnAnEmptyNameAsItsRenderNameDoes() {
+        // mini-graph-card 0.13.0: `config.name || computeName(0)`, so an empty name is the entity's.
+        val graph = SensorGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card", "name": "",
+            "entities": [{"entity": "sensor.humidity", "name": ""}]}"""))
+        assertTrue(shownTexts(graph).toString(), "Humidity" in shownTexts(graph))
     }
 
     // --- empty heading and Mushroom's empty card (#1049) ---

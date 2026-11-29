@@ -142,7 +142,8 @@ class SensorGraphCardView(ctx: VitroCardContext, private val config: CardConfig)
             observe(primaryId) { s ->
                 // Resolved for the entity the graph names and its state: an entity on no registry entry is its
                 // friendly name, as in HA.
-                titleView.text = config.nameFor(primaryId, s) ?: config.title ?: s?.friendlyName ?: primaryId
+                // mini-graph-card's renderName: `config.name || computeName(0)`, so an empty name falls back too.
+                titleView.text = config.nameFor(primaryId, s)?.ifEmpty { null } ?: config.title ?: s?.friendlyName ?: primaryId
                 valueView.text = s?.formattedState() ?: "…"
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.primaryColor)
             }
@@ -256,7 +257,7 @@ class SensorGraphCardView(ctx: VitroCardContext, private val config: CardConfig)
             item.addView(name)
             // mini-graph-card's computeName: the series' own `name`, else its friendly name, else its id.
             val row = config.entities().firstOrNull { it.isEntity && it.entity == id }
-            observe(id) { s -> name.text = row?.nameFor(s) ?: s?.friendlyName ?: id }
+            observe(id) { s -> name.text = row?.nameFor(s)?.ifEmpty { null } ?: s?.friendlyName ?: id }
             legend.addView(item)
         }
     }

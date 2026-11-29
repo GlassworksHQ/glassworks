@@ -73,7 +73,8 @@ internal object EntityRowControls {
 
     /**
      * The control for [row]'s domain, or null when it isn't one of [DOMAINS]. [name] is the row's name as HA's
-     * `formatEntityName` gives it (the dropdown's label, TalkBack's labels); [rowContentWidth] the row's width inside
+     * `formatEntityName` gives it, or the entity's name when `name: ""` hides it (TalkBack's labels, and the dropdown's
+     * label unless the name is hidden); [rowContentWidth] the row's width inside
      * its padding, which `hui-generic-entity-row`'s flex layout shares between the name and a slider.
      */
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control? =
@@ -337,7 +338,8 @@ internal object EntityRowControls {
         }
         return Control(field, hideName = true, rowHeightDp = 56f, update = { s ->
             current = s
-            field.label.text = name()
+            // The field's visible label is the drawn name: `name: ""` leaves it empty. name() is the spoken one.
+            field.label.text = if (row.name == "") "" else name()
             val opts = options(s)
             field.value.text = when {
                 s == null -> ""

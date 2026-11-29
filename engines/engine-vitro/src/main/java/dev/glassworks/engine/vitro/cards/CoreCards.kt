@@ -3290,7 +3290,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
             val isCover = rowCfg.entity.startsWith("cover.")
             // A slider, a dropdown or HA's plain buttons (EntityRowControls), for the domains HA draws with one.
-            val control = EntityRowControls.build(ctx, rowCfg, { nameView.text.toString() }, { row.contentWidth })
+            // The label TalkBack and the controls use: the drawn name, or the entity's when `name: ""` hides it.
+            var spokenName = rowCfg.entity
+            val control = EntityRowControls.build(ctx, rowCfg, { nameView.text.toString().ifEmpty { spokenName } }, { row.contentWidth })
             // The row's end: its control, a toggle, cover buttons or the state text. Only the one it shows is made.
             val switchView = if (control == null && isSwitchable) HaSwitchView(ctx) else null
             val valueView = if (control == null && !isSwitchable && !isCover) {
@@ -3381,11 +3383,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
                 // Only a text that changed is set: setText lays the row out again even for the same words.
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
+                spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 // ha-entity-toggle's label: "Toggle Desk lamp".
-                switchView?.contentDescription = "Toggle ${nameView.text}"
+                switchView?.contentDescription = "Toggle $spokenName"
                 // A dropdown row shows its name in the field (HA's `hide-name`): the row, which opens More Info,
                 // is named by it for TalkBack.
-                if (control?.hideName == true) row.contentDescription = nameView.text
+                if (control?.hideName == true) row.contentDescription = spokenName
                 // A relative time (last-changed, …) keeps counting each second while shown, as HA's
                 // `hui-timestamp-display` does; TimestampText sets only a text that changed.
                 if (secondaryView != null) {
@@ -4469,7 +4472,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
             observe(entry.entity) { s ->
                 val name = s?.friendlyName ?: entry.entity
-                target.contentDescription = entry.nameFor(s) ?: name
+                target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), white when the entity is on.
                 val tint = if (s != null && s.isActive) GLANCE_ACTIVE else GLANCE_INACTIVE
                 icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint)
