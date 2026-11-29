@@ -53,10 +53,11 @@ object BaseEntities {
                 POWER, "Base power", "mdi:flash", unit = "W", accuracy = 1, deviceClass = "power", stateClass = 1,
                 get = { t.power() },
             )
-            // TODO: unit of 0.13.85 (PW_ACC) is unknown (Wh? kWh?); exposed raw until seen on a real
-            // base. No unit/device_class so HA keeps long-term statistics without misreporting.
+            // 0.13.85 is host-side (the app on UART, ha_master on LocalService): Wh, confirmed on a
+            // real base (#216): 4.4 W idle and 15 W load both made the counter climb ~1 unit/Wh.
             list += SensorEntity(
-                ENERGY, "Base energy", "mdi:counter", accuracy = 3, stateClass = 2, get = { t.energy() },
+                ENERGY, "Base energy", "mdi:counter", unit = "Wh", accuracy = 3,
+                deviceClass = "energy", stateClass = 2, get = { t.energy() },
             )
             list += TextSensorEntity(
                 PROTECTION, "Base protection", "mdi:shield-alert-outline", EntityCategory.DIAGNOSTIC,

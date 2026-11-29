@@ -212,8 +212,10 @@ The rest of this section describes the LocalService backend; the entity layer (`
 - The **click event format** for `13.x.85` (LocalService backend) (source of the `single`/`double`/`long` mapping is
   Aqara's usual multistate convention, not an observation). The raw value is logged at info
   (`button N: raw ...`).
-- Units of `0.13.85` (energy; exposed raw, no unit) and the value type of `0.12.85` (power) and
-  `8.0.2022` (firmware).
+- The value type of `0.12.85` (power) and `8.0.2022` (firmware). The unit of `0.13.85` (energy) is
+  settled: Wh (host-integrated — the app on the UART backend, `ha_master` through the LocalService —
+  so it follows from the power unit; a real base confirmed it 2026-11-28: 4.4 W idle and 15 W load
+  both made the counter climb at ~1 unit per Wh).
 - Whether relay writes through the LocalService reach the base, and whether a write reports back
   (`onWriteDone` / `onEvent`) or only the confirmation reads update the state.
 - Whether the channel names (`4.x.28`) are readable (they are read and kept, not used for entity
