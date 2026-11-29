@@ -207,6 +207,14 @@ class DedupeTest(unittest.TestCase):
         self.assertEqual(c["args"][2], "1002")
         self.assertIn("worse than recorded", c["body"])
 
+    def test_a_region_recorded_under_its_threshold_is_judged_from_the_threshold(self):
+        # As the harness does: 0.11 is within 0.10 + 0.02 even when open.json recorded 0.08.
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", pixel=0.05, region=0.08)})
+        rd = fx.host_report([host("tile-a", pixel=0.05, region=0.11, status="open")])
+        _, md = fx.run(rd)
+        self.assertIn("#1001 (open.json) |", md)
+        self.assertNotIn("worse", md)
+
     def test_the_reporter_marker_finds_its_issue(self):
         key = "host · native · tile · pixels · slight"
         body = f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps(
@@ -378,7 +386,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("(github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'", job)
         self.assertNotIn("pull_request", job)
         self.assertIn("report_issues.py \"$REPORTS\" --apply", job)
-        self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated\]")
+        self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated, vitro-parity\]")
         for name, body in jobs.items():
             if name != "vitro-parity-issues":
                 self.assertNotIn("--apply", body, name)
@@ -386,10 +394,10 @@ class WorkflowTest(unittest.TestCase):
 
     def test_pull_requests_get_a_dry_run_in_the_summary(self):
         jobs = self.jobs()
-        for name in ("app", "vitro-parity-generated"):
+        for name, out in (("app", "vitro-parity"), ("vitro-parity-generated", "vitro-parity"), ("vitro-parity", "vitro-parity-device")):
             body = jobs[name]
             self.assertIn("github.event_name == 'pull_request'", body.split("Vitro parity issues (dry run)", 1)[1].split("run:", 1)[0], name)
-            self.assertIn('report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"', body, name)
+            self.assertIn(f'report_issues.py engines/engine-vitro/build/reports/{out} >> "$GITHUB_STEP_SUMMARY"', body, name)
 
 
 class KotlinConstantsTest(unittest.TestCase):

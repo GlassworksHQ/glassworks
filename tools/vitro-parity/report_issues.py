@@ -411,7 +411,8 @@ def open_badness(entry, check):
     if check == "texts":
         return entry.get("missingText")
     if check == "region":
-        return entry.get("region", HOST_THRESHOLD["region"])
+        # The harness judges region against the larger of the record and the threshold (ParityBaseline.worseThan).
+        return max(entry.get("region", 0.0), HOST_THRESHOLD["region"])
     if check == "cards":
         return abs(entry.get("slotDelta", 0))
     return None

@@ -516,10 +516,9 @@ jobs:
   # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and the
   # nightly only: never on a pull request, where app and vitro-parity-generated print a dry run instead. The one job
   # with issues: write. It reads both jobs' reports in one pass, so a family whose cases sit in both is filed once.
-  # The device parity run's shards (vitro-parity, #1064) join `needs` once it lands; their artifacts
-  # (vitro-parity-<shard>) match the download below already.
+  # The device parity run's shards (vitro-parity) upload theirs as vitro-parity-<shard>.
   vitro-parity-issues:
-    needs: [changes, app, vitro-parity-generated]
+    needs: [changes, app, vitro-parity-generated, vitro-parity]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -811,6 +810,10 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
+    permissions:
+      contents: read
+      issues: read
     strategy:
       fail-fast: false
       matrix:
@@ -869,9 +872,9 @@ jobs:
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
-      # the host harness's, lists the device's differences (and errors) with their strips. On main and the nightly,
-      # the shared issue reporter (the coverage work's next PR) files a family's differences with their strips; this
-      # job hands it the same report folder then, and has no reporter of its own.
+      # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
+      # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
+      # files every shard's differences from the uploaded reports (tools/vitro-parity/report_issues.py).
       - name: Summary
         if: always()
         env:
@@ -886,6 +889,11 @@ jobs:
           for d in engines/engine-vitro/build/reports/vitro-parity-device/*/; do
             if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
           done
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity-device/*/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -16,7 +16,9 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 2. `tools/ci/changes.py` maps those files to jobs with the table below.
 3. Every other job `needs: changes` and has a job-level `if:`. A job skipped this way takes no runner, and
    GitHub reports a skipped job as a success, so the required checks (`app`, `web`, `scripts`, `root`,
-   `wake-word`) still pass the merge gate.
+   `wake-word`) still pass the merge gate. One job also waits for others: `vitro-parity-issues`, which runs
+   only on pushes to `main` and the nightly, needs the parity jobs whose reports it files as issues
+   ([Filing issues](../tools/vitro-parity/README.md#filing-issues)). It's the only job with `issues: write`.
 
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to a workflow, to this selector or to a file every Gradle module or npm workspace builds
