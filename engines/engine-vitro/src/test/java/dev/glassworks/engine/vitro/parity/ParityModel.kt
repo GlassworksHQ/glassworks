@@ -52,7 +52,7 @@ object ParityFiles {
     fun selects(id: String): Boolean = (onlyCases?.any { matches(it, id) } ?: true) && skipCases.none { matches(it, id) }
 
     /**
-     * -PvitroParitySkip=s-*,x-*: cases left out of this run (globs too). CI's app job leaves the generated cases to a job
+     * -PvitroParitySkip=s-*,x-*: cases left out of this run (globs too). CI's app-tests leaves the generated cases to a job
      * of their own, beside it, so neither runs past its time.
      */
     val skipCases: Set<String> get() = System.getProperty("vitro.parity.skip")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()

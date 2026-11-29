@@ -9,6 +9,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **USB debugging now checks which computer is connecting.** The S1's adb used to let any computer in, whatever its
+  key. From the panel's next restart after this update, only allowed computers get in. Kiln, or the computer that
+  installed Glassworks, stays allowed. Any other computer can be let in on the panel's screen or from the Manage page.
+- **Allow a new computer over USB from the Manage page.** When a computer you haven't used before asks for USB
+  debugging, the **Security** page shows its fingerprint with **Allow this computer**, for this connection or each
+  time it connects, and lists the computers already allowed with **Remove**. You need to be signed in with a Home Assistant administrator account. Allowed
+  computers now stay allowed until you remove them, instead of Android forgetting them after a week without a
+  connection. Kiln is on the list too, and comes back if Android had already forgotten it, unless you remove it.
+  Android's own question on the panel's screen closes once you answer on the Manage page. Needs the next S1 frame
+  update.
 - **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
 - **One volume for everything the panel plays.** The new **Sound** page in the panel's settings and on the Manage
   page sets the volume of voice replies, timers, notifications, Music Assistant, and the dashboard's own sound,
@@ -49,7 +59,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
 
-
 ### Changed
 - **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
   Assistant's energy device class, so the Energy dashboard and long-term statistics read it
@@ -86,8 +95,14 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
   it optimizes its apps.
 
-
 ### Fixed
+- **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
+  and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
+  is unavailable, as Home Assistant's do. Before, a tap could still send the command.
+- **Vitro shows "Entity not found" when an entity goes away.** With Vitro on, a card or an entities row whose entity is
+  removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
+  glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
+  back. Before, it kept showing the entity's last state.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

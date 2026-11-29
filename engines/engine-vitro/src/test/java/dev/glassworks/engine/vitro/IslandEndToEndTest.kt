@@ -49,7 +49,7 @@ import kotlin.math.sin
  * is the one check of the real path (#799's real-S1 run found Mushroom islands empty).
  *
  * Needs node, the parity tools' Chromium (`npm ci --prefix tools/vitro-parity`, Playwright's Chromium) and the pinned
- * cards (`python3 tools/vitro-parity/cards.py fetch`). Skipped without GW_VITRO_ISLAND_E2E=1; with it (CI's app job),
+ * cards (`python3 tools/vitro-parity/cards.py fetch`). Skipped without GW_VITRO_ISLAND_E2E=1; with it (CI's app-tests),
  * anything missing fails it.
  *
  * Touches: loopback servers it starts and stops, a throwaway headless Chromium, and the card cache it reads.
@@ -183,7 +183,7 @@ class IslandEndToEndTest {
 
     @Test
     fun communityCardsInIslandsDrawTheirStates() {
-        if (System.getenv("GW_VITRO_ISLAND_E2E") != "1") assumeTrue("set GW_VITRO_ISLAND_E2E=1 (CI's app job does)", false)
+        if (System.getenv("GW_VITRO_ISLAND_E2E") != "1") assumeTrue("set GW_VITRO_ISLAND_E2E=1 (CI's app-tests does)", false)
         val node = IslandNode.require()
         val playwright = File(RepoFiles.root, "tools/vitro-parity/node_modules/playwright-core")
         if (!playwright.isDirectory) fail("playwright-core isn't installed: npm ci --prefix tools/vitro-parity")

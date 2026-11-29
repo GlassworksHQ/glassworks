@@ -8,11 +8,13 @@ import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.ThreadJoin
 import dev.glassworks.manage.AppManage
+import java.io.File
 
 /**
  * The S1's Manage page (#33): the core's [AppManage], plus what only the S1 has. The radio's row links the
  * Thread network share, the QR pages serve the Thread join, the diagnostics end with the root side's
- * properties, and the log names the radio, time zone and wall base.
+ * properties, the log names the radio, time zone and wall base, and the Security page lets computers in over USB
+ * adb through the frame agent ([S1AdbComputers]).
  */
 class S1Manage(
     context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs,
@@ -48,6 +50,17 @@ class S1Manage(
             },
             logSource = ::s1LogSource,
             licence = "MIT, with the Glassworks core under MPL-2.0",
+            usb = { context, dir, event -> usbComputers(AppManage::prop, context.filesDir, dir, event) },
         )
+
+        /**
+         * The computers over USB adb, which the frame agent keeps in adb_keys: on a frame loader image only. Manage
+         * builds this once, maybe before the agent has started, so whether the agent keeps them is read on every page
+         * ([S1AdbComputers.notice]): an older agent, or one not started yet, gets the cards with a notice.
+         */
+        internal fun usbComputers(prop: (String) -> String, files: File, dir: File, event: (String) -> Unit): S1AdbComputers? =
+            if (S1Names.of(prop) !== S1Names.LOADER) null
+            else S1AdbComputers(File(S1AdbComputers.PUB), File(files, S1AdbComputers.REQUEST), File(dir, "adb-notes.json"), event,
+                agentStatus = { prop(S1AdbComputers.STATUS) }, authStatus = { prop(S1AdbComputers.AUTH) })
     }
 }

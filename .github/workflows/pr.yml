@@ -3,9 +3,11 @@
 # release.yml makes releases. The changes job picks which jobs a change needs (tools/ci/changes.py; the map
 # is in docs/ci.md), and the nightly run runs them all.
 #
-#   app      every module's JVM unit tests, an unsigned release build, and
-#            tools/release/check-update-compat.sh (the APK still updates panels in place). When the
-#            libraries change, also the ESPHome keepalive test against the real aioesphomeapi client
+#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk, others)
+#   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
+#            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
+#            aioesphomeapi client
+#   app      the required check: passes only when every app-tests shard and app-apk passed (app-apk may skip)
 #   libs-api23  the libraries' lint (NewApi at minSdk 23, #151). Their androidTest checks on an API 23 emulator
 #            run in core-emulators.yml, on main and nightly only, like every emulator test (docs/ci.md)
 #   api23    the legacy build's floor (#198): lint's NewApi over the core, the pane API, the panes and the
@@ -146,15 +148,31 @@ jobs:
           path: ${{ runner.temp }}/size/pr.json
           retention-days: 7
 
-  app:
+  # The unit tests, in shards side by side, one runner each (docs/ci.md, Faster jobs). A test task that sets the
+  # whole job's time gets a shard of its own; `others` runs `test` without them, so a new module's tests run there
+  # with no change here. tools/ci/test/test_changes.py fails when `others` skips a task no other shard runs.
+  app-tests:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    name: app-tests (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
     permissions:
       contents: read
       issues: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: kiosk
+            tasks: ':kiosk:test'
+          - shard: engine-vitro-parity
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest -PvitroParitySkip=s-*,x-*,t-*'
+          - shard: engine-vitro
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest'
+          - shard: others
+            tasks: 'test -x :kiosk:test -x :engine-vitro:testDebugUnitTest'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -162,7 +180,7 @@ jobs:
 
       # Same toolchain as release.yml. setup-gradle restores Gradle's caches, the build cache among them, from
       # what runs on main saved (a PR only reads them), so a PR rebuilds and retests only what it changed: every
-      # test declares the repo files it reads (build-logic, readsRepoFiles).
+      # test declares the repo files it reads (build-logic, readsRepoFiles). Each shard has entries of its own.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -196,11 +214,13 @@ jobs:
           key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
           restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
 
-      # The island end to end (IslandEndToEndTest): community cards drawn in island pages by headless Chromium, from
-      # Vitro's own store and bridge. Playwright's headless shell (by the parity tools' pinned playwright-core) and the
-      # parity harness's pinned cards (checked by SHA-256), both cached.
+      # The island end to end (IslandEndToEndTest, in engine-vitro) and the parity harness's islands (ParityIslands, in
+      # engine-vitro-parity): community cards drawn in island pages by headless Chromium, from Vitro's own store and
+      # bridge. Playwright's headless shell (by the parity tools' pinned playwright-core) and the parity harness's pinned
+      # cards (checked by SHA-256), both cached. Only the two engine-vitro shards draw islands.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: vitro-islands
+        if: startsWith(matrix.shard, 'engine-vitro')
         with:
           path: |
             ~/.cache/ms-playwright
@@ -209,10 +229,12 @@ jobs:
       # The headless shell's one library the runner image lacks (Playwright's --with-deps also pulled fonts and Mesa
       # through a fresh apt-get, about 97 s a run; the cards draw Latin text in the runner's own fonts).
       - name: libgbm1
+        if: startsWith(matrix.shard, 'engine-vitro')
         uses: ./.github/actions/apt-install
         with:
           packages: libgbm1
       - name: The island end to end's browser and cards
+        if: startsWith(matrix.shard, 'engine-vitro')
         run: |
           npm ci --prefix tools/vitro-parity
           node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
@@ -223,16 +245,19 @@ jobs:
       - name: Unit tests
         env:
           GW_VITRO_ISLAND_E2E: '1'
-        run: ./gradlew --no-daemon --parallel test '-PvitroParitySkip=s-*,x-*,t-*'
+          TASKS: ${{ matrix.tasks }}
+        run: |
+          read -ra tasks <<< "$TASKS"
+          ./gradlew --no-daemon --parallel "${tasks[@]}"
 
       # When the Vitro parity harness fails, its report says which card drifted and how (HA, Vitro and the diff side
       # by side), and the test's XML lists every failing case: the log only shows the assertion's line.
       # On main and the nightly the report goes up whatever the result: vitro-parity-issues files from it.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: parity-report
-        if: failure() || (!cancelled() && github.event_name != 'pull_request')
+        if: startsWith(matrix.shard, 'engine-vitro') && (failure() || (!cancelled() && github.event_name != 'pull_request'))
         with:
-          name: vitro-parity-report
+          name: vitro-parity-report-${{ matrix.shard }}
           path: |
             engines/engine-vitro/build/reports/vitro-parity/
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
@@ -241,14 +266,14 @@ jobs:
       # Whoever reads the failed check sees which cases fail and where each one's HA | Vitro | diff strip is, without
       # opening the log (tools/vitro-parity/summary.py, shared with the device parity run).
       - name: Vitro parity summary
-        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        if: failure() && startsWith(matrix.shard, 'engine-vitro') && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
         env:
           ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
         run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
       # What the parity issue reporter would file or comment for this report (tools/vitro-parity/report_issues.py),
       # a dry run: on a PR it never writes. On main and the nightly vitro-parity-issues files them.
       - name: Vitro parity issues (dry run)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'engine-vitro') && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
@@ -271,26 +296,56 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-new.outputs.key }}
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: steps.vitro-islands.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        if: startsWith(matrix.shard, 'engine-vitro') && steps.vitro-islands.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         with:
           path: |
             ~/.cache/ms-playwright
             ~/.cache/glassworks-perf/cards
           key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
 
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # The unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels in place),
+  # beside the unit tests rather than after them, then the ESPHome tests against the real aioesphomeapi client.
+  app-apk:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Same toolchain as release.yml.
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+
       - name: Release build (unsigned)
-        if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
         run: ./gradlew --no-daemon :kiosk:assembleRelease
 
       - name: Still updates panels in place
-        if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
         run: |
           tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk
 
       # EspHomeKeepaliveTest (#180), EspHomeActionsCameraTest (#120), EspHomeHaEventTest (#118), EspHomeCapsTimeTest (#337),
       # EspHomeBluetoothConnectionsTest (#246) and BluetoothProxyHomeAssistantTest (#121) against the real aioesphomeapi
       # client. They skip without ESPHOME_PYTHON, so this step fails if one skipped. About 30 s (venv
-      # from hashed wheels, then those tests only), and only when the libraries changed. The kiosk's EspHomeApiTest uses the same
+      # from hashed wheels, then those tests only), and only when the libraries changed. Here rather than in a test shard:
+      # this job is done first, and its rule runs whenever this step's does. The kiosk's EspHomeApiTest uses the same
       # client but isn't here yet. It failed once in two CI runs (#184).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
@@ -310,7 +365,7 @@ jobs:
             $results/TEST-dev.glassworks.esphome.EspHomeHaEventTest.xml $results/TEST-dev.glassworks.esphome.EspHomeCapsTimeTest.xml
             $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml
             $bluetooth_proxy/build/test-results/testDebugUnitTest/TEST-dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest.xml"
-          # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the Unit tests step left the task up to date.
+          # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the build cache holds these tests' results from a run without it.
           # On a failure, the report's message holds the Python client's output.
           ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --no-daemon --continue \
             :esphome-api:test --tests dev.glassworks.esphome.EspHomeKeepaliveTest \
@@ -326,6 +381,25 @@ jobs:
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # The check branch protection requires (its name stays `app`). It runs when the unit tests do, and passes only when
+  # every app-tests shard passed and app-apk passed or was skipped by its rule; a failed or cancelled one fails it.
+  # app-apk's rule never runs without app's (tools/ci/test/test_changes.py), so app-apk can't run without this check.
+  app:
+    needs: [changes, app-tests, app-apk]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # app-tests runs whenever this job does, so it must have passed; app-apk may have been skipped by its rule.
+          # "Gate: " marks this as a gate for tools/ci/rerun_flakes.py: a download flake in a shard still reruns.
+          jq -r 'del(.changes) | to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
+            || { echo "::error::Gate: a unit test shard or the release build didn't pass."; exit 1; }
 
 
   vitro-parity-generated:
@@ -401,8 +475,8 @@ jobs:
 
       # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
       # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
-      # transitions t-*), beside the app job so neither runs past its time: Vitro against HA's references, islands drawn, and the a11y walk over the
-      # same cases. The app job runs every other case.
+      # transitions t-*), beside app-tests so neither runs past its time: Vitro against HA's references, islands drawn, and the a11y walk over the
+      # same cases. app-tests' engine-vitro-parity shard runs every other case.
       - name: Vitro parity, generated cases
         env:
           GW_VITRO_ISLAND_E2E: '1'
@@ -518,7 +592,7 @@ jobs:
   # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
   # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
   # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
-  # pass (app, vitro-parity-generated, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # pass (app-tests' engine-vitro shards, vitro-parity-generated, the device run's vitro-parity-<shard>), so a family whose cases sit in two
   # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
   vitro-parity-issues:
     needs: [changes, app, vitro-parity-generated, vitro-parity]
@@ -613,7 +687,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same toolchain as the app job.
+      # Same toolchain as app-tests.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -1006,7 +1080,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Same toolchain as the app job and release.yml.
+      # Same toolchain as app-tests and release.yml.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -1312,14 +1386,15 @@ jobs:
       - name: Typecheck
         run: npm run typecheck -w site
       # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed: other side closed")
-      # failed about one site run in seven on 2026-11-18 and 19. Then it builds once more; any other failure fails.
+      # failed about one site run in seven on 2026-11-18 and 19, and GitHub answers a 5xx now and then (HTTP 502 on
+      # 2026-11-29). Then it builds once more; any other failure, a 403 or 404 included, fails.
       - name: Builds as Vercel builds it
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/site-build.log"
           if npm run build -w site 2>&1 | tee "$log"; then exit 0; fi
-          grep -q 'fetch failed' "$log" || exit 1
-          echo "::warning::The site build lost a connection to GitHub's API (fetch failed). Building once more."
+          grep -qE 'fetch failed|api\.github\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
+          echo "::warning::The site build lost a connection to GitHub's API (fetch failed or HTTP 5xx). Building once more."
           npm run build -w site
         env:
           # The blueprints and the latest release read GitHub's Releases API. Unauthenticated, a shared runner
