@@ -1,0 +1,345 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
+import dev.glassworks.engine.vitro.cards.DateCardView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaErrorCardView
+import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.WeatherCardView
+import dev.glassworks.engine.vitro.cards.logbookPath
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+import java.util.TimeZone
+import kotlin.math.roundToInt
+
+/**
+ * HA's core cards where the parity harness found Vitro off (#1010, #1014, #1015, #1016, #1043, #1044, #1051), and the
+ * entities card's spacing follow-ups from #1105: each as HA's frontend source lays it out, at the S1's 1.5x.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class CoreCardParityTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private var forecast: List<ForecastDay> = emptyList()
+
+    private fun ctx(dark: Boolean = true) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { _, _, _, _ -> },
+        navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        subscribeForecast = { _, _, on -> on(forecast); {} },
+        now = { NOW },
+    )
+
+    private val dp get() = activity.resources.displayMetrics.density
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+
+    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
+        store.putLocal(EntityState(id, state, mapOf(*attrs), lastChanged = (NOW - 5 * 60_000) / 1000.0))
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** [card] on screen, [widthDp] wide and [heightDp] tall (null: as tall as it wants). */
+    private fun <T : View> show(card: T, widthDp: Int = 320, heightDp: Int? = null): T {
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(card, FrameLayout.LayoutParams((widthDp * dp).roundToInt(), heightDp?.let { (it * dp).roundToInt() } ?: ViewGroup.LayoutParams.WRAP_CONTENT))
+        repeat(3) { idle() }
+        return card
+    }
+
+    private fun entities(json: String) = show(EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json))), 464)
+
+    // ------------------------------------------------------------------ alarm panel (#1016)
+
+    @Test
+    fun alarmChipTakesHaStateColors() {
+        val ctx = ctx()
+        fun chip(state: String) = AlarmPanelCardView.chipColor(ctx, EntityState("alarm_control_panel.house", state, emptyMap()))
+        // `--state-unavailable-color` is HA's `--disabled-text-color`: #6f6f6f in the dark theme, not the inactive grey.
+        assertEquals(0xFF6F6F6F.toInt(), chip("unavailable"))
+        assertEquals(0xFFF44336.toInt(), chip("triggered"))
+        assertEquals(0xFF4CAF50.toInt(), chip("armed_night"))
+        assertEquals(0xFFFF9800.toInt(), chip("arming"))
+        // Disarmed has no color of its own: the card's `--state-inactive-color`.
+        assertEquals(0xFF9E9E9E.toInt(), chip("disarmed"))
+        assertEquals(0xFFBDBDBD.toInt(), AlarmPanelCardView.chipColor(ctx(dark = false), EntityState("alarm_control_panel.house", "unavailable", emptyMap())))
+    }
+
+    // ------------------------------------------------------------------ buttons row (#1051)
+
+    private fun chips(card: View): List<LinearLayout> =
+        all(card).filterIsInstance<LinearLayout>().filter { l -> l.isClickable && (0 until l.childCount).any { l.getChildAt(it) is TextView } }
+
+    @Test
+    fun buttonsRowChipKeepsTheLabelGapWithoutAName() {
+        put("light.hall", "on", "friendly_name" to "Hall", "brightness" to 255)
+        put("light.porch", "off", "friendly_name" to "Porch")
+        val card = entities("""{"type": "entities", "entities": [{"type": "buttons", "entities": ["light.hall", {"entity": "light.porch", "name": "Porch"}, {"entity": "light.hall", "show_icon": false}]}]}""")
+        val widths = chips(card).map { it.width / dp }
+        assertEquals(3, widths.size)
+        // ha-assist-chip with an icon: 8 px in, the 18 px badge, the 8 px gap before the (empty) label, 16 px out.
+        assertEquals(8f + 18f + 8f + 16f, widths[0], 0.7f)
+        assertTrue("a named chip is wider than an icon-only one", widths[1] > widths[0] + 20f)
+        // Neither icon nor name: 16 px either side of nothing.
+        assertEquals(32f, widths[2], 0.7f)
+    }
+
+    @Test
+    fun buttonsRowChipIconDimsWithBrightnessAndUsesTheSecondaryTextColorWhenOff() {
+        put("light.hall", "on", "friendly_name" to "Hall", "brightness" to 128)
+        put("light.porch", "off", "friendly_name" to "Porch")
+        val ctx = ctx()
+        val card = entities("""{"type": "entities", "entities": [{"type": "buttons", "entities": ["light.hall", "light.porch"]}]}""")
+        val icons = all(card).filterIsInstance<MdiIconView>()
+        val amber = 0xFFFFC107.toInt()
+        val f = (128 + 245) / 500f
+        fun ch(c: Int) = (c * f).roundToInt()
+        // state-badge's `filter: brightness(…)` over the light's amber.
+        assertEquals(Color.rgb(ch(Color.red(amber)), ch(Color.green(amber)), ch(Color.blue(amber))), icons[0].tintColor)
+        // An off light has no state color: the `--secondary-text-color` hui-buttons-base gives the badge.
+        assertEquals(ctx.theme.secondaryTextColor, icons[1].tintColor)
+    }
+
+    @Test
+    fun buttonsRowHaRefusesIsItsErrorCard() {
+        fun parse(json: String) = EntityRowConfig.parse(JSONObject(json))!!
+        parse("""{"type": "buttons"}""").let {
+            assertEquals(EntityRowConfig.ERROR_ROW, it.rowType)
+            assertEquals("Entities need to be an array", it.name)
+        }
+        assertEquals("Invalid entity ID at position 1: nope", parse("""{"type": "buttons", "entities": ["light.a", "nope"]}""").name)
+        assertEquals("Object at position 0 is missing entity field", parse("""{"type": "buttons", "entities": [{"name": "x"}]}""").name)
+        assertEquals("buttons", parse("""{"type": "buttons", "entities": ["light.a", {"entity": "light.b"}]}""").rowType)
+        val card = entities("""{"type": "entities", "entities": [{"type": "buttons"}]}""")
+        assertTrue("HA's error card is the row", all(card).any { it is HaErrorCardView })
+    }
+
+    // ------------------------------------------------------------------ entities card header (#1044)
+
+    @Test
+    fun anEmptyTitleKeepsTheHeaderWithItsToggle() {
+        put("light.a", "on", "friendly_name" to "A")
+        put("switch.b", "off", "friendly_name" to "B")
+        val rows = """["light.a", "switch.b"]"""
+        val titled = entities("""{"type": "entities", "title": "", "entities": $rows}""")
+        val switch = all(titled).filterIsInstance<HaSwitchView>().first { it.contentDescription == "Toggle entities" }
+        assertEquals(View.VISIBLE, switch.visibility)
+        val bare = entities("""{"type": "entities", "entities": $rows}""")
+        assertTrue("no header without a title key", all(bare).filterIsInstance<HaSwitchView>().none { it.contentDescription == "Toggle entities" })
+        // The empty `.name` has no line box: the header is 20 px + its toggle + 24 px (less the content's 8 px pull-up),
+        // shorter than a titled card's.
+        val named = entities("""{"type": "entities", "title": "Lights", "entities": $rows}""")
+        assertTrue("an empty title's header is shorter than a named one's", titled.height < named.height)
+        assertTrue("and taller than none", titled.height > bare.height)
+    }
+
+    @Test
+    fun anEmptyTitleWithOneToggleRowHasNoHeader() {
+        put("light.a", "on", "friendly_name" to "A")
+        put("sensor.t", "21", "friendly_name" to "T")
+        val titled = entities("""{"type": "entities", "title": "", "entities": ["light.a", "sensor.t"]}""")
+        val bare = entities("""{"type": "entities", "entities": ["light.a", "sensor.t"]}""")
+        assertEquals("one toggle row: no header toggle, so no header", bare.height, titled.height)
+    }
+
+    @Test
+    fun showHeaderToggleWithoutATitleShowsTheHeader() {
+        put("light.a", "on", "friendly_name" to "A")
+        val toggled = entities("""{"type": "entities", "show_header_toggle": true, "entities": ["light.a"]}""")
+        val switch = all(toggled).filterIsInstance<HaSwitchView>().firstOrNull { it.contentDescription == "Toggle entities" }
+        assertNotNull("computeShowHeaderToggle: `show_header_toggle: true` alone", switch)
+        assertEquals(View.VISIBLE, switch!!.visibility)
+    }
+
+    // ------------------------------------------------------------------ entities card spacing (#1105 follow-ups)
+
+    private fun dividers(card: View): List<View> =
+        all(card).filter { it.javaClass == View::class.java && it.height in 1..2 && it.width > 0 }
+
+    @Test
+    fun aTitledCardsFirstDividerTakesNoGapFromTheTitle() {
+        put("light.a", "on", "friendly_name" to "A")
+        val card = entities("""{"type": "entities", "title": "Rows", "entities": [{"type": "divider"}, "light.a"]}""")
+        val line = dividers(card).first()
+        assertEquals("the title is outside #states: no row gap above the first divider", 0, (line.layoutParams as ViewGroup.MarginLayoutParams).topMargin)
+    }
+
+    @Test
+    fun aConditionalDividerAfterASectionTakesTheGapAPlainOneDoes() {
+        put("light.a", "on", "friendly_name" to "A")
+        fun gapAfterSection(divider: String): Int {
+            val card = entities("""{"type": "entities", "entities": ["light.a", {"type": "section", "label": "More"}, $divider, "light.a"]}""")
+            val label = all(card).first { it is TextView && it.text == "More" }
+            val col = label.parent as ViewGroup
+            val after = col.getChildAt(col.indexOfChild(label) + 1)
+            return (after.layoutParams as ViewGroup.MarginLayoutParams).topMargin
+        }
+        val plain = gapAfterSection("""{"type": "divider"}""")
+        assertEquals((8 * dp).toInt(), plain)
+        assertEquals(plain, gapAfterSection("""{"type": "conditional", "conditions": [{"condition": "state", "entity": "light.a", "state": "on"}], "row": {"type": "divider"}}"""))
+    }
+
+    @Test
+    fun aButtonRowWaitsForHaBeforeFixingItsIconBox() {
+        val owner = Any()
+        store.resetSnapshot(owner)
+        val card = entities("""{"type": "entities", "entities": [{"type": "button", "entity": "light.late", "name": "Late"}]}""")
+        val icon = all(card).filterIsInstance<MdiIconView>().first()
+        assertEquals("no answer yet: no icon box", 0, icon.width)
+        // HA's states land after the build's wait: the row is laid out from them, with its icon.
+        put("light.late", "on", "friendly_name" to "Late")
+        store.markSnapshot(setOf("light.late"), owner)
+        repeat(3) { idle() }
+        assertEquals(View.VISIBLE, icon.visibility)
+        assertEquals((24 * dp).roundToInt(), icon.width)
+    }
+
+    @Test
+    fun aButtonRowWhoseEntityHaLacksKeepsItsLayout() {
+        val owner = Any()
+        store.resetSnapshot(owner)
+        store.markSnapshot(setOf("light.gone"), owner)
+        val card = entities("""{"type": "entities", "entities": [{"type": "button", "entity": "light.gone", "name": "Gone"}]}""")
+        val icon = all(card).filterIsInstance<MdiIconView>().first()
+        assertEquals(0, icon.width)
+        // HA lays the row out once, from its first answer: an entity that appears later doesn't grow it.
+        put("light.gone", "on", "friendly_name" to "Gone")
+        repeat(3) { idle() }
+        assertEquals(0, icon.width)
+    }
+
+    // ------------------------------------------------------------------ date (#1043)
+
+    private fun date(json: String, heightDp: Int): Pair<DateCardView, TextView> {
+        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject(json))), 246, heightDp)
+        val text = all(card).filterIsInstance<TextView>().first { it.text.contains("November") }
+        return card to text
+    }
+
+    @Test
+    fun anEmptyDateTitleTakesOnlyTheRowGap() {
+        val (base, baseText) = date("""{"type": "date"}""", 56)
+        val (empty, emptyText) = date("""{"type": "date", "title": ""}""", 56)
+        // 20 px on a 24 px line box, centered in what's inside the padding (and the card's border); an empty title
+        // adds only its 6 px gap, half of it above.
+        assertEquals(24f, baseText.height / dp, 0.7f)
+        val column = baseText.parent as ViewGroup
+        val inner = column.height - column.paddingTop - column.paddingBottom
+        val baseTop = (baseText.top - column.paddingTop) / dp
+        assertEquals((inner - baseText.height) / 2f / dp, baseTop, 0.7f)
+        assertEquals(baseTop + 3f, (emptyText.top - (emptyText.parent as ViewGroup).paddingTop) / dp, 0.7f)
+        assertEquals(base.height, empty.height)
+    }
+
+    @Test
+    fun aDateTooTallForItsCardStartsAtTheTopAndClips() {
+        val (_, text) = date("""{"type": "date", "date_size": "large"}""", 96)
+        val column = text.parent as ViewGroup
+        // Two 48 px lines don't fit in what's inside the 16 px padding: the text shrinks to that room (overflow:
+        // hidden) and starts at its top, instead of overflowing both ways.
+        assertTrue("the text wraps", text.lineCount >= 2)
+        assertEquals(column.paddingTop, text.top)
+        assertEquals(column.height - column.paddingTop - column.paddingBottom, text.height)
+    }
+
+    // ------------------------------------------------------------------ logbook (#1044)
+
+    @Test
+    fun logbookTitleLinksToTheLogbookFromYesterday() {
+        val tz = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            // 2026-11-12 10:08 UTC: yesterday starts 2026-11-11 00:00.
+            assertEquals(
+                "/logbook?start_date=2026-11-11T00%3A00%3A00.000Z&back=1&entity_id=light.a%2Cswitch.b",
+                logbookPath(listOf("light.a", "switch.b"), 1_794_478_080_000L),
+            )
+            assertEquals("/logbook?start_date=2026-11-11T00%3A00%3A00.000Z&back=1", logbookPath(emptyList(), 1_794_478_080_000L))
+        } finally {
+            TimeZone.setDefault(tz)
+        }
+    }
+
+    // ------------------------------------------------------------------ weather (#1010)
+
+    private fun weather(widthDp: Int): WeatherCardView {
+        put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2, "temperature_unit" to "°C")
+        forecast = (12..16).map { ForecastDay("2026-11-${it}T12:00:00+00:00", "cloudy", 14.0 + it % 3, 8.0, null, null) }
+        return show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), widthDp)
+    }
+
+    @Test
+    fun aNarrowWeatherCardsUnitIsA16pxSuperscript() {
+        val narrow = weather(305)
+        val unit = all(narrow).filterIsInstance<TextView>().first { it.text.toString() == "°C" }
+        assertEquals(16f, unit.textSize / dp, 0.1f)
+        val number = all(narrow).filterIsInstance<TextView>().first { it.text.startsWith("14.2") }
+        // `.temp span { position: absolute; top: 1px }` from the number's end.
+        assertEquals(number.right, unit.left)
+        assertEquals(1f, unit.top / dp, 0.7f)
+        val wide = weather(420)
+        assertEquals(24f, all(wide).filterIsInstance<TextView>().first { it.text.toString() == "°C" }.textSize / dp, 0.1f)
+    }
+
+    @Test
+    fun aNarrowWeatherCardsForecastScrollsInsteadOfSqueezing() {
+        val card = weather(305)
+        val scroll = all(card).filterIsInstance<HorizontalScrollView>().first()
+        val row = scroll.getChildAt(0) as ViewGroup
+        assertEquals(5, row.childCount)
+        // Each `.forecast-item` keeps its 48 + 16 px; five of them and the 16 px either side overflow 305 px.
+        (0 until row.childCount).forEach { assertEquals(64f, row.getChildAt(it).width / dp, 0.7f) }
+        assertEquals(16f, row.getChildAt(0).left / dp, 0.7f)
+        assertTrue("the strip spans the card, past the column's 16 px", kotlin.math.abs(card.width - scroll.width) <= 2 * dp)
+        assertTrue("the fifth day runs past the card", row.getChildAt(4).right > scroll.width)
+        // Wide enough, they spread out (`space-around`).
+        val wide = weather(420)
+        val wideRow = (all(wide).filterIsInstance<HorizontalScrollView>().first()).getChildAt(0) as ViewGroup
+        assertFalse(wideRow.getChildAt(4).right > wide.width)
+        assertTrue(wideRow.getChildAt(0).left / dp > 16f)
+    }
+
+    private companion object {
+        const val NOW = 1_794_500_000_000L
+    }
+}

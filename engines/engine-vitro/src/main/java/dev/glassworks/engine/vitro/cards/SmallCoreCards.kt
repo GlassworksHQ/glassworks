@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -55,7 +56,11 @@ internal fun haUi(key: String, english: String, vararg args: Pair<String, Any?>)
     }
 
 private fun smallText(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-    TextView(ctx.context).apply {
+    TextView(ctx.context).smallStyle(ctx, cssPx, color, weight)
+
+/** [smallText]'s look on any text view: [cssPx] in the theme's scale, one line, ellipsized. */
+private fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): T =
+    apply {
         val sp = ctx.scaledSp(cssPx)
         textSize = sp
         setTextColor(color)
@@ -210,10 +215,10 @@ internal object HaStateColor {
      * its own draws in `--state-icon-color`; `rgb_color` wins over the state's color, and `hvac_action` takes its mode's
      * color (or none for an action HA doesn't map). The badge applies `hvac_action` after `rgb_color`, the button
      * before ([hvacOverRgb]). An unavailable icon is `--state-unavailable-color` either way (`iconColorCSS`). The
-     * brightness filter ([stateColorBrightness]) comes on top.
+     * brightness filter ([stateColorBrightness]) comes on top. [iconColor] is the color the badge inherits where the
+     * state gives none: `--state-icon-color`, or what its parent sets (a buttons row's chip: `--secondary-text-color`).
      */
-    fun icon(ctx: VitroCardContext, s: EntityState?, hvacOverRgb: Boolean): Int {
-        val iconColor = ctx.theme.stateIconColor
+    fun icon(ctx: VitroCardContext, s: EntityState?, hvacOverRgb: Boolean, iconColor: Int = ctx.theme.stateIconColor): Int {
         if (s == null) return iconColor
         if (s.state == "unavailable") return of(ctx, s) ?: iconColor
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.takeIf { it.size >= 3 }?.map { (it as? Number)?.toInt() }
@@ -576,7 +581,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val raw = config.raw
     private val size = raw.optString("date_size", "").takeIf { it == "medium" || it == "large" }
     private val parts: ClockDate? = (raw.opt("date_format") as? JSONArray)?.let { ClockDate.of(it) }
-    private val dateView: TextView
+    private val dateView: CssLineText
     private var running = false
     private val midnight = Runnable { tick() }
 
@@ -588,29 +593,29 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val titleSize = when (size) { "medium" -> 16f; "large" -> 24f; else -> 14f }
         val dateSize = when (size) { "medium" -> 28f; "large" -> 40f; else -> 20f }
         val big = size != null
-        val col = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+        val gap = ctx.px(if (big) 12f else 6f)
+        val col = DateColumn(ctx.context, gap).apply {
             val v = ctx.px(if (big) 16f else 6f)
             val h = ctx.px(if (big) 16f else 8f)
             setPadding(h, v, h, v)
         }
-        val gap = ctx.px(if (big) 12f else 6f)
         if (raw.has("title") && !raw.isNull("title")) {
-            col.addView(smallText(ctx, titleSize, ctx.theme.primaryTextColor).apply {
-                text = raw.optString("title")
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxHeight(ctx, titleSize, 1.2f)).apply { bottomMargin = gap })
+            // `.date-title` on its 1.2 line box. An empty title is an empty div: no line box at all, but still a flex
+            // item, so the 6 px row gap stays (parity case s-date-title-empty, #1043).
+            val title = raw.optString("title")
+            col.addView(if (title.isEmpty()) View(ctx.context) else cssLineText(titleSize).smallStyle(ctx, titleSize, ctx.theme.primaryTextColor).apply {
+                gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+                setLineBox(title)
+            })
         }
-        dateView = smallText(ctx, dateSize, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-            gravity = Gravity.CENTER
+        dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+            // `max-width: 100%; text-align: center`, from the top of its box when the card squeezes it.
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
             // `white-space: pre-line`: a `separator-new-line` part starts a line.
             maxLines = Int.MAX_VALUE
             ellipsize = null
-            setLineSpacing(0f, 1f)
         }
-        // `max-width: 100%; text-align: center`: centered within the card's width.
-        col.addView(dateView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        col.addView(dateView)
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         render(Date(ctx.now()))
     }
@@ -645,8 +650,79 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun render(now: Date) {
         val t = textAt(now)
-        if (dateView.text.toString() != t) dateView.text = t
+        if (dateView.text.toString() != t) dateView.setLineBox(t)
     }
+
+    /**
+     * A text on CSS line boxes of `line-height: var(--ha-line-height-condensed)` (1.2): each line [cssPx] × 1.2 tall,
+     * its glyphs placed by half-leading as Blink places them ([CssLineBoxSpan]), and as tall as its lines even where
+     * the card is shorter: HA's `.date-wrapper` centers its column and lets it overflow both ways (`justify-content:
+     * center`), where a LinearLayout would squeeze its last child (parity cases s-date-*, #1043).
+     */
+    private class CssLineText(context: android.content.Context, private val lineHeightPx: Float) : TextView(context) {
+        fun setLineBox(value: String) {
+            // Blink in device pixels: the font's ascent and descent rounded, the half-leading floored over them.
+            val fm = paint.fontMetrics
+            val ascent = Math.round(-fm.ascent)
+            val descent = Math.round(fm.descent)
+            val above = (kotlin.math.floor((lineHeightPx - ascent - descent) / 2f) + ascent)
+            text = android.text.SpannableString(value).apply {
+                if (value.isNotEmpty()) {
+                    setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, value.length, above, lineHeightPx - above)), 0, value.length,
+                        android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                }
+            }
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val fixed = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+            super.onMeasure(widthMeasureSpec, if (fixed) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        }
+    }
+
+    /**
+     * `.date-wrapper`: a flex column (`justify-content: center`, [gap] between items) as tall as the card. While its
+     * items fit, they're centered as they are. Past that, both shrink (`flex-shrink: 1`, each by its share of their
+     * heights; `overflow: hidden` lets them go to nothing) and start at the top, each clipped at its own bottom: a
+     * large date that doesn't fit shows its first lines (parity cases s-date-date_size-*, #1043).
+     */
+    private class DateColumn(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
+        private var heights = IntArray(0)
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val inner = (w - paddingLeft - paddingRight).coerceAtLeast(0)
+            val natural = IntArray(childCount) { i ->
+                getChildAt(i).apply { measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }.measuredHeight
+            }
+            val gaps = gap * (childCount - 1).coerceAtLeast(0)
+            val total = natural.sum() + gaps
+            val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else total + paddingTop + paddingBottom
+            val space = h - paddingTop - paddingBottom - gaps
+            heights = if (natural.sum() <= space || natural.sum() == 0) natural else {
+                // Shrunk by their share; the rounding remainder goes to the last.
+                val sum = natural.sum().toFloat()
+                val room = space.coerceAtLeast(0)
+                IntArray(natural.size) { i -> (natural[i] * room / sum).toInt() }.also { it[it.lastIndex] += room - it.sum() }
+            }
+            for (i in 0 until childCount) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY))
+            }
+            setMeasuredDimension(w, h)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val total = heights.sum() + gap * (childCount - 1).coerceAtLeast(0)
+            var y = paddingTop + ((b - t - paddingTop - paddingBottom - total) / 2).coerceAtLeast(0)
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                c.layout(paddingLeft, y, paddingLeft + c.measuredWidth, y + heights[i])
+                y += heights[i] + gap
+            }
+        }
+    }
+
+    private fun cssLineText(cssPx: Float): CssLineText = CssLineText(ctx.context, cssPx * 1.2f * ctx.dp * ctx.theme.fontScale)
 
     private fun tick() {
         if (!running) return

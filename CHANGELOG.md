@@ -214,6 +214,14 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   divider no longer adds extra space at the top or bottom of the card. On a dashboard with a picture or gradient
   background, a custom card in a browser view with a see-through card-mod background is no longer drawn darker than
   in Home Assistant.
+- **Vitro draws more of Home Assistant's own cards as it does.** With Vitro on, a buttons row in an entities card
+  spaces its buttons as Home Assistant does and dims a light's icon with its brightness, and one without entities
+  shows "Configuration error". An unavailable alarm panel's state chip is Home Assistant's darker grey. The weather
+  card shows its unit as a small superscript and keeps its forecast days at their width, scrolling sideways when they
+  don't all fit. An empty title no longer pushes the date or clock card's text down, an entities card with
+  `title: ""` keeps Home Assistant's header and its switch, and the logbook and to-do cards place their title where
+  Home Assistant does, with the logbook's link to the full log. A sections view's badges sit where Home Assistant
+  puts them.
 
 ## [0.9.0] - 2026-11-24
 
