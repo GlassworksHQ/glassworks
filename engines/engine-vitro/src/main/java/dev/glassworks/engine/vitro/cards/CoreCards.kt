@@ -3148,16 +3148,21 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
         // The rows (entity or special) that take the 8 px gap after another row.
         val gapRows = HashSet<View>()
+        // The divider lines among them, which take the gap after anything that shows, a section heading included.
+        val dividerRows = HashSet<View>()
         val rowVisible = ArrayList<Boolean>()
         // HA's `#states` is a flex column with an 8 px gap: between two rows that show, none around a hidden one.
         fun fixGaps() {
             var prevRow = false
+            var prevAny = false
             for (i in 0 until col.childCount) {
                 val child = col.getChildAt(i)
                 if (child.visibility == GONE) continue
+                val after = prevAny
+                prevAny = true
                 if (child in gapRows) {
                     val lp = child.layoutParams as LinearLayout.LayoutParams
-                    val want = if (prevRow) ctx.px(8f) else 0
+                    val want = if (prevRow || (after && child in dividerRows)) ctx.px(8f) else 0
                     if (lp.topMargin != want) { lp.topMargin = want; child.layoutParams = lp }
                     prevRow = true
                 } else {
@@ -3426,7 +3431,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     orientation = LinearLayout.VERTICAL
                     addView(dividerLine(ctx), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                         marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                        topMargin = ctx.px(8f); if (inner.rowType == "divider") bottomMargin = ctx.px(8f)
+                        if (inner.rowType == "section") topMargin = ctx.px(8f)
                     })
                     if (inner.rowType == "section") inner.name?.let { label ->
                         addView(textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
@@ -3474,12 +3479,18 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         var prevWasRow = false
         for (rowCfg in rows) {
             if (rowCfg.rowType == "divider") {
-                col.addView(dividerLine(ctx), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
+                // hui-divider-row is a 1 px line and nothing else: what keeps it from its neighbours is the card's
+                // 8 px row gap, so it takes the gap as a row does, and none at the card's top or bottom (parity case
+                // s-row-divider-base, #1056).
+                val line = dividerLine(ctx)
+                col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                     marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                    topMargin = ctx.px(8f); bottomMargin = ctx.px(8f)
+                    if (col.childCount > 0) topMargin = ctx.px(8f)
                 })
+                gapRows += line
+                dividerRows += line
                 prevWasDivider = true
-                prevWasRow = false
+                prevWasRow = true
                 continue
             }
             if (rowCfg.rowType == "section") {
@@ -3489,13 +3500,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                         topMargin = ctx.px(8f)
                     })
                 }
+                // After a divider, its line stands in for the section's own, the card's 8 px gap between them.
+                val gapAfterDivider = prevWasDivider
                 rowCfg.name?.let { label ->
                     col.addView(textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                         text = label
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                         setPadding(ctx.px(16f), ctx.px(14f), ctx.px(16f), ctx.px(6f))
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAfterDivider) topMargin = ctx.px(8f) })
                 }
                 prevWasDivider = false
                 prevWasRow = false
@@ -3503,8 +3516,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
             if (!rowCfg.isEntity) {
                 val built = specialRow(rowCfg) ?: continue
-                // A conditional divider or section brings its own margins, as the plain ones do.
-                val structural = rowCfg.inner?.rowType in setOf("divider", "section")
+                // A conditional section brings its own margins, as the plain one does; a divider takes the row gap.
+                val structural = rowCfg.inner?.rowType == "section"
                 prevWasDivider = false
                 val gapAbove = prevWasRow && !structural
                 prevWasRow = !structural

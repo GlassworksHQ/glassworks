@@ -203,9 +203,9 @@ class ConfigOptionParityTest {
         // hui-weblink-row: `{name: url, ...config}`, so an empty name stays empty.
         assertEquals("", row("""{"type": "weblink", "url": "/config", "name": ""}""")!!.name)
         assertEquals("/config", row("""{"type": "weblink", "url": "/config"}""")!!.name)
-        // hui-call-service-row and hui-text-row need a name; HA refuses an empty one.
-        assertNull(row("""{"type": "call-service", "name": "", "action": "light.turn_on"}"""))
-        assertNull(row("""{"type": "text", "name": "", "text": "Hi"}"""))
+        // hui-call-service-row and hui-text-row need a name; HA refuses an empty one and draws its error card as the row.
+        assertEquals(EntityRowConfig.ERROR_ROW, row("""{"type": "call-service", "name": "", "action": "light.turn_on"}""")!!.rowType)
+        assertEquals(EntityRowConfig.ERROR_ROW, row("""{"type": "text", "name": "", "text": "Hi"}""")!!.rowType)
         assertNull(row("""{"type": "button", "name": ""}"""))
         // `name: []` is truthy in HA's JS: the row stands, with an empty name.
         assertEquals("", row("""{"type": "call-service", "name": [], "action": "light.turn_on"}""")!!.nameFor(null))

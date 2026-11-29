@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -339,6 +340,51 @@ class CardModAndOverlayTest {
         // A card_mod that leaves the surface alone leaves the frame its theme fill and border.
         val plain = island("""{"views": [{"cards": [{"type": "custom:acme-card", "card_mod": {"style": "ha-card { opacity: 0.5 }"}}]}]}""", cardMod)
         assertNotNull(plain.background)
+    }
+
+    @Test
+    fun anIslandsTranslucentCardModFillIsPaintedOnceByItsPage() {
+        // #1102: the island page paints the card's ha-card with its card_mod, so a translucent fill on the native frame
+        // under it too showed twice over a gradient or picture background (rgba(0,0,0,0.3) came out at about 0.51). The frame
+        // leaves it to the page; an opaque fill, the same either way, stays on the frame, and a border stays too.
+        val cardMod = listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/hacsfiles/lovelace-card-mod/card-mod.js", "module"))
+        fun island(style: String, resources: List<dev.glassworks.engine.vitro.model.LovelaceResource>): dev.glassworks.engine.vitro.cards.WebIslandCardView {
+            val card = """{"type": "custom:acme-card", "card_mod": {"style": ${JSONObject.quote(style)}}}"""
+            val vv = vitroView(
+                EntityStore(),
+                """{"views": [{"background": "linear-gradient(135deg, #3a6186 0%, #89253e 100%)", "cards": [$card]}]}""",
+                resources,
+            )
+            fun find(v: View): dev.glassworks.engine.vitro.cards.WebIslandCardView? = when (v) {
+                is dev.glassworks.engine.vitro.cards.WebIslandCardView -> v
+                is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+                else -> null
+            }
+            return assertNotNull(find(vv)).let { find(vv)!! }
+        }
+        // With card-mod in the island and without it (the island applies the plain style itself), alike.
+        for (resources in listOf(cardMod, emptyList())) {
+            val borderless = island("ha-card { background: rgba(0,0,0,0.3); border: none; }", resources)
+            assertNull(borderless.background)
+            assertEquals(1f, borderless.alpha, 0.001f)
+            val bordered = island("ha-card { background: rgba(0,0,0,0.3); border: 2px solid #ff0000; }", resources)
+            val frame = bordered.background as GradientDrawable
+            assertEquals(Color.TRANSPARENT, frame.color?.defaultColor)
+            val gradient = island("ha-card { background: linear-gradient(90deg, rgba(0,0,0,0.3), rgba(0,0,0,0.6)); border: none; }", resources)
+            assertNull(gradient.background)
+            val opaque = island("ha-card { background: #202020; border: none; }", resources)
+            assertEquals(0xFF202020.toInt(), (opaque.background as GradientDrawable).color?.defaultColor)
+        }
+        // A native card keeps its translucent card_mod fill: nothing else paints it.
+        val vv = vitroView(EntityStore(), """{"views": [{"cards": [{"type": "markdown", "content": "Hi",
+            "card_mod": {"style": "ha-card { background: rgba(0,0,0,0.3); border: none; }"}}]}]}""")
+        fun findSurface(v: View): CardSurface? = when (v) {
+            is CardSurface -> v
+            is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { findSurface(v.getChildAt(it)) }
+            else -> null
+        }
+        val native = assertNotNull(findSurface(vv)).let { findSurface(vv)!! }
+        assertEquals(Color.argb(77, 0, 0, 0), (native.background as GradientDrawable).color?.defaultColor)
     }
 
     @Test
