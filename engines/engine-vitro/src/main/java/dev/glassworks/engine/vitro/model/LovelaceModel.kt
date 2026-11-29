@@ -1344,8 +1344,16 @@ object HaCardSize {
         "custom:mushroom-alarm-control-panel-card",
     )
 
-    fun of(card: CardConfig, state: (CardConfig) -> EntityState? = { null }): Double {
-        fun of(c: CardConfig): Double = of(c, state)
+    fun of(card: CardConfig, state: (CardConfig) -> EntityState? = { null }): Double = size(card, state, nested = false)
+
+    /**
+     * [nested]: a card inside a container (a stack, a grid, a conditional, stack-in-card). HA's masonry view asks for
+     * sizes before it puts a card on the page, and a container passes `hass` to the cards inside it only once it's
+     * connected (hui-stack-card's `updated`; stack-in-card only to its inner stack): so a card inside one answers
+     * without a state object, and a Mushroom light, cover or climate card there has no controls to weigh.
+     */
+    private fun size(card: CardConfig, state: (CardConfig) -> EntityState?, nested: Boolean): Double {
+        fun of(c: CardConfig): Double = size(c, state, nested = true)
         val raw = card.raw
         fun has(key: String) = raw.has(key) && !raw.isNull(key)
         fun titled() = card.title != null
@@ -1354,6 +1362,12 @@ object HaCardSize {
             "vertical-stack" -> card.childCards.sumOf { of(it) }
             "horizontal-stack" -> card.childCards.maxOfOrNull { of(it) } ?: 0.0
             "conditional" -> card.childCards.firstOrNull()?.let { of(it) } ?: 1.0
+            // stack-in-card 0.2.0: its inner `${mode}-stack` card's size (vertical unless `mode: horizontal`).
+            "custom:stack-in-card" ->
+                if (raw.optString("mode", "vertical") == "horizontal") card.childCards.maxOfOrNull { of(it) } ?: 0.0
+                else card.childCards.sumOf { of(it) }
+            // vertical-stack-in-card 1.1.4: the sum of its cards' sizes, horizontal or not.
+            "custom:vertical-stack-in-card" -> card.childCards.sumOf { of(it) }
             "grid" -> {
                 val cols = card.gridColumns()
                 val title = if (titled()) 1.0 else 0.0
@@ -1366,8 +1380,15 @@ object HaCardSize {
                 }
             }
             "iframe" -> 1 + (raw.optString("aspect_ratio", "").replace("%", "").ifEmpty { "50" }.toDoubleOrNull() ?: 50.0) / 25
-            "entity-filter" -> of(EntityFilterConfig.innerCard(card))
-            in MUSHROOM_BASE_CARDS -> mushroomSize(card, state(card)).toDouble()
+            // hui-entity-filter-card's setConfig makes its card as `{type: "entities", entities: [], ...config.card}`, and
+            // gives it the entities that pass the filter only once it's on the page: HA's layouts weigh it empty.
+            "entity-filter" -> {
+                val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
+                raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
+                size(LovelaceParser.parseCard(inner), state, nested)
+            }
+            in MUSHROOM_BASE_CARDS -> mushroomSize(card, if (nested) null else state(card), stateless = nested).toDouble()
+            "custom:mushroom-template-card" -> mushroomTemplateSize(raw).toDouble()
             // A custom card an island drew: its own getCardSize, as HA asks it ([IslandCardSizes]).
             else -> dev.glassworks.engine.vitro.compat.IslandCardSizes.size(raw) ?: intSize(card).toDouble()
         }
@@ -1375,14 +1396,54 @@ object HaCardSize {
 
     /**
      * `MushroomBaseCard.getCardSize`: 1, one more for the vertical layout, one more for a row of controls (not in the
-     * horizontal layout, nor when they collapse).
+     * horizontal layout, nor when they collapse). [stateless]: the card has no state object yet ([size]'s `nested`).
      */
-    private fun mushroomSize(card: CardConfig, s: EntityState?): Int {
+    private fun mushroomSize(card: CardConfig, s: EntityState?, stateless: Boolean): Int {
         val raw = card.raw
         val layout = raw.optString("layout", "").ifEmpty { if (raw.optBoolean("vertical", false)) "vertical" else "default" }
         val controls = layout != "horizontal" && !raw.optBoolean("collapsible_controls", false) &&
-            dev.glassworks.engine.vitro.ui.HaGridSize.mushroomHasControls(card.type, raw, s)
+            dev.glassworks.engine.vitro.ui.HaGridSize.mushroomCardHasControls(card.type, raw, s, stateless)
         return 1 + (if (layout == "vertical") 1 else 0) + (if (controls) 1 else 0)
+    }
+
+    /**
+     * Mushroom 5.3.0's `template-card.ts` getCardSize: a row with any content or inline features, one more when
+     * vertical (`migrateTemplateCardConfig`: `layout: vertical` when `vertical` isn't set), and `_featureRows`: every
+     * feature below, or the ones after the inline feature (a vertical card's are never inline) in up to two columns.
+     */
+    private fun mushroomTemplateSize(raw: JSONObject): Int {
+        // JavaScript truthiness: a string with only spaces counts, an empty one doesn't.
+        fun has(k: String) = raw.optString(k).isNotEmpty()
+        val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
+        val features = raw.optJSONArray("features")?.length() ?: 0
+        val inline = !vertical && raw.optString("features_position") == "inline"
+        val featureRows = if (!inline) features else (features - 1).coerceAtLeast(0).let { below ->
+            val cols = minOf(below, 2).coerceAtLeast(1)
+            (below + cols - 1) / cols
+        }
+        val content = has("icon") || has("picture") || has("primary") || has("secondary")
+        return (if (content || inline) 1 else 0) + (if (vertical) 1 else 0) + featureRows
+    }
+
+    /**
+     * hui-entities-card's `computeShowHeaderToggle`: with a `title` set (empty included) and no `show_header_toggle`,
+     * on when at least two rows are of a domain it toggles (`DOMAINS_TOGGLE`); otherwise `show_header_toggle`.
+     */
+    private fun showHeaderToggle(raw: JSONObject): Boolean {
+        if (raw.has("title") && !raw.has("show_header_toggle")) {
+            val toggles = setOf("fan", "input_boolean", "light", "switch", "group", "automation", "humidifier", "valve")
+            val rows = raw.optJSONArray("entities") ?: return false
+            val n = (0 until rows.length()).count { i ->
+                val id = when (val r = rows.opt(i)) {
+                    is String -> r
+                    is JSONObject -> if (r.has("entity")) r.optString("entity") else null
+                    else -> null
+                }
+                id != null && id.substringBefore('.') in toggles
+            }
+            return n >= 2
+        }
+        return raw.optBoolean("show_header_toggle", false)
     }
 
     private fun intSize(card: CardConfig): Int {
@@ -1391,9 +1452,11 @@ object HaCardSize {
         fun titled() = card.title != null
         fun headerFooter() = (if (has("header")) 3 else 0) + (if (has("footer")) 3 else 0)
         return when (card.type) {
+            // hui-entities-card's getCardSize: 2 for a title or the header toggle, its rows (at least 1), the header and
+            // footer's.
             "entities" -> {
                 val rows = raw.optJSONArray("entities")?.length() ?: 0
-                (if (titled() || raw.optBoolean("show_header_toggle", false)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
+                (if (raw.optString("title").isNotEmpty() || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
             }
             // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
             // Without an entity, hui-error-card's 1.
