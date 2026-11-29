@@ -8,7 +8,7 @@ aqara_cloud|1186447373|TextSensorEntity|Aqara cloud daemon|mdi:cloud-outline||DI
 auto_brightness|783277728|SwitchEntity|Auto brightness|mdi:brightness-auto||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 base|1037866200|TextSensorEntity|Base|mdi:wall||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_button_1|914984321|EventEntity|Base button 1|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
-base_energy|-902653099|SensorEntity|Base energy|mdi:counter||NONE|authOnly=false|options=|eventTypes=
+base_energy|-902653099|SensorEntity|Base energy|mdi:counter|energy|NONE|authOnly=false|options=|eventTypes=
 base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -93,7 +93,7 @@ auto_brightness|783277728|SwitchEntity|Auto brightness|mdi:brightness-auto||CONF
 base|1037866200|TextSensorEntity|Base|mdi:wall||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_button_1|914984321|EventEntity|Base button 1|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
 base_button_2|864651464|EventEntity|Base button 2|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
-base_energy|-902653099|SensorEntity|Base energy|mdi:counter||NONE|authOnly=false|options=|eventTypes=
+base_energy|-902653099|SensorEntity|Base energy|mdi:counter|energy|NONE|authOnly=false|options=|eventTypes=
 base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -180,7 +180,7 @@ base|1037866200|TextSensorEntity|Base|mdi:wall||DIAGNOSTIC|authOnly=false|option
 base_button_1|914984321|EventEntity|Base button 1|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
 base_button_2|864651464|EventEntity|Base button 2|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
 base_button_3|881429083|EventEntity|Base button 3|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
-base_energy|-902653099|SensorEntity|Base energy|mdi:counter||NONE|authOnly=false|options=|eventTypes=
+base_energy|-902653099|SensorEntity|Base energy|mdi:counter|energy|NONE|authOnly=false|options=|eventTypes=
 base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
