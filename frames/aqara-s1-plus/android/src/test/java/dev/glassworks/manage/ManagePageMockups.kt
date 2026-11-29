@@ -164,7 +164,9 @@ class ManagePageMockups {
         File(pub, "adb-keys").writeText(line("installer", key(11, "kiln@glassworks")) + line("added", key(12, "sam@desktop")))
         // The agent's adbd key check: on (the list decides), then still off (until the next restart, or not loaded).
         var auth = "on"
-        val s1 = dev.glassworks.s1.manage.S1AdbComputers(pub, File(f.dir, "s1-adb/request"), File(f.dir, "s1-adb/notes.json"), {}, clock = { t }, authStatus = { auth })
+        var agent = "ok"
+        val s1 = dev.glassworks.s1.manage.S1AdbComputers(pub, File(f.dir, "s1-adb/request"), File(f.dir, "s1-adb/notes.json"), {}, clock = { t },
+            authStatus = { auth }, agentStatus = { agent })
         val s = ManageFixture(usb = dev.glassworks.manage.ManageUsbDebugging(s1, dev.glassworks.manage.ManagePages(clock = { t })::time, {}))
         s.now = t
         val sb = s.Browser().apply { signInWithHa() }
@@ -173,5 +175,8 @@ class ManagePageMockups {
         save("13h-security-s1-check-after-restart", sb.get("/security"))
         auth = "off: Magisk loads no modules here"
         save("13i-security-s1-check-off", sb.get("/security"))
+        // A frame bundle whose agent doesn't keep the computers (older), or an agent not started yet.
+        agent = ""
+        save("13j-security-s1-no-agent", sb.get("/security"))
     }
 }
