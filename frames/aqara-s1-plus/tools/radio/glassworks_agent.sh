@@ -1952,7 +1952,7 @@ ADB_STATUS=sys.glassworks.adb.status
 APP_ADB_REQ=adb/request                 # app -> agent, relative to the app's files/
 ADB_ASK=$DIR/adb-asking                 # root 0600: the computer asking, as the follower saw it
 ADB_REVOKED=$DIR/adb-revoked            # root 0600: installer keys an administrator removed on Manage
-ADB_ONCE=$DIR/adb-once                  # root 0600: "<epoch> <fingerprint>", the last question answered "once"
+ADB_ONCE=$DIR/adb-once                  # root 0600: "<epoch> <fingerprint>" per question answered "once" in the last $ADB_TTL
 ADB_TTL=${GWA_ADB_TTL:-600}             # how long a question counts (Android keeps it until the next one)
 ADB_PID=""; ADB_LISTED=""; ADB_WHY=""
 adb_say() { [ "$1" = "$(getprop $ADB_STATUS)" ] && return 0; setp $ADB_STATUS "$1"; say "adb: $1"; }
@@ -2009,8 +2009,11 @@ adb_write() { # file: replaces $ADB_KEYS with it, keeping the owner, mode and la
 }
 adb_revoked() { [ -n "$1" ] && grep -qxF "$1" "$ADB_REVOKED" 2>/dev/null; }
 adb_revoke() { # fingerprint add|drop: the record of installer keys removed on Manage
-  { grep -vxF "$1" "$ADB_REVOKED" 2>/dev/null; [ "$2" = add ] && echo "$1"; } > "$ADB_REVOKED.tmp"
-  chmod 600 "$ADB_REVOKED.tmp" && mv -f "$ADB_REVOKED.tmp" "$ADB_REVOKED"
+  # Replaced only once the new record is written and says what it should: a write that fails half way keeps the old
+  # one (and the caller refuses the removal), so a removed installer key can't come back at the next start.
+  { grep -vxF "$1" "$ADB_REVOKED" 2>/dev/null; [ "$2" != add ] || echo "$1"; } > "$ADB_REVOKED.tmp" &&
+    if [ "$2" = add ]; then grep -qxF "$1" "$ADB_REVOKED.tmp"; else ! grep -qxF "$1" "$ADB_REVOKED.tmp"; fi &&
+    chmod 600 "$ADB_REVOKED.tmp" && mv -f "$ADB_REVOKED.tmp" "$ADB_REVOKED" || { rm -f "$ADB_REVOKED.tmp"; return 1; }
 }
 adb_restore() { # once per start: boot image keys Android dropped from $ADB_KEYS go back, unless removed on Manage
   [ -s "$BUNDLE/glassworks_adb_keys" ] || return 0
@@ -2042,7 +2045,8 @@ adb_heard() { # one line of the follower's logcat (-v epoch): "<epoch>.<ms> <pid
   [ $(( $(date +%s) - t_ )) -le "$ADB_TTL" ] || return 0
   adb_has "$f_" && return 0
   # A question answered "once" stays answered when its line is read again; the computer's next connection logs anew.
-  read -r ot_ of_ < "$ADB_ONCE" 2>/dev/null && [ "$of_" = "$f_" ] && [ "$t_" -le "$ot_" ] 2>/dev/null && return 0
+  # One line per computer, so answering a second one "once" doesn't bring back the first one's question.
+  while read -r ot_ of_; do [ "$of_" = "$f_" ] && [ "$t_" -le "$ot_" ] 2>/dev/null && return 0; done < "$ADB_ONCE" 2>/dev/null
   ( umask 077; printf '%s %s %s\n' "$t_" "$f_" "$nk_" > "$ADB_ASK.tmp" ) && mv -f "$ADB_ASK.tmp" "$ADB_ASK" || return 0
   printf '%s %s %s\n' "$t_" "$f_" "$nk_" | adb_put adb-asking
   say "adb: a computer is asking to connect over USB"
@@ -2130,11 +2134,20 @@ adb_allow() { # id fingerprint [once]
   case "$at_" in ''|*[!0-9]*) adb_answer "$1" error "none-asking"; return 0 ;; esac
   [ $(( $(date +%s) - at_ )) -le "$ADB_TTL" ] || { adb_answer "$1" error "none-asking"; return 0; }
   [ "$af_" = "$2" ] || { adb_answer "$1" error "changed"; return 0; }
-  adb_revoked "$2" && adb_revoke "$2" drop   # allowed again: the installer's key may come back again
-  if adb_has "$2"; then rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_want "$2"; return 0; fi
+  # A removed installer key's record goes only once it is allowed for good ("already" or "allowed" below): Allow once,
+  # or an Allow that fails, keeps it, so the next start doesn't put the key back.
+  if adb_has "$2"; then
+    adb_revoked "$2" && adb_revoke "$2" drop
+    rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_want "$2"; return 0
+  fi
   if [ "$3" = once ]; then   # Android's plain "Allow": this connection only, and no line in adb_keys
     timeout 10 service call adb 1 i32 0 s16 "$ak_" >/dev/null 2>&1 || { adb_answer "$1" error "Android's allowDebugging call failed"; return 0; }
-    ( umask 077; printf '%s %s\n' "$at_" "$2" > "$ADB_ONCE" )
+    # Kept: the other computers' answers from the last $ADB_TTL (their log lines can still be read again), not this one's.
+    now_=$(date +%s)
+    ( umask 077; { while read -r ot_ of_; do
+        case "$ot_" in ''|*[!0-9]*) continue ;; esac
+        [ "$of_" != "$2" ] && [ $((now_ - ot_)) -le "$ADB_TTL" ] && printf '%s %s\n' "$ot_" "$of_"
+      done < "$ADB_ONCE" 2>/dev/null; printf '%s %s\n' "$at_" "$2"; } > "$ADB_ONCE.tmp" && mv -f "$ADB_ONCE.tmp" "$ADB_ONCE" )
     rm -f "$ADB_ASK"; : | adb_put adb-asking
     adb_answer "$1" ok "once"; adb_dialog_want "$2"; return 0
   fi
@@ -2147,6 +2160,7 @@ adb_allow() { # id fingerprint [once]
       { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
   fi
   if ! adb_has "$2"; then adb_answer "$1" error "the key isn't in the adb key list after writing it"; return 0; fi
+  adb_revoked "$2" && { adb_revoke "$2" drop || say "adb: couldn't clear the installer key's removal"; }   # allowed again for good
   rm -f "$ADB_ASK"; : | adb_put adb-asking
   adb_answer "$1" ok "allowed"; adb_dialog_want "$2"
 }

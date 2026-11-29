@@ -475,8 +475,9 @@ this way is in [adb-keys.md](../research/adb-keys.md).
   answer to the first connection that claimed it, often a listed computer already connected, so the module also
   patches `libadbd.so` to hand it to the computer asking ([adb-keys.md](../research/adb-keys.md#the-fix)).
 - `once` is the same with `allowDebugging(false, key)`, Android's plain "Allow": the computer gets in for this
-  connection only, nothing is written, and it asks again the next time it connects. The agent keeps the question it
-  answered in `$DIR/adb-once` (root 0600), so reading the same log line again doesn't show it as asking.
+  connection only, nothing is written, and it asks again the next time it connects. The agent keeps each question it
+  answered this way in the last 10 minutes in `$DIR/adb-once` (root 0600, one line per computer), so reading the same
+  log line again doesn't show it as asking.
 - After `allow` or `once`, Android's own "Allow USB debugging?" dialog (`UsbDebuggingActivity`) would stay on the
   screen. The agent records it in `$DIR/adb-dialog` (root 0600) and, once a loop, presses Back (`input keyevent 4`)
   only while `dumpsys window displays` shows that dialog as `mCurrentFocus` (Android 10 has no focus line in

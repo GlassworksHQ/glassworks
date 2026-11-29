@@ -24,10 +24,12 @@ let in a new computer, as it does on the Mirror ([privileged-app.md](../../lulul
 
 ## How we got here
 
-The first question had a quick answer. `ro.adb.secure=1` ([findings.md](findings.md#usb--adb)), so adbd only lets in
-keys listed in `/data/misc/adb/adb_keys`. Nobody ever sees the prompt because the installer bakes its computer's key
+The first question seemed to have a quick answer, and it turned out to be wrong. Our first guess was this:
+`ro.adb.secure=1` ([findings.md](findings.md#usb--adb)), so adbd lets in only keys listed in
+`/data/misc/adb/adb_keys`, and nobody ever sees the prompt because the installer bakes its computer's key
 into the boot image (`overlay.d/sbin/glassworks_adb_keys`), and `glassworks_firstboot.sh` copies it into `adb_keys`
-once. A dev boot image (`glassworks_devsu.sh`) adds it back at every boot.
+once. A dev boot image (`glassworks_devsu.sh`) adds it back at every boot. Attempt 4 and the binary disproved that
+guess: Aqara's adbd skips the key check altogether ([the fix](#the-fix)).
 
 For the second question, the Mirror's way doesn't carry over. On the Mirror the app reads the system log for
 `Received public key:` and calls the hidden `IUsbManager.allowUsbDebugging`, which needs `MANAGE_USB`, a permission
@@ -99,8 +101,8 @@ remove it like any other key. The agent records that removal and doesn't undo it
    Both `adb_keys` and `adb_temp_keys.xml` were gone, yet METIS's adb session still worked. Android deletes both files
    when every key in its keystore has expired: `persistKeyStore` (`AdbDebuggingManager.java:971`–`977`) calls
    `deleteKeyStore`, which calls `deleteKeyFile` and deletes the XML too (`:1059`–`1066`). adbd doesn't re-check a
-   connection it has already let in, so METIS's open session survives. The next adbd restart or replug would ask on the
-   screen. This fits the 7-day expiry, but it doesn't prove it: we never saw the files before they went.
+   connection it has already let in, so METIS's open session survives. On an adbd that checks keys, the next restart or
+   replug would ask on the screen; Aqara's doesn't check (attempt 4), so it wouldn't. This fits the 7-day expiry, but it doesn't prove it: we never saw the files before they went.
 
 4. **Run 20b: a throwaway computer on the panel** (2026-11-28, verified; driven from METIS, the maintainer's Windows
    machine, with the PR's agent pinned at `cf217d5` through the loader's dev override). The props were
@@ -189,7 +191,8 @@ while no listed computer is connected (and nobody asked before it) gets in live.
 registers the same disconnect hook, so the slot can never point at a closed connection. Notify's claim stays, but an
 asking connection takes the slot over. The patched file's sha256 is
 `df98428d6f6298a45efa2b27406b2e975ff3eac029da5aff3b5fa1cd20e850a0`. One edge stays: if two computers ask at once and
-the earlier one closes, its disconnect empties the slot, and the later one gets in on its next connection. Only
+the earlier one closes, its disconnect empties the slot. If the later one was allowed each time, its key is in
+`adb_keys` and it gets in on its next connection; after Allow once nothing was saved, so it asks again. Only
 `adbd` loads `libadbd.so` (every ELF in the image's `/system/bin` and `/system/lib` was checked for it). The module
 carries it as `system/lib/libadbd.so` (0644 root:root, `system_lib_file`), made the same way as adbd: the live file's
 hash, the 4 bytes `05 92 05 d1` at `0x29cdc`, the 2-byte write, then the result's hash. Verified from the trial's
@@ -358,10 +361,13 @@ attempt 9), then `adb reboot`.
 
 ## How to reproduce
 
-On a panel with a frame bundle that has this agent (writes `adb_keys` and one global setting; undo below):
+On a panel with a frame bundle that has this agent (writes `adb_keys` and one global setting; undo below). The agent
+installs the adbd patch as a Magisk module, which takes effect from the next restart, so restart the panel once after
+the bundle installs. Without the patch, Aqara's adbd lets the new computer in without asking, and steps 2 and 3 can't
+happen.
 
-1. `adb shell getprop sys.glassworks.adb.status` shows `ok`, and `settings get global adb_allowed_connection_time`
-   shows `0`.
+1. `adb shell getprop sys.glassworks.adb.auth` shows `on`, `adb shell getprop sys.glassworks.adb.status` shows `ok`,
+   and `settings get global adb_allowed_connection_time` shows `0`.
 2. Plug in a computer whose key isn't listed. `adb devices` shows it as `unauthorized`, and Manage's Security page
    shows its fingerprint.
 3. Allow it on the page. The computer gets in within a few seconds, its key is in `adb_keys`, and Android's dialog

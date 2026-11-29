@@ -1464,6 +1464,10 @@ adbreq "r4 allow $F5" 200; adbrun 1
 check "a request over 2 minutes old: ignored" has "$(result)" "r4 error too old ("
 adbreq "r5 allow $F3"; adbrun 1
 check "allow with no computer asking: refused" test "$(result)" = "r5 error none-asking"
+mkdir /data/s1kiosk/radio/adb-revoked.tmp; adbreq "r6a remove $F1"; adbrun 1
+check "remove the installer's key, its removal can't be recorded: refused, the key kept" \
+  test "$(result)/$(grep -cxF "$K1" "$AK")/$(ls /data/s1kiosk/radio/adb-revoked 2>&1 >/dev/null | grep -c .)" = "r6a error couldn't record the removal/1/1"
+rmdir /data/s1kiosk/radio/adb-revoked.tmp
 adbreq "r6 remove $F1"; adbrun 1
 check "remove the installer's key on Manage: removed" test "$(result)/$(grep -cxF "$K1" "$AK")" = "r6 ok removed/0"
 check "...recorded, root 0600" test "$(cat /data/s1kiosk/radio/adb-revoked)/$(stat -c %a:%u /data/s1kiosk/radio/adb-revoked)" = "$F1/600:0"
@@ -1481,9 +1485,17 @@ for bad in "R9 allow $F5" "r9; allow $F5" "r10 allow ${F5%:*}" "r11 allow $(echo
 done
 check "...a bad fingerprint is answered, a bad id isn't" test "$(result)" = "r12 error unknown request"
 echo "$(($(date +%s) - 1)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; adbrun
-echo "$DLG" > /t/focus; touch /t/dialog-stays; adbreq "r13 allow $F1"; adbrun 5
+adbreq "r12o once $F1"; adbrun 1
+check "the removed installer key allowed once: in for now, still recorded as removed" \
+  test "$(result)/$(grep -cxF "$K1" "$AK")/$(cat /data/s1kiosk/radio/adb-revoked)" = "r12o ok once/0/$F1"
+adbrun 1
+check "...and not put back at the next start" test "$(grep -cxF "$K1" "$AK")" = 0
+check "...and the computer answered once before it doesn't ask again when its line is read again" \
+  test "$(asking)/$(grep -c . /data/s1kiosk/radio/adb-once)" = "/2"
+echo "$(date +%s).100  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; sleep 1; adbrun
+p0=$(presses); echo "$DLG" > /t/focus; touch /t/dialog-stays; adbreq "r13 allow $F1"; adbrun 5
 check "a dialog that stays open: three Backs, one a loop, then the log says so" \
-  sh -c "test \$(grep -c 'keyevent 4' /t/input.calls) = 5 && grep -q \"Android's dialog is still open\" /t/log && test ! -e /data/s1kiosk/radio/adb-dialog"
+  sh -c "test \$(grep -c 'keyevent 4' /t/input.calls) = $((p0 + 3)) && grep -q \"Android's dialog is still open\" /t/log && test ! -e /data/s1kiosk/radio/adb-dialog"
 rm -f /t/dialog-stays; echo "$KIOSK" > /t/focus
 check "the installer's computer allowed again: in, and no longer recorded as removed" \
   test "$(result)/$(grep -cxF "$K1" "$AK")/$(grep -c . /data/s1kiosk/radio/adb-revoked)" = "r13 ok allowed/1/0"
