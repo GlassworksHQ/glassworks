@@ -66,6 +66,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Fixed
+- **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
+  shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
+  A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
+  power button, or a bulb for a light) instead of the entity's, a picture glance card shows only its title, an empty
+  heading and Mushroom's empty card keep their place in a sections view, and a vertical alert card is only as tall as
+  what it shows.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows

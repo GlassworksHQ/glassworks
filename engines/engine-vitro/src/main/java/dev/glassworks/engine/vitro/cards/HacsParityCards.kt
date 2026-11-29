@@ -239,6 +239,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 
     private fun renderShell(s: EntityState?) {
         primary.text = config.name(s) ?: s?.displayName ?: eid ?: ""
+        // mushroom-state-info's `<span class="primary">` with no text (`name: ""`) is an empty block: no line, so the
+        // state sits alone beside the shape, as with `hide_name`.
+        primary.visibility = if (hideName || primary.text.isEmpty()) GONE else VISIBLE
         // Each render draws the badge afresh, as Mushroom's template does: none unless the card sets one (the climate
         // card's action), so a "?" from an unavailable state goes when the entity comes back.
         setBadge(null, 0)
@@ -1659,7 +1662,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val fg = if (backdropShown) Color.WHITE else ctx.theme.primaryTextColor
         val fgSoft = if (backdropShown) CardSurface.withAlpha(Color.WHITE, 0.8f) else ctx.theme.secondaryTextColor
 
-        val name = config.name(s) ?: s?.friendlyName ?: eid.orEmpty()
+        // mini-media-player: `this.config.name || this.player.name`.
+        val name = config.name(s)?.ifEmpty { null } ?: s?.friendlyName ?: eid.orEmpty()
         nameView.text = name
         nameView.setTextColor(fg)
         val title = (attrs["media_title"] as? String)?.takeIf { it.isNotBlank() }

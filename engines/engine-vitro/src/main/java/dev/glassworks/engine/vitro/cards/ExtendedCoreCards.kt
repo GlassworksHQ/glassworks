@@ -361,6 +361,9 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             // Every line of a wrapped name on HA's 1.6 line height.
             lineBox(ctx, nameView, 16.8f, 1.6f)
         }
+        // `name: ""`: #info holds the brightness alone, no line for the name.
+        val nameShown = if (name.isEmpty()) GONE else VISIBLE
+        if (nameView.visibility != nameShown) nameView.visibility = nameShown
         val on = s?.state == "on"
         val unavailable = s?.state == "unavailable"
         val pct = s?.brightnessPct
@@ -855,6 +858,14 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private fun render(s: EntityState?) {
         // HA's hui-alarm-panel-card: formatEntityName, the device and entity names when no `name` is set.
         titleView.text = config.name(s) ?: s?.displayName ?: "Alarm"
+        // `.card-header { display: flex; justify-content: space-between }`: an empty name leaves no text in the header,
+        // so the state chip is its only item and sits at its start.
+        val named = titleView.text.isNotEmpty()
+        if ((titleView.visibility == VISIBLE) != named) {
+            titleView.visibility = if (named) VISIBLE else GONE
+            (chip.layoutParams as LinearLayout.LayoutParams).marginStart = if (named) ctx.px(8f) else 0
+            chip.requestLayout()
+        }
         val state = s?.state ?: "unknown"
         chipLabel.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it != state } ?: stateLabel(state)
         chipIcon.setIcon(stateIcon(state), 0xFFFFFFFF.toInt())
@@ -1638,7 +1649,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun render() {
         val area = HaDisplay.areas[areaId]
-        nameView.text = config.name(null) ?: area?.name ?: areaName(config)
+        // hui-area-card: `this._config.name || computeAreaName(area)`, so an empty name is the area's.
+        nameView.text = config.name(null)?.ifEmpty { null } ?: area?.name ?: areaName(config)
         val icon = area?.icon
         tileIcon.setIcon(icon ?: "mdi:texture-box", tileColor)
         headerIcon.visibility = if (icon != null) VISIBLE else GONE
@@ -1770,7 +1782,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
         /** The card's `name`, else the area id in words (`living_room` → `Living room`), until HA's registry is in. */
         fun areaName(config: CardConfig): String =
-            config.name(null) ?: config.raw.optString("area", "").ifEmpty { "Area" }
+            config.name(null)?.ifEmpty { null } ?: config.raw.optString("area", "").ifEmpty { "Area" }
                 .replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
 
         internal fun median(values: List<Double>): Double {

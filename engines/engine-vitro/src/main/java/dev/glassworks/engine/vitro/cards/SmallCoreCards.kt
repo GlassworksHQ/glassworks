@@ -18,6 +18,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ShortcutDefaults
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -235,14 +236,15 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         row.apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
-            if (vertical) setPadding(pad, pad, pad, pad) else setPadding(pad, 0, pad, 0)
+            // `.content`: `padding: 0 10px`, or `.vertical`'s `10px var(--ha-space-2)`; `gap: 10px` either way.
+            if (vertical) setPadding(ctx.px(8f), pad, ctx.px(8f), pad) else setPadding(pad, 0, pad, 0)
             minimumHeight = ctx.px(56f)
         }
         val inset = ctx.px(6f)
         iconFrame.setPadding(inset, inset, inset, inset)
         iconFrame.addView(iconView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         row.addView(iconFrame, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply {
-            if (vertical) bottomMargin = ctx.px(8f) else marginEnd = pad
+            if (vertical) bottomMargin = pad else marginEnd = pad
         })
         val info = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
@@ -269,8 +271,20 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         }
     }
 
+    /**
+     * Whether the card passes ha-tile-container `fixedInfoHeight` on a [vertical] layout, whose
+     * `--_tile-info-fixed-primary-min-height` keeps an empty primary's line.
+     */
+    protected open val fixedInfoHeight: Boolean get() = false
+
+    /**
+     * The info's two lines. An empty [first] takes no room, as ha-tile-info's empty `<span slot="primary">` (a flex
+     * item with no text) has no height: a shortcut with only a `description`, an alert with `name: ""`, shows its
+     * second line alone, centered. A vertical card with a fixed info height keeps the line.
+     */
     protected fun setLines(first: String, second: String?) {
         primary.text = first
+        primary.visibility = if (first.isNotEmpty()) VISIBLE else if (vertical && fixedInfoHeight) INVISIBLE else GONE
         secondary.text = second.orEmpty()
         secondary.visibility = if (second == null) GONE else VISIBLE
     }
@@ -370,6 +384,10 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
     private val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
     private val defaults = ShortcutDefaults.of(raw.optJSONObject("tap_action")) ?: ShortcutDefaults.NONE
+
+    // hui-shortcut-card: `fixedInfoHeight = layout === "grid" && grid_options.rows !== "auto"`.
+    override val fixedInfoHeight: Boolean
+        get() = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") != "auto"
 
     init {
         val color = HaStateColor.cssColor(ctx, raw.optString("color", "").ifEmpty { null }) ?: ctx.theme.primaryColor
@@ -472,7 +490,9 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             washView.alpha = 0.3f
             return
         }
-        if (!isAttachedToWindow) {
+        // HA's `@media (prefers-reduced-motion: reduce)`: no pulse, the wash held at `--ha-alert-pulse-opacity`. Android's
+        // "Remove animations" is the panel's reduced motion.
+        if (!isAttachedToWindow || animationsOff()) {
             washView.alpha = 0.3f
             return
         }
@@ -486,6 +506,28 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             start()
         }
     }
+
+    /**
+     * hui-alert-card's host is `display: block`, so its `ha-card { height: 100% }` has no height to fill: in a grid
+     * cell taller than its content (a vertical alert's two rows) the card is as tall as its content, at the cell's top.
+     */
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            super.measureCard(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        // The content row decides (the wash under it would take whatever height it's offered).
+        val cell = MeasureSpec.getSize(heightMeasureSpec)
+        row.measure(
+            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec((cell - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.AT_MOST),
+        )
+        val content = minOf(cell, row.measuredHeight + paddingTop + paddingBottom)
+        super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(content, MeasureSpec.EXACTLY))
+    }
+
+    private fun animationsOff(): Boolean =
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     /** "5 min. ago" moves on with the clock while the entity stays as it is: redrawn each minute while attached. */
     private val tick = object : Runnable {
@@ -805,8 +847,11 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     private fun render() {
         val s = if (external) null else ctx.store[statisticId]
-        nameView.text = config.nameFor(statisticId, s)
-            ?: s?.displayName
+        // hui-statistic-card: `(name ? formatEntityName(stateObj, name) : "") || getStatisticLabel(…)`, and
+        // getStatisticLabel names an entity HA has a state for by DEFAULT_ENTITY_NAME (which may be empty), anything
+        // else by the statistic's metadata name or its id.
+        nameView.text = config.nameFor(statisticId, s)?.ifEmpty { null }
+            ?: s?.let { HaEntityName.formatDefault(statisticId, it.friendlyName) }
             ?: metadata?.optString("name", "")?.takeIf { it.isNotEmpty() && metadata?.isNull("name") == false }
             ?: statisticId
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.stateIconColor)
@@ -945,6 +990,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         }
         val hasPicture = s.entityPicture != null
         val banner = FrameLayout(ctx.context)
+        // `.header` holds the name alone: an empty one (`name: ""`) leaves no line box, only the header's padding.
+        val nameLine = if ((config.name(s) ?: s.displayName).isEmpty()) 0
+            else if (hasPicture) (16f * ctx.dp).roundToInt() else lineBoxHeight(ctx, 24f, 1.6f)
         val header = smallText(ctx, if (hasPicture) 16f else 24f, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
             if (hasPicture) Inter.MEDIUM else Inter.REGULAR).apply {
             text = config.name(s) ?: s.displayName
@@ -970,13 +1018,13 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             // A new picture view per build: the last one stays in the band that was just dropped.
             val picture = android.widget.ImageView(ctx.context).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
             band.addView(picture, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            band.addView(header, LayoutParams(MATCH_PARENT, (16f * ctx.dp).roundToInt() + ctx.px(32f), Gravity.BOTTOM))
+            band.addView(header, LayoutParams(MATCH_PARENT, nameLine + ctx.px(32f), Gravity.BOTTOM))
             banner.addView(band, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // A CSS background in HA's card: fetched with no bearer, as the browser fetches it.
             ctx.loadImage(s.entityPicture!!, owner = picture, public = true) { bmp -> if (bmp != null) picture.setImageBitmap(bmp) }
         } else {
             banner.setPadding(0, ctx.px(12f), 0, 0)
-            banner.addView(header, LayoutParams(MATCH_PARENT, lineBoxHeight(ctx, 24f, 1.6f) + ctx.px(16f)))
+            banner.addView(header, LayoutParams(MATCH_PARENT, nameLine + ctx.px(16f)))
         }
         root.addView(banner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val content = LinearLayout(ctx.context).apply {
