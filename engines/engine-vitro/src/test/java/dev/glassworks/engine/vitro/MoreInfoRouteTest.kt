@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.data.EntityState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -74,18 +75,26 @@ class MoreInfoRouteTest {
     }
 
     @Test
-    fun aMediaPlayersSecondaryStopFollowsTheReleaseHaRuns() {
-        // PAUSE 1, STOP 4096, PLAY 16384.
+    fun aMediaPlayersDialogStaysNativeInEveryRelease() {
+        // HA 2026.12's secondary Stop is drawn by the sheet itself (MediaControlCardView.secondaryStop), so a playing
+        // player with Stop never leaves for HA's web dialog. PAUSE 1, STOP 4096, PLAY 16384.
         val playing = EntityState("media_player.tv", "playing", mapOf("supported_features" to (1 or 4096 or 16384)))
         assertNull(MoreInfoRoute.handOff("media_player.tv", playing, "2026.11.3"))
-        assertNotNull(MoreInfoRoute.handOff("media_player.tv", playing, "2026.12.0"))
-        // No Stop, or an assumed-state player (Stop stays a main control): the sheet's.
-        assertNull(MoreInfoRoute.handOff("media_player.tv",
-            EntityState("media_player.tv", "playing", mapOf("supported_features" to (1 or 16384))), "2026.12.0"))
-        assertNull(MoreInfoRoute.handOff("media_player.tv",
-            EntityState("media_player.tv", "playing", mapOf("supported_features" to (1 or 4096 or 16384), "assumed_state" to true)), "2026.12.0"))
-        // Idle has no Stop.
-        assertNull(MoreInfoRoute.handOff("media_player.tv",
-            EntityState("media_player.tv", "idle", mapOf("supported_features" to (1 or 4096 or 16384))), "2026.12.0"))
+        assertNull(MoreInfoRoute.handOff("media_player.tv", playing, "2026.12.0"))
+    }
+
+    @Test
+    fun theSecondaryStopIsTheOneRemoveSecondaryStopTookOut() {
+        fun s(state: String, features: Int, assumed: Boolean = false) =
+            EntityState("media_player.tv", state, mapOf("supported_features" to features) + if (assumed) mapOf("assumed_state" to true) else emptyMap())
+        val all = 1 or 4096 or 16384
+        assertEquals(true, dev.glassworks.engine.vitro.cards.MediaControlCardView.secondaryStop(s("playing", all)))
+        assertEquals(true, dev.glassworks.engine.vitro.cards.MediaControlCardView.secondaryStop(s("paused", all)))
+        // No Stop, idle (no Stop offered), or an assumed-state player (Stop stays a main control): none.
+        assertEquals(false, dev.glassworks.engine.vitro.cards.MediaControlCardView.secondaryStop(s("playing", 1 or 16384)))
+        assertEquals(false, dev.glassworks.engine.vitro.cards.MediaControlCardView.secondaryStop(s("idle", all)))
+        assertEquals(false, dev.glassworks.engine.vitro.cards.MediaControlCardView.secondaryStop(s("playing", all, assumed = true)))
+        // Paused without Play or Pause: Stop is the main control, not a secondary one.
+        assertEquals(false, dev.glassworks.engine.vitro.cards.MediaControlCardView.secondaryStop(s("paused", 4096)))
     }
 }

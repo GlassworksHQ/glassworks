@@ -43,7 +43,7 @@ If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) 
 
 Vitro draws 41 of Home Assistant's built-in card types and many popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card and layout-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, fans, locks, media players, vacuums, updates, sensors and more.
 
-Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. On 2026.12, a cover's More Info dialog opens Home Assistant's own, since that release redesigned it.
+Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. On 2026.12, tapping a cover opens Home Assistant's own More Info dialog instead of Vitro's, because that release redesigned it and Vitro doesn't draw the new one yet. That dialog takes longer to open than Vitro's.
 
 Vitro only draws what it can draw exactly the way Home Assistant does, and anything else still shows:
 

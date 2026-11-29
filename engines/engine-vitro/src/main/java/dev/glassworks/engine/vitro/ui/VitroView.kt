@@ -1165,11 +1165,14 @@ class VitroView(
     internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
+        // One card context for the decisions below, resolved (theme included) only when one of them needs it.
+        val cardCtx by lazy { contextFactory?.invoke(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one
         // (for the connected HA's release: get_config's version, as every other gate reads it, else the themes').
+        // Only a cover's dialog depends on the release.
         if (inFrontend != null && trace == null && view != null) {
-            val haVersion = contextFactory?.invoke(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
-                ?.haConfig()?.optString("version")?.takeIf { it.isNotEmpty() } ?: themeCatalog.haVersion
+            val haVersion = if (entityId.substringBefore('.') != "cover") null
+            else cardCtx?.haConfig()?.optString("version")?.takeIf { it.isNotEmpty() } ?: themeCatalog.haVersion
             MoreInfoRoute.handOff(entityId, store[entityId], haVersion)?.let { reason ->
                 closeMoreInfo()
                 inFrontend(view, entityId, "More Info: $reason", null)
@@ -1178,7 +1181,7 @@ class VitroView(
         }
         // A script with fields (its `get_services` entry): its form is in HA's dialog alone (#926's Run finds the same).
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
-            val ctx = contextFactory?.invoke(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)) ?: return
+            val ctx = cardCtx ?: return
             val request = ++moreInfoRequest
             dev.glassworks.engine.vitro.cards.EntityRowControls.scriptHasFields(ctx, entityId) { fields ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.

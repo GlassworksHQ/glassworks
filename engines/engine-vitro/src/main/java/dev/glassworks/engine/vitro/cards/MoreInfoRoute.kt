@@ -28,11 +28,6 @@ internal object MoreInfoRoute {
         // HA 2026.12 redrew the cover dialog (ha-state-control-cover: the cover's own shape, drag to move it, a
         // position and tilt mode); the sheet draws the one before it.
         if (domain == "cover" && HaRelease.atLeast(haVersion, 2026, 12)) return "cover's dialog (HA 2026.12's design)"
-        // HA 2026.12's media player dialog shows Stop in its row of secondary controls while play or pause is the main
-        // one (removeSecondaryStopControl); the sheet has no such row.
-        if (domain == "media_player" && s != null && HaRelease.atLeast(haVersion, 2026, 12) && secondaryStop(s)) {
-            return "media player's Stop (HA 2026.12's secondary controls)"
-        }
         if (s?.attributes?.containsKey("custom_ui_more_info") == true) return "a custom more-info element (custom_ui_more_info)"
         // more-info-content lists a group entity's members under its control (`attributes.entity_id`).
         if (domain in NATIVE_CONTROLS && memberCount(s) > 0) return "a group's member list in $domain's dialog"
@@ -74,13 +69,6 @@ internal object MoreInfoRoute {
     private const val SIREN_TONES = 4
     private const val SIREN_VOLUME = 8
     private const val SIREN_DURATION = 16
-
-    /** `more-info-media_player`'s `secondaryStop`: a Stop that `removeSecondaryStopControl` took out of the main row. */
-    private fun secondaryStop(s: EntityState): Boolean {
-        val controls = MediaControlCardView.mediaControls(s) ?: return false
-        val main = MediaControlCardView.removeSecondaryStop(s, controls).orEmpty()
-        return controls.any { it.action == "media_stop" } && main.none { it.action == "media_stop" }
-    }
 
     private fun memberCount(s: EntityState?): Int = when (val v = s?.attributes?.get("entity_id")) {
         is List<*> -> v.size

@@ -1032,7 +1032,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                     featureBinders += bind
                     // A new width can change whether the buttons fit: bind the same state again, after this layout.
                     holder.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
-                        if (r - l != or - ol) holder.post { bind(bound) }
+                        if (r - l != or - ol) ctx.main.post { bind(bound) }
                     }
                 }
                 "cover-position" -> {
@@ -1817,9 +1817,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 if (action.isNullOrEmpty() || action == "off") { unavailableBadge?.visibility = GONE; return }
                 val mode = (if (s.domain == "climate") CLIMATE_ACTION_MODE else HUMIDIFIER_ACTION_MODE)[action]
                 // No mode for the action: HA's `stateColorCss(stateObj, undefined)` is the entity's own state color.
-                show(HaDisplay.attributeIcon(s, attribute, action), HaStateColor.of(ctx, s, mode ?: s.state))
+                show(HaDisplay.attributeIcon(s, attribute, action, HaRelease.is202612(ctx.haConfig())), HaStateColor.of(ctx, s, mode ?: s.state))
                 // role="img", named by the action ("Heating").
-                badge().contentDescription = HaDisplay.attributeLabel(s, attribute, action) ?: action
+                badge().contentDescription = HaDisplay.attributeLabel(s, attribute, action, HaRelease.is202612(ctx.haConfig())) ?: action
             }
             else -> unavailableBadge?.visibility = GONE
         }

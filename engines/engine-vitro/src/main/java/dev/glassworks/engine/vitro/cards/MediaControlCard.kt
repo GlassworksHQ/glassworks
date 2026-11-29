@@ -649,6 +649,16 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             return controls?.filter { it.action != "media_stop" }?.ifEmpty { null }
         }
 
+        /**
+         * `more-info-media_player`'s `secondaryStop` (HA 2026.12): a Stop that `removeSecondaryStopControl` took out of
+         * the main controls, which the dialog shows in its row of secondary controls instead.
+         */
+        internal fun secondaryStop(s: EntityState): Boolean {
+            val controls = mediaControls(s) ?: return false
+            val main = removeSecondaryStop(s, controls).orEmpty()
+            return controls.any { it.action == "media_stop" } && main.none { it.action == "media_stop" }
+        }
+
         /** HA's `removeSecondaryStopControl`: stop goes when play or pause is there (assumed-state players keep it). */
         internal fun removeSecondaryStop(s: EntityState, controls: List<Control>?): List<Control>? {
             if (controls == null || s.attributes["assumed_state"] == true ||
