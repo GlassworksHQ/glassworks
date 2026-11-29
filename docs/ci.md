@@ -38,9 +38,9 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | Job or step | Runs when a PR changes |
 |---|---|
 | every job | `.github/workflows`, `.github/actions`, `tools/ci`, `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `gradle`, `frames/*/design/frame.json`, `package.json`, `package-lock.json` |
-| app: every module's unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
-| app: release build, update check | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
-| app: aioesphomeapi tests | `libs`, `build-logic` |
+| app-tests: every module's unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
+| app-apk: release build, update check | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
+| app-tests (others): aioesphomeapi tests | `libs`, `build-logic` |
 | libs-api23: lint at minSdk 23 | `libs`, `build-logic` |
 | api23 | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `tools/legacy` |
 | libs-publish | `libs`, `build-logic`, `LICENSE`, `LICENSES`, `THIRD-PARTY-NOTICES.md`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh` |
@@ -61,10 +61,10 @@ Clarity tests (ffmpeg, the fast and slow sets) run only on their row.
 
 Some rows need explaining.
 
-- **app** reads more than the modules. The unit tests read `docs/**/*.md`, `CHANGELOG.md`, `README.md`
+- **app-tests** reads more than the modules. The unit tests read `docs/**/*.md`, `CHANGELOG.md`, `README.md`
   and a few files from Kiln and the frames (their list is `Test.readsRepoFiles` in
   `build-logic/src/main/kotlin/glassworks.android.gradle.kts`). So a docs-only PR still runs the unit tests.
-  It skips the release build, which reads none of them.
+  It skips the release build (app-apk), which reads none of them.
 - **web** works the other way round. The npm workspaces read across the repo (the frames, the panes'
   `pane.json` and icons, the core's setup page and font, `RepoFiles.kt`). The row lists what can't reach
   them, and `web` runs for anything else.
@@ -87,7 +87,7 @@ Android PR in a shared pool (see above).
 | `legacy-verify` | The generic app's legacy APK (the Mirror's) installed on Android 6: fails when its verifier rejects a Glassworks class (`tools/legacy/verify-api23.sh`, #435). Before a Mirror flash, run the script on the build you flash | the same |
 | `report` | Opens, updates or closes the red-main issue | after those two, on `main` only |
 
-A PR still gets the fast checks for the same code: the unit tests (`app`), lint's NewApi at minSdk 23
+A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23
 (`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits
 for them.
 
@@ -168,7 +168,7 @@ run, a manual run) save them, and a PR only reads them.
 | Cache | What | Named by | Why |
 |---|---|---|---|
 | `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
-| `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in `app` | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
+| `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in each `app-tests` shard | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
 
 Clarity's own cache (`~/.cache/glassworks-perf`) isn't kept between runs: its tests make the camera streams
 there, and a restored copy would change what they check.
