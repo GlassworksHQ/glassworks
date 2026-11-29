@@ -56,7 +56,7 @@ object HaConfigErrors {
         fun domainOf(key: String): String? = str(key)?.substringBefore('.')
         fun entityCard(): String? = when {
             !truthy("entity") -> "Entity must be specified"
-            !isValidEntityId(raw.opt("entity").toString()) -> "Invalid entity"
+            !isValidEntityId(raw.optString("entity")) -> "Invalid entity"
             else -> null
         }
         fun inDomain(vararg domains: String, message: String): String? =

@@ -2919,6 +2919,12 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
 
     val isOn: Boolean get() = on
 
+    init {
+        // A switch is always a control: focusable from the start, so one built disabled (an unavailable entity) still
+        // takes keyboard focus once it's enabled, when no layout pass runs VitroAccess's defaults again.
+        isFocusable = true
+    }
+
     /** ha-switch disabled (an unavailable entity): the control at `--ha-switch-disabled-opacity`, 0.3. */
     override fun setEnabled(enabled: Boolean) {
         if (enabled == isEnabled) return

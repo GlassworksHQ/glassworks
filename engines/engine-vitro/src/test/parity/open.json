@@ -290,16 +290,6 @@
   "region": 0.19,
   "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: a 16 px region differs in color: Δ0.12 > 0.10 at 428,28)"
  },
- "s1/s-bubble-card_type-empty": {
-  "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.016,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.05,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: bounds Δ254.0 px > 2.0)"
- },
  "s1/s-bubble-card_type-horizontal-buttons-stack": {
   "owner": "#799",
   "issue": "#1077",
@@ -339,16 +329,6 @@
   "missingText": 0,
   "region": 0.28,
   "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 152,20; bounds Δ7.2 px > 2.0)"
- },
- "s1/s-bubble-entity-empty": {
-  "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.016,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.05,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: bounds Δ254.0 px > 2.0)"
  },
  "s1/s-bubble-entity-n-a": {
   "owner": "#799",
