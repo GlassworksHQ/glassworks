@@ -2057,10 +2057,13 @@ adb_timeout() { # Android forgets nothing by itself: adb_allowed_connection_time
 adb_start() { # the follower: the timeout, then Android's log, from $ADB_TTL ago, again whenever logcat ends
   adb_say starting   # the last question stays: it carries its own time ($ADB_TTL), and the follower replays it
   parent_=$$
-  ( i_=0
+  # Every wait looks for the agent once a second: a follower that outlived its agent (killed, init restarting it)
+  # ends within a second or two instead of after a whole retry.
+  ( adb_nap() { n_=$1; while [ $n_ -gt 0 ]; do kill -0 "$parent_" 2>/dev/null || exit 0; sleep 1; n_=$((n_ - 1)); done; }
+    i_=0
     until adb_timeout; do
       i_=$((i_ + 1)); [ $i_ -ge ${GWA_ADB_TRIES:-20} ] && { adb_say "error Android's adb key timeout couldn't be turned off"; break; }
-      sleep ${GWA_ADB_RETRY:-30}
+      adb_nap ${GWA_ADB_RETRY:-30}
     done
     [ $i_ -lt ${GWA_ADB_TRIES:-20} ] && adb_say ok
     # From $ADB_TTL ago, so a computer that asked before this start still shows. A logcat that won't take a time
@@ -2070,9 +2073,9 @@ adb_start() { # the follower: the timeout, then Android's log, from $ADB_TTL ago
       fs_=$(date +%s)
       if [ $from_ = time ]; then ft_="$((fs_ - ADB_TTL)).000"; else ft_=1; fi
       logcat -b system -v epoch -T "$ft_" -s AdbDebuggingManager:D 2>/dev/null |
-        while IFS= read -r l_; do adb_heard "$l_"; done
+        while IFS= read -r l_; do kill -0 "$parent_" 2>/dev/null || exit 0; adb_heard "$l_"; done
       [ $(( $(date +%s) - fs_ )) -lt 5 ] && from_=newest
-      sleep ${GWA_ADB_RETRY:-30}
+      adb_nap ${GWA_ADB_RETRY:-30}
     done ) &
   ADB_PID=$!
 }
