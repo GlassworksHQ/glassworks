@@ -94,8 +94,9 @@ Android PR in a shared pool (see above).
 One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's device parity run
 ([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
 free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws the whole corpus on API 29
-emulators, in twelve shards that each build, draw and compare on their own, behind the `changes` job like every PR
-job. It runs on `main` and nightly with the rest of `pr.yml`. Nothing else starts an emulator outside this workflow
+emulators, every card at four card widths on one canvas, in six shards that each build, draw and compare on their own,
+behind the `changes` job like every PR job. A shard fails on a card it couldn't compare and on a difference its known
+list (`device-known.json`) doesn't hold. It runs on `main` and nightly with the rest of `pr.yml`. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23

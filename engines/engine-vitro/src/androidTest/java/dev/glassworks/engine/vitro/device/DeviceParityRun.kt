@@ -181,6 +181,10 @@ class DeviceParityRun {
                 // for the driver to find the card that does it, rather than after the whole budget.
                 if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
             }
+            // Vitro's page is ready before its islands are: each island is a web page of its own that loads its card's
+            // code and draws after Vitro has laid the card out, and a blank island is as stable as a drawn one. So until
+            // every island slot shows more than a flat fill, or [ISLAND_WAIT_MS] (an island that draws nothing).
+            if (ready && engine == "vitro") last?.let { waitForIslands(it, density) }
             // Then until two screenshots in a row are the same (animations stopped first on the web side).
             var prev: Bitmap? = null
             var stable = false
@@ -216,6 +220,37 @@ class DeviceParityRun {
         }
     }
 
+    /** Waits until every island slot of [dump] (screen px) shows more than a flat fill, up to [ISLAND_WAIT_MS]. */
+    private fun waitForIslands(dump: JSONObject, density: Float) {
+        val slots = dump.optJSONArray("slots") ?: return
+        val islands = (0 until slots.length()).map { slots.getJSONObject(it) }.filter { it.optBoolean("island") }
+        if (islands.isEmpty()) return
+        val inset = (8 * density).toInt()
+        val t0 = SystemClock.elapsedRealtime()
+        var drawn = 0
+        while (SystemClock.elapsedRealtime() - t0 < ISLAND_WAIT_MS) {
+            val shot = screenshot()
+            drawn = islands.count { s -> !flat(shot, s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset) }
+            shot.recycle()
+            if (drawn == islands.size) break
+            SystemClock.sleep(500)
+        }
+        Log.i(TAG, "islands: $drawn of ${islands.size} drawn after ${SystemClock.elapsedRealtime() - t0} ms")
+    }
+
+    /** Whether a rect of [b] is one flat fill: every sample within a few levels of the first (a page not drawn yet). */
+    private fun flat(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Boolean {
+        if (w <= 0 || h <= 0) return true
+        val x0 = x.coerceIn(0, b.width - 1); val y0 = y.coerceIn(0, b.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, b.width); val y1 = (y + h).coerceIn(y0 + 1, b.height)
+        val first = b.getPixel(x0, y0)
+        for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) {
+            val p = b.getPixel(xx, yy)
+            if (Math.abs(Color.red(p) - Color.red(first)) + Math.abs(Color.green(p) - Color.green(first)) + Math.abs(Color.blue(p) - Color.blue(first)) > 24) return false
+        }
+        return true
+    }
+
     private fun screenshot(): Bitmap {
         val b = instrumentation.uiAutomation.takeScreenshot() ?: throw IllegalStateException("no screenshot")
         return if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false).also { b.recycle() } else b
@@ -238,5 +273,8 @@ class DeviceParityRun {
 
     private companion object {
         const val TAG = "VitroDeviceParity"
+
+        /** How long a screen waits for its islands to draw ([waitForIslands]). */
+        const val ISLAND_WAIT_MS = 20_000L
     }
 }

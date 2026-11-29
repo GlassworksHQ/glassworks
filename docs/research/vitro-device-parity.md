@@ -3,15 +3,17 @@ topic: method
 evidence: verified
 ---
 
-# Vitro parity on the device: which of the host harness's differences are real
+# Vitro parity on the device: which of the host harness's differences are real, and why the device run judges alone
 
-**Status (2026-11-28): working.** The device run draws HA's frontend in GeckoView and Vitro on one API 29 emulator.
-On a 60-card slice it confirms that the host harness's heavier text is an artefact of the host. It also finds real
-differences that the host had accepted as drift.
+**Status (2026-11-29): working, and the device run is the visual judge.** It draws HA's frontend in GeckoView and Vitro
+on one API 29 emulator, every card at four card widths (150, 324, 498 and 672 CSS px) on one canvas, tied to no panel,
+and fails on a difference its known list (`device-known.json`) doesn't link to an issue. The host harness (Chromium
+against Robolectric) checks structure only. The 2026-11-28 slice below is how we learned the host's pixels and text
+couldn't be trusted; [The device run as the judge](#the-device-run-as-the-judge-2026-11-29) is the redesign.
 
-Device: Android emulator, API 29 `google_apis` arm64-v8a with SwiftShader (this Mac), 1440×3600 px at 240 dpi (the
-S1's 960 CSS px width at 1.5). CI runs the API 29 `default` x86_64 image. Tools: `tools/vitro-parity/device.sh`,
-`device.mjs`, `DeviceParityReportTest`.
+Device: Android emulator, API 29 `google_apis` arm64-v8a with SwiftShader (this Mac); CI runs the API 29 `default`
+x86_64 image with `swangle_indirect`. 1620×8100 px at 240 dpi since 2026-11-29 (1440×3600, the S1's width, before).
+Tools: `tools/vitro-parity/device.sh`, `device.mjs`, `lib/batches.mjs`, `DeviceParityReportTest`.
 
 ## Question
 
