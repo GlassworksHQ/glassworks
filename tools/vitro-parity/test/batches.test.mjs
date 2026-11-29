@@ -64,8 +64,8 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(islandCards(stack), 0);
   assert.equal(islandCards({ ...stack, islands: true }), 2 * WIDTHS.length);
   assert.equal(islandCards(bubble('0')), WIDTHS.length);
-  const b = planBatches(Array.from({ length: 9 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000, maxIslands: 16 });
-  assert.deepEqual(b.map((x) => x.cases.length), [4, 4, 1]);
+  const b = planBatches(Array.from({ length: 9 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000 });
+  assert.deepEqual(b.map((x) => x.cases.length), [3, 3, 3]); // 12 island pages a screen, Vitro's own budget
   // A native port of a community card costs nothing extra.
   const native = (i) => ({ ...bubble(i), route: undefined });
   assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);

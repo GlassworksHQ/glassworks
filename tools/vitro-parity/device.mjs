@@ -18,7 +18,7 @@
 //     127.0.0.1 only, and --out. No real HA, no credentials.
 //
 //   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--cases a,b|glob] [--shard 0/4]
-//        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 16] [--timeout 90]
+//        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 12] [--timeout 90]
 import { createServer } from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ function fail(msg) {
 }
 
 function parse(argv) {
-  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '16', timeout: '60', shard: '0/1' };
+  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '12', timeout: '60', shard: '0/1' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);

@@ -17,8 +17,8 @@
 //     of another theme, color scheme, profile or user goes to another batch.
 //   - One fixture per batch: the cases' fixtures merged. A case joins a batch only when everything it shares with the
 //     batch is identical (an entity in the same state, a device with the same name); otherwise the next batch.
-//   - A screen holds at most [maxIslands] island cards: Vitro draws each in its own GeckoView page, and a screen of a
-//     dozen islands over HA's own page ran an emulator's system out of memory.
+//   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
+//     with more than its budget to HA's frontend.
 //   - A whole view (`view_config`), a More Info case, a case with its own stylesheets and one HA's frontend draws
 //     (route frontend) are never packed: a view is its own screen, drawn as written at the canvas's width, and the
 //     others aren't run on the device yet.
@@ -180,11 +180,18 @@ export function absentEntities(c, domains) {
 }
 
 /**
+ * The most island pages a screen holds: Vitro's own budget for a view on a device with 2 GiB or more
+ * (`IslandBudget.LARGE`, which the emulator's 4 GB gets). A view with more goes whole to HA's frontend, and the run
+ * would then split the screen in halves until each card is alone: a dozen redraws for one screen.
+ */
+export const MAX_ISLANDS = 12;
+
+/**
  * The batches: [{id, key, cases: [id], fixture, view, height}], in a stable order. [heightOf](case) is the CSS height
  * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen and
  * [maxIslands] the most island pages ([islandCards]). A case taller than the budget gets a screen of its own.
  */
-export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = 16, gap = 24, prefix = 'b' }) {
+export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, gap = 24, prefix = 'b' }) {
   const open = []; // {key, cases, fixture, height, islands, absent}
   const out = [];
   const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
