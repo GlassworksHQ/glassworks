@@ -43,9 +43,9 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.LocalRelayout
-import dev.glassworks.engine.vitro.ui.errorCardContent
+import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
+import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.showTimestampOr
@@ -280,6 +280,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val mushroomDanger = if (config.type.startsWith("custom:mushroom-")) mushroomDangerColor(ctx) else 0
     private val iconBadge = MdiIconView(ctx.context)
     private val iconWrap = LinearLayout(ctx.context)
+
+    /**
+     * [v] is the tile's icon (HA's `ha-tile-icon`), whose action HA keeps while the entity is unavailable: it isn't one
+     * of the card's controls (`ha-control-*`), which HA disables then. Tests (the parity harness's disabled-control taps).
+     */
+    internal fun isIconView(v: View): Boolean = v === iconWrap
     private val titleView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
     private val stateView = textView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
 
@@ -351,11 +357,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** The icon's action is HA's toggle (its default for the domains that have one). */
     private var iconToggles = false
 
-    /** The tile's own content, hidden while HA would show "Entity not found" instead. */
-    private var tileBody: View? = null
-    /** HA's `hui-warning` for a tile whose entity doesn't exist, built the first time it's needed. */
-    internal var missingWarning: View? = null
-        private set
+    /** HA's `hui-warning` while the tile's entity doesn't exist ([showEntityNotFound]), else null. */
+    internal val missingWarning: View? get() = entityNotFoundView
 
     /** The tile's primary sits in HA's 32 px fixed-info-height box ([buildTile]). */
     private var fixedInfoTitle = false
@@ -380,21 +383,6 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    /**
-     * Shows HA's `hui-warning` in place of the tile while [missing]: hui-error-card as a warning, titled "Entity not
-     * found" for an administrator and the icon alone for anyone else ([errorCardContent]).
-     */
-    private fun showMissing(missing: Boolean) {
-        if (!missing && missingWarning == null) return
-        val warning = missingWarning ?: errorCardContent(ctx, HaErrorSeverity.WARNING, HaText.ui("ui.card.common.entity_not_found"),
-            over = ctx.theme.cardBackgroundColor).also {
-            addView(it, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            missingWarning = it
-        }
-        warning.visibility = if (missing) VISIBLE else GONE
-        tileBody?.visibility = if (missing) INVISIBLE else VISIBLE
     }
 
     // Declared before `init`: the first render runs while the card is built and sets them.
@@ -546,6 +534,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val entityId = config.entity
         var brightnessSlider: HaHorizontalSliderView? = null
         var selectBox: TextView? = null
+        var selectArrow: MdiIconView? = null
         if ("light-brightness" in featureTypes && entityId != null) {
             // HA's brightness feature is a 1..100 slider of brightness_pct.
             brightnessSlider = HaHorizontalSliderView(
@@ -577,9 +566,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 applyHaRipple(this, 10f * ctx.dp, ctx.theme.dark)
                 isClickable = true
                 addView(current, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) },
+                addView(MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }.also { selectArrow = it },
                     LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
-                setOnClickListener { v -> showSelectMenu(v, entityId) }
+                setOnClickListener { v -> if (ctx.store[entityId]?.state != "unavailable") showSelectMenu(v, entityId) }
                 // HA's visually hidden "Option" label, for TalkBack.
                 contentDescription = "Option"
             }
@@ -685,7 +674,6 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             inlineFeatures = slot
         }
         addView(rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        tileBody = rootCol
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
         val tapAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
@@ -708,7 +696,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             observe(entityId) { s ->
                 val missing = s == null && ctx.store.isMissing(entityId)
                 if (isTile) {
-                    showMissing(missing)
+                    // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist.
+                    if (showEntityNotFound(missing)) return@observe
                 } else {
                     // renderNotFound's `mushroom-state-item disabled` has no action handler: no tap, hold or icon action
                     // while the entity is missing, and they're back once it appears.
@@ -751,7 +740,15 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                         else -> sb.setValue(lastBrightness?.let { brightnessFraction(it) } ?: sb.value, active = true)
                     }
                 }
-                selectBox?.setTextIfChanged(s?.let { HaDisplay.stateLabel(it) ?: it.state } ?: "…")
+                // ha-control-select-menu, `disabled` while unavailable: no option matches the state, so it shows none,
+                // its arrow in `--disabled-color`, and it opens nothing.
+                val selectOff = s?.state == "unavailable"
+                selectBox?.setTextIfChanged(if (selectOff) "" else s?.let { HaDisplay.stateLabel(it) ?: it.state } ?: "…")
+                selectArrow?.setIcon("mdi:menu-down", if (selectOff) {
+                    ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+                        ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+                } else ctx.theme.primaryTextColor)
+                (selectBox?.parent as? View)?.let { it.isEnabled = !selectOff; it.isClickable = !selectOff }
                 featureBinders.forEach { it(s) }
                 // A feature the entity doesn't support draws nothing; with none shown, HA's features box stays, empty,
                 // with its 12 px bottom padding, and the info centres above it.
@@ -1200,12 +1197,20 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                         (knob.background as GradientDrawable).setColor(color)
                         (knob.layoutParams as LayoutParams).gravity = if (on) Gravity.END else Gravity.START
                         knob.requestLayout()
-                        val probe = EntityState(entityId, if (on) "on" else "off", st?.attributes?.filterKeys { it == "device_class" } ?: emptyMap())
-                        knobIcon.setIcon(HaDisplay.domainIcon(probe) ?: toggleIcon(domain, on), Color.WHITE)
-                        halves.forEach { (isOn, half) -> half.isSelected = isOn == on }
+                        knobIcon.setIcon(toggleFeatureIcon(domain, on, st), Color.WHITE)
+                        // ha-control-switch `disabled` while unavailable: the whole switch at half opacity, no taps.
+                        val disabled = st?.state == "unavailable"
+                        bar.alpha = if (disabled) 0.5f else 1f
+                        halves.forEach { (isOn, half) ->
+                            half.isSelected = isOn == on
+                            half.isEnabled = !disabled
+                            half.isClickable = !disabled
+                        }
                     }
                     halves.forEach { (on, half) ->
                         half.setOnClickListener {
+                            // A tap that reaches a switch gone unavailable since: HA's disabled switch sends nothing.
+                            if (ctx.store[entityId]?.state == "unavailable") return@setOnClickListener
                             paint(on)
                             val (d, svc) = service(on)
                             ctx.callService(d, svc, data(), null)
@@ -1326,6 +1331,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                         var pending: Double? = null
                         fun step(sign: Int) {
                             val st = ctx.store[entityId]
+                            // ha-control-number-buttons is `disabled` while the entity is unavailable: nothing is sent.
+                            if (st?.state == "unavailable") return
                             if (isCounter) {
                                 ctx.callService("counter", if (sign > 0) "increment" else "decrement", data(), null)
                                 val cur = pending ?: st?.state?.toDoubleOrNull() ?: return
@@ -1342,12 +1349,13 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                             value.setTextIfChanged(format(next, st))
                             setValue(next)
                         }
+                        val stepIcons = ArrayList<Pair<MdiIconView, String>>()
                         fun stepButton(iconName: String, sign: Int, label: String) = LinearLayout(ctx.context).apply {
                             gravity = Gravity.CENTER
                             isClickable = true
                             applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                             contentDescription = label
-                            addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
+                            addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) }.also { stepIcons += it to iconName },
                                 LinearLayout.LayoutParams(ctx.px(16f), ctx.px(16f)))
                             setOnClickListener { step(sign) }
                         }
@@ -1361,9 +1369,30 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                             addView(stepButton("mdi:plus", 1, "Increase"), LinearLayout.LayoutParams(ctx.px(35f), MATCH_PARENT))
                         }
                         rootCol.addView(stepper, lp())
+                        val disabledColor = ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+                            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
                         featureBinders += { s ->
                             pending = null
-                            value.setTextIfChanged(s?.state?.toDoubleOrNull()?.let { format(it, s) } ?: "–")
+                            // ha-control-number-buttons: the value as HA formats it, nothing without one (an unavailable
+                            // number), then the unit. Disabled while unavailable: `--disabled-color` for the text and the
+                            // glyphs, the buttons at 40% and no taps.
+                            val v = s?.state?.toDoubleOrNull()
+                            value.setTextIfChanged(when {
+                                v != null -> format(v, s)
+                                s?.state == "unavailable" -> s.unit.orEmpty()
+                                else -> "–"
+                            })
+                            val disabled = s?.state == "unavailable"
+                            val fg = if (disabled) disabledColor else ctx.theme.primaryTextColor
+                            value.setTextColor(fg)
+                            for ((icon, name) in stepIcons) {
+                                icon.setIcon(name, fg)
+                                (icon.parent as? View)?.apply {
+                                    alpha = if (disabled) 0.4f else 1f
+                                    isEnabled = !disabled
+                                    isClickable = !disabled
+                                }
+                            }
                         }
                     }
                 }
@@ -2243,6 +2272,20 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             "timer_list", "update", "vacuum", "valve", "water_heater", "weather",
         )
         /** The toggle knob's icon before HA's icon data arrives. */
+        /**
+         * The toggle feature's knob icon: hui-toggle-card-feature's `DOMAIN_ICONS` (a siren, a light and a fan have their
+         * own), `mdi:power` / `mdi:power-off` for the rest of its domains. A lock, cover or valve (not HA's feature's
+         * domains) keeps the domain's icon.
+         */
+        internal fun toggleFeatureIcon(domain: String, on: Boolean, st: EntityState?): String = when (domain) {
+            "siren" -> if (on) "mdi:volume-high" else "mdi:volume-off"
+            "light" -> if (on) "mdi:lightbulb-on" else "mdi:lightbulb-off"
+            "fan" -> if (on) "mdi:fan" else "mdi:fan-off"
+            "lock", "cover", "valve" -> HaDisplay.domainIcon(EntityState(st?.entityId ?: "$domain.x", if (on) "on" else "off",
+                st?.attributes?.filterKeys { it == "device_class" } ?: emptyMap())) ?: toggleIcon(domain, on)
+            else -> if (on) "mdi:power" else "mdi:power-off"
+        }
+
         fun toggleIcon(domain: String, on: Boolean): String = when (domain) {
             "light" -> if (on) "mdi:lightbulb" else "mdi:lightbulb-off"
             "switch" -> if (on) "mdi:toggle-switch-variant" else "mdi:toggle-switch-variant-off"
@@ -3127,6 +3170,37 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
 
         /**
+         * hui-generic-entity-row renders `<hui-warning>` instead of the row while its entity doesn't exist: HA's warning
+         * card (56 px, the row's width inside the card's 16 px sides) in the row's place, and the row again once the
+         * entity is back. The warning sits in the column right after the row, built the first time it's needed; while
+         * the row is still being built (not in the column yet) it's placed once it is. An entity-filter row isn't
+         * shown at all without its entity (its filter hides it), so it never warns. True while the warning shows.
+         */
+        val rowWarnings = HashMap<View, View>()
+        fun rowNotFound(row: View, entityId: String): Boolean {
+            val missing = stateFilter == null && ctx.store[entityId] == null && ctx.store.isMissing(entityId)
+            var warning = rowWarnings[row]
+            if (warning == null) {
+                if (!missing) return false
+                val parent = row.parent as? ViewGroup
+                if (parent == null) {
+                    ctx.main.post { if (rowNotFound(row, entityId)) row.visibility = GONE }
+                    return true
+                }
+                warning = entityNotFoundWarning(ctx)
+                parent.addView(warning, parent.indexOfChild(row) + 1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    leftMargin = ctx.px(16f); rightMargin = ctx.px(16f)
+                })
+                rowWarnings[row] = warning
+                gapRows += warning
+            }
+            warning.visibility = if (missing) VISIBLE else GONE
+            row.visibility = if (missing) GONE else VISIBLE
+            fixGaps()
+            return missing
+        }
+
+        /**
          * A row with a toggle or its state at the end and nothing else ([EntityRowView]): one view, the toggle its only
          * child. It reads, taps and updates as [entityRow]'s row of views does.
          */
@@ -3156,6 +3230,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     rowVisible[idx] = s != null && s.state in stateFilter
                     refreshFilter()
                 }
+                if (rowNotFound(row, rowCfg.entity)) return@observe
                 val active = s?.isActive == true
                 row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), rowBadgeTint(ctx, s))
                 val setsBefore = row.textSets
@@ -3327,6 +3402,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     rowVisible[idx] = s != null && s.state in stateFilter
                     refreshFilter()
                 }
+                if (rowNotFound(row, rowCfg.entity)) return@observe
                 // What follows changes only the row's content: the row's own visibility (the filter's) is set above.
                 row.updateContent { renderRow(s) }
             }
@@ -3645,10 +3721,58 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 })
                 if (showState) cell.addView(state, LinearLayout.LayoutParams(MATCH_PARENT, line))
                 cell.setOnClickListener {
+                    // `.entity.warning` has no action handler while the entity doesn't exist.
+                    if (ctx.store[e.entity] == null && ctx.store.isMissing(e.entity)) return@setOnClickListener
                     ctx.performAction(e.tapAction ?: ActionConfig("more-info"), e.entity)
                 }
                 cell.bindHoldAction(ctx, e.holdAction ?: ActionConfig("more-info"), e.entity)
+                val cellLp = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(12f) }
+                val cellRipple = cell.background
+                var warned = false
+                // The cell's tap and hold as built, put aside while it warns and given back as they were.
+                var actionsAside: Pair<Boolean, Boolean>? = null
+                /**
+                 * hui-glance-card's `.entity.warning` while the entity doesn't exist: no action, 8 px all round, 2 px
+                 * in from its column (`margin: 0 2px`, none below), `--warning-color` at 12% behind it (4 px corners),
+                 * centered in its row (`.entities { align-items: center }`); "Entity not found" for the name,
+                 * hui-warning-element's 24 px icon (measured on HA's render: its 8 px padding adds no height there) and
+                 * the entity id for the state. Back to the entity once it exists.
+                 */
+                fun warn(missing: Boolean) {
+                    if (missing == warned) return
+                    warned = missing
+                    if (missing) {
+                        actionsAside = cell.isClickable to cell.isLongClickable
+                        cell.isClickable = false
+                        cell.isLongClickable = false
+                    } else {
+                        actionsAside?.let { (tap, hold) -> cell.isClickable = tap; cell.isLongClickable = hold }
+                        actionsAside = null
+                    }
+                    cell.background = if (missing) GradientDrawable().apply {
+                        cornerRadius = 4f * ctx.dp
+                        setColor(withAlpha(haWarningColor(ctx), 0.12f))
+                    } else cellRipple
+                    if (missing) cell.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) else cell.setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
+                    cellLp.leftMargin = if (missing) ctx.px(2f) else 0
+                    cellLp.rightMargin = cellLp.leftMargin
+                    cellLp.bottomMargin = if (missing) 0 else ctx.px(12f)
+                    cellLp.gravity = if (missing) Gravity.CENTER_VERTICAL else Gravity.NO_GRAVITY
+                    cell.layoutParams = cellLp
+                    (icon.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                        lp.topMargin = ctx.px(if (missing) 0f else 16f)
+                        lp.bottomMargin = lp.topMargin
+                        icon.layoutParams = lp
+                    }
+                }
                 observe(e.entity) { s ->
+                    warn(s == null && ctx.store.isMissing(e.entity))
+                    if (warned) {
+                        icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                        name.setTextIfChanged(HaText.ui("ui.card.common.entity_not_found"))
+                        ctx.showTimestampOr(state, null, e.entity)
+                        return@observe
+                    }
                     // HA's <state-badge> with the glance card's `color: "state"`.
                     icon.setIcon(MdiIcons.resolveIconName(e.icon, s), stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true)))
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
@@ -3657,7 +3781,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     // hui-glance-card: a timestamp state through hui-timestamp-display ("In 3 hours").
                     ctx.showTimestampOr(state, s, s?.plainState() ?: "…")
                 }
-                row.addView(cell, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(12f) })
+                row.addView(cell, cellLp)
             }
             grid.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -3714,6 +3838,8 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         if (eid != null) {
             observe(eid) { s ->
+                // hui-button-card: `entity && !stateObj` renders hui-warning instead of the button.
+                if (showEntityNotFound(eid, s)) return@observe
                 // HA's `_computeColor` with no `color` (the compat rule claims none) and `state_color` on.
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = false)))
                 label.line(config.name(s) ?: s?.displayName ?: eid, 16f)
@@ -4278,6 +4404,8 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdActionFor(config.raw, eid), eid)
             observe(eid) { s ->
+                // hui-picture-entity-card: hui-warning instead of the picture while the entity doesn't exist.
+                if (config.type == "picture-entity" && showEntityNotFound(eid, s)) return@observe
                 applyStateFilter(s)
                 // hui-picture-entity-card: HA's formatEntityState, without the tile's extras ("On", not "65%").
                 if (config.type == "picture-entity" && showName && showState) {
@@ -4501,6 +4629,13 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private val spacingPx = chipPx(style.spacing)
     private val spacers = HashSet<View>()
 
+    /**
+     * Chips hidden because their entity doesn't exist ([buildChip]), and conditional chips whose conditions fail.
+     * Declared before `init`, whose chips render first.
+     */
+    private val missingChips = HashSet<View>()
+    private val conditionHiddenChips = HashSet<View>()
+
     init {
         // card_mod's padding on the chips card's `ha-card` (Mushroom's own is none).
         ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).paddingInsets?.let { p ->
@@ -4525,6 +4660,12 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         return if (first.isEmpty()) first else ThemeResolver.parseCardMod(mod, outer + first).customProperties
     }
 
+    /** Shows [chip] unless its entity is missing or its conditions fail. */
+    private fun syncChipVisibility(chip: View) {
+        val v = if (chip in missingChips || chip in conditionHiddenChips) GONE else VISIBLE
+        if (chip.visibility != v) chip.visibility = v
+    }
+
     private fun addChip(c: JSONObject) {
         val conditional = c.optString("type") == "conditional"
         val inner = if (conditional) c.optJSONObject("chip") ?: return else c
@@ -4540,7 +4681,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             val uid = ctx.haUser().optString("id", "").ifEmpty { null }
             val nowMs = ctx.now()
             val show = conditions.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid) }
-            view.visibility = if (show) VISIBLE else GONE
+            if (show) conditionHiddenChips -= view else conditionHiddenChips += view
+            syncChipVisibility(view)
         }
         refresh()
         val ids = LinkedHashSet<String>()
@@ -4718,7 +4860,12 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 setLabel("")
             }
             else -> if (eid != null) {
-                val render: (EntityState?) -> Unit = { s ->
+                val render: (EntityState?) -> Unit = render@{ s ->
+                    // Mushroom's entity, light, alarm and weather chips render `nothing` while their entity doesn't
+                    // exist: the chip leaves the row (no gap) until it does.
+                    if (s == null && ctx.store.isMissing(eid)) missingChips += chip else missingChips -= chip
+                    syncChipVisibility(chip)
+                    if (chip in missingChips) return@render
                     if (type == "weather") {
                         // Mushroom's weather chip: its copy of HA's weather picture (night variant), then the
                         // conditions and the temperature, each only when asked for, joined by " ⸱ ".

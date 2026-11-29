@@ -110,16 +110,6 @@
   "region": 0.16,
   "reason": "Alarm panel, unavailable: Disarm matches HA now; the 'Unavailable' chip is a lighter grey than HA's"
  },
- "s1/m-entity-binary-sensor-unavailable": {
-  "owner": "#799",
-  "issue": "#1018",
-  "pixel": 0.0201,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "Entity card: icons of unavailable entities are blue where HA's are grey (the value line and a light's 'On' match HA now)"
- },
  "s1/m-entity-light-unavailable": {
   "owner": "#799",
   "issue": "#1018",
@@ -579,16 +569,6 @@
   "missingText": 0,
   "region": 0.13,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 148,32)"
- },
- "s1/s-feature-toggle-base": {
-  "owner": "#799",
-  "issue": "#1053",
-  "pixel": 0.0146,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.11,
-  "reason": "toggle tile feature shows the entity icon instead of HA's power icon (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 180,88)"
  },
  "s1/s-gauge-name-empty": {
   "owner": "#799",
@@ -2884,16 +2864,6 @@
   "region": 0.48,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
  },
- "s1/t-alarm-panel-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.1153,
-  "bounds": 37.7,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.63,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 11.5% > 2.0%; a 16 px region differs in color: Δ0.63 > 0.10 at 400,36; bounds Δ37.7 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/t-alarm-panel-available-to-unavailable": {
   "owner": "#799",
   "issue": "#1073",
@@ -2924,26 +2894,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/t-bubble-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0069,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.45,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.45 > 0.10 at 28,28)"
- },
- "s1/t-button-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.1125,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.28,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 11.2% > 2.0%; a 16 px region differs in color: Δ0.28 > 0.10 at 112,44; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-conditional-added-to-removed": {
   "owner": "#799",
@@ -2978,26 +2928,6 @@
   "slotDelta": -1,
   "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.51 > 0.10 at 28,28; bounds Δ∞ px > 2.0; 2 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
  },
- "s1/t-entities-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0541,
-  "bounds": 16.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.49,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.49 > 0.10 at 36,104; bounds Δ16.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-entity-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.038,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.17,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/t-entity-available-to-unavailable": {
   "owner": "#799",
   "issue": "#1073",
@@ -3007,16 +2937,6 @@
   "missingText": 0,
   "region": 0.05,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.9% > 2.0%)"
- },
- "s1/t-entity-button-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.1125,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.28,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 11.2% > 2.0%; a 16 px region differs in color: Δ0.28 > 0.10 at 112,44; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-entity-state-temperature-to-power": {
   "owner": "#799",
@@ -3028,134 +2948,6 @@
   "region": 0.01,
   "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 2.3% > 2.0%)"
  },
- "s1/t-feature-cover-open-close-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0487,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,28)"
- },
- "s1/t-feature-fan-speed-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0487,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,28)"
- },
- "s1/t-feature-fan-speed-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1076",
-  "pixel": 0.0171,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "taps": [
-   "fan.toggle {\"entity_id\":\"fan.fan_on_speed\"}"
-  ],
-  "reason": "a control stays live while its entity is unavailable: a tap calls a service where HA disables it (found by the generated cases: )"
- },
- "s1/t-feature-light-brightness-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0487,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,28)"
- },
- "s1/t-feature-numeric-input-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0487,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,28)"
- },
- "s1/t-feature-numeric-input-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0192,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.07,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-feature-select-options-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0487,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,28)"
- },
- "s1/t-feature-select-options-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0258,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 88,88)"
- },
- "s1/t-feature-toggle-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0487,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,28)"
- },
- "s1/t-feature-toggle-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1076",
-  "pixel": 0.1355,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.25,
-  "taps": [
-   "switch.toggle {\"entity_id\":\"switch.switch_on\"}",
-   "switch.turn_off {\"entity_id\":\"switch.switch_on\"}",
-   "switch.turn_on {\"entity_id\":\"switch.switch_on\"}"
-  ],
-  "reason": "a control stays live while its entity is unavailable: a tap calls a service where HA disables it (found by the generated cases: pixels 13.5% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 68,88)"
- },
- "s1/t-feature-toggle-removed-to-added": {
-  "owner": "#799",
-  "issue": "#1053",
-  "pixel": 0.0146,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.11,
-  "reason": "toggle tile feature shows the entity icon instead of HA's power icon (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 180,88) (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 180,88)"
- },
- "s1/t-feature-toggle-unavailable-to-available": {
-  "owner": "#799",
-  "issue": "#1053",
-  "pixel": 0.0146,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.11,
-  "reason": "toggle tile feature shows the entity icon instead of HA's power icon (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 180,88) (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 180,88)"
- },
  "s1/t-gauge-available-to-unavailable": {
   "owner": "#799",
   "issue": "#1073",
@@ -3165,26 +2957,6 @@
   "missingText": 0,
   "region": 0.04,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 3.1% > 2.0%)"
- },
- "s1/t-glance-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0355,
-  "bounds": 0.6,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.24,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 3.5% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 104,100; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-grid-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0188,
-  "bounds": 0.0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.21,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 72,80)"
  },
  "s1/t-history-graph-added-to-removed": {
   "owner": "#799",
@@ -3206,16 +2978,6 @@
   "region": 0.05,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.5% > 2.0%; 1 HA text(s) not found in Vitro's views)"
  },
- "s1/t-humidifier-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0117,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.27,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.27 > 0.10 at 72,28; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/t-humidifier-removed-to-added": {
   "owner": "#799",
   "issue": "#1074",
@@ -3226,16 +2988,6 @@
   "region": 0.79,
   "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 6.3% > 2.0%; a 16 px region differs in color: Δ0.79 > 0.10 at 132,96)"
  },
- "s1/t-light-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0267,
-  "bounds": 207.0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.27,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.7% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 72,28; bounds Δ207.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/t-logbook-removed-to-added": {
   "owner": "#799",
   "issue": "#1074",
@@ -3245,16 +2997,6 @@
   "missingText": 0,
   "region": 0.14,
   "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 32,236)"
- },
- "s1/t-media-control-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.7517,
-  "bounds": 1.7,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.47,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 75.2% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 200,32; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-mushroom-alarm-control-panel-added-to-removed": {
   "owner": "#799",
@@ -3276,46 +3018,6 @@
   "region": 0.42,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.3% > 2.0%; a 16 px region differs in color: Δ0.42 > 0.10 at 80,20 since the chip is Chromium's 38 px at 1.5x)"
  },
- "s1/t-mushroom-climate-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0608,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.32,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 6.1% > 2.0%; a 16 px region differs in color: Δ0.32 > 0.10 at 40,16; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-mushroom-number-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0281,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.33,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.33 > 0.10 at 40,48; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-mushroom-number-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.2731,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.25,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 27.3% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 28,76)"
- },
- "s1/t-mushroom-select-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0281,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.34,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 40,48; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/t-mushroom-select-available-to-unavailable": {
   "owner": "#799",
   "issue": "#1073",
@@ -3325,16 +3027,6 @@
   "missingText": 1,
   "region": 0.11,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 40,84; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-mushroom-vacuum-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0544,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.33,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.33 > 0.10 at 40,16; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-mushroom-vacuum-removed-to-added": {
   "owner": "#799",
@@ -3365,26 +3057,6 @@
   "missingText": 0,
   "region": 0.12,
   "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36) (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
- },
- "s1/t-picture-elements-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0035,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.18 > 0.10 at 148,152)"
- },
- "s1/t-picture-entity-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.1324,
-  "bounds": 443.7,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.48,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 13.2% > 2.0%; a 16 px region differs in color: Δ0.48 > 0.10 at 216,57; bounds Δ443.7 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-picture-glance-added-to-removed": {
   "owner": "#799",
@@ -3516,69 +3188,6 @@
   "region": 0.36,
   "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.36 > 0.10 at 36,34; bounds Δ40.0 px > 2.0)"
  },
- "s1/t-row-entity-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0435,
-  "bounds": 16.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.24,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 44,48; bounds Δ16.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-entity-sensor-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0419,
-  "bounds": 16.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.24,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 44,48; bounds Δ16.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-sensor-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0342,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.26,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.26 > 0.10 at 140,28; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-sensor-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0209,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.07,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/t-shopping-list-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0272,
-  "bounds": 518.4,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.27,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.7% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 72,28; bounds Δ518.4 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-shopping-list-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1076",
-  "pixel": 0.0131,
-  "bounds": 1.8,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.19,
-  "taps": [
-   "todo.update_item {\"entity_id\":\"todo.chores\",\"item\":\"item-1\",\"status\":\"completed\"}"
-  ],
-  "reason": "a control stays live while its entity is unavailable: a tap calls a service where HA disables it (found by the generated cases: a 16 px region differs in color: Δ0.19 > 0.10 at 32,404)"
- },
  "s1/t-statistic-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -3609,16 +3218,6 @@
   "region": 0.17,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
  },
- "s1/t-thermostat-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.014,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.27,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.27 > 0.10 at 72,28; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/t-thermostat-removed-to-added": {
   "owner": "#799",
   "issue": "#1074",
@@ -3628,39 +3227,6 @@
   "missingText": 0,
   "region": 0.72,
   "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 9.6% > 2.0%; a 16 px region differs in color: Δ0.72 > 0.10 at 320,56)"
- },
- "s1/t-todo-list-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0272,
-  "bounds": 518.4,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.27,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.7% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 72,28; bounds Δ518.4 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-todo-list-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1076",
-  "pixel": 0.0131,
-  "bounds": 1.8,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.19,
-  "taps": [
-   "todo.update_item {\"entity_id\":\"todo.chores\",\"item\":\"item-1\",\"status\":\"completed\"}"
-  ],
-  "reason": "a control stays live while its entity is unavailable: a tap calls a service where HA disables it (found by the generated cases: a 16 px region differs in color: Δ0.19 > 0.10 at 32,404)"
- },
- "s1/t-weather-forecast-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0543,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.66,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.66 > 0.10 at 60,148; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/view-string-badges": {
   "owner": "#799",
