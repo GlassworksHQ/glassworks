@@ -277,6 +277,13 @@ night background from `document_start`, hides its logo and attribution, and keep
 (HA writes why a start failed there). The style is scoped with `:has` and removed once the launch screen
 goes; not with `?kiosk=0` or `?edit=1`.
 
+The connecting screen covers the panel only while there is no page to keep: the first load after a
+start, a sign-in, and a load that failed. Once a page has said it's drawn, a page change keeps it on
+screen, and a thin loading bar runs along the top edge if the new page takes more than 180 ms, until it
+says it's drawn (or the same fallbacks). `Glassworks` logs `Loading bar shown (… ms after the page
+started)` and `Loading bar hidden: <reason>`, with the reasons above. A page ready within 180 ms, such
+as Vitro's switch to another view of the dashboard on screen, logs neither.
+
 > If the screen is blank/white and `innerWidth` is 0, the **display is off**. Gecko drops its
 > surface while the screen sleeps. Check `adb shell dumpsys power | grep mWakefulness`.
 > See [frames/aqara-s1-plus/research/screen-policy.md](../research/screen-policy.md) for why the panel turns itself off.
