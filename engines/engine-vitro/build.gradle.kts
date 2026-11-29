@@ -138,6 +138,10 @@ tasks.withType<Test>().configureEach {
                 .withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
+    // The device parity comparison lists the cards it couldn't compare in its failure: CI's log shows the whole message.
+    if (project.findProperty("vitroDeviceParity") != null) {
+        testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    }
     // Native graphics renders every case at three panel sizes: give it room.
     maxHeapSize = "2g"
 }

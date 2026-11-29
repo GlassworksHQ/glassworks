@@ -163,7 +163,10 @@ class DeviceParityRun {
                 last = dump(freeze = false) ?: continue
                 val n = last.optJSONArray("slots")?.length() ?: 0
                 val waited = SystemClock.elapsedRealtime() - t0
-                if ((expect >= 0 && n >= expect) || (n > 0 && waited > 15_000) || (expect == 0 && waited > 5_000)) { ready = true; break }
+                // Ready: as many slots as the batch's cases draw in HA (expect), or, after 15 s, whatever the engine shows
+                // by then: a card one side doesn't draw (HA's Configuration error card, which Vitro doesn't) is a finding
+                // for the report, not a capture that failed. Not ready means the page never answered.
+                if ((expect >= 0 && n >= expect) || waited > 15_000 || (expect == 0 && waited > 5_000)) { ready = true; break }
                 // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                 // for the driver to find the card that does it, rather than after the whole budget.
                 if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
