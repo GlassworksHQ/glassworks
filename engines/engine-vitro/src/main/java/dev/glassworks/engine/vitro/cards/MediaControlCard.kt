@@ -107,10 +107,14 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, (24.3f * ctx.dp).roundToInt()))
 
         titleView.letterSpacing = 0f
-        mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, (20.2f * ctx.dp).roundToInt()).apply {
-            bottomMargin = ctx.px(4f)
-        })
-        mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, (22.3f * ctx.dp).roundToInt()))
+        // `.media-info`: hui-marquee (`font-size: 1.2em`, 1em tall: 20.16 px), `margin-bottom: 4px`, then the 22.4 px
+        // line under it, 46.56 px in all. Chrome snaps the block's edges, not each line's height: at 1.5x it's 70 px,
+        // where lines rounded one by one gave 30 + 6 + 33 = 69 (#1048).
+        val titlePx = (MARQUEE_CSS * ctx.dp).roundToInt()
+        val titleGapPx = ((MARQUEE_CSS + 4f) * ctx.dp).roundToInt() - titlePx
+        val descriptionPx = ((MARQUEE_CSS + 4f + DESCRIPTION_LINE_CSS) * ctx.dp).roundToInt() - titlePx - titleGapPx
+        mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, titlePx).apply { bottomMargin = titleGapPx })
+        mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
         titleControls.setPadding(0, ctx.px(16f), 0, 0)
         titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         controls.addView(start, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -568,6 +572,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     data class Control(val icon: String, val action: String)
 
     companion object {
+        /** hui-marquee's height: 1em of its 1.2em (16.8 px) font. */
+        private const val MARQUEE_CSS = 20.16f
+        /** The artist line's: HA's 1.6 line height at 14 px. */
+        private const val DESCRIPTION_LINE_CSS = 22.4f
         const val PAUSE = 1
         const val SEEK = 2
         const val PREVIOUS_TRACK = 16

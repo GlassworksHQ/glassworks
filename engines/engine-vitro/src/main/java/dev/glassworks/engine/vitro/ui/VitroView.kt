@@ -2821,11 +2821,14 @@ class VitroView(
             // Its first render threw (and was contained): HA's error card, sized as one, rather than the half-made card.
             if (surface.failure != null && surface !is ErrorCardView) return errorCard(card, ctx)
         }
-        // An island that loads card-mod styles its card itself: styling the native frame too would apply it twice
-        // (a 0.5 opacity would show as 0.25). Only for the island drawing this card: a `conditional` returns its
-        // child's island, which never receives the conditional's own card_mod.
-        val islandStyles = built is WebIslandCardView && built.config === card && IslandScripts.of(ctx.resources).cardMod
-        if (!islandStyles) (built as? CardSurface)?.applyCardMod(card)
+        // An island that styles its card itself (card-mod loaded in it, or the card's plain style applied there):
+        // styling the native frame too would apply it twice (a 0.5 opacity would show as 0.25). Only for the island
+        // drawing this card: a `conditional` returns its child's island, which never receives the conditional's own
+        // card_mod. The frame under the island still takes the card_mod's surface (fill, border, radius, shadow), as
+        // the island's ha-card does: with the theme's fill and border left on it, `background: none; border: none`
+        // showed a card HA doesn't draw (#1042).
+        val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
+        (built as? CardSurface)?.applyCardMod(card, surfaceOnly = islandStyles)
         // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
         // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
         if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }

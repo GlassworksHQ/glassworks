@@ -1192,7 +1192,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * fill, border, radius, padding and opacity. A Jinja style (`{{ }}` / `{% %}`) is rendered by HA and re-applied
      * every time it changes; like Mushroom, `entity` is set to the card's entity first when the template uses it.
      */
-    fun applyCardMod(config: CardConfig) {
+    fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
+        cardModSurfaceOnly = surfaceOnly
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod")) ?: return
         if ("{{" in rawStyle || "{%" in rawStyle) {
             val entity = config.entity
@@ -1206,6 +1207,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             applyStyleCss(rawStyle)
         }
     }
+
+    /**
+     * Only the surface of the card's `card_mod` applies here (its fill, border, radius and shadow), not its padding or
+     * opacity: an island that loads card-mod styles its own `ha-card` with all of it, and this surface lies under
+     * that page, where it has to show what the card's `ha-card` shows (none at all for `background: none; border:
+     * none`), while a padding or an opacity applied here too would count twice.
+     */
+    private var cardModSurfaceOnly = false
 
     /** The card's own `card_mod` CSS as last applied (templates rendered), for cards that read more of it. */
     var activeCardCss: String? = null
@@ -1280,7 +1289,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             }
             if (!invisibleSurface) setBorderInset(strokePx, strokeF)
         }
-        val pad = mod.paddingInsets ?: mod.paddingDp?.let { dev.glassworks.engine.vitro.theme.EdgeInsetsDp(it, it, it, it) }
+        val pad = if (cardModSurfaceOnly) null else mod.paddingInsets ?: mod.paddingDp?.let { dev.glassworks.engine.vitro.theme.EdgeInsetsDp(it, it, it, it) }
         if (pad != null) {
             if (basePadding == null) {
                 // The CSS padding, not the view's (which adds the border inset; setPadding would add it again).
@@ -1300,6 +1309,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             baseChildPadding = null
         }
         when {
+            cardModSurfaceOnly -> {}
             mod.opacity != null -> alpha = mod.opacity.coerceIn(0f, 1f)
             // The template dropped its `opacity`: back to the theme's card opacity, or opaque.
             previous.opacity != null -> alpha = ctx.theme.cardMod.opacity?.coerceIn(0f, 1f) ?: 1f

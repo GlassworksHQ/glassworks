@@ -174,6 +174,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   starting a new row under it. A masonry view puts each card in the same column as Home Assistant, a stack-in-card
   room included, and a custom card in a small browser view of its own fills its slot in a sections grid as it does in
   Home Assistant. In layout-card's grid, a card next to a taller one grows to the same height.
+- **Vitro keeps long dashboards lined up with Home Assistant, and card-mod reaches cards in browser views.** With
+  Vitro on, Mushroom chips and the media control card are now exactly Home Assistant's height on panels with a 1.5x
+  screen, such as the S1, so the cards under them no longer creep a few pixels up a long column. A template card's
+  `disabled` color is Home Assistant's dim gray in dark mode. A custom card in a small browser view of its own now
+  follows its card-mod style, such as `background: none; border: none`, even when card-mod is loaded with
+  `extra_module_url` rather than as a dashboard resource, and no card outline shows behind it.
 
 ## [0.9.0] - 2026-11-24
 

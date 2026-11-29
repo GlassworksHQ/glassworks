@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -72,7 +73,10 @@ class IslandPageDumpTest {
         ctx.viewType = case.optString("view_type").ifEmpty { null }
         val out = File(RepoFiles.root, "engines/engine-vitro/build/vitro-island/${caseFile.nameWithoutExtension}.html")
         out.parentFile.mkdirs()
-        out.writeText(WebIslandCardView.buildIslandHtml(ctx, LovelaceParser.parseCard(case.getJSONObject("card"))))
+        // The card's slot in a sections view's grid, when the case says (`"grid": {"height": 120}`, CSS px; `{}` for a
+        // row as tall as the card): hui-card's `layout = "grid"` and the slot's height, as VitroView hands them over.
+        val grid = case.optJSONObject("grid")?.let { g -> IslandGrid(if (g.has("height")) g.getDouble("height").toFloat() else null) }
+        out.writeText(WebIslandCardView.buildIslandHtml(ctx, LovelaceParser.parseCard(case.getJSONObject("card")), grid = grid))
         println("island page: ${out.absolutePath}")
     }
 }

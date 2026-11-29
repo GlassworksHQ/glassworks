@@ -1,0 +1,30 @@
+{
+ "_comment": "Mushroom's lock card in an island as a sections grid's own card (layout: grid, a 2-row slot of 120 px), with card_mod on its ha-card: card-mod has to reach the island's ha-card there too (#1042). A made-up lock.",
+ "card": {
+  "type": "custom:mushroom-lock-card",
+  "entity": "lock.front_door",
+  "card_mod": {
+   "style": "ha-card { background: none; border: none; }"
+  }
+ },
+ "view_type": "sections",
+ "grid": {
+  "height": 120
+ },
+ "resources": [
+  "/hacsfiles/lovelace-card-mod/card-mod.js?hacstag=v4.2.1",
+  "/hacsfiles/lovelace-mushroom/mushroom.js?hacstag=v5.3.0"
+ ],
+ "fixture": {
+  "states": {
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": -7200,
+    "attributes": {
+     "supported_features": 0,
+     "friendly_name": "Front Door Lock"
+    }
+   }
+  }
+ }
+}

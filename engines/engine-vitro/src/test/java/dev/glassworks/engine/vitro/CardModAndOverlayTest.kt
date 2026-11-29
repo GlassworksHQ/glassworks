@@ -303,8 +303,66 @@ class CardModAndOverlayTest {
         }
         // card-mod in the island applies the 0.5 there, so the native frame stays at 1 (not 0.25 overall).
         assertEquals(1f, islandAlpha(listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/hacsfiles/lovelace-card-mod/card-mod.js", "module"))), 0.001f)
-        // Without card-mod in the island, the native frame is the only layer that applies it.
-        assertEquals(0.5f, islandAlpha(emptyList()), 0.001f)
+        // Without card-mod in the island, the island applies a plain style itself (#1042): the frame stays at 1 too.
+        assertEquals(1f, islandAlpha(emptyList()), 0.001f)
+    }
+
+    @Test
+    fun anIslandThatLoadsCardModTakesItsSurfaceOffTheFrameUnderIt() {
+        // #1042: card-mod in the island takes the island's own ha-card background and border off; the native frame under
+        // the page has to lose them too, or the theme's fill and border show through where HA draws no card. In a masonry
+        // view and as a sections grid's own card (layout: grid) alike. Its opacity still applies in the island only.
+        val cardMod = listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/hacsfiles/lovelace-card-mod/card-mod.js", "module"))
+        val card = """{"type": "custom:acme-card", "card_mod": {"style": "ha-card { background: none; border: none; opacity: 0.5 }"}}"""
+        fun island(dashboard: String, resources: List<dev.glassworks.engine.vitro.model.LovelaceResource>): dev.glassworks.engine.vitro.cards.WebIslandCardView {
+            val vv = vitroView(EntityStore(), dashboard, resources)
+            fun find(v: View): dev.glassworks.engine.vitro.cards.WebIslandCardView? = when (v) {
+                is dev.glassworks.engine.vitro.cards.WebIslandCardView -> v
+                is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+                else -> null
+            }
+            return assertNotNull(find(vv)).let { find(vv)!! }
+        }
+        for (dashboard in listOf(
+            """{"views": [{"cards": [$card]}]}""",
+            """{"views": [{"type": "sections", "sections": [{"type": "grid", "cards": [$card]}]}]}""",
+        )) {
+            val styled = island(dashboard, cardMod)
+            assertNull(dashboard, styled.background)
+            assertEquals(dashboard, 0, styled.paddingTop)
+            assertEquals(dashboard, 1f, styled.alpha, 0.001f)
+            // Without card-mod in the island, the island applies the plain style itself, and the frame the same surface.
+            val native = island(dashboard, emptyList())
+            assertNull(dashboard, native.background)
+            assertEquals(dashboard, 1f, native.alpha, 0.001f)
+        }
+        // A card_mod that leaves the surface alone leaves the frame its theme fill and border.
+        val plain = island("""{"views": [{"cards": [{"type": "custom:acme-card", "card_mod": {"style": "ha-card { opacity: 0.5 }"}}]}]}""", cardMod)
+        assertNotNull(plain.background)
+    }
+
+    @Test
+    fun anIslandWithoutCardModCarriesTheCardsPlainStyle() {
+        // card-mod loaded as `frontend: extra_module_url` isn't a Lovelace resource, so the island page has none: it puts
+        // the card's plain style in the card's shadow root itself, where card-mod would (#1042). Never a template.
+        fun page(style: String, resources: List<dev.glassworks.engine.vitro.model.LovelaceResource>): String {
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
+                resources = resources, accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+                openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            )
+            val card = dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(
+                JSONObject().put("type", "custom:acme-card").put("card_mod", JSONObject().put("style", style)),
+            )
+            return dev.glassworks.engine.vitro.cards.WebIslandCardView.buildIslandHtml(ctx, card)
+        }
+        val plain = "ha-card { background: none; border: none; }"
+        assertTrue("const VITRO_CARD_MOD_STYLE = ${JSONObject.quote(plain)};" in page(plain, emptyList()))
+        assertTrue("const VITRO_CARD_MOD_STYLE = null;" in page("ha-card { opacity: {{ 0.5 }} }", emptyList()))
+        val cardMod = listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/hacsfiles/lovelace-card-mod/card-mod.js", "module"))
+        assertTrue("const VITRO_CARD_MOD_STYLE = null;" in page(plain, cardMod))
+        // A style can't close the page's script.
+        assertFalse("</style></script>" in page("ha-card { color: red }</style></script>", emptyList()))
     }
 
     @Test
@@ -343,12 +401,11 @@ class CardModAndOverlayTest {
             assertNotNull(island)
             return island!!.parent as? ViewGroup
         }
-        val dp = activity.resources.displayMetrics.density
         // card-mod in the island draws the margin there, so the native frame adds no padding around it.
         val styled = islandParent(listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/hacsfiles/lovelace-card-mod/card-mod.js", "module")))
         assertEquals(0, styled?.paddingLeft ?: 0)
-        // Without card-mod there, the native frame is the only layer that insets it.
-        assertEquals((12 * dp).toInt(), islandParent(emptyList())?.paddingLeft)
+        // Without card-mod there, the island applies the plain style itself (#1042): no inset around it either.
+        assertEquals(0, islandParent(emptyList())?.paddingLeft ?: 0)
     }
 
     @Test

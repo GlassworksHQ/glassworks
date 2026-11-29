@@ -70,16 +70,6 @@
   "region": 0.11,
   "reason": "Mushroom light card, horizontal: the brightness slider is a few px narrower than Mushroom's and its fill ends about 2 px early (found by the region check; #928 fixed the square slider)"
  },
- "mirror/r-tablet-home": {
-  "owner": "#799",
-  "issue": "#1048",
-  "pixel": 0.0172,
-  "bounds": 3.2,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.22,
-  "reason": "real-shaped tablet home: the cards' places and heights match HA's (the to-do list's section headers are 48 px with their menu); left: the Office Mushroom template card's `icon_color: disabled` icon is light gray where HA's is dim; at 1.5x the Mushroom chip rows come out 1 device px shorter than Chromium's 38 CSS px (36 + its 1 px borders), so the cards under them sit up to 3 px higher"
- },
  "mirror/view-string-badges": {
   "owner": "#799",
   "issue": "#1014",
@@ -269,16 +259,6 @@
   "missingText": 0,
   "region": 0.11,
   "reason": "Mushroom light card, horizontal: the brightness slider is a few px narrower than Mushroom's and its fill ends about 2 px early (found by the region check; #928 fixed the square slider)"
- },
- "s1/r-tablet-home": {
-  "owner": "#799",
-  "issue": "#1048",
-  "pixel": 0.0108,
-  "bounds": 2.6,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.21,
-  "reason": "real-shaped tablet home: the cards' places and heights match HA's (the to-do list's section headers are 48 px with their menu); left: the Office Mushroom template card's `icon_color: disabled` icon is light gray where HA's is dim; at 1.5x the Mushroom chip rows come out 1 device px shorter than Chromium's 38 CSS px (36 + its 1 px borders), so the cards under them sit up to 3 px higher"
  },
  "s1/s-alarm-panel-entity-unset": {
   "owner": "#799",
@@ -4516,66 +4496,6 @@
   "region": 0.2,
   "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
  },
- "s1/x-conditional-island-cardmod-dark": {
-  "owner": "#799",
-  "issue": "#1060",
-  "pixel": 0.0132,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "an island card with card_mod in the dark theme shades its icon differently (found by the combinations: a 16 px region differs in color: Δ0.14 > 0.10 at 164,20)"
- },
- "s1/x-grid-island-cardmod-dark": {
-  "owner": "#799",
-  "issue": "#1060",
-  "pixel": 0.0165,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "an island card with card_mod in the dark theme shades its icon differently (found by the combinations: a 16 px region differs in color: Δ0.14 > 0.10 at 164,20)"
- },
- "s1/x-horizontal-stack-island-cardmod-dark": {
-  "owner": "#799",
-  "issue": "#1060",
-  "pixel": 0.0165,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "an island card with card_mod in the dark theme shades its icon differently (found by the combinations: a 16 px region differs in color: Δ0.14 > 0.10 at 164,20)"
- },
- "s1/x-layout-card-island-cardmod-dark": {
-  "owner": "#799",
-  "issue": "#1060",
-  "pixel": 0.0535,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.56,
-  "reason": "an island card with card_mod in the dark theme shades its icon differently (its place, height and its neighbour's stretch match HA's)"
- },
- "s1/x-sections-island-cardmod-dark": {
-  "owner": "#1030",
-  "issue": "#1042",
-  "pixel": 0.0521,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.34,
-  "reason": "an island card's card_mod (`ha-card { background: none; border: none; }`) doesn't reach the island's own ha-card in a sections grid, so it keeps its background and border; its place and height match HA's since its slot is HA's (layout: grid, the slot's two rows)"
- },
- "s1/x-sections-island-cardmod-light": {
-  "owner": "#1030",
-  "issue": "#1042",
-  "pixel": 0.0524,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.38,
-  "reason": "an island card's card_mod (`ha-card { background: none; border: none; }`) doesn't reach the island's own ha-card in a sections grid, so it keeps its background and border; its place and height match HA's since its slot is HA's (layout: grid, the slot's two rows)"
- },
  "s1/x-stack-in-card-island-plain-light": {
   "owner": "#799",
   "issue": "#1060",
@@ -4585,16 +4505,6 @@
   "missingText": 0,
   "region": 0.11,
   "reason": "an island card's icon shape is a different shade than HA's in a stack-in-card (light theme, since #1030's island theming; found by the combinations: region Δ0.11 at the icon)"
- },
- "s1/x-vertical-stack-island-cardmod-dark": {
-  "owner": "#799",
-  "issue": "#1060",
-  "pixel": 0.0188,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "an island card with card_mod in the dark theme shades its icon differently (found by the combinations: a 16 px region differs in color: Δ0.14 > 0.10 at 164,20)"
  },
  "tablet/d-masonry-home": {
   "owner": "#799",
@@ -4665,16 +4575,6 @@
   "missingText": 0,
   "region": 0.12,
   "reason": "Mushroom light card, horizontal: the brightness slider is a few px narrower than Mushroom's and its fill ends about 2 px early (found by the region check; #928 fixed the square slider)"
- },
- "tablet/r-tablet-home": {
-  "owner": "#799",
-  "issue": "#1048",
-  "pixel": 0.0045,
-  "bounds": 0.2,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.21,
-  "reason": "real-shaped tablet home: the cards' places and heights match HA's (the to-do list's section headers are 48 px with their menu); left: the Office Mushroom template card's `icon_color: disabled` icon is light gray where HA's is dim"
  },
  "tablet/view-string-badges": {
   "owner": "#799",
