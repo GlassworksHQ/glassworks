@@ -1,0 +1,63 @@
+{
+ "title": "feature:select-options: select.select_option comes back from unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "select.select_option": "Eco"
+ },
+ "transition": {
+  "states": {
+   "select.select_option": {
+    "state": "Eco",
+    "last_changed": "-1h",
+    "attributes": {
+     "options": [
+      "Comfort",
+      "Eco",
+      "Away"
+     ],
+     "friendly_name": "Heat Pump Mode"
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "tile",
+  "entity": "select.select_option",
+  "features": [
+   {
+    "type": "select-options"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "select.select_option": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "friendly_name": "Heat Pump Mode",
+     "restored": true
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "select.select_option",
+    "pl": "demo",
+    "di": "dev-heat-pump",
+    "en": "Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-heat-pump",
+    "name": "Heat Pump"
+   }
+  ]
+ }
+}

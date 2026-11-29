@@ -76,6 +76,8 @@ tasks.withType<Test>().configureEach {
         "vitroParityCases" to "vitro.parity.cases",
         // Cases a run leaves out (globs): CI's app job leaves the generated ones to vitro-parity-generated.
         "vitroParitySkip" to "vitro.parity.skip",
+        // Draw `islands: true` cases' islands on a desk (ParityIslands), as GW_VITRO_ISLAND_E2E=1 does on CI.
+        "vitroParityIslands" to "vitro.parity.islands",
         "vitroParityFrames" to "vitro.parity.frames",
         // Where the strict compat rule routes each corpus case (ParityRoutesDumpTest), for tools/vitro-parity/sweep.py.
         "vitroParityRoutes" to "vitro.parity.routes",
@@ -93,8 +95,9 @@ tasks.withType<Test>().configureEach {
     for ((prop, sys) in options) {
         (project.findProperty(prop) as String?)?.let {
             systemProperty(sys, it)
-            // A run with options (another corpus, collect mode) is never UP-TO-DATE.
-            outputs.upToDateWhen { false }
+            // A run with options (another corpus, collect mode) is never UP-TO-DATE. A selection of cases isn't such
+            // an option: its value is an input already, so a run with the same selection may come from the cache.
+            if (prop != "vitroParitySkip" && prop != "vitroParityCases") outputs.upToDateWhen { false }
         }
     }
     // The local-dashboard check (CompatCheckerLocalDashboardsTest) reads VITRO_PARITY_DIR's *-new.json files: the

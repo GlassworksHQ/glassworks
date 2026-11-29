@@ -1,0 +1,236 @@
+{
+ "case": "t-humidifier-state-on-to-off",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 328
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 312,
+   "type": "hui-humidifier-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Nursery Humidifier",
+   "x": 183.38,
+   "y": 15,
+   "w": 133.25,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Off",
+   "x": 238.64,
+   "y": 117.48,
+   "w": 22.7,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45",
+   "x": 210.47,
+   "y": 146.08,
+   "w": 63.52,
+   "h": 67,
+   "size": 57,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 275.98,
+   "y": 181.34,
+   "w": 13.53,
+   "h": 22,
+   "size": 18.81,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "52%",
+   "x": 244.92,
+   "y": 222.91,
+   "w": 30.25,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "humidifier.humidifier_on": {
+   "s": "off",
+   "a": {
+    "min_humidity": 30,
+    "max_humidity": 80,
+    "available_modes": [
+     "normal",
+     "eco"
+    ],
+    "current_humidity": 52,
+    "humidity": 45,
+    "mode": "normal",
+    "action": "off",
+    "device_class": "humidifier",
+    "supported_features": 1,
+    "friendly_name": "Nursery Humidifier"
+   },
+   "lc": 1794485280,
+   "lu": 1794485280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "humidifier.humidifier_on",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Humidifier",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Nursery"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "humidifier"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "humidifier": {
+     "_": {
+      "default": "mdi:air-humidifier",
+      "state": {
+       "off": "mdi:air-humidifier-off"
+      },
+      "state_attributes": {
+       "action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "drying": "mdi:arrow-down-bold",
+         "humidifying": "mdi:arrow-up-bold",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power"
+        }
+       },
+       "mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:refresh-auto",
+         "away": "mdi:account-arrow-right",
+         "baby": "mdi:baby-carriage",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "normal": "mdi:water-percent",
+         "sleep": "mdi:power-sleep"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.humidifier.entity_component._.state.off": "Off",
+    "component.humidifier.entity_component._.state.on": "On",
+    "component.humidifier.entity_component._.state_attributes.action.name": "Action",
+    "component.humidifier.entity_component._.state_attributes.action.state.drying": "Drying",
+    "component.humidifier.entity_component._.state_attributes.action.state.humidifying": "Humidifying",
+    "component.humidifier.entity_component._.state_attributes.action.state.idle": "Idle",
+    "component.humidifier.entity_component._.state_attributes.action.state.off": "Off",
+    "component.humidifier.entity_component._.state_attributes.available_modes.name": "Available modes",
+    "component.humidifier.entity_component._.state_attributes.current_humidity.name": "Current humidity",
+    "component.humidifier.entity_component._.state_attributes.humidity.name": "Target humidity",
+    "component.humidifier.entity_component._.state_attributes.max_humidity.name": "Max target humidity",
+    "component.humidifier.entity_component._.state_attributes.min_humidity.name": "Min target humidity",
+    "component.humidifier.entity_component._.state_attributes.mode.name": "Mode",
+    "component.humidifier.entity_component._.state_attributes.mode.state.auto": "Auto",
+    "component.humidifier.entity_component._.state_attributes.mode.state.away": "Away",
+    "component.humidifier.entity_component._.state_attributes.mode.state.baby": "Baby",
+    "component.humidifier.entity_component._.state_attributes.mode.state.boost": "Boost",
+    "component.humidifier.entity_component._.state_attributes.mode.state.comfort": "Comfort",
+    "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
+    "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
+    "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep"
+   },
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "humidifier.humidifier_on": {
+   "s": "on",
+   "a": {
+    "min_humidity": 30,
+    "max_humidity": 80,
+    "available_modes": [
+     "normal",
+     "eco"
+    ],
+    "current_humidity": 41,
+    "humidity": 45,
+    "mode": "normal",
+    "action": "humidifying",
+    "device_class": "humidifier",
+    "supported_features": 1,
+    "friendly_name": "Nursery Humidifier"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "controls": {
+  "total": 4,
+  "enabled": 4
+ }
+}

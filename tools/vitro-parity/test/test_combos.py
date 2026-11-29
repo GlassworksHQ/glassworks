@@ -30,7 +30,8 @@ class CombosTest(unittest.TestCase):
 
     def test_every_container_child_mod_and_theme_is_crossed(self):
         cases = C.combo_cases()
-        self.assertEqual(len(cases), len(C.CONTAINERS) * 2 * 2 * 2)
+        self.assertEqual(len(cases), len(C.CONTAINERS) * 2 * 2 * 3)
+        self.assertEqual(cases["x-stack-in-card-island-cardmod-glass"]["theme"], "Vitro Glass")
         miss = cases["x-stack-in-card-island-cardmod-dark"]
         self.assertTrue(miss["islands"], "an island child is drawn for real")
         self.assertEqual(miss["card"]["type"], "custom:stack-in-card")

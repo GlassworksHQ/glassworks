@@ -266,6 +266,10 @@ UNCAPTURED = {
     "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
     # the harness can't compare a graph whose data Vitro asks for differently: an error, never an open case
     "s-statistics-graph-stat_types-empty-list": "Vitro asks HA's recorder for other statistic types than HA's page does (#1037)",
+    # drawn for real in their islands since the sweep's island arms are: HA draws nothing to crop for them
+    "s-chip-entity-entity-empty": "Mushroom's entity chip with an empty entity draws nothing",
+    "s-chip-weather-entity-empty": "Mushroom's weather chip with an empty entity draws nothing",
+    "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
 }
 
 
@@ -426,11 +430,11 @@ def with_routes(cases, routes):
             # the committed route holds only for the same config and fixture: a changed one needs --routes again
             r = json.loads(have[cid]).get("route")
         if r and r != "native":
-            # `route` goes before the card, as hand-written cases put it. An island case checks its route only: the
-            # committed corpus loads no card scripts, so Vitro would draw its native card, not the island.
+            # `route` goes before the card, as hand-written cases put it. An island case is drawn for real
+            # (`islands: true`: the pinned cards are Lovelace resources and Chromium draws the island page).
             items = list(c.items())
             i = [k for k, _ in items].index("card")
-            extra = [("route", r)] + ([("compare", "route")] if r == "island" else [])
+            extra = [("route", r)] + ([("islands", True)] if r == "island" else [])
             c.clear()
             c.update(items[:i] + extra + items[i:])
     return cases

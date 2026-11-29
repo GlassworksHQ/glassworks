@@ -184,7 +184,7 @@ data class ParityCase(
     /**
      * `islands: true`: the case's island cards are drawn for real (ParityIslands): every pinned card's script is a
      * Lovelace resource, and Chromium draws each island page, laid over Vitro's render. Needs GW_VITRO_ISLAND_E2E=1
-     * (CI's app job); without it the case is reported as not drawn.
+     * (CI's vitro-parity-generated job) or -PvitroParityIslands=true; without it the case is reported as not drawn.
      */
     val islands: Boolean = false,
     /**

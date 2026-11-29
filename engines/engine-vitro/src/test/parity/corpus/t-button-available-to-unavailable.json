@@ -1,0 +1,60 @@
+{
+ "title": "card:button: light.light_on_dimmed becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.light_on_dimmed": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "supported_features": 40,
+     "friendly_name": "Kitchen Pendant",
+     "restored": true
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "button",
+  "entity": "light.light_on_dimmed"
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

@@ -14,7 +14,7 @@
   "alarm_control_panel.alarm_control_panel_disarmed": "disarmed"
  },
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-alarm-control-panel-card",
   "entity": "alarm_control_panel.alarm_control_panel_disarmed",

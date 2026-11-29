@@ -17,7 +17,7 @@ it stayed a note.
 - `x-<container>-<child>-<mod>-<theme>`: every container Vitro handles (vertical-stack, horizontal-stack, grid,
   conditional, stack-in-card, vertical-stack-in-card, layout-card, and a sections grid with no container at all) x a
   native child (a tile) and an island child (Mushroom's lock card, which Vitro hands to an island) x with or without
-  card_mod on the child x a light and a dark theme. On the S1.
+  card_mod on the child x HA's light and dark theme and a named theme of the home's (Vitro Glass). On the S1.
 - `r-<name>`: whole dashboards shaped like real tablet and wall-panel homes (a media cluster in stack-in-card, rooms of
   Mushroom template cards, chips, a to-do list, camera tiles with features, a subview), with made-up entities. On every
   frame. They're for structure, not content.
@@ -73,8 +73,9 @@ def combo_cases():
     for kind in CONTAINERS:
         for child_id, child in CHILDREN.items():
             for mod in (False, True):
-                # HA's default theme dark and light
-                for theme in ("dark", "light"):
+                # HA's default theme dark and light, and a named theme of the home's (a view `theme`): the reported
+                # island-in-stack-in-card miss was on a dashboard with a theme of its own
+                for theme in ("dark", "light", "glass"):
                     dark = theme != "light"
                     card, pairs = child()
                     card = copy.deepcopy(card)
@@ -87,6 +88,7 @@ def combo_cases():
                         "title": f"{kind} holding a {'native tile' if child_id == 'tile' else 'card Vitro draws in an island'}"
                                  f"{', card_mod on it' if mod else ''}, {'the Vitro Glass theme' if theme == 'glass' else theme + ' theme'} (combinations)",
                         "generated": MARK, "frames": ["s1"], "dark": dark,
+                            **({"theme": "Vitro Glass"} if theme == "glass" else {}),
                             # the island child is drawn for real: Chromium draws its island page over Vitro's render
                         **({"islands": True} if child_id == "island" else {}),
                         "expect": {e: fx["states"][e]["state"] for e in dict.fromkeys(eids)},

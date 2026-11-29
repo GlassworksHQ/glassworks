@@ -155,7 +155,7 @@ class VitroParityHarnessTest {
                 }
             }
             // A case whose islands Chromium draws can't be drawn without it: said, never compared with a stand-in.
-            // Only where islands can be drawn (GW_VITRO_ISLAND_E2E=1: pr.yml's app job, which sets up Chromium and the
+            // Only where islands can be drawn (GW_VITRO_ISLAND_E2E=1: pr.yml's app and vitro-parity-generated jobs, which set up Chromium and the
             // cards), as IslandEndToEndTest: a test build's `./gradlew test` has neither and reports them not drawn.
             if (case.islands && !ParityIslands.available) {
                 return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(),
@@ -201,7 +201,9 @@ class VitroParityHarnessTest {
             open.judge("${frame.id}/${case.id}", over, known != null, m, case.threshold)?.let { (status, why) ->
                 // A tap that acts on a control HA disables is never an open bug's: open.json records pictures, and a
                 // known one can't hide a new behavior in the same card.
-                val acted = render.disabledTaps.distinct()
+                // An entry names the taps its bug makes (`taps`); any other is new.
+                val known = open.entry("${frame.id}/${case.id}")?.optJSONArray("taps")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
+                val acted = render.disabledTaps.distinct().filter { it !in known }
                 if (acted.isNotEmpty() && status == ParityStatus.OPEN) return ParityResult(label, frame, case, ParityStatus.REGRESSION, m, why + acted.map { "a tap on a control HA's card disables called $it" }, notes, img)
                 return ParityResult(label, frame, case, status, m, why, notes, img)
             }

@@ -1,0 +1,90 @@
+{
+ "case": "t-media-control-added-to-removed",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 73
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 56.3,
+   "type": "hui-media-control-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Entity not found",
+   "x": 48,
+   "y": 19.95,
+   "w": 99.88,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "media_player.media_player_playing": {
+   "s": "playing",
+   "a": {
+    "volume_level": 0.31,
+    "is_volume_muted": false,
+    "media_content_type": "music",
+    "media_duration": 245,
+    "media_position": 92,
+    "media_position_updated_at": "2026-11-12T16:07:00+00:00",
+    "media_title": "Evening Tide",
+    "media_artist": "The Placeholder Trio",
+    "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+    "device_class": "speaker",
+    "supported_features": 152511,
+    "friendly_name": "Den Speaker"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  }
+ },
+ "controls": {
+  "total": 0,
+  "enabled": 0
+ }
+}

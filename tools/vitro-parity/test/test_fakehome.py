@@ -484,7 +484,13 @@ class Corpus(unittest.TestCase):
                 if not f.endswith(".json") or cid not in cases:
                     continue
                 ref = load(os.path.join(refs, frame, f))
-                H.CASE.update(id=cid, fixture=cases[cid]["fixture"])
+                fx = cases[cid]["fixture"]
+                change = (cases[cid].get("transition") or {}).get("states")
+                if change:
+                    # a transition case's reference holds the states after its change (fakehome.transition)
+                    sts = {k: v for k, v in dict(fx.get("states") or {}, **change).items() if v is not None}
+                    fx = dict(fx, states={k: dict(v, last_changed=v.get("last_changed", -60)) for k, v in sts.items()})
+                H.CASE.update(id=cid, fixture=fx)
                 # The fake answers as the release that drew the reference (a case's `ha`, else the default).
                 os.environ["GW_VITRO_PARITY_HA"] = cases[cid].get("ha") or H._frontend.DEFAULT
                 if ref.get("now") != round(H.NOW * 1000):
@@ -492,12 +498,18 @@ class Corpus(unittest.TestCase):
                     continue
                 sts = H.states()
                 for eid, st in ref.get("states", {}).items():
+                    if change and change.get(eid) is not None:
+                        # what the transition pushed, as fakehome.transition serves it (a history series doesn't move it)
+                        if st["s"] != str(H.resolve_state(change[eid]["state"])):
+                            stale.append(f"{frame}/{cid}: {eid}")
+                        continue
                     want = sts.get(eid)
                     same_time = want is not None and abs(st.get("lc", 0) - want["last_changed"]) < 1e-3 and \
                         abs(st.get("lu", st.get("lc", 0)) - want["last_updated"]) < 1e-3
                     if want is None or (st["s"], st["a"]) != (want["state"], want["attributes"]) or not same_time:
                         stale.append(f"{frame}/{cid}: {eid}")
-                for c in ref.get("ws", []):
+                # a transition case's recorded answers came after its change, from states its fixture doesn't hold
+                for c in ([] if change else ref.get("ws", [])):
                     req = c["request"]
                     if req["type"] == "rest/history/period":
                         query = {"filter_entity_id": [",".join(req["entity_ids"])]}
