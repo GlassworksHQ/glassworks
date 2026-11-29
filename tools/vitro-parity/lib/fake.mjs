@@ -1,7 +1,8 @@
 // Starts the parity harness's fake Home Assistant (tools/perf/fakeha.py with fakehome.py) on a free port of
 // 127.0.0.1: [startFakeServer] bare (the device run, device.mjs, hands it its own dashboard and fixtures), and
-// [startFake] for one probe: the corpus's home.json, a one-view dashboard of [cards] and one case [fixture]. For the
-// island tools (island-check.mjs, island-probe.mjs); capture.mjs runs its own, for every case.
+// [startFake] for one probe: the corpus's home.json, a one-view dashboard of [cards] (or the given [views]) and one
+// case [fixture]. For the island tools (island-check.mjs, island-probe.mjs) and layout-probe.mjs; capture.mjs runs its
+// own, for every case.
 //
 // Touches: a python3 child process on 127.0.0.1, stopped when the calling process exits. Reads the corpus.
 import { spawn } from 'node:child_process';
@@ -34,11 +35,11 @@ srv.serve_forever()`;
   return { origin, post, child };
 }
 
-export async function startFake(root, corpus, { cards, fixture, id = 'probe' }) {
-  const { origin, post } = await startFakeServer(root);
+export async function startFake(root, corpus, { cards, views, fixture, id = 'probe' }) {
+  const { origin, post, child } = await startFakeServer(root);
   const home = JSON.parse(readFileSync(join(corpus, 'home.json'), 'utf8'));
-  const res = await post('/vitro-parity/home', { ...home, fixtures_dir: join(corpus, 'fixtures'), dashboard: { title: id, views: [{ title: id, path: id, type: 'masonry', cards }] } });
+  const res = await post('/vitro-parity/home', { ...home, fixtures_dir: join(corpus, 'fixtures'), dashboard: { title: id, views: views || [{ title: id, path: id, type: 'masonry', cards }] } });
   await post('/vitro-parity/case', { id, fixture: fixture || {} });
   // stop(): the fake ends now (otherwise it ends with this process), so a caller that goes on, a test, isn't kept alive.
-  return { origin, home, now: Math.round(res.now * 1000), path: `/vitro-harness/${id}`, stop: () => { try { child.kill(); } catch {} } };
+  return { origin, home, now: Math.round(res.now * 1000), path: `/vitro-harness/${id}`, post, stop: () => { try { child.kill(); } catch {} } };
 }

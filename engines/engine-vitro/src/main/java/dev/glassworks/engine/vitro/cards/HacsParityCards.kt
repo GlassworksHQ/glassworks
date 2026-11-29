@@ -2185,6 +2185,27 @@ class LayoutCardView(
     val tracks = ArrayList<LinearLayout>()
 
     /**
+     * A row of the grid layout. A grid item is `align-self: stretch`: its cards are measured at their own height, then
+     * each is made as tall as the row's tallest (a tile beside a taller card grows to it, as in HA). The fillers
+     * ([Space]) that keep an incomplete row's free tracks are left as they are. Stretching here, not with
+     * `MATCH_PARENT`, keeps a row with one card and a filler at the card's height: a horizontal LinearLayout that isn't
+     * measured exactly sizes such a row by its fixed-height children only and would shrink the card to them.
+     */
+    class GridRow(context: Context) : LinearLayout(context) {
+        init { orientation = HORIZONTAL }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val cards = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE && it !is Space }
+            val tallest = cards.maxOfOrNull { it.measuredHeight } ?: return
+            for (c in cards) {
+                if (c.measuredHeight >= tallest) continue
+                c.measure(MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(tallest, MeasureSpec.EXACTLY))
+            }
+        }
+    }
+
+    /**
      * The empty host a pinned card (card-mod `position: fixed`) leaves where it was: its card draws in the view's
      * overlay. In the grid layout it keeps its cell and margins, as in HA (2026-11-25, fake HA: a 12 px row and its
      * gaps). In a column its margins collapse through it as an empty block's do: between two cards it takes no space,
@@ -2410,7 +2431,7 @@ class LayoutCardView(
             val start = startOf(child, cols)?.coerceAtMost(cols - span)
             if (row == null || used + span > cols || (start != null && start < used)) {
                 closeRow()
-                row = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+                row = GridRow(ctx.context)
                 addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (tracks.isNotEmpty()) topMargin = ctx.px(gap) })
                 tracks += row!!
                 used = 0

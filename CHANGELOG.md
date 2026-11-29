@@ -49,6 +49,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
 
+
 ### Changed
 - **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
   Assistant's energy device class, so the Energy dashboard and long-term statistics read it
@@ -84,6 +85,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
   app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
   it optimizes its apps.
+
 
 ### Fixed
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
@@ -167,6 +169,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
   of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
   Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
+- **Vitro puts your cards where Home Assistant does.** With Vitro on, a sections view now stacks a smaller card
+  beside a taller one, such as a Mushroom light with its brightness bar next to a light and a cover, instead of
+  starting a new row under it. A masonry view puts each card in the same column as Home Assistant, a stack-in-card
+  room included, and a custom card in a small browser view of its own fills its slot in a sections grid as it does in
+  Home Assistant. In layout-card's grid, a card next to a taller one grows to the same height.
 
 ## [0.9.0] - 2026-11-24
 
