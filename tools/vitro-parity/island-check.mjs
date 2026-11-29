@@ -58,6 +58,7 @@ await ctx.addInitScript(([origin, now, url]) => {
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
 await page.goto(origin + path, { waitUntil: 'load' });
 await page.waitForTimeout(6000);
 const shot = opt('--shot');
@@ -82,6 +83,8 @@ await browser.close();
 
 if (!found.defined) {
   console.log(`HA's frontend: ${c.card.type} isn't defined by ${pin.name} ${pin.version}${found.error ? ' (HA shows its error card)' : ''}`);
+  // Why the script didn't define it: what it threw while loading.
+  if (errors.length) console.log(`page errors: ${errors.join(' | ')}`);
   process.exit(1);
 }
 if (!found.instance) {

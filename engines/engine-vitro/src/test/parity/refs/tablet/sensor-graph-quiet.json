@@ -1,0 +1,278 @@
+{
+ "case": "sensor-graph-quiet",
+ "frame": "tablet",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-sensor-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Attic",
+   "x": 17,
+   "y": 19,
+   "w": 33.63,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.8",
+   "x": 17,
+   "y": 45,
+   "w": 54.55,
+   "h": 33,
+   "size": 28,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 75.55,
+   "y": 56,
+   "w": 16.39,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.attic_temperature": {
+   "s": "22.8",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Attic Sensor Temperature"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Attic Sensor"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.attic_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.attic_temperature": [
+       {
+        "s": "21.0",
+        "lu": 1794413280
+       },
+       {
+        "s": "21.3",
+        "lu": 1794414480
+       },
+       {
+        "s": "21.5",
+        "lu": 1794415680
+       },
+       {
+        "s": "21.7",
+        "lu": 1794416880
+       },
+       {
+        "s": "21.8",
+        "lu": 1794418080
+       },
+       {
+        "s": "21.7",
+        "lu": 1794420480
+       },
+       {
+        "s": "21.6",
+        "lu": 1794421680
+       },
+       {
+        "s": "21.4",
+        "lu": 1794422880
+       },
+       {
+        "s": "21.1",
+        "lu": 1794424080
+       },
+       {
+        "s": "20.8",
+        "lu": 1794425280
+       },
+       {
+        "s": "20.6",
+        "lu": 1794426480
+       },
+       {
+        "s": "20.4",
+        "lu": 1794427680
+       },
+       {
+        "s": "20.3",
+        "lu": 1794428880
+       },
+       {
+        "s": "20.2",
+        "lu": 1794430080
+       },
+       {
+        "s": "20.3",
+        "lu": 1794432480
+       },
+       {
+        "s": "20.5",
+        "lu": 1794433680
+       },
+       {
+        "s": "20.8",
+        "lu": 1794434880
+       },
+       {
+        "s": "21.0",
+        "lu": 1794436080
+       },
+       {
+        "s": "21.3",
+        "lu": 1794437280
+       },
+       {
+        "s": "21.5",
+        "lu": 1794438480
+       },
+       {
+        "s": "21.7",
+        "lu": 1794439680
+       },
+       {
+        "s": "21.8",
+        "lu": 1794440880
+       },
+       {
+        "s": "23.4",
+        "lu": 1794485280
+       },
+       {
+        "s": "23.3",
+        "lu": 1794486480
+       },
+       {
+        "s": "23.2",
+        "lu": 1794488880
+       },
+       {
+        "s": "23.1",
+        "lu": 1794491280
+       },
+       {
+        "s": "23.0",
+        "lu": 1794493680
+       },
+       {
+        "s": "22.9",
+        "lu": 1794496080
+       },
+       {
+        "s": "22.8",
+        "lu": 1794498480
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 {
  "case": "more-info-update-notes",
  "frame": "mirror",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -378,7 +378,19 @@
   "translations": {
    "entity_component": {
     "component.update.entity_component._.state.off": "Up-to-date",
-    "component.update.entity_component._.state.on": "Update available"
+    "component.update.entity_component._.state.on": "Update available",
+    "component.update.entity_component._.state_attributes.auto_update.name": "Auto update",
+    "component.update.entity_component._.state_attributes.auto_update.state.false": "No",
+    "component.update.entity_component._.state_attributes.auto_update.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.in_progress.name": "In progress",
+    "component.update.entity_component._.state_attributes.in_progress.state.false": "No",
+    "component.update.entity_component._.state_attributes.in_progress.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.installed_version.name": "Installed version",
+    "component.update.entity_component._.state_attributes.latest_version.name": "Latest version",
+    "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
+    "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
+    "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
+    "component.update.entity_component._.state_attributes.title.name": "Title"
    },
    "entity": {}
   }
@@ -390,10 +402,14 @@
   {
    "request": {
     "type": "update/release_notes",
-    "entity_id": "update.hallway_display_firmware"
+    "entity_id": "update.hallway_display_firmware",
+    "language": "en"
    },
    "events": [],
-   "result": "## What's new\n\nThe display now wakes faster\nand dims at night.\n\n- **Faster** start\n- Fixed the [backlight](https://homeassistant.local/notes) flicker\n\n### Thanks\n\nTo everyone who tested it."
+   "result": {
+    "release_notes": "## What's new\n\nThe display now wakes faster\nand dims at night.\n\n- **Faster** start\n- Fixed the [backlight](https://homeassistant.local/notes) flicker\n\n### Thanks\n\nTo everyone who tested it.",
+    "messages": []
+   }
   }
  ]
 }

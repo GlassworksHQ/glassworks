@@ -1165,6 +1165,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     /** The buttons [s] supports, shown while they are the active control, each enabled while it can act. */
     private fun bindButtons(s: EntityState?) {
         var first = true
+        // Mushroom ships its own copy of HA's cover helpers as they were before 2026.12 (`modern = false`).
         for ((bit, b) in buttons) {
             val shown = activeControl == "buttons_control" && s != null && s.supports(bit)
             b.visibility = if (shown) VISIBLE else GONE
@@ -1176,11 +1177,11 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             }
             first = false
             when (bit) {
-                COVER_OPEN -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.openIcon(s), it.tintColor) }
-                COVER_CLOSE -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.closeIcon(s), it.tintColor) }
+                COVER_OPEN -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.openIcon(s, modern = false), it.tintColor) }
+                COVER_CLOSE -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.closeIcon(s, modern = false), it.tintColor) }
             }
             setMushroomButtonEnabled(b, when (bit) {
-                COVER_OPEN -> CoverState.canOpen(s)
+                COVER_OPEN -> CoverState.canOpen(s, modern = false)
                 COVER_CLOSE -> CoverState.canClose(s)
                 else -> s.state != "unavailable"
             })

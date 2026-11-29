@@ -347,12 +347,14 @@ class Conn:
                 pass
 
     def run(self):
-        self.send({"type": "auth_required", "ha_version": HA_VERSION})
+        # A home module that pins its own frontend says which HA serves it (the parity harness's).
+        version = getattr(D, "HA_VERSION", HA_VERSION)
+        self.send({"type": "auth_required", "ha_version": version})
         op, data = ws_read(self.sock)
         msg = json.loads(data)
         if msg.get("type") != "auth":
             return
-        self.send({"type": "auth_ok", "ha_version": HA_VERSION})
+        self.send({"type": "auth_ok", "ha_version": version})
         self.hub.conns.add(self)
         try:
             while True:
@@ -915,10 +917,11 @@ def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", ho
     """turn_port: where the WebRTC relay listens (0: any free port; None: port + 1). The panel reaches
     it through adb reverse, as it reaches `port`. `home`: a module like dashboards.py to serve instead
     of Clarity's (tools/showcase/home.py); the WebRTC peer serves Clarity's cameras only. `bind`: the one
-    address the HTTP server listens on, loopback unless the panel reaches it over the LAN (run.sh --ha-transport)."""
+    address the HTTP server listens on, loopback unless the panel reaches it over the LAN (run.sh --ha-transport).
+    A home with a `frontend_root()` serves that frontend build instead of Clarity's pin (the parity harness's)."""
     global D
     D = home or CLARITY
-    front = hafrontend.root()
+    front = getattr(D, "frontend_root", hafrontend.root)()
     Handler.front = os.path.realpath(front)
     Handler.harness = harness_url()
     Handler.index = render_index(front, Handler.harness if harness else None)
@@ -959,7 +962,9 @@ def main():
     turn = (f"WebRTC over {w.transport}, relay on {w.addr if w.transport == 'lan-turn' else '127.0.0.1'}:{Handler.hub.turn_port}, "
             f"media on {w.addr}" if w
             else "no WebRTC (aiortc isn't here: tools/perf/webrtc-requirements.txt)")
-    print(f"fake Home Assistant {HA_VERSION}, frontend {hafrontend.VERSION}, on {where}; {turn}", flush=True)
+    # What it serves: Clarity's pin, or the stub GW_PERF_FRONTEND points at instead (never labelled as the pin).
+    frontend = f"unpinned ({os.environ['GW_PERF_FRONTEND']})" if os.environ.get("GW_PERF_FRONTEND") else hafrontend.VERSION
+    print(f"fake Home Assistant {HA_VERSION}, frontend {frontend}, on {where}; {turn}", flush=True)
     srv.serve_forever()
 
 

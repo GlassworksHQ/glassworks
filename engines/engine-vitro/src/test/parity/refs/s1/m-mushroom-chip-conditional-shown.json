@@ -1,7 +1,7 @@
 {
  "case": "m-mushroom-chip-conditional-shown",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -142,8 +142,15 @@
     "component.lock.entity_component._.state.opening": "Opening",
     "component.lock.entity_component._.state.unlocked": "Unlocked",
     "component.lock.entity_component._.state.unlocking": "Unlocking",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.lock.entity_component._.state_attributes.code_format.name": "Code format",
     "component.person.entity_component._.state.home": "Home",
-    "component.person.entity_component._.state.not_home": "Away"
+    "component.person.entity_component._.state.not_home": "Away",
+    "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
+    "component.person.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.person.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.person.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.person.entity_component._.state_attributes.source.name": "Source"
    },
    "entity": {}
   }

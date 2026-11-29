@@ -2766,5 +2766,13 @@
   "missingText": 0,
   "region": 0.2,
   "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
+ },
+ "s1/entities-special-rows-theme-primary": {
+  "owner": "#799",
+  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
+ },
+ "tablet/entities-special-rows-theme-primary": {
+  "owner": "#799",
+  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
  }
 }

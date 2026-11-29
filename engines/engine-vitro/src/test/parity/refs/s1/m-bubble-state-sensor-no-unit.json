@@ -1,7 +1,7 @@
 {
  "case": "m-bubble-state-sensor-no-unit",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

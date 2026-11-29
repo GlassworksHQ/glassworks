@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -36,9 +38,10 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * `more-info-update` (HA 20261028.5) under the dialog's state row (`state-card-content`, as HA's dialog shows it for
+ * `more-info-update` (HA 20261125.1) under the dialog's state row (`state-card-content`, as HA's dialog shows it for
  * a domain without its newer design): the update's title, its installed and latest versions, the release
- * announcement link, then its release notes (`update/release_notes`) or summary in `ha-markdown` (no `breaks`), and
+ * announcement link, then its release notes (`update/release_notes`: from HA 2026.12 the entity's messages, each an
+ * `ha-alert` of its severity, above the notes) or summary in `ha-markdown` (no `breaks`), and
  * a progress bar while it installs. [footer] is the dialog's sticky footer: Skip (or Clear skipped) and Update, which
  * shows its progress while installing, and why an install failed. An update with the backup option, one of the
  * Supervisor's, or one that updates itself (Skip then asks first) is HA's own dialog ([MoreInfoRoute]).
@@ -63,6 +66,8 @@ internal class MoreInfoUpdateView(
     }
     private val rule = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
     private val notes = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+    /** HA 2026.12's release-note messages: an `ha-alert` each, 16 px apart, above the notes. */
+    private val messages = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private val loader = FrameLayout(ctx.context).apply {
         addView(HaSpinner(ctx, 48f), FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER))
     }
@@ -78,8 +83,9 @@ internal class MoreInfoUpdateView(
     private val skip = HaButton(ctx, accent = false)
     private val install = HaButton(ctx, accent = true).apply { setLabel(HaText.ui("ui.dialogs.more_info_control.update.update")) }
 
-    /** `_releaseNotes`: not fetched yet ([NOT_FETCHED]), none (null), or the Markdown. */
+    /** `_releaseNotes`: not fetched yet ([NOT_FETCHED]), none (null), or [ReleaseNotes]. */
     private var releaseNotes: Any? = NOT_FETCHED
+    private var shownMessages: List<ReleaseNotes.Message>? = null
     private var notesError: String? = null
     private var installErrorText: String? = null
     private var shownMarkdown: String? = null
@@ -111,6 +117,7 @@ internal class MoreInfoUpdateView(
             bottomMargin = ctx.px(16f)
         })
         content.addView(loader, LayoutParams(MATCH_PARENT, ctx.px(80f)).apply { bottomMargin = 0 })
+        content.addView(messages, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         notes.setPadding(0, 0, 0, ctx.px(16f))
         content.addView(notes, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // Without notes, the summary's own 16 px margin ends the content.
@@ -186,16 +193,18 @@ internal class MoreInfoUpdateView(
     private fun bindNotes(s: EntityState) {
         val markdown: String?
         var loading = false
+        var alerts: List<ReleaseNotes.Message> = emptyList()
         if (s.supports(UpdateFeatures.RELEASE_NOTES) && notesError == null) {
             when (val n = releaseNotes) {
                 NOT_FETCHED -> { markdown = null; loading = true }
-                is String -> markdown = n.takeIf { it.isNotEmpty() }
+                is ReleaseNotes -> { markdown = n.notes?.takeIf { it.isNotEmpty() }; alerts = n.messages }
                 else -> markdown = null
             }
         } else {
             markdown = s.attributes["release_summary"]?.toString()?.takeIf { it.isNotEmpty() }
         }
-        rule.visibility = if (loading || markdown != null) VISIBLE else GONE
+        bindMessages(alerts)
+        rule.visibility = if (loading || markdown != null || alerts.isNotEmpty()) VISIBLE else GONE
         loader.visibility = if (loading) VISIBLE else GONE
         notes.visibility = if (markdown != null) VISIBLE else GONE
         if (markdown != null && markdown != shownMarkdown) {
@@ -269,12 +278,31 @@ internal class MoreInfoUpdateView(
         }
     }
 
+    /** Each message as HA's `ha-alert` of its severity, with its Markdown. */
+    private fun bindMessages(list: List<ReleaseNotes.Message>) {
+        messages.visibility = if (list.isEmpty()) GONE else VISIBLE
+        if (list == shownMessages) return
+        shownMessages = list
+        messages.removeAllViews()
+        for (m in list) {
+            val alert = HaAlert(ctx, m.severity)
+            alert.bindMarkdown(m.message, renderer)
+            // `.release-notes-message`: 16 px under each.
+            messages.addView(alert, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(16f) })
+        }
+    }
+
     private fun fetchReleaseNotes() {
-        ctx.callWs(JSONObject().put("type", "update/release_notes").put("entity_id", entityId)) { ok, result, err ->
+        val msg = JSONObject().put("type", "update/release_notes").put("entity_id", entityId)
+        // HA 2026.12 translates the messages into the user's language; an older HA refuses a key it doesn't know, so
+        // it goes only to an HA known to be 2026.12 or later (not to one whose config hasn't come yet).
+        val version = ctx.haConfig().optString("version", "")
+        if (version.isNotEmpty() && HaRelease.atLeast(version, 2026, 12)) msg.put("language", HaLocale.current.language)
+        ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
                 if (detached) return@post
                 if (ok) {
-                    releaseNotes = (result as? String)
+                    releaseNotes = ReleaseNotes.parse(result)
                 } else {
                     notesError = err?.optString("message").orEmpty()
                     releaseNotes = null
@@ -293,6 +321,32 @@ internal class MoreInfoUpdateView(
             p = p.parent
         }
         return true
+    }
+
+    /** `update/release_notes`' answer: HA 2026.12's `{release_notes, messages}`, or an older HA's Markdown alone. */
+    data class ReleaseNotes(val notes: String?, val messages: List<Message>) {
+        data class Message(val severity: String, val message: String)
+
+        companion object {
+            private val SEVERITIES = setOf("info", "warning", "error")
+
+            /** Null for HA's `null` (no notes, an older HA). */
+            fun parse(result: Any?): ReleaseNotes? = when (result) {
+                is String -> ReleaseNotes(result, emptyList())
+                is JSONObject -> ReleaseNotes(
+                    result.opt("release_notes")?.takeIf { it is String }?.toString(),
+                    result.optJSONArray("messages")?.let { arr ->
+                        (0 until arr.length()).mapNotNull { i ->
+                            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                            val text = o.opt("message") as? String ?: return@mapNotNull null
+                            // `ha-alert`'s types; HA sends info, warning or error.
+                            Message(o.optString("severity").takeIf { it in SEVERITIES } ?: "info", text)
+                        }
+                    }.orEmpty(),
+                )
+                else -> null
+            }
+        }
     }
 
     companion object {
@@ -586,8 +640,20 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
  * `ha-alert alert-type="error"`: 8 px around, `--error-color` at 12 % behind (4 px corners), the 24 px
  * `mdi:alert-circle-outline` in `--error-color`, the text 8 px from it at a normal line height.
  */
-internal class HaAlert(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
-    private val error = ThemeResolver.parseColor(ctx.theme.vars["error-color"]) ?: 0xFFDB4437.toInt()
+internal class HaAlert(private val ctx: VitroCardContext, type: String = "error") : LinearLayout(ctx.context) {
+    // `ha-alert`'s icon and tint for its type: info, warning, error (and success).
+    private val error = when (type) {
+        "info" -> ThemeResolver.parseColor(ctx.theme.vars["info-color"]) ?: 0xFF039BE5.toInt()
+        "warning" -> ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: 0xFFFFA600.toInt()
+        "success" -> ThemeResolver.parseColor(ctx.theme.vars["success-color"]) ?: 0xFF43A047.toInt()
+        else -> ThemeResolver.parseColor(ctx.theme.vars["error-color"]) ?: 0xFFDB4437.toInt()
+    }
+    private val icon = when (type) {
+        "info" -> "mdi:information-outline"
+        "warning" -> "mdi:alert-outline"
+        "success" -> "mdi:checkbox-marked-circle-outline"
+        else -> "mdi:alert-circle-outline"
+    }
     private val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
 
     init {
@@ -598,7 +664,7 @@ internal class HaAlert(private val ctx: VitroCardContext) : LinearLayout(ctx.con
             cornerRadius = 4f * ctx.dp
             setColor(CardSurface.withAlpha(error, 0.12f))
         }
-        addView(MdiIconView(ctx.context).apply { setIcon("mdi:alert-circle-outline", error) }, LayoutParams(ctx.px(24f), ctx.px(24f)))
+        addView(MdiIconView(ctx.context).apply { setIcon(icon, error) }, LayoutParams(ctx.px(24f), ctx.px(24f)))
         addView(text, LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginStart = ctx.px(8f)
             marginEnd = ctx.px(8f)
@@ -609,5 +675,22 @@ internal class HaAlert(private val ctx: VitroCardContext) : LinearLayout(ctx.con
     fun bind(message: String) {
         text.text = message
         contentDescription = message
+    }
+
+    /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */
+    fun bindMarkdown(markdown: String, renderer: MarkdownRenderer) {
+        val body = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+        val at = indexOfChild(text)
+        removeView(text)
+        addView(body, at, LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = ctx.px(8f)
+            marginEnd = ctx.px(8f)
+        })
+        val root = renderer.defaultRootStyle().apply {
+            lineHeight = -1f
+            lineHeightFactor = -1f
+        }
+        renderer.render(markdown, body, root, MdSheet.EMPTY, breaks = false)
+        contentDescription = markdown
     }
 }

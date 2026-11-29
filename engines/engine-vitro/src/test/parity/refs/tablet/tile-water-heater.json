@@ -1,7 +1,7 @@
 {
  "case": "tile-water-heater",
  "frame": "tablet",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -88,7 +88,8 @@
    {
     "ei": "water_heater.boiler",
     "pl": "demo",
-    "di": "device-1"
+    "di": "device-1",
+    "np": "device"
    }
   ],
   "devices": [
@@ -138,7 +139,24 @@
     "component.water_heater.entity_component._.state.heat_pump": "Heat pump",
     "component.water_heater.entity_component._.state.high_demand": "High demand",
     "component.water_heater.entity_component._.state.off": "Off",
-    "component.water_heater.entity_component._.state.performance": "Performance"
+    "component.water_heater.entity_component._.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.away_mode.name": "Away mode",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.on": "On",
+    "component.water_heater.entity_component._.state_attributes.current_operation.name": "Current operation",
+    "component.water_heater.entity_component._.state_attributes.current_temperature.name": "Current temperature",
+    "component.water_heater.entity_component._.state_attributes.max_temp.name": "Max target temperature",
+    "component.water_heater.entity_component._.state_attributes.min_temp.name": "Min target temperature",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.name": "Operation mode",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.eco": "Eco",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.electric": "Electric",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.gas": "Gas",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.target_temp_high.name": "Upper target temperature",
+    "component.water_heater.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature"
    },
    "entity": {}
   }

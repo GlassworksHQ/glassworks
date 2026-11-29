@@ -1,0 +1,40 @@
+{
+ "title": "HA 2026.11: Tile: a running timer's finish time as its state (HA 2026.12: a date and time)",
+ "ha": "2026.11",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "timer.laundry": "active"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "timer.laundry",
+  "state_content": [
+   "finishes_at"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "timer.laundry": {
+    "state": "active",
+    "last_changed": "-17m26s",
+    "attributes": {
+     "duration": "0:30:00",
+     "remaining": "0:30:00",
+     "finishes_at": "@+12m34s",
+     "editable": true,
+     "friendly_name": "Laundry",
+     "icon": "mdi:washing-machine"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.laundry",
+    "pl": "timer",
+    "en": "Laundry"
+   }
+  ]
+ }
+}

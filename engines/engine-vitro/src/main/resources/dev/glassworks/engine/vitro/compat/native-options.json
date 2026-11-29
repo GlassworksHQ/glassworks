@@ -315,7 +315,7 @@
     "stateContent": {
       "pattern": "^(?!(device_name|parent_device_name|area_name|floor_name|device_class)$)[\\s\\S]+$",
       "why": "Vitro doesn't show a name or a device class as a state",
-      "note": "HA's state-display (frontend 20261028.5): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time, or any attribute formatted by formatEntityAttributeValue. The name contents and device_class (a translated class name) aren't drawn"
+      "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The name contents and device_class (a translated class name) aren't drawn"
     },
     "tileFeature": {
       "by": "type",
@@ -445,7 +445,7 @@
         "month-2-digit", "year-2-digit", "year-numeric", "separator-dash", "separator-slash", "separator-dot",
         "separator-new-line"
       ],
-      "why": "presets and separator-comma are newer than the pinned HA"
+      "why": "HA 2026.12's presets and separator-comma aren't drawn yet"
     },
     "todoOptions": {
       "keys": {
