@@ -2104,11 +2104,15 @@ class VitroView(
         }
         // layout-card's views draw no badges.
         val withBadges = if (view.badges.isNotEmpty() && layoutCard == null) {
+            // A sections view's badges are its `hui-view-header`: `padding-top: var(--row-gap)` over 36 px badges,
+            // then the sections' own row-gap padding (parity case view-string-badges, #1014).
+            val sections = view.type == "sections" && view.sections.isNotEmpty()
+            val rowGap = ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-view-sections-row-gap"], 24f)
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(buildBadgeBar(view.badges, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = px(8f)
-                    bottomMargin = px(8f)
+                addView(buildBadgeBar(view.badges, ctx, fixedHeight = sections), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = if (sections) px(rowGap) else px(8f)
+                    bottomMargin = if (sections) 0 else px(8f)
                 })
                 addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
@@ -2130,7 +2134,7 @@ class VitroView(
     }
 
     /** HA's view `badges`: a centered, scrollable row of live entity pills above the cards. */
-    private fun buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext): View {
+    private fun buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, fixedHeight: Boolean = false): View {
         // isFillViewport makes the row at least as wide as the screen, so CENTER gravity centers the pills
         // while they fit; once they don't, the row grows and scrolls.
         val row = LinearLayout(context).apply {
@@ -2139,7 +2143,7 @@ class VitroView(
             setPadding(px(8f), 0, px(8f), 0)
         }
         badges.forEachIndexed { idx, badge ->
-            val pill = buildBadge(badge, ctx) ?: return@forEachIndexed
+            val pill = buildBadge(badge, ctx, fixedHeight) ?: return@forEachIndexed
             row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 if (idx > 0) marginStart = px(8f)
             })
@@ -2152,14 +2156,20 @@ class VitroView(
         return scroll
     }
 
-    private fun buildBadge(badge: CardConfig, ctx: VitroCardContext): View? {
+    /** One badge; [fixedHeight]: ha-badge's `height: var(--ha-badge-size, 36px)`, as a sections view draws it. */
+    private fun buildBadge(badge: CardConfig, ctx: VitroCardContext, fixedHeight: Boolean = false): View? {
         val eid = badge.entity ?: return null
         val theme = ctx.theme
         val pill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = px(38f)
-            setPadding(px(12f), px(6f), px(12f), px(6f))
+            if (fixedHeight) {
+                minimumHeight = px(36f)
+                setPadding(px(12f), 0, px(12f), 0)
+            } else {
+                minimumHeight = px(38f)
+                setPadding(px(12f), px(6f), px(12f), px(6f))
+            }
             background = GradientDrawable().apply {
                 cornerRadius = 999f * dp
                 setColor(theme.cardBackgroundColor)

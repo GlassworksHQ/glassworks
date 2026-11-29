@@ -393,7 +393,10 @@ data class EntityRowConfig(
                     EntityRowConfig(entity = "", name = name ?: url, icon = icon ?: "mdi:link", rowType = "weblink", raw = item)
                 }
                 "buttons" -> {
-                    val arr = item.optJSONArray("entities") ?: return null
+                    // hui-buttons-row's setConfig is `processConfigEntities(config.entities)`, which throws without a
+                    // list or on an entry it refuses, and HA draws its error card as the row (s-row-buttons-entities-unset).
+                    val arr = item.opt("entities") as? JSONArray ?: return errorRow("Entities need to be an array", item)
+                    HaConfigErrors.processConfigEntities(arr)?.let { return errorRow(it, item) }
                     val list = ArrayList<JSONObject>(arr.length())
                     for (i in 0 until arr.length()) {
                         when (val e = arr.opt(i)) {
