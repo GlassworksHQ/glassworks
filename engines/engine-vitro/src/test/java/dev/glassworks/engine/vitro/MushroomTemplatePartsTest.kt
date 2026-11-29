@@ -160,12 +160,9 @@ class MushroomTemplatePartsTest {
         // Mushroom's `_hasCardAction`: no entity and no action, no button (and nothing TalkBack would read as one).
         val still = card("""{"type": "custom:mushroom-template-card", "icon": "mdi:sofa"}""")
         assertFalse(still.isClickable)
-        // An icon alone on an entity opens its More Info: a button, named after the entity.
-        val ctx = context()
-        ctx.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.reading_lamp", "off", mapOf("friendly_name" to "Reading lamp")))
-        val lamp = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-template-card", "entity": "light.reading_lamp", "icon": "mdi:lamp"}""")))
+        // An icon alone on an entity opens its More Info: a button (VitroA11yCorpusTest checks every corpus card's name).
+        val lamp = card("""{"type": "custom:mushroom-template-card", "entity": "light.reading_lamp", "icon": "mdi:lamp"}""")
         assertTrue(lamp.isClickable)
-        assertTrue(dev.glassworks.engine.vitro.parity.A11yWalk.named(lamp))
         // With text, the text names it.
         val hall = card("""{"type": "custom:mushroom-template-card", "primary": "Hall", "tap_action": {"action": "navigate", "navigation_path": "/x"}}""")
         assertTrue(hall.isClickable)

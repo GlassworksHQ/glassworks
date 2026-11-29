@@ -115,8 +115,9 @@ class ThemeResolverTest {
         assertEquals(argb(0xFFFAFAFA), t.backgroundColor)
         assertEquals(argb(0xFFE5E5E5), t.secondaryBackgroundColor)
         assertEquals(argb(0xFFFFFFFF), t.cardBackgroundColor)
-        assertEquals(argb(0xFF212121), t.primaryTextColor)
-        assertEquals(argb(0xFF727272), t.secondaryTextColor)
+        // HA's own declarations (var(--ha-color-text-primary) and -secondary), as its light page computes them.
+        assertEquals(argb(0xFF141414), t.primaryTextColor)
+        assertEquals(argb(0xFF5E5E5E), t.secondaryTextColor)
         assertEquals(argb(0xFFBDBDBD), t.disabledTextColor)
         assertEquals(argb(0x1F000000), t.dividerColor)
         assertEquals(argb(0xFFE0E0E0), t.cardBorderColor) // HA 2026 ha-card-border-color
@@ -141,7 +142,7 @@ class ThemeResolverTest {
         assertEquals("paper", t.name)
         assertEquals(argb(0xFF0A141E), t.primaryColor) // rgb(10, 20, 30)
         assertEquals(argb(0xFFF0F0F0), t.cardBackgroundColor) // modes.light, through ha-card-background
-        assertEquals(argb(0xFF212121), t.primaryTextColor) // not overridden, keeps the light default
+        assertEquals(argb(0xFF141414), t.primaryTextColor) // not overridden: HA's light page's own
         assertEquals("0.5", t.vars["opacity-num"])
     }
 

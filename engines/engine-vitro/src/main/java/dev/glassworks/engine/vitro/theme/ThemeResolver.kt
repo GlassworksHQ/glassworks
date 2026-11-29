@@ -488,9 +488,9 @@ object ThemeResolver {
 
     /**
      * The `rgb-<name>` variables HA's frontend derives when it applies a theme (`processTheme` in
-     * apply_themes_on_element.ts, frontends 20261028.5 and 20261125.1): for each value that starts with `#` and parses as a color,
-     * unless the theme sets that `rgb-` name itself, the color's red, green and blue joined by commas (`56,189,248`;
-     * `#rgb` widened, an alpha dropped).
+     * apply_themes_on_element.ts, frontends 20261028.5 and 20261125.1): for each value that starts with `#` and parses
+     * as a color, unless the theme sets that `rgb-` name itself, the color's red, green and blue joined by commas
+     * (`56,189,248`; `#rgb` widened, an alpha dropped).
      */
     internal fun derivedRgb(theme: Map<String, String>): Map<String, String> {
         var out: LinkedHashMap<String, String>? = null
