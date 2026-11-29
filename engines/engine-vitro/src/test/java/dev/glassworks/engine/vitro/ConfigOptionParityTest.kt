@@ -135,6 +135,9 @@ class ConfigOptionParityTest {
         val named = ButtonCardView(ctx(), card("""{"type": "button", "entity": "light.kitchen"}""")).measureAt(300)
         val label = all(empty).filterIsInstance<TextView>().first()
         assertEquals(0, label.measuredHeight)
+        // Nothing drawn, but TalkBack still reads the entity's name.
+        assertEquals("Kitchen Pendant", empty.contentDescription)
+        assertNull(named.contentDescription)
         assertTrue(named.measuredHeight > empty.measuredHeight)
     }
 
@@ -208,6 +211,10 @@ class ConfigOptionParityTest {
         assertEquals("", row("""{"type": "call-service", "name": [], "action": "light.turn_on"}""")!!.nameFor(null))
         val entities = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [{"entity": "light.kitchen", "name": ""}]}"""))
         assertFalse(shownTexts(entities).toString(), "Kitchen Pendant" in shownTexts(entities))
+        // The row keeps the entity's name for TalkBack, and its toggle says what it toggles.
+        val rowView = all(entities).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>().single()
+        assertEquals("Kitchen Pendant", rowView.accessibleName.toString())
+        assertTrue(all(entities).any { it.contentDescription?.toString() == "Toggle Kitchen Pendant" })
     }
 
     // --- shortcut `description` (#1052) ---
@@ -244,6 +251,8 @@ class ConfigOptionParityTest {
         val bare = PictureCardView(ctx(), card("""{"type": "picture-glance", "image": "/static/x.png", "entity": "switch.kettle",
             "entities": ["light.kitchen"]}"""))
         assertFalse(shownTexts(bare).toString(), shownTexts(bare).any { "Kettle" in it || it == "On" })
+        // No title: TalkBack reads the card by the entity it opens.
+        assertEquals("Kettle", bare.contentDescription)
         val titled = PictureCardView(ctx(), card("""{"type": "picture-glance", "image": "/static/x.png", "entity": "switch.kettle",
             "title": "Kitchen", "entities": ["light.kitchen"]}"""))
         assertTrue(shownTexts(titled).toString(), "Kitchen" in shownTexts(titled))

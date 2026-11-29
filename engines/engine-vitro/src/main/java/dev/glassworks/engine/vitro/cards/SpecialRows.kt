@@ -167,7 +167,8 @@ internal object SpecialRows {
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val url = row.raw?.optString("url", "").orEmpty()
         layout.setOnClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
-        VitroAccess.role(layout, A11yRole.BUTTON, label = row.name)
+        // An empty name (`name: ""`) draws no text; the link is still named, by its address.
+        VitroAccess.role(layout, A11yRole.BUTTON, label = row.name?.ifEmpty { null } ?: url)
         return layout
     }
 

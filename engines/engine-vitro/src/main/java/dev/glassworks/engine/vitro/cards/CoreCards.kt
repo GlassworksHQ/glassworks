@@ -3175,10 +3175,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 val setsBefore = row.textSets
                 rendering = true
                 try {
+                    row.spokenName = s?.displayName ?: rowCfg.entity
                     row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                     if (switchView != null) {
                         // ha-entity-toggle's label: "Toggle Desk lamp".
-                        switchView.contentDescription = "Toggle ${row.nameText}"
+                        switchView.contentDescription = "Toggle ${row.accessibleName}"
                         switchView.setOn(active)
                         // ha-entity-toggle: `.disabled=${stateObj.state === UNAVAILABLE}`.
                         switchView.isEnabled = s?.state != "unavailable"
@@ -3728,8 +3729,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             observe(eid) { s ->
                 // HA's `_computeColor` with no `color` (the compat rule claims none) and `state_color` on.
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = false)))
-                label.line(config.name(s) ?: s?.displayName ?: eid, 16f)
+                val name = config.name(s) ?: s?.displayName ?: eid
+                label.line(name, 16f)
                 state.line(s?.plainState().orEmpty(), 12.6f)
+                // An empty name (`name: ""`) draws nothing, but the button keeps the entity's name for TalkBack.
+                contentDescription = if (name.isEmpty()) s?.displayName ?: eid else null
             }
         } else {
             icon.setIcon(config.icon ?: "mdi:home", ctx.theme.stateIconColor)
@@ -4297,7 +4301,9 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 applyStateFilter(s)
                 // hui-picture-entity-card: HA's formatEntityState, without the tile's extras ("On", not "65%").
                 if (glance) {
-                    // The title set above, whatever the entity's name and state.
+                    // The title set above, whatever the entity's name and state. Without one the card is still named
+                    // for TalkBack, after the entity it opens.
+                    contentDescription = if (config.title == null) s?.displayName ?: eid else null
                 } else if (config.type == "picture-entity" && showName && showState) {
                     caption.text = label(s) ?: s?.displayName ?: eid
                     stateCaption.text = s?.plainState().orEmpty()
