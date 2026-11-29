@@ -201,6 +201,16 @@ The rest of this section describes the LocalService backend; the entity layer (`
   power and over-load reports update the entities. Switching back to `/dev/ttyS3` closes the TCP
   link, gives `none` and rebuilds the entities. Transcripts are in base-protocol.md.
 
+### Verified on a mounted base (2026-11-28, UART backend)
+
+A real S1 relay wall base on `/dev/ttyS3`, Aqara's cloud blocked:
+
+- Relays switch, button presses come through, and power reports live (Home Assistant history: 4.4 W
+  idle, 15 W under load).
+- The energy counter climbs at ~1 unit per Wh in both regimes (≈70 units over 16 h idle, ≈47 over
+  3.5 h at 15 W), so the host-integrated `0.13.85` is **Wh** on the UART backend (**verified**).
+- Protection states have not been seen on the real base yet.
+
 ### Still needs a mounted base
 
 - The dock class value of a real base (expected `0x01xxxxxx`) and whether `13.8.85` / `14.21.85`
@@ -212,10 +222,10 @@ The rest of this section describes the LocalService backend; the entity layer (`
 - The **click event format** for `13.x.85` (LocalService backend) (source of the `single`/`double`/`long` mapping is
   Aqara's usual multistate convention, not an observation). The raw value is logged at info
   (`button N: raw ...`).
-- The value type of `0.12.85` (power) and `8.0.2022` (firmware). The unit of `0.13.85` (energy) is
-  settled: Wh (host-integrated — the app on the UART backend, `ha_master` through the LocalService —
-  so it follows from the power unit; a real base confirmed it 2026-11-28: 4.4 W idle and 15 W load
-  both made the counter climb at ~1 unit per Wh).
+- The value type of `0.12.85` (power) and `8.0.2022` (firmware). (`0.13.85` energy is Wh on the
+  UART backend, verified on the mounted base above, where the app integrates it itself; through the
+  LocalService the claim rests on a **read** of ha_master's host-side integration
+  (base-protocol.md, "Host behaviour": `+= P · Δt[s] / 3600`), not on a run against a base.)
 - Whether relay writes through the LocalService reach the base, and whether a write reports back
   (`onWriteDone` / `onEvent`) or only the confirmation reads update the state.
 - Whether the channel names (`4.x.28`) are readable (they are read and kept, not used for entity
