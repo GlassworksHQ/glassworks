@@ -353,8 +353,9 @@ service starts a detached job and exits. init doesn't kill a oneshot service's p
 1. stops if `persist.glassworks.compile_after_update` is `off`;
 2. waits 60 s;
 3. checks again: off; replaced by a newer update (the installed versionCode isn't the one it was started for, so the
-   newer update's job compiles); another update running (`sys.glassworks.update.status` is `running…`); memory under
-   300 MB. It waits a minute and checks again, ten times at most, then gives up;
+   newer update's job compiles); PackageManager not answering (a framework restart); another update running
+   (`sys.glassworks.update.status` is `running…`); memory under 300 MB. It waits a minute and checks again, ten times
+   at most, then gives up;
 4. sends ProfileInstaller's `INSTALL_PROFILE` broadcast to `sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver`,
    which writes the APK's baseline profile synchronously, and logs its result code;
 5. gives up if there is no profile at all (`/data/misc/profiles/cur/0/sh.edm.s1kiosk/primary.prof` and the
@@ -368,7 +369,7 @@ Its status is `sys.glassworks.compile.status`, listed on the Manage page's diagn
 |---|---|
 | `off: persist.glassworks.compile_after_update` | Turned off |
 | `waiting: versionCode <n>, the kiosk's first start` | The minute after the update |
-| `waiting: low memory, <n> MB available` / `waiting: another update is running` | Waiting for a quiet moment |
+| `waiting: low memory, <n> MB available` / `waiting: another update is running` / `waiting: PackageManager isn't answering` | Waiting for a quiet moment |
 | `skipped: low memory, <n> MB available` / `skipped: another update is running` | Gave up for this update |
 | `skipped: no profile (ProfileInstaller result=<n>)` | Nothing to compile from |
 | `running: speed-profile, versionCode <n>, <m> MB available` | dex2oat is running |
@@ -391,8 +392,8 @@ boot image or the `.rc` changes. The diagnostics line comes with the app.
 mocks of `am`, `cmd` (with a fake dex2oat child that names the APK's path), `pm path`, `renice`, `ionice`, a fake
 `/proc/meminfo` and fake cgroup files. The cases: the update's `ok` is set before the compile starts; the broadcast,
 then one forced `speed-profile` compile; dex2oat in both background groups and niced; off before and during the wait;
-low memory throughout (skipped) and freed during the waits (compiles); replaced by a newer update; another update
-running; no profile; a failing compile; every status within a property's 91 bytes.
+low memory throughout (skipped) and freed during the waits (compiles); replaced by a newer update; PackageManager away
+for a check (waits, then compiles); another update running; no profile; a failing compile; every status within a property's 91 bytes.
 
 ### The S1 run the compile needs
 

@@ -107,12 +107,16 @@ compile_after_update() { # <versionCode> the update installed
   while :; do
     [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
     # Another update replaced this one: its own job compiles (and owns the status).
-    [ "$(field "$(pkg_line)" versionCode)" = "$v_" ] || { say "compile: versionCode $v_ was replaced; its job does nothing"; return; }
+    vc_=$(field "$(pkg_line)" versionCode)
+    [ -z "$vc_" ] || [ "$vc_" = "$v_" ] || { say "compile: versionCode $v_ was replaced by $vc_; its job does nothing"; return; }
     m_=$(mem_mb)
-    case "$(getprop sys.glassworks.update.status)" in
-      running*) why_="another update is running" ;;
-      *) if num "$m_" && [ "$m_" -lt "$COMPILE_MIN_MB" ]; then why_="low memory, ${m_} MB available"; else break; fi ;;
-    esac
+    if [ -z "$vc_" ]; then why_="PackageManager isn't answering"   # a framework restart (#248)
+    else
+      case "$(getprop sys.glassworks.update.status)" in
+        running*) why_="another update is running" ;;
+        *) if num "$m_" && [ "$m_" -lt "$COMPILE_MIN_MB" ]; then why_="low memory, ${m_} MB available"; else break; fi ;;
+      esac
+    fi
     i_=$((i_ + 1))
     [ "$i_" -ge "$COMPILE_TRIES" ] && { cstatus "skipped: $why_"; return; }
     cstatus "waiting: $why_"

@@ -1205,7 +1205,11 @@ cupd GWU_COMPILE_RETRY=2; printf 'MemAvailable:     800000 kB\n' > "$T/meminfo";
 check "memory freed during the waits: compiles" has "$(cstat)" "ok: speed-profile"
 cupd GWU_COMPILE_DELAY=3; echo 30400 > "$T/pm-version"; cwait
 check "replaced by a newer update during the wait: this job does nothing" test ! -e "$T/cmd.log" -a "$(cstat)" = "waiting: versionCode 30300, the kiosk's first start"
-check "...and logs why" grep -q "compile: versionCode 30300 was replaced" "$T/log"
+check "...and logs why" grep -q "compile: versionCode 30300 was replaced by 30400" "$T/log"
+cupd GWU_COMPILE_DELAY=2; echo 1 > "$T/pm-down"; cwait
+check "PackageManager away for a check (a framework restart): waits, then compiles" has "$(cstat)" "ok: speed-profile, versionCode 30300"
+check "...said while it waited" grep -q "compile: waiting: PackageManager isn't answering" "$T/log"
+rm -f "$T/pm-down" "$T/pm-down.log"
 cupd GWU_COMPILE_DELAY=2; printf 'running: installing' > "$T/props/sys.glassworks.update.status"; cwait
 check "another update running through every check: skipped" test "$(cstat)" = "skipped: another update is running" -a ! -e "$T/cmd.log"
 touch "$T/am-noprofile"; echo 6 > "$T/am-result"
