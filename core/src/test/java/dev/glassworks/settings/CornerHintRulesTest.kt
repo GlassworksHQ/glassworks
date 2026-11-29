@@ -39,6 +39,21 @@ class CornerHintRulesTest {
         assertFalse("setup again on the same install: they know the corner already", KioskPrefs(app).cornerHintArmed)
     }
 
+    @Test fun aPanelSetUpBeforeTheHintNeverGetsIt() {
+        val p = KioskPrefs(app)
+        p.checkCornerHint(setUpBefore = true) // the first start of this build on a working panel
+        p.armCornerHint() // later, setup shows again (Wi-Fi lost for a while) and finishes
+        assertFalse(p.cornerHintArmed)
+    }
+
+    @Test fun aFreshInstallPassesTheCheckOnceAndGetsIt() {
+        val p = KioskPrefs(app)
+        p.checkCornerHint(setUpBefore = false) // the first start: nothing set up yet
+        p.checkCornerHint(setUpBefore = true) // a later start, after setup saved a Home Assistant: no second check
+        p.armCornerHint()
+        assertTrue(p.cornerHintArmed)
+    }
+
     @Test fun theGestureBeforeTheHintMeansItNeverShows() {
         val p = KioskPrefs(app)
         p.cornerHintDone() // five taps in the corner during setup

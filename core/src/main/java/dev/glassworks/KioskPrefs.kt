@@ -152,9 +152,21 @@ class KioskPrefs(
     val cornerHintArmed: Boolean
         get() = sp.getBoolean(KEY_CORNER_HINT, false)
 
-    /** Setup finished: the corner hint shows, unless it was dismissed before (a second setup on the same install). */
+    /** Setup finished: the corner hint shows, unless it is done ([cornerHintDone], [checkCornerHint]). */
     fun armCornerHint() {
         if (!sp.getBoolean(KEY_CORNER_HINT_DONE, false)) sp.edit().putBoolean(KEY_CORNER_HINT, true).apply()
+    }
+
+    /**
+     * Once per install of a build with the hint, before discovery can save a Home Assistant URL (GlassworksRuntime): a
+     * panel set up before ([setUpBefore]) knows its way already, so a setup it shows again later (Wi-Fi lost for a
+     * while) doesn't arm the hint. A fresh install passes the check unmarked.
+     */
+    fun checkCornerHint(setUpBefore: Boolean) {
+        if (sp.getBoolean(KEY_CORNER_HINT_CHECKED, false)) return
+        val e = sp.edit().putBoolean(KEY_CORNER_HINT_CHECKED, true)
+        if (setUpBefore) e.remove(KEY_CORNER_HINT).putBoolean(KEY_CORNER_HINT_DONE, true)
+        e.apply()
     }
 
     /** Got it, or the corner gesture opened the settings menu: the hint goes and never shows again on this install. */
@@ -561,6 +573,7 @@ class KioskPrefs(
         const val KEY_WIFI_SEEN = "wifi_seen"
         private const val KEY_CORNER_HINT = "corner_hint_armed"
         private const val KEY_CORNER_HINT_DONE = "corner_hint_done"
+        private const val KEY_CORNER_HINT_CHECKED = "corner_hint_checked"
         private const val KEY_ZOOM = "zoom"
         private const val KEY_SECURE_HOSTS = "secure_hosts"
         private const val KEY_REMOTE_DEBUG = "remote_debug"

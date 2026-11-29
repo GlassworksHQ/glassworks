@@ -48,6 +48,7 @@ class CornerHintTest {
     private fun harness(armed: Boolean) = GeckoPinHarness(prefs = {
         it.urlSetting = DASH
         it.haSeen = true
+        it.checkCornerHint(setUpBefore = false) // the install's first start, before setup: a fresh panel
         if (armed) it.armCornerHint()
     })
 

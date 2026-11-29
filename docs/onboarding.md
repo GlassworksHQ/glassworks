@@ -626,8 +626,10 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
    loads (unless it's already showing), then the screen fades out. On a touchscreen, the dashboard then shows a
    one-time hint beside the top-left corner (`settings/CornerHint`): a ring over the corner and "Settings are in
    this corner. Tap it five times, quickly, to open them." with **Got it**. Only Got it takes a tap, so the corner
-   still counts taps under it. Got it or the gesture itself ends it for good (`corner_hint_done`); it waits while
-   setup, the loading screen or the menu covers the dashboard. A screen without touch never shows it.
+   still counts taps under it. Got it or the gesture itself ends it for good (`corner_hint_done`). A panel that
+   was set up before this build gets it marked done at the first start, so a setup it shows again later (Wi-Fi lost
+   for a while) never arms it. It waits while setup, the loading screen or the menu covers the dashboard. A screen
+   without touch never shows it.
 
 **When it shows** (`SetupState.decide`). Only strong evidence counts, so it never covers a panel
 that already works (the desk panel: Wi-Fi, ESPHome connection from HA, a saved URL, a cookie
