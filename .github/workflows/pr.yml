@@ -95,6 +95,10 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # To find the last push run that wasn't cancelled (Pick the jobs, below).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       app: ${{ steps.pick.outputs.app }}
       app_apk: ${{ steps.pick.outputs.app_apk }}
@@ -120,17 +124,30 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
+      # A push compares with the newest commit on its branch whose push run finished (passed or failed), not with the
+      # push before it: a newer push cancels an older push's run (concurrency, above), and that run's changes must
+      # still be tested here. With no such run (or it can't be read or fetched), the push before it; then every job.
       - name: Pick the jobs
         id: pick
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          base=""
+          if [ "$EVENT" = push ]; then
+            base=$(gh api "repos/$REPO/actions/workflows/pr.yml/runs?branch=$BRANCH&event=push&status=completed&per_page=30" \
+              -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null || true)
+            if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then base="$BEFORE"; fi
+          fi
           case "$EVENT" in
             pull_request) set -- --base HEAD^1 ;;
-            push) if git fetch -q --depth=1 origin "$BEFORE" 2>/dev/null; then set -- --base "$BEFORE"; else set -- --all; fi ;;
+            push) if git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
             *) set -- --all ;;
           esac
+          echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
 
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier

@@ -118,8 +118,10 @@ the report job after every job.
 ## Cancelled runs
 
 A new push to a PR cancels that PR's older run (`concurrency` with the PR's number), and a new push to a
-branch (`main`, `exp/vitro`) cancels that branch's older push run (`concurrency` with the branch's ref): only the
-newest commit's results count, so the runners go to it. `core-emulators.yml` does the same for pushes to `main`.
+branch the workflow runs on for pushes (`main`; also `exp/vitro`, whose own `pr.yml` adds it) cancels that
+branch's older push run (`concurrency` with the branch's ref): only the newest commit's results count, so the
+runners go to it. So that a cancelled run's changes still get tested, a push run picks its jobs by comparing with
+the newest commit on its branch whose push run finished (passed or failed), not with the push just before it. `core-emulators.yml` does the same for pushes to `main`.
 The nightly run and a manual run each get a group of their own (`github.run_id`), so nothing cancels or holds
 them. So does a rerun (attempt 2 on, by hand or by [Reruns](#reruns)): rerunning an older commit's jobs must not
 cancel the newer commit's run. A new push doesn't cancel a rerun either. A cancelled push run reports nothing
