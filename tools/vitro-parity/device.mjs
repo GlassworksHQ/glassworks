@@ -321,11 +321,20 @@ async function main() {
         await setClock(nowEpoch);
         return send(res, 200, {});
       }
+      if (req.method === 'POST' && u.pathname === '/png') {
+        // Each engine's screenshot, raw, before its result (the test posts it apart to keep its heap small).
+        const batch = u.searchParams.get('batch') || '';
+        const engine = u.searchParams.get('engine') || '';
+        if (!views.has(batch) || !['web', 'vitro'].includes(engine)) return send(res, 400, 'unknown batch or engine');
+        mkdirSync(join(out, batch), { recursive: true });
+        writeFileSync(join(out, batch, `${engine}.png`), await body(req));
+        return send(res, 200, {});
+      }
       if (req.method === 'POST' && u.pathname === '/result') {
         const r = JSON.parse(await body(req));
         const dir = join(out, r.batch);
         mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
+        if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
         delete r.png;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.ready ? '' : ' (NOT READY)'}`);

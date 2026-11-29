@@ -93,10 +93,59 @@ ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases "$SLICE" --ho
 ```
 
 The corpus has grown since (#1057's `s-*` cases, HA's 2026.12 frontend), so a rerun now measures today's references.
+These are the 2026-11-28 tools: since the redesign below, `device.sh` takes neither `--host-report` nor
+`--frames`, and draws every card at four widths instead of the S1's.
+
+## The device run as the judge (2026-11-29)
+
+### Question
+
+The slice above showed the host harness can't judge how a card looks: Robolectric's text is heavier than any device
+draws it, and Chromium cuts long text by its own rules. Its answer was a growing list of exceptions: `baseline.json`
+held 85 entries of drift that was really the two hosts' rendering (38 of them island pages drawn by CI's Linux
+Chromium, #1107), and `open.json` 139 entries that only a pixel or region check had found. The maintainer's decision
+(2026-11-29): comparing against an S1, a Mirror or a tablet is performative, and exceptions for how one engine renders
+text are finicky. What matters is that a card renders the same in Vitro as in Home Assistant whatever the device. So:
+compare against Android rendering, tie nothing to a frame or an Android version, and make the device run the visual
+judge, with a known list of real bugs only.
+
+### How we got here
+
+The split follows from what each half can see truly. The host sees structure the same as any device would (where a
+card sits, how many there are, which texts it holds and at what size), so it keeps those checks and drops its pixel,
+ink, region-color and text weight/width gates. The emulator sees what Android draws, so it judges everything visual,
+and since both engines draw on the same Android, nothing it finds is platform drift.
+
+Without a frame, the run needed another reason for its card sizes. A card's layout changes with its own width, not
+the screen's, so the run draws every card at a spread of widths chosen from where layouts change. We read every width
+breakpoint from HA's frontend (2026.12) and the pinned community cards (`offsetWidth`, `clientWidth`, container
+queries): the weather forecast at 180, 300 and 375 px, the media control card at 300 and 350, entity rows at 300, the
+energy period selector at 275 and 425, the thermostat dial at 130, 190 and 250, the calendar at 870. The aim was one
+width in each band that matters, each at least 20 px from every breakpoint.
+
+The first layout put a case's four widths in one row of a 37-column Sections view on a theme that pins the columns
+to 32 px. HA drew it (40 slots for 10 cases), but two things ruled it out. A section of span n is a 12n-column grid
+with 8 px gaps, so a span-5 section needs 472 px of gaps alone, and its card overflowed under its neighbours. And
+Vitro's compat rule hands any view with `max_columns` over 6 to HA's frontend ("Vitro clamps to 1-6 whole columns"),
+so the driver split every screen down to single cards. Six columns with spans 2/3/4/6 failed the same way: the rule
+caps a section's `column_span` at 4. Within six columns and four-column sections the widths are a series of one
+step, so the run uses a 150 px column with 24 px gaps: 150, 324, 498 and 672 px. These are HA's own common widths as
+well: a half-width tile in the narrowest column (156), a full card there (320), a full card in the default column (500)
+and a card two columns wide. Three cases' twelve sections fill five whole rows.
+
+The canvas is then narrow (six columns, 1068 CSS px) and as tall as the emulator draws: 2700×6000 px and 1620×8100 px
+drew, but a 1140×12000 px window came out black (every pixel 0, no card in 42 s), past the GPU emulation's texture
+size. At 1080×5400 CSS px and density 1.5 the corpus plans into 124 screens.
+
+Islands came out blank on the new canvas: every island slot one flat color (pixel standard deviation 0.0, against
+about 51 for HA's render of the same card). Vitro's page says it's ready once its views are laid out, but each island
+is a web page of its own that loads its card's code and draws later, and a blank island is as stable as a drawn one,
+so two identical screenshots captured it empty. The run now waits, after Vitro is ready, until every island slot
+shows more than a flat fill (up to 20 s).
 
 ## Open questions
 
-- The whole corpus: CI's `vitro-parity` shards run it on every PR. Its triage goes into issues and `open.json`,
-  and the host-only artefacts (text weight) into the host harness's gates.
-- The tablet and Mirror sizes: the driver takes `--frames tablet`. The Mirror runs Android 6 and the legacy Gecko,
-  so it needs an API 23 image to be like for like.
+- More Info cases, cases with their own stylesheets and `route: frontend` cases aren't drawn on the device yet, so
+  nothing judges how they look since the host stopped judging pixels (#1012's Mirror More Info centering, for one).
+- The calendar card's desktop toolbar (870 px and up) is out of the widths' reach: a fifth width would need a
+  section wider than Vitro lays out.

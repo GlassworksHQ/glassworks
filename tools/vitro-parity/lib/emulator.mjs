@@ -49,6 +49,15 @@ export async function prepareEmulator(env, state) {
   // zygote reads the heap the emulator set (a later system restart starts it after the property, too).
   if (state.framework === 'as booted' && (await shell('getprop dalvik.vm.heapsize')).trim()) {
     state.framework = 'restarted';
+    // An image whose build sets a growth limit below that heap (the `google_apis` images: 48 MB) gives the test app,
+    // which asks for no large heap, the growth limit: a screen of 40 cards and its dump outgrew 48 MB. CI's `default`
+    // image sets none, so the app gets the whole heap; here too, from the restart below (RAM only: a reboot undoes it).
+    const growth = heapOf(await shell('getprop dalvik.vm.heapgrowthlimit'), '');
+    const size = heapOf('', await shell('getprop dalvik.vm.heapsize'));
+    if (!growth.assumed && growth.mb < size.mb) {
+      await shell(`setprop dalvik.vm.heapgrowthlimit ${size.heap}`).catch(() => {});
+      log(`device parity: the image's app heap growth limit ${growth.heap} -> ${size.heap}, as CI's image has it`);
+    }
     await shell('setprop sys.boot_completed 0').catch(() => {});
     await shell('stop').catch(() => {});
     await shell('start').catch(() => {});

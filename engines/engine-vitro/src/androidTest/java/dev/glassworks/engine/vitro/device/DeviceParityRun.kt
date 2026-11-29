@@ -8,7 +8,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
 import android.widget.FrameLayout
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,9 +34,9 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * The driver serves the plan on `control` (an instrumentation argument, reached through `adb reverse`): `GET /next`
  * hands out the next batch until `{done: true}`, `POST /begin` asks it to point the fake Home Assistant at the batch's
- * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, and `POST /result`
- * takes each engine's dump and screenshot. A batch that crashes this process or times out is the driver's to split and
- * retry, so one card's crash fails that card alone.
+ * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, `POST /png` takes
+ * each engine's screenshot (raw bytes) and `POST /result` its dump. A batch that crashes this process or times out is
+ * the driver's to split and retry, so one card's crash fails that card alone.
  *
  * Without the `control` argument (a plain connectedAndroidTest run) the test is skipped.
  */
@@ -203,13 +202,15 @@ class DeviceParityRun {
             }
             val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             if (shot == null) shot = prev ?: screenshot()
+            // The screenshot goes up as its own raw bytes: inside the result's JSON as base64 it took the PNG's size four
+            // times over in strings, which outgrew a 48 MB app heap on a canvas this tall.
             val png = ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            http("POST", "$control/png?batch=${java.net.URLEncoder.encode(id, "UTF-8")}&engine=$engine", png, "image/png")
             val result = JSONObject()
                 .put("batch", id).put("engine", engine).put("ready", ready).put("loaded", loaded).put("stable", stable)
                 .put("ms", SystemClock.elapsedRealtime() - t0)
                 .put("screen", JSONObject().put("w", shot.width).put("h", shot.height).put("density", density.toDouble()))
                 .put("dump", finalDump)
-                .put("png", Base64.encodeToString(png, Base64.NO_WRAP))
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
