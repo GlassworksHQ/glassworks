@@ -310,6 +310,35 @@ class DedupeTest(unittest.TestCase):
         e2 = dict(opened["s1/tile-b"], slotDelta=1)
         self.assertFalse(R.worse_than(b, R.open_record(e2)))
 
+    def test_a_changed_slot_delta_is_commented_once(self):
+        # open.json records one card fewer (-1); the run shows one more (+1): a comment. The next, unchanged run
+        # matches the delta that comment recorded and plans nothing.
+        e = dict(entry("#1001", pixel=0.03), slotDelta=-1)
+        fx = Fixture(self.tmp.name, {"s1/tile-a": e})
+        rd = fx.host_report([host("tile-a", pixel=0.03, slots=(1, 2), status="regression")])
+        fx.run(rd, "--apply")
+        [c] = fx.calls("comment")
+        self.assertIn('"slotDelta":1', c["body"])
+        write(os.path.join(fx.gh, "issues.json"), json.dumps([{"number": 1001, "title": "Vitro parity: tile", "body": "by hand",
+                                                               "comments": [{"body": c["body"]}]}]))
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(len(fx.calls("comment")), 1)
+        self.assertIn("0 to file, 0 to comment on", md)
+        # A reporter issue's own states: a later state's delta replaces the earlier one.
+        key = "host · native · tile · cards · one"
+        st = lambda d: f"<!-- vitro-parity-state: " + json.dumps({"key": key, "cases": {"s1/tile-a": {"slotDelta": d}}}) + " -->"
+        i = R.Issue(1500, "Vitro parity: x", f"<!-- vitro-parity-family: {key} -->\n" + st(1), [{"body": st(2)}])
+        self.assertEqual(i.record("s1/tile-a")["slotDelta"], 2)
+
+    def test_a_record_only_comment_is_not_a_mention(self):
+        # The reporter's comment on another family's issue lists its cases in a table with a state block but no
+        # marker: those backticked keys aren't hand-written mentions.
+        record_only = ("Family `host · native · tile · pixels · slight` in this parity run: 1 case(s) worse than recorded.\n\n"
+                       "| `s1/tile-a` | pixels 3.5% > 2.0% |\n\n"
+                       '<!-- vitro-parity-state: {"key":"host · native · tile · pixels · slight","cases":{"s1/tile-a":{"pixels":0.035}},"link":false} -->')
+        i = R.Issue(1002, "Vitro parity: x", "By hand: `glance-a`.", [{"body": record_only}])
+        self.assertEqual(i.mentions, {"glance-a"})
+
     def test_the_reporter_marker_finds_its_issue(self):
         key = "host · native · tile · pixels · slight"
         body = f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps(

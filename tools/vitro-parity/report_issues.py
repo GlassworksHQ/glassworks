@@ -444,15 +444,14 @@ def open_record(entry):
 
 
 def merge_records(a, b):
-    """The worse of two records, check by check; either may be None (known, no number)."""
+    """Two records as one: the worse of each measure, and the card-slot delta [b] records, [b] being the later one
+    (a comment after the issue's body, the reporter's records after open.json's). A delta isn't better or worse, only
+    different, so the latest one reported is the one an unchanged run matches. Either may be None (known, no numbers)."""
     if a is None or b is None:
         return a if b is None else b
     out = dict(a)
     for c, v in b.items():
-        if c == "slotDelta":
-            out.setdefault(c, v)
-        else:
-            out[c] = max(v, out.get(c, v))
+        out[c] = v if c == "slotDelta" else max(v, out.get(c, v))
     return out
 
 
@@ -486,8 +485,8 @@ class Issue:
         self.mentions = set()
         if title.lower().startswith("vitro parity"):
             for t in texts:
-                if MARKER_RE.search(t):
-                    continue
+                if MARKER_RE.search(t) or STATE_RE.search(t):
+                    continue  # the reporter's own, a record-only comment too
                 for tok in re.findall(r"`([a-z0-9][a-z0-9_./-]*)`", t):
                     self.mentions.add(tok.split("/", 1)[1] if tok.count("/") == 1 else tok)
 
