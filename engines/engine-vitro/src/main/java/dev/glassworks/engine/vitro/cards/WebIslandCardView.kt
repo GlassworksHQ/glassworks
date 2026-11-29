@@ -3117,7 +3117,15 @@ let vitroStackKeep = null;
 // Each element stack-in-card's style is on, with its own inline values from before: they come back when the style
 // changes or goes. An element the card dropped from the page is forgotten.
 const vitroStackStyled = new Map();
-const VITRO_STACK_PROPS = ['box-shadow', 'background', 'border-radius', 'margin'];
+// Saved and put back as longhands: a shorthand reads empty when only some of its longhands are set (an element's own
+// `margin-top` alone), and putting that back would drop them.
+const VITRO_STACK_PROPS = [
+  'box-shadow',
+  'background-color', 'background-image', 'background-position-x', 'background-position-y', 'background-size',
+  'background-repeat', 'background-attachment', 'background-origin', 'background-clip',
+  'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
+  'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+];
 function vitroStackRemember(e) {
   if (!vitroStackStyled.has(e)) vitroStackStyled.set(e, VITRO_STACK_PROPS.map((p) => [p, e.style.getPropertyValue(p), e.style.getPropertyPriority(p)]));
 }
