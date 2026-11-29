@@ -70,35 +70,15 @@
   "region": 0.11,
   "reason": "Mushroom light card, horizontal: the brightness slider is a few px narrower than Mushroom's and its fill ends about 2 px early (found by the region check; #928 fixed the square slider)"
  },
- "mirror/r-subview-room": {
-  "owner": "#799",
-  "issue": "#1047",
-  "pixel": 0.0416,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.5,
-  "reason": "sections grid places Mushroom light and cover cards on other rows (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.50 > 0.10 at 388,188; bounds Δ254.0 px > 2.0)"
- },
  "mirror/r-tablet-home": {
   "owner": "#799",
   "issue": "#1048",
-  "pixel": 0.0198,
-  "bounds": 7.7,
+  "pixel": 0.0172,
+  "bounds": 3.2,
   "font": 0.0,
   "missingText": 0,
   "region": 0.22,
-  "reason": "small height differences add up on a real-shaped tablet home (found by the generated cases: a 16 px region differs in color: Δ0.26 > 0.10 at 132,1280; bounds Δ11.2 px > 2.0)"
- },
- "mirror/r-wall-panel": {
-  "owner": "#799",
-  "issue": "#1046",
-  "pixel": 0.0848,
-  "bounds": 284.7,
-  "font": 0.0,
-  "missingText": 9,
-  "region": 0.79,
-  "reason": "masonry view places a wall-panel dashboard's cards in other columns (found by the generated cases: pixels 8.5% > 2.0%; a 16 px region differs in color: Δ0.79 > 0.10 at 600,92; bounds Δ284.7 px > 2.0; 9 HA text(s) not found in Vitro's views)"
+  "reason": "real-shaped tablet home: the cards' places and heights match HA's (the to-do list's section headers are 48 px with their menu); left: the Office Mushroom template card's `icon_color: disabled` icon is light gray where HA's is dim; at 1.5x the Mushroom chip rows come out 1 device px shorter than Chromium's 38 CSS px (36 + its 1 px borders), so the cards under them sit up to 3 px higher"
  },
  "mirror/view-string-badges": {
   "owner": "#799",
@@ -250,16 +230,6 @@
   "region": 0.05,
   "reason": "Entity card: icons of unavailable entities are blue where HA's are grey (the value line and a light's 'On' match HA now)"
  },
- "s1/m-mushroom-fan-fan-on-no-speed": {
-  "owner": "#799",
-  "issue": "#1022",
-  "pixel": 0.0853,
-  "bounds": 64,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.3,
-  "reason": "Mushroom fan with show_percentage_control on a fan without speeds: HA keeps the card's two-row height with the info centred; Vitro collapses it to one row"
- },
  "s1/m-mushroom-light-collapsible-light-on-dimmed": {
   "owner": "#799",
   "issue": "#1023",
@@ -300,35 +270,15 @@
   "region": 0.11,
   "reason": "Mushroom light card, horizontal: the brightness slider is a few px narrower than Mushroom's and its fill ends about 2 px early (found by the region check; #928 fixed the square slider)"
  },
- "s1/r-subview-room": {
-  "owner": "#799",
-  "issue": "#1047",
-  "pixel": 0.0543,
-  "bounds": 220,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.5,
-  "reason": "sections grid places Mushroom light and cover cards on other rows (found by the generated cases: pixels 5.6% > 2.0%; a 16 px region differs in color: Δ0.50 > 0.10 at 276,188; bounds Δ220.0 px > 2.0)"
- },
  "s1/r-tablet-home": {
   "owner": "#799",
   "issue": "#1048",
-  "pixel": 0.0132,
-  "bounds": 7.1,
+  "pixel": 0.0108,
+  "bounds": 2.6,
   "font": 0.0,
   "missingText": 0,
   "region": 0.21,
-  "reason": "small height differences add up on a real-shaped tablet home (found by the generated cases: a 16 px region differs in color: Δ0.24 > 0.10 at 56,1064; bounds Δ10.6 px > 2.0)"
- },
- "s1/r-wall-panel": {
-  "owner": "#799",
-  "issue": "#1046",
-  "pixel": 0.0881,
-  "bounds": 262.7,
-  "font": 0.0,
-  "missingText": 11,
-  "region": 0.77,
-  "reason": "masonry view places a wall-panel dashboard's cards in other columns (found by the generated cases: pixels 8.8% > 2.0%; a 16 px region differs in color: Δ0.77 > 0.10 at 536,88; bounds Δ262.7 px > 2.0; 11 HA text(s) not found in Vitro's views)"
+  "reason": "real-shaped tablet home: the cards' places and heights match HA's (the to-do list's section headers are 48 px with their menu); left: the Office Mushroom template card's `icon_color: disabled` icon is light gray where HA's is dim; at 1.5x the Mushroom chip rows come out 1 device px shorter than Chromium's 38 CSS px (36 + its 1 px borders), so the cards under them sit up to 3 px higher"
  },
  "s1/s-alarm-panel-entity-unset": {
   "owner": "#799",
@@ -579,16 +529,6 @@
   "missingText": 0,
   "region": 0.2,
   "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
- "s1/s-button-show_name-false": {
-  "owner": "#799",
-  "issue": "#1045",
-  "pixel": 0.134,
-  "bounds": 127,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.58,
-  "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 13.4% > 2.0%; a 16 px region differs in color: Δ0.58 > 0.10 at 119,56; bounds Δ127.0 px > 2.0)"
  },
  "s1/s-calendar-entities-empty-list": {
   "owner": "#799",
@@ -850,16 +790,6 @@
   "missingText": 0,
   "region": 0.2,
   "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
- "s1/s-entity-button-show_name-false": {
-  "owner": "#799",
-  "issue": "#1045",
-  "pixel": 0.134,
-  "bounds": 127,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.58,
-  "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 13.4% > 2.0%; a 16 px region differs in color: Δ0.58 > 0.10 at 119,56; bounds Δ127.0 px > 2.0)"
  },
  "s1/s-entity-entity-unset": {
   "owner": "#799",
@@ -4618,13 +4548,13 @@
  },
  "s1/x-layout-card-island-cardmod-dark": {
   "owner": "#799",
-  "issue": "#1042",
+  "issue": "#1060",
   "pixel": 0.0535,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.56,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 5.3% > 2.0%; a 16 px region differs in color: Δ0.56 > 0.10 at 280,64)"
+  "reason": "an island card with card_mod in the dark theme shades its icon differently (its place, height and its neighbour's stretch match HA's)"
  },
  "s1/x-layout-card-island-cardmod-glass": {
   "owner": "#799",
@@ -4636,26 +4566,6 @@
   "region": 0.61,
   "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.5% > 2.0%; a 16 px region differs in color: Δ0.61 > 0.10 at 500,72)"
  },
- "s1/x-layout-card-island-cardmod-light": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.0353,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.3,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 3.5% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 280,64)"
- },
- "s1/x-layout-card-island-plain-dark": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.0507,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.55,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 5.1% > 2.0%; a 16 px region differs in color: Δ0.55 > 0.10 at 280,68)"
- },
  "s1/x-layout-card-island-plain-glass": {
   "owner": "#799",
   "issue": "#1042",
@@ -4666,25 +4576,15 @@
   "region": 0.6,
   "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.3% > 2.0%; a 16 px region differs in color: Δ0.60 > 0.10 at 500,72)"
  },
- "s1/x-layout-card-island-plain-light": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.032,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.29,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 3.2% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 280,64)"
- },
  "s1/x-sections-island-cardmod-dark": {
-  "owner": "#799",
+  "owner": "#1030",
   "issue": "#1042",
   "pixel": 0.0521,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.34,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 124,76)"
+  "reason": "an island card's card_mod (`ha-card { background: none; border: none; }`) doesn't reach the island's own ha-card in a sections grid, so it keeps its background and border; its place and height match HA's since its slot is HA's (layout: grid, the slot's two rows)"
  },
  "s1/x-sections-island-cardmod-glass": {
   "owner": "#799",
@@ -4697,24 +4597,14 @@
   "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.40 > 0.10 at 228,76)"
  },
  "s1/x-sections-island-cardmod-light": {
-  "owner": "#799",
+  "owner": "#1030",
   "issue": "#1042",
   "pixel": 0.0524,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.38,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.38 > 0.10 at 124,96)"
- },
- "s1/x-sections-island-plain-dark": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.0471,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.3,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 124,76)"
+  "reason": "an island card's card_mod (`ha-card { background: none; border: none; }`) doesn't reach the island's own ha-card in a sections grid, so it keeps its background and border; its place and height match HA's since its slot is HA's (layout: grid, the slot's two rows)"
  },
  "s1/x-sections-island-plain-glass": {
   "owner": "#799",
@@ -4725,16 +4615,6 @@
   "missingText": 0,
   "region": 0.38,
   "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.7% > 2.0%; a 16 px region differs in color: Δ0.38 > 0.10 at 228,76)"
- },
- "s1/x-sections-island-plain-light": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.052,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.36,
-  "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 124,76)"
  },
  "s1/x-stack-in-card-island-plain-light": {
   "owner": "#799",
@@ -4826,35 +4706,15 @@
   "region": 0.12,
   "reason": "Mushroom light card, horizontal: the brightness slider is a few px narrower than Mushroom's and its fill ends about 2 px early (found by the region check; #928 fixed the square slider)"
  },
- "tablet/r-subview-room": {
-  "owner": "#799",
-  "issue": "#1047",
-  "pixel": 0.0272,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.5,
-  "reason": "sections grid places Mushroom light and cover cards on other rows (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.50 > 0.10 at 404,188; bounds Δ254.0 px > 2.0)"
- },
  "tablet/r-tablet-home": {
   "owner": "#799",
   "issue": "#1048",
-  "pixel": 0.0062,
-  "bounds": 4.6,
+  "pixel": 0.0045,
+  "bounds": 0.2,
   "font": 0.0,
   "missingText": 0,
   "region": 0.21,
-  "reason": "small height differences add up on a real-shaped tablet home (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 472,140; bounds Δ8.0 px > 2.0)"
- },
- "tablet/r-wall-panel": {
-  "owner": "#799",
-  "issue": "#1046",
-  "pixel": 0.0892,
-  "bounds": 408,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.73,
-  "reason": "masonry view places a wall-panel dashboard's cards in other columns (found by the generated cases: pixels 8.9% > 2.0%; a 16 px region differs in color: Δ0.73 > 0.10 at 280,472; bounds Δ408.0 px > 2.0)"
+  "reason": "real-shaped tablet home: the cards' places and heights match HA's (the to-do list's section headers are 48 px with their menu); left: the Office Mushroom template card's `icon_color: disabled` icon is light gray where HA's is dim"
  },
  "tablet/view-string-badges": {
   "owner": "#799",

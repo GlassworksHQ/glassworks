@@ -532,6 +532,20 @@
   "missingText": 0,
   "reason": "the long name 'Hallway Ceiling Light Hallway Ceiling Ring' cut by an ellipsis in both; Vitro's text run sits 1 px higher and its cut lands 2 px earlier (s1/Mirror at 1.5x; the tablet matches) (2026-11-25, fake HA)"
  },
+ "s1/x-sections-island-plain-dark": {
+  "pixel": 0.0203,
+  "bounds": 0.0,
+  "font": 0.0,
+  "missingText": 0,
+  "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.03% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's slot, layout and height match HA's"
+ },
+ "s1/x-sections-island-plain-light": {
+  "pixel": 0.0255,
+  "bounds": 0.0,
+  "font": 0.0,
+  "missingText": 0,
+  "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.55% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's slot, layout and height match HA's"
+ },
  "s1/x-stack-in-card-island-cardmod-light": {
   "pixel": 0.024,
   "bounds": 2.0,

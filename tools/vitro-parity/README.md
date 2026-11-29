@@ -210,6 +210,17 @@ the `*-transition-*` cases that check them.
 
 A case with `more_info` opens HA's More Info dialog for that entity over the card's view, as a tap on the card would (`hass-more-info`), and compares the dialog instead of the card: its surface is the one slot (HA's `<dialog>`, a centered dialog or a bottom sheet as `ha-adaptive-dialog` picks for the window), its texts are the dialog's own, and its PNG is the window as it shows the dialog (never grown or shot full page, because the sheet's height follows the window). Vitro opens its sheet over the same view and crops its surface. The history and statistics calls the dialog makes are recorded and answered like a graph card's. HA's Settings and menu buttons are admin-only pages Vitro's sheet doesn't offer, so the `more-info-*` cases mask them.
 
+### Where HA places a card
+
+Placement comes from code: the masonry view deals cards into columns by `getCardSize()`, and a sections grid sizes each card by its `getGridOptions()` and places it with CSS grid. `layout-probe.mjs` asks HA's frontend, on the fake HA with every pinned card loaded, what a card answers:
+
+```sh
+node tools/vitro-parity/layout-probe.mjs engines/engine-vitro/src/test/parity/corpus/r-wall-panel.json --frame s1   # one case as HA lays it out
+node tools/vitro-parity/layout-probe.mjs --all                                                                    # every card config: writes layout.json
+```
+
+With one case it opens the case's view and prints every card on it (inside stacks too) with its first `getCardSize()` answer (what the masonry view placed it by), the one it gives once drawn, its grid options and where HA drew it. A first answer can depend on timing: `computeCardSize` gives a card 500 ms, and a custom card whose script hasn't loaded yet weighs 1. `--all` takes that race out: once every script has loaded, it makes a new `hui-card` for each card config in the corpus (in views, sections and containers), with the case's states from its reference, never on the page, as the masonry view finds a card, and records its answers in the corpus's `layout.json`. `HaLayoutAnswersTest` checks Vitro's ports (`HaCardSize`, `HaGridSize`) against every answer, so a port that drifts fails whichever case shows it. Run `--all` again after a frontend pin, card pin or corpus change. It takes a few seconds.
+
 ### Can a custom card draw in an island?
 
 `island-check.mjs` renders one custom card in HA's frontend on the fake HA, with its pinned script from `cards.json`, and lists the custom elements it draws with that an island page lacks: HA's own elements that are neither the card's nor among the island's stand-ins. The island page finds such elements itself when the card draws (`frontend-watch.js` in the engine's resources) and sends `needsFrontend` over its bridge, and Vitro sends the card's view to HA's frontend. This tool shows what HA's side draws with. It writes nothing.
