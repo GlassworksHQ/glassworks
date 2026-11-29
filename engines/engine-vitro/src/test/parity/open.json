@@ -1118,12 +1118,13 @@
  "s1/s-mushroom-alarm-control-panel-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.0159,
-  "bounds": 0,
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.4,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: a 16 px region differs in color: Δ0.40 > 0.10 at 28,28)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-alarm-control-panel-name-empty": {
   "owner": "#799",
@@ -1135,155 +1136,47 @@
   "region": 0.17,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.3% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 120,20)"
  },
- "s1/s-mushroom-climate-base": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/s-mushroom-climate-collapsible_controls-false": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/s-mushroom-climate-collapsible_controls-true": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
  "s1/s-mushroom-climate-entity-unset": {
   "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0495,
-  "bounds": 0,
+  "issue": "#1035",
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.24,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 28,28)"
- },
- "s1/s-mushroom-climate-fill_container-false": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/s-mushroom-climate-hvac_modes-empty-list": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/s-mushroom-climate-icon-empty": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-climate-icon-mdi-lamp": {
   "owner": "#799",
   "issue": "#1039",
-  "pixel": 0.0218,
+  "pixel": 0.0204,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.02,
   "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.2% > 2.0%)"
  },
- "s1/s-mushroom-climate-icon_type-icon": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/s-mushroom-climate-layout-default": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
  "s1/s-mushroom-climate-name-empty": {
   "owner": "#799",
   "issue": "#1039",
-  "pixel": 0.07,
+  "pixel": 0.0686,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.18,
   "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 7.0% > 2.0%; a 16 px region differs in color: Δ0.18 > 0.10 at 172,20)"
  },
- "s1/s-mushroom-climate-primary_info-name": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/s-mushroom-climate-secondary_info-state": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/s-mushroom-climate-show_temperature_control-false": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0206,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.1% > 2.0%)"
- },
  "s1/s-mushroom-cover-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.0578,
-  "bounds": 0,
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.27,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.8% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 28,28)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-cover-name-empty": {
   "owner": "#799",
@@ -1309,12 +1202,13 @@
  "s1/s-mushroom-entity-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.0578,
-  "bounds": 0,
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.27,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.8% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 28,28)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-entity-name-empty": {
   "owner": "#799",
@@ -1329,12 +1223,13 @@
  "s1/s-mushroom-fan-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.0578,
-  "bounds": 0,
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.27,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.8% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 28,28)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-fan-name-empty": {
   "owner": "#799",
@@ -1349,12 +1244,13 @@
  "s1/s-mushroom-light-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.0578,
-  "bounds": 0,
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.27,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.8% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 28,28)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-light-name-empty": {
   "owner": "#799",
@@ -1369,12 +1265,13 @@
  "s1/s-mushroom-number-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.0055,
-  "bounds": 0,
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.21,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 28,60)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-number-name-empty": {
   "owner": "#799",
@@ -1389,12 +1286,13 @@
  "s1/s-mushroom-select-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
-  "pixel": 0.005,
-  "bounds": 0,
+  "pixel": 0,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.19,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: a 16 px region differs in color: Δ0.19 > 0.10 at 28,60)"
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
  "s1/s-mushroom-select-layout-horizontal": {
   "owner": "#799",
@@ -1416,217 +1314,29 @@
   "region": 0.2,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 140,24)"
  },
- "s1/s-mushroom-template-badge_color-orange": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-badge_icon-empty": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-badge_icon-mdi-alert-circle": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0582,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.39,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 5.8% > 2.0%; a 16 px region differs in color: Δ0.39 > 0.10 at 40,16)"
- },
- "s1/s-mushroom-template-base": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-entity-unset": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0471,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-fill_container-false": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-fill_container-true": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-icon-empty": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-multiline_secondary-false": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-multiline_secondary-true": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-picture-empty": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
  "s1/s-mushroom-template-primary-empty": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0034,
-  "bounds": 54,
+  "owner": "#799",
+  "issue": "#1049",
+  "pixel": 0.1043,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.01,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: bounds Δ54.0 px > 2.0)"
+  "region": 0.02,
+  "slotDelta": -1,
+  "reason": "a Mushroom template card with nothing to show (no primary, no icon) takes a grid cell in HA's sections view; since #1033 Vitro draws no card for it"
  },
  "s1/s-mushroom-template-primary-unset": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0034,
-  "bounds": 54,
+  "owner": "#799",
+  "issue": "#1049",
+  "pixel": 0.1043,
+  "bounds": "unbounded",
   "font": 0,
   "missingText": 0,
-  "region": 0.01,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: bounds Δ54.0 px > 2.0)"
- },
- "s1/s-mushroom-template-secondary-empty": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-secondary-warm-white": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0723,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.19,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 7.2% > 2.0%; a 16 px region differs in color: Δ0.19 > 0.10 at 136,24)"
- },
- "s1/s-mushroom-template-vertical-false": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,28)"
- },
- "s1/s-mushroom-template-vertical-true": {
-  "owner": "#1033",
-  "issue": "#1034",
-  "pixel": 0.0381,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.28,
-  "reason": "Mushroom template card without `icon` draws a house icon (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.28 > 0.10 at 124,44)"
+  "region": 0.02,
+  "slotDelta": -1,
+  "reason": "a Mushroom template card with nothing to show (no primary, no icon) takes a grid cell in HA's sections view; since #1033 Vitro draws no card for it"
  },
  "s1/s-mushroom-vacuum-base": {
-  "owner": "#799",
-  "issue": "#1040",
-  "pixel": 0.0295,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
- },
- "s1/s-mushroom-vacuum-entity-unset": {
-  "owner": "#799",
-  "issue": "#1040",
-  "pixel": 0.0495,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.22,
-  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.22 > 0.10 at 28,28)"
- },
- "s1/s-mushroom-vacuum-fill_container-false": {
-  "owner": "#799",
-  "issue": "#1040",
-  "pixel": 0.0295,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
- },
- "s1/s-mushroom-vacuum-icon-empty": {
-  "owner": "#799",
-  "issue": "#1040",
-  "pixel": 0.0295,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
- },
- "s1/s-mushroom-vacuum-icon-mdi-lamp": {
   "owner": "#799",
   "issue": "#1040",
   "pixel": 0.0293,
@@ -1636,10 +1346,51 @@
   "region": 0.12,
   "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
  },
+ "s1/s-mushroom-vacuum-entity-unset": {
+  "owner": "#799",
+  "issue": "#1035",
+  "pixel": 0,
+  "bounds": "unbounded",
+  "font": 0,
+  "missingText": 0,
+  "region": 0,
+  "slotDelta": -1,
+  "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
+ },
+ "s1/s-mushroom-vacuum-fill_container-false": {
+  "owner": "#799",
+  "issue": "#1040",
+  "pixel": 0.0293,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
+ },
+ "s1/s-mushroom-vacuum-icon-empty": {
+  "owner": "#799",
+  "issue": "#1040",
+  "pixel": 0.0293,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
+ },
+ "s1/s-mushroom-vacuum-icon-mdi-lamp": {
+  "owner": "#799",
+  "issue": "#1040",
+  "pixel": 0.0292,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
+ },
  "s1/s-mushroom-vacuum-icon_animation-false": {
   "owner": "#799",
   "issue": "#1040",
-  "pixel": 0.0295,
+  "pixel": 0.0293,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -1649,7 +1400,7 @@
  "s1/s-mushroom-vacuum-icon_type-icon": {
   "owner": "#799",
   "issue": "#1040",
-  "pixel": 0.0295,
+  "pixel": 0.0293,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -1659,7 +1410,7 @@
  "s1/s-mushroom-vacuum-layout-default": {
   "owner": "#799",
   "issue": "#1040",
-  "pixel": 0.0295,
+  "pixel": 0.0293,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -1669,7 +1420,7 @@
  "s1/s-mushroom-vacuum-name-empty": {
   "owner": "#799",
   "issue": "#1040",
-  "pixel": 0.0575,
+  "pixel": 0.0573,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -1679,7 +1430,7 @@
  "s1/s-mushroom-vacuum-name-reading-lamp": {
   "owner": "#799",
   "issue": "#1040",
-  "pixel": 0.0306,
+  "pixel": 0.0304,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -1689,7 +1440,7 @@
  "s1/s-mushroom-vacuum-primary_info-name": {
   "owner": "#799",
   "issue": "#1040",
-  "pixel": 0.0295,
+  "pixel": 0.0293,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -1699,7 +1450,7 @@
  "s1/s-mushroom-vacuum-secondary_info-state": {
   "owner": "#799",
   "issue": "#1040",
-  "pixel": 0.0295,
+  "pixel": 0.0293,
   "bounds": 0,
   "font": 0,
   "missingText": 0,

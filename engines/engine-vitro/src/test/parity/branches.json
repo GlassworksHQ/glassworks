@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "4e5857c6fe97397a4753c70792f5a77d3b63d3397900e27d1b9162c2017da48c",
+  "native-options.json": "28f9f71a59fc0ea8c7a609fa821748986b437588c7bbc6cec9088aab53bf201a",
   "cards.json": "8d8198ea8ab8d9dda42dbeacc3b3c5301c03f7819e6d1238cf3f679eb217c4aa"
  },
  "targets": {
@@ -8985,7 +8985,7 @@
     },
     "color": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/cards/template-card/template-card.ts:415",
       "src/cards/template-card/template-card.ts:416"
