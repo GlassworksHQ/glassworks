@@ -151,6 +151,8 @@ class FamilyTest(unittest.TestCase):
         self.assertEqual(fams["host · native · transition:added-to-removed · texts · one"],
                          ["s1/t-glance-added-to-removed", "s1/t-tile-added-to-removed"])
         self.assertIn("host · island · combo:grid-island:cardmod · pixels · slight", fams)
+        self.assertEqual(R.card_name("combo:horizontal-stack-tile:plain"), "Horizontal stack holding a tile")
+        self.assertEqual(R.card_name("combo:grid-island:cardmod"), "Grid holding an island card with card_mod")
 
     def test_only_regressions_and_open_bugs_from_the_committed_corpus(self):
         fams = self.fams([host("tile-a", pixel=0.03, status="drift"), host("tile-b", pixel=0.03, status="error"),
@@ -163,8 +165,23 @@ class FamilyTest(unittest.TestCase):
         fs, seen = R.load([rd], self.fx.corpus)
         self.assertEqual(seen["device"], 3)
         fams = {f.key: sorted(f.cases) for f in R.families(fs, self.fx.corpus)}
-        self.assertEqual(fams["device · native · tile · width · slight"], ["s1/m-tile-dev", "s1/m-tile-dev2"])
+        self.assertEqual(fams["device · all · all-cards · width · slight"], ["s1/m-tile-dev", "s1/m-tile-dev2"])
         self.assertIn("device · native · glance · text-missing · one", fams)
+
+    def test_text_width_and_weight_group_across_card_types(self):
+        # How the two engines set type, not one card: one family per check, source and band, listing the card types.
+        rd = self.fx.device_report([device_card("m-tile-dev", width=0.05), device_card("glance-a", width=0.04),
+                                    device_card("tile-a", weight=0.08), device_card("tile-b", width=0.12),
+                                    device_card("tile-c", ink=0.08)])
+        fs, _ = R.load([rd], self.fx.corpus)
+        fams = {f.key: f for f in R.families(fs, self.fx.corpus)}
+        self.assertEqual(sorted(fams), ["device · all · all-cards · weight · slight", "device · all · all-cards · width · clear",
+                                        "device · all · all-cards · width · slight", "device · native · tile · ink · slight"])
+        width = fams["device · all · all-cards · width · slight"]
+        self.assertEqual(sorted(width.cases), ["s1/glance-a", "s1/m-tile-dev"])
+        self.assertEqual(R.title(width), "Vitro parity (device): text drawn slightly wider or narrower than HA's, across 2 card types")
+        body, _ = R.issue_body(R.Action("file", width, new=width.sorted()), None, 20, 3)
+        self.assertIn("**Card types** (2): Glance card (1), Tile card (1).", body)
 
     def test_titles_are_plain(self):
         fs, _ = R.load([self.fx.host_report([host("tile-a", pixel=0.30), host("s-mushroom-fan-y", missing=["3 hours ago"])])], self.fx.corpus)
@@ -383,7 +400,10 @@ class WorkflowTest(unittest.TestCase):
     def test_apply_runs_in_one_job_never_on_a_pull_request(self):
         jobs = self.jobs()
         job = jobs["vitro-parity-issues"]
-        self.assertIn("(github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'", job)
+        self.assertIn("((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) "
+                      "|| github.event_name == 'schedule')", job)
+        yml = read(os.path.join(REPO, ".github", "workflows", "pr.yml"))
+        self.assertIn("  push:\n    branches: [main, exp/vitro]\n", yml)
         self.assertNotIn("pull_request", job)
         self.assertIn("report_issues.py \"$REPORTS\" --apply", job)
         self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated, vitro-parity\]")

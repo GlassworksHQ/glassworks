@@ -56,8 +56,10 @@ name: PR checks
 
 on:
   pull_request:
+  # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
+  # differences from a push's run (the nightly only runs main's workflow). A push run checks only what it changed.
   push:
-    branches: [main]
+    branches: [main, exp/vitro]
   # Every job once a night, whatever changed: the net under the changes job's map.
   schedule:
     - cron: '17 3 * * *'
@@ -513,13 +515,14 @@ jobs:
 
 
   # Files the parity runs' differences as issues, one per family of cases with one cause
-  # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and the
-  # nightly only: never on a pull request, where app and vitro-parity-generated print a dry run instead. The one job
-  # with issues: write. It reads both jobs' reports in one pass, so a family whose cases sit in both is filed once.
-  # The device parity run's shards (vitro-parity) upload theirs as vitro-parity-<shard>.
+  # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
+  # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
+  # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
+  # pass (app, vitro-parity-generated, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
   vitro-parity-issues:
     needs: [changes, app, vitro-parity-generated, vitro-parity]
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) || github.event_name == 'schedule') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -1,8 +1,8 @@
 # CI
 
-`.github/workflows/pr.yml` checks every pull request, every push to `main` and, once a night, the whole
-repo. It needs no secrets, so it runs the same on forks. This page says which jobs run for which change,
-and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run
+`.github/workflows/pr.yml` checks every pull request, every push to `main` and to `exp/vitro` (Vitro's
+branch) and, once a night, the whole repo. It needs no secrets, so it runs the same on forks. This page
+says which jobs run for which change, and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run
 ([Emulator tests](#emulator-tests)).
 
 ## Only what a change needs
@@ -12,12 +12,12 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 06:36, none longer than 10 minutes). A job that doesn't run frees a runner for another PR.
 
 1. The `changes` job lists the files the change touches: for a PR, its merge commit against the base it
-   merges into; for a push to `main`, the push against the commit before it.
+   merges into; for a push to `main` or `exp/vitro`, the push against the commit before it.
 2. `tools/ci/changes.py` maps those files to jobs with the table below.
 3. Every other job `needs: changes` and has a job-level `if:`. A job skipped this way takes no runner, and
    GitHub reports a skipped job as a success, so the required checks (`app`, `web`, `scripts`, `root`,
    `wake-word`) still pass the merge gate. One job also waits for others: `vitro-parity-issues`, which runs
-   only on pushes to `main` and the nightly, needs the parity jobs whose reports it files as issues
+   only on pushes to `main` and `exp/vitro` and the nightly, needs the parity jobs whose reports it files as issues
    ([Filing issues](../tools/vitro-parity/README.md#filing-issues)). It's the only job with `issues: write`.
 
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job

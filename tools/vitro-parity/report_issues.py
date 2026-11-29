@@ -60,6 +60,11 @@ UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can ho
 # Transitions the transitions generator makes for every card: one cause across card types.
 GENERIC_TRANSITIONS = ("added-to-removed", "removed-to-added", "available-to-unavailable", "unavailable-to-available")
 
+# Checks that come from how the two engines set type (font, weight, letter spacing), not from one card: their families
+# group every card type, per source and band, and the issue lists the card types.
+TYPESETTING = ("weight", "width")
+ALL_CARDS = "all-cards"
+
 # Categorical checks rank first (a missing card or text is the cause, whatever the pixels say), in this order.
 CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
@@ -84,6 +89,7 @@ class Finding:
         self.reasons = reasons
         self.report_dir = report_dir
         self.primary = primary(source, checks)
+        self.card = None              # the case's own subject (its card type), set when grouped
 
     @property
     def key(self):
@@ -320,6 +326,9 @@ def families(findings, corpus_dir=PARITY, part=lambda f: None):
     out = {}
     for f in findings:
         subj, rt = subject(corpus_dir, f.case), route(corpus_dir, f.case)
+        f.card = subj
+        if f.primary in TYPESETTING:
+            subj, rt = ALL_CARDS, "all"
         b = band(f.source, f.primary, f.badness)
         k = family_key(f.source, subj, rt, f.primary, b)
         g = (k, part(f))
@@ -330,13 +339,29 @@ def families(findings, corpus_dir=PARITY, part=lambda f: None):
     return sorted(out.values(), key=lambda fam: (-len(fam.findings), fam.key, fam.part or 0))
 
 
+def card_types(fam, fs=None):
+    """The card types in a family, most cases first: [(name, count)]."""
+    counts = {}
+    for f in fs or fam.findings:
+        counts[f.card] = counts.get(f.card, 0) + 1
+    return [(card_name(c), n) for c, n in sorted(counts.items(), key=lambda x: (-x[1], x[0]))]
+
+
 def card_name(subj):
+    if subj == ALL_CARDS:
+        return "Cards of every type"
     if subj.startswith("transition:"):
         t = subj.split(":", 1)[1]
         return {"added-to-removed": "A card whose entity disappears",
                 "removed-to-added": "A card whose entity appears",
                 "available-to-unavailable": "A card whose entity becomes unavailable",
                 "unavailable-to-available": "A card whose entity comes back"}.get(t, t)
+    if subj.startswith("combo:"):
+        # combo:<container>-<child>:<cardmod|plain>, as combos.py names them
+        _, kc, mod = subj.split(":", 2)
+        container, _, child = kc.rpartition("-")
+        what = "an island card" if child == "island" else f"a {child}"
+        return f"{(container or kc).replace('-', ' ').capitalize()} holding {what}{' with card_mod' if mod == 'cardmod' else ''}"
     if subj.startswith("view:"):
         return f"The {subj[5:]} view"
     if subj == "dashboard":
@@ -357,6 +382,11 @@ def card_name(subj):
 
 def title(fam):
     """A short plain title: which card, what goes wrong, roughly how much."""
+    where = " (device)" if fam.source == "device" else ""
+    if fam.subject == ALL_CARDS:
+        what = {"weight": "bolder or lighter", "width": "wider or narrower"}[fam.check]
+        how = {"slight": "slightly ", "clear": "clearly ", "far": "far "}.get(fam.band, "")
+        return f"Vitro parity{where}: text drawn {how}{what} than HA's, across {len(card_types(fam))} card types"
     name = card_name(fam.subject)
     if fam.route == "island":
         name += " in an island"
@@ -380,7 +410,6 @@ def title(fam):
         "text-chars": "shows other characters than HA",
         "text": "shows its text differently from HA",
     }[fam.check]
-    where = " (device)" if fam.source == "device" else ""
     return f"Vitro parity{where}: {name} {what}"
 
 
@@ -674,10 +703,16 @@ def issue_body(a, run_url, limit, n_strips):
     found = f"[this run]({run_url})" if run_url else "a parity run"
     lines = [f"<!-- {MARKER}: {fam.key} -->",
              f"Found by {SOURCE_WORDS[fam.source]}, in {found}.", "",
-             f"**{card_name(fam.subject)}**{' drawn in an island' if fam.route == 'island' else ''}: " +
+             (f"**Text {CHECK_WORDS[fam.check].split()[-1]}, across card types**: it comes from how the two engines "
+              "set type (font, weight, letter spacing), not from one card, so every card type is one family. "
+              if fam.subject == ALL_CARDS else
+              f"**{card_name(fam.subject)}**{' drawn in an island' if fam.route == 'island' else ''}: ") +
              (f"{len(fs)} cases that fail the same check by about as much: one cause. " if len(fs) > 1 else "one case. ") +
              spread(fam, fs), "",
              f"**Parity cases** ({len(fs)}):", ""] + case_table(fs, limit)
+    if fam.subject == ALL_CARDS:
+        types = card_types(fam, fs)
+        lines += ["", f"**Card types** ({len(types)}): " + ", ".join(f"{n} ({c})" for n, c in types) + "."]
     if a.elsewhere:
         lines += ["", f"{len(fam.findings) - len(fs)} more case(s) of this family are tracked by " +
                   ", ".join(f"#{n}" for n in a.elsewhere) + "."]
