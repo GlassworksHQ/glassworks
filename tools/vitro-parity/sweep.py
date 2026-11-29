@@ -409,6 +409,12 @@ def on_disk():
     return out
 
 
+def same_inputs(old, new):
+    """Whether a committed case draws from the same inputs as a new one: its route can be kept."""
+    keys = ("card", "view_config", "fixture", "dark", "theme")
+    return all(old.get(k) == new.get(k) for k in keys)
+
+
 def with_routes(cases, routes):
     """Each case's `route`: from the route dump when given, else the committed case's, else native."""
     have = on_disk()
@@ -416,7 +422,8 @@ def with_routes(cases, routes):
         r = None
         if routes is not None and cid in routes:
             r = routes[cid]
-        elif cid in have:
+        elif cid in have and same_inputs(json.loads(have[cid]), c):
+            # the committed route holds only for the same config and fixture: a changed one needs --routes again
             r = json.loads(have[cid]).get("route")
         if r and r != "native":
             # `route` goes before the card, as hand-written cases put it. An island case checks its route only: the

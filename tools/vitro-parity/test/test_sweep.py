@@ -51,6 +51,12 @@ class SweepTest(unittest.TestCase):
         self.assertIn("s-mushroom-template-icon-empty", self.cases)
         self.assertIn("s-tile-features_position-inline", self.cases)
 
+    def test_a_committed_route_holds_only_for_the_same_inputs(self):
+        # A case whose config or fixture changed under the same id needs a fresh route (ParityRoutesDumpTest).
+        old = {"card": {"type": "custom:x"}, "fixture": {"states": {}}, "route": "island"}
+        self.assertTrue(S.same_inputs(old, {"card": {"type": "custom:x"}, "fixture": {"states": {}}}))
+        self.assertFalse(S.same_inputs(old, {"card": {"type": "custom:x", "icon": "mdi:lamp"}, "fixture": {"states": {}}}))
+
     def test_tap_behavior_gets_no_case(self):
         for a in self.arms:
             if a["field"] and a["field"].endswith("tap_action"):

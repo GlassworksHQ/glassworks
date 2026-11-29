@@ -222,7 +222,8 @@ def on_disk():
 def with_routes(cases, routes):
     have = on_disk()
     for cid, c in cases.items():
-        r = routes.get(cid) if routes is not None and cid in routes else (json.loads(have[cid]).get("route") if cid in have else None)
+        r = routes.get(cid) if routes is not None and cid in routes else (
+            json.loads(have[cid]).get("route") if cid in have and sweep.same_inputs(json.loads(have[cid]), c) else None)
         if r and r != "native":
             items = list(c.items())
             i = [k for k, _ in items].index("card" if "card" in c else "view_config")
