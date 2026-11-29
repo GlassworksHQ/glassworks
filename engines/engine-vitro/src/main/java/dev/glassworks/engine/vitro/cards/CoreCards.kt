@@ -1664,7 +1664,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
 
         fun bindTpl(key: String, fallback: String, apply: (String) -> Unit) {
-            val tpl = raw.optString(key, fallback)
+            // Mushroom's `this._config[key] ?? ""`: a missing key or a JSON null is "" (org.json would say "null").
+            val tpl = if (raw.isNull(key)) fallback else raw.optString(key, fallback)
             if (isTemplate(tpl)) {
                 renewing { ctx.subscribeTemplate(withEntityVariable(tpl, entityId)) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
             } else {

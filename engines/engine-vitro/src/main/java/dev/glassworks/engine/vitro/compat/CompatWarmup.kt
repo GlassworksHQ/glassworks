@@ -23,6 +23,14 @@ object CompatWarmup {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-compat").apply { isDaemon = true } }
     private val generation = AtomicInteger()
 
+    /**
+     * Reads HA's own theme variables ([dev.glassworks.engine.vitro.theme.HaRootVars], ~55 KB of JSON) on this thread,
+     * so the first theme the main thread resolves finds them read.
+     */
+    fun warmTheme() {
+        executor.execute { runCatching { dev.glassworks.engine.vitro.theme.HaRootVars.warm() } }
+    }
+
     /** Starts routing [config]'s cards, [firstViewPath]'s first; a later call stops this one between cards. */
     fun start(config: DashboardConfig, firstViewPath: String?): Future<*> {
         val gen = generation.incrementAndGet()

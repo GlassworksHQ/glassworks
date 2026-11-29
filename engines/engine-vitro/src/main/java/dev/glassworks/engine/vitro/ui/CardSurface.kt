@@ -1141,7 +1141,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * Shares a parent card's surface (stack-in-card): no shadow, and unless [keepBackground], no fill and no rounding,
      * the card keeping only its border ([applySeamlessSurface]).
      */
-    fun makeSeamless(keepBackground: Boolean = false, keepRadius: Boolean = false) {
+    fun makeSeamless(keepBackground: Boolean = false, keepRadius: Boolean = false, keepBoxShadow: Boolean = false, keepMargin: Boolean = false) {
         seamless = !keepBackground
         shadowless = true
         baselineElevationDp = 0f
@@ -1151,7 +1151,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         } else if (!keepRadius) {
             (background as? GradientDrawable)?.mutate()?.let { (it as GradientDrawable).cornerRadius = 0f }
         }
+        onMadeSeamless(keepBackground, keepRadius, keepBoxShadow, keepMargin)
     }
+
+    /**
+     * A seamless container took this card's surface off ([makeSeamless]), with its `keep` options. A card that draws
+     * its own `ha-card` (an island's page) styles it as the container does.
+     */
+    protected open fun onMadeSeamless(keepBackground: Boolean, keepRadius: Boolean, keepBoxShadow: Boolean, keepMargin: Boolean) {}
 
     /**
      * stack-in-card's style on a card it holds is inline (`box-shadow: none; background: transparent;
