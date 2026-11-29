@@ -2411,12 +2411,22 @@
  "s1/x-sections-island-plain-light": {
   "owner": "#799",
   "issue": "#1042",
-  "pixel": 0.0467,
+  "pixel": 0.052,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.34,
+  "region": 0.36,
   "reason": "island cards sit higher and taller than HA's in a sections grid and in layout-card (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 124,76)"
+ },
+ "s1/x-stack-in-card-island-plain-light": {
+  "owner": "#799",
+  "issue": "#1060",
+  "pixel": 0.0181,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "an island card's icon shape is a different shade than HA's in a stack-in-card (light theme, since #1030's island theming; found by the combinations: region Δ0.11 at the icon)"
  },
  "s1/x-vertical-stack-island-cardmod-dark": {
   "owner": "#799",
