@@ -724,8 +724,9 @@
       "note": "Mushroom renders templates with the variables config and user (plus entity, and area on the template card), strict; Vitro's render_template gets only `entity` (a {% set %} prefix), so a template that reads user, config or area renders differently"
     },
     "mushroomTemplateIcon": {
-      "why": "as mushroomTemplate; an icon `weather-<condition>` (no mdi: prefix) draws Mushroom's weather SVG, Vitro an MDI glyph",
-      "pattern": "^(?!weather-)(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$"
+      "why": "as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph",
+      "note": "An icon `weather-<condition>` for one of Mushroom's weatherSVGs (sunny, cloudy, ...) draws Mushroom's weather picture, natively too (TileCardView.buildMushroomTemplate)",
+      "pattern": "^(?!weather-(?!(?:clear-night|cloudy|fog|lightning|lightning-rainy|partlycloudy|pouring|rainy|hail|snowy|snowy-rainy|sunny|windy|windy-variant)$))(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$"
     },
     "mushroomRgbColor": {
       "why": "Vitro reads Mushroom's color names and #hex only",
@@ -1661,6 +1662,7 @@
         "primary": "@mushroomTemplate",
         "secondary": "@mushroomTemplate",
         "icon": "@mushroomTemplateIcon",
+        "color": "@mushroomTemplateCssColor",
         "icon_color": "@mushroomTemplateCssColor",
         "picture": "@mushroomTemplate",
         "badge_icon": "@mushroomTemplate",

@@ -74,9 +74,18 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   longer slow down the first draw. If neither shows within 10 seconds, for example when Home Assistant can't be
   reached, they start anyway. Once started, they work as before. With Vitro on, the dashboard also asks Home
   Assistant for its states as soon as it gets the layout.
+- **The app starts faster after a restart.** Android now checks the app's code once, when it installs an update,
+  instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
+  app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
+  it optimizes its apps.
 
 
 ### Fixed
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
