@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: time_zone = \"Europe/Berlin\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "time_zone",
+   "arm": "europe-berlin"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "time_zone": "Europe/Berlin"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

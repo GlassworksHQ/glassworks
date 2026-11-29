@@ -1,0 +1,34 @@
+{
+ "title": "card:area: features = [{\"type\": \"toggle\"}] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "features",
+   "arm": "type-toggle"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "features": [
+   {
+    "type": "toggle"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

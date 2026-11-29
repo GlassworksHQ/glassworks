@@ -1,0 +1,84 @@
+{
+ "title": "card:area: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "alert_classes",
+   "arm": "unset"
+  },
+  {
+   "field": "area",
+   "arm": "kitchen"
+  },
+  {
+   "field": "aspect_ratio",
+   "arm": "unset"
+  },
+  {
+   "field": "camera_view",
+   "arm": "unset"
+  },
+  {
+   "field": "color",
+   "arm": "unset"
+  },
+  {
+   "field": "display_type",
+   "arm": "unset"
+  },
+  {
+   "field": "exclude_entities",
+   "arm": "unset"
+  },
+  {
+   "field": "features",
+   "arm": "unset"
+  },
+  {
+   "field": "features_position",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "navigation_path",
+   "arm": "unset"
+  },
+  {
+   "field": "sensor_classes",
+   "arm": "unset"
+  },
+  {
+   "field": "show_camera",
+   "arm": "unset"
+  },
+  {
+   "field": "vertical",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "area",
+  "area": "kitchen"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

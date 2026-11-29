@@ -159,7 +159,7 @@ class ParityHarnessSelfTest {
     @Test
     fun anOpenBugIsReportedNotFailedAndFailsOnceItMatches() {
         val f = File.createTempFile("open", ".json")
-        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("reason", "the brightness bar is a square")).toString())
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("issue", "#927").put("pixel", 0.3).put("reason", "the brightness bar is a square")).toString())
         val open = ParityOpen(f)
         assertEquals(null, open.judge("s1/other", listOf("pixels 30%"), false))
         val (still, why) = open.judge("s1/c", listOf("pixels 30% > 2%"), false)!!
@@ -189,8 +189,36 @@ class ParityHarnessSelfTest {
     @Test
     fun anOpenEntryNamesItsOwnerPr() {
         val f = File.createTempFile("open", ".json")
-        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "someone").put("reason", "x")).toString())
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "someone").put("issue", "#1").put("pixel", 0.1).put("reason", "x")).toString())
         assertTrue(runCatching { ParityOpen(f).judge("s1/c", listOf("x"), false) }.isFailure)
+    }
+
+    @Test
+    fun anOpenEntryLinksItsIssue() {
+        // A known difference is a tracked issue, never only a note (#799's 11-26 run noted one that nothing tracked).
+        val f = File.createTempFile("open", ".json")
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#799").put("pixel", 0.1).put("reason", "x")).toString())
+        assertTrue(runCatching { ParityOpen(f).judge("s1/c", listOf("x"), false) }.isFailure)
+    }
+
+    @Test
+    fun anOpenCaseThatGetsWorseIsARegression() {
+        // An open bug can't hide a new one in the same card: the entry's measures are what it was when written.
+        val f = File.createTempFile("open", ".json")
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#799").put("issue", "#1").put("pixel", 0.05).put("bounds", 1.0)
+            .put("font", 0.0).put("missingText", 0).put("reason", "the badge is clipped")).toString())
+        val open = ParityOpen(f)
+        assertEquals(ParityStatus.OPEN, open.judge("s1/c", listOf("pixels 5% > 2%"), false, measure(pixel = 0.06))!!.first)
+        val (worse, why) = open.judge("s1/c", listOf("pixels 40% > 2%"), false, measure(pixel = 0.4))!!
+        assertEquals(ParityStatus.REGRESSION, worse)
+        assertTrue(why.toString(), why.any { "open.json" in it })
+    }
+
+    @Test
+    fun everyCommittedOpenEntryLinksAnIssue() {
+        val open = ParityOpen(File(ParityFiles.committed, "open.json"))
+        val bad = open.keys.filter { runCatching { open.entry(it) }.isFailure }
+        assertTrue("open.json entries without an owner PR or an issue: $bad", bad.isEmpty())
     }
 
     @Test
@@ -517,7 +545,9 @@ class ParityHarnessSelfTest {
         val typos = ParityCase.loadAll(root).associate { it.id to it.unknownFrames(frameIds) }.filterValues { it.isNotEmpty() }
         assertTrue("cases list frames frames.json doesn't have: $typos", typos.isEmpty())
         val missing = ParityCase.loadAll(root).flatMap { c ->
-            ParityFrame.load().filter { c.runsOn(it) && ParityReference.find(root, it, c) == null }.map { "${it.id}/${c.id}" }
+            // A case Vitro hands off (HA's frontend draws it, or only its route is checked) is compared with nothing.
+            val handedOff = c.route == ParityRoute.FRONTEND || c.compareRouteOnly
+            ParityFrame.load().filter { c.runsOn(it) && !handedOff && ParityReference.find(root, it, c) == null }.map { "${it.id}/${c.id}" }
         }
         assertTrue("no reference for: $missing (run tools/vitro-parity/run.sh)", missing.isEmpty())
         assertTrue(File(root, "refs/shared.json").isFile)

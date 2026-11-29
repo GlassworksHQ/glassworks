@@ -39,10 +39,18 @@ export function parseArgs(argv) {
  * The ids in [requested] (a comma list, or undefined for all) picked from [ids]. Throws when a requested id is
  * not among them: an unknown frame or case would otherwise select nothing and the run would pass.
  */
-export function pick(requested, ids, what) {
+export function pick(requested, ids, what, { glob = false } = {}) {
   if (requested === undefined) return new Set(ids);
   const want = requested.split(',').map((s) => s.trim()).filter(Boolean);
-  const unknown = want.filter((w) => !ids.includes(w));
+  // With `glob` (cases only, as Gradle's -PvitroParityCases), a `*` in an entry is a glob (`s-tile-*`): a subset of a
+  // generated sweep without listing it. Frames are exact ids, as Gradle takes them.
+  const matches = (w) => (glob && w.includes('*') ? ids.filter((id) => globRegex(w).test(id)) : ids.includes(w) ? [w] : []);
+  const unknown = want.filter((w) => !matches(w).length);
   if (!want.length || unknown.length) throw new Error(`no ${what} ${unknown.join(', ') || '(empty list)'}; known: ${ids.join(', ')}`);
-  return new Set(want);
+  return new Set(want.flatMap(matches));
+}
+
+/** A `*` glob as an anchored regex: `*` is any run of characters, everything else is literal. */
+export function globRegex(glob) {
+  return new RegExp(`^${glob.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 }

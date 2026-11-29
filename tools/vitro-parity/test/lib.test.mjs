@@ -28,6 +28,9 @@ test('pick keeps all, or only known ids, and rejects unknown ones', () => {
   assert.deepEqual([...pick('tablet', ['s1', 'tablet'], 'frame')], ['tablet']);
   assert.throws(() => pick('s2', ['s1', 'tablet'], 'frame'), /no frame s2/);
   assert.throws(() => pick(',', ['s1'], 'case'), /empty list/);
+  // globs for cases only (Gradle's -PvitroParityCases takes them; its frames are exact ids)
+  assert.deepEqual([...pick('s-tile-*, clock', ['s-tile-a', 's-tile-b', 'clock', 'x'], 'case', { glob: true })], ['s-tile-a', 's-tile-b', 'clock']);
+  assert.throws(() => pick('s*', ['s1', 'tablet'], 'frame'), /no frame s\*/);
 });
 
 test('assetDestination keeps assets inside assets/', () => {

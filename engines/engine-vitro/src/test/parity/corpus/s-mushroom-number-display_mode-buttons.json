@@ -1,0 +1,54 @@
+{
+ "title": "card:custom:mushroom-number-card: display_mode = \"buttons\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "display_mode",
+   "arm": "buttons"
+  }
+ ],
+ "expect": {
+  "number.number_value": "40"
+ },
+ "route": "island",
+ "compare": "route",
+ "card": {
+  "type": "custom:mushroom-number-card",
+  "entity": "number.number_value",
+  "display_mode": "buttons"
+ },
+ "fixture": {
+  "states": {
+   "number.number_value": {
+    "state": "40",
+    "last_changed": "-1h",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "unit_of_measurement": "%",
+     "friendly_name": "Aquarium Light Level"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "number.number_value",
+    "pl": "demo",
+    "di": "dev-aquarium",
+    "en": "Light Level",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-aquarium",
+    "name": "Aquarium"
+   }
+  ]
+ }
+}

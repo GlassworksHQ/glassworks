@@ -1,0 +1,357 @@
+{
+ "case": "s-shopping-list-hide_create-true",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 593
+ },
+ "docSize": {
+  "width": 960,
+  "height": 625
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 576.5,
+   "type": "hui-shopping-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active",
+   "x": 17,
+   "y": 23.61,
+   "w": 39.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Replace the hallway bulb",
+   "x": 65,
+   "y": 77.61,
+   "w": 153.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 2 days",
+   "x": 83,
+   "y": 99,
+   "w": 47.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Descale the kettle",
+   "x": 65,
+   "y": 159.19,
+   "w": 110.55,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today",
+   "x": 83,
+   "y": 180.58,
+   "w": 32.31,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Test the smoke alarms",
+   "x": 65,
+   "y": 240.77,
+   "w": 141.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 2 weeks",
+   "x": 83,
+   "y": 262.16,
+   "w": 56.58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Completed",
+   "x": 17,
+   "y": 334.95,
+   "w": 68.34,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Clean the dryer filter",
+   "x": 65,
+   "y": 388.95,
+   "w": 124.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3 days ago",
+   "x": 83,
+   "y": 410.34,
+   "w": 57.86,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water the plants",
+   "x": 65,
+   "y": 470.53,
+   "w": 101.56,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10 hours ago",
+   "x": 83,
+   "y": 491.92,
+   "w": 69.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wipe the oven door",
+   "x": 65,
+   "y": 544.11,
+   "w": 119.52,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "3",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 4
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Replace the hallway bulb",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": "2026-11-14",
+       "description": null
+      },
+      {
+       "summary": "Descale the kettle",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": "2026-11-12",
+       "description": null
+      },
+      {
+       "summary": "Clean the dryer filter",
+       "uid": "item-3",
+       "status": "completed",
+       "due": "2026-11-09",
+       "description": null
+      },
+      {
+       "summary": "Water the plants",
+       "uid": "item-4",
+       "status": "completed",
+       "due": "2026-11-11",
+       "description": null
+      },
+      {
+       "summary": "Test the smoke alarms",
+       "uid": "item-5",
+       "status": "needs_action",
+       "due": "2026-11-24",
+       "description": null
+      },
+      {
+       "summary": "Wipe the oven door",
+       "uid": "item-6",
+       "status": "completed",
+       "due": null,
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Replace the hallway bulb",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": "2026-11-14",
+       "description": null
+      },
+      {
+       "summary": "Descale the kettle",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": "2026-11-12",
+       "description": null
+      },
+      {
+       "summary": "Clean the dryer filter",
+       "uid": "item-3",
+       "status": "completed",
+       "due": "2026-11-09",
+       "description": null
+      },
+      {
+       "summary": "Water the plants",
+       "uid": "item-4",
+       "status": "completed",
+       "due": "2026-11-11",
+       "description": null
+      },
+      {
+       "summary": "Test the smoke alarms",
+       "uid": "item-5",
+       "status": "needs_action",
+       "due": "2026-11-24",
+       "description": null
+      },
+      {
+       "summary": "Wipe the oven door",
+       "uid": "item-6",
+       "status": "completed",
+       "due": null,
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

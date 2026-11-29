@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: ticks = \"quarter\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "ticks",
+   "arm": "quarter"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "ticks": "quarter"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

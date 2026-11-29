@@ -1,0 +1,23 @@
+{
+ "title": "card:custom:mushroom-title-card: alignment = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "alignment",
+   "arm": "empty"
+  }
+ ],
+ "route": "island",
+ "compare": "route",
+ "card": {
+  "type": "custom:mushroom-title-card",
+  "alignment": ""
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

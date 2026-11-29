@@ -213,14 +213,16 @@ jobs:
           python3 tools/vitro-parity/cards.py fetch
 
       # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
+      # The parity harness's generated cases run in vitro-parity-generated, beside this job.
       - name: Unit tests
         env:
           GW_VITRO_ISLAND_E2E: '1'
-        run: ./gradlew --no-daemon --parallel test
+        run: ./gradlew --no-daemon --parallel test '-PvitroParitySkip=s-*,x-*'
 
       # When the Vitro parity harness fails, its report says which card drifted and how (HA, Vitro and the diff side
       # by side), and the test's XML lists every failing case: the log only shows the assertion's line.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: parity-report
         if: failure()
         with:
           name: vitro-parity-report
@@ -229,6 +231,13 @@ jobs:
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
           retention-days: 7
           if-no-files-found: ignore
+      # Whoever reads the failed check sees which cases fail and where each one's HA | Vitro | diff strip is, without
+      # opening the log (tools/vitro-parity/summary.py, shared with the device parity run).
+      - name: Vitro parity summary
+        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        env:
+          ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
+        run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
 
       # Saved only when the tests fetched a jar the restored copy didn't have, and never by a PR.
       - name: Robolectric's jars, what changed
@@ -304,6 +313,113 @@ jobs:
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+
+  vitro-parity-generated:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Same toolchain as release.yml. setup-gradle restores Gradle's caches, the build cache among them, from
+      # what runs on main saved (a PR only reads them), so a PR rebuilds and retests only what it changed: every
+      # test declares the repo files it reads (build-logic, readsRepoFiles).
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+
+      # ContentScriptReadyTest runs the web extension's content.js under node; on CI it fails without it.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      # Robolectric fetches its Android jars (android-all-instrumented, one per SDK a test runs on) from Maven Central
+      # while the tests run, outside Gradle's caches. A failed fetch fails the whole test class: 6 of the 13 red app
+      # runs on 2026-11-18 and 19. Named by Robolectric's version; runs that aren't for a PR save what they fetched.
+      - name: Robolectric's version
+        id: robolectric
+        run: |
+          v=$(git grep -h -oE 'org\.robolectric:robolectric:[0-9][0-9A-Za-z.-]*' -- '*.gradle.kts' | cut -d: -f3 | sort -u | paste -sd+ -)
+          echo "version=${v:-none}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: robolectric-jars
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
+          restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
+
+      # The generated parity cases' islands (ParityIslands) are drawn by headless Chromium, as the island end to end's: from
+      # Vitro's own store and bridge. Playwright's headless shell (by the parity tools' pinned playwright-core) and the
+      # parity harness's pinned cards (checked by SHA-256), both cached.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: vitro-islands
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/glassworks-perf/cards
+          key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
+      # The headless shell's one library the runner image lacks (Playwright's --with-deps also pulled fonts and Mesa
+      # through a fresh apt-get, about 97 s a run; the cards draw Latin text in the runner's own fonts).
+      - name: libgbm1
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgbm1
+      - name: The island end to end's browser and cards
+        run: |
+          npm ci --prefix tools/vitro-parity
+          node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          python3 tools/vitro-parity/cards.py fetch
+
+      # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
+      # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*), beside the
+      # app job so neither runs past its time: Vitro against HA's references, islands drawn, and the a11y walk over the
+      # same cases. The app job runs every other case.
+      - name: Vitro parity, generated cases
+        env:
+          GW_VITRO_ISLAND_E2E: '1'
+        run: >-
+          ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
+          '-PvitroParityCases=s-*,x-*'
+
+      # The branch sweep's coverage per card (tools/vitro-parity/sweep.py): arms found in the upstream source, arms with
+      # a case, and arms whose case matches HA. The "pass % of drawn" column is the number to watch.
+      - name: Vitro branch coverage
+        if: always() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        run: |
+          python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json \
+            --md engines/engine-vitro/build/reports/vitro-parity/coverage.md --json engines/engine-vitro/build/reports/vitro-parity/coverage.json \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: parity-report
+        if: failure()
+        with:
+          name: vitro-parity-generated-report
+          path: |
+            engines/engine-vitro/build/reports/vitro-parity/
+            engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Vitro parity summary
+        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        env:
+          ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
+        run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   libs-api23:
     needs: changes
@@ -610,6 +726,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/vitro-parity-venv"
           "$RUNNER_TEMP/vitro-parity-venv/bin/pip" install --quiet --require-hashes -r tools/vitro-parity/requirements.txt
           "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest discover -s tools/vitro-parity/test -v
+          # The branch extractor's test parses TypeScript (branches.mjs): the tools' pinned packages, without scripts.
+          npm ci --prefix tools/vitro-parity --ignore-scripts --no-audit --no-fund
           node --test tools/vitro-parity/test/*.test.mjs
       - name: Docs links
         run: python3 tools/check-doc-links.py

@@ -1,0 +1,370 @@
+{
+ "case": "s-shopping-list-title-living-room",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 666
+ },
+ "docSize": {
+  "width": 960,
+  "height": 697
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 649.3,
+   "type": "hui-shopping-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living Room",
+   "x": 17,
+   "y": 21,
+   "w": 128.86,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active",
+   "x": 17,
+   "y": 96.41,
+   "w": 39.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Replace the hallway bulb",
+   "x": 65,
+   "y": 150.41,
+   "w": 153.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 2 days",
+   "x": 83,
+   "y": 171.8,
+   "w": 47.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Descale the kettle",
+   "x": 65,
+   "y": 231.98,
+   "w": 110.55,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today",
+   "x": 83,
+   "y": 253.38,
+   "w": 32.31,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Test the smoke alarms",
+   "x": 65,
+   "y": 313.56,
+   "w": 141.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 2 weeks",
+   "x": 83,
+   "y": 334.95,
+   "w": 56.58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Completed",
+   "x": 17,
+   "y": 407.75,
+   "w": 68.34,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Clean the dryer filter",
+   "x": 65,
+   "y": 461.75,
+   "w": 124.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3 days ago",
+   "x": 83,
+   "y": 483.14,
+   "w": 57.86,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water the plants",
+   "x": 65,
+   "y": 543.33,
+   "w": 101.56,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10 hours ago",
+   "x": 83,
+   "y": 564.72,
+   "w": 69.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wipe the oven door",
+   "x": 65,
+   "y": 616.91,
+   "w": 119.52,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "3",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 4
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Replace the hallway bulb",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": "2026-11-14",
+       "description": null
+      },
+      {
+       "summary": "Descale the kettle",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": "2026-11-12",
+       "description": null
+      },
+      {
+       "summary": "Clean the dryer filter",
+       "uid": "item-3",
+       "status": "completed",
+       "due": "2026-11-09",
+       "description": null
+      },
+      {
+       "summary": "Water the plants",
+       "uid": "item-4",
+       "status": "completed",
+       "due": "2026-11-11",
+       "description": null
+      },
+      {
+       "summary": "Test the smoke alarms",
+       "uid": "item-5",
+       "status": "needs_action",
+       "due": "2026-11-24",
+       "description": null
+      },
+      {
+       "summary": "Wipe the oven door",
+       "uid": "item-6",
+       "status": "completed",
+       "due": null,
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Replace the hallway bulb",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": "2026-11-14",
+       "description": null
+      },
+      {
+       "summary": "Descale the kettle",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": "2026-11-12",
+       "description": null
+      },
+      {
+       "summary": "Clean the dryer filter",
+       "uid": "item-3",
+       "status": "completed",
+       "due": "2026-11-09",
+       "description": null
+      },
+      {
+       "summary": "Water the plants",
+       "uid": "item-4",
+       "status": "completed",
+       "due": "2026-11-11",
+       "description": null
+      },
+      {
+       "summary": "Test the smoke alarms",
+       "uid": "item-5",
+       "status": "needs_action",
+       "due": "2026-11-24",
+       "description": null
+      },
+      {
+       "summary": "Wipe the oven door",
+       "uid": "item-6",
+       "status": "completed",
+       "due": null,
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

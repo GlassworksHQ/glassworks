@@ -1,0 +1,130 @@
+{
+ "title": "card:custom:bubble-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "attribute",
+   "arm": "unset"
+  },
+  {
+   "field": "button_action",
+   "arm": "unset"
+  },
+  {
+   "field": "button_type",
+   "arm": "switch"
+  },
+  {
+   "field": "card_layout",
+   "arm": "unset"
+  },
+  {
+   "field": "card_type",
+   "arm": "button"
+  },
+  {
+   "field": "entity",
+   "arm": "light-light-on-dimmed"
+  },
+  {
+   "field": "force_icon",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "modules",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "rows",
+   "arm": "unset"
+  },
+  {
+   "field": "scrolling_effect",
+   "arm": "unset"
+  },
+  {
+   "field": "show_attribute",
+   "arm": "unset"
+  },
+  {
+   "field": "show_icon",
+   "arm": "unset"
+  },
+  {
+   "field": "show_last_changed",
+   "arm": "unset"
+  },
+  {
+   "field": "show_last_updated",
+   "arm": "unset"
+  },
+  {
+   "field": "show_name",
+   "arm": "unset"
+  },
+  {
+   "field": "show_state",
+   "arm": "unset"
+  },
+  {
+   "field": "use_accent_color",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "switch",
+  "entity": "light.light_on_dimmed"
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

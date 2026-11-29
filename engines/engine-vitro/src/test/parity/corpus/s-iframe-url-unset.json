@@ -1,0 +1,21 @@
+{
+ "title": "card:iframe: url = left out (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "url",
+   "arm": "unset"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "iframe"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

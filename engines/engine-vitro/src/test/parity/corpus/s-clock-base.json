@@ -1,0 +1,68 @@
+{
+ "title": "card:clock: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "border",
+   "arm": "unset"
+  },
+  {
+   "field": "clock_size",
+   "arm": "unset"
+  },
+  {
+   "field": "clock_style",
+   "arm": "unset"
+  },
+  {
+   "field": "date_format",
+   "arm": "unset"
+  },
+  {
+   "field": "face_style",
+   "arm": "unset"
+  },
+  {
+   "field": "no_background",
+   "arm": "unset"
+  },
+  {
+   "field": "seconds_motion",
+   "arm": "unset"
+  },
+  {
+   "field": "show_seconds",
+   "arm": "unset"
+  },
+  {
+   "field": "ticks",
+   "arm": "unset"
+  },
+  {
+   "field": "time_format",
+   "arm": "unset"
+  },
+  {
+   "field": "time_zone",
+   "arm": "unset"
+  },
+  {
+   "field": "title",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "clock"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "title": "card:iframe: hide_background = false (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "hide_background",
+   "arm": "false"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "iframe",
+  "url": "/local/vitro-harness-fixtures/images/album.png",
+  "hide_background": false
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

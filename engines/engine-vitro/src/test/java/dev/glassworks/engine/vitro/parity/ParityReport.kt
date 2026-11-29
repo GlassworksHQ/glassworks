@@ -197,19 +197,7 @@ class ParityBaseline(private val file: File) {
     /** Why [m] is worse than the known drift for [key], or empty when it isn't. */
     fun worse(key: String, m: ParityMeasure, t: Threshold = Threshold()): List<String> {
         val b = entry(key) ?: return listOf("not in baseline.json")
-        return buildList {
-            if (m.pixel.tolerant > b.optDouble("pixel", 0.0) + PIXEL_SLACK) add("pixels ${pct(m.pixel.tolerant)} > baseline ${pct(b.optDouble("pixel"))}")
-            val known = boundsOf(b)
-            if (m.bounds > known + BOUNDS_SLACK) add("bounds Δ${num(m.bounds)} > baseline ${num(known)}")
-            // An entry from before the region check has none: the case's own threshold is what it was held to.
-            val region = max(b.optDouble("region", 0.0), t.region)
-            if (m.pixel.region > region + REGION_SLACK) add("region Δ${num2(m.pixel.region)} > baseline ${num2(region)}")
-            if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
-            if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
-            // Vitro's card count minus HA's: a known mismatch is accepted as it is, a new or changed one isn't.
-            val slots = m.slotsVitro - m.slotsHa
-            if (slots != 0 && slots != b.optInt("slotDelta", 0)) add("Vitro shows ${m.slotsVitro} card(s) for HA's ${m.slotsHa}; baseline: ${b.optInt("slotDelta", 0)} more")
-        }
+        return worseThan(b, m, t)
     }
 
     /** Rewrites the entries of the cases in [results]; entries for cases that didn't run stay as they are. */
@@ -242,6 +230,21 @@ class ParityBaseline(private val file: File) {
     }
 
     companion object {
+        /** Why [m] is worse than the measures recorded in [b] (a baseline.json or open.json entry), with the slack. */
+        fun worseThan(b: JSONObject, m: ParityMeasure, t: Threshold = Threshold()): List<String> = buildList {
+            if (m.pixel.tolerant > b.optDouble("pixel", 0.0) + PIXEL_SLACK) add("pixels ${pct(m.pixel.tolerant)} > baseline ${pct(b.optDouble("pixel"))}")
+            val known = boundsOf(b)
+            if (m.bounds > known + BOUNDS_SLACK) add("bounds Δ${num(m.bounds)} > baseline ${num(known)}")
+            // An entry from before the region check has none: the case's own threshold is what it was held to.
+            val region = max(b.optDouble("region", 0.0), t.region)
+            if (m.pixel.region > region + REGION_SLACK) add("region Δ${num2(m.pixel.region)} > baseline ${num2(region)}")
+            if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
+            if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
+            // Vitro's card count minus HA's: a known mismatch is accepted as it is, a new or changed one isn't.
+            val slots = m.slotsVitro - m.slotsHa
+            if (slots != 0 && slots != b.optInt("slotDelta", 0)) add("Vitro shows ${m.slotsVitro} card(s) for HA's ${m.slotsHa}; baseline: ${b.optInt("slotDelta", 0)} more")
+        }
+
         /** baseline.json's bounds for a card Vitro doesn't draw at all (no slot to measure). */
         const val UNBOUNDED = "unbounded"
 
@@ -262,7 +265,7 @@ class ParityBaseline(private val file: File) {
 
 /**
  * open.json: cases Vitro draws wrong today whose fix an open PR owns, per frame/case, each with its `owner` (the PR,
- * `#928`) and `reason`. Unlike baseline.json, which is for drift HA's and Vitro's text engines can't avoid (sub-pixel
+ * `#928`), the `issue` that tracks the bug (never only a note) and `reason`. Unlike baseline.json, which is for drift HA's and Vitro's text engines can't avoid (sub-pixel
  * metrics), these are real bugs: the run reports them as open (not failing, so the case can land before its fix) and
  * fails once one matches, so the fix drops its entry and the case guards it from then on. A case is never in both files.
  */
@@ -272,6 +275,8 @@ class ParityOpen(private val file: File) {
     /** The entry for [key] (`frame/case`), or null. An entry without an owner PR is an error, not an open bug. */
     fun entry(key: String): JSONObject? = json.optJSONObject(key)?.also {
         require(Regex("^#\\d+$").matches(it.optString("owner"))) { "open.json $key: `owner` must be the PR that fixes it (#123)" }
+        require(Regex("^#\\d+$").matches(it.optString("issue"))) { "open.json $key: `issue` must be the GitHub issue that tracks the bug (#123)" }
+        require(it.has("pixel")) { "open.json $key: record the case's measures (pixel, bounds, font, missingText, region, slotDelta) so it can't get worse unseen" }
         require(it.optString("reason").isNotBlank()) { "open.json $key: `reason` says what Vitro draws wrong" }
     }
 
@@ -283,11 +288,15 @@ class ParityOpen(private val file: File) {
      * is still [over] its threshold, and ERROR once it matches (drop the entry) or when baseline.json lists it too
      * ([inBaseline]).
      */
-    fun judge(key: String, over: List<String>, inBaseline: Boolean): Pair<ParityStatus, List<String>>? {
+    fun judge(key: String, over: List<String>, inBaseline: Boolean, m: ParityMeasure? = null, t: Threshold = Threshold()): Pair<ParityStatus, List<String>>? {
         val bug = describe(key) ?: return null
+        // The case's measures when the entry was written: an open case that gets worse than them is a regression,
+        // so the known bug can't hide a new one in the same card (or the same dashboard).
+        val worse = if (m != null) ParityBaseline.worseThan(entry(key)!!, m, t).map { it.replace("baseline", "open.json") } else emptyList()
         return when {
             inBaseline -> ParityStatus.ERROR to listOf("listed in both open.json and baseline.json: an open bug isn't drift")
             over.isEmpty() -> ParityStatus.ERROR to listOf("matches HA now: drop it from open.json ($bug)")
+            worse.isNotEmpty() -> ParityStatus.REGRESSION to over + worse + "worse than open.json records for it ($bug)"
             else -> ParityStatus.OPEN to over + bug
         }
     }

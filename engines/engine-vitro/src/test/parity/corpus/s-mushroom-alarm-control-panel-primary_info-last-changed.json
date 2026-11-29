@@ -1,0 +1,52 @@
+{
+ "title": "card:custom:mushroom-alarm-control-panel-card: primary_info = \"last-changed\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "primary_info",
+   "arm": "last-changed"
+  }
+ ],
+ "expect": {
+  "alarm_control_panel.alarm_control_panel_disarmed": "disarmed"
+ },
+ "route": "island",
+ "compare": "route",
+ "card": {
+  "type": "custom:mushroom-alarm-control-panel-card",
+  "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+  "primary_info": "last-changed"
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_disarmed": {
+    "state": "disarmed",
+    "last_changed": "-2h",
+    "attributes": {
+     "code_format": "number",
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.alarm_control_panel_disarmed",
+    "pl": "manual",
+    "di": "dev-house",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}
