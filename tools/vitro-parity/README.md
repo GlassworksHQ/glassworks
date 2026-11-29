@@ -22,7 +22,7 @@ tools/vitro-parity/run.sh --refresh --ha 2026.11  # the cases that keep HA 2026.
 ./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*'
 ```
 
-Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
+Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. `-PvitroParitySkip=s-*,x-*` leaves cases out (CI's app job leaves the generated ones to the `vitro-parity-generated` job, which runs beside it). The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
 
 The capture tool's helpers (options, asset paths, scrubbing, which cards are slots) have their own tests, which need nothing but Node: `npm test --prefix tools/vitro-parity`. The fake HA's parity home, the corpus's fixtures and the state matrix have theirs in Python: `python3 -m unittest discover -s tools/vitro-parity/test`.
 

@@ -49,7 +49,13 @@ object ParityFiles {
      * Whether -PvitroParityCases selects [id]: every case without it, else an entry that names it or a glob that matches
      * it (`s-tile-*`, a subset of a generated sweep).
      */
-    fun selects(id: String): Boolean = onlyCases?.any { matches(it, id) } ?: true
+    fun selects(id: String): Boolean = (onlyCases?.any { matches(it, id) } ?: true) && skipCases.none { matches(it, id) }
+
+    /**
+     * -PvitroParitySkip=s-*,x-*: cases left out of this run (globs too). CI's app job leaves the generated cases to a job
+     * of their own, beside it, so neither runs past its time.
+     */
+    val skipCases: Set<String> get() = System.getProperty("vitro.parity.skip")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
 
     fun matches(entry: String, id: String): Boolean =
         if ('*' in entry) Regex(entry.split('*').joinToString(".*") { Regex.escape(it) }).matches(id) else entry == id

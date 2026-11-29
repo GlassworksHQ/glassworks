@@ -76,12 +76,15 @@ class VitroA11yCorpusTest {
             Locale.setDefault(locale)
         }
         // Known problems, each with its issue (a11y-open.json): reported, never a failure until they're fixed, when
-        // the line must go. Only a full run can tell a fixed one from one whose case didn't run.
+        // the line must go.
         val known = File(root, "a11y-open.json").takeIf { it.isFile }?.let { org.json.JSONObject(it.readText()) } ?: org.json.JSONObject()
         val listed = known.keys().asSequence().filter { !it.startsWith("_") }.toSet()
         listed.forEach { require(Regex("^#\\d+$").matches(known.getString(it))) { "a11y-open.json: \"$it\" needs the issue that tracks it (#123)" } }
         val fresh = problems.filter { it !in listed }
-        val fixed = if (ParityFiles.onlyCases == null) listed.filter { it !in problems } else emptyList()
+        // A listed control is fixed when its case ran and the walk no longer finds it (a run of part of the corpus
+        // can't tell for the cases it left out).
+        val ran = cases.map { it.id }.toSet()
+        val fixed = listed.filter { it.substringBefore(':').substringBefore(" more-info") in ran && it !in problems }
         if (fresh.isNotEmpty() || fixed.isNotEmpty()) {
             fail("${fresh.size} control(s) TalkBack or a keyboard can't use:\n" + fresh.joinToString("\n") +
                 (if (fixed.isEmpty()) "" else "\nfixed now, drop from a11y-open.json:\n" + fixed.joinToString("\n")))
