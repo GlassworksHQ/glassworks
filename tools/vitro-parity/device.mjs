@@ -192,6 +192,11 @@ async function main() {
     await new Promise((r) => setTimeout(r, 1500));
     const whoami = (await shell('id -u')).trim();
     if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
+    // The app's Java heap: an AVD made without a heap size gets 16 MB, which a screen's screenshot alone outgrows,
+    // and every screen then risks an OutOfMemoryError that reads as a crash. Said, so a run on one can be told apart.
+    const heap = (await shell('getprop dalvik.vm.heapgrowthlimit')).trim() || (await shell('getprop dalvik.vm.heapsize')).trim();
+    const heapMb = parseInt(heap, 10) * (/g$/i.test(heap) ? 1024 : 1);
+    if (heapMb < 128) console.warn(`device parity: the emulator's app heap is ${heap}: screens will run out of memory (give the AVD vm.heapSize=512, the runner heap-size: 512M)`);
     const deviceTz = (await shell('getprop persist.sys.timezone')).trim();
     if (tz && deviceTz !== tz) {
       await shell(`setprop persist.sys.timezone ${tz}`);
