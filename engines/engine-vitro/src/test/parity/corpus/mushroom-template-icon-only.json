@@ -1,0 +1,25 @@
+{
+ "title": "Mushroom template card with an icon and no text: no ha-tile-info",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "icon": "mdi:sofa",
+  "color": "teal",
+  "entity": "light.reading_lamp"
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Reading lamp"
+    }
+   }
+  }
+ }
+}

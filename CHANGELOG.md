@@ -46,6 +46,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 
 
+
 ### Changed
 - **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
   rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
@@ -70,12 +71,15 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Assistant for its states as soon as it gets the layout.
 
 
+
 ### Fixed
-- **Vitro puts your cards where Home Assistant does.** With Vitro on, a sections view now stacks a smaller card
-  beside a taller one, such as a Mushroom light with its brightness bar next to a light and a cover, instead of
-  starting a new row under it. A masonry view puts each card in the same column as Home Assistant, a stack-in-card
-  room included, and a custom card in a small browser view of its own fills its slot in a sections grid as it does in
-  Home Assistant. In layout-card's grid, a card next to a taller one grows to the same height.
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
+- **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
+  microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
   lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
   pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
@@ -150,6 +154,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
   of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
   Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
+- **Vitro puts your cards where Home Assistant does.** With Vitro on, a sections view now stacks a smaller card
+  beside a taller one, such as a Mushroom light with its brightness bar next to a light and a cover, instead of
+  starting a new row under it. A masonry view puts each card in the same column as Home Assistant, a stack-in-card
+  room included, and a custom card in a small browser view of its own fills its slot in a sections grid as it does in
+  Home Assistant. In layout-card's grid, a card next to a taller one grows to the same height.
 
 ## [0.9.0] - 2026-11-24
 

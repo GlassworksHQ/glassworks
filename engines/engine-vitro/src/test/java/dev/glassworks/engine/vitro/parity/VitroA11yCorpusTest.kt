@@ -75,7 +75,17 @@ class VitroA11yCorpusTest {
         } finally {
             Locale.setDefault(locale)
         }
-        if (problems.isNotEmpty()) fail("${problems.size} control(s) TalkBack or a keyboard can't use:\n" + problems.joinToString("\n"))
+        // Known problems, each with its issue (a11y-open.json): reported, never a failure until they're fixed, when
+        // the line must go. Only a full run can tell a fixed one from one whose case didn't run.
+        val known = File(root, "a11y-open.json").takeIf { it.isFile }?.let { org.json.JSONObject(it.readText()) } ?: org.json.JSONObject()
+        val listed = known.keys().asSequence().filter { !it.startsWith("_") }.toSet()
+        listed.forEach { require(Regex("^#\\d+$").matches(known.getString(it))) { "a11y-open.json: \"$it\" needs the issue that tracks it (#123)" } }
+        val fresh = problems.filter { it !in listed }
+        val fixed = if (ParityFiles.onlyCases == null) listed.filter { it !in problems } else emptyList()
+        if (fresh.isNotEmpty() || fixed.isNotEmpty()) {
+            fail("${fresh.size} control(s) TalkBack or a keyboard can't use:\n" + fresh.joinToString("\n") +
+                (if (fixed.isEmpty()) "" else "\nfixed now, drop from a11y-open.json:\n" + fixed.joinToString("\n")))
+        }
     }
 }
 

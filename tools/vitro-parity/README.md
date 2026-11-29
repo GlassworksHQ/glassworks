@@ -83,7 +83,7 @@ A local corpus's real HA comes from `~/.t3/glassworks-m1/vitro-parity/ha.json` (
 | Path | What |
 |---|---|
 | `engines/engine-vitro/src/test/parity/frames.json` | The panels: S1 960×480 CSS at 1.5, Pixel Tablet 1280×800 at 2, Mirror 720×1280 at 1.5, and whether each has a touch screen |
-| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), `compare: route` checks only that route (a case Vitro hands off, with no reference), `generated` marks a case a generator writes (`matrix.py`, `sweep.py`, `combos.py`), and `branches` lists the source branch arms a sweep case covers |
+| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), `before` makes it a state change (see [State changes](#state-changes)), `compare: route` checks only that route (a case Vitro hands off, with no reference), `generated` marks a case a generator writes (`matrix.py`, `sweep.py`, `combos.py`), and `branches` lists the source branch arms a sweep case covers |
 | `…/refs/<frame>/<case>.png` and `.json` | Home Assistant's render and what came with it |
 | `…/refs/shared.json` | HA's version, the config fields Vitro reads, and the themes |
 | `…/home.json` | The fake HA's shared inputs: the fixed instant, the config, the themes and the signed-in user |
@@ -91,7 +91,8 @@ A local corpus's real HA comes from `~/.t3/glassworks-m1/vitro-parity/ha.json` (
 | `…/fixtures/` | A case's own pictures (`images/`), stylesheets and fonts, at `/local/vitro-harness-fixtures/` on HA's origin. The capture answers those requests in the browser and adds each sheet to HA's page the way HA loads a `type: css` resource, so nothing is added to Home Assistant. Vitro gets the same files from the fixture server |
 | `…/baseline.json` | Known drift per `frame/case`, with a `reason` |
 | `…/branches.json` | Every config field each native target's upstream render path reads, and each branch arm on it, from `branches.mjs` (see [The branch sweep](#the-branch-sweep-cases-from-the-upstream-source)) |
-| `…/open.json` | Known mismatches per `frame/case`, each with the `owner` of its fix and a `reason` (see [Open bugs](#open-bugs-openjson)) |
+| `…/open.json` | Known mismatches per `frame/case`, each with the `owner` of its fix, the `issue` that tracks it, its measures and a `reason` (see [Open bugs](#open-bugs-openjson)) |
+| `…/a11y-open.json` | Controls `VitroA11yCorpusTest` finds TalkBack or a keyboard can't use today, each with the issue that tracks it: the test fails on any other, and on a listed one that's fixed |
 
 A local corpus (`--local [dir]`, default `~/.t3/glassworks-m1/vitro-parity/harness-local`) has the same layout. Its cases name a real dashboard view instead of a card, `{"dashboard": "s1-home-vitro", "view": "home", "frames": ["s1"]}`, and compare the whole view: every card slot in order, plus the full page.
 
@@ -173,6 +174,21 @@ Since the strict compat rule, a card Vitro draws claims only the options it draw
 
 The harness works out the route itself before it renders a case. A case whose route differs from what it says fails, because that's a change in what Vitro claims to draw. An `open.json` entry on a `frontend` case fails too, since nothing would ever check the bug it names.
 
+### State changes
+
+A case with `before` checks what a card has to undo when its entity changes: a badge that has to go, controls that
+come back, a "not found" card that gives way. A static case draws the card straight into one state and can't see that.
+
+```json
+"before": { "states": { "light.kitchen_pendant": { "state": "unavailable", "attributes": { "friendly_name": "Kitchen pendant" } }, "sensor.attic": null } }
+```
+
+Vitro draws the case with the `before` states first (`null`: the entity doesn't exist yet), then with the reference's
+states, as HA's subscription would send them, and the second drawing is compared. HA's reference is the case's own
+fixture, captured as usual: HA's cards draw a state the same whatever came before it, so `capture.mjs` ignores the key.
+Each card family's [source audit](../../engines/engine-vitro/docs/source-audit/README.md) lists its state changes and
+the `*-transition-*` cases that check them.
+
 ### More Info cases
 
 A case with `more_info` opens HA's More Info dialog for that entity over the card's view, as a tap on the card would (`hass-more-info`), and compares the dialog instead of the card: its surface is the one slot (HA's `<dialog>`, a centered dialog or a bottom sheet as `ha-adaptive-dialog` picks for the window), its texts are the dialog's own, and its PNG is the window as it shows the dialog (never grown or shot full page, because the sheet's height follows the window). Vitro opens its sheet over the same view and crops its surface. The history and statistics calls the dialog makes are recorded and answered like a graph card's. HA's Settings and menu buttons are admin-only pages Vitro's sheet doesn't offer, so the `more-info-*` cases mask them.
@@ -241,7 +257,7 @@ A case over its threshold is a **known drift** if `baseline.json` lists it and i
 
 The baseline is for drift Vitro can't remove because it comes from the two text engines, such as text metrics and anti-aliasing. A case Vitro draws wrong goes in the corpus's `open.json` instead, even before anyone fixes it, keyed `frame/case` with its `owner` (the PR that fixes it, or `#799` for one filed on the exp/vitro list with no fixer yet) and a `reason` that says what's wrong:
 
-Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"`), so a known difference is never only a note: a run fails on an entry without one, and `ParityHarnessSelfTest` checks every committed entry.
+Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"`), so a known difference is never only a note, and records the case's measures when it was written (`pixel`, `bounds`, `font`, `missingText`, `region`, `slotDelta`, as `baseline.json` does): an open case that gets worse than them fails as a regression, so a known bug can't hide a new one in the same card or dashboard. A run fails on an entry without them, and `ParityHarnessSelfTest` checks every committed entry.
 
 - **Over its threshold, listed in `open.json`:** the run reports it as **open**, not as a regression, and doesn't fail on it.
 - **Back within its threshold, still listed:** the run **fails** with "matches HA now: drop it from open.json". The fix's PR removes the entry, and from then on the case guards the fix.
