@@ -1605,6 +1605,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         var iconName = ""
         var iconColor: Int? = null
         var pictureUrl = ""
+        /**
+         * The card's `picture` as rendered. HA keeps `ha-tile-icon` (and its badge and icon action) for any truthy
+         * picture, even one that fails to load, so the icon box follows this, not [pictureUrl], which a failed load
+         * clears so the next delivery asks again.
+         */
+        var pictureValue = ""
         /** The picture of [pictureUrl] has loaded: until then (or when it fails) the icon shows. */
         var pictureLoaded = false
         var badgeIconName = ""
@@ -1616,7 +1622,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
          * named after its entity, or what a tap does, for TalkBack.
          */
         fun refreshContent() {
-            val noIcon = iconName.isBlank() && pictureUrl.isBlank()
+            val noIcon = iconName.isBlank() && pictureValue.isBlank()
             val noText = primary.text.isNullOrBlank() && secondary.text.isNullOrBlank()
             mushroom?.row?.visibility = if (noIcon && noText) GONE else VISIBLE
             if (fixedInfo) labels.translationY = if (noIcon) 0f else -6f * ctx.dp
@@ -1625,7 +1631,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         fun refreshAvatar() {
             // template-card.ts renders `ha-tile-icon` only for `icon || picture`: with neither, no shape at all.
-            val noIcon = iconName.isBlank() && pictureUrl.isBlank()
+            val noIcon = iconName.isBlank() && pictureValue.isBlank()
             avatarFrame.visibility = if (noIcon) GONE else VISIBLE
             refreshContent()
             // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so
@@ -1680,7 +1686,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             text = sb
             visibility = if (v.isEmpty()) GONE else VISIBLE
         }
-        bindTpl("primary", config.name(null).orEmpty()) { v -> primary.setLine(v); refreshContent() }
+        // template-card.ts reads `primary` alone: a `name` is not its text.
+        bindTpl("primary", "") { v -> primary.setLine(v); refreshContent() }
         bindTpl("secondary", "") { v -> secondary.setLine(v); refreshContent() }
         bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
         // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins when both are set.
@@ -1689,7 +1696,14 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             iconColor = templateCssColor(v); refreshAvatar()
         }
         bindTpl("picture", "") { v ->
-            if (v == pictureUrl) return@bindTpl
+            val valueChanged = v != pictureValue
+            pictureValue = v
+            if (v == pictureUrl) {
+                // Same URL, but after a failed load `pictureUrl` is blank while the value wasn't: a value that now
+                // goes blank still drops the icon box, as Mushroom does as soon as `picture` is empty.
+                if (valueChanged) refreshAvatar()
+                return@bindTpl
+            }
             // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails).
             pictureUrl = v
             pictureLoaded = false
