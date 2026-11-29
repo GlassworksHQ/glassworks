@@ -188,6 +188,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   tile's state line no longer cuts off a part Home Assistant still shows. An unavailable fan, light or switch tile
   keeps its grey round icon background. In an entities card, an unavailable row's icon is grey and its switch is
   dimmed and can't be flipped, and a dimmed light's icon is darker, as in Home Assistant.
+- **Vitro keeps long dashboards lined up with Home Assistant, and card-mod reaches cards in browser views.** With
+  Vitro on, Mushroom chips and the media control card are now exactly Home Assistant's height on panels with a 1.5x
+  screen, such as the S1, so the cards under them no longer creep a few pixels up a long column. A template card's
+  `disabled` color is Home Assistant's dim gray in dark mode. A custom card in a small browser view of its own now
+  follows its card-mod style, such as `background: none; border: none`, even when card-mod is loaded with
+  `extra_module_url` rather than as a dashboard resource, and no card outline shows behind it.
 
 ## [0.9.0] - 2026-11-24
 

@@ -4670,11 +4670,15 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 setColor(st.background)
                 if (border > 0) setStroke(border, st.borderColor)
             }
-            // box-sizing: content-box: the border sits outside --chip-height.
-            val h = chipPx(st.height)
-            minimumHeight = h + 2 * border
-            minimumWidth = h + 2 * border
-            setPadding(chipPx(st.paddingX) + border, border, chipPx(st.paddingX) + border, border)
+            // box-sizing: content-box: the border sits outside --chip-height. Chrome lays the chip out at fractional
+            // CSS px and snaps its edges to device pixels, so at 1.5x a 1 px border is 2 px before the content and 1
+            // after it, and the chip is 57 px (38 CSS px), not 54 + 1 + 1 (#1048).
+            val lead = if (border > 0) chipPx(st.borderWidth).coerceAtLeast(1) else 0
+            val outer = chipPx(st.height + 2 * (if (border > 0) st.borderWidth else 0f)).coerceAtLeast(chipPx(st.height) + 2 * border)
+            val trail = if (border > 0) (outer - chipPx(st.height) - lead).coerceAtLeast(1) else 0
+            minimumHeight = outer
+            minimumWidth = outer
+            setPadding(chipPx(st.paddingX) + lead, lead, chipPx(st.paddingX) + trail, trail)
             isClickable = true
             applyHaRipple(this, radiusPx, ctx.theme.dark)
         }

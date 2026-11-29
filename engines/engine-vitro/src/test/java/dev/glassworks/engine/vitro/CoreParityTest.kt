@@ -215,7 +215,8 @@ class CoreParityTest {
         templates.push("states(entity)", "on for a while")
         assertEquals("on for a while", m.secondary.text.toString())
         templates.push("is_state", "disabled")
-        assertEquals(0xFFBDBDBD.toInt(), m.iconColor)
+        // HA's `var(--disabled-color)`, the dark theme's (#bdbdbd only in light mode, #1048).
+        assertEquals(0xFF464646.toInt(), m.iconColor)
     }
 
     @Test

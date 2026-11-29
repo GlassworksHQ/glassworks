@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -1038,6 +1039,25 @@ class WebIslandCardView(
          */
         fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?, grid: IslandGrid? = null): String =
             (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid${it.heightCss ?: ""}:" } ?: "") + islandConfig(config.raw, viewType)
+
+        /**
+         * The card's own `card_mod` style that its island page applies itself, as card-mod puts a plain style in the
+         * card's shadow root: when the page loads no card-mod (a panel that loads card-mod as `frontend:
+         * extra_module_url`, as card-mod's own docs advise, rather than as a Lovelace resource), and only a plain style,
+         * since a template needs HA to render it. Null when card-mod in the page applies it, or there is none.
+         */
+        internal fun cardModFallback(ctx: VitroCardContext, config: CardConfig): String? {
+            if (IslandScripts.of(ctx.resources).cardMod) return null
+            return ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))?.takeIf { "{{" !in it && "{%" !in it }
+        }
+
+        /**
+         * Whether the island page styles its card with the card's `card_mod` (card-mod loaded in it, or its plain style
+         * applied there, [cardModFallback]): the native frame under it then takes only its surface, so an opacity, a
+         * padding or a margin doesn't count twice.
+         */
+        fun stylesOwnCardMod(ctx: VitroCardContext, config: CardConfig): Boolean =
+            IslandScripts.of(ctx.resources).cardMod || cardModFallback(ctx, config) != null
 
         /** A handed-off island's slot until the next build takes it: it serves nothing and drops what the page sends. */
         internal val PARKED = object : VitroIslandServer.SlotHandler {
@@ -2707,6 +2727,8 @@ const cfg = $cfgJson;
 // hui-card's layout, which it sets on the card it makes: "grid" in a sections view's grid (IslandGrid), where a card
 // such as Mushroom's fills its slot (:host([layout="grid"]) ha-card { height: 100% }).
 const VITRO_LAYOUT = ${if (grid != null) "'grid'" else "null"};
+// The card's plain card_mod style when this page loads no card-mod to apply it (cardModFallback), else null.
+const VITRO_CARD_MOD_STYLE = ${cardModFallback(ctx, config)?.let { JSONObject.quote(it) } ?: "null"};
 let cardEl = null;
 
 function connectBridge() {
@@ -3003,6 +3025,7 @@ async function boot() {
   settleCard(cardEl);
   vitroStackStyleCard(cardEl);
   vitroCardModHook(cardEl);
+  vitroCardModFallback(cardEl);
   // HA's own elements the card draws with that this page lacks (frontend-watch.js): its view goes to HA's frontend.
   vitroWatchFrontend(cardEl, { report: (tags, cards) => sendBridge({ type: 'needsFrontend', tags, cards }) });
 }
@@ -3232,6 +3255,22 @@ function vitroCardModHook(el) {
     const cls = 'type-' + String(cfg.type || '').replace(':', '-');
     try { Promise.resolve(apply(el, 'card', cfg.card_mod, { config: cfg }, true, cls)).catch(() => {}); } catch (e) {}
   }, 0));
+}
+// The card's plain card_mod style without card-mod in the page (VITRO_CARD_MOD_STYLE): a <style> in the card's shadow
+// root, where card-mod puts a plain style, so `ha-card { ... }` reaches the card's own ha-card past its :host rules
+// and `:host` the card (#1042). A card without a shadow root gets it in the page's head.
+function vitroCardModFallback(el) {
+  if (!VITRO_CARD_MOD_STYLE) return;
+  const put = () => {
+    if (cardEl !== el || el.__vitroCardModStyle) return;
+    const root = el.shadowRoot || document.head;
+    const style = document.createElement('style');
+    style.textContent = VITRO_CARD_MOD_STYLE;
+    root.appendChild(style);
+    el.__vitroCardModStyle = style;
+  };
+  if (el.shadowRoot) put();
+  Promise.resolve(el.updateComplete).then(put, put);
 }
 // Set once the card had its first render (its updateComplete, or a second after it was made): a 0 px card from then
 // on draws nothing, and its island collapses.
