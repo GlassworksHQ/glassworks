@@ -42,6 +42,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * Bubble Card 3.4.3 (Clooos/Bubble-Card, MIT), the configs Vitro draws as Bubble does (`compat/native-options.json`):
@@ -400,7 +401,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             val scaled = ctx.scaledSp(size)
             textSize = scaled
             setTextColor(color)
-            typeface = VitroFonts.typeface(ctx.context, weight, scaled)
+            cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
             includeFontPadding = false
         }
 }
@@ -681,7 +682,7 @@ internal class BubbleTextLine(
         cssSize = size
         val scaled = ctx.scaledSp(size)
         textSize = scaled
-        typeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         text?.toString()?.let { if (it.isNotEmpty()) lineBox(ctx, this, cssSize, 18f / cssSize) }
     }
 

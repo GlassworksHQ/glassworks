@@ -331,7 +331,9 @@ ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushr
 | A card HA's frontend draws | Vitro's compat rule can hand a whole view to HA's frontend for one card it doesn't draw (on the device it answers HA's own frontend and resources, which can differ from a case's `route`). The test sees no Vitro view within 8 s and says so; the driver splits the screen until that card is alone and the rest draw natively. The report lists the card with the ones the device doesn't compare |
 | The comparison | `DeviceParityReportTest` pairs each case's slots by section, crops each side at its own card (the cards above it may differ in height), and runs `ParityDiff` and the strict gates (`ParityGates`) |
 
-What each side reports as text is what the reader sees: the web probe measures every character's box and keeps the ones inside every clipping ancestor, with the ellipsis where `text-overflow: ellipsis` or `-webkit-line-clamp` puts it, and Vitro's dump reads each layout line by line, with the ellipsis Android draws in place of the characters it cut. Both collapse whitespace as HTML does.
+What each side reports as text is what the reader sees: the web probe measures every character's box and keeps the ones inside every clipping ancestor, with the ellipsis where `text-overflow: ellipsis` or `-webkit-line-clamp` puts it, and Vitro's dump reads each layout line by line, with the ellipsis Android draws in place of the characters it cut. Both collapse whitespace as HTML does. A run's box, which the weight and width gates measure the ink in, takes in its ellipsis on both sides.
+
+HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/inter.mjs`, the same pinned file): the parity extension adds it as a font face from `device.mjs`. Android has no Inter, so without it GeckoView drew a theme that names Inter (Vitro Glass) in Roboto, and every text of those cases differed by the font alone.
 
 ### The strict gates
 

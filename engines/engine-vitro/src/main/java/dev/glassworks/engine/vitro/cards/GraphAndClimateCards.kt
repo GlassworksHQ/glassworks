@@ -28,6 +28,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -64,6 +65,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** HA's `hold_action` for a card: the configured one, else `more-info` when there's an entity to show. */
 private fun holdFor(raw: JSONObject, entityId: String?): ActionConfig =
@@ -76,7 +78,7 @@ private fun label(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = In
     TextView(ctx.context).apply {
         textSize = sp
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, sp)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
         includeFontPadding = false
     }
 
@@ -651,7 +653,7 @@ private class GaugeCanvasView(
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = textColor
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
         textAlign = Paint.Align.CENTER
     }
     private val oval = RectF()
@@ -1132,7 +1134,20 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
 
 /** Native HA `weather-forecast` (`hui-weather-forecast-card`) + `custom:clock-weather-card`. */
 class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
-    private val forecastRow = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+    /**
+     * `.forecast`: a row of `.forecast-item`s (each at least 48 px wide with 8 px either side), spread `space-around`
+     * while they fit and scrolling sideways when they don't, 16 px in from the card's edges and faded over its last
+     * 16 px (`mask-image`): five days in a narrow card clip the fifth as HA's do (parity case d-masonry-home, #1010).
+     */
+    private val forecastRow = SpaceAroundRow(ctx.context).apply { setPadding(ctx.px(16f), 0, ctx.px(16f), 0) }
+    private val forecastScroll = HorizontalScrollView(ctx.context).apply {
+        isHorizontalScrollBarEnabled = false
+        isFillViewport = true
+        overScrollMode = View.OVER_SCROLL_NEVER
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength(ctx.px(16f))
+        addView(forecastRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    }
     private var forecastFromSocket = false
 
     /**
@@ -1141,10 +1156,18 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * by it; one sized by its content is short, as HA's own resize settles.
      */
     private var tall = false
+
+    /** HA's width class: `narrow` (and `very-narrow`, `very-very-narrow`) under 375 px. */
+    private var narrow = false
     private val headerIcon = WeatherIconView(ctx.context).apply { themeVars = ctx.theme.vars; fallbackColor = ctx.theme.primaryTextColor }
     private val condition = label(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val temp = label(ctx, 24f, ctx.theme.primaryTextColor)
-    private val tempUnit = label(ctx, 24f, ctx.theme.primaryTextColor)
+    private val temp = label(ctx, 24f, ctx.theme.primaryTextColor).apply {
+        layoutParams = android.view.ViewGroup.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt())
+    }
+    private val tempUnit = label(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
+
+    /** `.temp`: the number, then its `margin-right`, where `.temp span` (the unit) sits absolutely, 1 px down. */
+    private val tempBox = TempWithUnit(ctx.context, temp, tempUnit).apply { marginEnd = ctx.px(24f) }
     private var lastDays: List<ForecastDay> = emptyList()
     private var lastHourly = false
     private var lastUnit = "°C"
@@ -1177,6 +1200,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val col = body.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
+            // The forecast reaches into the side padding, to the card's edges.
+            clipToPadding = false
         }
         val top = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1201,7 +1226,6 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         condition.gravity = Gravity.CENTER_VERTICAL
         temp.gravity = Gravity.CENTER_VERTICAL
-        tempUnit.gravity = Gravity.CENTER_VERTICAL
         val metricRow = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -1209,21 +1233,24 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             addView(metricIcon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
             addView(metric, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
+        top.clipChildren = false
         top.addView(LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
+            clipChildren = false
             // `.temp span { position: absolute; top: 1px }` after the number, in its 24 px `margin-right`.
-            addView(LinearLayout(ctx.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(temp, LinearLayout.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt()))
-                addView(tempUnit, LinearLayout.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt()).apply { topMargin = ctx.px(1f) })
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+            addView(tempBox, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
             addView(metricRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(12f) })
         col.addView(top, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val showForecast = config.raw.optBoolean("show_forecast", true)
         if (showForecast) {
-            col.addView(forecastRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f) })
+            // `.forecast` spans the card's width (its 16 px are its own padding), past the column's.
+            col.addView(forecastScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = ctx.px(12f)
+                leftMargin = -ctx.px(16f)
+                rightMargin = -ctx.px(16f)
+            })
         }
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         // The 100 px box is the card's border box: the text centers in what's inside the border.
@@ -1254,6 +1281,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 val u = (s?.attributes?.get("temperature_unit") as? String) ?: "°C"
                 temp.text = if (t != null) "${(t as? Number)?.let { HaDisplay.formatValue(it.toDouble(), 1) } ?: t} " else "–"
                 tempUnit.text = if (t != null) u else ""
+                lineBox(ctx, tempUnit, unitSize(), 1.2f)
                 updateMetric = { showMetric(s, u, metric, metricIcon, metricRow) }
                 updateMetric()
                 // Older integrations still carry `forecast` as an attribute: show it until the socket answers.
@@ -1336,6 +1364,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             val cell = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+                minimumWidth = ctx.px(48f + 16f)
             }
             cell.addView(label(ctx, 12f, ctx.theme.secondaryTextColor).apply { text = forecastLabel(day.datetime, hourly); gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(12f)))
@@ -1349,15 +1379,17 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 cell.addView(label(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = forecastNumber(low) + "°"; gravity = Gravity.CENTER },
                     LinearLayout.LayoutParams(WRAP_CONTENT, (22.4f * ctx.dp).roundToInt()).apply { topMargin = ctx.px(4f) })
             }
-            forecastRow.addView(cell, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            forecastRow.addView(cell, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         forecastRow.contentDescription = "Forecast in $unit"
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val t = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY && MeasureSpec.getSize(heightMeasureSpec) / ctx.dp >= 235f
-        if (t != tall) {
+        val n = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getSize(widthMeasureSpec) / ctx.dp < 375f
+        if (t != tall || n != narrow) {
             tall = t
+            narrow = n
             applySize()
         }
         if (unavailable && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
@@ -1409,14 +1441,83 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private fun applySize() {
         val iconDp = if (tall) 64f else 48f
         headerIcon.layoutParams = (headerIcon.layoutParams as LinearLayout.LayoutParams).apply { width = ctx.px(iconDp); height = ctx.px(iconDp) }
-        val big = if (tall) 28f else 24f
+        // `.state, .temp`: 3xl, `narrow` xl, and 24 px whenever `short` (its rule comes last).
+        val big = if (!tall) 24f else if (narrow) 20f else 28f
         for (v in listOf(condition, temp)) {
             v.textSize = ctx.scaledSp(big)
-            v.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(big))
+            v.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(big))
             v.layoutParams = v.layoutParams.apply { height = (big * 1.2f * ctx.dp).roundToInt() }
         }
-        (forecastRow.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (tall) 16f else 12f)
+        // `.temp span`: 2xl, `narrow` l; the `.temp`'s margin-right that holds it: 24 px, `narrow` 16.
+        val unit = unitSize()
+        tempUnit.textSize = ctx.scaledSp(unit)
+        tempUnit.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(unit))
+        lineBox(ctx, tempUnit, unit, 1.2f)
+        tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
+        (forecastScroll.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (tall) 16f else 12f)
         if (lastDays.isNotEmpty()) renderForecast(lastDays, lastUnit, lastHourly)
+    }
+
+    private fun unitSize(): Float = if (narrow) 16f else 24f
+
+    /** `.temp` with its `span`: as wide as the number and [marginEnd], the unit drawn from the number's end, 1 px down. */
+    private class TempWithUnit(context: android.content.Context, private val number: View, private val unit: View) : ViewGroup(context) {
+        var marginEnd = 0
+            set(value) { if (field != value) { field = value; requestLayout() } }
+
+        init {
+            clipChildren = false
+            addView(number, number.layoutParams ?: LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(unit, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            val h = number.layoutParams.height
+            number.measure(any, if (h >= 0) MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY) else any)
+            unit.measure(any, any)
+            setMeasuredDimension(number.measuredWidth + marginEnd, number.measuredHeight)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            number.layout(0, 0, number.measuredWidth, number.measuredHeight)
+            val top = Math.round(resources.displayMetrics.density)
+            unit.layout(number.measuredWidth, top, number.measuredWidth + unit.measuredWidth, top + unit.measuredHeight)
+        }
+    }
+
+    /**
+     * A `justify-content: space-around` flex row of items at their own widths: the free room split evenly around each
+     * item while they fit, and from the start (`safe`) when they don't, the row then as wide as its items.
+     */
+    private class SpaceAroundRow(context: android.content.Context) : ViewGroup(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            var w = paddingLeft + paddingRight
+            var h = 0
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                c.measure(any, any)
+                w += c.measuredWidth
+                h = maxOf(h, c.measuredHeight)
+            }
+            val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) w else maxOf(w, MeasureSpec.getSize(widthMeasureSpec))
+            setMeasuredDimension(width, h + paddingTop + paddingBottom)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            var used = 0
+            for (i in 0 until childCount) used += getChildAt(i).measuredWidth
+            val free = (r - l - paddingLeft - paddingRight - used).coerceAtLeast(0).toFloat()
+            val around = if (childCount > 0) free / childCount else 0f
+            var x = paddingLeft + around / 2f
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                val left = Math.round(x)
+                c.layout(left, paddingTop, left + c.measuredWidth, paddingTop + c.measuredHeight)
+                x += c.measuredWidth + around
+            }
+        }
     }
 
     companion object {
@@ -1732,18 +1833,18 @@ internal class GaugeRingView(
     }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = textColor
-        typeface = VitroFonts.typeface(context, Inter.MEDIUM, 32f)
+        cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 32f)
         textAlign = Paint.Align.LEFT
         fontFeatureSettings = "tnum"
     }
     private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = secondaryColor
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
         textAlign = Paint.Align.LEFT
     }
     private val secondaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = secondaryColor
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 12f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 12f)
         textAlign = Paint.Align.CENTER
         fontFeatureSettings = "tnum"
     }

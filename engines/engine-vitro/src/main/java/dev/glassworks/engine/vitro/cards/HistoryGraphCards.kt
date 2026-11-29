@@ -37,6 +37,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 // ---------------------------------------------------------------------------------------------
 // The data: HA's computeHistory, mergeHistoryResults and the chart data modules
@@ -479,7 +480,7 @@ internal fun historyPath(entityIds: List<String>, startMs: Long): String {
 internal fun cssText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR) = TextView(ctx.context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
-    typeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
+    cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
     includeFontPadding = false
 }
 
@@ -494,10 +495,16 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
 }
 
 /**
- * The `h1.card-header` of the history and statistics cards: 24 px, `--ha-line-height-condensed`, `-0.012em`, under
- * 20 px of padding (the cards drop its bottom padding), and the link to the history panel as a 24 px chevron.
+ * The `h1.card-header` of the history, statistics and logbook cards: 24 px, `--ha-line-height-condensed`, `-0.012em`,
+ * under 20 px of padding (the cards drop its bottom padding), and the link to the history (or logbook) panel as a
+ * 24 px chevron, named [linkLabel].
  */
-private fun cardHeader(ctx: VitroCardContext, title: String, onLink: () -> Unit): View {
+internal fun cardHeader(
+    ctx: VitroCardContext,
+    title: String,
+    linkLabel: String = HaText.ui("ui.dialogs.more_info_control.history"),
+    onLink: () -> Unit,
+): View {
     val row = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(ctx.px(16f), Math.round(20f * ctx.dp), ctx.px(16f), 0)
@@ -512,8 +519,8 @@ private fun cardHeader(ctx: VitroCardContext, title: String, onLink: () -> Unit)
     row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     val chevron = MdiIconView(ctx.context).apply {
         setIcon("mdi:chevron-right", ctx.theme.primaryTextColor)
-        // HA's aria-label and tooltip for the link: the panel's name.
-        contentDescription = HaText.ui("ui.dialogs.more_info_control.history")
+        // HA's aria-label and tooltip for the link.
+        contentDescription = linkLabel
         isClickable = true
         setOnClickListener { onLink() }
     }

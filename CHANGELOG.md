@@ -100,6 +100,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   labels the days around a month change as Home Assistant does, a graph's grid lines sit where Home Assistant puts
   them, and `stat_types: []` asks Home Assistant for the same data its own card does. A history or statistics graph
   with no entities now shows Home Assistant's "Configuration error" card instead of an empty graph.
+- **Vitro sets text the way Home Assistant does on the panel.** With Vitro on, text at sizes that fall between
+  pixels on the panel's screen, such as Bubble Card's names and the button card's state, no longer draws heavier
+  and narrower than in Home Assistant, and the value in a select dropdown is as dim as Home Assistant shows it.
 - **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
   and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
   is unavailable, as Home Assistant's do. Before, a tap could still send the command.
@@ -218,6 +221,14 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   divider no longer adds extra space at the top or bottom of the card. On a dashboard with a picture or gradient
   background, a custom card in a browser view with a see-through card-mod background is no longer drawn darker than
   in Home Assistant.
+- **Vitro draws more of Home Assistant's own cards as it does.** With Vitro on, a buttons row in an entities card
+  spaces its buttons as Home Assistant does and dims a light's icon with its brightness, and one without entities
+  shows "Configuration error". An unavailable alarm panel's state chip is Home Assistant's darker grey. The weather
+  card shows its unit as a small superscript and keeps its forecast days at their width, scrolling sideways when they
+  don't all fit. An empty title no longer pushes the date or clock card's text down, an entities card with
+  `title: ""` keeps Home Assistant's header and its switch, and the logbook and to-do cards place their title where
+  Home Assistant does, with the logbook's link to the full log. A sections view's badges sit where Home Assistant
+  puts them.
 
 ## [0.9.0] - 2026-11-24
 

@@ -7,12 +7,14 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.format.DateFormat
@@ -65,6 +67,7 @@ import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** Inter's semibold weight (the variable font takes any weight; core's [Inter] names only up to medium). */
 private const val INTER_SEMIBOLD = 600
@@ -116,6 +119,26 @@ internal object HaMotion {
  */
 internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
     view.foreground = HaRipple(cornerRadiusPx, isDark)
+}
+
+/**
+ * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card): a row whose fill is
+ * `.select-anchor:before`, `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned
+ * pseudo-element, and the value and the arrow aren't positioned, so HA paints the fill over them, not under: the
+ * value reads dimmer than its `--primary-text-color` (225 to 194 on HA's dark theme). [fill] draws the same way here,
+ * over the children; the ripple (the foreground) still draws over both.
+ */
+internal class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        fill.setBounds(0, 0, width, height)
+        fill.draw(canvas)
+    }
+
+    companion object {
+        /** The value's `letter-spacing`: `.select-anchor`'s 0.25px, which `.value` inherits, on its 14 px. */
+        const val VALUE_LETTER_SPACING_EM = 0.25f / 14f
+    }
 }
 
 /**
@@ -174,7 +197,7 @@ private fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int =
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
     }
 
@@ -424,9 +447,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // Mushroom 5's tile info sets its own font sizes; a font-size on ha-card doesn't reach it.
         if (mushroom == null) {
             titleView.textSize = scaled
-            titleView.typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
+            titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
             stateView.textSize = sub
-            stateView.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
+            stateView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
             // The line boxes grow with the text (line-height 1.6 and 1.2).
             titleView.layoutParams?.let {
                 // A fixed info height keeps its 32 px primary box (`min-height`) unless the line outgrows it.
@@ -557,12 +580,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val current = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
             }
-            val box = LinearLayout(ctx.context).apply {
+            val box = HaSelectMenuBox(ctx.context, featureFill(ctx)).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.px(20f), 0, ctx.px(10f), 0)
-                background = featureFill(ctx)
                 applyHaRipple(this, 10f * ctx.dp, ctx.theme.dark)
                 isClickable = true
                 addView(current, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -3063,34 +3086,43 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
         val title = config.title
         val rows = config.entities()
-        // HA's header toggle (hui-entities-card's `_showHeaderToggle`, frontend 20261125.1): with a title and no
-        // `show_header_toggle`, shown once two of the rows that name an entity (`"entity" in conf`, a button row's
-        // included) are of a toggle domain (DOMAINS_TOGGLE). An entity filter builds its card from the rows that pass,
-        // so only those count, and the switch comes and goes as they change. `hui-entities-toggle` then switches the
-        // rows' toggle-domain entities that exist, and is on while any of them is "on".
+        // The title's header sits in the same column as the rows, but outside HA's `#states`: no row gap counts it.
+        var headerView: View? = null
+        // HA's header toggle (hui-entities-card's `computeShowHeaderToggle`, frontend 20261125.1): with a `title` key
+        // (an empty one too) and no `show_header_toggle`, on once two of the rows that name an entity (`"entity" in
+        // conf`, a button row's included) are of a toggle domain (DOMAINS_TOGGLE); otherwise `show_header_toggle`. An
+        // entity filter builds its card from the rows that pass, so only those count, and the switch comes and goes as
+        // they change. `hui-entities-toggle` then switches the rows' toggle-domain entities that exist, and is on while
+        // any of them is "on"; with none it draws nothing, in a header that stays.
         val toggleRows = ArrayList<Pair<String, () -> Boolean>>()
         val explicitToggle = if (config.raw.has("show_header_toggle") && !config.raw.isNull("show_header_toggle")) {
             config.raw.optBoolean("show_header_toggle", false)
         } else {
             null
         }
+        val titleKey = config.raw.has("title")
+        val toggleConfigured = explicitToggle ?: titleKey
         val masterSwitch: HaSwitchView? =
-            if (title != null && explicitToggle != false && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx) else null
+            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx) else null
         fun shownToggleIds(): List<String> = toggleRows.filter { it.second() }.map { it.first }
         fun headerToggleIds(): List<String> = shownToggleIds().filter { ctx.store[it] != null }.distinct()
-        if (title != null) {
+        fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)
+        // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
+        // toggle (parity case s-entities-title-empty, #1044).
+        if (title != null || toggleConfigured) {
             val header = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
                 // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
-                minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                // Without a title the `.name` div is empty, with no line box: the header is as tall as its toggle.
+                if (title != null) minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
             }
             header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
                 masterSwitch.contentDescription = "Toggle entities"
@@ -3109,6 +3141,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 header.addView(masterSwitch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
             }
             col.addView(header)
+            headerView = header
         } else {
             col.setPadding(0, ctx.px(16f), 0, ctx.px(16f))
         }
@@ -3117,9 +3150,14 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         var building = true
         fun refreshMaster() {
             if (building) return
+            if (title == null) headerView?.let { header ->
+                val on = headerToggleOn()
+                header.visibility = if (on) VISIBLE else GONE
+                col.setPadding(0, if (on) 0 else ctx.px(16f), 0, ctx.px(16f))
+            }
             val sw = masterSwitch ?: return
             val ids = headerToggleIds()
-            val shown = (explicitToggle ?: (shownToggleIds().size >= 2)) && ids.isNotEmpty()
+            val shown = headerToggleOn() && ids.isNotEmpty()
             sw.visibility = if (shown) VISIBLE else GONE
             sw.setOn(ids.any { ctx.store[it]?.state == "on" })
         }
@@ -3149,7 +3187,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             var prevAny = false
             for (i in 0 until col.childCount) {
                 val child = col.getChildAt(i)
-                if (child.visibility == GONE) continue
+                if (child.visibility == GONE || child === headerView) continue
                 val after = prevAny
                 prevAny = true
                 if (child in gapRows) {
@@ -3476,7 +3514,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 val line = dividerLine(ctx)
                 col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                     marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                    if (col.childCount > 0) topMargin = ctx.px(8f)
+                    if (col.childCount > (if (headerView != null) 1 else 0)) topMargin = ctx.px(8f)
                 })
                 gapRows += line
                 dividerRows += line
@@ -3513,6 +3551,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 val gapAbove = prevWasRow && !structural
                 prevWasRow = !structural
                 if (!structural) gapRows += built
+                // A conditional divider is a divider: it takes the gap after a section heading too, as a plain one does.
+                if (rowCfg.inner?.rowType == "divider") dividerRows += built
                 col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
                 continue
             }
@@ -4120,7 +4160,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 text = config.title
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 24f * ctx.dp)
                 setTextColor(ctx.theme.primaryTextColor)
-                typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 24f)
+                cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 24f)
                 includeFontPadding = false
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
@@ -4346,7 +4386,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
             // spread apart, or one of them centered (`.single`).
             caption.textSize = ctx.scaledSp(16f)
-            caption.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
             val bar = FrameLayout(ctx.context).apply {
                 setBackgroundColor(0x4D000000)
@@ -4360,7 +4400,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             // a 32 px line 8 px in; then the entities' 40 px icon buttons in two rows, the ones that open More Info and
             // the ones that toggle, spread out as the box's `justify-content: space-between` does.
             caption.textSize = ctx.scaledSp(16f)
-            caption.typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
             val (toggles, dialogs) = glanceEntities.partition { !forceDialog && it.entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE }
             val bar = GlanceBar(ctx.context).apply {
@@ -4804,7 +4844,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         val label = TextView(ctx.context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, st.fontSize * ctx.dp * ctx.theme.fontScale)
             setTextColor(st.textColor)
-            typeface = MdFonts.typeface(ctx.context, st.fontWeight, false, null, st.fontSize)
+            cssTypeface = MdFonts.typeface(ctx.context, st.fontWeight, false, null, st.fontSize)
             includeFontPadding = false
             maxLines = 1
         }

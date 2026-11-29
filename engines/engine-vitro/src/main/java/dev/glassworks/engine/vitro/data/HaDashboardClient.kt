@@ -87,6 +87,12 @@ class HaDashboardClient(
     private val configRetryMs: LongArray = CONFIG_RETRY_MS,
     /** A GET's answer (null when unreadable), off the socket's threads: [BubbleModules]' legacy file. */
     private val fileProbe: (url: String) -> BubbleModules.FileProbe? = BubbleModules::probe,
+    /**
+     * Where the client's timed work runs ([schedule]: keep-alive pings and their checks, registry refetches, config
+     * retries): runs the block after the delay and says whether it took it. Null, as on a panel: the client's own timer
+     * thread. A test passes a clock it moves itself.
+     */
+    private val scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
 ) {
     interface Listener {
         fun onConnected(haVersion: String) {}
@@ -1124,8 +1130,12 @@ class HaDashboardClient(
         tokenProvider(force, done)
     }
 
-    /** Runs [block] after [delayMs] on the client's timer; false (and nothing runs) once the client is closed. */
+    /**
+     * Runs [block] after [delayMs] on the client's timer (or its [scheduler]); false (and nothing runs) once the client
+     * is closed.
+     */
     private fun schedule(delayMs: Long, block: () -> Unit): Boolean {
+        scheduler?.let { s -> return !closed.get() && s(delayMs) { if (!closed.get()) runCatching(block) } }
         val t = synchronized(registryLock) {
             // Checked under the lock close() takes to stop the timer: a closed client starts no new one.
             if (closed.get()) return false

@@ -39,6 +39,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * HA's `showEnterCodeDialog` (`dialog-enter-code`, frontend 20261125.1), as the alarm and lock controls open it
@@ -297,7 +298,7 @@ internal class EnterCodeView(
             setSingleLine(true)
             setTextColor(theme.primaryTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(16f))
-            typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             includeFontPadding = false
             setPadding(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 48f else 16f), ctx.px(6f))
             inputType = codeInputType()
@@ -463,7 +464,7 @@ internal class EnterCodeView(
 
     private fun cssText(sizeSp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sizeSp))
-        typeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(sizeSp))
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(sizeSp))
         includeFontPadding = false
         setTextColor(color)
     }

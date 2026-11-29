@@ -43,6 +43,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** HA's size classes of a state control (`xs` < 130 px, `sm` < 190, `md` < 250, `lg`). */
 internal enum class DialSize {
@@ -201,7 +202,7 @@ internal class ThermostatDialView(
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private fun textPaint(size: Float, weight: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, ctx.context.resources.displayMetrics)
-        typeface = VitroFonts.typeface(ctx.context, weight, size)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
     }
     // The info texts: sized for the dial's size class in [sizeTexts].
     private val labelPaint = textPaint(16f, Inter.MEDIUM).apply { textAlign = Paint.Align.CENTER }

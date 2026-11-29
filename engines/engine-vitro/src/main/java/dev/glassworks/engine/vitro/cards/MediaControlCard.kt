@@ -46,6 +46,7 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * Native HA `media-control` card, as HA 2026's `hui-media-control-card` draws it.
@@ -165,7 +166,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun label(sp: Float, weight: Int): TextView = TextView(ctx.context).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
-        typeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
         maxLines = 1
