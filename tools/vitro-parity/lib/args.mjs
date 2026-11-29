@@ -3,7 +3,7 @@
 // Touches: nothing (pure functions).
 
 /** The options capture.mjs takes. Every one needs a value. */
-export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file' };
+export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release' };
 /** Its switches, which take none: where the capture's Home Assistant comes from (see capture.mjs). */
 export const FLAGS = { fakeha: 'the fake HA, from each case\'s fixture', 'real-ha': 'the HA in ha.json (a local corpus only)' };
 

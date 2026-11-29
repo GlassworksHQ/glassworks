@@ -36,7 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * HA's code dialog (`dialog-enter-code`, frontend 20261028.5) drawn natively ([HaCodeDialog]), and the alarm's More
+ * HA's code dialog (`dialog-enter-code`, frontend 20261125.1) drawn natively ([HaCodeDialog]), and the alarm's More
  * Info that opens it (`more-info-alarm_control_panel`): the keypad for a number code, the field and footer for a text
  * one, HA's grid order, TalkBack names, and the modes select that asks for a code before it arms.
  */

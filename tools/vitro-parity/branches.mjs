@@ -11,7 +11,7 @@
 //     node tools/vitro-parity/branches.mjs           write branches.json
 //     node tools/vitro-parity/branches.mjs --check   exit 1 when the committed branches.json differs from the sources
 //
-// The pins are the harness's own: HA's frontend is the version tools/perf/hafrontend.py serves (its git tag in
+// The pins are the harness's own: HA's frontend is the build tools/vitro-parity/frontend_pin.py pins (its git tag in
 // home-assistant/frontend), and each community card is the release tools/vitro-parity/cards.json pins. When a pin moves,
 // `fetch` then a run lists the new fields and branches, and tools/vitro-parity/sweep.py turns them into cases.
 //
@@ -46,12 +46,12 @@ export const MARK = "tools/vitro-parity/branches.mjs";
 
 // ---- the sources and their pins
 
-/** HA's frontend version the harness serves (tools/perf/hafrontend.py's VERSION), which is also its git tag. */
+/**
+ * HA's frontend build the harness draws its references with (tools/vitro-parity/frontend_pin.py, the corpus's default
+ * release unless GW_VITRO_PARITY_HA picks another), which is also its git tag.
+ */
 export function frontendPin() {
-  const py = fs.readFileSync(path.join(REPO, "tools/perf/hafrontend.py"), "utf8");
-  const m = py.match(/^VERSION\s*=\s*"([^"]+)"/m);
-  if (!m) throw new Error("tools/perf/hafrontend.py has no VERSION");
-  return m[1];
+  return execFileSync("python3", [path.join(HERE, "frontend_pin.py"), "--version"], { encoding: "utf8" }).trim();
 }
 
 function cardPin(name) {

@@ -405,10 +405,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val templates = ref?.templates.orEmpty()
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
-        val haConfig = (shared?.haConfig ?: JSONObject()).let { c ->
-            // An island's card reads HA's version from the config on every render (Mushroom 5.3 draws nothing without
-            // it), as get_config always has it: the reference's HA, for a case whose islands are drawn.
-            if (case.islands && !c.has("version")) JSONObject(c.toString()).put("version", shared?.haVersion?.substringBefore(" ") ?: error("${case.id}: refs/shared.json has no haVersion for its islands")) else c
+        // The config Vitro reads, with the version of the HA that drew the reference: Vitro draws what that release's
+        // frontend draws (HaRelease), so a reference from an older HA still compares like for like. An island's card
+        // reads it on every render too (Mushroom 5.3 draws nothing without it).
+        val haConfig = JSONObject((shared?.haConfig ?: JSONObject()).toString()).apply {
+            (ref?.json?.optString("haVersion")?.takeIf { it.isNotBlank() && it != "?" } ?: shared?.haVersion?.takeIf { it != "?" })
+                ?.let { put("version", it) }
         }
         val ws = ParityWs(ref?.ws)
         val main = android.os.Handler(Looper.getMainLooper())
@@ -459,7 +461,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                 )
             }
-            shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it)) }
+            shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             val dash = LovelaceParser.parseDashboard(case.dashboardJson(root))
             view.setDashboard(dash, case.view ?: case.id)

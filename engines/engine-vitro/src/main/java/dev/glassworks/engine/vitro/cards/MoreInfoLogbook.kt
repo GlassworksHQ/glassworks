@@ -35,7 +35,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * HA's `ha-more-info-logbook` (frontend 20261028.5), the Activity section of a More Info dialog: the "Activity"
+ * HA's `ha-more-info-logbook` (frontend 20261125.1), the Activity section of a More Info dialog: the "Activity"
  * header with "Show more" (a link to `/logbook` for the entity from the start of yesterday), then `ha-logbook` as the
  * dialog sets it (`narrow`, `no-icon`, `name-detail="none"`, `graph-color`, `max-entries="100"`): the last 24 hours from
  * a `logbook/event_stream` subscription that stays open, newest first under day headers, each row a state dot on a

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Paint
 import android.view.Gravity
 import android.view.View
@@ -21,7 +22,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * HA's `ha-more-info-history` (frontend 20261028), the history section of a More Info dialog (#885):
+ * HA's `ha-more-info-history` (frontend 20261125.1), the history section of a More Info dialog (#885):
  *
  * - The header: "History", "5-minute aggregated" under it while statistics are drawn, and "Show more" on the right,
  *   a link to `/history` for the entity from the start of yesterday ([showMoreHref]), which [onShowMore] opens.
@@ -302,6 +303,7 @@ internal class MoreInfoHistoryView(
             minYAxis = null,
             maxYAxis = null,
             fitYData = false,
+            since202612 = HaRelease.is202612(ctx.haConfig()),
         )
         val w = chartWidthCss().toFloat()
         val gen = ++prepareGeneration

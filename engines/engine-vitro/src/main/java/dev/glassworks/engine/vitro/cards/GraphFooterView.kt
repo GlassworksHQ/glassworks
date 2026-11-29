@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -29,6 +30,9 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     private val limits = config.optJSONObject("limits")
     private val minY: Double? = limits?.optDouble("min")?.takeIf { !it.isNaN() }
     private val maxY: Double? = limits?.optDouble("max")?.takeIf { !it.isNaN() }
+
+    /** Draws as HA 2026.12's footer does (quiet stretches held flat), read on the main thread. */
+    private val since202612: Boolean get() = HaRelease.is202612(ctx.haConfig())
 
     /** The color the line and fill take: `--accent-color`, or the card's state color when its `color` asks for it. */
     var color: Int = ctx.theme.accentColor
@@ -196,9 +200,10 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
         if (w <= 0) return
         val token = ++buildToken
         val now = ctx.now()
+        val modern = since202612
         GraphWork.run(ctx.main, {
             val kept = if (purgeFirst && states.isNotEmpty()) purge(states, (now - hoursToShow * HaGraph.HOUR_MS) / 1000.0) else states
-            build(kept, w, now)
+            build(kept, w, now, modern)
         }) { built ->
             if (token != buildToken) return@run
             history = built.states
@@ -212,13 +217,14 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     }
 
     /** The footer's path for [states] at [width] px and [nowMs], as HA's `hui-graph-base` draws it. Any thread. */
-    private fun build(states: List<HistoryState>, width: Int, nowMs: Long): Built {
+    private fun build(states: List<HistoryState>, width: Int, nowMs: Long, since202612: Boolean): Built {
         val wCss = width / dp.toDouble()
         val hCss = wCss / 5.0
         // sample to 1 point per hour or 1 point per 5 pixels
         val maxDetails = maxOf(10.0, if (detail > 1) maxOf(wCss / 5, hoursToShow) else hoursToShow)
         val now = nowMs.toDouble()
-        val coords = HaGraph.footerCoordinates(states, wCss, hCss, maxDetails, now - hoursToShow * HaGraph.HOUR_MS, now, minY, maxY, detail != 2)
+        val coords = HaGraph.footerCoordinates(states, wCss, hCss, maxDetails, now - hoursToShow * HaGraph.HOUR_MS, now, minY, maxY, detail != 2,
+            since202612)
         // A completed answer with no numbers in it: HA's "No state history found." (not loading, not an error).
         if (coords.isEmpty()) return Built(width, null, null, noHistory = true, states)
         val p = HaGraph.smoothPath(coords, dp) ?: return Built(width, null, null, noHistory = false, states)
