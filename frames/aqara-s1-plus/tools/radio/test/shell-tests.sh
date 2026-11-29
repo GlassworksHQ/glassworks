@@ -6,7 +6,7 @@
 #   glassworks_loader.sh (frame bundles: install, boot, slots, fallback, quick-exit marking, refusals),
 #   the frame agent glassworks_agent.sh (off, firmware flashing + rollback + request guards, GBL
 #   checks, Zigbee stack, the old setting names), glassworks_update.sh (incl. a framework restart
-#   mid-install), glassworks_netwatch.sh's ActivityManager check (#248), the setup hotspot's portal rules and
+#   mid-install, and the compile after an update), glassworks_netwatch.sh's ActivityManager check (#248), the setup hotspot's portal rules and
 #   name module (#197), and glassworks.rc's Magisk setup (static checks).
 set -uo pipefail
 R=/repo; T=/t; TB=/tb
@@ -65,10 +65,43 @@ if [ -s /t/pm-down ] && [ "$(cat /t/pm-down)" -gt 0 ]; then
   echo $(( $(cat /t/pm-down) - 1 )) > /t/pm-down; echo "pm list" >> /t/pm-down.log
   echo "cmd: Can't find service: package"; exit 20
 fi
+[ "$1" = path ] && { echo "package:/data/app/sh.edm.s1kiosk-abc==/base.apk"; exit 0; }
 echo "package:sh.edm.s1kiosk.other versionCode:1 uid:10077"
 echo "package:sh.edm.s1kiosk versionCode:$(cat /t/pm-version 2>/dev/null || echo 30200) uid:10050"
 EOF
-printf '#!/bin/sh\nexit 0\n' | w "$T/bin/am"
+# am: the ProfileInstaller broadcast is recorded in /t/am.log and writes the kiosk's current profile, as its
+# receiver does (/t/am-noprofile: it writes nothing); its result code is /t/am-result (default 1, success).
+w "$T/bin/am" <<'EOF'
+#!/bin/sh
+[ "$1" = broadcast ] || exit 0
+echo "$*" >> /t/am.log
+if [ ! -e /t/am-noprofile ]; then
+  mkdir -p /data/misc/profiles/cur/0/sh.edm.s1kiosk; printf 'pro\0010' > /data/misc/profiles/cur/0/sh.edm.s1kiosk/primary.prof
+fi
+echo "Broadcasting: Intent { act=$3 flg=0x400000 cmp=$5 }"
+echo "Broadcast completed: result=$(cat /t/am-result 2>/dev/null || echo 1)"
+EOF
+# cmd package compile: recorded in /t/cmd.log. installd's dex2oat is a child process named dex2oat that names
+# the APK's path (/t/dex2oat.pid holds its pid), for /t/dex2oat-secs (default 4) s; then a 3 MiB odex, and
+# Success (/t/cmd-mode fail: Failure).
+w "$T/bin/cmd" <<'EOF'
+#!/bin/sh
+echo "$*" >> /t/cmd.log
+[ "$1 $2" = "package compile" ] || exit 1
+A=/data/app/sh.edm.s1kiosk-abc==
+dex2oat --oat-location=$A/oat/arm/base.odex &
+wait
+if [ "$(cat /t/cmd-mode 2>/dev/null)" = fail ]; then echo "Failure: package sh.edm.s1kiosk could not be compiled"; exit 1; fi
+mkdir -p $A/oat/arm; head -c 3145728 /dev/zero > $A/oat/arm/base.odex
+echo Success
+EOF
+w "$T/bin/dex2oat" <<'EOF'
+#!/bin/sh
+echo $$ > /t/dex2oat.pid; ls /proc/$$/task > /t/dex2oat.tids   # its threads (qemu adds one of its own)
+s=4; [ -f /t/dex2oat-secs ] && read -r s < /t/dex2oat-secs   # a builtin: no second process named dex2oat
+sleep "$s"
+EOF
+for b in renice ionice; do printf '#!/bin/sh\necho "%s $*" >> /t/nice.log\n' "$b" | w "$T/bin/$b"; done
 w "$T/bin/pidof" <<'EOF'
 #!/bin/sh
 p=$(pgrep -x "$1" | tr '\n' ' '); [ -n "$p" ] && echo "${p% }"
@@ -1081,6 +1114,8 @@ check "...and its main loop is the agent's" test -n "$a" -a "$a" = "$(sed -n '/^
 # ------------------------------------------------------------------------------- app updates
 echo "--- glassworks_update.sh"
 cp "$R/frames/aqara-s1-plus/tools/root/glassworks_update.sh" "$TB/"
+# The compile after an update is off for the install cases; it has its own cases below.
+printf off > "$T/props/persist.glassworks.compile_after_update"; rm -f "$T/cmd.log"
 mkdir -p "$APP/files/update"; printf 'PK-apk' > "$APP/files/update/pending.apk"; chown -R 10050 "$APP/files/update"
 echo 30200 > "$T/pm-version"
 /system/bin/sh "$TB/glassworks_update.sh" >/dev/null 2>&1
@@ -1112,6 +1147,78 @@ check "a test wait (not 300 s) is logged" grep -q "RESTART_WAIT is 10s (GWU_REST
 check "framework restarted, package not committed: an error that says so" has "$(upd restart-noup)" "error: framework restarted mid-install, not updated; pm install: Exc"
 check "...cut to what a property holds" test "$(prop sys.glassworks.update.status | wc -c)" -le 91
 rm -f "$T/pm-mode"; pkill -x system_server
+check "compile off: the update reports it, and nothing compiles" test "$(prop sys.glassworks.compile.status)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log"
+
+# The compile after an update (art-start-path.md): detached, after the update's ok.
+mkdir -p "$T/cg/cpuset" "$T/cg/stune"; : > "$T/cg/cpuset/tasks"; : > "$T/cg/stune/tasks"
+printf 'MemTotal:        2000000 kB\nMemAvailable:     800000 kB\n' > "$T/meminfo"
+cwait() { # wait for every detached update job to end (at most 40 s)
+  i=0; while pgrep -f glassworks_update.sh >/dev/null && [ $i -lt 400 ]; do sleep 0.1; i=$((i + 1)); done
+}
+cupd() { # env...: stage, run the update with the compile's test knobs; returns when the update's script does
+  pkill -x system_server; (system_server 2000 >/dev/null 2>&1 &); sleep 0.2
+  rm -f "$APP/files/update/pending.apk"; printf 'PK-apk' > "$APP/files/update/pending.apk"; chown 10050 "$APP/files/update/pending.apk"
+  echo 30200 > "$T/pm-version"; rm -f "$T/pm-mode" "$T/cmd.log" "$T/am.log" "$T/nice.log" "$T/dex2oat.pid" "$T/dex2oat.tids" "$T/props/sys.glassworks.compile.status"
+  rm -rf /data/misc/profiles/cur/0/sh.edm.s1kiosk /data/app/sh.edm.s1kiosk-abc==
+  : > "$T/cg/cpuset/tasks"; : > "$T/cg/stune/tasks"
+  env GWU_COMPILE_DELAY=0 GWU_COMPILE_RETRY=0 GWU_COMPILE_TRIES=3 GWU_MEMINFO="$T/meminfo" GWU_CGROUPS="$T/cg/cpuset $T/cg/stune" "$@" \
+    timeout 60 /system/bin/sh "$TB/glassworks_update.sh" >/dev/null 2>&1
+}
+cstat() { prop sys.glassworks.compile.status; }
+rm -f "$T/props/persist.glassworks.compile_after_update"; echo 8 > "$T/dex2oat-secs"
+cupd
+check "compile: the update's ok comes first, not after the compile" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30200 -> 30300"
+c=$(cstat)
+check "...the compile not done when the update's script returns" test "${c%%:*}" != ok -a ! -e "$T/cmd.log" -o "${c%%:*}" = running
+cwait
+check "...the update's ok logged before the compile's first line" \
+  test "$(grep -n "ok: sh.edm.s1kiosk 30200 -> 30300" "$T/log" | tail -n 1 | cut -d: -f1)" -lt "$(grep -n "compile: waiting: versionCode 30300" "$T/log" | tail -n 1 | cut -d: -f1)"
+cwait
+check "...then the compile is done" has "$(cstat)" "ok: speed-profile, versionCode 30300, "
+check "...with the odex size" has "$(cstat)" ", odex 3 MB"
+check "...after ProfileInstaller's broadcast to its receiver" has "$(cat "$T/am.log" 2>/dev/null)" "broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver"
+check "...its result logged" grep -q "compile: ProfileInstaller result=1" "$T/log"
+check "...one forced speed-profile compile of the kiosk" test "$(cat "$T/cmd.log")" = "package compile -m speed-profile -f sh.edm.s1kiosk"
+# Each thread is written to a group's tasks file in turn (a real one keeps them all; this file keeps the last).
+check "...dex2oat's threads moved to the background cgroups" test -s "$T/dex2oat.tids" \
+  -a "$(cat "$T/cg/cpuset/tasks")" = "$(tail -n 1 "$T/dex2oat.tids")" -a "$(cat "$T/cg/stune/tasks")" = "$(tail -n 1 "$T/dex2oat.tids")"
+check "...each thread niced once, CPU and I/O" test "$(cat "$T/nice.log")" = "$(while read -r t; do echo "renice -n 19 -p $t"; echo "ionice -c 2 -n 7 -p $t"; done < "$T/dex2oat.tids")"
+check "...the test knobs logged" grep -q "compile test knobs: delay 0 retry 0 tries 3" "$T/log"
+check "...no compile output left behind" test -z "$(ls /data/glassworks/update/ | grep compile)"
+echo 1 > "$T/dex2oat-secs"
+printf off > "$T/props/persist.glassworks.compile_after_update"
+cupd; cwait
+check "compile off (persist.glassworks.compile_after_update=off): said, no broadcast, no compile" \
+  test "$(cstat)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log" -a ! -e "$T/am.log"
+printf on > "$T/props/persist.glassworks.compile_after_update"
+cupd; cwait
+check "...anything else is on" has "$(cstat)" "ok: speed-profile"
+rm -f "$T/props/persist.glassworks.compile_after_update"
+cupd GWU_COMPILE_DELAY=3; printf off > "$T/props/persist.glassworks.compile_after_update"; cwait
+check "turned off during the wait: nothing compiles" test "$(cstat)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log"
+rm -f "$T/props/persist.glassworks.compile_after_update"
+printf 'MemTotal:        2000000 kB\nMemAvailable:     100000 kB\n' > "$T/meminfo"
+cupd; cwait
+check "low memory through every check: skipped, says how much" test "$(cstat)" = "skipped: low memory, 97 MB available" -a ! -e "$T/cmd.log"
+check "...after the waits" grep -q "compile: waiting: low memory, 97 MB available" "$T/log"
+cupd GWU_COMPILE_RETRY=2; printf 'MemAvailable:     800000 kB\n' > "$T/meminfo"; cwait
+check "memory freed during the waits: compiles" has "$(cstat)" "ok: speed-profile"
+cupd GWU_COMPILE_DELAY=3; echo 30400 > "$T/pm-version"; cwait
+check "replaced by a newer update during the wait: this job does nothing" test ! -e "$T/cmd.log" -a "$(cstat)" = "waiting: versionCode 30300, the kiosk's first start"
+check "...and logs why" grep -q "compile: versionCode 30300 was replaced" "$T/log"
+cupd GWU_COMPILE_DELAY=2; printf 'running: installing' > "$T/props/sys.glassworks.update.status"; cwait
+check "another update running through every check: skipped" test "$(cstat)" = "skipped: another update is running" -a ! -e "$T/cmd.log"
+touch "$T/am-noprofile"; echo 6 > "$T/am-result"
+cupd; cwait
+check "no profile after ProfileInstaller: skipped, with its result" test "$(cstat)" = "skipped: no profile (ProfileInstaller result=6)" -a ! -e "$T/cmd.log"
+rm -f "$T/am-noprofile" "$T/am-result"
+echo fail > "$T/cmd-mode"
+cupd; cwait
+check "compile fails: an error with cmd's reason" has "$(cstat)" "error: after "
+check "...cmd's last line" has "$(cstat)" "Failure: package sh.edm.s1kiosk could not be"
+check "...cut to what a property holds" test "$(cstat | wc -c)" -le 91
+rm -f "$T/cmd-mode" "$T/dex2oat-secs"; pkill -x system_server
+printf off > "$T/props/persist.glassworks.compile_after_update"
 
 # ------------------------------------------------------------------ Magisk's setup (boot image)
 # glassworks.rc's post-fs-data copies Magisk's busybox in init, before Magisk's own step (docs/research/magisk-modules.md).

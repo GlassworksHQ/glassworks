@@ -5,14 +5,12 @@ evidence: verified
 
 # ART and the start path: why the S1 interpreted and re-verified the app at every cold start
 
-**Status (2026-11-28): working on an API 29 emulator, S1 run owed.** The app's classes now verify when Android
-installs it (136 classes verified again at every start before, 0 on the start path now), and the release APK ships a
-baseline profile of the start path that ProfileInstaller hands to Android. Android 10 compiles it at its next
-background optimization, or at install when a `.dm` file comes with the APK. Neither has been measured on the S1 yet.
-
-Device: API 29 `google_apis` arm64 emulator (Android 10, the S1's ART). Build: exp/vitro at 117d1026c, AGP 9.3.3,
-Kotlin 2.4.20, androidx.profileinstaller 1.4.0. Tools: the emulator's own `dex2oat`, `oatdump`, `profman`,
-`cmd package compile`, and `tools/perf/runtime-verify.sh`, `tools/perf/apk-dm.sh`.
+**Status (2026-11-29): the app side verified on the S1 (run 26); the root side's compile after an update is written and
+tested off-device, S1 run owed.** The app's classes now verify when Android installs it (136 classes verified again at
+every start before, 0 on the start path now), and the release APK ships a baseline profile of the start path that
+ProfileInstaller hands to Android. On the S1, a compiled start path brings the heavy dashboard's first full frame to
+1.76–1.80 s, but nothing compiles it in the field, so the root update service now compiles it after every update
+([The compile after an update](#the-compile-after-an-update)).
 
 ## Question
 
@@ -199,8 +197,8 @@ How a panel gets the compiled code:
 | S1 in-app update (root `pm install`) | no | the background optimizer, once ProfileInstaller wrote the profile | yes, app only |
 | `adb install -r` (test builds, the CLI) | no | the same | yes |
 | `adb install-multiple -r app.apk app.dm` | yes | at install | `tools/perf/apk-dm.sh` |
-| Root: `cmd package compile -m speed-profile sh.edm.s1kiosk` after the first start | – | right away | documented only: a root-side change needs a panel |
-| Root update service with a `.dm` (`pm install-create`/`install-write`/`install-commit`) | yes | at install | documented only, same reason |
+| Root: `cmd package compile -m speed-profile -f sh.edm.s1kiosk` after an update | – | about a minute after the update | the update service, from the frame bundle ([below](#the-compile-after-an-update)) |
+| Root update service with a `.dm` (`pm install-create`/`install-write`/`install-commit`) | yes | at install | not done: [why](#why-not-a-dm) |
 | PackageInstaller fallback (generic Android, an S1 without the update service) | possible on Android 9–11 | at install | not done: changes the update path |
 
 What keeps it that way:
@@ -254,8 +252,8 @@ On the shared dev panel, following AGENTS.md's rule 7: note the installed versio
 
 ## Open questions
 
-- Does the S1's background optimizer ever run (idle and charging on an always-on panel without a battery)? That decides
-  whether ProfileInstaller alone is enough there, or the root side must compile.
+- ~~Does the S1's background optimizer ever run?~~ Rarely: run 26 found its idle job needs about 71 min of screen off.
+  The root side compiles instead ([below](#the-compile-after-an-update)).
 - How long a `speed-profile` compile of 38,000 methods takes on the A133, and the 32-bit sizes (Thumb-2 code is smaller
   than the emulator's arm64).
 - In the first compile after an install (reusing the install's vdex), `improv/RefreshRetry` came out
@@ -263,3 +261,143 @@ On the shared dev panel, following AGENTS.md's rule 7: note the installed versio
   path. Watch for it in the S1's trace.
 - Android 12 and newer read a newer profile format, so `apk-dm.sh`'s `.dm` is for Android 9 to 11. ProfileInstaller
   covers the rest.
+
+## The compile after an update
+
+### What the S1 showed (run 26, 2026-11-29, verified)
+
+The S1 run of this note's changes (METIS, the root session) measured the heavy dashboard's cold start, from
+force-stop to its first full frame:
+
+| | First full frame | Usable |
+|---|---|---|
+| Before the verification fix and the baseline profile | 3.2–3.4 s | 7.6 s |
+| With them, nothing compiled (as installed) | 2.3–2.6 s | 4.1 s once compiled |
+| After `cmd package compile -m speed-profile` | 1.76–1.80 s | |
+
+Compiled, the JIT threads' share of the app's CPU fell from 22 % to 1.5 %, and the app's PSS rose 10–12 MB (the
+app image and the mapped odex). The compile took 54.5 s on the A133.
+
+The same run found that nothing compiles that code on a panel in the field:
+
+- `pm install -r` (the update service) and `adb install -r` on API 29 compile nothing: no profile at install.
+- ProfileInstaller's own write at the first start was lost when the kiosk, which is HOME, was relaunched in the middle
+  of the install. Sending its `INSTALL_PROFILE` broadcast afterwards wrote the profile.
+- BackgroundDexOptService's idle job needs about 71 minutes of screen off, which a wall panel rarely gets.
+
+### How we got here
+
+Run 26 settled the open question above: the S1 doesn't compile by itself, so the 0.5–0.8 s that compiling buys reaches
+nobody unless something on the panel does it. The app can't (`cmd package compile` needs shell or root), so it has to
+be the root side, and the one root service that knows when a new APK went in is the update service
+(`frames/aqara-s1-plus/tools/root/glassworks_update.sh`). Two ways were on the table: compile after the install, or
+install with a `.dm` so that Android compiles during the install.
+
+#### Why not a `.dm`
+
+A `.dm` makes installd compile the start path as part of `pm install`, which `tools/perf/apk-dm.sh` showed on the
+emulator. On the S1 it loses on every count that matters here:
+
+- **It delays the update.** The compile would run inside the install, so the 54.5 s land between "installing" and the
+  update's `ok`. The kiosk is stopped for the install, and as HOME it can't come back until the install ends, so the
+  panel would show no dashboard for about a minute longer, at full priority.
+- **It changes the install path.** `pm install -r -S <size>` from stdin would become a session
+  (`install-create`, `install-write` twice, `install-commit`), and the framework restart handling (#248) was proven
+  against the first.
+- **It needs a new input.** The app would have to download and stage a `.dm` next to `pending.apk`, and the root side
+  would take a second kiosk-owned file. The APK's signature doesn't cover a `.dm` on Android 10, so it's a file the
+  service would have to trust on other grounds. It also needs a release change to publish the `.dm`.
+- **It's Android 9–11 only** (the profile format), which is fine for the S1 but buys nothing elsewhere.
+
+Compiling after the install has none of these. It needs no new input (it reads the APK Android already installed), it
+leaves the install exactly as it was, it runs after the update's `ok`, and it can wait for a quiet moment, give up, or
+be turned off.
+
+#### Which priority dex2oat runs at
+
+`cmd package compile` only asks PackageManager; installd forks dex2oat itself. Read from AOSP 10's installd
+(`dexopt.cpp`, untested on the S1): installd lowers dex2oat's priority only for the background optimizer's own job,
+not for a compile asked over the shell, so niceing `cmd` would do nothing. The service instead finds the kiosk's
+dex2oat (its `comm` starts with `dex2oat` and its command line names the APK's path, `/data/app/sh.edm.s1kiosk-…`)
+every second while the compile runs, and moves each of its threads into the `background` cpuset and schedtune groups,
+at nice 19 and the lowest best-effort I/O level. Android 10's `background` cpuset is usually one or two little cores,
+so the compile may take longer than 54.5 s, but the UI, Gecko and voice keep the rest. The panel run measures both.
+
+#### Voice and camera sessions
+
+The root side can't tell a voice session from the panel's always-on wake word: both hold the microphone. A camera
+on the dashboard is a video stream the app decodes, which looks the same to root as any other playback. So the service
+doesn't try to detect them. It waits a minute after the update (the kiosk's first start, the dashboard's first load),
+and the compile runs in the background groups. The panel run checks a voice command and a camera during a compile.
+
+#### Memory
+
+dex2oat needs memory for the whole start path (38,000 methods). The service checks `MemAvailable` before it starts,
+and waits while it's under 300 MB, checking every minute, ten times, then gives up for this update (`skipped: low
+memory`). 300 MB is a first guess; the panel run records `MemAvailable` before and during a compile.
+
+#### A restart in the middle
+
+Read from AOSP 10's installd (untested on the S1): installd writes the new odex in place of the old one (it unlinks
+and recreates the output), and deletes its outputs when dex2oat fails. A power cut can leave no odex, or a partial
+one. ART checks an oat file before it uses it and falls back to the APK's dex code when it can't, so the app starts
+as it did right after the update, uncompiled, and works. The job doesn't resume after a restart; the next update
+compiles again. The panel run checks a restart in the middle of a compile.
+
+### What the service does
+
+After an update's `ok: sh.edm.s1kiosk <old> -> <new>`, and after its usual check that the kiosk is running, the update
+service starts a detached job and exits. init doesn't kill a oneshot service's process group when the service exits
+(only a restartable one's), so the job outlives it. The job:
+
+1. stops if `persist.glassworks.compile_after_update` is `off`;
+2. waits 60 s;
+3. checks again: off; replaced by a newer update (the installed versionCode isn't the one it was started for, so the
+   newer update's job compiles); another update running (`sys.glassworks.update.status` is `running…`); memory under
+   300 MB. It waits a minute and checks again, ten times at most, then gives up;
+4. sends ProfileInstaller's `INSTALL_PROFILE` broadcast to `sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver`,
+   which writes the APK's baseline profile synchronously, and logs its result code;
+5. gives up if there is no profile at all (`/data/misc/profiles/cur/0/sh.edm.s1kiosk/primary.prof` and the
+   reference profile both empty);
+6. runs `cmd package compile -m speed-profile -f sh.edm.s1kiosk`, moving dex2oat to the background groups as above;
+7. reports `ok` with the time it took and the odex's size, or `error` with `cmd`'s last line.
+
+Its status is `sys.glassworks.compile.status`, listed on the Manage page's diagnostics under "Root side":
+
+| Status | Meaning |
+|---|---|
+| `off: persist.glassworks.compile_after_update` | Turned off |
+| `waiting: versionCode <n>, the kiosk's first start` | The minute after the update |
+| `waiting: low memory, <n> MB available` / `waiting: another update is running` | Waiting for a quiet moment |
+| `skipped: low memory, <n> MB available` / `skipped: another update is running` | Gave up for this update |
+| `skipped: no profile (ProfileInstaller result=<n>)` | Nothing to compile from |
+| `running: speed-profile, versionCode <n>, <m> MB available` | dex2oat is running |
+| `ok: speed-profile, versionCode <n>, <s> s, odex <m> MB` | Compiled |
+| `error: after <s> s: <cmd's last line>` | The compile failed; the app runs as installed |
+
+Every step is logged under `glassworks_update` (`logcat -s glassworks_update`).
+
+**Turning it off:** `setprop persist.glassworks.compile_after_update off` (any other value, or none, is on). It
+survives restarts, and a job still waiting stops at its next check. A compile already running finishes. To put the
+app's code back as installed: `cmd package compile --reset sh.edm.s1kiosk` (untested on the S1).
+
+**How it ships:** the update service is the loader's `update` slot, so this comes with the frame bundle
+(`services/update.sh`). A panel on the boot image's own copy, or on a 0.4.3 image, doesn't compile. Nothing in the
+boot image or the `.rc` changes. The diagnostics line comes with the app.
+
+### Off-device tests
+
+`frames/aqara-s1-plus/tools/radio/test/run.sh` (mksh in a 32-bit ARM container, 2026-11-29) runs the job against
+mocks of `am`, `cmd` (with a fake dex2oat child that names the APK's path), `pm path`, `renice`, `ionice`, a fake
+`/proc/meminfo` and fake cgroup files. The cases: the update's `ok` is set before the compile starts; the broadcast,
+then one forced `speed-profile` compile; dex2oat in both background groups and niced; off before and during the wait;
+low memory throughout (skipped) and freed during the waits (compiles); replaced by a newer update; another update
+running; no profile; a failing compile; every status within a property's 91 bytes.
+
+### The S1 run the compile needs
+
+Rule 5: the root side's changes need a real panel before merge. The plan is in the PR; in short, install the branch's
+`update.sh` as a developer override (`/data/glassworks/dev/override` and `dev/update.sh`), update the kiosk through
+the service, and check that the compile runs after the update's `ok`, that the update isn't slower, that the heavy
+dashboard's cold start reaches about 1.8 s after it, that the off switch works, and what a restart mid-compile, a
+voice command and a camera during a compile do.
