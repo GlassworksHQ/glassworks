@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -136,12 +137,22 @@ internal object HaStateColor {
     fun property(ctx: VitroCardContext, name: String): Int? {
         ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })?.let { return it }
         DEFAULTS[name]?.let { return named(ctx, it) }
-        if (name.endsWith("-color")) NAMED[name.removeSuffix("-color")]?.let { return it }
+        if (name.endsWith("-color")) haNamed(ctx, name.removeSuffix("-color"))?.let { return it }
         return null
     }
 
     private fun named(ctx: VitroCardContext, color: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: NAMED[color]
+        ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: haNamed(ctx, color)
+
+    /**
+     * A named color as HA's page declares `--<name>-color` for the mode ([HaRootVars]), else [NAMED]. One differs by
+     * mode: `--disabled-color` is #bdbdbd in light and #464646 in dark (a template card's `color: disabled`, #1048).
+     */
+    private fun haNamed(ctx: VitroCardContext, color: String): Int? {
+        if (color !in NAMED) return null
+        val root = HaRootVars.of(ctx.theme.dark)
+        return root["$color-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, root, 0)) } ?: NAMED[color]
+    }
 
     /** HA's `computeCssColor`: a theme color name as its `--<name>-color`, any other value as a CSS color. */
     fun cssColor(ctx: VitroCardContext, value: String?): Int? {

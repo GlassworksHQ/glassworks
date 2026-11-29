@@ -407,7 +407,7 @@
   "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
  },
  "s1/s-mushroom-cover-name-empty-list": {
-  "pixel": 0.0214,
+  "pixel": 0.0215,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -415,7 +415,7 @@
   "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
  },
  "s1/s-mushroom-cover-primary_info-none": {
-  "pixel": 0.0214,
+  "pixel": 0.0215,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
@@ -585,5 +585,19 @@
   "missingText": 0,
   "region": 0.48,
   "reason": "Mushroom's person card with use_entity_picture: HA draws the person's picture in the icon circle with the home badge; Vitro draws the plain account icon (the picture isn't loaded) (2026-11-25, fake HA)"
+ },
+ "s1/x-sections-island-cardmod-dark": {
+  "pixel": 0.0215,
+  "bounds": 0.0,
+  "font": 0.0,
+  "missingText": 0,
+  "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.15% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's card_mod surface, slot and height match HA's"
+ },
+ "s1/x-sections-island-cardmod-light": {
+  "pixel": 0.0244,
+  "bounds": 0.0,
+  "font": 0.0,
+  "missingText": 0,
+  "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.44% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's card_mod surface, slot and height match HA's"
  }
 }
