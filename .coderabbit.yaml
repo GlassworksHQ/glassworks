@@ -1,12 +1,39 @@
-# CodeRabbit is this repo's only reviewer, on the free OSS plan (100 files per review).
-# Generated or captured test data is left out, so reviews cover the code and tests that make and
-# check it: the Vitro parity references and cases (tools/vitro-parity writes them, its own tests
-# check them), test resources, and images.
+# CodeRabbit, on the free OSS plan (100 files per review), reviews on request (`@coderabbitai review`).
+# Generated or captured data is left out, so reviews cover the code and tests that make and check it.
+# The same list is in .gitattributes (linguist-generated) and greptile.json: keep the three in step.
+# Curated files stay in: the parity harness's open.json, baseline.json, a11y-open.json, frames.json and
+# home.json, and Vitro's native-options.json.
 reviews:
   path_filters:
+    # Vitro's parity references and cases (tools/vitro-parity writes them; its tests check them)
     - "!engines/engine-vitro/src/test/parity/refs/**"
     - "!engines/engine-vitro/src/test/parity/corpus/**"
+    - "!engines/engine-vitro/src/test/parity/assets/**"
+    - "!engines/engine-vitro/src/test/parity/fixtures/**"
+    - "!engines/engine-vitro/src/test/parity/branches.json"
+    - "!engines/engine-vitro/src/test/parity/layout.json"
+    - "!tools/vitro-parity/hacore-*.json"
+    # Measured results (Clarity's reports)
+    - "!frames/*/clarity/report.json"
+    # Build outputs committed on purpose (CI rebuilds them and fails on a difference)
+    - "!core/src/main/assets/setup/**"
+    - "!packages/frame-card/src/panes.generated.ts"
+    - "!kiln/packages/bootpatch/src/wasm/bootpatch.wasm"
+    - "!branding/glass-tile/outputs.json"
+    - "!branding/lululemon-mirror/outputs.json"
+    # Lockfiles
+    - "!**/package-lock.json"
+    - "!**/Cargo.lock"
+    # Test data, binaries and images
     - "!**/src/test/resources/**"
     - "!**/*.png"
     - "!**/*.webp"
     - "!**/*.jpg"
+    - "!**/*.bmp"
+    - "!**/*.zip"
+    - "!**/*.gz"
+    - "!**/*.wasm"
+    - "!**/*.ttf"
+    - "!**/*.otf"
+    - "!**/*.woff2"
+    - "!**/*.wav"
