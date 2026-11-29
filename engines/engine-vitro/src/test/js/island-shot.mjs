@@ -2,7 +2,8 @@
 // in the JVM test over loopback, drawn by headless Chromium at the island's CSS width and the frame's density, and
 // saved as a PNG with a transparent background, to be laid over Vitro's render where the island sits.
 //
-//   node island-shot.mjs <job.json>      job: {"islands": [{"name", "url", "width", "density", "dark", "png"}]}
+//   node island-shot.mjs <job.json>      job: {"islands": [{"name", "url", "width", "density", "dark", "png", "now"?}],
+//                                              "roboto"?: <HA's static/fonts/roboto folder>}
 //
 // Waits until the card has drawn and stopped changing (two equal shots in a row), then shoots the page as tall as its
 // content. Prints one JSON line per island. Touches: a throwaway headless Chromium (Playwright's, from
@@ -16,6 +17,13 @@ const { launch } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity'
 const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const WAIT_MS = Number(process.env.ISLAND_SHOT_WAIT_MS || 15000);
 
+// HA's Roboto, which capture.mjs adds to HA's page and an island page draws in by default (Android's system sans on a
+// panel): faces added from bytes, ready before anything draws, as capture.mjs adds them.
+const ROBOTO_FACES = [['Light', '300'], ['Regular', '400'], ['Medium', '500'], ['Bold', '700']];
+const fonts = job.roboto
+  ? ROBOTO_FACES.map(([name, weight]) => ({ family: 'Roboto', weight, data: readFileSync(join(job.roboto, `Roboto-${name}.woff2`)).toString('base64') }))
+  : [];
+
 const browser = await launch();
 let failed = 0;
 try {
@@ -28,6 +36,26 @@ try {
     });
     // Loopback only, as the header says: a card that asks a CDN for anything gets nothing, here as on CI.
     await ctx.route((url) => !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), (route) => route.abort());
+    if (fonts.length) {
+      await ctx.addInitScript((faces) => {
+        for (const f of faces) {
+          const bytes = Uint8Array.from(atob(f.data), (ch) => ch.charCodeAt(0));
+          document.fonts.add(new FontFace(f.family, bytes, { weight: f.weight, style: 'normal' }));
+        }
+      }, fonts);
+    }
+    // HA's page was frozen at the reference's instant (capture.mjs, refs/*.json "now"), and Vitro's own cards read the
+    // same one: the island's clock stands still there too, or a relative time ("35 minutes ago") reads days later.
+    if (Number.isFinite(s.now)) {
+      await ctx.addInitScript((now) => {
+        const RealDate = Date;
+        class FixedDate extends RealDate {
+          constructor(...a) { if (a.length) super(...a); else super(now); }
+          static now() { return now; }
+        }
+        window.Date = FixedDate;
+      }, s.now);
+    }
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 200)));
