@@ -149,13 +149,21 @@ class DeviceParityReportTest {
             val cards = ArrayList<Card>()
             val skipped = LinkedHashMap<String, String>()
             val failed = LinkedHashMap<String, String>()
+            // What the app's log said when a card failed alone (device.mjs: its last crash, kill and error lines).
+            val failedLog = HashMap<String, String>()
             // The screens this run drew: the ones its shards' manifests list (an output folder can hold an older run's).
             val drawn = HashSet<String>()
             frameDir.listFiles().orEmpty().filter { it.name.startsWith("run-") && it.name.endsWith(".json") }.forEach { f ->
                 val o = JSONObject(f.readText())
                 o.optJSONObject("screenMs")?.keys()?.forEach { drawn += it }
                 o.optJSONObject("skipped")?.let { s -> s.keys().forEach { skipped[it] = s.getString(it) } }
-                o.optJSONObject("failures")?.let { s -> s.keys().forEach { failed[it] = s.getJSONObject(it).optString("why") } }
+                o.optJSONObject("failures")?.let { s ->
+                    s.keys().forEach {
+                        val f = s.getJSONObject(it)
+                        failed[it] = f.optString("why") + if (f.optInt("attempts") > 1) " (${f.optInt("attempts")} attempts)" else ""
+                        f.optString("log").takeIf { l -> l.isNotBlank() }?.let { l -> failedLog[it] = l }
+                    }
+                }
             }
             val outDir = File(outRoot, frame).apply { mkdirs() }
             for (b in frameDir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }) {
@@ -253,7 +261,10 @@ class DeviceParityReportTest {
                     cards += Card(frame, id, b.name, gates, host, hostEntry?.optString("status")?.let(::hostStatus), image, notes, finding = slotFinding)
                 }
             }
-            for ((id, why) in failed) { cards += Card(frame, id, "", null, null, null, null, emptyList(), "the device run's $why: this card alone") ; errors += "$frame/$id: $why" }
+            for ((id, why) in failed) {
+                cards += Card(frame, id, "", null, null, null, null, emptyList(), "the device run's $why: this card alone")
+                errors += "$frame/$id: $why" + failedLog[id]?.let { log -> "\n" + log.lines().takeLast(25).joinToString("\n") { "    $it" } }.orEmpty()
+            }
             cards.filter { it.error != null && it.case !in failed }.forEach { errors += "${it.frame}/${it.case}: ${it.error}" }
             write(outDir, frame, cards, skipped)
             println("Vitro device parity ($frame): ${cards.size} cards; " + cards.groupingBy { it.verdict }.eachCount().entries.joinToString { "${it.value} ${it.key}" } +

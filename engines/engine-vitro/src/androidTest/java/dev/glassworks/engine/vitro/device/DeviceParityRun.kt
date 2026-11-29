@@ -88,6 +88,10 @@ class DeviceParityRun {
         val control = args.getString("control")
         assumeTrue("no control argument: tools/vitro-parity/device.mjs runs this test", control != null)
         control!!
+        // The heap this process got (an emulator's can be far below a panel's), for the run's log.
+        val rt = Runtime.getRuntime()
+        val am = instrumentation.targetContext.getSystemService(android.app.ActivityManager::class.java)
+        Log.i(TAG, "heap: max ${rt.maxMemory() / 1048576} MB, memoryClass ${am?.memoryClass} MB, largeMemoryClass ${am?.largeMemoryClass} MB")
         val plan = JSONObject(http("GET", "$control/plan"))
         val origin = plan.getString("origin")
 
