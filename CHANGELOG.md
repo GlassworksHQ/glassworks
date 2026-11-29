@@ -171,6 +171,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
   reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
   grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
+- **Vitro lines Mushroom cards up with Mushroom, and cards in browser views look like Home Assistant's.** With Vitro
+  on, a horizontal Mushroom light card's brightness slider starts where Mushroom's does, a vacuum card without buttons
+  no longer cuts off its state, and a card with collapsible controls in a sections view grows and shrinks with its
+  entity as it does in Home Assistant. Cards that Vitro shows in small browser views now use your theme's font
+  (Roboto by default, not Inter), the same entity icons Home Assistant picks, and Mushroom's smaller chip icons.
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
   lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
   pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an

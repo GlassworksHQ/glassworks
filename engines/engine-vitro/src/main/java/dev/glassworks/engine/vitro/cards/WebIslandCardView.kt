@@ -363,6 +363,15 @@ class WebIslandCardView(
     }
 
 
+    /**
+     * The icon HA's `ha-state-icon` draws for [state] with no icon of its own set: the registry's, the integration's
+     * or device class's icon for this state, else the domain's ([MdiIcons.resolveIconName], HA's icon data as Vitro's
+     * own cards draw it). The island's stand-in `ha-state-icon` reads it from the `icons` beside each state; null
+     * when the state names its own `icon` attribute, which the stand-in reads first.
+     */
+    private fun islandIcon(state: dev.glassworks.engine.vitro.data.EntityState): String? =
+        if (state.attributes["icon"] != null) null else dev.glassworks.engine.vitro.ui.MdiIcons.resolveIconName(null, state)
+
     private fun referencedEntities(): Set<String> {
         val syntheticView = ViewConfig(0, "", null, null, "panel", null, null, 1, emptyList(), listOf(config), emptyList())
         return CardRouter.referencedEntities(syntheticView)
@@ -376,12 +385,16 @@ class WebIslandCardView(
     internal fun seedInitialStates(send: (JSONObject) -> Unit) {
         watchedEntities.addAll(referencedEntities())
         val seed = JSONObject()
-        for ((id, state) in ctx.store.all()) seed.put(id, state.toHassJson())
+        val icons = JSONObject()
+        for ((id, state) in ctx.store.all()) {
+            seed.put(id, state.toHassJson())
+            islandIcon(state)?.let { icons.put(id, it) }
+        }
         val complete = statesComplete()
         // Not HA's answer yet (the store fills as HA's snapshot lands): the page waits to make its card, and this
         // socket gets the whole store again once it is ([completeSeeds]).
         if (!complete) incompleteSeeds += send
-        send(JSONObject().put("type", "snapshot").put("states", seed).put("complete", complete))
+        send(JSONObject().put("type", "snapshot").put("states", seed).put("icons", icons).put("complete", complete))
     }
 
     /**
@@ -408,14 +421,16 @@ class WebIslandCardView(
      */
     internal fun patchFor(changed: Set<String>): JSONObject? {
         val patch = JSONObject()
+        val icons = JSONObject()
         for (eid in changed) {
             if (!followsAllEntities && !walksAllStates && eid !in watchedEntities) continue
             val state = ctx.store[eid]
             // A removed entity goes as null, for a watched one too, so the card doesn't keep a stale state.
             patch.put(eid, state?.toHassJson() ?: JSONObject.NULL)
+            icons.put(eid, state?.let(::islandIcon) ?: JSONObject.NULL)
         }
         if (patch.length() == 0) return null
-        return JSONObject().put("type", "patch").put("states", patch)
+        return JSONObject().put("type", "patch").put("states", patch).put("icons", icons)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -456,7 +471,8 @@ class WebIslandCardView(
                 val added = synchronized(seedLock) {
                     if (!watchedEntities.add(id)) return
                     ctx.store[id]?.let { state ->
-                        send(JSONObject().put("type", "patch").put("states", JSONObject().put(id, state.toHassJson())))
+                        send(JSONObject().put("type", "patch").put("states", JSONObject().put(id, state.toHassJson()))
+                            .put("icons", JSONObject().put(id, islandIcon(state) ?: JSONObject.NULL)))
                     }
                     true
                 }
@@ -1304,7 +1320,9 @@ $themeCss</style>
 /* The island is the card's whole page, with no HA header above it: a card that takes var(--header-height) off the
    viewport's height fills it, as in HA's kiosk view (the header hidden, its height 0). */
 :root { --header-height: 0px; }
-html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: Inter, system-ui, sans-serif; overflow: hidden; $heightRule }
+/* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
+   smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
+html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
 #mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""} }
 ha-card.vitro-fallback { padding: 12px 16px; }
 .vitro-title { font-size: 1.15em; font-weight: 500; padding-bottom: 8px; }
@@ -1402,12 +1420,14 @@ if (!customElements.get('ha-icon')) {
     set icon(v) { this.setAttribute('icon', v || ''); }
     get icon() { return this.getAttribute('icon') || ''; }
     _render() {
-      const sz = getComputedStyle(this).getPropertyValue('--mdc-icon-size') || '24px';
+      // `--mdc-icon-size` as HA's ha-svg-icon takes it: live, where the icon sits. A value read once at the first render
+      // was often read before the card had slotted the icon (Mushroom's chip sets `0.5em` of its 36 px there), and
+      // the icon stayed at 24 px.
       this.style.display = 'inline-flex';
       this.style.alignItems = 'center';
       this.style.justifyContent = 'center';
-      this.style.width = sz;
-      this.style.height = sz;
+      this.style.width = 'var(--mdc-icon-size, 24px)';
+      this.style.height = 'var(--mdc-icon-size, 24px)';
       const name = (this.getAttribute('icon') || 'mdi:home').replace(/^mdi:/, '');
       const cached = iconCache.get(name);
       if (cached) { this.innerHTML = cached; return; }
@@ -1450,6 +1470,10 @@ const VITRO_DOMAIN_ICONS = {
   person: 'mdi:account', device_tracker: 'mdi:account', sensor: 'mdi:eye', binary_sensor: 'mdi:checkbox-blank-circle',
   camera: 'mdi:video', weather: 'mdi:weather-partly-cloudy',
 };
+// The icon HA's frontend resolves for each entity's state (its registry, integration and device class icons), as the
+// panel resolves it for its own cards: sent beside each state (snapshot and patch `icons`), as {icon, state}. On
+// globalThis: the bridge module fills it, and runs on its own in the contract tests.
+const vitroStateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
 vitroDefine('iron-icon', class extends (customElements.get('ha-icon')) {});
 vitroDefine('ha-state-icon', class extends HTMLElement {
   static get observedAttributes() { return ['icon']; }
@@ -1461,13 +1485,18 @@ vitroDefine('ha-state-icon', class extends HTMLElement {
   get stateObj() { return this._stateObj; }
   set hass(v) { this._hass = v; }
   get hass() { return this._hass; }
-  // HA's ha-state-icon: the icon set on it, else the entity's own, else its domain's; with neither an icon nor a state
-  // object, nothing (it used to draw a house). A domain HA has no icon for: DEFAULT_DOMAIN_ICON, mdi:bookmark.
+  // HA's ha-state-icon: the icon set on it, else the entity's own, else the one HA's icon data gives its state (the
+  // panel's, sent beside the state: a number's mdi:ray-vertex, an on switch's mdi:toggle-switch-variant), else its
+  // domain's; with neither an icon nor a state object, nothing (it used to draw a house). A domain HA has no icon
+  // for: DEFAULT_DOMAIN_ICON, mdi:bookmark.
   _resolve() {
     if (this.icon) return this.icon;
     const st = this._stateObj;
     if (!st) return '';
     if (st.attributes && st.attributes.icon) return st.attributes.icon;
+    const resolved = st.entity_id && vitroStateIcons[st.entity_id];
+    // Resolved for the state the panel sent: a card that hands over a state object of its own keeps its domain's.
+    if (resolved && resolved.state === st.state) return resolved.icon;
     const domain = st.entity_id ? String(st.entity_id).split('.')[0] : '';
     return VITRO_DOMAIN_ICONS[domain] || 'mdi:bookmark';
   }
@@ -2840,6 +2869,11 @@ function connectBridge() {
         // the whole store again once HA's answer is in.
         for (const id of Object.keys(rawStates)) delete rawStates[id];
         Object.assign(rawStates, m.states);
+        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
+        for (const id of Object.keys(stateIcons)) delete stateIcons[id];
+        for (const id of Object.keys(m.icons || {})) {
+          if (m.icons[id] && m.states[id]) stateIcons[id] = { icon: m.icons[id], state: m.states[id].state };
+        }
         statesView = null;
         if (m.complete !== false) statesArrived();
         if (cardEl) feedCard();
@@ -2847,6 +2881,11 @@ function connectBridge() {
         for (const id of Object.keys(m.states)) {
           if (m.states[id] === null) delete rawStates[id];
           else rawStates[id] = m.states[id];
+        }
+        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
+        if (m.icons) for (const id of Object.keys(m.icons)) {
+          if (m.icons[id] && m.states[id]) stateIcons[id] = { icon: m.icons[id], state: m.states[id].state };
+          else delete stateIcons[id];
         }
         statesView = null;
         if (cardEl) feedCard();
