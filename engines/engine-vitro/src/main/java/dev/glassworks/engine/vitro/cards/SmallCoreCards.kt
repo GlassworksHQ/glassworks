@@ -866,6 +866,9 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             ?: s?.let { HaEntityName.formatDefault(statisticId, it.friendlyName) }
             ?: metadata?.optString("name", "")?.takeIf { it.isNotEmpty() && metadata?.isNull("name") == false }
             ?: statisticId
+        // ha-state-icon draws nothing without a state (an entity that doesn't exist, an external statistic) unless the
+        // card sets an icon.
+        iconView.visibility = if (s == null && config.icon == null) INVISIBLE else VISIBLE
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.stateIconColor)
         valueView.text = when (val v = value) {
             null -> ""

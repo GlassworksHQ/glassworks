@@ -94,6 +94,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   power button, or a bulb for a light) instead of the entity's, a picture glance card shows only its title, an empty
   heading and Mushroom's empty card keep their place in a sections view, and a vertical alert card is only as tall as
   what it shows.
+- **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
+  and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
+  is unavailable, as Home Assistant's do. Before, a tap could still send the command.
+- **Vitro shows "Entity not found" when an entity goes away.** With Vitro on, a card or an entities row whose entity is
+  removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
+  glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
+  back. Before, it kept showing the entity's last state.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

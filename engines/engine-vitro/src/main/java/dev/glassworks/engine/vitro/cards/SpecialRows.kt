@@ -239,6 +239,12 @@ internal object SpecialRows {
             label.text = text
             label.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             chip.contentDescription = text.ifEmpty { s?.displayName ?: entity }
+            // state-badge with neither a state nor an override icon or image: `.missing`, `mdi:alert` in #fce588.
+            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && conf.optString("icon", "").isEmpty() &&
+                conf.optString("image", "").isEmpty()) {
+                icon.setIcon("mdi:alert", MISSING_BADGE)
+                return
+            }
             if (showIcon) {
                 val rgb = (s?.attributes?.get("rgb_color") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
                 val color = when {
@@ -254,6 +260,9 @@ internal object SpecialRows {
         if (entity != null) observe(entity, ::render) else render(null)
         return chip
     }
+
+    /** state-badge's `.missing` color. */
+    private const val MISSING_BADGE = 0xFFFCE588.toInt()
 
     /** `--ha-color-fill-primary-normal-resting`: a filled button's background. */
     private fun fillPrimary(ctx: VitroCardContext): Int =

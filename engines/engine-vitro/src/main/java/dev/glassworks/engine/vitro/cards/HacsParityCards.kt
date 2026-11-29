@@ -108,7 +108,11 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected val mushroomDisabled = mushroomDisabledColor(ctx)
     /** Mushroom's `--rgb-warning`, for the unavailable badge ([renderShell]). */
     private val mushroomWarning = mushroomWarningColor(ctx)
+    /** Mushroom's `--rgb-danger`, for the not-found badge ([renderNotFound]). */
+    private val mushroomDanger = mushroomDangerColor(ctx)
     protected val shape = FrameLayout(ctx.context)
+    /** The card's icon (its `mushroom-shape-icon`), for tests. */
+    internal val iconView: View get() = shape
     protected val shapeIcon = MdiIconView(ctx.context)
     protected val shapePicture = ImageView(ctx.context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -238,7 +242,76 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         if (id != null) observe(id) { s -> renderShell(s) } else renderShell(null)
     }
 
+    /** True while the card draws Mushroom's `renderNotFound` ([renderNotFound]). */
+    private var notFound = false
+
+    // `mushroom-state-item disabled`: nothing acts while the entity is missing, a tap or hold TalkBack sends included.
+    override fun performClick(): Boolean = if (notFound) false else super.performClick()
+    override fun performLongClick(): Boolean = if (notFound) false else super.performLongClick()
+
+    /**
+     * The card's and its icon's tap and hold as the card set them up (its own defaults included, such as the
+     * humidifier's icon toggle), put aside while [notFound] and given back as they were.
+     */
+    private var actionsAside: BooleanArray? = null
+
+    /**
+     * Mushroom's `renderNotFound` (`utils/base-card.ts`), which every one of these cards renders instead of itself
+     * while its entity doesn't exist: the state item `disabled` (no tap, hold or icon action) with a disabled
+     * `mdi:help` shape, an `mdi:exclamation-thick` badge on `--rgb-danger`, the entity id over "Entity not found"
+     * (Mushroom's English; its other languages aren't bundled), and no controls. [missing] false gives the card back.
+     */
+    private fun renderNotFound(missing: Boolean) {
+        if (!missing && !notFound) return
+        notFound = missing
+        if (missing) {
+            if (actionsAside == null) actionsAside = booleanArrayOf(isClickable, isLongClickable, shape.isClickable, shape.isLongClickable)
+            isClickable = false
+            isLongClickable = false
+            shape.isClickable = false
+            shape.isLongClickable = false
+        } else {
+            actionsAside?.let { a ->
+                isClickable = a[0]
+                isLongClickable = a[1]
+                shape.isClickable = a[2]
+                shape.isLongClickable = a[3]
+            }
+            actionsAside = null
+        }
+        if (!missing) {
+            controls.visibility = if (controls.childCount == 0) GONE else VISIBLE
+            if (!hideState) secondary.visibility = VISIBLE
+            return
+        }
+        controls.visibility = GONE
+        primary.text = eid.orEmpty()
+        secondary.visibility = VISIBLE
+        secondary.text = "Entity not found"
+        shapePicture.visibility = GONE
+        shapeIcon.visibility = VISIBLE
+        pictureUrl = null
+        shapeIcon.setIcon("mdi:help", mushroomDisabled)
+        val radius = mushIconRadiusPx(ctx)
+        shape.background = GradientDrawable().apply {
+            if (radius != null) {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radius
+            } else {
+                shape = GradientDrawable.OVAL
+            }
+            setColor(CardSurface.withAlpha(mushroomDisabled, 0.2f))
+        }
+        setBadge("mdi:exclamation-thick", mushroomDanger)
+    }
+
     private fun renderShell(s: EntityState?) {
+        val id = eid
+        if (id != null && s == null && ctx.store.isMissing(id)) {
+            renderNotFound(true)
+            return
+        }
+        renderNotFound(false)
         primary.text = config.name(s) ?: s?.displayName ?: eid ?: ""
         // mushroom-state-info's `<span class="primary">` with no text (`name: ""`) is an empty block: no line, so the
         // state sits alone beside the shape, as with `hide_name`.
@@ -839,8 +912,16 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
             else -> v.toString()
         }
         valueLabel.text = if (text.isEmpty()) "" else s?.unit?.let { "$text $it" } ?: text
-        if (v != null) slider?.setValue(((v - min) / (max - min)).toFloat().coerceIn(0f, 1f), active = true)
-        else if (s != null) slider?.setValue(0f, active = false)
+        // mushroom-slider's `--value` is `(value - min) / (max - min)` with the entity's own `min` and `max`: without
+        // them (an unavailable number HA restored with its name alone) it's NaN, the active track's transform is
+        // dropped, and the track fills the whole bar, in the inactive color while the number has no value.
+        val range = s?.attributes?.get("min") is Number && s.attributes["max"] is Number
+        when {
+            s == null -> Unit
+            !range -> slider?.setValue(1f, active = v != null)
+            v != null -> slider?.setValue(((v - min) / (max - min)).toFloat().coerceIn(0f, 1f), active = true)
+            else -> slider?.setValue(0f, active = false)
+        }
         // mushroom-number-value-control is always drawn (hasControls is true), disabled while unavailable.
         controls.visibility = if (s == null) GONE else VISIBLE
     }

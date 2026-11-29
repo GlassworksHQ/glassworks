@@ -455,7 +455,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             isClickable = true
             setOnClickListener { ctx.performAction(ActionConfig.parse(raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdFor(raw, eid), eid)
-            observe(eid) { s -> render(s) }
+            // hui-gauge-card: hui-warning instead of the gauge while the entity doesn't exist.
+            observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         }
     }
 
@@ -996,6 +997,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             }
             dial.onSelect = { styleSteppers() }
             observe(eid) { s ->
+                // hui-thermostat-card and hui-humidifier-card: hui-warning instead of the card while the entity doesn't exist.
+                if (showEntityNotFound(eid, s)) return@observe
                 setTitle(config.name(s) ?: s?.displayName ?: eid)
                 if (humid) {
                     bindHumidifier(s)
@@ -1257,6 +1260,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
             bindHoldAction(holdFor(config.raw, eid), eid)
             observe(eid) { s ->
+                // hui-weather-forecast-card: hui-warning instead of the card while the entity doesn't exist.
+                if (showEntityNotFound(eid, s)) return@observe
                 val state = s?.state.orEmpty()
                 setUnavailable(warnsUnavailable && state == "unavailable")
                 if (unavailable) {

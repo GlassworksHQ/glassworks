@@ -1300,6 +1300,11 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         content.addView(charts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The legend shows each entity's current state (`state-history-chart-line`, from `hass.states`): an entity HA
+        // removes has none, and its value leaves the legend at once. The history itself stays until the stream says.
+        for (id in entityIds.distinct()) {
+            observe(id) { s -> if (s == null && ctx.store.isMissing(id) && history != null && !awaitingStats) render() }
+        }
     }
 
     /** `_redrawGraph`: once a minute the window follows the clock, from the history already held. */
