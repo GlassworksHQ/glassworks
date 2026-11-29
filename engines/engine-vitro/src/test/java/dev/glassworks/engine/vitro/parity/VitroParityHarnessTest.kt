@@ -155,7 +155,7 @@ class VitroParityHarnessTest {
                 }
             }
             // A case whose islands Chromium draws can't be drawn without it: said, never compared with a stand-in.
-            // Only where islands can be drawn (GW_VITRO_ISLAND_E2E=1: pr.yml's app job, which sets up Chromium and the
+            // Only where islands can be drawn (GW_VITRO_ISLAND_E2E=1: pr.yml's app and vitro-parity-generated jobs, which set up Chromium and the
             // cards), as IslandEndToEndTest: a test build's `./gradlew test` has neither and reports them not drawn.
             if (case.islands && !ParityIslands.available) {
                 return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(),

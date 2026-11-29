@@ -146,7 +146,7 @@ python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build
 
 When a pin moves (HA's frontend to a new release, say), run `fetch`, the extractor and the generator again: new fields and new branches become cases by themselves. `test/test_sweep.py` fails while `branches.json` names another frontend build than `frontend_pin.py` pins, or when `native-options.json` or `cards.json` changed since it was written.
 
-`coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. CI writes it to the app job's summary after the unit tests.
+`coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. CI writes it to the `vitro-parity-generated` job's summary.
 
 ### Combinations and real-shaped dashboards
 
@@ -161,7 +161,7 @@ When a pin moves (HA's frontend to a new release, say), run `fetch`, the extract
 python3 tools/vitro-parity/combos.py            # write them (--check, --list, --routes FILE as for sweep.py)
 ```
 
-The island child is drawn for real. A case with `"islands": true` gets every pinned community card's script as a Lovelace resource, as a panel has, so the compat rule builds its islands; Vitro's own island server and bridge serve each island page, headless Chromium draws it at the island's width and the frame's density (`ParityIslands.kt`, `src/test/js/island-shot.mjs`), and the shot is laid over Vitro's render where the island sits. What's compared is then what the panel shows, inside its container, with its card_mod and its theme. It needs node, the tools' Chromium and the pinned cards, as the island end to end does: CI's app job sets `GW_VITRO_ISLAND_E2E=1`, and on a desk without it such a case is reported as not drawn.
+The island child is drawn for real. A case with `"islands": true` gets every pinned community card's script as a Lovelace resource, as a panel has, so the compat rule builds its islands; Vitro's own island server and bridge serve each island page, headless Chromium draws it at the island's width and the frame's density (`ParityIslands.kt`, `src/test/js/island-shot.mjs`), and the shot is laid over Vitro's render where the island sits. What's compared is then what the panel shows, inside its container, with its card_mod and its theme. It needs node, the tools' Chromium and the pinned cards, as the island end to end does: CI's `vitro-parity-generated` job sets `GW_VITRO_ISLAND_E2E=1` (on a desk, so does `-PvitroParityIslands=true`), and without either such a case is reported as not drawn.
 
 ### Transitions
 
