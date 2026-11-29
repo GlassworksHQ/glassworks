@@ -137,6 +137,7 @@ class WallBasePane(
                 current.kind == BaseKind.SWITCH || current.kind == BaseKind.UNKNOWN
             }
         }
+        cloud.setNetworkBlock(prefs.blockAqaraCloud)
         val ok = cloud.setDaemon(run)
         aqaraCloudStatus = when {
             !ok -> "error (${cloud.daemonState().ifBlank { "unknown" }})"

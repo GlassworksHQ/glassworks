@@ -7,8 +7,8 @@ import java.util.Locale
 
 /**
  * The wall base's settings page in words (#212): which base, how it is connected, its strip of readings
- * and each button's last press. Pure, for tests. The energy reading waits until a real base settles its
- * unit (#216).
+ * and each button's last press. Pure, for tests. The strip has no energy tile yet; the *Base energy*
+ * entity carries the unit (Wh, #216).
  */
 object WallBasePage {
     /** The line under the heading, and whether a base works (its dot). [layout] null: not known yet. */

@@ -155,7 +155,11 @@ The status shows in `sensor.<panel>_aqara_cloud_daemon`: `blocked`,
 `running (needed by the wall base, LocalService backend)` or `error (…)`. Known gap: the daemon is online
 from boot until the app starts and stops it (a few seconds after the app's process starts).
 
-**For zero phone-home, also** block the panel's internet access at the router and allow only the LAN (HA, Music
+**Since 2026-11-28 the frame agent blocks the rest** ([aqara-egress.md](aqara-egress.md)): Aqara's domains for every
+process, and root, `system` and Aqara's apps kept to the local network, with Block Aqara cloud on. It also closes
+LumiSettings' SensorsData analytics, which this inventory missed.
+
+**For zero phone-home on an older agent, also** block the panel's internet access at the router and allow only the LAN (HA, Music
 Assistant). That stops the phone-home **and** the watchdog: it checks `isInternetConnected()` first and does
 nothing without internet. Then point time sync at a LAN NTP server, e.g.
 `adb shell settings put global ntp_server <your LAN NTP server>`. Keeping `ha_master` from starting at all at boot would need
