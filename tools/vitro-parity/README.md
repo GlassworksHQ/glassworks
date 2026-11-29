@@ -26,7 +26,7 @@ Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `-
 
 The capture tool's helpers (options, asset paths, scrubbing, which cards are slots) have their own tests, which need nothing but Node: `npm test --prefix tools/vitro-parity`. The fake HA's parity home, the corpus's fixtures and the state matrix have theirs in Python: `python3 -m unittest discover -s tools/vitro-parity/test`.
 
-The report is `engines/engine-vitro/build/reports/vitro-parity/index.html`, with `report.md` and `report.json` next to it for scripts and issues. When the harness fails in CI, `summary.py` writes the failing cases into the job's summary, each with where its HA | Vitro | diff strip sits in the uploaded report (GitHub's summary doesn't show images it doesn't host). A new parity issue carries the strip itself: `gh issue create … --attach "$(python3 tools/vitro-parity/summary.py <report dir> --strip s1/<case>)#HA, Vitro and the diff"`.
+The report is `engines/engine-vitro/build/reports/vitro-parity/index.html`, with `report.md` and `report.json` next to it for scripts and issues. When the harness fails in CI, `summary.py` writes the failing cases into the job's summary, each with where its HA | Vitro | diff strip sits in the uploaded report (GitHub's summary doesn't show images it doesn't host). `report_issues.py` files the differences as issues, one per family of cases with one cause ([Filing issues](#filing-issues)). For an issue by hand, attach the strip itself: `gh issue create … --attach "$(python3 tools/vitro-parity/summary.py <report dir> --strip s1/<case>)#HA, Vitro and the diff"`.
 
 ## Where Home Assistant comes from
 
@@ -367,6 +367,33 @@ What the first slice found, with numbers, is in [vitro-device-parity.md](../../d
 ### What it doesn't draw yet
 
 More Info cases, cases with their own stylesheets and cases HA's frontend draws with Vitro on (`route: frontend`) are listed as not run. The emulator draws with SwiftShader, not a panel's GPU: text is rasterized on the CPU by Skia either way, so the text gates hold, but a GPU's blending can still differ by a level here and there.
+
+## Filing issues
+
+Both runs find more differences than anyone files by hand: the device run's first full pass had 759 differing cards, and one cause shows up in dozens of cases. `report_issues.py` reads the same report folders `summary.py` does, the host harness's and the device run's, groups their differences into families and files one issue per family:
+
+```sh
+python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity       # dry run: what it would do
+python3 tools/vitro-parity/report_issues.py <report dirs or downloaded artifacts>... --apply      # files and comments (GH_TOKEN, issues: write)
+```
+
+A folder without `report.json` is searched for every `report.json` under it, so a downloaded artifact or the device run's twelve shards go in as they are. Only regressions and open bugs count: known drift, errors, cases without a reference and anything from a local corpus are never filed.
+
+**A family** is one source (host or device), one route (native or island), one subject, one failing check and one band. The subject is the card's type (a Bubble Card's `card_type` too). Text width and weight (the device run's gates) are the exception: they come from how the two engines set type, its font, weight and letter spacing, not from one card, so each is one family per source and band across every card type (`device · all · all-cards · width · slight`), and its issue lists the card types. An island card's subject is its package (every Mushroom card is "Mushroom"), since an island draws the card with the package's own code and what differs comes from the island page. A transition every card gets (an entity that disappears, comes back, or goes unavailable) is one subject across cards, and a combination (`x-*`) is its container and card_mod. The failing check is a missing card or text when there is one, otherwise the check furthest over its threshold, and the band says how far: **slight** under 2× the threshold, **clear** under 5×, **far** beyond. The key reads like `host · island · package:mushroom · texts · one`.
+
+**Never twice.** Before it files, the reporter looks for the family's issue in this order:
+
+1. An open issue carrying the reporter's hidden marker for the key (`<!-- vitro-parity-family: … -->`, in the body or a comment), or one whose recorded cases include the family's, for a case that moved to another band of the same check.
+2. The issue most of its cases link to in `open.json`. A device family uses `open.json`, the host's file, only when it lists every case of the family.
+3. A hand-filed "Vitro parity" issue from the same run (a device issue says "device parity run") that names at least half of its cases in backticks, with or without the `area: vitro` label. Its hand-written text keeps counting after the reporter comments on it.
+
+A linked family gets a comment only when the run shows something new: a case its issue doesn't know, or a case worse than recorded. Worse means past both its `open.json` entry (read as the harness reads it: an omitted measure is 0, and a card-slot delta other than the recorded one counts) and every measure the reporter recorded for it on that issue, by the harness's own slack, so an unchanged run never repeats a comment. Anything else is left alone. Each issue and comment ends with a hidden state block of the cases and their measures, which the next run reads.
+
+**Each issue** has a short title in plain words ("Vitro parity: Mushroom card in an island leaves out text HA shows"), the run that found it, the family's spread against the threshold, its cases (20 at most, then "and N more") with every failing check against its threshold, and the HA | Vitro | diff strips of its three worst cases, uploaded with `gh --attach` (gh 2.101+; an older gh names the strips in the run's artifact instead). Labels: `area: vitro` and `bug`. A run files at most 10 new issues (`--max-new`) and leaves the rest for the next one.
+
+**In CI** each parity job (`app`, `vitro-parity-generated` and every `vitro-parity` shard) prints the dry run in its job summary on a pull request. On pushes to `main` and `exp/vitro` (where the harness lives until it reaches `main`; the nightly only runs `main`'s workflow) and the nightly, `vitro-parity-issues` downloads every parity report the run uploaded and runs it with `--apply`. It's the only job with `issues: write`, and it reads all the reports in one pass, so a family whose cases sit in two jobs is filed once. One concurrency group across branches and the nightly keeps two runs from filing at once.
+
+**Splitting a catch-all issue.** `--split '#1077'` ignores `open.json`'s links to that issue, so its cases group into their own families: the family with most of them keeps the issue (the reporter adds its marker in a comment that lists where the others went), the others are filed new, and `--write-open-json` points their entries at the new issues, leaving each entry's measures as they are. Run it as a dry run first.
 
 ## Privacy
 

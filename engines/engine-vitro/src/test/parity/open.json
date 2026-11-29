@@ -242,73 +242,73 @@
  },
  "s1/s-bubble-card_type-calendar": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1090",
   "pixel": 0.016,
   "bounds": 254,
   "font": 0,
   "missingText": 0,
   "region": 0.05,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: bounds Δ254.0 px > 2.0)"
+  "reason": "island-drawn Bubble Card: far off HA's size or place (its slot 54.5 to 254 px off) (found by the generated cases: bounds Δ254.0 px > 2.0)"
  },
  "s1/s-bubble-card_type-cover": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1091",
   "pixel": 0.0224,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.19,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: a 16 px region differs in color: Δ0.12 > 0.10 at 428,28)"
+  "reason": "island-drawn Bubble Card (cover, media player): an area colored differently from HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: a 16 px region differs in color: Δ0.12 > 0.10 at 428,28)"
  },
  "s1/s-bubble-card_type-horizontal-buttons-stack": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1090",
   "pixel": 0,
   "bounds": 54.5,
   "font": 0,
   "missingText": 0,
   "region": 0.0,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: bounds Δ53.2 px > 2.0)"
+  "reason": "island-drawn Bubble Card: far off HA's size or place (its slot 54.5 to 254 px off) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: bounds Δ53.2 px > 2.0)"
  },
  "s1/s-bubble-card_type-media-player": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1091",
   "pixel": 0.0221,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.19,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 472,28)"
+  "reason": "island-drawn Bubble Card (cover, media player): an area colored differently from HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 472,28)"
  },
  "s1/s-bubble-card_type-select": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1090",
   "pixel": 0.016,
   "bounds": 254,
   "font": 0,
   "missingText": 0,
   "region": 0.05,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: bounds Δ254.0 px > 2.0)"
+  "reason": "island-drawn Bubble Card: far off HA's size or place (its slot 54.5 to 254 px off) (found by the generated cases: bounds Δ254.0 px > 2.0)"
  },
  "s1/s-bubble-card_type-separator": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1093",
   "pixel": 0.053,
   "bounds": 7.2,
   "font": 0,
   "missingText": 0,
   "region": 0.28,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 152,20; bounds Δ7.2 px > 2.0)"
+  "reason": "island-drawn Bubble Card separator: a different size than HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 152,20; bounds Δ7.2 px > 2.0)"
  },
  "s1/s-bubble-entity-n-a": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1094",
   "pixel": 0.0054,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.39,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.39 > 0.10 at 28,28)"
+  "reason": "island-drawn Bubble Card for an entity that doesn't exist: an area colored clearly differently from HA's (found by the generated cases: a 16 px region differs in color: Δ0.39 > 0.10 at 28,28)"
  },
  "s1/s-button-entity-unset": {
   "owner": "#799",
@@ -362,53 +362,53 @@
  },
  "s1/s-chip-action-icon_color-empty": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0058,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 20,16)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 20,16)"
  },
  "s1/s-chip-entity-content_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0135,
   "bounds": 2,
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-chip-entity-icon_color-empty": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0091,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16)"
  },
  "s1/s-chip-entity-name-empty-list": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0091,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16)"
  },
  "s1/s-chip-entity-use_entity_picture-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0091,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 24,16)"
  },
  "s1/s-clock-title-empty": {
   "owner": "#799",
@@ -855,23 +855,23 @@
  },
  "s1/s-mushroom-alarm-control-panel-fill_container-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0305,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.04,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.0% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.0% > 2.0%)"
  },
  "s1/s-mushroom-alarm-control-panel-icon_type-entity-picture": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0305,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.04,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.0% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.0% > 2.0%)"
  },
  "s1/s-mushroom-alarm-control-panel-icon_type-none": {
   "owner": "#799",
@@ -905,23 +905,23 @@
  },
  "s1/s-mushroom-alarm-control-panel-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0313,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.1% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.1% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-alarm-control-panel-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0313,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.1% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.1% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-alarm-control-panel-primary_info-state": {
   "owner": "#799",
@@ -935,33 +935,33 @@
  },
  "s1/s-mushroom-alarm-control-panel-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0328,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.3% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.3% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-alarm-control-panel-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0328,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.3% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.3% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-alarm-control-panel-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0324,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.06,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.2% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.2% > 2.0%)"
  },
  "s1/s-mushroom-alarm-control-panel-secondary_info-none": {
   "owner": "#799",
@@ -975,23 +975,23 @@
  },
  "s1/s-mushroom-chips-alignment-empty": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1092",
   "pixel": 0.0287,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.36,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
+  "reason": "island-drawn Mushroom chips card with `alignment`: an area colored clearly differently from HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
  },
  "s1/s-mushroom-chips-alignment-lounge": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1092",
   "pixel": 0.0287,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
   "region": 0.36,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
+  "reason": "island-drawn Mushroom chips card with `alignment`: an area colored clearly differently from HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
  },
  "s1/s-mushroom-climate-entity-unset": {
   "owner": "#799",
@@ -1006,33 +1006,33 @@
  },
  "s1/s-mushroom-climate-fill_container-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0602,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%)"
  },
  "s1/s-mushroom-climate-icon_type-entity-picture": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0602,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%)"
  },
  "s1/s-mushroom-climate-icon_type-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0602,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 140,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 140,20)"
  },
  "s1/s-mushroom-climate-layout-vertical": {
   "owner": "#799",
@@ -1056,73 +1056,73 @@
  },
  "s1/s-mushroom-climate-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0263,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-climate-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0263,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-climate-primary_info-state": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0447,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.1,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.4% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.4% > 2.0%)"
  },
  "s1/s-mushroom-climate-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0558,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-climate-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0558,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-climate-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.067,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.5% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.5% > 2.0%)"
  },
  "s1/s-mushroom-climate-secondary_info-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.043,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.6% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.6% > 2.0%)"
  },
  "s1/s-mushroom-cover-entity-unset": {
   "owner": "#799",
@@ -1137,33 +1137,33 @@
  },
  "s1/s-mushroom-cover-fill_container-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0347,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.5% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.5% > 2.0%)"
  },
  "s1/s-mushroom-cover-icon_type-entity-picture": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0347,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.5% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.5% > 2.0%)"
  },
  "s1/s-mushroom-cover-icon_type-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0289,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.9% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 2.9% > 2.0%)"
  },
  "s1/s-mushroom-cover-name-empty": {
   "owner": "#799",
@@ -1177,63 +1177,63 @@
  },
  "s1/s-mushroom-cover-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0366,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.21,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.7% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.7% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-cover-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0366,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.21,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.7% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.7% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-cover-primary_info-state": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0465,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 124,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 124,20)"
  },
  "s1/s-mushroom-cover-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0378,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.16,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-cover-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0378,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.16,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-cover-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0346,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.06,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.5% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.5% > 2.0%)"
  },
  "s1/s-mushroom-cover-secondary_info-none": {
   "owner": "#799",
@@ -1329,53 +1329,53 @@
  },
  "s1/s-mushroom-entity-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0243,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.4% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.4% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-entity-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0243,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.4% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.4% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-entity-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.039,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-entity-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.039,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-entity-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0403,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.0% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 4.0% > 2.0%)"
  },
  "s1/s-mushroom-entity-secondary_info-none": {
   "owner": "#799",
@@ -1400,43 +1400,43 @@
  },
  "s1/s-mushroom-fan-fill_container-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0362,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
  },
  "s1/s-mushroom-fan-icon_animation-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0362,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
  },
  "s1/s-mushroom-fan-icon_type-entity-picture": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0362,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
  },
  "s1/s-mushroom-fan-icon_type-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0362,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.1,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 144,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 144,20)"
  },
  "s1/s-mushroom-fan-name-empty": {
   "owner": "#799",
@@ -1450,63 +1450,63 @@
  },
  "s1/s-mushroom-fan-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0254,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.5% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.5% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-fan-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0254,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.5% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.5% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-fan-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0483,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 4.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-fan-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0483,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 4.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-fan-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0546,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 5.5% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 5.5% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,20)"
  },
  "s1/s-mushroom-fan-secondary_info-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0322,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.2% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,28)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.2% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 188,28)"
  },
  "s1/s-mushroom-fan-show_direction_control-true": {
   "owner": "#799",
@@ -1601,53 +1601,53 @@
  },
  "s1/s-mushroom-light-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0258,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-light-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0258,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.6% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 148,20; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-light-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.039,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-light-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.039,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 3.9% > 2.0%; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-light-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0403,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.0% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 4.0% > 2.0%)"
  },
  "s1/s-mushroom-light-secondary_info-none": {
   "owner": "#799",
@@ -1681,23 +1681,23 @@
  },
  "s1/s-mushroom-number-display_mode-buttons": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.054,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.23,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.23 > 0.10 at 124,76)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.23 > 0.10 at 124,76)"
  },
  "s1/s-mushroom-number-display_mode-empty": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0916,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-entity-unset": {
   "owner": "#799",
@@ -1712,53 +1712,53 @@
  },
  "s1/s-mushroom-number-fill_container-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0916,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-icon_color-empty": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0916,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-icon_type-entity-picture": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0916,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 9.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-icon_type-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0861,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 8.6% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 8.6% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-layout-vertical": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.1351,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.47,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 13.5% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 36,112)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 13.5% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 36,112)"
  },
  "s1/s-mushroom-number-name-empty": {
   "owner": "#799",
@@ -1772,73 +1772,73 @@
  },
  "s1/s-mushroom-number-name-empty-list": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0618,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 6.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 6.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0793,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 7.9% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 7.9% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-number-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0793,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 7.9% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 7.9% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-number-primary_info-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0618,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 6.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 6.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-primary_info-state": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0691,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 6.9% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 6.9% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-number-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.1007,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 10.1% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 10.1% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-number-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.1007,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 10.1% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 10.1% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-number-secondary_info-name": {
   "owner": "#799",
@@ -1852,13 +1852,13 @@
  },
  "s1/s-mushroom-number-secondary_info-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1089",
   "pixel": 0.0859,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.24,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 8.6% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
+  "reason": "island-drawn Mushroom card: an area colored differently from HA's (the number card's slider, the chips' icons) (found by the generated cases: pixels 8.6% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 32,60)"
  },
  "s1/s-mushroom-select-entity-unset": {
   "owner": "#799",
@@ -2123,13 +2123,13 @@
  },
  "s1/s-mushroom-template-features-type-toggle": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1095",
   "pixel": 0.2917,
   "bounds": 64,
   "font": 0,
   "missingText": 0,
   "region": 0.69,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 29.2% > 2.0%; a 16 px region differs in color: Δ0.69 > 0.10 at 180,88; bounds Δ64.0 px > 2.0)"
+  "reason": "island-drawn Mushroom template card with a toggle feature: far off HA's size and look (found by the generated cases: pixels 29.2% > 2.0%; a 16 px region differs in color: Δ0.69 > 0.10 at 180,88; bounds Δ64.0 px > 2.0)"
  },
  "s1/s-mushroom-template-features_position-bottom": {
   "owner": "#799",
@@ -2216,13 +2216,13 @@
  },
  "s1/s-mushroom-vacuum-fill_container-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.042,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.2% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 4.2% > 2.0%)"
  },
  "s1/s-mushroom-vacuum-icon-empty": {
   "owner": "#799",
@@ -2256,23 +2256,23 @@
  },
  "s1/s-mushroom-vacuum-icon_animation-true": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.042,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.2% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 4.2% > 2.0%)"
  },
  "s1/s-mushroom-vacuum-icon_type-entity-picture": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.042,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.2% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 4.2% > 2.0%)"
  },
  "s1/s-mushroom-vacuum-icon_type-icon": {
   "owner": "#799",
@@ -2286,13 +2286,13 @@
  },
  "s1/s-mushroom-vacuum-icon_type-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.049,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 136,20)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 136,20)"
  },
  "s1/s-mushroom-vacuum-layout-default": {
   "owner": "#799",
@@ -2336,23 +2336,23 @@
  },
  "s1/s-mushroom-vacuum-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0287,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-vacuum-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0287,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.13,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-vacuum-primary_info-name": {
   "owner": "#799",
@@ -2376,43 +2376,43 @@
  },
  "s1/s-mushroom-vacuum-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0474,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-vacuum-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1087",
   "pixel": 0.0474,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+  "reason": "island-drawn Mushroom card: the relative time HA shows (\"25 minutes ago\" to \"3 hours ago\") isn't found in Vitro's views (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-mushroom-vacuum-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0568,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 5.7% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 5.7% > 2.0%)"
  },
  "s1/s-mushroom-vacuum-secondary_info-none": {
   "owner": "#799",
-  "issue": "#1077",
+  "issue": "#1088",
   "pixel": 0.0356,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.08,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%)"
+  "reason": "island-drawn Mushroom card: clearly off HA's (2.9 to 6.7% of its pixels) (found by the generated cases: pixels 3.6% > 2.0%)"
  },
  "s1/s-mushroom-vacuum-secondary_info-state": {
   "owner": "#799",
