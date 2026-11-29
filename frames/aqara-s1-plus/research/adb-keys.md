@@ -5,11 +5,13 @@ evidence: verified
 
 # adb keys on the S1: how does a new computer get in, and why does Android 10 forget keys?
 
-**Status (2026-11-28): Aqara's adbd doesn't check keys; with the frame agent's Magisk module it does (both
+**Status (2026-11-29): Aqara's adbd doesn't check keys; with the frame agent's Magisk module it does (both
 verified).** Aqara's adbd skips the key exchange: it never asks a computer to sign, although `ro.adb.secure=1`. The
 reason is one store it makes right after reading `ro.adb.secure`. The frame agent patches that store out through a
 Magisk module ([the fix](#the-fix)). Across a reboot (attempt 7), the patched adbd lets in the keys in `adb_keys`,
-refuses a key it doesn't know, and puts it up as asking for Manage's Allow. The rest of this note, Android 10's key handling and the agent's side, still holds, and is read from AOSP
+refuses a key it doesn't know, and puts it up as asking for Manage's Allow. Manage's Allow lets the computer in only
+when it connects again (attempt 8). That comes from a stock Android 10 bug in `libadbd.so`, which the module now patches
+too (untested on the panel). The rest of this note, Android 10's key handling and the agent's side, still holds, and is read from AOSP
 `android10-release` or tested off-device in `frames/aqara-s1-plus/tools/radio/test/`.
 
 Device: Aqara Panel Hub S1 Plus, Android 10 (Aqara firmware 4.5.80). Source: AOSP `platform/frameworks/base`,
@@ -164,6 +166,35 @@ Magisk mounts it over `/system/bin/adbd` at the next boot, before init starts ad
 module out if adbd doesn't run, and the status are described in [radio.md](../docs/radio.md#computers-over-usb-adb).
 Tested off-device in `shell-tests.sh` ("adbd checks keys"), with a made-up file.
 
+**Why Allow reaches the wrong computer** (2026-11-29, read; found after attempt 8). This is a bug in stock Android 10,
+not in anything Aqara changed. `libadbd.so` from the same build (239,892 bytes, sha256
+`ae8f0bc19dd7123e7ec9f9d26e3673c4a3c81cbb38e0c5dd84b252792eafc8e6`) keeps one global for "the connection waiting
+for Android's answer", `adb_transport` at 0x38098 (`usb_transport` in older AOSP). Three functions use it:
+```
+adbd_auth_confirm_key        29cda: cmp r1,#0 ; 29cde: bne 29cec   ; claim it only if empty ...
+  (a key Android must answer)  29ce2: str r5,[r0] ; 29ce8: blx AddDisconnect   ; ... and clear it when that one goes
+adbd_notify_framework_connected_key  2a0be: cbnz r1,2a0ce ; 2a0c2: str.w r11,[r0]   ; the same claim, for a listed
+  (a key adb_keys let in)                                                          ; computer that got in by signature
+adbd_auth_event (Android's reply)  2aaac: "OK" -> 2aac6: blxne adbd_auth_verified(adb_transport)
+```
+So the first connection to claim the slot keeps it until that connection closes, and a listed computer that's
+connected claims it before any new one asks. Android answers only its newest question (`AdbDebuggingManager` checks the
+fingerprint). Its OK then goes to whichever connection holds the slot: `adbd_auth_verified` logs `adb client
+authorized` and sends that connection a second `CNXN`, while the computer that asked keeps waiting. In attempts 7 and
+8 the slot was always METIS's own USB connection, listed by MF. That explains both runs. Only a computer that asks
+while no listed computer is connected (and nobody asked before it) gets in live.
+
+**The second patch.** At file offset `0x29cde` of `libadbd.so` (also mapped one to one), `05 d1` (`bne`) becomes `00 bf`
+(`nop`). `confirm_key` then always gives the slot to the connection asking now, which is the one Android answers, and
+registers the same disconnect hook, so the slot can never point at a closed connection. Notify's claim stays, but an
+asking connection takes the slot over. The patched file's sha256 is
+`df98428d6f6298a45efa2b27406b2e975ff3eac029da5aff3b5fa1cd20e850a0`. One edge stays: if two computers ask at once and
+the earlier one closes, its disconnect empties the slot, and the later one gets in on its next connection. Only
+`adbd` loads `libadbd.so` (every ELF in the image's `/system/bin` and `/system/lib` was checked for it). The module
+carries it as `system/lib/libadbd.so` (0644 root:root, `system_lib_file`), made the same way as adbd: the live file's
+hash, the 4 bytes `05 92 05 d1` at `0x29cdc`, the 2-byte write, then the result's hash. **untested** on the panel:
+run 20g.
+
 **Attempt 5: run 20c, the patched adbd on the panel** (2026-11-28, verified; driven from METIS with the agent and
 [`trial.sh`](../tools/radio/adbd-auth/trial.sh) pinned at `19e097df`, no reboot).
 - **The agent built the module as designed.** Status `on after a restart`, the module's adbd `a5648f6c…`,
@@ -247,12 +278,30 @@ pinned at `9b393f8c` through the dev override; Magisk `31.1:MAGISK:R` / `31100`)
   - The status `sys.glassworks.adb.auth` stayed `on` throughout.
 - **Not seen: a waiting computer let in live.** After `once` and after `allow`, adbd logged `adb client authorized`,
   but the connection that was waiting never got its `CNXN`. Only a reconnect let it in. This run had an earlier
-  asking connection that had closed. A likely explanation is Android 10's adbd keeping that closed transport as the
-  one waiting for auth (`usb_transport` in `auth.cpp`) and sending the OK there. **untested** whether a single
-  computer that stays connected gets in live.
+  asking connection that had closed, which looked like the cause. Attempt 8 ruled that out: the OK goes to METIS's
+  own connection ([why](#the-fix)).
 - **Android's own dialog stays on the screen** after Manage answers, over the kiosk, until someone dismisses it.
 - The panel was restored as found: the module removed, Aqara's adbd put back without a reboot (stop, unmount,
   start), and `adb_keys` back to METIS's key.
+
+**Attempt 8: run 20f, one computer kept connected, and the dialog** (2026-11-29, verified; driven from METIS, the agent
+and `trial.sh` pinned at `64982bf5`, no reboot). The patched adbd ran from the trial's tmpfs copy (`a5648f6c`, no
+`nosuid`). Two fresh keys, each from a one-key Python client that connected once and kept that one connection open:
+- **Allow didn't let the waiting computer in.** For `allow` (K1), Manage's request was answered `ok allowed`, and adbd
+  logged `adb client authorized` 3.3 s after the request. The open connection got no packet in 75 s. After a reconnect,
+  K1 got `device` straight after its signature, and a shell. For `once` (K2) it was the same: `authorized` 3.4 s after
+  the request, no `CNXN` in 60 s. After a reconnect K2 was `unauthorized` and asking again, as `once` should be. So
+  attempt 7's closed connection wasn't the cause: METIS's own listed connection held the slot
+  ([why](#the-fix)).
+- **The agent never pressed Back, so the dialog stayed.** `dumpsys window windows` on this Android 10 has no
+  `mCurrentFocus` line at all (402 lines, none), so the agent never saw the dialog. `dumpsys window displays` and
+  plain `dumpsys window` have it. The agent now reads `displays`.
+- **Back closes the dialog, but only with the screen on.** With the dialog in focus, one `input keyevent 4` closed it,
+  and the kiosk stayed on its Home page. With the screen off (it sleeps after 15 s here), Back did nothing. The agent
+  now waits for `mWakefulness=Awake` (`dumpsys power`), up to 10 minutes, and gives up if a new question comes first.
+- The panel was restored as found: the trial ended early, Aqara's adbd came back (`f1226080`, no mount), and
+  `adb_keys` is back to METIS's key. Android's own keystore (`adb_temp_keys.xml`) keeps entries for K1 and K2 until it
+  expires them. Their private keys are deleted.
 
 ## Result
 
@@ -260,6 +309,7 @@ pinned at `9b393f8c` through the dev override; Magisk `31.1:MAGISK:R` / `31100`)
 |---|---|---|
 | Does Aqara's adbd check keys? | **No.** It never starts the key exchange, although `ro.adb.secure=1` | The binary (the store at 0x20d0); adbd's log in attempt 4 (no `send_auth_request`) |
 | Does the patched adbd check keys? | **Yes.** Through Magisk across a reboot, listed keys get in and an unknown key is `unauthorized` and asks; Allow, once and Remove act from the next connection | Attempt 7 (run 20e, 2026-11-28) |
+| Why does Allow need a reconnect? | Stock Android 10: Android's OK goes to the first connection that claimed `adb_transport`, and a connected listed computer claims it first | `libadbd.so` 0x29cde, 0x2a0be, 0x2aac6 ([the fix](#the-fix)); attempt 8 |
 | Why? | Aqara's adbd stores `false` over `auth_required` right after reading `ro.adb.secure` | adbd_main 0x20ce–0x20d0 ([the fix](#the-fix)) |
 | Can root answer "Allow USB debugging?" | Yes, through `service call adb 1 i32 1 s16 <key>`, only for the computer asking | `IAdbManager.aidl`, `AdbService.java:238`, `AdbDebuggingManager.java:358` |
 | Does Android 10 forget keys? | Yes, 7 days after the last connection, and the installer's key with them | `AdbDebuggingManager.java:943`–`1028`, `Settings.java:12393` |
@@ -283,10 +333,10 @@ out of `adb_keys`.
 
 ## Open questions
 
-- **Does Allow let a waiting computer in live?** In attempt 7 it took a reconnect, possibly because an earlier
-  asking connection had closed first. Try one computer that stays plugged in, and allow it from Manage.
-- **Android's dialog stays on the screen** after Manage answers. The agent now presses Back while the dialog has the
-  focus (after attempt 7). **untested** on the panel: run 20f.
+- **Does the libadbd patch let a waiting computer in live?** **untested**: run 20g, with a listed computer connected
+  the whole time, as in attempt 8.
+- **Does the agent close Android's dialog?** It now reads the focus from `dumpsys window displays` and waits for the
+  screen to be on. **untested** on the panel: run 20g.
 - **USB:** is it the same as TCP? Plug in a computer with a fresh key over USB. The expected answer is yes.
 - **Stock firmware:** stock ships with adb off (`persist.sys.usb.config=none`), so only panels where adb is on are open.
   Glassworks' first boot turns it on.

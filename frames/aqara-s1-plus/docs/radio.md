@@ -471,15 +471,18 @@ this way is in [adb-keys.md](../research/adb-keys.md).
 
 - `allow` takes only the computer asking now, by its fingerprint, so the app can never name a key of its own. The
   agent answers Android with `IAdbManager.allowDebugging(true, key)` (`service call adb 1 i32 1 s16 <key>`, as root),
-  which answers the waiting computer, and then makes sure the key is in `adb_keys`. On the S1's patched adbd the
-  waiting computer may get in only when it connects again ([adb-keys.md](../research/adb-keys.md#open-questions)).
+  which answers the waiting computer, and then makes sure the key is in `adb_keys`. Stock Android 10's adbd gives that
+  answer to the first connection that claimed it, often a listed computer already connected, so the module also
+  patches `libadbd.so` to hand it to the computer asking ([adb-keys.md](../research/adb-keys.md#the-fix)).
 - `once` is the same with `allowDebugging(false, key)`, Android's plain "Allow": the computer gets in for this
   connection only, nothing is written, and it asks again the next time it connects. The agent keeps the question it
   answered in `$DIR/adb-once` (root 0600), so reading the same log line again doesn't show it as asking.
 - After `allow` or `once`, Android's own "Allow USB debugging?" dialog (`UsbDebuggingActivity`) would stay on the
-  screen. The agent presses Back (`input keyevent 4`) only while `dumpsys window windows` shows that dialog as
-  `mCurrentFocus`, up to 3 times, so Back never reaches the kiosk. Android already has its answer, so closing the
-  dialog doesn't change who gets in.
+  screen. The agent records it in `$DIR/adb-dialog` (root 0600) and, once a loop, presses Back (`input keyevent 4`)
+  only while `dumpsys window displays` shows that dialog as `mCurrentFocus` (Android 10 has no focus line in
+  `windows`) and `dumpsys power` says `mWakefulness=Awake` (Back does nothing with the screen off). That's 3 presses
+  at most, for up to 10 minutes. A new question in the meantime is left for the person at the panel. Back never
+  reaches the kiosk, and Android already has its answer, so closing the dialog doesn't change who gets in.
 - `remove` takes a key out of `adb_keys`, keeping the file's owner, mode and label. A computer that is connected stays
   connected until it disconnects. The installer's key (Kiln's, or the command-line installer's computer) can be
   removed too. Its fingerprint then goes to `$DIR/adb-revoked` (root 0600), so it stays out.
@@ -488,10 +491,11 @@ this way is in [adb-keys.md](../research/adb-keys.md).
 - **adbd checks keys again.** Aqara's adbd reads `ro.adb.secure`, then overwrites it with "no check", so it lets every
   computer in ([adb-keys.md](../research/adb-keys.md#the-fix)). At every start the agent makes a Magisk module,
   `glassworks_adbd_auth`. The module holds a copy of the panel's own `/system/bin/adbd` with that one store turned into
-  a no-op (2 bytes at offset `0x20d0`). The agent checks the copy by hash before and after the patch, and leaves any
-  other firmware's adbd alone. Magisk mounts it at the next restart. If adb is on and the patched adbd doesn't run
-  within 2 minutes, the agent takes the module out and records `$DIR/adbd-auth-failed`, so the restart after that has
-  Aqara's adbd. `persist.glassworks.adb_auth=off` turns the check off: the module goes at the next restart. Status:
+  a no-op (2 bytes at offset `0x20d0`). It also holds a copy of `/system/lib/libadbd.so` with one branch turned into a
+  no-op (2 bytes at `0x29cde`), so Android's answer reaches the computer asking. The agent checks each copy by hash
+  before and after the patch, and leaves any other firmware's files alone. Magisk mounts them at the next restart. If
+  adb is on and the patched adbd doesn't run within 2 minutes, the agent takes the module out, puts Aqara's adbd and
+  library back at once, and records `$DIR/adbd-auth-failed`, so the module doesn't come back. `persist.glassworks.adb_auth=off` turns the check off: the module goes at the next restart. Status:
   `sys.glassworks.adb.auth` = `on`, `on after a restart`, `off`, `off after a restart`, `off: …` or `error: …`.
 - At every start the agent sets `adb_allowed_connection_time` to `0`. Android 10 would otherwise drop a key from
   `adb_keys` 7 days after its computer last connected, the installer's key included. `tools/install.sh --undo`

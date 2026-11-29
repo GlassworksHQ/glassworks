@@ -1376,22 +1376,27 @@ now=$(date +%s)
   echo "$((now - 5)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K2"
   echo "$((now - 4)).100  4242  4243 D AdbDebuggingManager: Received public key: $K4"
   echo "$((now - 3)).100  $SSP   900 D AdbDebuggingManager: Received public key: not-a-key me@laptop"; } > /t/logcat.out
-# Android's "Allow USB debugging?": dumpsys window prints /t/focus as the focused window; Back (input keyevent 4,
-# logged in /t/input.calls) closes the dialog, unless /t/dialog-stays.
+# Android's "Allow USB debugging?": as on the S1 (run 20f), "dumpsys window displays" prints /t/focus as the focused
+# window and "windows" has no focus line; "dumpsys power" says Awake unless /t/asleep. Back (input keyevent 4, logged
+# in /t/input.calls) closes the dialog while the screen is on, unless /t/dialog-stays.
 DLG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity; KIOSK=sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity
 w "$T/bin/dumpsys" <<'EOF2'
 #!/bin/sh
-[ "$1 $2" = "window windows" ] || exit 1
-echo "WINDOW MANAGER WINDOWS (dumpsys window windows)"
-echo "  mCurrentFocus=Window{4d2a1c u0 $(cat /t/focus 2>/dev/null)}"
+case "$1 $2" in
+  "window windows") echo "WINDOW MANAGER WINDOWS (dumpsys window windows)" ;;
+  "window displays") echo "WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)"
+    echo "  mCurrentFocus=Window{4d2a1c u0 $(cat /t/focus 2>/dev/null)}" ;;
+  "power ") [ -e /t/asleep ] && echo "  mWakefulness=Asleep" || echo "  mWakefulness=Awake" ;;
+  *) exit 1 ;;
+esac
 EOF2
 w "$T/bin/input" <<'EOF2'
 #!/bin/sh
 echo "$*" >> /t/input.calls
-[ "$*" = "keyevent 4" ] && [ ! -e /t/dialog-stays ] && echo sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity > /t/focus
+[ "$*" = "keyevent 4" ] && [ ! -e /t/dialog-stays ] && [ ! -e /t/asleep ] && echo sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity > /t/focus
 exit 0
 EOF2
-echo "$KIOSK" > /t/focus; rm -f /t/input.calls /t/dialog-stays
+echo "$KIOSK" > /t/focus; rm -f /t/input.calls /t/dialog-stays /t/asleep
 presses() { grep -c 'keyevent 4' /t/input.calls 2>/dev/null || echo 0; }
 adbrun() { LOOPS=${1:-3} helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0; }
 adbreq() { # content [age-seconds]
@@ -1425,6 +1430,7 @@ check "...ok" test "$(result)" = "r2 ok allowed"
 check "...its key in adb_keys once (Android wrote it)" test "$(grep -cxF "$K2" "$AK")" = 1
 check "...on the list" grep -qxF "added $F2 $K2" "$AP/adb-keys"
 check "...and Android's dialog closed: one Back, while it had the focus" test "$(presses)/$(cat /t/focus)" = "1/$KIOSK"
+check "...nothing left to close" test ! -e /data/s1kiosk/radio/adb-dialog
 cp "$AK" "$AK.one"; echo "$K2" >> "$AK"; touch -d '@1' "$AK"; adbrun 1
 check "a key twice in adb_keys (Android wrote it again): listed once" test "$(grep -c " $F2 " "$AP/adb-keys")" = 1
 cat "$AK.one" > "$AK"; rm -f "$AK.one"
@@ -1438,16 +1444,19 @@ check "...no dialog in focus (the kiosk is): no Back" test "$(presses)" = 1
 check "...adb_keys keeps its owner and mode" test "$(stat -c %u:%g:%a "$AK")" = 1000:2000:640
 check "...and the keys it had" sh -c "grep -qxF '$K1' '$AK' && grep -qxF '$K2' '$AK' && grep -qxF '$K3' '$AK'"
 echo "$(($(date +%s) - 1)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K4" >> /t/logcat.out; adbrun
-echo "$DLG" > /t/focus; adbreq "r3b once $F4"; adbrun
+echo "$DLG" > /t/focus; touch /t/asleep; adbreq "r3b once $F4"; adbrun
 check "once: Android answers it for this connection only (allowDebugging, not always)" test "$(cat /t/adb-once-calls 2>/dev/null)" = "$K4"
 check "...ok once, nothing written, no longer asking" test "$(result)/$(grep -cxF "$K4" "$AK")/$(asking)" = "r3b ok once/0/"
-check "...Android's dialog closed" test "$(presses)/$(cat /t/focus)" = "2/$KIOSK"
+check "...the screen asleep: no Back yet (it does nothing then), the dialog still to close" \
+  test "$(presses)/$(cut -d' ' -f2 /data/s1kiosk/radio/adb-dialog)" = "1/$F4"
 echo "$(date +%s).200  $SSP   900 D AdbDebuggingManager: Received public key: $K4" >> /t/logcat.out; sleep 1; adbrun
 check "...and when it connects again (a new log line), it asks again" test "$(asking)" = "$F4"
-echo "$DLG" > /t/focus; touch /t/dialog-stays; adbreq "r3c once $F4"; adbrun
+rm -f /t/asleep; adbrun 1
+check "...the screen on again, its new question is the dialog now: left for the person, no Back" \
+  test "$(presses)/$(cat /t/focus)/$(ls /data/s1kiosk/radio/adb-dialog 2>/dev/null)" = "1/$DLG/"
+adbreq "r3c once $F4"; adbrun
 check "...once again: answered, nothing written" test "$(result)/$(grep -cxF "$K4" "$AK")/$(asking)" = "r3c ok once/0/"
-check "...a dialog that stays open: three Backs, then the log says so" sh -c "test \$(grep -c 'keyevent 4' /t/input.calls) = 5 && grep -q \"Android's dialog is still open\" /t/log"
-rm -f /t/dialog-stays; echo "$KIOSK" > /t/focus
+check "...Android's dialog closed" test "$(presses)/$(cat /t/focus)" = "2/$KIOSK"
 adbreq "r4 allow $F5" 200; adbrun 1
 check "a request over 2 minutes old: ignored" has "$(result)" "r4 error too old ("
 adbreq "r5 allow $F3"; adbrun 1
@@ -1469,14 +1478,17 @@ for bad in "R9 allow $F5" "r9; allow $F5" "r10 allow ${F5%:*}" "r11 allow $(echo
 done
 check "...a bad fingerprint is answered, a bad id isn't" test "$(result)" = "r12 error unknown request"
 echo "$(($(date +%s) - 1)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; adbrun
-adbreq "r13 allow $F1"; adbrun
+echo "$DLG" > /t/focus; touch /t/dialog-stays; adbreq "r13 allow $F1"; adbrun 5
+check "a dialog that stays open: three Backs, one a loop, then the log says so" \
+  sh -c "test \$(grep -c 'keyevent 4' /t/input.calls) = 5 && grep -q \"Android's dialog is still open\" /t/log && test ! -e /data/s1kiosk/radio/adb-dialog"
+rm -f /t/dialog-stays; echo "$KIOSK" > /t/focus
 check "the installer's computer allowed again: in, and no longer recorded as removed" \
   test "$(result)/$(grep -cxF "$K1" "$AK")/$(grep -c . /data/s1kiosk/radio/adb-revoked)" = "r13 ok allowed/1/0"
 grep -vxF "$K1" "$AK" > "$AK.t"; cat "$AK.t" > "$AK"; rm -f "$AK.t"; adbrun 1
 check "...so it comes back the next time Android drops it" test "$(grep -cxF "$K1" "$AK")" = 1
 pkill -x system_server 2>/dev/null; mv "$T/boot-adb-keys.bak" "$TB/glassworks_adb_keys"
 rm -rf "$AP" "$T/adb" "$APP/files/adb" /t/logcat.out /t/logcat.args /t/adb-calls /t/adb-once-calls "$T/bin/logcat" /data/s1kiosk/radio/adb-once "$T/settings.global.adb_allowed_connection_time"
-rm -f "$T/bin/dumpsys" "$T/bin/input" /t/focus /t/input.calls /t/dialog-stays
+rm -f "$T/bin/dumpsys" "$T/bin/input" /t/focus /t/input.calls /t/dialog-stays /t/asleep /data/s1kiosk/radio/adb-dialog
 
 # ------------------------------------------------------------------------- setup hotspot portal
 # #197: while hostapd runs and the kiosk (uid 10050) has its DNS (udp:8053) and redirect (tcp:8098)
@@ -1734,17 +1746,23 @@ reset_radio; echo off > "$T/props/persist.glassworks.radio_mode"
 AA=$T/aa; rm -rf "$AA"; mkdir -p "$AA/modules" "$AA/magisk"; : > "$AA/magisk/busybox"
 python3 -c 'import os,sys; b=bytearray(os.urandom(30336)); b[0x20ce:0x20d2]=bytes([0,0x20,0x20,0x70]); open(sys.argv[1],"wb").write(b); b[0x20d0:0x20d2]=bytes([0,0xbf]); open(sys.argv[2],"wb").write(b)' "$AA/adbd" "$AA/adbd.fixed"
 AS=$(sha256sum "$AA/adbd" | cut -d' ' -f1); AF=$(sha256sum "$AA/adbd.fixed" | cut -d' ' -f1)
+# libadbd.so likewise: 4.5.80's four bytes at 0x29cdc (str r2,[sp,#0x14]; bne), the bne a nop in the fixed one
+python3 -c 'import os,sys; b=bytearray(os.urandom(239892)); b[0x29cdc:0x29ce0]=bytes([5,0x92,5,0xd1]); open(sys.argv[1],"wb").write(b); b[0x29cde:0x29ce0]=bytes([0,0xbf]); open(sys.argv[2],"wb").write(b)' "$AA/lib" "$AA/lib.fixed"
+LS=$(sha256sum "$AA/lib" | cut -d' ' -f1); LF=$(sha256sum "$AA/lib.fixed" | cut -d' ' -f1)
 rm -f "$T/props/persist.glassworks.adb_auth" "$T/props/sys.glassworks.adb.auth"
-aa() { LOOPS=1 helper GWA_MODULES="$AA/modules" GWA_MAGISK_BB="$AA/magisk/busybox" GWA_AA_STOCK="$AS" GWA_AA_FIXED="$AF" GWA_AA_WAIT=3 GWA_AA_EVERY=1 GWA_AA_STEADY=2 GWA_AA_SETTLE=0 "$@"; prop sys.glassworks.adb.auth; }
+aa() { LOOPS=1 helper GWA_MODULES="$AA/modules" GWA_MAGISK_BB="$AA/magisk/busybox" GWA_AA_STOCK="$AS" GWA_AA_FIXED="$AF" \
+  GWA_AA_LSTOCK="$LS" GWA_AA_LFIXED="$LF" GWA_AA_LLIVE="$AA/lib" GWA_AA_WAIT=3 GWA_AA_EVERY=1 GWA_AA_STEADY=2 GWA_AA_SETTLE=0 "$@"; prop sys.glassworks.adb.auth; }
 AM=$AA/modules/glassworks_adbd_auth
 st=$(aa GWA_AA_LIVE="$AA/adbd")
 check "Aqara's adbd: the module is made, from the next restart" test "$st" = "on after a restart"
 check "...its adbd is the panel's with the one store a nop, byte for byte" cmp -s "$AM/system/bin/adbd" "$AA/adbd.fixed"
 check "...0755 root:shell, module.prop with its id" test "$(stat -c %a:%u:%g "$AM/system/bin/adbd")" = 755:0:2000 -a "$(grep -c '^id=glassworks_adbd_auth$' "$AM/module.prop")" = 1
-check "...the panel's own adbd untouched" test "$(sha256sum "$AA/adbd" | cut -d' ' -f1)" = "$AS"
+check "...its libadbd.so the panel's with the one bne a nop, byte for byte, 0644 root:root" \
+  sh -c "cmp -s '$AM/system/lib/libadbd.so' '$AA/lib.fixed' && test \$(stat -c %a:%u:%g '$AM/system/lib/libadbd.so') = 644:0:0"
+check "...the panel's own adbd and libadbd.so untouched" test "$(sha256sum "$AA/adbd" "$AA/lib" | cut -c1-64 | tr '\n' ' ')" = "$AS $LS "
 check "...no stage left in the agent's dir" test ! -e /data/s1kiosk/radio/adbd-auth-module.new
 echo adb > "$T/props/sys.usb.config"; echo running > "$T/props/init.svc.adbd"
-st=$(aa GWA_AA_LIVE="$AA/adbd.fixed")
+st=$(aa GWA_AA_LIVE="$AA/adbd.fixed" GWA_AA_LLIVE="$AA/lib.fixed")
 check "mounted (the live adbd is the patched one) and running: on" test "$st" = on
 sleep 3; check "...and the watch leaves it" test -f "$AM/system/bin/adbd" -a ! -e /data/s1kiosk/radio/adbd-auth-failed
 touch "$AM/disable"; st=$(aa GWA_AA_LIVE="$AA/adbd")
@@ -1768,6 +1786,13 @@ rm -f "$T/props/persist.glassworks.adb_auth"; head -c 30336 /dev/urandom > "$AA/
 st=$(aa GWA_AA_LIVE="$AA/other")
 check "another firmware's adbd: left alone" test ! -e "$AM"
 check "...said so" has "$st" "off: not the adbd this patch knows"
+st=$(aa GWA_AA_LIVE="$AA/adbd" GWA_AA_LLIVE="$AA/other")
+check "another firmware's libadbd.so: left alone, said so" sh -c "test ! -e '$AM' && echo '$st' | grep -q 'off: not the libadbd this patch knows'"
+# The module before libadbd.so (version 1: adbd only), its adbd mounted now: made again with both, from the live files
+aa GWA_AA_LIVE="$AA/adbd" >/dev/null; rm -rf "$AM/system/lib"; sed -i 's/^version=.*/version=1/' "$AM/module.prop"
+st=$(aa GWA_AA_LIVE="$AA/adbd.fixed")
+check "an older module without libadbd.so, its adbd mounted: made again with both, still on" \
+  sh -c "test '$st' = on && cmp -s '$AM/system/bin/adbd' '$AA/adbd.fixed' && cmp -s '$AM/system/lib/libadbd.so' '$AA/lib.fixed' && grep -q '^version=2\$' '$AM/module.prop'"
 rm -rf "$AA" "$T/props/sys.usb.config" "$T/props/init.svc.adbd" "$T/props/sys.glassworks.adb.auth" /data/s1kiosk/radio/adbd-auth-failed
 
 # ------------------------------------------------------------------------------ setup hotspot name

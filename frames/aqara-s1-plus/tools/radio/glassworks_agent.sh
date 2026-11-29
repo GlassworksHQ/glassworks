@@ -934,12 +934,18 @@ hn_apply() {
 # where that second store is a nop (file offset 0x20d0: 20 70 -> 00 bf), so auth_required is ro.adb.secure again (1) and
 # adbd checks adb_keys. The copy is made here from the panel's own adbd and checked by hash before and after: no Aqara
 # bytes ship in a bundle. An adbd of another firmware (another hash) is left alone.
+# The module carries libadbd.so too, with one more nop: Android 10's adbd_auth_confirm_key gives Android's answer to
+# the first connection that claimed adb_transport, and any listed computer that gets in claims it first
+# (adbd_notify_framework_connected_key), so "Allow" reached that one and the computer waiting got in only when it
+# connected again (run 20f). Without the bne at 0x29cde (05 d1 -> 00 bf) the computer asking now takes it, the one
+# Android answers (it answers the newest question only). Only adbd loads libadbd.so.
 #   $AA_MOD/module.prop
 #   $AA_MOD/$AA_PATH     the patched adbd (0755 root:shell, adbd_exec)
+#   $AA_MOD/$AA_LPATH    the patched libadbd.so (0644 root:root, system_lib_file)
 # Once per agent start, taking effect at the next restart, when Magisk mounts it. persist.glassworks.adb_auth=off (the
 # undo; any app may set it, which can only turn the check off) removes the module. Safety: with the module mounted and
 # adb on, if adbd isn't running steadily ($AA_STEADY checks in a row) within $AA_WAIT s the module goes and $AA_FAILED (root 0600) keeps it from coming back,
-# and Aqara's adbd comes back at once: adbd stopped, Magisk's mount over it taken away, adbd started again. Status: sys.glassworks.adb.auth = on | off | "on after a restart" |
+# and Aqara's adbd comes back at once: adbd stopped, Magisk's mounts over it and libadbd.so taken away, adbd started again. Status: sys.glassworks.adb.auth = on | off | "on after a restart" |
 # "off after a restart" | "off: ..." (why it can't be on) | "error: ..."
 AA_MOD=$HN_MODS/glassworks_adbd_auth
 AA_PATH=system/bin/adbd
@@ -947,13 +953,28 @@ AA_LIVE=${GWA_AA_LIVE:-/system/bin/adbd}
 AA_STOCK=${GWA_AA_STOCK:-f122608055852e0b5a809703b7cafb4d04e4aab225680b414d502486766fe2ee}   # 4.5.80
 AA_FIXED=${GWA_AA_FIXED:-a5648f6c772ca074d84b8b1fab332f58faf652dab30bcd47fc120fbb8657d16d}   # the same, 0x20d0 nop
 AA_AT=8400                           # 0x20d0: the second strb, after "movs r0,#0" at 0x20ce
+AA_LPATH=system/lib/libadbd.so
+AA_LLIVE=${GWA_AA_LLIVE:-/system/lib/libadbd.so}
+AA_LSTOCK=${GWA_AA_LSTOCK:-ae8f0bc19dd7123e7ec9f9d26e3673c4a3c81cbb38e0c5dd84b252792eafc8e6}  # 4.5.80
+AA_LFIXED=${GWA_AA_LFIXED:-df98428d6f6298a45efa2b27406b2e975ff3eac029da5aff3b5fa1cd20e850a0}  # the same, 0x29cde nop
+AA_LAT=171230                        # 0x29cde: confirm_key's bne past its claim, after "str r2,[sp,#0x14]"
 AA_STAGE=$DIR/adbd-auth-module.new
 AA_FAILED=$DIR/adbd-auth-failed
 AA_PROP=persist.glassworks.adb_auth
 AA_STATUS=sys.glassworks.adb.auth
 AA_WAIT=${GWA_AA_WAIT:-120}; AA_STEADY=${GWA_AA_STEADY:-4}
 aa_say() { [ "$1" = "$(getprop $AA_STATUS)" ] || { setp $AA_STATUS "$1"; say "adbd key check: $1"; }; }
-aa_bytes() { dd if="$1" bs=1 skip=$((AA_AT - 2)) count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'; }   # 4 bytes at 0x20ce
+aa_bytes() { dd if="$1" bs=1 skip=$(($2 - 2)) count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'; }   # the 4 bytes from $2 - 2
+aa_make() { # live stock fixed at bytes dest: dest is the live file patched (stock: the nop at $4, where $5 was; fixed: as is)
+  h_=$(sha256 "$1")
+  mkdir -p "${6%/*}" && cp "$1" "$6" || return 1
+  if [ "$h_" = "$2" ]; then
+    [ "$(aa_bytes "$6" "$4")" = "$5" ] && printf '\000\277' | dd of="$6" bs=1 seek="$4" conv=notrunc 2>/dev/null || return 1
+  elif [ "$h_" != "$3" ]; then return 1; fi
+  [ "$(sha256 "$6")" = "$3" ]
+}
+aa_have() { [ -f "$AA_MOD/$AA_PATH" ] && [ "$(sha256 "$AA_MOD/$AA_PATH")" = "$AA_FIXED" ] &&
+  [ -f "$AA_MOD/$AA_LPATH" ] && [ "$(sha256 "$AA_MOD/$AA_LPATH")" = "$AA_LFIXED" ]; }
 aa_remove() { # the module goes; 0 when it's gone
   [ -e "$AA_MOD" ] || return 0
   rm -rf "$AA_MOD" && [ ! -e "$AA_MOD" ]
@@ -967,25 +988,25 @@ aa_apply() {
     if [ "$live_" = "$AA_FIXED" ]; then aa_say "off after a restart"; else aa_say "$why_"; fi
     return 0
   fi
-  if [ ! -f "$AA_MOD/$AA_PATH" ] || [ "$(sha256 "$AA_MOD/$AA_PATH")" != "$AA_FIXED" ]; then
-    if [ "$live_" != "$AA_STOCK" ]; then
-      aa_remove
-      if [ "$live_" = "$AA_FIXED" ]; then aa_say "off after a restart"
-      else aa_say "off: not the adbd this patch knows ($(printf '%.12s' "$live_"))"; fi
-      return 0
-    fi
+  if ! aa_have; then
+    # Made from the panel's own files: Aqara's (patched here) or, while the module's are mounted, those (as they are)
+    case "$live_" in "$AA_STOCK"|"$AA_FIXED") ;; *)
+      aa_remove; aa_say "off: not the adbd this patch knows ($(printf '%.12s' "$live_"))"; return 0 ;; esac
+    llive_=$(sha256 "$AA_LLIVE")
+    case "$llive_" in "$AA_LSTOCK"|"$AA_LFIXED") ;; *)
+      aa_remove; aa_say "off: not the libadbd this patch knows ($(printf '%.12s' "$llive_"))"; return 0 ;; esac
     [ -d "$HN_MODS" ] || { aa_say "error: no Magisk modules dir"; return 0; }
     t_=$AA_STAGE
-    # Patched in the stage, checked twice: the 4 bytes are what 4.5.80 has there, and the result has the known hash.
-    if mkdir -p "$t_/${AA_PATH%/*}" && cp "$AA_LIVE" "$t_/$AA_PATH" && [ "$(aa_bytes "$t_/$AA_PATH")" = 00202070 ] &&
-       printf '\000\277' | dd of="$t_/$AA_PATH" bs=1 seek=$AA_AT conv=notrunc 2>/dev/null &&
-       [ "$(sha256 "$t_/$AA_PATH")" = "$AA_FIXED" ] &&
-       printf '%s\n' "id=glassworks_adbd_auth" "name=Glassworks adb key check" "version=1" "versionCode=1" \
+    # Patched in the stage, checked twice: the 4 bytes are what 4.5.80 has there, and each result has its known hash.
+    if aa_make "$AA_LIVE" "$AA_STOCK" "$AA_FIXED" "$AA_AT" 00202070 "$t_/$AA_PATH" &&
+       aa_make "$AA_LLIVE" "$AA_LSTOCK" "$AA_LFIXED" "$AA_LAT" 059205d1 "$t_/$AA_LPATH" &&
+       printf '%s\n' "id=glassworks_adbd_auth" "name=Glassworks adb key check" "version=2" "versionCode=2" \
          "author=Glassworks" "description=Makes adbd check adb keys again (installed by the frame agent)" > "$t_/module.prop" &&
        { [ ! -e "$AA_MOD/disable" ] || : > "$t_/disable"; } &&   # the operator's off switch in Magisk stays
-       chown -R root:root "$t_" && chmod 755 "$t_" "$t_/system" "$t_/${AA_PATH%/*}" && chmod 644 "$t_/module.prop" &&
-       chown root:2000 "$t_/$AA_PATH" && chmod 755 "$t_/$AA_PATH"; then
+       chown -R root:root "$t_" && chmod 755 "$t_" "$t_/system" "$t_/${AA_PATH%/*}" "$t_/${AA_LPATH%/*}" &&
+       chmod 644 "$t_/module.prop" "$t_/$AA_LPATH" && chown root:2000 "$t_/$AA_PATH" && chmod 755 "$t_/$AA_PATH"; then
       chcon u:object_r:adbd_exec:s0 "$t_/$AA_PATH" 2>/dev/null
+      chcon u:object_r:system_lib_file:s0 "$t_/$AA_LPATH" 2>/dev/null
       if ! aa_remove || ! mv "$t_" "$AA_MOD"; then rm -rf "$t_"; aa_say "error: could not put the module in place"; return 0; fi
       say "adbd key check: module in place (from the next restart)"
     else
@@ -1011,8 +1032,9 @@ aa_watch() { # the patched adbd is mounted: if adb is on and adbd doesn't run, t
     # unmounted, run 20d), then Magisk's mount over it taken away, then adbd started from the panel's own file.
     setprop ctl.stop adbd; sleep ${GWA_AA_SETTLE:-2}
     umount "$AA_LIVE" 2>/dev/null || { sleep ${GWA_AA_SETTLE:-2}; umount "$AA_LIVE" 2>/dev/null; }
+    umount "$AA_LLIVE" 2>/dev/null || { sleep ${GWA_AA_SETTLE:-2}; umount "$AA_LLIVE" 2>/dev/null; }
     setprop ctl.start adbd
-    if [ "$(sha256 "$AA_LIVE")" = "$AA_STOCK" ]; then
+    if [ "$(sha256 "$AA_LIVE")" = "$AA_STOCK" ] && [ "$(sha256 "$AA_LLIVE")" = "$AA_LSTOCK" ]; then
       aa_say "error: the patched adbd didn't run; Aqara's adbd is back"
     else
       aa_say "error: the patched adbd didn't run; Aqara's adbd is back from the next restart"
@@ -1915,18 +1937,26 @@ adb_request() { # one request from the app, if there is one
   adb_list force
 }
 ADB_DIALOG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity
-adb_dialog_close() { # Android's "Allow USB debugging?" stays up after Manage answered it: Back, only while it has the focus
-  # Android has its answer by now, so closing the dialog changes nothing about who gets in. Back goes only to the
-  # dialog: the focus is read first, so it never reaches the kiosk. A few tries, then the log says so.
-  dt_=0
-  while [ $dt_ -lt ${GWA_ADB_DIALOG_TRIES:-3} ]; do
-    df_=$(timeout 5 dumpsys window windows 2>/dev/null | grep -m1 'mCurrentFocus=') || df_=""
-    case "$df_" in *"$ADB_DIALOG}"*) ;; *) return 0 ;; esac
-    timeout 5 input keyevent 4 >/dev/null 2>&1
-    sleep ${GWA_ADB_SETTLE:-2}
-    dt_=$((dt_ + 1))
-  done
-  say "adb: Android's dialog is still open"
+ADB_DLG=$DIR/adb-dialog   # "<epoch> <fingerprint> <presses>": Android's dialog to close after Manage answered
+adb_focus() { # the focused window. Android 10 prints it in "dumpsys window displays", not in "windows" (run 20f)
+  fo_=$(timeout 5 dumpsys window displays 2>/dev/null | grep -m1 'mCurrentFocus=')
+  [ -n "$fo_" ] || fo_=$(timeout 5 dumpsys window 2>/dev/null | grep -m1 'mCurrentFocus=')
+  printf '%s' "$fo_"
+}
+adb_dialog_want() { ( umask 077; printf '%s %s 0\n' "$(date +%s)" "$1" > "$ADB_DLG" ); }
+adb_dialog_close() { # once a loop: Android's "Allow USB debugging?" stays up after Manage answered it; Back closes it
+  # Android has its answer by then, so closing the dialog changes nothing about who gets in. Back only while the
+  # dialog has the focus, so it never reaches the kiosk; one press a loop, 3 at most; and only with the screen on,
+  # because Back does nothing while it's off (run 20f). A question asked since is the person's to answer: left alone.
+  read -r dt_ df_ dn_ < "$ADB_DLG" 2>/dev/null || return 0
+  case "$dt_$dn_" in ''|*[!0-9]*) rm -f "$ADB_DLG"; return 0 ;; esac
+  [ $(( $(date +%s) - dt_ )) -le "$ADB_TTL" ] || { rm -f "$ADB_DLG"; return 0; }
+  [ -s "$ADB_ASK" ] && { rm -f "$ADB_DLG"; return 0; }
+  timeout 5 dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake' || return 0
+  case "$(adb_focus)" in *"$ADB_DIALOG}"*) ;; *) rm -f "$ADB_DLG"; return 0 ;; esac
+  [ "$dn_" -lt 3 ] || { rm -f "$ADB_DLG"; say "adb: Android's dialog is still open"; return 0; }
+  timeout 5 input keyevent 4 >/dev/null 2>&1
+  printf '%s %s %s\n' "$dt_" "$df_" $((dn_ + 1)) > "$ADB_DLG"
 }
 adb_allow() { # id fingerprint [once]
   if ! read -r at_ af_ ak_ < "$ADB_ASK" 2>/dev/null; then adb_answer "$1" error "none-asking"; return 0; fi
@@ -1934,12 +1964,12 @@ adb_allow() { # id fingerprint [once]
   [ $(( $(date +%s) - at_ )) -le "$ADB_TTL" ] || { adb_answer "$1" error "none-asking"; return 0; }
   [ "$af_" = "$2" ] || { adb_answer "$1" error "changed"; return 0; }
   adb_revoked "$2" && adb_revoke "$2" drop   # allowed again: the installer's key may come back again
-  if adb_has "$2"; then rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_close; return 0; fi
+  if adb_has "$2"; then rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_want "$2"; return 0; fi
   if [ "$3" = once ]; then   # Android's plain "Allow": this connection only, and no line in adb_keys
     timeout 10 service call adb 1 i32 0 s16 "$ak_" >/dev/null 2>&1 || { adb_answer "$1" error "Android's allowDebugging call failed"; return 0; }
     ( umask 077; printf '%s %s\n' "$at_" "$2" > "$ADB_ONCE" )
     rm -f "$ADB_ASK"; : | adb_put adb-asking
-    adb_answer "$1" ok "once"; adb_dialog_close; return 0
+    adb_answer "$1" ok "once"; adb_dialog_want "$2"; return 0
   fi
   # Android's own "Always allow": it answers adbd now (if the computer still waits) and writes the key the first time
   # it sees one. Root holds every permission, MANAGE_DEBUGGING too. Its refusal (another computer asked) is silent.
@@ -1951,7 +1981,7 @@ adb_allow() { # id fingerprint [once]
   fi
   if ! adb_has "$2"; then adb_answer "$1" error "the key isn't in the adb key list after writing it"; return 0; fi
   rm -f "$ADB_ASK"; : | adb_put adb-asking
-  adb_answer "$1" ok "allowed"; adb_dialog_close
+  adb_answer "$1" ok "allowed"; adb_dialog_want "$2"
 }
 adb_remove() { # id fingerprint
   adb_has "$2" || { adb_answer "$1" error "not-listed"; return 0; }
@@ -1980,6 +2010,7 @@ while true; do
   thread_leave # "Leave Thread network", in every mode
   thread_stored
   adb_request  # Manage's Allow or Remove of a computer over USB adb, in every mode
+  adb_dialog_close   # Android's own dialog, once Manage answered it
   adb_list
   bt_publish   # the Bluetooth adapter's address for the app (#246), in every mode
   peer_report
