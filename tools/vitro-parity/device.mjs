@@ -173,12 +173,46 @@ async function main() {
   const probe = probeSource(topLevelViewCards);
 
   const body = (req) => new Promise((ok, no) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', no); });
-  const send = (res, code, obj) => { const b = Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj)); res.writeHead(code, { 'Content-Type': typeof obj === 'string' ? 'text/plain' : 'application/json', 'Content-Length': b.length }); res.end(b); };
+  // HA's page (the fake's origin) asks too, cross-origin: every answer allows it.
+  const send = (res, code, obj) => { const b = Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj)); res.writeHead(code, { 'Content-Type': typeof obj === 'string' ? 'text/plain' : 'application/json', 'Content-Length': b.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); res.end(b); };
+  // The web probe: the test asks for one (POST /probe/request), HA's page picks it up (GET /probe/next), runs it and
+  // posts the answer (POST /probe/result), and the test collects it (GET /probe/result).
+  let probeWanted = null;
+  const probeAnswers = new Map();
+  let pagePolling = null;
   const server = createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
       if (req.method === 'GET' && u.pathname === '/plan') return send(res, 200, { origin: fake.origin, dashboard: 'vitro-harness' });
-      if (req.method === 'GET' && u.pathname === '/probe.js') return send(res, 200, probe);
+      if (req.method === 'POST' && u.pathname === '/probe/request') {
+        const b = JSON.parse(await body(req) || '{}');
+        const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze })})` };
+        return send(res, 200, { id });
+      }
+      if (req.method === 'GET' && u.pathname === '/probe/next') {
+        const page = u.searchParams.get('url') || '';
+        if (current && pagePolling !== `${current.id} ${page}`) {
+          pagePolling = `${current.id} ${page}`;
+          console.log(`  ${current.id} web: the page asks for probes (${page.replace(fake.origin, '')})`);
+        }
+        const w = probeWanted;
+        probeWanted = null;
+        return send(res, 200, w || {});
+      }
+      if (req.method === 'POST' && u.pathname === '/probe/result') {
+        const r = JSON.parse(await body(req));
+        if (r.error) console.warn(`  probe error: ${String(r.error).slice(0, 500)}`);
+        probeAnswers.set(r.id, r);
+        if (probeAnswers.size > 50) probeAnswers.delete(probeAnswers.keys().next().value);
+        return send(res, 200, {});
+      }
+      if (req.method === 'GET' && u.pathname === '/probe/result') {
+        const r = probeAnswers.get(u.searchParams.get('id'));
+        if (!r) return send(res, 202, {});
+        probeAnswers.delete(r.id);
+        return send(res, 200, r);
+      }
       if (req.method === 'GET' && u.pathname === '/next') {
         current = queue.shift() || null;
         if (!current) return send(res, 200, { done: true });

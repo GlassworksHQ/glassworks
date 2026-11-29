@@ -25,8 +25,6 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -69,9 +67,8 @@ class DeviceParityRun {
         return text
     }
 
-    /** Hears the web page's probe answers ([WebProbe]) and nothing else. */
+    /** A page host that grants nothing: the run reads the pages through the control server, not their ports. */
     private class Host : PageHost {
-        @Volatile var answer: ((JSONObject) -> Unit)? = null
         @Volatile var painted = false
         override fun onPageStart(url: String) {}
         override fun onPageStop(success: Boolean) {}
@@ -82,9 +79,7 @@ class DeviceParityRun {
         override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
         override fun trusts(url: String): Boolean = false
         override fun onConnect(port: PagePort) {}
-        override fun onPortMessage(port: PagePort, message: JSONObject) {
-            if (message.optString("type") == "probe" && message.has("json")) answer?.invoke(JSONObject(message.getString("json")))
-        }
+        override fun onPortMessage(port: PagePort, message: JSONObject) {}
     }
 
     @Test
@@ -95,7 +90,6 @@ class DeviceParityRun {
         control!!
         val plan = JSONObject(http("GET", "$control/plan"))
         val origin = plan.getString("origin")
-        val probeSrc = http("GET", "$control/probe.js")
 
         val settings = EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 0f, remoteDebugging = false, dashboard = "$origin/${plan.getString("dashboard")}")
         val gecko = GeckoEngine(
@@ -120,7 +114,7 @@ class DeviceParityRun {
             while (true) {
                 val batch = JSONObject(http("GET", "$control/next"))
                 if (batch.optBoolean("done")) break
-                for (engine in listOf("web", "vitro")) runOne(control, activity, batch, engine, if (engine == "web") gecko else vitro, probeSrc)
+                for (engine in listOf("web", "vitro")) runOne(control, activity, batch, engine, if (engine == "web") gecko else vitro)
             }
         } finally {
             onMain { activity.root.removeAllViews() }
@@ -128,7 +122,7 @@ class DeviceParityRun {
         }
     }
 
-    private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine, probeSrc: String) {
+    private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine) {
         val id = batch.getString("id")
         val dark = batch.optBoolean("dark", true)
         val timeoutMs = batch.optLong("timeoutMs", 60_000)
@@ -143,12 +137,13 @@ class DeviceParityRun {
                 activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
-        val url = batch.getString("url") + (if (engine == "web") (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}" else "")
+        val url = batch.getString("url") + if (engine != "web") "" else
+            (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8")
         onMain { page.load(url) }
         val density = activity.resources.displayMetrics.density
 
         fun dump(freeze: Boolean): JSONObject? = when (engine) {
-            "web" -> webProbe(page, host, probeSrc, freeze)?.also { d ->
+            "web" -> webProbe(control, freeze)?.also { d ->
                 // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                 val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                 d.put("viewX", at[0]).put("viewY", at[1])
@@ -200,17 +195,19 @@ class DeviceParityRun {
         return if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false).also { b.recycle() } else b
     }
 
-    /** Runs the probe in HA's page through the parity extension and waits up to 10 s for its answer. */
-    private fun webProbe(page: Page, host: Host, src: String, freeze: Boolean): JSONObject? {
-        val id = "p" + SystemClock.elapsedRealtimeNanos()
-        val latch = CountDownLatch(1)
-        val out = AtomicReference<JSONObject>()
-        host.answer = { m -> if (m.optString("id") == id) { out.set(m); latch.countDown() } }
-        onMain { page.post(JSONObject().put("type", "probe").put("id", id).put("src", "($src)({ freeze: $freeze })")) }
-        if (!latch.await(10, TimeUnit.SECONDS)) return null
-        val m = out.get()
-        if (m.has("error")) { Log.w(TAG, "probe: ${m.getString("error")}"); return null }
-        return m.optJSONObject("result")?.put("engine", "web")
+    /** Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. */
+    private fun webProbe(control: String, freeze: Boolean): JSONObject? {
+        val id = JSONObject(http("POST", "$control/probe/request", JSONObject().put("freeze", freeze).toString().toByteArray())).getString("id")
+        val t0 = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - t0 < 10_000) {
+            val m = JSONObject(http("GET", "$control/probe/result?id=$id").ifBlank { "{}" })
+            if (m.has("id")) {
+                if (m.has("error")) { Log.w(TAG, "probe: ${m.getString("error")}"); return null }
+                return m.optJSONObject("result")?.put("engine", "web")
+            }
+            SystemClock.sleep(150)
+        }
+        return null
     }
 
     private companion object {

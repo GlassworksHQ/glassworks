@@ -93,6 +93,11 @@ RULES = {
     'refract': Rule('refract', when=('kiln/workers',)),
     'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + ('docs/perf.md', 'tools/vitro-camera-e2e')),  # test_notes; the camera e2e's off-device tests
     'perf_webrtc': Rule('perf-webrtc', when=PERF),
+    # Vitro's device parity run on an emulator (tools/vitro-parity/README.md, "On the device"): Vitro, the engines and the
+    # corpus under engines/, the core it draws in, the harness and the fake HA it runs against.
+    'vitro_parity': Rule('vitro-parity: GeckoView and Vitro on an emulator', when=(
+        'engines', 'core/src/main', 'tools/vitro-parity', 'tools/perf/fakeha.py', 'tools/perf/hafrontend.py',
+        'tools/perf/dashboards.py')),
     'root': Rule('root', when=('frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio')),
     'size': Rule('size', when=ANDROID + APK_INPUTS + (
         'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',

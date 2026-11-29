@@ -8,14 +8,27 @@
 //   - signs the page in with a made-up token (the fake accepts any) and docks the sidebar away;
 //   - picks HA's default theme, dark or light as the URL's `gw_dark` says (1 or 0);
 //   - hides HA's header as the kiosk's own extension does (HUI_CSS, as in engines/engine-gecko's content.js);
-// and on the test's {type: "probe", id, src} it runs `src` (an expression, tools/vitro-parity/lib/devicepage.mjs) in
-// the page and answers {type: "probe", id, json}.
+// and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
+// through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
+// (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
+// a port from a content script never reached the app in this test APK, and every request shows in the driver's log.
 "use strict";
 
 (() => {
-  if (window.top !== window) return;
+  // The fake Home Assistant only (the manifest's pattern can't name an address and leave the port open).
+  if (window.top !== window || location.hostname !== "127.0.0.1") return;
   const params = new URLSearchParams(location.search);
-  const dark = params.get("gw_dark") !== "0";
+  // HA's sign-in and router may drop the query: the values live on in this tab's session storage.
+  const keep = (k) => {
+    try {
+      if (params.has(k)) sessionStorage.setItem("gw_" + k, params.get(k));
+      return sessionStorage.getItem("gw_" + k);
+    } catch (e) {
+      return params.get(k);
+    }
+  };
+  const dark = keep("gw_dark") !== "0";
+  const control = keep("gw_control");
   const origin = location.origin;
   const HUI_CSS = ":host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }";
 
@@ -39,43 +52,27 @@
         const st = document.createElement('style'); st.id = 'gw-kiosk'; st.textContent = css; hui.appendChild(st);
       }
     }, 100);
+    const control = ${JSON.stringify(control)};
+    if (!control) return;
+    // The probe loop: one request at a time, from the control server; the answer goes back the same way.
+    let busy = false;
+    setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const r = await fetch(control + '/probe/next?url=' + encodeURIComponent(location.href), { cache: 'no-store' });
+        const want = r.ok ? await r.json() : null;
+        if (want && want.id && want.src) {
+          let out;
+          try { out = { id: want.id, result: await (0, eval)(want.src) }; } catch (e) { out = { id: want.id, error: String(e && e.stack || e) }; }
+          await fetch(control + '/probe/result', { method: 'POST', body: JSON.stringify(out), headers: { 'Content-Type': 'text/plain' } });
+        }
+      } catch (e) { /* the run's server is between batches */ }
+      busy = false;
+    }, 300);
   })();`;
-  const inject = (code) => {
-    const s = document.createElement("script");
-    s.textContent = code;
-    (document.head || document.documentElement).appendChild(s);
-    s.remove();
-  };
-  inject(boot);
-
-  // The app registers its side of the port when the page's session has its extension, which can be after this
-  // script runs at document_start: a port opened before then closes at once, so it's opened again until one stays.
-  let port = null;
-  const connect = () => {
-    let p;
-    try {
-      p = browser.runtime.connectNative("glassworks-parity");
-    } catch (e) {
-      setTimeout(connect, 300);
-      return;
-    }
-    port = p;
-    p.onDisconnect.addListener(() => { if (port === p) port = null; setTimeout(connect, 300); });
-    p.onMessage.addListener((m) => {
-      if (!m || m.type !== "probe" || typeof m.src !== "string") return;
-      const id = JSON.stringify(String(m.id || ""));
-      inject(`(async () => {
-        let out;
-        try { out = { id: ${id}, result: await (${m.src}) }; } catch (e) { out = { id: ${id}, error: String(e && e.stack || e) }; }
-        document.dispatchEvent(new CustomEvent('gw-parity-result', { detail: JSON.stringify(out) }));
-      })();`);
-    });
-    try { p.postMessage({ type: "hello", url: location.href }); } catch (e) { /* closed already: onDisconnect reconnects */ }
-  };
-  // The page's answer comes back as a DOM event with a string detail: a string crosses from the page's world to
-  // this one unchanged.
-  document.addEventListener("gw-parity-result", (e) => {
-    try { if (port) port.postMessage({ type: "probe", json: String(e.detail) }); } catch (err) { /* port gone */ }
-  });
-  connect();
+  const s = document.createElement("script");
+  s.textContent = boot;
+  (document.head || document.documentElement).appendChild(s);
+  s.remove();
 })();

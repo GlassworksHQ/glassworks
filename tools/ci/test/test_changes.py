@@ -49,8 +49,18 @@ class PrTypes(unittest.TestCase):
         self.assertTrue({'app', 'app_apk', 'api23', 'size'} <= running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
 
     def test_core_kotlin_runs_the_android_jobs_but_not_the_libraries_or_web(self):
+        # And Vitro's device parity, which draws in the core.
         self.assertEqual(running('core/src/main/java/dev/glassworks/setup/SetupOverlay.kt'),
-                         {'app', 'app_apk', 'api23', 'size', 'size_generic'})
+                         {'app', 'app_apk', 'api23', 'size', 'size_generic', 'vitro_parity'})
+
+    def test_vitro_the_engines_the_corpus_and_the_harness_run_device_parity(self):
+        for f in ('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/ui/VitroView.kt',
+                  'engines/engine-gecko/src/main/java/dev/glassworks/engine/gecko/GeckoEngine.kt',
+                  'engines/engine-vitro/src/test/parity/corpus/tile-light.json', 'tools/vitro-parity/device.mjs',
+                  'tools/perf/fakeha.py'):
+            self.assertIn('vitro_parity', running(f), f)
+        for f in ('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt', 'kiln/apps/kiln/src/wizard/Flow.tsx', 'docs/esphome.md'):
+            self.assertNotIn('vitro_parity', running(f), f)
 
     def test_a_library_runs_its_own_checks(self):
         self.assertEqual(running('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt'),
@@ -250,7 +260,9 @@ class PrYmlSpeedUps(unittest.TestCase):
 
 
 class EmulatorsRunOnMainAndNightly(unittest.TestCase):
-    """The maintainer's call (2026-11-19, #536): emulator tests run on main, nightly and by hand, never on a PR."""
+    """The maintainer's call (2026-11-19, #536): emulator tests run on main, nightly and by hand, in core-emulators.yml.
+    One exception, the maintainer's decision 2026-11-29: CI minutes are free; device parity on PRs (pr.yml's
+    vitro-parity, behind the changes job like every PR job). Nothing else starts an emulator."""
     workflows = ROOT / '.github/workflows'
     yml = (workflows / 'core-emulators.yml').read_text()
     on = yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
@@ -265,8 +277,13 @@ class EmulatorsRunOnMainAndNightly(unittest.TestCase):
 
     def test_no_other_workflow_runs_an_emulator(self):
         for f in sorted(self.workflows.glob('*.yml')):
-            if f.name != 'core-emulators.yml':
+            if f.name not in ('core-emulators.yml', 'pr.yml'):
                 self.assertNotIn('android-emulator-runner', f.read_text(), f.name)
+
+    def test_on_pull_requests_only_device_parity_runs_an_emulator(self):
+        users = [job for job, body in PrYmlFollowsTheTable.jobs.items() if 'android-emulator-runner' in body]
+        self.assertEqual(users, ['vitro-parity'])
+        self.assertIn('vitro_parity', changes.RULES)
 
     def test_a_red_main_opens_an_issue_after_every_job(self):
         report = self.jobs['report']
