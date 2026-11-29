@@ -1950,9 +1950,9 @@ bt_publish() {
 ADB_KEYS=${GWA_ADB_KEYS:-/data/misc/adb/adb_keys}
 ADB_STATUS=sys.glassworks.adb.status
 APP_ADB_REQ=adb/request                 # app -> agent, relative to the app's files/
-ADB_ASK=$DIR/adb-asking                 # root 0600: the computer asking, as the follower saw it
+ADB_ASK=$DIR/adb-asking                 # root 0600: "<epoch>.<ms> <fingerprint> <key>", the computer asking (published in whole seconds)
 ADB_REVOKED=$DIR/adb-revoked            # root 0600: installer keys an administrator removed on Manage
-ADB_ONCE=$DIR/adb-once                  # root 0600: "<epoch> <fingerprint>" per question answered "once" in the last $ADB_TTL
+ADB_ONCE=$DIR/adb-once                  # root 0600: "<epoch>.<ms> <fingerprint>" per question answered "once" in the last $ADB_TTL
 ADB_TTL=${GWA_ADB_TTL:-600}             # how long a question counts (Android keeps it until the next one)
 ADB_PID=""; ADB_LISTED=""; ADB_WHY=""
 adb_say() { [ "$1" = "$(getprop $ADB_STATUS)" ] && return 0; setp $ADB_STATUS "$1"; say "adb: $1"; }
@@ -2007,6 +2007,21 @@ adb_write() { # file: replaces $ADB_KEYS with it, keeping the owner, mode and la
   chown "${own_:-1000:2000}" "$1" && chmod "${mode_:-640}" "$1" && mv -f "$1" "$ADB_KEYS" || { rm -f "$1"; return 1; }
   restorecon "$ADB_KEYS" 2>/dev/null; return 0
 }
+adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp, the list without that key plus the lines
+  # Every line's write is checked, then the count: a write that fails part way (a full /data) leaves adb_keys as it
+  # was, never a shorter list that drops computers nobody removed.
+  n_=0; b_=0
+  mkdir -p "${ADB_KEYS%/*}" || return 1
+  { if [ -f "$ADB_KEYS" ]; then
+      while IFS= read -r bk_ || [ -n "$bk_" ]; do
+        [ -n "$1" ] && [ "$(adb_fp "$bk_")" = "$1" ] && continue
+        printf '%s\n' "$bk_" || b_=1; n_=$((n_ + 1))
+      done < "$ADB_KEYS"
+    fi
+    if [ -n "$2" ]; then printf '%s\n' "$2" || b_=1; n_=$((n_ + $(printf '%s\n' "$2" | grep -c ''))); fi
+  } > "$ADB_KEYS.gw.tmp" && [ $b_ = 0 ] && [ "$(grep -c '' "$ADB_KEYS.gw.tmp")" = "$n_" ] ||
+    { rm -f "$ADB_KEYS.gw.tmp"; return 1; }
+}
 adb_revoked() { [ -n "$1" ] && grep -qxF "$1" "$ADB_REVOKED" 2>/dev/null; }
 adb_revoke() { # fingerprint add|drop: the record of installer keys removed on Manage
   # Replaced only once the new record is written and says what it should: a write that fails half way keeps the old
@@ -2025,13 +2040,13 @@ adb_restore() { # once per start: boot image keys Android dropped from $ADB_KEYS
 "
   done < "$BUNDLE/glassworks_adb_keys"
   [ -n "$rs_" ] || return 0
-  mkdir -p "${ADB_KEYS%/*}" && { [ -f "$ADB_KEYS" ] && while IFS= read -r ck_ || [ -n "$ck_" ]; do printf '%s\n' "$ck_"; done < "$ADB_KEYS"; printf '%s' "$rs_"; } > "$ADB_KEYS.gw.tmp" &&
-    adb_write "$ADB_KEYS.gw.tmp" && say "adb: the installer's key is back in the adb key list" || say "adb: couldn't put the installer's key back"
+  adb_build "" "${rs_%?}" && adb_write "$ADB_KEYS.gw.tmp" && say "adb: the installer's key is back in the adb key list" || say "adb: couldn't put the installer's key back"
 }
 adb_heard() { # one line of the follower's logcat (-v epoch): "<epoch>.<ms> <pid> <tid> <level> <tag>: <message>"
   case "$1" in *"Received public key: "*|*"Received connected key message: "*) ;; *) return 0 ;; esac
-  l_=${1#"${1%%[! ]*}"}; t_=${l_%%.*}; l_=${l_#* }; l_=${l_#"${l_%%[! ]*}"}; p_=${l_%% *}
+  l_=${1#"${1%%[! ]*}"}; t_=${l_%%.*}; ms_=${l_%% *}; ms_=${ms_#*.}; l_=${l_#* }; l_=${l_#"${l_%%[! ]*}"}; p_=${l_%% *}
   case "$t_" in ''|*[!0-9]*) return 0 ;; esac
+  case "$ms_" in [0-9][0-9][0-9]) ;; *) ms_=000 ;; esac   # the line's milliseconds: two asks in one second differ
   [ "$p_" = "$(pidof system_server 2>/dev/null)" ] || return 0
   case "$1" in
     *"Received connected key message: "*)  # the computer that asked got in: no longer asking
@@ -2046,8 +2061,13 @@ adb_heard() { # one line of the follower's logcat (-v epoch): "<epoch>.<ms> <pid
   adb_has "$f_" && return 0
   # A question answered "once" stays answered when its line is read again; the computer's next connection logs anew.
   # One line per computer, so answering a second one "once" doesn't bring back the first one's question.
-  while read -r ot_ of_; do [ "$of_" = "$f_" ] && [ "$t_" -le "$ot_" ] 2>/dev/null && return 0; done < "$ADB_ONCE" 2>/dev/null
-  ( umask 077; printf '%s %s %s\n' "$t_" "$f_" "$nk_" > "$ADB_ASK.tmp" ) && mv -f "$ADB_ASK.tmp" "$ADB_ASK" || return 0
+  # Seconds, then milliseconds: mksh's arithmetic is 32-bit, too small for an epoch in milliseconds.
+  while read -r ot_ of_; do
+    [ "$of_" = "$f_" ] || continue
+    case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
+    { [ "$t_" -lt "${ot_%.*}" ] || { [ "$t_" = "${ot_%.*}" ] && [ "1$ms_" -le "1${ot_#*.}" ]; }; } 2>/dev/null && return 0
+  done < "$ADB_ONCE" 2>/dev/null
+  ( umask 077; printf '%s %s %s\n' "$t_.$ms_" "$f_" "$nk_" > "$ADB_ASK.tmp" ) && mv -f "$ADB_ASK.tmp" "$ADB_ASK" || return 0
   printf '%s %s %s\n' "$t_" "$f_" "$nk_" | adb_put adb-asking
   say "adb: a computer is asking to connect over USB"
 }
@@ -2130,7 +2150,9 @@ adb_dialog_close() { # once a loop: Android's "Allow USB debugging?" stays up af
   printf '%s %s %s\n' "$dt_" "$df_" $((dn_ + 1)) > "$ADB_DLG"
 }
 adb_allow() { # id fingerprint [once]
-  if ! read -r at_ af_ ak_ < "$ADB_ASK" 2>/dev/null; then adb_answer "$1" error "none-asking"; return 0; fi
+  if ! read -r atm_ af_ ak_ < "$ADB_ASK" 2>/dev/null; then adb_answer "$1" error "none-asking"; return 0; fi
+  case "$atm_" in [0-9]*.[0-9][0-9][0-9]) ;; *) adb_answer "$1" error "none-asking"; return 0 ;; esac
+  at_=${atm_%.*}
   case "$at_" in ''|*[!0-9]*) adb_answer "$1" error "none-asking"; return 0 ;; esac
   [ $(( $(date +%s) - at_ )) -le "$ADB_TTL" ] || { adb_answer "$1" error "none-asking"; return 0; }
   [ "$af_" = "$2" ] || { adb_answer "$1" error "changed"; return 0; }
@@ -2145,9 +2167,9 @@ adb_allow() { # id fingerprint [once]
     # Kept: the other computers' answers from the last $ADB_TTL (their log lines can still be read again), not this one's.
     now_=$(date +%s)
     ( umask 077; { while read -r ot_ of_; do
-        case "$ot_" in ''|*[!0-9]*) continue ;; esac
-        [ "$of_" != "$2" ] && [ $((now_ - ot_)) -le "$ADB_TTL" ] && printf '%s %s\n' "$ot_" "$of_"
-      done < "$ADB_ONCE" 2>/dev/null; printf '%s %s\n' "$at_" "$2"; } > "$ADB_ONCE.tmp" && mv -f "$ADB_ONCE.tmp" "$ADB_ONCE" )
+        case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
+        [ "$of_" != "$2" ] && [ $((now_ - ${ot_%.*})) -le "$ADB_TTL" ] && printf '%s %s\n' "$ot_" "$of_"
+      done < "$ADB_ONCE" 2>/dev/null; printf '%s %s\n' "$atm_" "$2"; } > "$ADB_ONCE.tmp" && mv -f "$ADB_ONCE.tmp" "$ADB_ONCE" )
     rm -f "$ADB_ASK"; : | adb_put adb-asking
     adb_answer "$1" ok "once"; adb_dialog_want "$2"; return 0
   fi
@@ -2156,7 +2178,7 @@ adb_allow() { # id fingerprint [once]
   timeout 10 service call adb 1 i32 1 s16 "$ak_" >/dev/null 2>&1 || say "adb: Android's allowDebugging call failed"
   sleep ${GWA_ADB_SETTLE:-2}
   if ! adb_has "$2"; then   # a key Android saw before keeps no line (its keystore has it): ours, then
-    mkdir -p "${ADB_KEYS%/*}" && { [ -f "$ADB_KEYS" ] && while IFS= read -r ck_ || [ -n "$ck_" ]; do printf '%s\n' "$ck_"; done < "$ADB_KEYS"; echo "$ak_"; } > "$ADB_KEYS.gw.tmp" && adb_write "$ADB_KEYS.gw.tmp" ||
+    adb_build "" "$ak_" && adb_write "$ADB_KEYS.gw.tmp" ||
       { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
   fi
   if ! adb_has "$2"; then adb_answer "$1" error "the key isn't in the adb key list after writing it"; return 0; fi
@@ -2168,8 +2190,7 @@ adb_remove() { # id fingerprint
   adb_has "$2" || { adb_answer "$1" error "not-listed"; return 0; }
   # The installer's key stays out at later starts: recorded before the write, so a failed write can't lose it.
   if adb_installer "$2"; then adb_revoke "$2" add || { adb_answer "$1" error "couldn't record the removal"; return 0; }; fi
-  while IFS= read -r rk_ || [ -n "$rk_" ]; do [ "$(adb_fp "$rk_")" = "$2" ] || printf '%s\n' "$rk_"; done < "$ADB_KEYS" > "$ADB_KEYS.gw.tmp" &&
-    adb_write "$ADB_KEYS.gw.tmp" || { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
+  adb_build "$2" "" && adb_write "$ADB_KEYS.gw.tmp" || { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
   if adb_has "$2"; then adb_answer "$1" error "the key is still in the adb key list"; return 0; fi
   adb_answer "$1" ok "removed"
 }

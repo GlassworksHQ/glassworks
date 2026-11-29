@@ -192,7 +192,17 @@ registers the same disconnect hook, so the slot can never point at a closed conn
 asking connection takes the slot over. The patched file's sha256 is
 `df98428d6f6298a45efa2b27406b2e975ff3eac029da5aff3b5fa1cd20e850a0`. One edge stays: if two computers ask at once and
 the earlier one closes, its disconnect empties the slot. If the later one was allowed each time, its key is in
-`adb_keys` and it gets in on its next connection; after Allow once nothing was saved, so it asks again. Only
+`adb_keys` and it gets in on its next connection; after Allow once nothing was saved, so it asks again.
+
+A second edge, which the patch narrows but doesn't close (read, not tried on the panel): Android's answer is the two
+bytes `OK`, with no key and no connection in it, so adbd lets in whichever connection holds the slot when it reads
+them. With the patch, a computer B that asks in the moment between Android sending `OK` for A and adbd reading it
+takes the slot, and the answer meant for A. Stock Android 10 has the same gap, only wider: the slot stays with the
+first computer that asked, so a B that connects before A and stays connected gets A's answer with no timing at all.
+The agent narrows the window from its side. Every new question replaces the one it publishes, and an Allow for a
+fingerprint that isn't the one asking any more is refused (`changed`), so B would have to land inside the
+`service call` itself, a few hundred milliseconds that it can't see coming. Closing it would mean binding the answer
+to a connection inside adbd, a larger patch than these 2 bytes. Only
 `adbd` loads `libadbd.so` (every ELF in the image's `/system/bin` and `/system/lib` was checked for it). The module
 carries it as `system/lib/libadbd.so` (0644 root:root, `system_lib_file`), made the same way as adbd: the live file's
 hash, the 4 bytes `05 92 05 d1` at `0x29cdc`, the 2-byte write, then the result's hash. Verified from the trial's

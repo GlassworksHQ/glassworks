@@ -1473,6 +1473,10 @@ check "remove the installer's key on Manage: removed" test "$(result)/$(grep -cx
 check "...recorded, root 0600" test "$(cat /data/s1kiosk/radio/adb-revoked)/$(stat -c %a:%u /data/s1kiosk/radio/adb-revoked)" = "$F1/600:0"
 adbrun 1
 check "...and not put back at the next start" test "$(grep -cxF "$K1" "$AK")" = 0
+cp "$AK" "$T/ak.before"; ln -s /dev/full "$AK.gw.tmp"; adbreq "r7f remove $F3"; adbrun 1
+check "remove, the new list can't be written in full (a full /data): refused, adb_keys as it was" \
+  test "$(result)/$(cmp -s "$AK" "$T/ak.before" && echo same)/$(ls "$AK.gw.tmp" 2>/dev/null)" = "r7f error couldn't write the adb key list/same/"
+rm -f "$AK.gw.tmp" "$T/ak.before"
 adbreq "r7 remove $F3"; adbrun 1
 check "remove an added key: gone from adb_keys" test "$(result)/$(grep -cxF "$K3" "$AK")" = "r7 ok removed/0"
 check "...the others kept, owner and mode too" test "$(grep -c . "$AK")/$(stat -c %u:%g:%a "$AK")" = "2/1000:2000:640"
@@ -1484,7 +1488,7 @@ for bad in "R9 allow $F5" "r9; allow $F5" "r10 allow ${F5%:*}" "r11 allow $(echo
   check "a bad request '${bad%% *} ...': nothing done" sh -c "test \"\$(cut -d' ' -f1-2 '$AP/adb-result')\" != 'r9 ok' && test \$(grep -c . '$AK') = 2"
 done
 check "...a bad fingerprint is answered, a bad id isn't" test "$(result)" = "r12 error unknown request"
-echo "$(($(date +%s) - 1)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; adbrun
+s1=$(($(date +%s) - 1)); echo "$s1.100  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; adbrun
 adbreq "r12o once $F1"; adbrun 1
 check "the removed installer key allowed once: in for now, still recorded as removed" \
   test "$(result)/$(grep -cxF "$K1" "$AK")/$(cat /data/s1kiosk/radio/adb-revoked)" = "r12o ok once/0/$F1"
@@ -1492,7 +1496,8 @@ adbrun 1
 check "...and not put back at the next start" test "$(grep -cxF "$K1" "$AK")" = 0
 check "...and the computer answered once before it doesn't ask again when its line is read again" \
   test "$(asking)/$(grep -c . /data/s1kiosk/radio/adb-once)" = "/2"
-echo "$(date +%s).100  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; sleep 1; adbrun
+echo "$s1.900  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; adbrun
+check "...and when it connects again in that same second, it asks again" test "$(asking)" = "$F1"
 p0=$(presses); echo "$DLG" > /t/focus; touch /t/dialog-stays; adbreq "r13 allow $F1"; adbrun 5
 check "a dialog that stays open: three Backs, one a loop, then the log says so" \
   sh -c "test \$(grep -c 'keyevent 4' /t/input.calls) = $((p0 + 3)) && grep -q \"Android's dialog is still open\" /t/log && test ! -e /data/s1kiosk/radio/adb-dialog"
