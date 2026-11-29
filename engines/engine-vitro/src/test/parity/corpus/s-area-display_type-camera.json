@@ -1,0 +1,30 @@
+{
+ "title": "card:area: display_type = \"camera\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "display_type",
+   "arm": "camera"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "display_type": "camera"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

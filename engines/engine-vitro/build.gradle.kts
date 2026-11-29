@@ -74,7 +74,13 @@ tasks.withType<Test>().configureEach {
         "vitroParityCollect" to "vitro.parity.collect",
         "vitroParityUpdateBaseline" to "vitro.parity.updateBaseline",
         "vitroParityCases" to "vitro.parity.cases",
+        // Cases a run leaves out (globs): CI's app job leaves the generated ones to vitro-parity-generated.
+        "vitroParitySkip" to "vitro.parity.skip",
         "vitroParityFrames" to "vitro.parity.frames",
+        // Where the strict compat rule routes each corpus case (ParityRoutesDumpTest), for tools/vitro-parity/sweep.py.
+        "vitroParityRoutes" to "vitro.parity.routes",
+        // The fuzzer's corpus (tools/vitro-parity/fuzz.py): each case goes where the compat rule sends it.
+        "vitroParityRouteAuto" to "vitro.parity.routeAuto",
         // The *Mockups renders for a PR's screenshots (ClimateRangeMockups): PNGs into this directory.
         "vitroMockupDir" to "vitro.mockupDir",
         // An island page for tools/vitro-parity/island-probe.mjs (IslandPageDumpTest): the case file it draws.

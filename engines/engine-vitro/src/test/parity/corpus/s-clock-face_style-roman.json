@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: face_style = \"roman\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "face_style",
+   "arm": "roman"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "face_style": "roman"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

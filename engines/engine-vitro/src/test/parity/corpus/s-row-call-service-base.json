@@ -1,0 +1,43 @@
+{
+ "title": "row:call-service: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "action_name",
+   "arm": "unset"
+  },
+  {
+   "field": "entity",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "wake"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "call-service",
+    "name": "Wake",
+    "action": "homeassistant.update_entity"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

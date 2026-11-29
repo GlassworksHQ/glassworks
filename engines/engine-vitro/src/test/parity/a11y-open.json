@@ -1,0 +1,19 @@
+{
+ "_comment": "Controls in the parity corpus that TalkBack or a keyboard can't use today, each with the GitHub issue that tracks it (VitroA11yCorpusTest). The test fails on any other problem, and on a listed one that's gone, so the fix drops its line.",
+ "s-area-display_type-camera: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/AreaCardView/LinearLayout/FrameLayout has no name": "#1063",
+ "s-area-navigation_path-lounge: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/AreaCardView/LinearLayout/FrameLayout has no name": "#1063",
+ "s-area-show_camera-true: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/AreaCardView/LinearLayout/FrameLayout has no name": "#1063",
+ "s-button-entity-empty: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-button-entity-unset: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-button-entity-unset more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-button-name-empty-list: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-button-name-empty-list more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-button-show_name-false: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-button-show_name-false more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-entity-button-name-empty-list: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-entity-button-name-empty-list more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-entity-button-show_name-false: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-entity-button-show_name-false more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "s-row-entity-name-empty-list: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/EntitiesCardView/LinearLayout/EntityRowView has no name": "#1063",
+ "s-row-entity-name-empty-list more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/EntitiesCardView/LinearLayout/EntityRowView has no name": "#1063"
+}

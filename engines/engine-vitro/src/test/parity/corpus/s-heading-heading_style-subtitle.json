@@ -1,0 +1,22 @@
+{
+ "title": "card:heading: heading_style = \"subtitle\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "heading_style",
+   "arm": "subtitle"
+  }
+ ],
+ "card": {
+  "type": "heading",
+  "heading": "Living Room",
+  "heading_style": "subtitle"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

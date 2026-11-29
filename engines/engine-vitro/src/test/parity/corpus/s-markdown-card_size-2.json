@@ -1,0 +1,23 @@
+{
+ "title": "card:markdown: card_size = 2 (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "card_size",
+   "arm": "2"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "markdown",
+  "content": "Hello **there**",
+  "card_size": 2
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

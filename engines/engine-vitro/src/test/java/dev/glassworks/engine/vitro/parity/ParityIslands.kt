@@ -1,0 +1,142 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Looper
+import android.view.View
+import dev.glassworks.engine.vitro.IslandNode
+import dev.glassworks.engine.vitro.RecordingPage
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.testing.RepoFiles
+import org.json.JSONArray
+import org.json.JSONObject
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.time.Duration
+import kotlin.concurrent.thread
+
+/**
+ * Islands drawn for real in the parity harness. A case with `"islands": true` gets every pinned community card's
+ * script as a Lovelace resource (tools/vitro-parity/cards.json, from the card cache), so the compat rule sends its
+ * cards to islands as on a panel; each island's page, served by Vitro's own island server and bridge, is drawn by
+ * headless Chromium (src/test/js/island-shot.mjs) at the island's width and the frame's density, and the shot is laid
+ * over Vitro's render where the island sits. What HA draws for such a card in its container, with card_mod and a
+ * theme, is then compared with what the panel shows, not with a native stand-in.
+ *
+ * Needs node, the parity tools' Chromium (`npm ci --prefix tools/vitro-parity`) and the pinned cards
+ * (`python3 tools/vitro-parity/cards.py fetch`): CI's app job has them and sets GW_VITRO_ISLAND_E2E=1. Without it an
+ * islands case is reported, not drawn (see [available]).
+ *
+ * Touches: loopback servers (the island server; the fixture server answers /hacsfiles/ from the card cache) and a
+ * throwaway headless Chromium.
+ */
+object ParityIslands {
+    /** Whether islands can be drawn here: GW_VITRO_ISLAND_E2E=1 (CI's app job), or -PvitroParityIslands=true. */
+    val available: Boolean get() = System.getenv("GW_VITRO_ISLAND_E2E") == "1" || System.getProperty("vitro.parity.islands") == "true"
+
+    const val TOKEN = "made-up-parity-island-token"
+
+    private val pins: List<Triple<String, String, String>> by lazy {
+        val cards = JSONObject(File(RepoFiles.root, "tools/vitro-parity/cards.json").readText()).getJSONArray("cards")
+        (0 until cards.length()).map { cards.getJSONObject(it) }.filter { !it.optBoolean("on_demand") }
+            .map { Triple(it.getString("name"), it.getString("version"), it.getString("main")) }
+    }
+
+    private val cache: File by lazy {
+        File(System.getenv("GW_PERF_CACHE") ?: File(System.getProperty("user.home"), ".cache/glassworks-perf").path, "cards")
+    }
+
+    /** Every pinned card as HACS registers it: the panel's Lovelace resources. card-mod isn't a card. */
+    val resources: List<LovelaceResource> by lazy {
+        pins.filter { it.first != "lovelace-card-mod" }.map { (name, version, main) -> LovelaceResource("/hacsfiles/$name/$main?hacstag=$version", "module") }
+    }
+
+    /** A pinned card's file under /hacsfiles/<name>/<file>, from the card cache; null for anything else. */
+    fun cardFile(path: String): File? {
+        val parts = path.removePrefix("/hacsfiles/").split('/', limit = 2)
+        if (parts.size != 2 || ".." in parts[1]) return null
+        val pin = pins.firstOrNull { it.first == parts[0] } ?: return null
+        return File(cache, "${pin.first}-${pin.second}/${parts[1]}").takeIf { it.isFile }
+    }
+
+    fun server(haBase: String) = VitroIslandServer(session = { haBase to TOKEN })
+
+    fun page(activity: Activity): RecordingPage = RecordingPage(activity)
+
+    private fun urlOf(card: WebIslandCardView): String =
+        WebIslandCardView::class.java.getDeclaredField("islandUrl").apply { isAccessible = true }.get(card) as String
+
+    /**
+     * Draws every island under [root] in Chromium while the main looper keeps turning (the bridge posts to it: states
+     * go out, the page's height comes back and the island resizes), then runs [relayout] and lays the shots over
+     * [bitmap]'s islands. Returns what went wrong, or null.
+     */
+    fun shoot(root: View, density: Float, dark: Boolean, relayout: () -> Unit, bitmapAfter: () -> Bitmap, texts: MutableMap<View, String> = HashMap()): Pair<Bitmap?, String?> {
+        val islands = ParityViews.all(root).filterIsInstance<WebIslandCardView>().filter { it.isShown && it.width > 0 }.toList()
+        // None shown (a conditional that hides its island, a card the compat rule kept native): Vitro's render as it
+        // is, which the comparison then judges against HA's.
+        if (islands.isEmpty()) return bitmapAfter() to null
+        val node = IslandNode.find() ?: return null to "node isn't installed"
+        val out = java.nio.file.Files.createTempDirectory("parity-islands").toFile()
+        try {
+            val jobs = JSONArray()
+            islands.forEachIndexed { i, island ->
+                jobs.put(JSONObject().put("name", "island-$i").put("url", urlOf(island)).put("width", island.width / density.toDouble())
+                    .put("density", density.toDouble()).put("dark", dark).put("png", File(out, "island-$i.png").path))
+            }
+            val job = File(out, "job.json").apply { writeText(JSONObject().put("islands", jobs).toString()) }
+            var result: Pair<Int, String>? = null
+            var failure: Throwable? = null
+            val runner = thread {
+                try { result = IslandNode.run(node, listOf(File(RepoFiles.root, "engines/engine-vitro/src/test/js/island-shot.mjs").path, job.path), timeoutSeconds = 120) }
+                catch (t: Throwable) { failure = t }
+            }
+            // The main looper keeps time with the wall clock while Chromium draws: the bridge's timers (its ping) fire
+            // when they would on a panel, not twice as often.
+            var last = System.nanoTime()
+            while (runner.isAlive) {
+                Thread.sleep(25)
+                val now = System.nanoTime()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofNanos(now - last))
+                last = now
+            }
+            failure?.let { return null to "island-shot.mjs: ${it.message}" }
+            val (code, log) = result!!
+            if (code != 0) return null to "island-shot.mjs exited $code: ${log.take(600)}"
+            // The text each island's card shows, for the text check.
+            val shown = log.lines().filter { it.startsWith("{") }.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }.associateBy { it.optString("name") }
+            islands.forEachIndexed { i, island -> shown["island-$i"]?.optString("text")?.let { texts[island] = it } }
+            // The heights the pages sent over the bridge: the islands' new sizes, then the render again.
+            shadowOf(Looper.getMainLooper()).idle()
+            relayout()
+            val bmp = bitmapAfter()
+            val canvas = Canvas(bmp)
+            islands.forEachIndexed { i, island ->
+                val png = File(out, "island-$i.png")
+                if (!png.isFile) return null to "island $i: no shot (${log.lines().firstOrNull { "island-$i" in it }.orEmpty().take(300)})"
+                val shot = BitmapFactory.decodeFile(png.path) ?: return null to "island $i: unreadable shot"
+                val (x, y) = ParityViews.offsetIn(root, island)
+                // The shot is the page at the island's width: its height is what the page told the island.
+                val h = minOf(island.height, shot.height)
+                // As faded as Vitro draws it: the island and every container above it (a stack's card_mod opacity).
+                var alpha = 1f
+                var v: View? = island
+                while (v != null && v !== root) { alpha *= v.alpha; v = v.parent as? View }
+                val paint = android.graphics.Paint().apply { this.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt() }
+                canvas.drawBitmap(shot, Rect(0, 0, minOf(shot.width, island.width), h), Rect(x.toInt(), y.toInt(), x.toInt() + minOf(shot.width, island.width), y.toInt() + h), paint)
+            }
+            return bmp to null
+        } finally {
+            out.deleteRecursively()
+        }
+    }
+}

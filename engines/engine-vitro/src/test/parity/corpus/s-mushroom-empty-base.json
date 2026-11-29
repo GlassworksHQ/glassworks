@@ -1,0 +1,20 @@
+{
+ "title": "card:custom:mushroom-empty-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  }
+ ],
+ "card": {
+  "type": "custom:mushroom-empty-card"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

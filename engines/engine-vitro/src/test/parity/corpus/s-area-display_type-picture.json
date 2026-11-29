@@ -1,0 +1,29 @@
+{
+ "title": "card:area: display_type = \"picture\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "display_type",
+   "arm": "picture"
+  }
+ ],
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "display_type": "picture"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "title": "row:weblink: icon = \"mdi:lamp\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon",
+   "arm": "mdi-lamp"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "weblink",
+    "name": "Help",
+    "url": "/config",
+    "icon": "mdi:lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

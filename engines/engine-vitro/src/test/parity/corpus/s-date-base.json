@@ -1,0 +1,39 @@
+{
+ "title": "card:date: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "date_format",
+   "arm": "unset"
+  },
+  {
+   "field": "date_size",
+   "arm": "unset"
+  },
+  {
+   "field": "no_background",
+   "arm": "unset"
+  },
+  {
+   "field": "time_zone",
+   "arm": "unset"
+  },
+  {
+   "field": "title",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "date"
+ },
+ "fixture": {
+  "states": {}
+ }
+}
