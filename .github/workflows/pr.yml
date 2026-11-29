@@ -871,6 +871,9 @@ jobs:
           disable-animations: true
           disk-size: 4096M
           ram-size: 4096M
+          # A panel's Java heap, not the AVD default's 16 MB: with 16 MB the test app ran out of memory on most shards
+          # (one screen's 1440x3600 screenshot alone is 20 MB), and a card drawn after that could crash or hang alone.
+          heap-size: 512M
           # The S1's width at its density, and a tall screen so a batch of cards fits one screenshot (device.mjs sets
           # the same with wm size/density); the fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
           # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
