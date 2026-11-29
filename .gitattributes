@@ -1,0 +1,30 @@
+# Files a tool writes, not a person. `linguist-generated` collapses them in GitHub's diffs, leaves them
+# out of the language stats, and the review bots that read it (HeyDeer, from the base branch) skip
+# them. Each is checked where it's made: its generator's own tests, or a CI step that rebuilds it and
+# fails on a difference. Keep this list in step with `.coderabbit.yaml` and `greptile.json`.
+#
+# Curated files stay reviewed even when a tool helps write them: the parity harness's open.json,
+# baseline.json, a11y-open.json, frames.json and home.json (an entry there can hide a regression),
+# and Vitro's native-options.json.
+
+# Vitro's parity references and cases (tools/vitro-parity writes them; its tests check them)
+engines/engine-vitro/src/test/parity/refs/** linguist-generated
+engines/engine-vitro/src/test/parity/corpus/** linguist-generated
+engines/engine-vitro/src/test/parity/assets/** linguist-generated
+engines/engine-vitro/src/test/parity/fixtures/** linguist-generated
+engines/engine-vitro/src/test/parity/branches.json linguist-generated
+engines/engine-vitro/src/test/parity/layout.json linguist-generated
+tools/vitro-parity/hacore-*.json linguist-generated
+
+# Measured results (Clarity's reports)
+frames/*/clarity/report.json linguist-generated
+
+# Build outputs committed on purpose (CI rebuilds them and fails on a difference)
+core/src/main/assets/setup/** linguist-generated
+packages/frame-card/src/panes.generated.ts linguist-generated
+kiln/packages/bootpatch/src/wasm/bootpatch.wasm linguist-generated
+branding/glass-tile/outputs.json linguist-generated
+branding/glass-tile/bootanimation.zip linguist-generated
+branding/glass-tile/bootlogo.bmp linguist-generated
+branding/lululemon-mirror/outputs.json linguist-generated
+branding/lululemon-mirror/bootanimation*.zip linguist-generated

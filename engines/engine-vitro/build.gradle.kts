@@ -16,9 +16,29 @@ android {
     namespace = "dev.glassworks.engine.vitro"
     defaultConfig {
         minSdk = 23
+        // The device parity run (src/androidTest, DeviceParityRun): tools/vitro-parity/device.mjs drives it on an
+        // emulator, through `am instrument`. A plain connectedAndroidTest skips it (no `control` argument).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Robolectric reads the bundled icon catalog (src/main/assets/vitro-mdi.tsv.gz) through context.assets.
     testOptions { unitTests.isIncludeAndroidResources = true }
+}
+
+/**
+ * The device parity run's emulator ABI (-PvitroDeviceAbi): x86_64 (CI's emulators, the default) or arm64-v8a (an
+ * Apple Silicon Mac). Its test APK draws HA's frontend in the Gecko engine panels run, with GeckoView built for that ABI
+ * at the version engine-gecko names, as the engine contract's test does (engines/conformance).
+ */
+val deviceAbi: String = (findProperty("vitroDeviceAbi") as String?)?.trim().orEmpty().ifEmpty { "x86_64" }
+    .also { if (it !in listOf("x86_64", "arm64-v8a", "armeabi-v7a", "x86")) throw GradleException("vitroDeviceAbi '$it' is not an Android ABI") }
+
+configurations.matching { "AndroidTest" in it.name || it.name.startsWith("androidTest") }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.mozilla.geckoview" && requested.name.startsWith("geckoview-") && requested.name != "geckoview-$deviceAbi") {
+            useTarget("${requested.group}:geckoview-$deviceAbi:${requested.version}")
+            because("the device parity run draws on a $deviceAbi emulator")
+        }
+    }
 }
 
 dependencies {
@@ -34,6 +54,12 @@ dependencies {
     // The HLS player's tests run ExoPlayer on fake renderers and a fake MediaSource.
     testImplementation("androidx.media3:media3-test-utils:1.11.1")
     testImplementation("androidx.media3:media3-test-utils-robolectric:1.11.1")
+
+    // The device parity run (DeviceParityRun): HA's frontend in the Gecko engine panels run, next to Vitro.
+    androidTestImplementation(project(":engine-gecko"))
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("junit:junit:4.13.2")
 }
 
 // The parity harness (#793, src/test/parity, VitroParityHarnessTest): its corpus and Home Assistant's reference
@@ -76,7 +102,14 @@ tasks.withType<Test>().configureEach {
         "vitroParityCases" to "vitro.parity.cases",
         // Cases a run leaves out (globs): CI's app job leaves the generated ones to vitro-parity-generated.
         "vitroParitySkip" to "vitro.parity.skip",
+        // Draw `islands: true` cases' islands on a desk (ParityIslands), as GW_VITRO_ISLAND_E2E=1 does on CI.
+        "vitroParityIslands" to "vitro.parity.islands",
         "vitroParityFrames" to "vitro.parity.frames",
+        // The device parity run's comparison (DeviceParityReportTest): tools/vitro-parity/device.mjs's --out, the host
+        // harness's report for the same cases, and where the report goes.
+        "vitroDeviceParity" to "vitro.device.dir",
+        "vitroDeviceParityHost" to "vitro.device.host",
+        "vitroDeviceParityReport" to "vitro.device.report",
         // Where the strict compat rule routes each corpus case (ParityRoutesDumpTest), for tools/vitro-parity/sweep.py.
         "vitroParityRoutes" to "vitro.parity.routes",
         // The fuzzer's corpus (tools/vitro-parity/fuzz.py): each case goes where the compat rule sends it.
@@ -93,8 +126,9 @@ tasks.withType<Test>().configureEach {
     for ((prop, sys) in options) {
         (project.findProperty(prop) as String?)?.let {
             systemProperty(sys, it)
-            // A run with options (another corpus, collect mode) is never UP-TO-DATE.
-            outputs.upToDateWhen { false }
+            // A run with options (another corpus, collect mode) is never UP-TO-DATE. A selection of cases isn't such
+            // an option: its value is an input already, so a run with the same selection may come from the cache.
+            if (prop != "vitroParitySkip" && prop != "vitroParityCases") outputs.upToDateWhen { false }
         }
     }
     // The local-dashboard check (CompatCheckerLocalDashboardsTest) reads VITRO_PARITY_DIR's *-new.json files: the
@@ -106,6 +140,10 @@ tasks.withType<Test>().configureEach {
             inputs.files(fileTree(dir) { include("*-new.json") }).withPropertyName("vitroParityDashboards")
                 .withPathSensitivity(PathSensitivity.RELATIVE)
         }
+    }
+    // The device parity comparison lists the cards it couldn't compare in its failure: CI's log shows the whole message.
+    if (project.findProperty("vitroDeviceParity") != null) {
+        testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     }
     // Native graphics renders every case at three panel sizes: give it room.
     maxHeapSize = "2g"

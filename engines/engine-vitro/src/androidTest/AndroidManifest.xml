@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The device parity run's test APK (DeviceParityRun): Vitro and the Gecko engine side by side on one emulator.
+     The Gecko engine and the core declare minSdk 26; the run needs API 26+ (the panels' API 29 emulator), so their
+     floor is overridden only for this test APK. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-sdk tools:overrideLibrary="dev.glassworks.engine.gecko,org.mozilla.geckoview,dev.glassworks.core,dev.glassworks.paneapi" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application android:usesCleartextTraffic="true">
+        <activity
+            android:name="dev.glassworks.engine.vitro.device.ParityActivity"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation" />
+    </application>
+</manifest>

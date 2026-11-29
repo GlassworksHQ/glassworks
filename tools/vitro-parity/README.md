@@ -22,7 +22,7 @@ tools/vitro-parity/run.sh --refresh --ha 2026.11  # the cases that keep HA 2026.
 ./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*'
 ```
 
-Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. `-PvitroParitySkip=s-*,x-*` leaves cases out (CI's app job leaves the generated ones to the `vitro-parity-generated` job, which runs beside it). The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
+Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. `-PvitroParitySkip=s-*,x-*` leaves cases out (CI's app job leaves the generated ones, `s-*,x-*,t-*`, to the `vitro-parity-generated` job, which runs beside it). The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
 
 The capture tool's helpers (options, asset paths, scrubbing, which cards are slots) have their own tests, which need nothing but Node: `npm test --prefix tools/vitro-parity`. The fake HA's parity home, the corpus's fixtures and the state matrix have theirs in Python: `python3 -m unittest discover -s tools/vitro-parity/test`.
 
@@ -84,7 +84,7 @@ A local corpus's real HA comes from `~/.t3/glassworks-m1/vitro-parity/ha.json` (
 | Path | What |
 |---|---|
 | `engines/engine-vitro/src/test/parity/frames.json` | The panels: S1 960×480 CSS at 1.5, Pixel Tablet 1280×800 at 2, Mirror 720×1280 at 1.5, and whether each has a touch screen |
-| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `ha` (a release `frontend_pin.py` pins) marks a case that keeps that release's references, `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), `before` makes it a state change (see [State changes](#state-changes)), `compare: route` checks only that route (a case Vitro hands off, with no reference), `generated` marks a case a generator writes (`matrix.py`, `sweep.py`, `combos.py`), and `branches` lists the source branch arms a sweep case covers |
+| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `ha` (a release `frontend_pin.py` pins) marks a case that keeps that release's references, `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), `before` makes it a state change (see [State changes](#state-changes)), `compare: route` checks only that route (a case Vitro hands off, with no reference), `generated` marks a case a generator writes (`matrix.py`, `sweep.py`, `combos.py`, `transitions.py`), `transition` makes it a captured state change (see [Transitions](#transitions)), and `branches` lists the source branch arms a sweep case covers |
 | `…/refs/<frame>/<case>.png` and `.json` | Home Assistant's render and what came with it |
 | `…/refs/shared.json` | HA's version, the config fields Vitro reads, and the themes |
 | `…/home.json` | The fake HA's shared inputs: the fixed instant, the config, the themes and the signed-in user |
@@ -131,7 +131,7 @@ The matrix covers entity states. The branch sweep covers the card's own options,
 
 What it reads, and what it doesn't: the reads of the config object (or a local, or a string-keyed getter) in the files listed for each target, the card's own file and the helpers named for it (Mushroom's shared appearance and base card, the clock's digital and analog children, a row's generic row). A branch inside a helper it isn't given (Mushroom's weather icons behind `getWeatherSvgIcon(icon)`) and the layout fields every card has (`grid_options`, `layout_options`, `card_mod`, which the combinations and the dashboards cover) have no arm. Add a helper's file to the target in `branches.mjs` to follow it.
 
-`sweep.py` turns each arm into a case on the S1, `s-<target>-<field>-<arm>`, from a minimal valid config of the target: the card itself, or an entities card holding the row, a tile holding the feature, a chips card holding the chip. Arms that give the same config share one case, which lists them under `branches`. Fields that only change what a tap does (`*_action`) get no case, and neither does a field with no plain value to try. Each case's `route` is what the compat rule says. A case Vitro hands off checks its route only and gets no reference, in one of two forms: a case HA's frontend draws needs nothing more (`"route": "frontend"`; the capture skips a generated one), and a case Vitro sends to an island also says `"compare": "route"`, because the committed corpus loads no card scripts and Vitro would draw its native card there.
+`sweep.py` turns each arm into a case on the S1, `s-<target>-<field>-<arm>`, from a minimal valid config of the target: the card itself, or an entities card holding the row, a tile holding the feature, a chips card holding the chip. Arms that give the same config share one case, which lists them under `branches`. Fields that only change what a tap does (`*_action`) get no case, and neither does a field with no plain value to try. Each case's `route` is what the compat rule says. A case HA's frontend draws checks its route only and gets no reference (`"route": "frontend"`; the capture skips a generated one). A case Vitro sends to an island is drawn for real (`"islands": true`, see [Combinations and real-shaped dashboards](#combinations-and-real-shaped-dashboards)), so its island's look in HA's frontend is compared too. (`"compare": "route"` remains for a case whose island the harness can't draw.)
 
 ```sh
 npm ci --prefix tools/vitro-parity              # the tools' packages, TypeScript's parser among them
@@ -146,7 +146,7 @@ python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build
 
 When a pin moves (HA's frontend to a new release, say), run `fetch`, the extractor and the generator again: new fields and new branches become cases by themselves. `test/test_sweep.py` fails while `branches.json` names another frontend build than `frontend_pin.py` pins, or when `native-options.json` or `cards.json` changed since it was written.
 
-`coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. CI writes it to the app job's summary after the unit tests.
+`coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. CI writes it to the `vitro-parity-generated` job's summary.
 
 ### Combinations and real-shaped dashboards
 
@@ -154,14 +154,30 @@ When a pin moves (HA's frontend to a new release, say), run `fetch`, the extract
 
 | Cases | What | Frames |
 |---|---|---|
-| `x-<container>-<child>-<mod>-<theme>` | Every container Vitro handles (vertical-stack, horizontal-stack, grid, conditional, stack-in-card, vertical-stack-in-card, layout-card, and a sections grid with no container) × a native child (a tile) and a child Vitro draws in an island (Mushroom's lock card) × with or without `card_mod` on the child (`ha-card { background: none; border: none; }`) × a light and a dark theme | The S1 |
+| `x-<container>-<child>-<mod>-<theme>` | Every container Vitro handles (vertical-stack, horizontal-stack, grid, conditional, stack-in-card, vertical-stack-in-card, layout-card, and a sections grid with no container) × a native child (a tile) and a child Vitro draws in an island (Mushroom's lock card) × with or without `card_mod` on the child (`ha-card { background: none; border: none; }`) × HA's light and dark theme and a named theme of the home's (Vitro Glass) | The S1 |
 | `r-<name>` | Dashboards shaped like real tablet and wall-panel homes: chips, a media cluster in stack-in-card, rooms built from Mushroom template cards, a to-do list, camera tiles with features, a subview. Made-up entities; they're for structure, not content | Every frame |
 
 ```sh
 python3 tools/vitro-parity/combos.py            # write them (--check, --list, --routes FILE as for sweep.py)
 ```
 
-The island child is drawn for real. A case with `"islands": true` gets every pinned community card's script as a Lovelace resource, as a panel has, so the compat rule builds its islands; Vitro's own island server and bridge serve each island page, headless Chromium draws it at the island's width and the frame's density (`ParityIslands.kt`, `src/test/js/island-shot.mjs`), and the shot is laid over Vitro's render where the island sits. What's compared is then what the panel shows, inside its container, with its card_mod and its theme. It needs node, the tools' Chromium and the pinned cards, as the island end to end does: CI's app job sets `GW_VITRO_ISLAND_E2E=1`, and on a desk without it such a case is reported as not drawn.
+The island child is drawn for real. A case with `"islands": true` gets every pinned community card's script as a Lovelace resource, as a panel has, so the compat rule builds its islands; Vitro's own island server and bridge serve each island page, headless Chromium draws it at the island's width and the frame's density (`ParityIslands.kt`, `src/test/js/island-shot.mjs`), and the shot is laid over Vitro's render where the island sits. What's compared is then what the panel shows, inside its container, with its card_mod and its theme. It needs node, the tools' Chromium and the pinned cards, as the island end to end does: CI's `vitro-parity-generated` job sets `GW_VITRO_ISLAND_E2E=1` (on a desk, so does `-PvitroParityIslands=true`), and without either such a case is reported as not drawn.
+
+### Transitions
+
+A static capture draws a card once. Vitro builds a card once and updates it, so some bugs only show after a change: a Mushroom "?" badge that stays after its entity comes back, a number card whose controls stay live while its entity is unavailable. `transitions.py` writes `t-<target>-<change>` cases for every target the sweep has a minimal config for with an entity (on the S1):
+
+| Change | Cases |
+|---|---|
+| Availability, both ways | `-unavailable-to-available`, `-available-to-unavailable` |
+| The entity disappearing and coming back | `-added-to-removed`, `-removed-to-added` |
+| The states of a stateful control, from the state matrix (a light on and off, then dimmer; a cover open and closed; a lock locked and unlocked) | `-state-<a>-to-<b>` |
+
+A case's `fixture` holds the states before and its `transition.states` the change (a state as a fixture writes one, or `null` for an entity removed); `transition.source` lists where its target's upstream render path checks availability or disables a control (`branches.json`'s `availability`). The capture draws the card, has the fake HA push the change (`POST /vitro-parity/transition`, as HA's subscription sends it) and captures after it; the reference also records the states before (`statesBefore`) and the controls HA's card shows and leaves enabled (`controls`). Vitro draws the states before, applies the change the same way, and draws again. Where HA's card disables every control after the change, the harness taps each of Vitro's controls in the card (not the card itself, which opens More Info) and fails on any service call. A known one is listed in `open.json` with the calls it makes (`taps`), and any other call still fails.
+
+```sh
+python3 tools/vitro-parity/transitions.py       # write them (--check, --list, --routes FILE as for sweep.py)
+```
 
 ### The route key
 
@@ -291,6 +307,66 @@ Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"
 Some older baseline entries describe cards whose look Vitro doesn't match yet (bar-card, clock-weather-card and the other cards the compat rule sends to an island). Their reasons say so; such an entry moves to `open.json` when someone takes its fix.
 
 An `open.json` entry for a frame or case the corpus doesn't run (a typo, a retired case) fails the run too, whatever frames and cases it selects.
+
+## On the device
+
+The harness above compares desktop Chromium with Robolectric on this computer, and neither is what a panel shows. Robolectric draws text with the host's font rasterizer, which makes Vitro's text heavier than any device draws it, and Chromium cuts long text with an ellipsis by its own rules, not GeckoView's or Android's. So the host run can report differences a panel doesn't have and miss ones it does. The device run draws both sides on one Android emulator instead: HA's frontend in GeckoView, the web engine the panels run, and Vitro, as a panel draws them.
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--host-report DIR]
+```
+
+`device.sh` builds engine-vitro's androidTest APK for the emulator's ABI, runs `device.mjs`, and then the comparison (`DeviceParityReportTest`). The report is `engines/engine-vitro/build/reports/vitro-parity-device/<frame>/index.html`, with the web render, Vitro's and the diff side by side, and `report.md` and `report.json` next to it. With `--host-report` (the host harness's report directory for the same cases) it also scores the host's own crops with the same gates and sorts each card: **device only** (the device shows the difference and the host misses it), **host only** (the host shows it and the device doesn't: a host artefact), **both**, or **match**. CI runs it in `pr.yml`'s `vitro-parity` job, twelve shards that each build, draw and compare, on every PR that touches Vitro, the engines, the corpus or this harness, and on `main` and nightly.
+
+### How a run works
+
+| Step | What happens |
+|---|---|
+| Batches | `lib/batches.mjs` packs the cases into screens: one Sections view per screen, one card per section, each section spanning every column, so each card is as wide as in its own case and nothing reflows around it. A case joins a screen only when its fixture agrees with the screen's on everything they share (an entity in the same state, a device with the same name), and when its span, theme, color scheme, profile and user are the screen's. A whole view (`view_config`) is a screen of its own. Each screen's height is its cases' reference crops, up to the screen's height (2,400 CSS px on the S1), 50 cards and 6 community cards (`custom:`): Vitro draws many of those in islands, each its own GeckoView page, and a screen of a dozen islands ran the emulator's system out of memory |
+| The screen | The frame's CSS width at its density (`wm size`, `wm density`: 1440 px at 240 dpi for the S1) and a tall height, so a batch fits one screenshot. Animations off, automatic time off, font scale 1, the fake's time zone |
+| The fake | The same fake HA the host capture uses, on 127.0.0.1, with every screen as a view of its dashboard. The emulator reaches it through `adb reverse`. Before each engine draws a screen, `device.mjs` points the fake at the screen's merged fixture and sets the emulator's clock to the fake's instant (adbd as root), so relative times and the clock card read what the references read |
+| The draw | `DeviceParityRun` (engine-vitro's `src/androidTest`) asks `device.mjs` for the next screen, opens it in the Gecko engine with a test web extension (`parity-extension`: it signs the page in, picks HA's dark or light theme and hides HA's header as the kiosk does), waits until every card is there and two screenshots in a row are the same, and reads the page with `lib/devicepage.mjs`. The page fetches each probe request from `device.mjs`'s control server and posts the answer back over plain HTTP: a native port from a content script never reached the app in the test APK, and an HTTP request shows in the driver's log. A probe goes only to the current screen's page, in its web stage, and each page is closed when its screen is done, so no page left from an earlier screen answers for a later one. Then it opens the same screen in Vitro, over the same Gecko engine as its fallback, and reads Vitro's views (`VitroDump`). One app start for the whole shard |
+| A crash or a hang | A screen that crashes the app or doesn't finish in time is drawn again card by card: the card that does it fails on its own ("couldn't be drawn"), and the rest of the shard goes on. A stuck screen leaves its screenshot, logcat and meminfo next to it. When a screen takes Android's system down, the driver waits for it, then tries `adb reboot`, then (with `EMULATOR_CMD`, as CI sets it) starts the emulator again, and sets it up again (root, screen, reverse ports, clock) before the next screen. If the emulator is lost for good, every card not drawn yet is reported as one that couldn't be drawn |
+| A card HA's frontend draws | Vitro's compat rule can hand a whole view to HA's frontend for one card it doesn't draw (on the device it answers HA's own frontend and resources, which can differ from a case's `route`). The test sees no Vitro view within 8 s and says so; the driver splits the screen until that card is alone and the rest draw natively. The report lists the card with the ones the device doesn't compare |
+| The comparison | `DeviceParityReportTest` pairs each case's slots by section, crops each side at its own card (the cards above it may differ in height), and runs `ParityDiff` and the strict gates (`ParityGates`) |
+
+What each side reports as text is what the reader sees: the web probe measures every character's box and keeps the ones inside every clipping ancestor, with the ellipsis where `text-overflow: ellipsis` or `-webkit-line-clamp` puts it, and Vitro's dump reads each layout line by line, with the ellipsis Android draws in place of the characters it cut. Both collapse whitespace as HTML does.
+
+### The strict gates
+
+`ParityGates` holds them, as pure functions the host harness can use too:
+
+| Gate | Default | What it measures |
+|---|---|---|
+| Ink share | 5% | The share of the ink that differs (after the 1 px shift tolerance): the union of the pixels either side draws on its background, never the blank around the card. Text runs' boxes are left out, since the text gates judge text and the two engines place glyphs at different subpixel offsets by design; the report shows the share with text too |
+| Visible text | exact | Every web text, as shown, found in a Vitro text as shown: the same characters, the ellipsis in the same place, the same number of lines |
+| Weight | ±6% | A text run's ink per column (its stroke weight), Vitro's against the web's, for runs that show the same text |
+| Width | ±3% | The same runs' ink width, past 1.5 CSS px (one glyph's rounding on a short run such as "On") |
+| Shape | SSIM ≥ 0.80 | The worst 16 CSS px square that holds ink outside the text runs, compared by structural similarity with Vitro's square up to 2 CSS px away: a clipped badge or a wrong icon keeps a square's mean color but not its shape |
+| Size | 2 CSS px | The card's width and height |
+
+A card in an island (a `WebIslandCardView`) is drawn by its own web page inside Vitro, so its texts aren't Vitro's views: its text gates are skipped and the report says so. The device run reports a card past a gate; it fails only on a card it couldn't draw or compare, until the device run has its own baseline.
+
+What the first slice found, with numbers, is in [vitro-device-parity.md](../../docs/research/vitro-device-parity.md).
+
+### What it changes on the emulator
+
+`device.mjs` puts the screen's size and density back at the end (`wm size reset`, `wm density reset`) and removes its
+`adb reverse` ports. It leaves the rest as a test emulator wants it; to put those back on an emulator you keep:
+
+| Setting | Undo |
+|---|---|
+| adbd as root | `adb unroot` |
+| Animations off | `adb shell settings put global window_animation_scale 1` (and `transition_animation_scale`, `animator_duration_scale`) |
+| Automatic time and time zone off, the clock set to the fake's instant | `adb shell settings put global auto_time 1`, `adb shell settings put global auto_time_zone 1` |
+| The fake's time zone (only when the emulator wasn't started with `-timezone`) | `adb shell setprop persist.sys.timezone <yours>` |
+| Font scale 1 | `adb shell settings put system font_scale <yours>` |
+| Stay awake while plugged in | `adb shell settings put global stay_on_while_plugged_in 0` |
+
+### What it doesn't draw yet
+
+More Info cases, cases with their own stylesheets and cases HA's frontend draws with Vitro on (`route: frontend`) are listed as not run. The emulator draws with SwiftShader, not a panel's GPU: text is rasterized on the CPU by Skia either way, so the text gates hold, but a GPU's blending can still differ by a level here and there.
 
 ## Privacy
 

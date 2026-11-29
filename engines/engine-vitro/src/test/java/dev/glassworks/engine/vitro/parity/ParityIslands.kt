@@ -33,14 +33,14 @@ import kotlin.concurrent.thread
  * theme, is then compared with what the panel shows, not with a native stand-in.
  *
  * Needs node, the parity tools' Chromium (`npm ci --prefix tools/vitro-parity`) and the pinned cards
- * (`python3 tools/vitro-parity/cards.py fetch`): CI's app job has them and sets GW_VITRO_ISLAND_E2E=1. Without it an
+ * (`python3 tools/vitro-parity/cards.py fetch`): CI's vitro-parity-generated job (which runs the island cases) has them and sets GW_VITRO_ISLAND_E2E=1. Without it an
  * islands case is reported, not drawn (see [available]).
  *
  * Touches: loopback servers (the island server; the fixture server answers /hacsfiles/ from the card cache) and a
  * throwaway headless Chromium.
  */
 object ParityIslands {
-    /** Whether islands can be drawn here: GW_VITRO_ISLAND_E2E=1 (CI's app job), or -PvitroParityIslands=true. */
+    /** Whether islands can be drawn here: GW_VITRO_ISLAND_E2E=1 (CI's vitro-parity-generated job), or -PvitroParityIslands=true. */
     val available: Boolean get() = System.getenv("GW_VITRO_ISLAND_E2E") == "1" || System.getProperty("vitro.parity.islands") == "true"
 
     const val TOKEN = "made-up-parity-island-token"
@@ -122,6 +122,8 @@ object ParityIslands {
             val canvas = Canvas(bmp)
             islands.forEachIndexed { i, island ->
                 val png = File(out, "island-$i.png")
+                // the card drew nothing in its island page: nothing to lay over
+                if (!png.isFile && shown["island-$i"]?.optBoolean("empty") == true) return@forEachIndexed
                 if (!png.isFile) return null to "island $i: no shot (${log.lines().firstOrNull { "island-$i" in it }.orEmpty().take(300)})"
                 val shot = BitmapFactory.decodeFile(png.path) ?: return null to "island $i: unreadable shot"
                 val (x, y) = ParityViews.offsetIn(root, island)

@@ -35,12 +35,19 @@ try {
       await page.goto(s.url, { waitUntil: 'load' });
       // The card is in #mount once its script has defined it, and has drawn once something in it has a box (a card's
       // host can be display: contents, with its ha-card in its shadow root).
-      await page.waitForFunction(() => {
+      const drew = await page.waitForFunction(() => {
         const card = document.getElementById('mount')?.firstElementChild;
         if (!card) return false;
         const boxes = [card, ...(card.shadowRoot ? card.shadowRoot.children : [])];
         return boxes.some((e) => e.getBoundingClientRect().height > 0);
-      }, null, { timeout: WAIT_MS, polling: 100 });
+      }, null, { timeout: WAIT_MS, polling: 100 }).then(() => true, () => false);
+      if (!drew) {
+        // A card that draws nothing (a Bubble pop-up until it opens, an empty column): nothing to lay over Vitro's
+        // render, which the comparison then judges against HA's as it is.
+        console.log(JSON.stringify({ name: s.name, ok: true, empty: true, errors }));
+        await ctx.close();
+        continue;
+      }
       let last = null;
       const until = Date.now() + WAIT_MS;
       for (;;) {

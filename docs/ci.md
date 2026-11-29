@@ -2,7 +2,8 @@
 
 `.github/workflows/pr.yml` checks every pull request, every push to `main` and, once a night, the whole
 repo. It needs no secrets, so it runs the same on forks. This page says which jobs run for which change,
-and why. The emulator tests run apart from it, on `main` and nightly only ([Emulator tests](#emulator-tests)).
+and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run
+([Emulator tests](#emulator-tests)).
 
 ## Only what a change needs
 
@@ -49,12 +50,12 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | refract | `kiln/workers` |
 | scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e` |
 | perf-webrtc | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity` |
+| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py` |
 | root | `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio` |
 | size | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json` |
 | size-generic | `frames/generic-android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `testing`, `build-logic`, `LICENSE`, `LICENSES`, `THIRD-PARTY-NOTICES.md`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh` |
 | branding | `branding/boot`, `branding/glass-tile`, `branding/lululemon-mirror`, `branding/bootlogos.json`, `frames/aqara-s1-plus/design/frame.json`, `frames/lululemon-mirror/design/frame.json` |
 | site | `site`, `packages`, `frames`, `docs`, `tools/perf/grade.ts`, `tools/perf/page/rubric.json`, `**/*.md`, `libs/*/build.gradle.kts`, `libs/*/gradle.properties`; or deletes or renames any file |
-<!-- end -->
 
 `scripts` always runs: its install script tests, tool tests, this selector's tests, the docs' link check and the status-label check take seconds. Its
 Clarity tests (ffmpeg, the fast and slow sets) run only on their row.
@@ -87,6 +88,13 @@ Android PR in a shared pool (see above).
 | `legacy-verify` | The generic app's legacy APK (the Mirror's) installed on Android 6: fails when its verifier rejects a Glassworks class (`tools/legacy/verify-api23.sh`, #435). Before a Mirror flash, run the script on the build you flash | the same |
 | `Vitro cameras on API 23, 29` (`vitro-camera`) | Vitro's camera end-to-end test ([tools/vitro-camera-e2e](../tools/vitro-camera-e2e/README.md)): a live camera card over each transport Vitro plays, against Clarity's fake Home Assistant on the runner, checked on screen | the same |
 | `report` | Opens, updates or closes the red-main issue | after the jobs above, on `main` only |
+
+One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's device parity run
+([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
+free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws the whole corpus on API 29
+emulators, in twelve shards that each build, draw and compare on their own, behind the `changes` job like every PR
+job. It runs on `main` and nightly with the rest of `pr.yml`. Nothing else starts an emulator outside this workflow
+(`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app`), lint's NewApi at minSdk 23
 (`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits

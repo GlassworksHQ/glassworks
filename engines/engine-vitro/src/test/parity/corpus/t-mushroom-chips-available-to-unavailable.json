@@ -1,0 +1,95 @@
+{
+ "title": "card:custom:mushroom-chips-card: light.light_on_dimmed becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.light_on_dimmed": "unavailable",
+  "switch.switch_on": "on"
+ },
+ "transition": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "supported_features": 40,
+     "friendly_name": "Kitchen Pendant",
+     "restored": true
+    }
+   }
+  },
+  "source": [
+   "src/utils/base-card.ts:111 isActive",
+   "src/utils/base-card.ts:178 isActive",
+   "src/utils/base-card.ts:264 isActive",
+   "src/utils/base-card.ts:266 disabled",
+   "src/utils/base-card.ts:277 isAvailable",
+   "src/utils/info.ts:34 isAvailable"
+  ]
+ },
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "entity",
+    "entity": "light.light_on_dimmed"
+   },
+   {
+    "type": "entity",
+    "entity": "switch.switch_on"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

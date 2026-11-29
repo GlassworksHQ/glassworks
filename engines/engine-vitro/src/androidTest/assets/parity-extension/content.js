@@ -1,0 +1,78 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The device parity run's helper in HA's page (engine-vitro's androidTest, DeviceParityRun; tools/vitro-parity/device.mjs).
+// Test only: it never ships in an app. On the parity harness's fake Home Assistant (127.0.0.1) it does what
+// tools/vitro-parity/capture.mjs's init scripts do in Chromium, before HA's code runs:
+//   - signs the page in with a made-up token (the fake accepts any) and docks the sidebar away;
+//   - picks HA's default theme, dark or light as the URL's `gw_dark` says (1 or 0);
+//   - hides HA's header as the kiosk's own extension does (HUI_CSS, as in engines/engine-gecko's content.js);
+// and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
+// through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
+// (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
+// a port from a content script never reached the app in this test APK, and every request shows in the driver's log.
+"use strict";
+
+(() => {
+  // The fake Home Assistant only (the manifest's pattern can't name an address and leave the port open).
+  if (window.top !== window || location.hostname !== "127.0.0.1") return;
+  const params = new URLSearchParams(location.search);
+  // HA's sign-in and router may drop the query: the values live on in this tab's session storage.
+  const keep = (k) => {
+    try {
+      if (params.has(k)) sessionStorage.setItem("gw_" + k, params.get(k));
+      return sessionStorage.getItem("gw_" + k);
+    } catch (e) {
+      return params.get(k);
+    }
+  };
+  const dark = keep("gw_dark") !== "0";
+  const control = keep("gw_control");
+  const origin = location.origin;
+  const HUI_CSS = ":host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }";
+
+  // In the page's own world, so HA's code sees it as its own state.
+  const boot = `(() => {
+    const origin = ${JSON.stringify(origin)};
+    try {
+      localStorage.removeItem('selectedLanguage');
+      localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'device-parity', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: Date.now() + 1e12, refresh_token: 'x' }));
+      localStorage.setItem('dockedSidebar', '"always_hidden"');
+      localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: ${dark} }));
+    } catch (e) {}
+    const css = ${JSON.stringify(HUI_CSS)};
+    setInterval(() => {
+      const sr = (el) => el && el.shadowRoot;
+      const ha = document.querySelector('home-assistant');
+      const main = sr(ha) && sr(ha).querySelector('home-assistant-main');
+      const panel = sr(main) && sr(main).querySelector('ha-panel-lovelace');
+      const hui = sr(sr(panel) && sr(panel).querySelector('hui-root'));
+      if (hui && !hui.querySelector('style#gw-kiosk')) {
+        const st = document.createElement('style'); st.id = 'gw-kiosk'; st.textContent = css; hui.appendChild(st);
+      }
+    }, 100);
+    const control = ${JSON.stringify(control)};
+    if (!control) return;
+    // The probe loop: one request at a time, from the control server; the answer goes back the same way.
+    let busy = false;
+    setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const r = await fetch(control + '/probe/next?url=' + encodeURIComponent(location.href), { cache: 'no-store' });
+        const want = r.ok ? await r.json() : null;
+        if (want && want.id && want.src) {
+          let out;
+          try { out = { id: want.id, result: await (0, eval)(want.src) }; } catch (e) { out = { id: want.id, error: String(e && e.stack || e) }; }
+          await fetch(control + '/probe/result', { method: 'POST', body: JSON.stringify(out), headers: { 'Content-Type': 'text/plain' } });
+        }
+      } catch (e) { /* the run's server is between batches */ }
+      busy = false;
+    }, 300);
+  })();`;
+  const s = document.createElement("script");
+  s.textContent = boot;
+  (document.head || document.documentElement).appendChild(s);
+  s.remove();
+})();

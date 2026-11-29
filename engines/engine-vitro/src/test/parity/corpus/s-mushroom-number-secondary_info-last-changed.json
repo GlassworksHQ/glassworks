@@ -14,7 +14,7 @@
   "number.number_value": "40"
  },
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-number-card",
   "entity": "number.number_value",

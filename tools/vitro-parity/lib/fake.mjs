@@ -1,14 +1,16 @@
 // Starts the parity harness's fake Home Assistant (tools/perf/fakeha.py with fakehome.py) on a free port of
-// 127.0.0.1 for one probe: the corpus's home.json, a one-view dashboard of [cards] (or the given [views]) and one case
-// [fixture]. For the island tools (island-check.mjs, island-probe.mjs) and layout-probe.mjs; capture.mjs runs its own,
-// for every case.
+// 127.0.0.1: [startFakeServer] bare (the device run, device.mjs, hands it its own dashboard and fixtures), and
+// [startFake] for one probe: the corpus's home.json, a one-view dashboard of [cards] (or the given [views]) and one
+// case [fixture]. For the island tools (island-check.mjs, island-probe.mjs) and layout-probe.mjs; capture.mjs runs its
+// own, for every case.
 //
 // Touches: a python3 child process on 127.0.0.1, stopped when the calling process exits. Reads the corpus.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export async function startFake(root, corpus, { cards, views, fixture, id = 'probe' }) {
+/** The fake on a free port: {origin, post(path, body), child}. Stopped when the calling process exits. */
+export async function startFakeServer(root) {
   const script = `import sys; sys.path[:0] = ${JSON.stringify([join(root, 'tools', 'perf'), join(root, 'tools', 'vitro-parity')])}
 import fakeha, fakehome
 srv = fakeha.serve(0, harness=False, home=fakehome)
@@ -30,6 +32,11 @@ srv.serve_forever()`;
     if (!r.ok) throw new Error(`fake HA ${p}: HTTP ${r.status}`);
     return r.json();
   };
+  return { origin, post, child };
+}
+
+export async function startFake(root, corpus, { cards, views, fixture, id = 'probe' }) {
+  const { origin, post, child } = await startFakeServer(root);
   const home = JSON.parse(readFileSync(join(corpus, 'home.json'), 'utf8'));
   const res = await post('/vitro-parity/home', { ...home, fixtures_dir: join(corpus, 'fixtures'), dashboard: { title: id, views: views || [{ title: id, path: id, type: 'masonry', cards }] } });
   await post('/vitro-parity/case', { id, fixture: fixture || {} });

@@ -1,0 +1,56 @@
+{
+ "title": "feature:cover-open-close: cover.cover_open_position appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "cover.cover_open_position": "open"
+ },
+ "transition": {
+  "states": {
+   "cover.cover_open_position": {
+    "state": "open",
+    "last_changed": "-1h",
+    "attributes": {
+     "current_position": 40,
+     "device_class": "blind",
+     "supported_features": 15,
+     "friendly_name": "Office Blind"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts:129 disabled",
+   "src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts:144 disabled",
+   "src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts:157 disabled"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "cover.cover_open_position",
+  "features": [
+   {
+    "type": "cover-open-close"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [
+   {
+    "ei": "cover.cover_open_position",
+    "pl": "demo",
+    "di": "dev-office",
+    "en": "Blind",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-office",
+    "name": "Office"
+   }
+  ]
+ }
+}

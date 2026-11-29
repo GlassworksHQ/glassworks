@@ -101,6 +101,7 @@ jobs:
       refract: ${{ steps.pick.outputs.refract }}
       perf: ${{ steps.pick.outputs.perf }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
+      vitro_parity: ${{ steps.pick.outputs.vitro_parity }}
       root: ${{ steps.pick.outputs.root }}
       size: ${{ steps.pick.outputs.size }}
       size_generic: ${{ steps.pick.outputs.size_generic }}
@@ -216,7 +217,7 @@ jobs:
       - name: Unit tests
         env:
           GW_VITRO_ISLAND_E2E: '1'
-        run: ./gradlew --no-daemon --parallel test '-PvitroParitySkip=s-*,x-*'
+        run: ./gradlew --no-daemon --parallel test '-PvitroParitySkip=s-*,x-*,t-*'
 
       # When the Vitro parity harness fails, its report says which card drifted and how (HA, Vitro and the diff side
       # by side), and the test's XML lists every failing case: the log only shows the assertion's line.
@@ -382,15 +383,15 @@ jobs:
           python3 tools/vitro-parity/cards.py fetch
 
       # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
-      # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*), beside the
-      # app job so neither runs past its time: Vitro against HA's references, islands drawn, and the a11y walk over the
+      # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
+      # transitions t-*), beside the app job so neither runs past its time: Vitro against HA's references, islands drawn, and the a11y walk over the
       # same cases. The app job runs every other case.
       - name: Vitro parity, generated cases
         env:
           GW_VITRO_ISLAND_E2E: '1'
         run: >-
           ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
-          '-PvitroParityCases=s-*,x-*'
+          '-PvitroParityCases=s-*,x-*,t-*'
 
       # The branch sweep's coverage per card (tools/vitro-parity/sweep.py): arms found in the upstream source, arms with
       # a case, and arms whose case matches HA. The "pass % of drawn" column is the number to watch.
@@ -741,6 +742,107 @@ jobs:
         run: python3 tools/check-brand-images.py
       - name: Pinned device-bins artifacts match the Refract allowlist
         run: python3 tools/check-device-bins.py
+
+  # Vitro's device parity run (tools/vitro-parity/README.md, "On the device"): every corpus card drawn on an API 29
+  # emulator (Android 10, the S1's) by HA's frontend in GeckoView, the web engine panels run, and by Vitro, many
+  # cards per screenshot, then compared with the strict gates (ink share, the visible text exactly, each text's
+  # weight and width, the worst ink square's shape). The one emulator job on pull requests: the maintainer's call
+  # (2026-11-29), CI minutes are free. Twelve shards, each building its APK, drawing a twelfth of the corpus' screens
+  # and comparing them, so no shard waits on another. API 29 with SwiftShader: the panel's HWUI, Skia, Minikin and
+  # Roboto, and text is rasterized on the CPU either way. A difference past a gate is reported (each shard's summary
+  # and report artifact), not failed; a card the run couldn't draw or compare fails its shard.
+  vitro-parity:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    name: vitro-parity (${{ matrix.shard }} of 12)
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - name: The device parity APK
+        run: ./gradlew :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=x86_64
+      # HA's pinned frontend and the pinned community cards, fetched once (SHA-256 checked) and cached.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/cards.json') }}
+      - name: The fake Home Assistant
+        run: |
+          python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
+          python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
+          python3 tools/vitro-parity/cards.py fetch
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Draw the shard
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          disable-animations: true
+          disk-size: 4096M
+          ram-size: 4096M
+          # The S1's width at its density, and a tall screen so a batch of cards fits one screenshot (device.mjs sets
+          # the same with wm size/density); the fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
+          # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
+          # even `adb reboot` unanswered) on three shards of #1064's first full runs.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago
+          # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
+          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --frames s1 --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
+      - name: Compare
+        run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
+      # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
+      # the host harness's, lists the device's differences (and errors) with their strips. On main and the nightly,
+      # the shared issue reporter (the coverage work's next PR) files a family's differences with their strips; this
+      # job hands it the same report folder then, and has no reporter of its own.
+      - name: Summary
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - build/vitro-parity-device/*/run-*.json >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          import json, sys
+          for path in sys.argv[1:]:
+              d = json.load(open(path))
+              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"])))
+          PY
+          for d in engines/engine-vitro/build/reports/vitro-parity-device/*/; do
+            if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: vitro-parity-${{ matrix.shard }}
+          path: |
+            build/vitro-parity-device/
+            engines/engine-vitro/build/reports/vitro-parity-device/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   perf-webrtc:
     needs: changes

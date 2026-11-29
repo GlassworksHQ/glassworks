@@ -1,0 +1,68 @@
+{
+ "title": "card:custom:mushroom-number-card: number.number_value becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "number.number_value": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "number.number_value": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "friendly_name": "Aquarium Light Level",
+     "restored": true
+    }
+   }
+  },
+  "source": [
+   "src/cards/number-card/number-card.ts:153 isActive",
+   "src/cards/number-card/number-card.ts:164 disabled",
+   "src/utils/base-card.ts:111 isActive",
+   "src/utils/base-card.ts:178 isActive",
+   "src/utils/base-card.ts:264 isActive",
+   "src/utils/base-card.ts:266 disabled",
+   "src/utils/base-card.ts:277 isAvailable",
+   "src/utils/info.ts:34 isAvailable"
+  ]
+ },
+ "card": {
+  "type": "custom:mushroom-number-card",
+  "entity": "number.number_value"
+ },
+ "fixture": {
+  "states": {
+   "number.number_value": {
+    "state": "40",
+    "last_changed": "-1h",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "unit_of_measurement": "%",
+     "friendly_name": "Aquarium Light Level"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "number.number_value",
+    "pl": "demo",
+    "di": "dev-aquarium",
+    "en": "Light Level",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-aquarium",
+    "name": "Aquarium"
+   }
+  ]
+ }
+}

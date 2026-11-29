@@ -11,7 +11,7 @@
   }
  ],
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-title-card",
   "alignment": ""
