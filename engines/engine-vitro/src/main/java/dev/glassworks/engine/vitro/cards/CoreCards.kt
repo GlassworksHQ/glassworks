@@ -1696,8 +1696,14 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             iconColor = templateCssColor(v); refreshAvatar()
         }
         bindTpl("picture", "") { v ->
+            val valueChanged = v != pictureValue
             pictureValue = v
-            if (v == pictureUrl) return@bindTpl
+            if (v == pictureUrl) {
+                // Same URL, but after a failed load `pictureUrl` is blank while the value wasn't: a value that now
+                // goes blank still drops the icon box, as Mushroom does as soon as `picture` is empty.
+                if (valueChanged) refreshAvatar()
+                return@bindTpl
+            }
             // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails).
             pictureUrl = v
             pictureLoaded = false
