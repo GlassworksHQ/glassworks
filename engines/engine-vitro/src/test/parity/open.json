@@ -1,34 +1,14 @@
 {
  "_comment": "Cases whose structure Vitro gets wrong today (bounds, font size, a text it leaves out, a card count), each with the PR that owns its fix (#799: the exp/vitro PR, no fixer yet), the GitHub issue that tracks it, what's wrong, and the case's measures when the entry was written (bounds, font, missingText, slotDelta; an older entry's pixel and region aren't judged): a case that gets worse than them fails like a regression. Not drift: the harness reports them as open and fails once one matches, so the fix drops its entry (ParityOpen in ParityReport.kt). How a card looks is the device run's to judge: its differences are in device-known.json, never here.",
- "mirror/d-masonry-home": {
-  "owner": "#799",
-  "issue": "#1010",
-  "pixel": 0.0168,
-  "bounds": 1.9,
-  "font": 8,
-  "missingText": 0,
-  "region": 0.19,
-  "reason": "Masonry dashboard: the 10 cards pair up with HA's (the capture counts a stack as one card), and their places, heights and texts match. The weather card is what's left: its current temperature's unit is drawn at the value's 24 px where HA's is a 16 px superscript (the font check), and its forecast fits five days where HA's clips the fifth, so the day columns sit up to 40 px off (the region check)"
- },
- "mirror/view-string-badges": {
-  "owner": "#799",
-  "issue": "#1014",
-  "pixel": 0.0044,
-  "bounds": 5.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
- },
  "s1/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",
-  "pixel": 0.0173,
-  "bounds": 1.8,
-  "font": 8,
+  "pixel": 0.0107,
+  "bounds": 1.1,
+  "font": 2,
   "missingText": 0,
-  "region": 0.73,
-  "reason": "Masonry dashboard: the 10 cards pair up with HA's (the capture counts a stack as one card), and their places, heights and texts match. The weather card is what's left: its current temperature's unit is drawn at the value's 24 px where HA's is a 16 px superscript (the font check), and its forecast fits five days where HA's clips the fifth, so the day columns sit up to 40 px off (the region check)"
+  "region": 0.09,
+  "reason": "Masonry dashboard: the weather card's unit and forecast match HA now (#1010). What's left is text matching at the forecast's fifth day, which the card clips as HA's does: HA's low on that day reads \"7\" and \"°\" apart, and the lone \"°\" pairs with another one 11 px away (the font check)"
  },
  "s1/s-bubble-card_type-calendar": {
   "owner": "#799",
@@ -79,16 +59,6 @@
   "missingText": 0,
   "region": 0.2,
   "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
- "s1/s-entities-title-empty": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0537,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.6,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.60 > 0.10 at 36,128; bounds Δ40.0 px > 2.0)"
  },
  "s1/s-entity-button-show_icon-false": {
   "owner": "#799",
@@ -414,26 +384,6 @@
   "region": 0.17,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 308,128; bounds Δ38.9 px > 2.0)"
  },
- "s1/s-row-buttons-entities-unset": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.03,
-  "bounds": 56.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "buttons row spaces its buttons differently (found by the generated cases: pixels 3.0% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 100,44; bounds Δ56.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-shopping-list-title-living-room": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0488,
-  "bounds": 26.6,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.48,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
- },
  "s1/s-statistics-graph-entities-empty-list": {
   "owner": "#799",
   "issue": "#1037",
@@ -483,16 +433,6 @@
   "missingText": 0,
   "region": 0.1,
   "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: bounds Δ185.0 px > 2.0)"
- },
- "s1/s-todo-list-title-living-room": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0488,
-  "bounds": 26.6,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.48,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
  },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
@@ -628,25 +568,15 @@
   "region": 0.2,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 216,28; 1 HA text(s) not found in Vitro's views)"
  },
- "s1/view-string-badges": {
-  "owner": "#799",
-  "issue": "#1014",
-  "pixel": 0.0089,
-  "bounds": 5.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
- },
  "tablet/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",
-  "pixel": 0.0192,
-  "bounds": 2.1,
-  "font": 8,
+  "pixel": 0.0101,
+  "bounds": 1.1,
+  "font": 2,
   "missingText": 2,
-  "region": 0.72,
-  "reason": "Masonry dashboard: the 10 cards pair up with HA's (the capture counts a stack as one card), and their places, heights and texts match. The weather card is what's left: its current temperature's unit is drawn at the value's 24 px where HA's is a 16 px superscript (the font check), and its forecast fits five days where HA's clips the fifth, so the day columns sit up to 40 px off (the region check); on the tablet the forecast's fifth high and the glance's 21.4 °C aren't found, and one edge is 2.1 px off"
+  "region": 0.09,
+  "reason": "Masonry dashboard: the weather card's unit and forecast match HA now (#1010). What's left is text matching at the forecast's fifth day, which the card clips as HA's does: HA's low on that day reads \"7\" and \"°\" apart, and the lone \"°\" pairs with another one 11 px away (the font check); on the tablet the forecast's fifth high and the glance's 21.4 °C aren't found"
  },
  "tablet/d-sections-home": {
   "owner": "#799",
@@ -657,15 +587,5 @@
   "missingText": 1,
   "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
- },
- "tablet/view-string-badges": {
-  "owner": "#799",
-  "issue": "#1014",
-  "pixel": 0.0041,
-  "bounds": 5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
  }
 }

@@ -151,8 +151,15 @@ internal object SpecialRows {
             // ha-state-icon: the row's icon, else its entity's; with neither (no entity, or one HA doesn't have), none.
             // hui-button-row's `hass` isn't a reactive property, so HA lays the row out once, from the state at its
             // first render: an entity that appears later doesn't grow it (parity case t-row-button-removed-to-added).
+            // That first render is one with HA's states: until the store has answered for the entity (its state, or
+            // HA saying it has none), the row is laid out as it stands but not locked, so a snapshot that lands after
+            // the build's wait still gives an existing entity its icon (HeyDeer on #1105).
             val iconName = row.icon ?: s?.let { MdiIcons.resolveIconName(null, it) }
-            val boxed = iconBox ?: (iconName != null).also { iconBox = it; showIcon(ctx, layout, icon, it, ctx.px(32f)) }
+            val answered = row.icon != null || entity == null || s != null || ctx.store.isMissing(entity)
+            val boxed = iconBox ?: (iconName != null).also {
+                if (answered) iconBox = it
+                showIcon(ctx, layout, icon, it, ctx.px(32f))
+            }
             icon.visibility = if (boxed && iconName != null) View.VISIBLE else View.INVISIBLE
             if (boxed) iconName?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
             button.contentDescription = "$label ${name.text}".trim()
@@ -263,8 +270,9 @@ internal object SpecialRows {
             // `(show_name && stateObj) || (name && show_name !== false)`: HA's entity name, else the configured name.
             val named = (showName == true && s != null) || (configName != null && showName != false)
             val text = if (!named) "" else s?.let { configName ?: it.displayName } ?: configName.orEmpty()
+            // The label's span is there with no text too: the chip's 8 px icon-label gap stays (an icon-only chip is
+            // 8 + 18 + 8 + 16 px wide, parity cases s-row-buttons-*, #1051).
             label.text = text
-            label.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             chip.contentDescription = text.ifEmpty { s?.displayName ?: entity }
             // state-badge with neither a state nor an override icon or image: `.missing`, `mdi:alert` in #fce588.
             if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && conf.optString("icon", "").isEmpty() &&
@@ -273,15 +281,11 @@ internal object SpecialRows {
                 return
             }
             if (showIcon) {
-                val rgb = (s?.attributes?.get("rgb_color") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
-                val color = when {
-                    s == null -> null
-                    rgb != null && rgb.size >= 3 -> Color.rgb(rgb[0], rgb[1], rgb[2])
-                    // `--state-inactive-color: initial` in the badge: an inactive state takes the chip's own color.
-                    !s.isActive && s.state != "unavailable" -> null
-                    else -> HaStateColor.of(ctx, s)
-                }
-                icon.setIcon(MdiIcons.resolveIconName(conf.optString("icon", "").ifEmpty { null }, s), color ?: ctx.theme.secondaryTextColor)
+                // state-badge with `stateColor`: `stateColorCss`, then `rgb_color`, then the climate's `hvac_action`,
+                // under the brightness filter (a dimmed light's icon is darker); where the state gives no color
+                // (`--state-inactive-color: initial`), the `--secondary-text-color` hui-buttons-base sets on the badge.
+                val color = stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true, iconColor = ctx.theme.secondaryTextColor))
+                icon.setIcon(MdiIcons.resolveIconName(conf.optString("icon", "").ifEmpty { null }, s), color)
             }
         }
         if (entity != null) observe(entity, ::render) else render(null)

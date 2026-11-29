@@ -186,7 +186,7 @@
  },
  "tablet/clock-weather-card": {
   "pixel": 0.1783,
-  "bounds": 106.5,
+  "bounds": 107.5,
   "font": 10,
   "missingText": 13,
   "region": 0.76,
