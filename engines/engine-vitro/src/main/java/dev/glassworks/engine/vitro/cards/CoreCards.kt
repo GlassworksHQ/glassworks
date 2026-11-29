@@ -1577,6 +1577,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val entityId = config.entity
         // Mushroom 5's setConfig: `tap_action` more-info with an entity, and no hold action (a long press is the tap).
         val tapAction = ActionConfig.parse(raw.optJSONObject("tap_action"), if (entityId != null) "more-info" else "none")
+        /** What a tap does, as a name ("Navigate"), for a card with no text and no entity. */
+        val tapActionLabel = tapAction.action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
         val holdAction = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
         // `_hasCardAction`: without one the background has no button role and its ripple is off.
         val cardAction = tapAction.action != "none" || holdAction.action != "none"
@@ -1594,10 +1596,25 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         var pictureLoaded = false
         var badgeIconName = ""
         var badgeColorValue: Int? = null
+        /**
+         * template-card.ts's render: the row only with an icon, a picture or text (`icon || picture || primary ||
+         * secondary`), and, on a vertical card in a fixed info height, the info's 6 px pull into the icon's box only
+         * when there is one. Unnamed text (no primary or secondary) leaves a clickable card nothing to read: it's
+         * named after its entity, or what a tap does, for TalkBack.
+         */
+        fun refreshContent() {
+            val noIcon = iconName.isBlank() && pictureUrl.isBlank()
+            val noText = primary.text.isNullOrBlank() && secondary.text.isNullOrBlank()
+            mushroom?.row?.visibility = if (noIcon && noText) GONE else VISIBLE
+            if (fixedInfo) labels.translationY = if (noIcon) 0f else -6f * ctx.dp
+            contentDescription = if (!noText || !isClickable) null
+                else config.entity?.let { ctx.store[it]?.displayName ?: it } ?: tapActionLabel
+        }
         fun refreshAvatar() {
             // template-card.ts renders `ha-tile-icon` only for `icon || picture`: with neither, no shape at all.
             val noIcon = iconName.isBlank() && pictureUrl.isBlank()
             avatarFrame.visibility = if (noIcon) GONE else VISIBLE
+            refreshContent()
             // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so
             // without the icon the text starts at 10 px.
             mushroom?.row?.let { r -> if (!vertical) r.setPaddingRelative(if (noIcon) ctx.px(10f) else gap, 0, ctx.px(10f), 0) }
@@ -1649,8 +1666,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             text = sb
             visibility = if (v.isEmpty()) GONE else VISIBLE
         }
-        bindTpl("primary", config.name(null).orEmpty()) { v -> primary.setLine(v) }
-        bindTpl("secondary", "") { v -> secondary.setLine(v) }
+        bindTpl("primary", config.name(null).orEmpty()) { v -> primary.setLine(v); refreshContent() }
+        bindTpl("secondary", "") { v -> secondary.setLine(v); refreshContent() }
         bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
         // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins when both are set.
         bindTpl(if (raw.has("color") || !raw.has("icon_color")) "color" else "icon_color", "") { v ->

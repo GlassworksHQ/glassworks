@@ -789,7 +789,8 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     private fun step(dir: Int) {
         // Mushroom's controls are disabled while the entity isn't available: nothing is sent.
-        val s = eid?.let { ctx.store[it] }?.takeIf { !it.isUnavailable } ?: return
+        // Mushroom's isAvailable is `state !== "unavailable"`: an `unknown` number (after an HA restart) stays settable.
+        val s = eid?.let { ctx.store[it] }?.takeIf { it.state != "unavailable" } ?: return
         val (min, max, stepSize) = bounds(s)
         // The pending target holds until HA reports it (an earlier press's ack doesn't end it), or for 5 s at most,
         // so a refused write doesn't keep the buttons ahead of the device. The 5 s count from the first unconfirmed press.
@@ -804,7 +805,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     private fun setValue(v: Double) {
         val id = eid ?: return
-        if (ctx.store[id]?.isUnavailable != false) return
+        if (ctx.store[id]?.state.let { it == null || it == "unavailable" }) return
         val domain = id.substringBefore('.')
         val svcDomain = if (domain == "input_number") "input_number" else "number"
         val clean: Number = if (abs(v - Math.rint(v)) < 1e-9) v.toLong() else Math.round(v * 1e6) / 1e6
@@ -820,7 +821,8 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // isn't it, so an ack of that one keeps the target).
         if (v != null && pendingValue == v) pendingValue = null
         // `.disabled=${!isAvailable(entity)}` on the slider and the buttons: no value, no touch, no write.
-        val available = s != null && !s.isUnavailable
+        // `.disabled=${!isAvailable(entity)}`: only `unavailable`, not `unknown`.
+        val available = s != null && s.state != "unavailable"
         slider?.isEnabled = available
         minus?.let { setMushroomButtonEnabled(it, available) }
         plus?.let { setMushroomButtonEnabled(it, available) }
@@ -1582,10 +1584,6 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // mushroom-badge-icon sits 3 px past the shape (`top: -3px; right: -3px`), into this padding: drawn there,
-            // as the card's padding holds it in Mushroom, not cut at the state item's edge.
-            clipChildren = false
-            clipToPadding = false
             if (!hidden("icon")) addView(iconBox, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)).apply { marginEnd = ctx.px(12f) })
             addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             if (!hidden("power")) addView(powerBtn, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)))

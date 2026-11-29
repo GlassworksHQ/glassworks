@@ -34,7 +34,7 @@ branch.
 | M4 | `renderBadge`: unavailable | `mdi:help` on `--rgb-warning` (`--mush-rgb-warning`, `--mush-rgb-orange`, 255, 152, 0), 16 px, 3 px past the shape; each render draws the badge afresh, so it goes when the entity comes back | `TileCardView.renderTileBadge` (not a tile), `MushroomShellCardView.renderShell` (badge cleared before each render); the shell's header and state item don't clip the 3 px overflow | missing (HA's `!` on the tile path, nothing on the shell; once drawn, the shell cut its top 3 px flat) | match | `m-mushroom-*-unavailable` (8 cases), `mushroom-light-transition-unavailable-to-on`, `MushroomTemplateSourceTest.theUnavailableBadgeGoesWhenTheEntityComesBack*`, `BadgeClipTest` (no ancestor clips the badge, on every card and layout) |
 | M5 | `renderIcon` | `mushroom-shape-icon`, disabled while inactive | `updateBadge`, `setShape`, `setShapeDisabled` | match | match | the `m-mushroom-*` state matrix |
 | M6 | `renderStateInfo`: `formatEntityState` | "Unavailable", an option's label | `formattedState()`; the select card used the raw state, the climate card a lowercase "unavailable" | partial | match | `m-mushroom-select-*`, `m-mushroom-climate-*` |
-| M9 | The number card's controls while unavailable | Drawn, `.disabled=${!isAvailable}`: no value, no touch, no write | `MushroomNumberCardView.render`, `step`, `setValue` | hidden | match | `m-mushroom-number-number-unavailable`, `mushroom-number-transition-to-unavailable`, `MushroomTemplateSourceTest.theNumberCardsControlsAreDisabledWhileUnavailable` |
+| M9 | The number card's controls while unavailable | Drawn, `.disabled=${!isAvailable}` (only `unavailable`: an `unknown` number stays settable): no value, no touch, no write | `MushroomNumberCardView.render`, `step`, `setValue` | hidden | match | `m-mushroom-number-number-unavailable`, `mushroom-number-transition-to-unavailable`, `MushroomTemplateSourceTest.theNumberCardsControlsAreDisabledWhileUnavailable` |
 | M7 | `setConfig`: `tap_action` and `hold_action` default to `more-info` | | `holdActionFor` | match | match | `HacsParityWaveTest` |
 | M8 | `getGridOptions`, `getCardSize` | Rows for the icon, the info and the controls; `min_rows` = `rows` | `HaGridSize.defaults` | not audited arm by arm | not audited | `d-mushroom-dense` |
 
@@ -48,7 +48,8 @@ branch.
 | T4 | No `hold_action` by default | A long press is the tap | `ActionConfig.parse(hold_action, "none")` | missing (More Info) | match | `MushroomTemplateSourceTest` |
 | T5 | `_hasCardAction` false | No button role, no ripple | `cardAction` | missing | match | `MushroomTemplateSourceTest` |
 | T6 | `icon` or `picture` empty | No `ha-tile-icon` at all | `refreshAvatar`: the icon box is gone | missing (an `mdi:home` shape) | match | `mushroom-template-no-icon` |
-| T7 | `primary` and `secondary` empty | No `ha-tile-info` | Both lines gone | match | match | `mushroom-template-icon-only` |
+| T7 | `primary` and `secondary` empty | No `ha-tile-info`; on a vertical card in a fixed info height, no 6 px pull into an icon box that isn't there | Both lines gone, `refreshContent`; a clickable card with no text is named after its entity (or its tap) for TalkBack | match | match | `mushroom-template-icon-only`, `MushroomTemplateSourceTest.anIconOnlyCardIsNamedAndACardWithNothingDrawsNoRow`, `VitroA11yCorpusTest` |
+| T7b | No icon, picture or text | No row at all | `refreshContent`: the row is gone | missing | match | `MushroomTemplateSourceTest.anIconOnlyCardIsNamedAndACardWithNothingDrawsNoRow` |
 | T8 | `picture` | `ha-tile-icon` image, round | `CircleCropDrawable` | match | match | `mushroom-template-picture` |
 | T9 | `getWeatherSvgIcon`: icon `weather-<condition>`, one of the 14 `weatherSVGs` | Mushroom's weather picture at 36 px, no shape | `HaWeatherSvg.forCondition` in the icon | missing (an MDI glyph; a literal one went to the island) | match, literal or templated | `mushroom-template-weather-icon`, `native-options-cases.json` |
 | T9b | `weather-<name>` outside the 14 | `ha-state-icon` with a bare name: no glyph | — | routed (literal); a template that renders one draws a stand-in glyph | routed (literal); templated still differs | `native-options-cases.json` |
@@ -96,10 +97,10 @@ branch.
 | | Arms | Matching before | Matching after | Routed | Still different |
 |---|---:|---:|---:|---:|---:|
 | Shared | 9 | 2 | 7 | 0 | 2 (M3, M8 not audited) |
-| Template | 21 | 5 | 13 | 5 (T9b, T11, T14, T14b, T15) | 3 (T16's rows 0, T17 not checked, T18) |
+| Template | 22 | 5 | 14 | 5 (T9b, T11, T14, T14b, T15) | 3 (T16's rows 0, T17 not checked, T18) |
 | Entity | 6 | 3 | 5 | 1 (E6) | 0 |
 | Weather chip | 2 | 0 | 2 | 0 | 0 |
-| **All** | **38** | **10** | **27** | **6** | **5** |
+| **All** | **39** | **10** | **28** | **6** | **5** |
 
 ## State changes
 

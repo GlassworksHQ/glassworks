@@ -79,7 +79,7 @@ class MushroomTemplateSourceTest {
 
     /** Whether Mushroom's unavailable badge (`mdi:help` in a disc) shows on [card]. */
     private fun helpBadgeShown(card: View) = all(card).filterIsInstance<MdiIconView>()
-        .any { it.icon == "mdi:help" && (it.parent as View).visibility == View.VISIBLE && (it.parent as View).width >= 0 && isBadge(it) }
+        .any { it.icon == "mdi:help" && (it.parent as View).visibility == View.VISIBLE && isBadge(it) }
 
     private fun isBadge(icon: MdiIconView): Boolean = (icon.parent as? ViewGroup)?.let { it.childCount == 1 } == true
 
@@ -142,6 +142,12 @@ class MushroomTemplateSourceTest {
         assertFalse(all(card).filterIsInstance<android.widget.TextView>().any { it.text == "unavailable" })
         put("input_number.volume", "6", range)
         assertTrue(plus.isEnabled)
+        // `unknown` (after an HA restart) stays settable: Mushroom disables only `unavailable`.
+        put("input_number.volume", "unknown", range)
+        assertTrue(plus.isEnabled)
+        plus.performClick()
+        assertEquals(calls.toString(), 1, calls.count { it.startsWith("input_number.set_value ") })
+        calls.clear()
         // A slider is disabled too.
         put("number.fan_level", "unavailable", range)
         val slider = MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "number.fan_level"}"""))
@@ -174,6 +180,18 @@ class MushroomTemplateSourceTest {
         )
         assertEquals(green, TileCardView(themed, card("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "color": "red"}""")).mushroom!!.iconColor)
         assertEquals(green, TileCardView(themed, card("""{"type": "custom:mushroom-template-card", "icon": "mdi:lamp", "badge_icon": "mdi:alert", "badge_color": "red"}""")).mushroom!!.badgeColor)
+    }
+
+    @Test
+    fun anIconOnlyCardIsNamedAndACardWithNothingDrawsNoRow() {
+        store.putLocal(EntityState("light.sofa", "on", mapOf("friendly_name" to "Sofa lamp")))
+        // No primary or secondary: TalkBack gets the entity's name, as the card's only words.
+        val iconOnly = TileCardView(ctx(), card("""{"type": "custom:mushroom-template-card", "entity": "light.sofa", "icon": "mdi:sofa"}"""))
+        assertEquals("Sofa lamp", iconOnly.contentDescription)
+        // Nothing to draw at all (`icon || picture || primary || secondary` is false): no row.
+        val empty = TileCardView(ctx(), card("""{"type": "custom:mushroom-template-card", "tap_action": {"action": "navigate", "navigation_path": "/x"}}"""))
+        assertEquals(View.GONE, empty.mushroom!!.row.visibility)
+        assertEquals("Navigate", empty.contentDescription)
     }
 
     @Test
