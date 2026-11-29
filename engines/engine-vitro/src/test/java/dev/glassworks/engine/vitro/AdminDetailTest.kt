@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,10 +142,10 @@ class AdminDetailTest {
             mix(android.graphics.Color.green(bg), 0xA6), mix(android.graphics.Color.blue(bg), 0x00)), wash)
         assertEquals(0, tile.missingWarning!!.left)
         assertEquals(tile.width, tile.missingWarning!!.width)
-        // The entity arriving brings the tile back: the warning goes.
+        // The entity arriving brings the tile back.
         store.putLocal(EntityState("text.night_window", "22:00", mapOf("friendly_name" to "Night window")))
         idle()
-        assertNull(tile.missingWarning)
+        assertEquals(View.GONE, tile.missingWarning!!.visibility)
     }
 
     @Test fun theWashIsCompositedOnceOverATranslucentCard() {

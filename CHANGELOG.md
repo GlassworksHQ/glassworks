@@ -88,13 +88,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 
 ### Fixed
-- **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
-  and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
-  is unavailable, as Home Assistant's do. Before, a tap could still send the command.
-- **Vitro shows "Entity not found" when an entity goes away.** With Vitro on, a card or an entities row whose entity is
-  removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
-  glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
-  back. Before, it kept showing the entity's last state.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
@@ -195,6 +188,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   `disabled` color is Home Assistant's dim gray in dark mode. A custom card in a small browser view of its own now
   follows its card-mod style, such as `background: none; border: none`, even when card-mod is loaded with
   `extra_module_url` rather than as a dashboard resource, and no card outline shows behind it.
+- **Vitro's text, action and divider rows match Home Assistant's height.** With Vitro on, a text, call-service or
+  perform-action row without an icon in an entities card is now as short as Home Assistant draws it, with its name
+  where Home Assistant puts it, and one missing its name or text shows Home Assistant's "Configuration error". A
+  divider no longer adds extra space at the top or bottom of the card. On a dashboard with a picture or gradient
+  background, a custom card in a browser view with a see-through card-mod background is no longer drawn darker than
+  in Home Assistant.
 
 ## [0.9.0] - 2026-11-24
 

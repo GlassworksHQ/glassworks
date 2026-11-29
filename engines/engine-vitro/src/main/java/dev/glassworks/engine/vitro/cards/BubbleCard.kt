@@ -278,14 +278,8 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             val on = s != null && palette.isStateOn(s)
             val noColor = buttonType == "name"
             val iconColor = if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
-            // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
-            // icon's circle stays empty, unless the card sets one.
-            val configIcon = raw.optString("icon").ifEmpty { null }
-            val missing = s == null && eid != null && ctx.store.isMissing(eid)
-            val blank = missing && configIcon == null
-            if (!blank) icon.setIcon(MdiIcons.resolveIconName(configIcon, s), iconColor)
+            icon.setIcon(MdiIcons.resolveIconName(raw.optString("icon").ifEmpty { null }, s), iconColor)
             showPicture(s?.let { bubbleImage(it) })
-            if (blank) icon.visibility = View.INVISIBLE
             // `.is-off .bubble-main-icon { opacity: .6 }`: the class is set only for a known state without a degree unit.
             val classed = s != null && s.unit?.contains('°') != true
             icon.alpha = if (classed && !on) 0.6f else 1f

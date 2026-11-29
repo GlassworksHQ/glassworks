@@ -146,9 +146,6 @@ object ParityViews {
         return false
     }
 
-    /** [v]'s parents, nearest first. */
-    fun ancestors(v: View): Sequence<View> = generateSequence(v.parent as? View) { it.parent as? View }
-
     fun all(v: View): Sequence<View> = sequence {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
@@ -573,8 +570,6 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         if (v === s || !v.isShown || !v.isEnabled || !v.isClickable) continue
                         // the card's own surface opens More Info, as HA's does: not a control
                         if (v.width >= s.width - 2 && v.height >= s.height - 2) continue
-                        // nor is a tile's icon: HA's `ha-tile-icon` keeps its action, and the capture doesn't count it
-                        if (ParityViews.ancestors(v).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().any { it.isIconView(v) }) continue
                         v.performClick()
                         shadowOf(Looper.getMainLooper()).idle()
                     }

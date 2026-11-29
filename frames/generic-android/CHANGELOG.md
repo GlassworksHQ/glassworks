@@ -66,13 +66,6 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Fixed
-- **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
-  and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
-  is unavailable, as Home Assistant's do. Before, a tap could still send the command.
-- **Vitro shows "Entity not found" when an entity goes away.** With Vitro on, a card or an entities row whose entity is
-  removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
-  glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
-  back. Before, it kept showing the entity's last state.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows

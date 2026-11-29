@@ -77,7 +77,10 @@ internal object SpecialRows {
             ellipsize = TextUtils.TruncateAt.END
         }
 
-    /** A row as the entities card holds it: 40 px tall (the icon's 8 px padding round 24), 16 px in from the card. */
+    /**
+     * A row as the entities card holds it, 16 px in from the card: 40 px tall with an icon (its 8 px padding round 24),
+     * else as tall as the rest of it ([showIcon]).
+     */
     private fun rowLayout(ctx: VitroCardContext): LinearLayout = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -92,6 +95,24 @@ internal object SpecialRows {
             marginStart = ctx.px(8f); marginEnd = ctx.px(8f + 16f)
         })
         return icon
+    }
+
+    /**
+     * Shows the row's icon, or leaves what HA leaves without one. `ha-icon` (and `ha-state-icon`) with no icon draws
+     * nothing, so all that's left of it is its 8 px padding: a 16 px box, the name 32 px in instead of 56, and the row
+     * only as tall as [bareHeight], its text's line box or its button (parity cases s-row-text-*,
+     * s-row-call-service-*, #1041).
+     */
+    private fun showIcon(ctx: VitroCardContext, row: LinearLayout, icon: View, shown: Boolean, bareHeight: Int) {
+        val side = if (shown) ctx.px(24f) else 0
+        val lp = icon.layoutParams as LinearLayout.LayoutParams
+        if (lp.width != side || lp.height != side) {
+            lp.width = side
+            lp.height = side
+            icon.layoutParams = lp
+        }
+        icon.visibility = if (shown) View.VISIBLE else View.INVISIBLE
+        row.minimumHeight = if (shown) ctx.px(40f) else bareHeight
     }
 
     /**
@@ -123,12 +144,17 @@ internal object SpecialRows {
         val tap = row.tapAction ?: ActionConfig("more-info")
         button.setOnClickListener { ctx.performAction(tap, entity) }
         button.bindHoldAction(ctx, row.holdAction ?: ActionConfig("more-info"), entity)
+        var iconBox: Boolean? = null
         fun render(s: EntityState?) {
             // hui-button-row names an entity-less row by its `name`; with an entity, HA's entity name.
             name.text = row.nameFor(s) ?: s?.displayName ?: entity.orEmpty()
+            // ha-state-icon: the row's icon, else its entity's; with neither (no entity, or one HA doesn't have), none.
+            // hui-button-row's `hass` isn't a reactive property, so HA lays the row out once, from the state at its
+            // first render: an entity that appears later doesn't grow it (parity case t-row-button-removed-to-added).
             val iconName = row.icon ?: s?.let { MdiIcons.resolveIconName(null, it) }
-            icon.visibility = if (iconName != null) View.VISIBLE else View.INVISIBLE
-            iconName?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
+            val boxed = iconBox ?: (iconName != null).also { iconBox = it; showIcon(ctx, layout, icon, it, ctx.px(32f)) }
+            icon.visibility = if (boxed && iconName != null) View.VISIBLE else View.INVISIBLE
+            if (boxed) iconName?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
             button.contentDescription = "$label ${name.text}".trim()
         }
         if (entity != null) observe(entity, ::render) else render(null)
@@ -139,7 +165,9 @@ internal object SpecialRows {
     private fun textRow(ctx: VitroCardContext, row: EntityRowConfig): View {
         val layout = rowLayout(ctx)
         val icon = addIcon(ctx, layout)
-        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) } ?: run { icon.visibility = View.INVISIBLE }
+        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
+        // Without an icon the row is the text's line box: 14 px on HA's 1.6 line height.
+        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
         layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply { text = row.name }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply {
             text = row.raw?.optString("text", "").orEmpty()
@@ -238,12 +266,6 @@ internal object SpecialRows {
             label.text = text
             label.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             chip.contentDescription = text.ifEmpty { s?.displayName ?: entity }
-            // state-badge with neither a state nor an override icon or image: `.missing`, `mdi:alert` in #fce588.
-            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && conf.optString("icon", "").isEmpty() &&
-                conf.optString("image", "").isEmpty()) {
-                icon.setIcon("mdi:alert", MISSING_BADGE)
-                return
-            }
             if (showIcon) {
                 val rgb = (s?.attributes?.get("rgb_color") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
                 val color = when {
@@ -259,9 +281,6 @@ internal object SpecialRows {
         if (entity != null) observe(entity, ::render) else render(null)
         return chip
     }
-
-    /** state-badge's `.missing` color. */
-    private const val MISSING_BADGE = 0xFFFCE588.toInt()
 
     /** `--ha-color-fill-primary-normal-resting`: a filled button's background. */
     private fun fillPrimary(ctx: VitroCardContext): Int =

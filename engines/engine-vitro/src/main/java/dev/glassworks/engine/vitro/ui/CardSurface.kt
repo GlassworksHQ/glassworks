@@ -918,54 +918,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         invalidate()
     }
 
-    // ---- hui-warning: a card whose entity doesn't exist
-
-    /** HA's hui-warning while it's in the card's place ([showEntityNotFound]); null while the card draws itself. */
-    private var notFoundWarning: View? = null
-
-    /** The card's own views [showEntityNotFound] put away, with the visibility each had, given back when it's found. */
-    private val hiddenByWarning = ArrayList<Pair<View, Int>>()
-
-    /** HA's "Entity not found" warning while it's in the card's place, else null (tests). */
-    internal val entityNotFoundView: View? get() = notFoundWarning
-
-    /**
-     * HA's cards render `<hui-warning>` instead of themselves while their entity doesn't exist (`if (!stateObj)` at
-     * the top of each card's `render()`), and themselves again once it does: a card built while its entity was there
-     * shows the warning when HA removes it, and the other way round. [missing] puts the warning in the card's place
-     * (every view of the card's own put away, its actions off) or takes it out again (the views as they were). Each
-     * render calls it first, and draws nothing more while it returns true.
-     */
-    protected fun showEntityNotFound(missing: Boolean): Boolean {
-        if (missing == (notFoundWarning != null)) return missing
-        if (missing) {
-            for (i in 0 until childCount) {
-                val c = getChildAt(i)
-                hiddenByWarning += c to c.visibility
-                c.visibility = GONE
-            }
-            val w = entityNotFoundWarning(ctx)
-            addView(w, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            notFoundWarning = w
-        } else {
-            removeView(notFoundWarning)
-            notFoundWarning = null
-            for ((v, vis) in hiddenByWarning) if (v.parent === this) v.visibility = vis
-            hiddenByWarning.clear()
-        }
-        requestLayout()
-        invalidate()
-        return missing
-    }
-
-    /** [showEntityNotFound] for [entityId]'s state [s]: missing once HA has said it has no such entity. */
-    protected fun showEntityNotFound(entityId: String, s: EntityState?): Boolean =
-        showEntityNotFound(s == null && ctx.store.isMissing(entityId))
-
-    override fun performClick(): Boolean = if (notFoundWarning != null) false else super.performClick()
-
-    override fun performLongClick(): Boolean = if (notFoundWarning != null) false else super.performLongClick()
-
     /** How many times it was measured and laid out (tests: a card placed later lays none of the others out again). */
     internal var measures = 0
         private set
@@ -974,25 +926,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     final override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measures++
-        notFoundWarning?.takeIf { failure == null }?.let { w ->
-            // HA's hui-warning in the card's place: the card's own measure doesn't run, the warning is all there is. It
-            // covers the card's padding (its border, a card_mod padding): hui-error-card has none.
-            (w.layoutParams as MarginLayoutParams).apply {
-                if (leftMargin != -paddingLeft || topMargin != -paddingTop || rightMargin != -paddingRight || bottomMargin != -paddingBottom) {
-                    setMargins(-paddingLeft, -paddingTop, -paddingRight, -paddingBottom)
-                }
-            }
-            // A view the card showed since (another entity's update, an image that arrived) waits under it too.
-            for (i in 0 until childCount) {
-                val c = getChildAt(i)
-                if (c === w || c.visibility == GONE) continue
-                hiddenByWarning.removeAll { it.first === c }
-                hiddenByWarning += c to c.visibility
-                c.visibility = GONE
-            }
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            return
-        }
         if (failure == null) {
             try {
                 measureCard(widthMeasureSpec, heightMeasureSpec)
@@ -1022,10 +955,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     final override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         layouts++
-        if (failure == null && notFoundWarning != null) {
-            super.onLayout(changed, left, top, right, bottom)
-            return
-        }
         if (failure == null) {
             try {
                 layoutCard(changed, left, top, right, bottom)
@@ -1059,11 +988,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             // The card's own onDraw may be what threw: once it's the error card, only its surface and the error
             // card's views draw, never the card's own code again.
             if (errorTileShown) drawErrorCard(canvas)
-            return
-        }
-        if (notFoundWarning != null) {
-            // The warning alone: the card's own onDraw (a gauge's arc, a chart) isn't drawn under it.
-            drawErrorCard(canvas)
             return
         }
         val saved = canvas.saveCount
@@ -1120,8 +1044,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (failure != null && !errorTileShown) return true
-        // hui-warning has no action: no tap, hold or ripple while it's in the card's place.
-        if (notFoundWarning != null) return false
         return try {
             super.dispatchTouchEvent(ev)
         } catch (e: Exception) {
@@ -1287,10 +1209,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /**
-     * Only the surface of the card's `card_mod` applies here (its fill, border, radius and shadow), not its padding or
-     * opacity: an island that loads card-mod styles its own `ha-card` with all of it, and this surface lies under
-     * that page, where it has to show what the card's `ha-card` shows (none at all for `background: none; border:
-     * none`), while a padding or an opacity applied here too would count twice.
+     * Only the surface of the card's `card_mod` applies here (its border, radius and shadow, and its fill when opaque),
+     * not its padding or opacity: an island that loads card-mod styles its own `ha-card` with all of it, and this
+     * surface lies under that page, where it has to show what the card's `ha-card` shows (none at all for
+     * `background: none; border: none`), while a padding, an opacity or a translucent fill applied here too would
+     * count twice.
      */
     private var cardModSurfaceOnly = false
 
@@ -1316,10 +1239,16 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val strokePx = ((mod.borderWidthDp ?: theme.cardBorderWidthDp) * ctx.dp).toInt()
         val strokeF = (mod.borderWidthDp ?: theme.cardBorderWidthDp) * ctx.dp
         val strokeColor = mod.borderColor ?: theme.cardBorderColor
-        val gradient = mod.backgroundGradient
-        val layers = mod.backgroundLayers
-        val restyle = gradient != null || layers != null || mod.backgroundColor != null || mod.borderColor != null ||
-            mod.borderWidthDp != null || mod.borderRadiusDp != null
+        val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
+            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null
+        // Under an island that paints its own ha-card ([cardModSurfaceOnly]), a fill that lets anything through would
+        // be painted twice, once here and once in the page: `rgba(0,0,0,0.3)` over a picture or gradient dashboard
+        // came out at about 0.51 (#1102). The frame keeps an opaque solid fill (the same either way, and there before
+        // the page draws) and leaves any other to the page.
+        val frameFill = !cardModSurfaceOnly || (mod.backgroundGradient == null && mod.backgroundLayers == null &&
+            Color.alpha(mod.backgroundColor ?: theme.cardBackgroundColor) == 0xFF)
+        val gradient = mod.backgroundGradient?.takeIf { frameFill }
+        val layers = mod.backgroundLayers?.takeIf { frameFill }
         if (restyle && !seamless && !restyled) {
             baseBackground = background
             baseClip = outlineClip
@@ -1336,7 +1265,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             restyled = false
         }
         if (restyle && !seamless) {
-            val fillColor = mod.backgroundColor ?: theme.cardBackgroundColor
+            val fillColor = if (frameFill) mod.backgroundColor ?: theme.cardBackgroundColor else Color.TRANSPARENT
             val invisibleSurface = gradient == null && layers == null && Color.alpha(fillColor) == 0 && strokePx == 0
             if (invisibleSurface) {
                 // Transparent, borderless card (`background: transparent; border: none;`): drop the rounded
@@ -1611,30 +1540,4 @@ fun View.bindHoldAction(ctx: VitroCardContext, action: ActionConfig, entityId: S
         ctx.performAction(action, entityId)
         true
     }
-}
-
-/**
- * HA's `hui-warning` for a card whose entity doesn't exist: hui-error-card as a warning, "Entity not found" for an
- * administrator and the icon alone for anyone else ([errorCardContent]). The card is `height: 100%` of its slot with
- * its 56 px header at the top (a block box), so a slot taller than the header (a tile with features, a card a sections
- * grid sizes) shows the header at the top and the wash below it. The wash is opaque over the card's background, as it
- * covers the card's border.
- */
-internal fun entityNotFoundWarning(ctx: VitroCardContext): View {
-    val header = errorCardContent(ctx, HaErrorSeverity.WARNING, HaText.ui("ui.card.common.entity_not_found"), over = ctx.theme.cardBackgroundColor)
-    return FrameLayout(ctx.context).apply {
-        background = header.background
-        header.background = null
-        // TalkBack reads the warning once, as the card: the title to an administrator, the generic name to anyone else.
-        contentDescription = header.contentDescription
-        header.contentDescription = null
-        addView(header, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP))
-    }
-}
-
-/** HA's `--warning-color` in [ctx]'s theme (#ffa600 by default): hui-warning's and hui-warning-element's. */
-internal fun haWarningColor(ctx: VitroCardContext): Int {
-    val vars = ctx.theme.vars
-    return vars[HaErrorSeverity.WARNING.colorVar]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
-        ?: HaErrorSeverity.WARNING.fallback
 }
