@@ -869,7 +869,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val state = s?.state ?: "unknown"
         chipLabel.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it != state } ?: stateLabel(state)
         chipIcon.setIcon(stateIcon(state), 0xFFFFFFFF.toInt())
-        chip.background = pillBackground(stateColor(state), 16f * ctx.dp)
+        chip.background = pillBackground(chipColor(ctx, s), 16f * ctx.dp)
         val codeFormat = s?.attributes?.get("code_format")?.toString()
         val needsCode = codeFormat != null
         val textFormat = codeFormat == "text"
@@ -989,13 +989,14 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             else -> state.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
         }
 
-        /** HA's `--state-alarm_control_panel-*-color`: armed green, changing orange, triggered red, else inactive. */
-        fun stateColor(state: String): Int = when {
-            state.startsWith("armed") -> 0xFF4CAF50.toInt()
-            state == "pending" || state == "arming" || state == "disarming" -> 0xFFFF9800.toInt()
-            state == "triggered" -> 0xFFF44336.toInt()
-            else -> 0xFF9E9E9E.toInt()
-        }
+        /**
+         * The state chip's fill, `--alarm-state-color`: `stateColorCss(stateObj)` ([HaStateColor.of]: the theme's or
+         * HA's `--state-alarm_control_panel-<state>-color`, `--state-unavailable-color` while unavailable, which HA
+         * declares as `--disabled-text-color`), else the card's own `--state-inactive-color` (parity case
+         * m-alarm-panel-alarm-control-panel-unavailable, #1016).
+         */
+        fun chipColor(ctx: VitroCardContext, s: EntityState?): Int =
+            s?.let { HaStateColor.of(ctx, it) } ?: HaStateColor.property(ctx, "state-inactive-color") ?: ctx.theme.stateInactiveColor
 
         /** HA's alarm_control_panel state icons. */
         fun stateIcon(state: String): String = when (state) {
@@ -1076,9 +1077,14 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        titleView.setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
+        // ha-card's `h1.card-header` (its `.header`): 24 px on a 1.2 line box, -0.012em, 20 / 16 / 24 around it; the
+        // card's `.has-header` drops only ha-card's own top padding (parity cases s-todo-list-title-living-room,
+        // s-shopping-list-title-living-room, #1044).
+        titleView.setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
         titleView.visibility = if (config.title != null) VISIBLE else GONE
         titleView.text = config.title.orEmpty()
+        titleView.setCssLetterSpacing(-0.012f)
+        if (config.title != null) lineBox(ctx, titleView, 24f, 1.2f)
         col.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         addRow = LinearLayout(ctx.context).apply {
@@ -2229,6 +2235,22 @@ data class LogbookEntry(
  * the value, what caused it and the time); several entities' rows name the entity. A row opens the entity's
  * More-Info.
  */
+/**
+ * hui-logbook-card's `_showMoreUrl`: the logbook panel from the start of yesterday (local time), back to the dashboard,
+ * for [entityIds]: `/logbook?start_date=…&back=1&entity_id=a,b`, its parameters encoded as `URLSearchParams` does.
+ */
+internal fun logbookPath(entityIds: List<String>, nowMs: Long): String {
+    fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+    val cal = java.util.Calendar.getInstance().apply {
+        timeInMillis = nowMs
+        add(java.util.Calendar.DAY_OF_MONTH, -1)
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val entity = if (entityIds.isEmpty()) "" else "&entity_id=" + enc(entityIds.joinToString(","))
+    return "/logbook?start_date=" + enc(HaGraph.isoString(cal.timeInMillis)) + "&back=1" + entity
+}
+
 class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val list = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val ids: List<String> = config.entities().filter { it.isEntity }.map { it.entity }
@@ -2261,10 +2283,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         config.title?.let { t ->
-            // hui-card's header: 24 px, 24 / 16 / 16 around it.
-            col.addView(extLabel(ctx, 24f, ctx.theme.primaryTextColor).apply {
-                text = t
-                setPadding(ctx.px(16f), ctx.px(24f), ctx.px(16f), ctx.px(16f))
+            // hui-logbook-card's `h1.card-header`: ha-card's header with no bottom padding, and a chevron that opens
+            // the logbook panel for the card's entities from yesterday (`_showMoreUrl`): parity case
+            // s-logbook-title-living-room, #1044.
+            col.addView(cardHeader(ctx, t, dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.show_more")) {
+                ctx.navigate(logbookPath(ids, ctx.now()))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         // `.content { padding: 16px 0 }` (no top padding under a title), the list scrolling in what's left.

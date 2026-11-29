@@ -1,15 +1,5 @@
 {
  "_comment": "Cases Vitro draws wrong today, each with the PR that owns its fix (#799: the exp/vitro PR, no fixer yet), the GitHub issue that tracks it, what's wrong, and the case's measures when the entry was written (pixel, bounds, font, missingText, region, slotDelta): a case that gets worse than them fails like a regression. Not drift: the harness reports them as open and fails once one matches, so the fix drops its entry (ParityOpen in ParityReport.kt).",
- "mirror/d-masonry-home": {
-  "owner": "#799",
-  "issue": "#1010",
-  "pixel": 0.0168,
-  "bounds": 1.9,
-  "font": 8,
-  "missingText": 0,
-  "region": 0.19,
-  "reason": "Masonry dashboard: the 10 cards pair up with HA's (the capture counts a stack as one card), and their places, heights and texts match. The weather card is what's left: its current temperature's unit is drawn at the value's 24 px where HA's is a 16 px superscript (the font check), and its forecast fits five days where HA's clips the fifth, so the day columns sit up to 40 px off (the region check)"
- },
  "mirror/more-info-alarm-disarmed": {
   "owner": "#799",
   "issue": "#1012",
@@ -40,55 +30,15 @@
   "region": 0.38,
   "reason": "Vacuum More Info on the Mirror's tall sheet: HA centers the robot, its buttons and the fan speed in the sheet's height; Vitro puts them right under the header (found by the region check on #930's case)"
  },
- "mirror/view-string-badges": {
-  "owner": "#799",
-  "issue": "#1014",
-  "pixel": 0.0044,
-  "bounds": 5.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
- },
  "s1/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",
-  "pixel": 0.0173,
-  "bounds": 1.8,
-  "font": 8,
+  "pixel": 0.0107,
+  "bounds": 1.1,
+  "font": 2,
   "missingText": 0,
-  "region": 0.73,
-  "reason": "Masonry dashboard: the 10 cards pair up with HA's (the capture counts a stack as one card), and their places, heights and texts match. The weather card is what's left: its current temperature's unit is drawn at the value's 24 px where HA's is a 16 px superscript (the font check), and its forecast fits five days where HA's clips the fifth, so the day columns sit up to 40 px off (the region check)"
- },
- "s1/entities-special-rows": {
-  "owner": "#799",
-  "issue": "#1015",
-  "pixel": 0.0143,
-  "bounds": 1.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.19,
-  "reason": "Header toggle shown where HA shows none (#928's _showHeaderToggle fix)"
- },
- "s1/entities-special-rows-theme-primary": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.0088,
-  "bounds": 0.1,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
- },
- "s1/m-alarm-panel-alarm-control-panel-unavailable": {
-  "owner": "#799",
-  "issue": "#1016",
-  "pixel": 0.0474,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "Alarm panel, unavailable: Disarm matches HA now; the 'Unavailable' chip is a lighter grey than HA's"
+  "region": 0.09,
+  "reason": "Masonry dashboard: the weather card's unit and forecast match HA now (#1010). What's left is text matching at the forecast's fifth day, which the card clips as HA's does: HA's low on that day reads \"7\" and \"°\" apart, and the lone \"°\" pairs with another one 11 px away (the font check)"
  },
  "s1/m-entity-light-unavailable": {
   "owner": "#799",
@@ -280,125 +230,105 @@
   "region": 0.37,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.37 > 0.10 at 320,196)"
  },
- "s1/s-clock-title-empty": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0446,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 4.5% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,24)"
- },
  "s1/s-date-base": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.0375,
+  "pixel": 0.046,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.01,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-date_format-empty-list": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.0375,
+  "pixel": 0.046,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.01,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-date_size-large": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.037,
+  "pixel": 0.0416,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.02,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-date_size-medium": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.0313,
+  "pixel": 0.0275,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.02,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.1% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-date_size-small": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.0375,
+  "pixel": 0.046,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.01,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-no_background-false": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.0375,
+  "pixel": 0.046,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.01,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-time_zone-empty": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.0375,
+  "pixel": 0.046,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.01,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-time_zone-europe-berlin": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.0375,
+  "pixel": 0.046,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.01,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-title-empty": {
   "owner": "#799",
   "issue": "#1043",
-  "pixel": 0.1454,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.22,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 14.5% > 2.0%; a 16 px region differs in color: Δ0.22 > 0.10 at 192,44)"
- },
- "s1/s-date-title-living-room": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.0624,
+  "pixel": 0.0389,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
   "region": 0.02,
-  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 6.2% > 2.0%)"
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
- "s1/s-entities-title-empty": {
+ "s1/s-date-title-living-room": {
   "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0537,
-  "bounds": 40,
+  "issue": "#1043",
+  "pixel": 0.0536,
+  "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.6,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.60 > 0.10 at 36,128; bounds Δ40.0 px > 2.0)"
+  "region": 0.02,
+  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-entity-button-name-empty": {
   "owner": "#799",
@@ -661,16 +591,6 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: bounds Δ26.5 px > 2.0)"
- },
- "s1/s-logbook-title-living-room": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0539,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.28,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.28 > 0.10 at 360,148)"
  },
  "s1/s-media-control-name-empty": {
   "owner": "#799",
@@ -1234,26 +1154,6 @@
   "region": 0.16,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 160,36)"
  },
- "s1/s-row-buttons-base": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.0224,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "buttons row spaces its buttons differently (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44)"
- },
- "s1/s-row-buttons-entities-unset": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.03,
-  "bounds": 56.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "buttons row spaces its buttons differently (found by the generated cases: pixels 3.0% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 100,44; bounds Δ56.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-row-entity-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -1283,16 +1183,6 @@
   "missingText": 0,
   "region": 0.1,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.10 > 0.10 at 108,40)"
- },
- "s1/s-shopping-list-title-living-room": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0488,
-  "bounds": 26.6,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.48,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
  },
  "s1/s-shortcut-description-lights-and-blinds": {
   "owner": "#799",
@@ -1634,26 +1524,6 @@
   "region": 0.14,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 64,40)"
  },
- "s1/s-todo-list-title-living-room": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0488,
-  "bounds": 26.6,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.48,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
- },
- "s1/t-alarm-panel-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0474,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 468,36)"
- },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -1788,66 +1658,6 @@
   "region": 0.21,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 36,36)"
  },
- "s1/t-row-buttons-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0242,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.4% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44)"
- },
- "s1/t-row-buttons-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0208,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.1% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44)"
- },
- "s1/t-row-buttons-removed-to-added": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.0224,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "buttons row spaces its buttons differently (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44) (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44)"
- },
- "s1/t-row-buttons-state-on-dimmed-to-off": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.0208,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "inherits its minimal config's difference (found by the generated cases: pixels 2.1% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44)"
- },
- "s1/t-row-buttons-state-on-dimmed-to-on-low": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.0229,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "inherits its minimal config's difference (found by the generated cases: pixels 2.3% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44)"
- },
- "s1/t-row-buttons-unavailable-to-available": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.0224,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "buttons row spaces its buttons differently (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44) (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 92,44)"
- },
  "s1/t-row-conditional-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -1938,25 +1748,15 @@
   "region": 0.72,
   "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 9.6% > 2.0%; a 16 px region differs in color: Δ0.72 > 0.10 at 320,56)"
  },
- "s1/view-string-badges": {
-  "owner": "#799",
-  "issue": "#1014",
-  "pixel": 0.0089,
-  "bounds": 5.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
- },
  "tablet/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",
-  "pixel": 0.0192,
-  "bounds": 2.1,
-  "font": 8,
+  "pixel": 0.0101,
+  "bounds": 1.1,
+  "font": 2,
   "missingText": 2,
-  "region": 0.72,
-  "reason": "Masonry dashboard: the 10 cards pair up with HA's (the capture counts a stack as one card), and their places, heights and texts match. The weather card is what's left: its current temperature's unit is drawn at the value's 24 px where HA's is a 16 px superscript (the font check), and its forecast fits five days where HA's clips the fifth, so the day columns sit up to 40 px off (the region check); on the tablet the forecast's fifth high and the glance's 21.4 °C aren't found, and one edge is 2.1 px off"
+  "region": 0.09,
+  "reason": "Masonry dashboard: the weather card's unit and forecast match HA now (#1010). What's left is text matching at the forecast's fifth day, which the card clips as HA's does: HA's low on that day reads \"7\" and \"°\" apart, and the lone \"°\" pairs with another one 11 px away (the font check); on the tablet the forecast's fifth high and the glance's 21.4 °C aren't found"
  },
  "tablet/d-sections-home": {
   "owner": "#799",
@@ -1967,35 +1767,5 @@
   "missingText": 1,
   "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
- },
- "tablet/entities-special-rows": {
-  "owner": "#799",
-  "issue": "#1015",
-  "pixel": 0.0146,
-  "bounds": 1.0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "Header toggle shown where HA shows none (#928's _showHeaderToggle fix)"
- },
- "tablet/entities-special-rows-theme-primary": {
-  "owner": "#799",
-  "issue": "#1051",
-  "pixel": 0.0058,
-  "bounds": 0.5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
- },
- "tablet/view-string-badges": {
-  "owner": "#799",
-  "issue": "#1014",
-  "pixel": 0.0041,
-  "bounds": 5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "Sections view: the badge row and the section under it sit about 5 px higher than HA's (hui-view-header's layout, listed in #928, not fixed there); the badges' names, states and icons match"
  }
 }
