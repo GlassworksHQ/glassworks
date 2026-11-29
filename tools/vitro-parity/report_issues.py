@@ -90,6 +90,7 @@ class Finding:
         self.report_dir = report_dir
         self.primary = primary(source, checks)
         self.card = None              # the case's own subject (its card type), set when grouped
+        self.slot_delta = 0           # Vitro's card slots minus HA's, signed (the harness's slotDelta)
 
     @property
     def key(self):
@@ -142,6 +143,7 @@ def host_checks(r, threshold):
         t["texts"] = threshold["missingText"]
     checks, shown = {}, {}
     ha, vi = len(r.get("slotsHa") or []), len(r.get("slotsVitro") or [])
+    checks["_slots"] = vi - ha  # carried to the Finding, not a check (load() takes it off)
     if ha != vi:
         checks["cards"] = abs(vi - ha)
         shown["cards"] = f"HA {ha}, Vitro {vi}"
@@ -243,11 +245,14 @@ def load(paths, corpus_dir=PARITY):
                 checks, shown = host_checks(r, case_json(corpus_dir, r["case"]).get("threshold") or {})
             else:
                 checks, shown = device_checks(cards.get(r["case"]), reasons)
+            slots = checks.pop("_slots", 0)
             if not checks:
                 continue
             img = os.path.join(d, r["image"]) if r.get("image") else None
-            findings.append(Finding(source, r["frame"], r["case"], r["status"], checks, shown,
-                                    img if img and os.path.isfile(img) else None, reasons, d))
+            f = Finding(source, r["frame"], r["case"], r["status"], checks, shown,
+                        img if img and os.path.isfile(img) else None, reasons, d)
+            f.slot_delta = slots
+            findings.append(f)
     return findings, seen
 
 
@@ -428,28 +433,27 @@ def issue_number(s):
     return int(m.group(1)) if m else None
 
 
-def open_badness(entry, check):
-    """What open.json recorded for a check, in the reporter's unit, or None when it didn't record that check."""
-    if check == "pixels":
-        return entry.get("pixel")
-    if check == "bounds":
-        b = entry.get("bounds")
-        return UNBOUNDED if isinstance(b, str) else b
-    if check == "font":
-        return entry.get("font")
-    if check == "texts":
-        return entry.get("missingText")
-    if check == "region":
-        # The harness judges region against the larger of the record and the threshold (ParityBaseline.worseThan).
-        return max(entry.get("region", 0.0), HOST_THRESHOLD["region"])
-    if check == "cards":
-        return abs(entry.get("slotDelta", 0))
-    return None
+def open_record(entry):
+    """What open.json recorded for a host case, in the reporter's units: every check, with the harness's defaults for
+    an omitted measure (ParityOpen and ParityBaseline read 0), region at least its threshold (ParityBaseline.worseThan
+    judges it against the larger), and the signed card-slot delta."""
+    b = entry.get("bounds", 0)
+    return {"pixels": entry.get("pixel", 0) or 0, "bounds": UNBOUNDED if isinstance(b, str) else (b or 0),
+            "font": entry.get("font", 0) or 0, "texts": entry.get("missingText", 0) or 0,
+            "region": max(entry.get("region", 0) or 0, HOST_THRESHOLD["region"]), "slotDelta": entry.get("slotDelta", 0) or 0}
 
 
-def worst(a, b):
-    """The worse of two recorded badnesses, either of which may be None (known, no number)."""
-    return b if a is None else a if b is None else max(a, b)
+def merge_records(a, b):
+    """The worse of two records, check by check; either may be None (known, no number)."""
+    if a is None or b is None:
+        return a if b is None else b
+    out = dict(a)
+    for c, v in b.items():
+        if c == "slotDelta":
+            out.setdefault(c, v)
+        else:
+            out[c] = max(v, out.get(c, v))
+    return out
 
 
 class Issue:
@@ -458,24 +462,44 @@ class Issue:
         self.comments = list(comments)
         texts = [body] + [c.get("body", "") for c in self.comments]
         self.keys = {m for t in texts for m in MARKER_RE.findall(t)}
-        self.state = {}  # family key -> {case: worst badness recorded}
+        self.state = {}    # family key -> {case: {check: worst recorded}}, from the blocks that link a family here
+        self.records = {}  # case -> {check: worst recorded}, from every block
         for t in texts:
             for s in STATE_RE.findall(t):
                 try:
                     st = json.loads(s)
                 except ValueError:
                     continue
-                cases = self.state.setdefault(st.get("key", ""), {})
+                key = st.get("key", "")
+                # A block with "link": false records cases worse on this issue for a family linked elsewhere.
+                cases = self.state.setdefault(key, {}) if st.get("link", True) else {}
                 for c, v in (st.get("cases") or {}).items():
-                    cases[c] = worst(cases.get(c), v)
+                    if not isinstance(v, dict):  # an earlier state: the family's own check only
+                        v = {} if v is None else {key_check(key): v}
+                    cases[c] = merge_records(cases.get(c), v)
+                    self.records[c] = merge_records(self.records.get(c), v)
         # A hand-filed parity issue names its cases in backticks; the reporter's issues carry a state instead. Which
         # run found it: the device run's issues say so ("device parity run", or "(device)" in the title).
         self.source = "device" if re.search(r"device parity run|\(device\)", title + "\n" + body, re.I) else "host"
+        # Read from every hand-written text, before and after the reporter comments; its own (with a marker) carry
+        # their cases in the state instead.
         self.mentions = set()
-        if not self.keys and title.lower().startswith("vitro parity"):
+        if title.lower().startswith("vitro parity"):
             for t in texts:
+                if MARKER_RE.search(t):
+                    continue
                 for tok in re.findall(r"`([a-z0-9][a-z0-9_./-]*)`", t):
                     self.mentions.add(tok.split("/", 1)[1] if tok.count("/") == 1 else tok)
+
+
+    def record(self, case):
+        """Everything the reporter recorded for a case on this issue, under any family key, or None."""
+        return self.records.get(case)
+
+
+def key_check(key):
+    parts = key.split(" · ")
+    return parts[3] if len(parts) == 5 else ""
 
 
 def link(fam, open_entries, issues, split):
@@ -527,17 +551,17 @@ def mentioned(f, issue):
 
 
 def known(issue_no, fam, open_entries, issues):
-    """What the linked issue already knows of the family's cases: case -> recorded badness (None: known, no number)."""
+    """The cases the linked issue already knows: case -> what was recorded for it (None: known, no numbers)."""
     out = {}
     for k, e in open_entries.items():
         if issue_number(e.get("issue")) == issue_no:
-            out[k] = open_badness(e, fam.check) if fam.source == "host" else None
+            out[k] = open_record(e) if fam.source == "host" else None
     i = issues.get(issue_no)
     if i:
         for key, cases in i.state.items():
             if same_check(key, fam):
-                for c, v in cases.items():
-                    out[c] = worst(out.get(c), v)
+                for c in cases:
+                    out[c] = merge_records(out.get(c), i.record(c))
         for f in fam.findings:
             if mentioned(f, i):
                 out.setdefault(f.key, None)
@@ -566,13 +590,16 @@ def tracked(f, open_entries, issues, split):
     return next((i.number for i in sorted(issues.values(), key=lambda i: i.number) if i.number not in split and mentioned(f, i)), None)
 
 
-def worse_than_open(f, entry):
-    """Whether a host case is worse than its open.json entry records, check by check (ParityBaseline.worseThan)."""
+def worse_than(f, rec):
+    """Whether a case is worse than [rec] records, check by check with the harness's slack (ParityBaseline.worseThan):
+    a check past its record, or a card-slot delta other than the recorded one. A check [rec] doesn't hold isn't
+    compared: open.json's record holds every host check, the reporter's holds the checks that failed when it wrote."""
+    if not rec:
+        return False
     for c, v in f.checks.items():
-        rec = open_badness(entry, c)
-        if rec is not None and v > rec + SLACK.get(c, 0):
+        if c != "cards" and c in rec and v > rec[c] + SLACK.get(c, 0):
             return True
-    return False
+    return "slotDelta" in rec and f.slot_delta != 0 and f.slot_delta != rec["slotDelta"]
 
 
 def plan(fams, open_entries, issues, split=(), max_new=10):
@@ -595,12 +622,15 @@ def plan(fams, open_entries, issues, split=(), max_new=10):
             entry = open_entries.get(f.key)
             own = issue_number((entry or {}).get("issue"))
             if entry and own not in split:
-                # open.json tracks it (here or on its own issue): news only when it got worse than recorded.
-                if f.source == "host" and worse_than_open(f, entry):
+                # open.json tracks it (here or on its own issue): news only when it's worse than both open.json's
+                # record (a host case) and whatever the reporter recorded for it on that issue before.
+                rec = merge_records(open_record(entry) if f.source == "host" else None,
+                                    issues[own].record(f.key) if own in issues else None)
+                if worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
                 new.append(f)
-            elif k[f.key] is not None and f.badness > k[f.key] + SLACK.get(f.primary, 0):
+            elif worse_than(f, k[f.key]):
                 worse.append((f, n))
         actions.append(Action("comment" if new or worse else "tracked", fam, n, how, new, worse))
     for s in sorted(split):
@@ -692,8 +722,18 @@ def strips(findings, count):
     return [(f.image, f"HA, Vitro and the diff: {f.key}") for f in findings if f.image][:count]
 
 
-def state_block(fam, findings):
-    st = {"key": fam.key, "cases": {f.key: round(f.badness, 4) for f in findings}}
+def record_of(f):
+    """What a state block records for a case: every failing check, and the signed card-slot delta when it has one."""
+    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards"}
+    if f.slot_delta:
+        rec["slotDelta"] = f.slot_delta
+    return rec
+
+
+def state_block(fam, findings, link=True):
+    st = {"key": fam.key, "cases": {f.key: record_of(f) for f in findings}}
+    if not link:
+        st["link"] = False  # a record only: the family doesn't belong to this issue
     return f"<!-- {STATE}: {json.dumps(st, ensure_ascii=False, separators=(',', ':'))} -->"
 
 
@@ -744,12 +784,16 @@ def comments(actions):
     return out
 
 
-def comment_body(parts, run_url, limit, n_strips):
+def comment_body(parts, run_url, limit, n_strips, number=None):
     found = f"[this run]({run_url})" if run_url else "this parity run"
     lines, att = [], []
     for a, kind, fs in parts:
         fam = a.fam
-        lines += [f"<!-- {MARKER}: {fam.key} -->"]
+        # On the family's own issue the comment carries its marker; on another issue (a case open.json links there
+        # got worse) it records the cases without linking the family to that issue.
+        here = number is None or number == a.issue
+        if here:
+            lines += [f"<!-- {MARKER}: {fam.key} -->"]
         if kind == "adopt":
             lines += [f"Split by `tools/vitro-parity/report_issues.py`: of the cases this issue held, the family "
                       f"`{fam.key}` ({len(fs)} case(s)) stays here. {spread(fam, fs)}", ""] + case_table(fs, limit)
@@ -762,7 +806,7 @@ def comment_body(parts, run_url, limit, n_strips):
             for path, alt in strips(fs, n_strips):
                 lines.append(f"\n![{alt}]({path})")
                 att.append((path, alt))
-        lines += ["", state_block(fam, fs), ""]
+        lines += ["", state_block(fam, fs, link=here), ""]
     return "\n".join(lines), att
 
 
@@ -833,8 +877,12 @@ class Gh:
         return p.stdout
 
     def issues(self, label):
-        out = json.loads(self.run("issue", "list", "--repo", self.repo, "--state", "open", "--label", label,
-                                  "--limit", "1000", "--json", "number,title,body,comments"))
+        """The open issues the reporter matches against: every one with [label], and every one titled "Vitro parity"
+        whatever its labels (a hand-filed one may have none)."""
+        fields = ["--repo", self.repo, "--state", "open", "--limit", "1000", "--json", "number,title,body,comments"]
+        out = json.loads(self.run("issue", "list", "--label", label, *fields))
+        out += [i for i in json.loads(self.run("issue", "list", "--search", '"Vitro parity" in:title', *fields))
+                if i.get("title", "").lower().startswith("vitro parity")]
         return {i["number"]: Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or []) for i in out}
 
     def _with_body(self, args, body, attach):
@@ -870,7 +918,7 @@ def apply_actions(gh, actions, labels, run_url, limit, n_strips, log):
             a.filed = gh.create(title(a.fam), body, labels, att)
             log(f"filed #{a.filed}: {title(a.fam)}")
     for n, parts in sorted(comments(actions).items()):
-        body, att = comment_body(parts, run_url, limit, n_strips)
+        body, att = comment_body(parts, run_url, limit, n_strips, n)
         gh.comment(n, body, att[:50])
         log(f"commented on #{n}: {', '.join(a.fam.key for a, _, _ in parts)}")
 

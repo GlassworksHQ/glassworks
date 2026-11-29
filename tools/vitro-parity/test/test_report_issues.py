@@ -232,6 +232,84 @@ class DedupeTest(unittest.TestCase):
         self.assertIn("#1001 (open.json) |", md)
         self.assertNotIn("worse", md)
 
+    def test_a_worsening_is_commented_once_not_on_every_run(self):
+        # open.json recorded 3%; the run measures 8%: one comment. The next run (the comment is on the issue now)
+        # measures the same and says nothing; only a case worse than both the entry and that comment is news.
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", pixel=0.03), "s1/glance-a": entry("#1001", pixel=0.03)})
+        rd = fx.host_report([host("tile-a", pixel=0.08, status="regression"), host("glance-a", pixel=0.03, status="open")])
+        fx.run(rd, "--apply")
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "1001")
+        write(os.path.join(fx.gh, "issues.json"), json.dumps([{"number": 1001, "title": "Vitro parity: tile", "body": "by hand",
+                                                               "comments": [{"body": c["body"]}]}]))
+        fx.run(rd, "--apply")
+        self.assertEqual(len(fx.calls("comment")), 1)
+        rd = fx.host_report([host("tile-a", pixel=0.081, status="regression"), host("glance-a", pixel=0.03, status="open")], "h2")
+        fx.run(rd, "--apply")
+        self.assertEqual(len(fx.calls("comment")), 1)  # within the slack of what the comment recorded
+        rd = fx.host_report([host("tile-a", pixel=0.12, status="regression"), host("glance-a", pixel=0.03, status="open")], "h3")
+        fx.run(rd, "--apply")
+        self.assertEqual(len(fx.calls("comment")), 2)
+
+    def test_a_worse_comment_on_another_issue_does_not_move_the_family(self):
+        # tile-a's open.json issue is #1002, the family's is #1001: the comment on #1002 records the case but
+        # carries no marker, so the family stays on #1001.
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1002", pixel=0.005), "s1/tile-b": entry("#1001", pixel=0.03),
+                                     "s1/tile-c": entry("#1001", pixel=0.03)})
+        rd = fx.host_report([host("tile-a", pixel=0.035), host("tile-b", pixel=0.031, status="open"), host("tile-c", pixel=0.031, status="open")])
+        fx.run(rd, "--apply")
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "1002")
+        self.assertNotIn("vitro-parity-family:", c["body"])
+        self.assertIn('"link":false', c["body"])
+        write(os.path.join(fx.gh, "issues.json"), json.dumps([{"number": 1002, "title": "Vitro parity: x", "body": "", "comments": [{"body": c["body"]}]}]))
+        rd = fx.host_report([host("tile-a", pixel=0.035), host("tile-b", pixel=0.031, status="open"), host("tile-c", pixel=0.031, status="open"),
+                             host("tile-far", pixel=0.032)], "h2")
+        _, md = fx.run(rd)
+        self.assertIn("| comment | `host · native · tile · pixels · slight` | 4 | #1001 (open.json): 1 new |", md)  # not #1002
+
+    def test_mentions_survive_the_reporter_commenting_on_a_hand_filed_issue(self):
+        reporter = ("<!-- vitro-parity-family: device · native · tile · shape · clear -->\n| `s1/m-tile-dev2` |\n"
+                    '<!-- vitro-parity-state: {"key":"device · native · tile · shape · clear","cases":{"s1/m-tile-dev2":{"shape":0.4}}} -->')
+        fx = Fixture(self.tmp.name, issues=[{"number": 1071, "title": "Vitro parity: an unavailable tile drops its circle",
+                                             "body": "Found by the device parity run. `m-tile-dev` and `tile-a`.",
+                                             "comments": [{"body": reporter}]}])
+        issue = R.Issue(1071, "Vitro parity: an unavailable tile drops its circle", "Found by the device parity run. `m-tile-dev` and `tile-a`.",
+                        [{"body": reporter}])
+        self.assertEqual(issue.mentions, {"m-tile-dev", "tile-a"})  # the hand-written ones, not the reporter's table
+        # Another family the hand-written text names: still linked by the mention, not filed again.
+        rd = fx.device_report([device_card("m-tile-dev", ink=0.08), device_card("tile-a", ink=0.08)])
+        _, md = fx.run(rd)
+        self.assertIn("#1071 (mention)", md)
+        self.assertNotIn("| file |", md)
+
+    def test_an_unlabelled_hand_filed_issue_is_found_by_its_title(self):
+        fx = Fixture(self.tmp.name, issues=[{"number": 1200, "title": "Vitro parity: tile rows", "labels": [],
+                                             "body": "Host. `tile-a` and `tile-b`.", "comments": []},
+                                            {"number": 1201, "title": "Something else", "labels": [], "body": "`tile-c`", "comments": []}])
+        rd = fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.03), host("tile-c", pixel=0.3)])
+        _, md = fx.run(rd)
+        self.assertIn("#1200 (mention)", md)
+        self.assertIn("| file | `host · native · tile · pixels · far` | 1 |", md)
+
+    def test_omitted_measures_are_zero_and_the_slot_delta_is_signed(self):
+        # As ParityOpen/ParityBaseline: an entry without font reads 0, so a font past the threshold is worse; a slot
+        # delta that flips from -1 to +1 is worse though its size is the same.
+        e = entry("#1001", pixel=0.05)
+        del e["font"]
+        e["slotDelta"] = -1
+        fx = Fixture(self.tmp.name, {"s1/tile-a": e, "s1/tile-b": entry("#1001", pixel=0.05)})
+        rd = fx.host_report([host("tile-a", pixel=0.05, font=3.0, status="regression"), host("tile-b", pixel=0.05, slots=(1, 2), status="regression")])
+        fs, _ = R.load([rd], fx.corpus)
+        opened = R.read_open_json(fx.open_json)
+        a, b = sorted(fs, key=lambda f: f.key)
+        self.assertEqual(R.open_record(opened["s1/tile-a"])["font"], 0)
+        self.assertTrue(R.worse_than(a, R.open_record(opened["s1/tile-a"])))
+        self.assertEqual(b.slot_delta, 1)
+        self.assertTrue(R.worse_than(b, R.open_record(opened["s1/tile-b"])))
+        e2 = dict(opened["s1/tile-b"], slotDelta=1)
+        self.assertFalse(R.worse_than(b, R.open_record(e2)))
+
     def test_the_reporter_marker_finds_its_issue(self):
         key = "host · native · tile · pixels · slight"
         body = f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps(
@@ -315,7 +393,7 @@ class OutputTest(unittest.TestCase):
         self.assertIn("[this run](https://example.invalid/run/1)", md)
         self.assertIn("pixels 3.0% > 2.0%", md)
         self.assertIn("Attachments: `tile-a.png`, `tile-b.png`, `tile-c.png`", md)
-        self.assertEqual([c["args"][:2] for c in self.fx.calls()], [["issue", "list"]])  # a dry run only reads
+        self.assertEqual([c["args"][:2] for c in self.fx.calls()], [["issue", "list"]] * 2)  # a dry run only reads
 
     def test_apply_files_with_labels_strips_and_a_state(self):
         rd = self.fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.035)])
@@ -331,7 +409,7 @@ class OutputTest(unittest.TestCase):
         self.assertTrue(path.endswith("img/committed/s1/tile-b.png"))
         self.assertIn(f"]({path})", c["body"])  # gh swaps the reference for the uploaded asset
         st = json.loads(R.STATE_RE.search(c["body"]).group(1))
-        self.assertEqual(st, {"key": "host · native · tile · pixels · slight", "cases": {"s1/tile-a": 0.03, "s1/tile-b": 0.035}})
+        self.assertEqual(st, {"key": "host · native · tile · pixels · slight", "cases": {"s1/tile-a": {"pixels": 0.03}, "s1/tile-b": {"pixels": 0.035}}})
         self.assertIn("filed #9001", md)
 
     def test_an_older_gh_files_without_strips(self):
@@ -407,6 +485,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("pull_request", job)
         self.assertIn("report_issues.py \"$REPORTS\" --apply", job)
         self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated, vitro-parity\]")
+        self.assertIn("    concurrency:\n      group: vitro-parity-issues\n      cancel-in-progress: false\n", job)
         for name, body in jobs.items():
             if name != "vitro-parity-issues":
                 self.assertNotIn("--apply", body, name)

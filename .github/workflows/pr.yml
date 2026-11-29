@@ -525,6 +525,12 @@ jobs:
     if: ${{ !cancelled() && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) || github.event_name == 'schedule') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # One reporter at a time across branches and the nightly, so two runs can't read the same issues and both file
+    # one family. Never cancelled: GitHub keeps one waiting run per group, so a newer one can replace a waiting older
+    # one, whose differences the next run's reports carry again.
+    concurrency:
+      group: vitro-parity-issues
+      cancel-in-progress: false
     permissions:
       contents: read
       issues: write

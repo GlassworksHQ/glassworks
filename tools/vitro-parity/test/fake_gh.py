@@ -23,10 +23,24 @@ with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as fh:
     fh.write(json.dumps(call) + "\n")
 
 if args[:2] == ["issue", "list"]:
+    # --label keeps the issues with that label (an issue without "labels" has "area: vitro"); --search keeps the
+    # ones whose title holds the quoted words, as GitHub's `"…" in:title` does.
     p = os.path.join(d, "issues.json")
     if os.path.isfile(p):
         with open(p, encoding="utf-8") as fh:
-            print(fh.read())
+            text = fh.read()
+        try:
+            issues = json.loads(text)
+        except ValueError:
+            print(text)  # a broken answer, as the test wants it
+            sys.exit(0)
+        if "--label" in args:
+            label = args[args.index("--label") + 1]
+            issues = [i for i in issues if label in i.get("labels", ["area: vitro"])]
+        if "--search" in args:
+            words = args[args.index("--search") + 1].split('"')[1].lower()
+            issues = [i for i in issues if words in i.get("title", "").lower()]
+        print(json.dumps([{k: v for k, v in i.items() if k != "labels"} for i in issues]))
     else:
         print("[]")
 elif args[:2] == ["issue", "create"]:
