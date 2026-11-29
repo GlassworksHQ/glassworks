@@ -24,6 +24,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   when the panel is turned down or muted, and the volume goes back to where it was after each tone.
 
 ### Changed
+- **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
+  Assistant's energy device class, so the Energy dashboard and long-term statistics read it
+  correctly; it had been a raw, unitless number. The base's settings page still shows power only.
 - **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
   rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
   stands out as an alert.

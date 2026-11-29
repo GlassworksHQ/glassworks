@@ -143,7 +143,7 @@ describe('the real frames', () => {
     for (const id of ['aqara-s1-plus', 'lululemon-mirror', 'generic-android']) expect(Object.keys(support(id)).sort(), id).toEqual([...PANE_IDS].sort());
     expect(support('aqara-s1-plus')).toMatchObject({
       assist: ['stable', false], diagnostics: ['stable', true], radio: ['stable', false], sendspin: ['stable', false],
-      timers: ['stable', false], 'time-zone': ['stable', true], 'wall-base': ['alpha', false], 'bluetooth-proxy': ['stable', true],
+      timers: ['stable', false], 'time-zone': ['stable', true], 'wall-base': ['stable', false], 'bluetooth-proxy': ['stable', true],
       camera: ['no', true],
     });
     // the legacy build ships every pane the Mirror has the hardware for, so frame.json rates them (not "planned")
