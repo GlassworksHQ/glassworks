@@ -1328,18 +1328,22 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         volumeRow.addView(volume, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         body.addView(volumeRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(24f) })
 
-        // HA 2026.12's `.controls-row`: Stop, when play or pause is the main control (`secondaryStop`), as a 48 px round
-        // icon button in the secondary text color on the quiet neutral fill. The row's other controls (browse, join,
+        // HA 2026.12's `.controls-row`, 24 px under the volume: Stop, when play or pause is the main control
+        // (`secondaryStop`), a 48 px round icon button on `--ha-color-fill-neutral-quiet-resting` (neutral-05 dark,
+        // neutral-95 light) with its icon in `--ha-color-on-neutral-quiet`. The row's other controls (browse, join,
         // source, sound mode) aren't drawn by the sheet, in either release.
         val stopIcon = MdiIconView(ctx.context)
         val stop = circleButton(stopIcon, "mdi:stop", HaText.ui("ui.card.media_player.media_stop"), 48f, 24f) { media("media_stop") }
-        stopIcon.setIcon("mdi:stop", theme.secondaryTextColor)
+        stopIcon.setIcon("mdi:stop", ThemeResolver.parseColor(theme.vars["ha-color-on-neutral-quiet"])
+            ?: if (theme.dark) 0xFFB1B1B1.toInt() else 0xFF7A7A7A.toInt())
+        (stop.background as GradientDrawable).setColor(ThemeResolver.parseColor(theme.vars["ha-color-fill-neutral-quiet-resting"])
+            ?: if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt())
         val controlsRow = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             addView(stop, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
         }
-        body.addView(controlsRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
+        body.addView(controlsRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(24f) })
 
         return { s ->
             val playing = s?.state == "playing"

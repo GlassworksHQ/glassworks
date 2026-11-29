@@ -126,7 +126,7 @@ so the harness checks both looks.
 follow the connected HA, because the old look costs a branch or a constant to keep: the graph and timeline
 down-sampling and the quiet-stretch hold, the timeline's theme colors, the cover buttons and active color, the
 timer's `finishes_at`, the to-do list's rows, a custom theme's primary palette, a group's attribute values, the media card's Stop for a paused player, the fan speed width rule, the gauge's single level, the weather extrema, the release-notes
-request's `language`, and the cover and media player More Info routing. Reading the new release-notes answer and the
+request's `language`, the cover More Info routing, and the media sheet's secondary Stop. Reading the new release-notes answer and the
 `timer_list` tables need no check: an older HA never sends them.
 
 ## What it rules out

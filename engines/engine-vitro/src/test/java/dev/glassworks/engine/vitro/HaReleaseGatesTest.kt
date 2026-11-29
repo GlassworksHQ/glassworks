@@ -37,6 +37,11 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import java.io.File
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -154,5 +159,51 @@ class HaReleaseGatesTest {
             return spec.lines.sumOf { it.xs.size }
         }
         assertEquals(points("2026.11.3") + 1, points("2026.12.0"))
+    }
+
+    private fun mediaSheet(version: String): MoreInfoSheet {
+        val store = EntityStore()
+        // Playing, with Pause, Stop and Play (1 | 4096 | 16384): 2026.12's dialog moves Stop to its secondary row.
+        store.putLocal(EntityState("media_player.lounge", "playing", mapOf(
+            "supported_features" to (1 or 4096 or 16384), "friendly_name" to "Lounge", "media_title" to "Evening Set",
+            "media_artist" to "The Parity Band", "volume_level" to 0.4)))
+        // Attached to a window, as on a panel: the sheet binds the entity's state once it is.
+        return MoreInfoSheet(ctx(version, store)) {}.also {
+            activity.setContentView(it)
+            it.show("media_player.lounge")
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun theMediaSheetDrawsTheSecondaryStopOnlyFrom202612() {
+        fun stopShown(version: String): Boolean {
+            val sheet = mediaSheet(version)
+            return all(sheet).any { shown(sheet, it) && it.contentDescription?.toString() == "Stop" }
+        }
+        assertFalse(stopShown("2026.11.3"))
+        assertTrue(stopShown("2026.12.0"))
+    }
+
+    /**
+     * The media sheet as drawn for each release, at the S1's size and density in the dark theme, written to
+     * build/vitro-mockups/ for the PR (not compared: the Stop's gate is checked above).
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun theMediaSheetMockups() {
+        val out = File("build/vitro-mockups").apply { mkdirs() }
+        for (version in listOf("2026.11.3", "2026.12.0")) {
+            val sheet = mediaSheet(version)
+            val w = activity.resources.displayMetrics.widthPixels
+            val h = activity.resources.displayMetrics.heightPixels
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, w, h)
+            ShadowLooper.idleMainLooper()
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            sheet.draw(Canvas(bmp))
+            File(out, "more-info-media-$version.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 }
