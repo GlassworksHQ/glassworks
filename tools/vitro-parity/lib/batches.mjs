@@ -3,6 +3,8 @@
 //
 // Touches: nothing (pure functions over parsed corpus cases and their references).
 //
+// A screen holds at most 6 community cards (`custom:`): Vitro draws many in islands, each its own GeckoView page.
+//
 // The rules that keep a batch's cards from changing each other:
 //   - One card per section, one section per row: a Sections view of `max_columns: span` whose every section spans
 //     every column. Each card is as wide as in its own case's view (the host capture's, `max_columns: span` too), and
@@ -75,7 +77,15 @@ export function mergeFixture(into, fx) {
  * the case's height in CSS px (its reference's crop), [budget] the screen's CSS height, [maxCards] the most cards on
  * one screen. A case taller than the budget gets a screen of its own.
  */
-export function planBatches(cases, { heightOf, budget, maxCards = 50, gap = 24, prefix = 'b' }) {
+/**
+ * How many community cards (`custom:`) a case draws, nested ones included. Vitro draws many of them in islands, each its
+ * own browser page, and a screen of a dozen islands over HA's own page ran an API 29 emulator out of memory.
+ */
+export function customCards(c) {
+  return (JSON.stringify(c.card || c.view_config || {}).match(/"type":\s*"custom:/g) || []).length;
+}
+
+export function planBatches(cases, { heightOf, budget, maxCards = 50, maxCustom = 6, gap = 24, prefix = 'b' }) {
   const open = []; // {key, cases, fixture, height}
   const out = [];
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -83,22 +93,24 @@ export function planBatches(cases, { heightOf, budget, maxCards = 50, gap = 24, 
     const key = batchKey(c);
     const h = heightOf(c) + gap;
     if (c.view_config) {
-      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h });
+      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, custom: customCards(c) });
       continue;
     }
     let placed = false;
     for (const b of open) {
       if (b.key !== key || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
+      if (b.custom + customCards(c) > maxCustom && b.cases.length) continue;
       const trial = structuredClone(b.fixture);
       if (!mergeFixture(trial, c.fixture)) continue;
       b.fixture = trial;
       b.cases.push(c);
       b.height += h;
+      b.custom += customCards(c);
       placed = true;
       break;
     }
     if (!placed) {
-      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h };
+      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, custom: customCards(c) };
       open.push(b);
       out.push(b);
     }

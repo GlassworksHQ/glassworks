@@ -699,11 +699,14 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          for f in build/vitro-parity-device/*/run-*.json; do
-            [ -f "$f" ] && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(f"Shard {d[\"shard\"]}: {d[\"screens\"]} screens in {d[\"ms\"]//1000} s, {d[\"launches\"]} app start(s), {len(d[\"failures\"])} card(s) failed alone\n")' "$f" >> "$GITHUB_STEP_SUMMARY"
-          done
+          python3 - build/vitro-parity-device/*/run-*.json >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          import json, sys
+          for path in sys.argv[1:]:
+              d = json.load(open(path))
+              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"])))
+          PY
           for f in engines/engine-vitro/build/reports/vitro-parity-device/*/report.md; do
-            [ -f "$f" ] && head -c 60000 "$f" >> "$GITHUB_STEP_SUMMARY"
+            if [ -f "$f" ]; then head -c 60000 "$f" >> "$GITHUB_STEP_SUMMARY"; fi
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

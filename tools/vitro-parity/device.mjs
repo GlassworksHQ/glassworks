@@ -44,7 +44,7 @@ function fail(msg) {
 }
 
 function parse(argv) {
-  const o = { frames: 's1', out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '50', timeout: '90', shard: '0/1' };
+  const o = { frames: 's1', out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '50', timeout: '60', shard: '0/1' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
@@ -67,6 +67,19 @@ async function adb(...a) {
   return stdout.replace(/\r/g, '');
 }
 const shell = (cmd) => adb('shell', cmd);
+
+/** Until Android's system answers again (boot completed and the activity manager up), up to 4 minutes. */
+async function waitForSystem() {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 240000) {
+    try {
+      const booted = (await shell('getprop sys.boot_completed')).trim() === '1';
+      if (booted && /package:/.test(await shell('pm path android'))) return;
+    } catch { /* adbd restarting */ }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  throw new Error("the emulator's system didn't come back in 4 minutes");
+}
 
 /** A case id glob (`m-tile-*`) as a RegExp. */
 const globRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
@@ -120,26 +133,31 @@ async function main() {
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
   if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
-  await adb('root').catch(() => {});
-  await adb('wait-for-device');
-  await new Promise((r) => setTimeout(r, 1500));
-  const whoami = (await shell('id -u')).trim();
-  if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
   const home = JSON.parse(readFileSync(join(CORPUS, 'home.json'), 'utf8'));
   const tz = home.config?.time_zone;
-  const deviceTz = (await shell('getprop persist.sys.timezone')).trim();
-  if (tz && deviceTz !== tz) {
-    await shell(`setprop persist.sys.timezone ${tz}`);
-    console.log(`device parity: time zone ${deviceTz || '(none)'} -> ${tz} (start the emulator with -timezone ${tz} to skip this)`);
-  }
   const sizePx = `${Math.round(frame.width * frame.density)}x${Math.round(budget * frame.density)}`;
   const dpi = Math.round(frame.density * 160);
-  for (const cmd of [
-    'settings put global window_animation_scale 0', 'settings put global transition_animation_scale 0',
-    'settings put global animator_duration_scale 0', 'settings put global auto_time 0', 'settings put global auto_time_zone 0',
-    'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',
-    `wm size ${sizePx}`, `wm density ${dpi}`, 'input keyevent KEYCODE_WAKEUP', 'wm dismiss-keyguard',
-  ]) await shell(cmd).catch((e) => console.warn(`  ${cmd}: ${e.message}`));
+  // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
+  // time zone, animations and automatic time off, the screen's size and density.
+  const prepare = async () => {
+    await adb('root').catch(() => {});
+    await adb('wait-for-device');
+    await waitForSystem();
+    const whoami = (await shell('id -u')).trim();
+    if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
+    const deviceTz = (await shell('getprop persist.sys.timezone')).trim();
+    if (tz && deviceTz !== tz) {
+      await shell(`setprop persist.sys.timezone ${tz}`);
+      console.log(`device parity: time zone ${deviceTz || '(none)'} -> ${tz} (start the emulator with -timezone ${tz} to skip this)`);
+    }
+    for (const cmd of [
+      'settings put global window_animation_scale 0', 'settings put global transition_animation_scale 0',
+      'settings put global animator_duration_scale 0', 'settings put global auto_time 0', 'settings put global auto_time_zone 0',
+      'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',
+      `wm size ${sizePx}`, `wm density ${dpi}`, 'input keyevent KEYCODE_WAKEUP', 'wm dismiss-keyguard',
+    ]) await shell(cmd).catch((e) => console.warn(`  ${cmd}: ${e.message}`));
+  };
+  await prepare();
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
   // The fake HA with every screen of this shard as one view of the harness dashboard.
@@ -257,8 +275,11 @@ async function main() {
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const controlPort = server.address().port;
-  await adb('reverse', `tcp:${controlPort}`, `tcp:${controlPort}`);
-  await adb('reverse', `tcp:${fakePort}`, `tcp:${fakePort}`);
+  const reverse = async () => {
+    await adb('reverse', `tcp:${controlPort}`, `tcp:${controlPort}`);
+    await adb('reverse', `tcp:${fakePort}`, `tcp:${fakePort}`);
+  };
+  await reverse();
 
   await shell('logcat -c').catch(() => {});
   const t0 = Date.now();
@@ -272,8 +293,11 @@ async function main() {
       child.stdout.on('data', (d) => { log += d; });
       child.stderr.on('data', (d) => { log += d; });
       // A screen that takes longer than twice its budget is stopped: the instrumentation ends, and the batch is retried.
+      let stopped = false;
       const watchdog = setInterval(() => {
-        if (current && Date.now() - currentStart > 2 * timeoutMs + 30000) {
+        // Each engine has the screen's budget (`--timeout`) inside the app; past both plus a minute, it's stuck.
+        if (current && !stopped && Date.now() - currentStart > 2 * timeoutMs + 60000) {
+          stopped = true;
           console.warn(`  ${current.id}: no result in ${Math.round((Date.now() - currentStart) / 1000)} s, stopping the app`);
           shell(`am force-stop ${PKG}`).catch(() => {});
         }
@@ -281,10 +305,21 @@ async function main() {
       const code = await new Promise((ok) => child.on('exit', ok));
       clearInterval(watchdog);
       const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
+      // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
+      // restarted adbd forgets its reverse ports), and only then draw the next screen.
+      if (code !== 0) {
+        const up = await shell('pm path android').then((o) => /package:/.test(o)).catch(() => false);
+        if (!up || /Can't connect to activity manager|device offline|not found/.test(log)) {
+          console.warn("  the emulator's system restarted: waiting for it, then setting it up again");
+          await prepare();
+          await reverse();
+          await setClock(nowEpoch);
+        }
+      }
       if (current) {
         const b = current;
         current = null;
-        const why = crashed ? 'crash' : 'timeout';
+        const why = stopped || !crashed ? 'timeout' : 'crash';
         const tail = (await shell('logcat -d -t 400 *:E').catch(() => '')).split('\n').filter((l) => /FATAL|AndroidRuntime|VitroDeviceParity|Exception/.test(l)).slice(-30).join('\n');
         if (b.cases.length === 1) {
           failures[b.cases[0]] = { why, batch: b.id, log: tail.slice(0, 4000) };

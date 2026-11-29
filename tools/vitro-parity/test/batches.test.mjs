@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { batchKey, batchView, halves, mergeFixture, planBatches, shard, skipReason } from '../lib/batches.mjs';
+import { batchKey, batchView, customCards, halves, mergeFixture, planBatches, shard, skipReason } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -45,6 +45,14 @@ test('the height budget and the card cap close a screen', () => {
   assert.equal(planBatches(cases, { heightOf: () => 10, budget: 1000, maxCards: 4 }).length, 3);
   // A case taller than the budget still gets a screen.
   assert.equal(planBatches([sensor('x')], { heightOf: () => 5000, budget: 1000 }).length, 1);
+});
+
+test('a screen holds a few community cards at most: each island is a browser page', () => {
+  const bubble = (i) => ({ id: `bubble-${i}`, card: { type: 'custom:bubble-card', entity: `light.l${i}` }, fixture: { states: { [`light.l${i}`]: { state: 'on' } } } });
+  const stack = { id: 'stack', card: { type: 'vertical-stack', cards: [{ type: 'custom:bar-card' }, { type: 'custom:bar-card' }] }, fixture: { states: {} } };
+  assert.equal(customCards(stack), 2);
+  const b = planBatches(Array.from({ length: 13 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000 });
+  assert.deepEqual(b.map((x) => x.cases.length), [6, 6, 1]);
 });
 
 test('each card gets a section of its own, at its case width', () => {
