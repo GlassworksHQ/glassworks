@@ -55,11 +55,12 @@ class S1Device(
     fun section(context: Context, release: FrameRelease? = null, installs: Boolean = false, running: (String) -> Pane?): SettingsSection {
         val wallBase = PanePrefs(context).wallBase
         return SettingsSection(GenericAndroid.DEVICE, TITLE, listOfNotNull(
-            SettingsItem.Switch(BLOCK_TITLE, "Stops ha_master, the native Aqara gateway service, unless the wall base needs it", { wallBase.blockAqaraCloud }) { v, done ->
+            SettingsItem.Switch(BLOCK_TITLE, "Keeps Aqara's software off the internet and stops its gateway service, unless the wall base needs it", { wallBase.blockAqaraCloud }) { v, done ->
                 wallBase.blockAqaraCloud = v
                 done(null)
             },
             SettingsItem.Info({ DAEMON_TITLE }, { daemon(running) }),
+            SettingsItem.Info({ NETWORK_TITLE }, { network() }),
             appsReadable(context).takeIf { it }?.let { SettingsItem.Info({ APPS_TITLE }, { apps(context) }) },
             SettingsItem.Link(RADIO_TITLE, radioMode(running), section = "radio"),
             GenericAndroid.silentUpdatesItem(context) { rootService()?.let { SilentUpdates.read(context, it) } },
@@ -83,6 +84,9 @@ class S1Device(
     private fun daemon(running: (String) -> Pane?): String =
         running("wall-base")?.entities()?.firstOrNull { it.objectId == "aqara_cloud" }?.shownState()?.takeIf { it.isNotBlank() && it != "unknown" }
             ?: cached("daemon", cloud::daemonState)?.ifBlank { null } ?: "Unknown"
+
+    /** The frame agent's block of Aqara's internet access, in a few words ([AqaraCloud.BLOCK_STATUS]). */
+    private fun network(): String = cached("network", cloud::networkBlock)?.let(::networkText) ?: "Checking"
 
     /** The radio pane's `Radio mode`, else the mode the root helper was asked for. */
     private fun radioMode(running: (String) -> Pane?): String =
@@ -112,9 +116,19 @@ class S1Device(
         const val TITLE = "S1 Plus"
         const val BLOCK_TITLE = "Block Aqara cloud"
         const val DAEMON_TITLE = "Aqara cloud daemon"
+        const val NETWORK_TITLE = "Aqara's internet access"
         const val APPS_TITLE = "Aqara apps"
         const val RADIO_TITLE = "Radio mode"
         const val STALE_MS = 5_000L
+
+        /** The agent's status as the row says it: blocked (and whether names are checked), allowed, or why not. */
+        fun networkText(status: String): String = when {
+            status.isBlank() -> "Not blocked: this panel's frame agent can't block it yet"
+            status == "off" -> "Allowed"
+            status.startsWith("on:") && status.contains("names not checked") -> "Blocked, except lookups of Aqara's names"
+            status.startsWith("on:") -> "Blocked"
+            else -> "Not blocked: ${status.removePrefix("error: ")}"
+        }
 
         /** frames/aqara-s1-plus/tools/debloat/debloat.sh's list and its launcher, in its order, with a name for each. */
         val AQARA_APPS = mapOf(
