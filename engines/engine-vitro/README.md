@@ -84,7 +84,7 @@ administrator changes the dashboards, so a dashboard made admin only leaves a no
 | A dashboard marked **Admin only**, in its settings or in the sidebar's | Drawn | Not drawn. Home Assistant's frontend takes the link and opens the user's default dashboard instead, which Vitro draws again if it can |
 | The panel's list of dashboards | Every dashboard | The ones the user may open |
 | A card that can't be built, or a card whose config Home Assistant rejects | The error card, titled "Configuration error" | The error card's icon alone |
-| A tile or plant card whose entity Home Assistant doesn't have | The warning card, titled "Entity not found" | The warning card's icon alone |
+| A card or entities row whose entity Home Assistant doesn't have, or removes while the dashboard is open | The warning card, titled "Entity not found" | The warning card's icon alone |
 
 ## How it works
 
