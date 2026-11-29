@@ -84,37 +84,9 @@
   "owner": "#799",
   "reason": "Entity card: icons of unavailable entities are blue where HA's are grey (the value line and a light's 'On' match HA now)"
  },
- "s1/m-mushroom-alarm-alarm-control-panel-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
- },
- "s1/m-mushroom-chip-weather-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom weather chip, unavailable: HA shows 'Unavailable ⸱ Unknown' with no icon; Vitro shows 'Unavailable' with a cloud icon"
- },
- "s1/m-mushroom-climate-climate-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
- },
- "s1/m-mushroom-cover-cover-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
- },
- "s1/m-mushroom-entity-sensor-temperature": {
-  "owner": "#799",
-  "reason": "Mushroom icon colors and state line: Vitro uses HA's tile colors and extras ('80%') where Mushroom uses its own renderIcon colors (blue while active, orange light, green fan) and the plain state"
- },
- "s1/m-mushroom-entity-sensor-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
- },
  "s1/m-mushroom-fan-fan-on-no-speed": {
   "owner": "#799",
   "reason": "Mushroom fan with show_percentage_control on a fan without speeds: HA keeps the card's two-row height with the info centred; Vitro collapses it to one row"
- },
- "s1/m-mushroom-fan-fan-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
  },
  "s1/m-mushroom-light-collapsible-light-on-dimmed": {
   "owner": "#799",
@@ -127,18 +99,6 @@
  "s1/m-mushroom-light-horizontal-light-on-dimmed": {
   "owner": "#799",
   "reason": "Mushroom layout: horizontal: the slider is a 36 px square at the card's end where Mushroom fills the free width (fixed in #928's mushroom-light-horizontal)"
- },
- "s1/m-mushroom-light-light-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
- },
- "s1/m-mushroom-number-number-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
- },
- "s1/m-mushroom-select-select-unavailable": {
-  "owner": "#799",
-  "reason": "Mushroom card, unavailable: HA draws Mushroom's orange '?' badge on the icon (and keeps the alarm's disabled button); Vitro draws neither"
  },
  "s1/mushroom-light-horizontal": {
   "owner": "#799",

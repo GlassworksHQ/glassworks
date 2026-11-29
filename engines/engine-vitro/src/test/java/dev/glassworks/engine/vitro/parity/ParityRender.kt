@@ -352,6 +352,21 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         HaDisplay.applyTranslations(JSONObject().put("resources", labels.optJSONObject("entity") ?: JSONObject()), false, platforms)
     }
 
+    /**
+     * HA's compressed `subscribe_entities` event for a case's `before` states: each entity added (`a`) with its state
+     * and attributes, or removed (`r`) when it's `null`.
+     */
+    private fun beforeEvent(states: JSONObject): JSONObject {
+        val added = JSONObject()
+        val removed = org.json.JSONArray()
+        for (id in states.keys()) {
+            val st = states.optJSONObject(id)
+            if (st == null) removed.put(id)
+            else added.put(id, JSONObject().put("s", st.optString("state")).put("a", st.optJSONObject("attributes") ?: JSONObject()))
+        }
+        return JSONObject().put("a", added).put("r", removed)
+    }
+
     private fun renderWithDisplay(case: ParityCase, ref: ParityReference?): VitroRender {
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
@@ -361,6 +376,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
         // Without a reference nothing is known, and nothing is missing.
         if (ref != null) store.markSnapshot(emptySet())
+        // A state-change case: the `before` states first ([ParityCase.before]).
+        case.before?.let { store.applyCompressedEvent(beforeEvent(it.getJSONObject("states"))) }
         val templates = ref?.templates.orEmpty()
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
@@ -418,6 +435,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             var h = frame.pxHeight
             layout(view, w, h)
             settle(view, ref, w, h)
+            if (case.before != null) {
+                // Then the reference's states, as HA's subscription would send them, and the card draws again.
+                ref?.states?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
+                layout(view, w, h)
+                settle(view, ref, w, h)
+            }
             // A More Info case (#885): the sheet opens over the view, as a tap on the card opens it, at the panel's size
             // (HA's dialog is shot in the window as it shows it). Its surface is the one slot.
             case.moreInfo?.let { id ->

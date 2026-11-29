@@ -87,6 +87,15 @@ Before: `exp/vitro` at 117d1026c. After: this branch.
 | C11 | Keyboard focus | `border-color` and a 1 px ring in `--tile-color` | Android's focus highlight | differs | differs | — |
 | C12 | Color transitions | 180 ms on the icon and its shape | `tintBadge` | match | match | — |
 
+## State changes
+
+| Change | HA | Checked by |
+|---|---|---|
+| Unavailable → on | The orange `!` badge goes, the icon takes the state color | `tile-transition-unavailable-to-on` |
+| Missing → found | The warning gives way to the tile | `tile-transition-missing-to-found` |
+| A timer finishing | The icon blinks (T9), only at the finish | `TileSourcePortTest.aTimerBlinksWhenItFinishesButNotWhenTheFinishIsSeenLate` |
+| An alarm or lock leaving a pulsing state | The pulse stops, the icon whole | `TileSourcePortTest.thePulseRunsOnlyWhileTheTileIsDrawn` |
+
 ## What changes in 2026.12 (`20261125.1`)
 
 `hui-tile-card.ts`, its helpers, its badges, `ha-tile-container`, `ha-tile-info` and `ha-tile-badge` are unchanged.
