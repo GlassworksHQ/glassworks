@@ -345,17 +345,29 @@ class ParityReference(val png: File, val json: JSONObject) {
     /**
      * The HA text runs. Read inside the per-case check, and checked like the slots: a run without a finite size or
      * rectangle fails its case, not the report of every case (NaN can't go into report.json).
+     *
+     * A run that only touches its slot (it overlaps it by 1 px or less) is the card next to it's: references taken
+     * before capture.mjs asked for more than that kept such a run under both slots (the tablet's dense Mushroom view:
+     * an ellipsized name whose box ends 0.11 px past the next card's left edge), and Vitro's card never shows it.
      */
-    val texts: List<RefText> get() = json.optJSONArray("texts")?.let { a ->
-        (0 until a.length()).map { i -> i to a.getJSONObject(i) }.map { (i, it) ->
-            val size = it.optDouble("size")
-            require(size.isFinite()) { "reference text $i has a missing or invalid size" }
-            RefText(it.optInt("slot"), it.getString("text"), CssRect.finite(it, "text $i"), size, it.optInt("weight", 400), it.optString("transform", "none"),
-                if (it.has("clipped")) it.optBoolean("clipped") else null)
-        }
-    }.orEmpty()
+    val texts: List<RefText> get() {
+        // A reference without readable slots fails on them where the slots are checked, not here.
+        val slotRects = runCatching { slots }.getOrDefault(emptyList())
+        return json.optJSONArray("texts")?.let { a ->
+            (0 until a.length()).map { i -> i to a.getJSONObject(i) }.map { (i, it) ->
+                val size = it.optDouble("size")
+                require(size.isFinite()) { "reference text $i has a missing or invalid size" }
+                RefText(it.optInt("slot"), it.getString("text"), CssRect.finite(it, "text $i"), size, it.optInt("weight", 400), it.optString("transform", "none"),
+                    if (it.has("clipped")) it.optBoolean("clipped") else null)
+            }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
+        }.orEmpty()
+    }
 
     companion object {
+        /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
+        internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =
+            box.right <= 1.0 || box.x >= slot.w - 1.0 || box.bottom <= 1.0 || box.y >= slot.h - 1.0
+
         fun find(root: File, frame: ParityFrame, case: ParityCase): ParityReference? {
             val png = File(root, "refs/${frame.id}/${case.id}.png")
             val json = File(root, "refs/${frame.id}/${case.id}.json")

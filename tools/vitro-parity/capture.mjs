@@ -384,7 +384,9 @@ const TEXTS_JS = (slot) => {
   // The element that lays [e] out: the <slot> it is assigned to (its box sits in the shadow root's flat tree, where
   // Mushroom's `.primary` cuts the line with an ellipsis), else its parent, else its shadow root's host.
   const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
-  const within = (r) => r.width > 0 && r.height > 0 && r.right > slot.x - scrollX - 1 && r.left < slot.x - scrollX + slot.w + 1 && r.bottom > slot.y - scrollY - 1 && r.top < slot.y - scrollY + slot.h + 1;
+  // More than a pixel inside the slot: a run that only touches it is the next card's (an ellipsized name whose box ends
+  // a fraction of a pixel past the next card's edge), and ParityReference.texts drops such a run from older references.
+  const within = (r) => r.width > 0 && r.height > 0 && r.right > slot.x - scrollX + 1 && r.left < slot.x - scrollX + slot.w - 1 && r.bottom > slot.y - scrollY + 1 && r.top < slot.y - scrollY + slot.h - 1;
   const visible = (el) => {
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const s = getComputedStyle(e);
