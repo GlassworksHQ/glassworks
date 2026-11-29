@@ -355,6 +355,27 @@ attempt 9), then `adb reboot`.
 - The panel was restored as found without another reboot: the module removed, then a detached `stop adbd`, both
   unmounts and `start adbd` (exe `f1226080`, `libadbd.so` `ae8f0bc1`, no mounts), and `adb_keys` is METIS's key again.
 
+**Attempt 11: run 20i, the agent's key-list rewrites on the panel** (2026-11-29, verified; driven from METIS, the agent
+pinned at `983ceebe`, `trial.sh` as in attempt 9). After the review fixes every `adb_keys` rewrite goes through one
+checked builder, and the "once" record keeps a line per computer, in milliseconds. The container runs Debian's tools,
+so this run checked them on the panel's mksh and toybox, with a check after every request that METIS's own lines were
+still there.
+- **The key list kept every line it should.** The installer's key put back at the agent's start made 3 lines (H1).
+  Allow (K1) added one line, and the first 3 still hashed to H1. Two Allow once answers (K2, K3) left the file as it
+  was. Remove (K1) brought it back to H1 byte for byte, with its final newline. The owner, mode and label
+  (`1000:2000`, `640`, `adb_keys_file`) held throughout, no temporary file was left, and METIS's two lines were
+  there after every request.
+- **Allow and Allow once let the waiting computers in live,** with METIS on USB: `CNXN` 3.9 s, 4.1 s and 3.5 s after
+  the request, and a shell each time.
+- **The record formats:** the agent's own asking record reads `<epoch>.<ms>` (`….080`), and the copy published for the
+  app keeps whole seconds. `adb-once` held two lines, one per computer (`<epoch>.<ms> FP2` and `<epoch>.<ms> FP3`),
+  root `0600`, and neither computer showed as asking again.
+- Requests with no computer asking (a client script that didn't start) answered `none-asking` and left the list
+  as it was.
+- The panel was restored as found: trial ended, both files stock, no mounts, `adb_keys` back to H0. Android's
+  `adb_temp_keys.xml` keeps entries for the three throwaway keys until it expires them; their private halves are
+  deleted.
+
 ## Result
 
 | Question | Answer | Evidence |
