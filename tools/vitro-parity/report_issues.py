@@ -1,0 +1,916 @@
+#!/usr/bin/env python3
+"""Files Vitro's parity differences as GitHub issues, one per family of cases that share a cause.
+
+What it touches: reads parity report folders (report.json and img/, the host harness's and the device run's, the same
+ones summary.py reads) and the corpus (open.json, corpus/<case>.json). It prints Markdown (for a job summary) and
+writes nothing else. With --apply it also files issues and comments through `gh` (GH_TOKEN with `issues: write`),
+and with --write-open-json it relinks open.json entries to the issues it filed. No device, no HA.
+
+    python3 tools/vitro-parity/report_issues.py <report dir>...            # dry run: what it would file or comment
+    python3 tools/vitro-parity/report_issues.py <report dir>... --apply    # files them (CI: pushes to main, nightly)
+
+A report dir is a folder with report.json, or any folder above such folders (a downloaded artifact, the device run's
+shards): every report.json under it is read.
+
+A family is one source (host or device), one card type (custom: dropped; a Bubble Card's card_type; a generic
+transition, such as an entity that disappears, is one subject across cards), one route (native or island), one failing
+check (the one that fails worst) and one band of how far over its threshold it is (slight under 2×, clear under 5×,
+far beyond). Each family is filed once. A family is linked to an issue when one of its cases is in open.json with an
+`issue`, when an open issue carries the reporter's marker for its key, or when an open "Vitro parity" issue filed by
+hand names one of its cases; it then gets a comment only when the run shows a case that issue doesn't know yet, or a
+case worse than what was recorded for it. Otherwise it's left alone. Only regressions and open bugs are looked at:
+known drift (baseline.json), errors and cases without a reference aren't filed. Cases from a local corpus are never
+filed.
+
+--split '#1077' treats open.json's links to that issue as not there, so its cases group into their own families: the
+family with most of them keeps the issue (the reporter adds its marker in a comment) and the rest are filed new; with
+--write-open-json the entries move to the new issues (their measures stay as they are).
+"""
+import argparse
+import glob
+import shlex
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
+PARITY = os.path.join(REPO_ROOT, "engines", "engine-vitro", "src", "test", "parity")
+
+MARKER = "vitro-parity-family"
+STATE = "vitro-parity-state"
+MARKER_RE = re.compile(r"<!--\s*" + MARKER + r":\s*(.+?)\s*-->")
+STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
+
+# The host harness's thresholds (Threshold in ParityModel.kt) and how much worse a known case may get before the
+# harness calls it a regression (ParityBaseline's slack in ParityReport.kt). test_report_issues checks both against
+# the Kotlin.
+HOST_THRESHOLD = {"pixels": 0.02, "bounds": 2.0, "font": 1.0, "texts": 0, "region": 0.10}
+# The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
+DEVICE_GATES = {"ink": 0.05, "shape": 0.80, "weight": 0.06, "width": 0.03, "size": 2.0}
+# How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
+SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
+         "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "text-missing": 0.5, "text-extra": 0.5,
+         "text-cut": 0.5, "text-chars": 0.5, "text": 0.5}
+UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
+
+# Transitions the transitions generator makes for every card: one cause across card types.
+GENERIC_TRANSITIONS = ("added-to-removed", "removed-to-added", "available-to-unavailable", "unavailable-to-available")
+
+# Categorical checks rank first (a missing card or text is the cause, whatever the pixels say), in this order.
+CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+
+CHECK_WORDS = {
+    "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "texts": "texts found",
+    "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
+    "size": "text size", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
+    "text-chars": "text characters", "text": "text",
+}
+
+
+# ---------------------------------------------------------------------------------------------------------------- input
+
+class Finding:
+    """One case's difference in one report: which checks fail and by how much (each check's badness: larger is worse)."""
+
+    def __init__(self, source, frame, case, status, checks, shown, image, reasons, report_dir):
+        self.source, self.frame, self.case, self.status = source, frame, case, status
+        self.checks = checks          # check -> badness, only the failing ones
+        self.shown = shown            # check -> text for the issue ("9.1% > 2.0%")
+        self.image = image            # absolute path of the HA | Vitro | diff strip, or None
+        self.reasons = reasons
+        self.report_dir = report_dir
+        self.primary = primary(source, checks)
+
+    @property
+    def key(self):
+        return f"{self.frame}/{self.case}"
+
+    @property
+    def badness(self):
+        return self.checks[self.primary]
+
+
+def ratio(source, check, badness):
+    """How far over its threshold a check is (1 = at it)."""
+    if source == "host":
+        if check in ("cards", "texts"):
+            return badness
+        return badness / HOST_THRESHOLD[check]
+    if check.startswith("text") or check == "cards":
+        return badness
+    if check == "shape":
+        return badness / (1 - DEVICE_GATES["shape"])
+    return badness / DEVICE_GATES[check]
+
+
+def primary(source, checks):
+    for c in CATEGORICAL:
+        if c in checks:
+            return c
+    return max(checks, key=lambda c: (ratio(source, c, checks[c]), c))
+
+
+def band(source, check, badness):
+    if check in ("cards", "texts") or check.startswith("text"):
+        return "one" if badness <= 1 else "several"
+    r = ratio(source, check, badness)
+    return "slight" if r < 2 else "clear" if r < 5 else "far"
+
+
+def pct(v):
+    return f"{v * 100:.1f}%"
+
+
+def host_checks(r, threshold):
+    """The host harness's failing checks for one result, from its numbers (ParityMeasure.over in ParityReport.kt)."""
+    if "pixelTolerant" not in r:
+        return {}, {}
+    t = dict(HOST_THRESHOLD, **{k: v for k, v in threshold.items() if k in HOST_THRESHOLD})
+    if "pixel" in threshold:
+        t["pixels"] = threshold["pixel"]
+    if "missingText" in threshold:
+        t["texts"] = threshold["missingText"]
+    checks, shown = {}, {}
+    ha, vi = len(r.get("slotsHa") or []), len(r.get("slotsVitro") or [])
+    if ha != vi:
+        checks["cards"] = abs(vi - ha)
+        shown["cards"] = f"HA {ha}, Vitro {vi}"
+    if r["pixelTolerant"] > t["pixels"]:
+        checks["pixels"] = r["pixelTolerant"]
+        shown["pixels"] = f"{pct(r['pixelTolerant'])} > {pct(t['pixels'])}"
+    if r.get("region", 0) > t["region"]:
+        checks["region"] = r["region"]
+        shown["region"] = f"Δ{r['region']:.2f} > {t['region']:.2f}"
+    bounds = UNBOUNDED if r.get("bounds") is None else r["bounds"]
+    if bounds > t["bounds"]:
+        checks["bounds"] = bounds
+        shown["bounds"] = f"Δ{'∞' if bounds >= UNBOUNDED else f'{bounds:.1f}'} px > {t['bounds']:.0f}"
+    if r.get("fontDelta", 0) > t["font"]:
+        checks["font"] = r["fontDelta"]
+        shown["font"] = f"Δ{r['fontDelta']:.1f} px > {t['font']:.0f}"
+    missing = r.get("missingTexts") or []
+    if len(missing) > t["texts"]:
+        checks["texts"] = len(missing)
+        shown["texts"] = f"{len(missing)} missing: " + ", ".join(f"“{m[:40]}”" for m in missing[:3])
+    return checks, shown
+
+
+TEXT_KINDS = (("not in Vitro", "text-missing"), ("extra in Vitro", "text-extra"), ("cut differently", "text-cut"),
+              ("shows other characters", "text-chars"))
+
+
+def device_checks(card, reasons):
+    """The device run's failing gates for one card (Gates.failures and Card.finding in DeviceParityReportTest.kt)."""
+    checks, shown = {}, {}
+    for x in reasons:
+        if "card slot" in x or "draws a card" in x:
+            m = re.search(r"(\d+) card slot\(s\), Vitro (\d+)", x)
+            checks["cards"] = abs(int(m.group(2)) - int(m.group(1))) if m else 1
+            shown["cards"] = x
+    g = (card or {}).get("device") or {}
+    if g:
+        if g.get("ink", 0) > DEVICE_GATES["ink"]:
+            checks["ink"] = g["ink"]
+            shown["ink"] = f"{pct(g['ink'])} > {pct(DEVICE_GATES['ink'])}"
+        if g.get("ssim") is not None and g["ssim"] < DEVICE_GATES["shape"]:
+            checks["shape"] = 1 - g["ssim"]
+            shown["shape"] = f"SSIM {g['ssim']:.2f} < {DEVICE_GATES['shape']:.2f}"
+        for k in ("weight", "width"):
+            v = g.get(k)
+            if v is not None and abs(v) > DEVICE_GATES[k]:
+                checks[k] = abs(v)
+                shown[k] = f"{v * 100:+.1f}% (“{(g.get(k + 'Text') or '')[:30]}”), past ±{pct(DEVICE_GATES[k])}"
+        if g.get("size") is not None and g["size"] > DEVICE_GATES["size"]:
+            checks["size"] = g["size"]
+            shown["size"] = f"Δ{g['size']:.1f} px > {DEVICE_GATES['size']:.0f}"
+        problems = g.get("textProblems") or []
+    else:
+        # No numbers (an older report): the gates' names from the reasons, at the threshold.
+        problems = [x for x in reasons if any(x.startswith(p) for p, _ in TEXT_KINDS)]
+        for x in reasons:
+            for word, check in (("ink ", "ink"), ("shape SSIM ", "shape"), ("weight ", "weight"), ("width ", "width"), ("size Δ", "size")):
+                if x.startswith(word):
+                    checks[check] = 1 - DEVICE_GATES["shape"] if check == "shape" else DEVICE_GATES[check]
+                    shown[check] = x
+    by_kind = {}
+    for p in problems:
+        kind = next((c for w, c in TEXT_KINDS if p.startswith(w)), "text")
+        by_kind.setdefault(kind, []).append(p)
+    for kind, ps in by_kind.items():
+        checks[kind] = len(ps)
+        shown[kind] = "; ".join(ps[:2]) + (f"; and {len(ps) - 2} more" if len(ps) > 2 else "")
+    return checks, shown
+
+
+def report_files(paths):
+    out = []
+    for p in paths:
+        if os.path.isfile(os.path.join(p, "report.json")):
+            out.append(os.path.join(p, "report.json"))
+        else:
+            out += sorted(glob.glob(os.path.join(p, "**", "report.json"), recursive=True))
+    return out
+
+
+def load(paths, corpus_dir=PARITY):
+    """Every regression and open bug in the reports under [paths], as Findings, and what was read."""
+    findings, seen = [], {"host": 0, "device": 0, "reports": 0}
+    for path in report_files(paths):
+        with open(path, encoding="utf-8") as fh:
+            rep = json.load(fh)
+        d = os.path.dirname(path)
+        source = "device" if "cards" in rep else "host"
+        seen["reports"] += 1
+        cards = {c["case"]: c for c in rep.get("cards", [])}
+        for r in rep.get("results", []):
+            seen[source] += 1
+            if r.get("status") not in ("regression", "open"):
+                continue
+            if r.get("corpus", "committed") != "committed":
+                continue  # a local corpus is a real home: never filed
+            reasons = r.get("reasons") or []
+            if source == "host":
+                checks, shown = host_checks(r, case_json(corpus_dir, r["case"]).get("threshold") or {})
+            else:
+                checks, shown = device_checks(cards.get(r["case"]), reasons)
+            if not checks:
+                continue
+            img = os.path.join(d, r["image"]) if r.get("image") else None
+            findings.append(Finding(source, r["frame"], r["case"], r["status"], checks, shown,
+                                    img if img and os.path.isfile(img) else None, reasons, d))
+    return findings, seen
+
+
+_CASES = {}
+
+
+def case_json(corpus_dir, case):
+    k = (corpus_dir, case)
+    if k not in _CASES:
+        p = os.path.join(corpus_dir, "corpus", case + ".json")
+        try:
+            with open(p, encoding="utf-8") as fh:
+                _CASES[k] = json.load(fh)
+        except (OSError, ValueError):
+            _CASES[k] = {}
+    return _CASES[k]
+
+
+def subject(corpus_dir, case):
+    """What a case draws, for its family: the card type, a Bubble Card's card_type, or a generic transition."""
+    if case.startswith("t-"):
+        for t in GENERIC_TRANSITIONS:
+            if case.endswith("-" + t):
+                return "transition:" + t
+    if case.startswith("x-"):
+        # A combination (combos.py: x-<container>-<child>-<cardmod|plain>-<theme>): the container and card_mod are the
+        # cause, whatever the theme.
+        parts = case[2:].rsplit("-", 2)
+        if len(parts) == 3:
+            return f"combo:{parts[0]}:{parts[1]}"
+    c = case_json(corpus_dir, case)
+    card = c.get("card")
+    if isinstance(card, dict) and card.get("type"):
+        t = str(card["type"]).removeprefix("custom:")
+        if c.get("route") == "island" and str(card["type"]).startswith("custom:"):
+            # An island draws the card with its own code in a web page: what differs comes from that page (its fonts,
+            # HA's variables, its size), shared by every card of the package, so the package is the subject.
+            return "package:" + t.split("-", 1)[0]
+        if t == "bubble-card" and card.get("card_type"):
+            t += ":" + str(card["card_type"])
+        return t
+    view = c.get("view_config")
+    if isinstance(view, dict):
+        return "view:" + str(view.get("type") or "masonry")
+    if case.startswith(("d-", "r-")):
+        return "dashboard"
+    return "case:" + case
+
+
+def route(corpus_dir, case):
+    return case_json(corpus_dir, case).get("route") or "native"
+
+
+# ------------------------------------------------------------------------------------------------------------- families
+
+class Family:
+    def __init__(self, key, source, subject, route, check, band):
+        self.key, self.source, self.subject, self.route, self.check, self.band = key, source, subject, route, check, band
+        self.findings = []
+        self.part = None
+
+    def sorted(self):
+        return sorted(self.findings, key=lambda f: (-f.badness, f.key))
+
+    @property
+    def cases(self):
+        return [f.key for f in self.findings]
+
+
+def family_key(source, subj, rt, check, bnd):
+    return " · ".join((source, rt, subj, check, bnd))
+
+
+def families(findings, corpus_dir=PARITY, part=lambda f: None):
+    """The findings grouped into families. [part] keeps some apart under the same key (a catch-all being split)."""
+    out = {}
+    for f in findings:
+        subj, rt = subject(corpus_dir, f.case), route(corpus_dir, f.case)
+        b = band(f.source, f.primary, f.badness)
+        k = family_key(f.source, subj, rt, f.primary, b)
+        g = (k, part(f))
+        if g not in out:
+            out[g] = Family(k, f.source, subj, rt, f.primary, b)
+            out[g].part = g[1]
+        out[g].findings.append(f)
+    return sorted(out.values(), key=lambda fam: (-len(fam.findings), fam.key, fam.part or 0))
+
+
+def card_name(subj):
+    if subj.startswith("transition:"):
+        t = subj.split(":", 1)[1]
+        return {"added-to-removed": "A card whose entity disappears",
+                "removed-to-added": "A card whose entity appears",
+                "available-to-unavailable": "A card whose entity becomes unavailable",
+                "unavailable-to-available": "A card whose entity comes back"}.get(t, t)
+    if subj.startswith("view:"):
+        return f"The {subj[5:]} view"
+    if subj == "dashboard":
+        return "A whole dashboard"
+    if subj.startswith("case:"):
+        return f"`{subj[5:]}`"
+    if subj.startswith("package:"):
+        p = subj.split(":", 1)[1]
+        return {"mushroom": "Mushroom card", "bubble": "Bubble Card", "button": "button-card"}.get(p, f"{p} card")
+    if subj.startswith("bubble-card:"):
+        return f"Bubble Card ({subj.split(':', 1)[1] or 'no card_type'})"
+    words = subj.replace("-card", "").replace("-", " ").strip()
+    name = words[:1].upper() + words[1:]
+    if words.startswith("mushroom"):
+        name = "Mushroom" + name[len("mushroom"):]
+    return name + " card"
+
+
+def title(fam):
+    """A short plain title: which card, what goes wrong, roughly how much."""
+    name = card_name(fam.subject)
+    if fam.route == "island":
+        name += " in an island"
+    how = {"slight": "slightly", "clear": "clearly", "far": "far"}.get(fam.band, "")
+    what = {
+        "cards": "draws a different number of cards than HA",
+        "texts": "leaves out text HA shows" if fam.band == "one" else "leaves out several texts HA shows",
+        "pixels": f"looks {how} different from HA's" if fam.band != "far" else "looks very different from HA's",
+        "region": f"has an area colored {how} differently from HA's",
+        "bounds": "is a few px off HA's size or place" if fam.band == "slight" else
+                  "has a different size or place than HA's" if fam.band == "clear" else "is far off HA's size or place",
+        "font": "draws its text at another size than HA",
+        "ink": f"draws {how} different shapes than HA (ink)",
+        "shape": f"draws a shape {how} unlike HA's",
+        "weight": "draws text bolder or lighter than HA",
+        "width": "draws text wider or narrower than HA",
+        "size": "draws its text at another size than HA",
+        "text-missing": "leaves out text HA shows",
+        "text-extra": "shows text HA doesn't",
+        "text-cut": "cuts a long text at another character than HA",
+        "text-chars": "shows other characters than HA",
+        "text": "shows its text differently from HA",
+    }[fam.check]
+    where = " (device)" if fam.source == "device" else ""
+    return f"Vitro parity{where}: {name} {what}"
+
+
+# ---------------------------------------------------------------------------------------------------------------- links
+
+def read_open_json(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return {k: v for k, v in json.load(fh).items() if not k.startswith("_") and isinstance(v, dict)}
+    except (OSError, ValueError):
+        return {}
+
+
+def issue_number(s):
+    m = re.match(r"^#?(\d+)$", str(s or "").strip())
+    return int(m.group(1)) if m else None
+
+
+def open_badness(entry, check):
+    """What open.json recorded for a check, in the reporter's unit, or None when it didn't record that check."""
+    if check == "pixels":
+        return entry.get("pixel")
+    if check == "bounds":
+        b = entry.get("bounds")
+        return UNBOUNDED if isinstance(b, str) else b
+    if check == "font":
+        return entry.get("font")
+    if check == "texts":
+        return entry.get("missingText")
+    if check == "region":
+        return entry.get("region", HOST_THRESHOLD["region"])
+    if check == "cards":
+        return abs(entry.get("slotDelta", 0))
+    return None
+
+
+def worst(a, b):
+    """The worse of two recorded badnesses, either of which may be None (known, no number)."""
+    return b if a is None else a if b is None else max(a, b)
+
+
+class Issue:
+    def __init__(self, number, title="", body="", comments=(), is_open=True):
+        self.number, self.title, self.body, self.is_open = number, title, body, is_open
+        self.comments = list(comments)
+        texts = [body] + [c.get("body", "") for c in self.comments]
+        self.keys = {m for t in texts for m in MARKER_RE.findall(t)}
+        self.state = {}  # family key -> {case: worst badness recorded}
+        for t in texts:
+            for s in STATE_RE.findall(t):
+                try:
+                    st = json.loads(s)
+                except ValueError:
+                    continue
+                cases = self.state.setdefault(st.get("key", ""), {})
+                for c, v in (st.get("cases") or {}).items():
+                    cases[c] = worst(cases.get(c), v)
+        # A hand-filed parity issue names its cases in backticks; the reporter's issues carry a state instead. Which
+        # run found it: the device run's issues say so ("device parity run", or "(device)" in the title).
+        self.source = "device" if re.search(r"device parity run|\(device\)", title + "\n" + body, re.I) else "host"
+        self.mentions = set()
+        if not self.keys and title.lower().startswith("vitro parity"):
+            for t in texts:
+                for tok in re.findall(r"`([a-z0-9][a-z0-9_./-]*)`", t):
+                    self.mentions.add(tok.split("/", 1)[1] if tok.count("/") == 1 else tok)
+
+
+def link(fam, open_entries, issues, split):
+    """The issue a family belongs to, and how it was found (marker, open.json or mention), or (None, None).
+
+    The reporter's own issue for the family's key comes first; otherwise the issue most of its cases link to in
+    open.json; otherwise the hand-filed parity issue that names most of them."""
+    for i in sorted(issues.values(), key=lambda i: i.number):
+        if fam.key in i.keys and i.number not in split:
+            return i.number, "marker"
+    # A case the reporter filed before whose measure moved to another band of the same check: still that issue's.
+    votes = {}
+    for i in issues.values():
+        if i.number in split:
+            continue
+        hits = sum(1 for f in fam.findings if any(f.key in cases for k, cases in i.state.items() if same_check(k, fam)))
+        if hits:
+            votes[i.number] = [hits, 0]
+    if votes:
+        return max(votes, key=lambda n: (votes[n][0], -n)), "marker"
+    votes = {}
+    # open.json is the host harness's file: a device family joins its issue only when open.json lists every case of
+    # it (the device run calls those open); a device difference it doesn't list is the device's own, filed apart.
+    if fam.source == "host" or all(f.key in open_entries for f in fam.findings):
+        for f in fam.findings:
+            n = issue_number((open_entries.get(f.key) or {}).get("issue"))
+            if n and n not in split:
+                votes.setdefault(n, [0, 0])[0] += 1
+    if votes:
+        return max(votes, key=lambda n: (votes[n][0], -n)), "open.json"
+    for i in sorted(issues.values(), key=lambda i: i.number):
+        if i.number in split or i.source != fam.source:
+            continue
+        hits = sum(1 for f in fam.findings if mentioned(f, i))
+        if hits * 2 >= len(fam.findings):  # a hand-filed issue that names at least half of the family
+            votes[i.number] = [hits, 0]
+    if votes:
+        return max(votes, key=lambda n: (votes[n][0], -n)), "mention"
+    return None, None
+
+
+def same_check(key, fam):
+    """Whether a family key names the same source, route, subject and check as [fam] (any band)."""
+    return key.split(" · ")[:4] == fam.key.split(" · ")[:4]
+
+
+def mentioned(f, issue):
+    return issue.source == f.source and (f.case in issue.mentions or f.key in issue.mentions)
+
+
+def known(issue_no, fam, open_entries, issues):
+    """What the linked issue already knows of the family's cases: case -> recorded badness (None: known, no number)."""
+    out = {}
+    for k, e in open_entries.items():
+        if issue_number(e.get("issue")) == issue_no:
+            out[k] = open_badness(e, fam.check) if fam.source == "host" else None
+    i = issues.get(issue_no)
+    if i:
+        for key, cases in i.state.items():
+            if same_check(key, fam):
+                for c, v in cases.items():
+                    out[c] = worst(out.get(c), v)
+        for f in fam.findings:
+            if mentioned(f, i):
+                out.setdefault(f.key, None)
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------------------- plan
+
+class Action:
+    def __init__(self, kind, fam, issue=None, how=None, new=(), worse=()):
+        self.kind, self.fam, self.issue, self.how = kind, fam, issue, how  # kind: file, comment, adopt, tracked, capped
+        self.new = list(new)        # cases the linked issue doesn't know: commented there
+        self.worse = list(worse)    # (finding, issue): known cases worse than recorded, commented on their own issue
+        self.filed = None           # the number --apply got for a filed issue
+        self.from_split = None      # the catch-all issue a filed family's cases were split from
+        self.split_into = []        # for an adopted catch-all: the families filed out of it
+        self.elsewhere = []         # for a filed family: issues open.json links some of its cases to
+
+
+def tracked(f, open_entries, issues, split):
+    """The issue that already tracks a case outside its family's link, or None: its open.json entry (for a device
+    case too: the device run calls it open), or a hand-filed issue of the same run that names it."""
+    n = issue_number((open_entries.get(f.key) or {}).get("issue"))
+    if n is not None and n not in split:
+        return n
+    return next((i.number for i in sorted(issues.values(), key=lambda i: i.number) if i.number not in split and mentioned(f, i)), None)
+
+
+def worse_than_open(f, entry):
+    """Whether a host case is worse than its open.json entry records, check by check (ParityBaseline.worseThan)."""
+    for c, v in f.checks.items():
+        rec = open_badness(entry, c)
+        if rec is not None and v > rec + SLACK.get(c, 0):
+            return True
+    return False
+
+
+def plan(fams, open_entries, issues, split=(), max_new=10):
+    split = set(split)
+    actions = []
+    for fam in fams:
+        n, how = link(fam, open_entries, issues, split)
+        if n is None:
+            # Filed with the cases nothing tracks yet; the ones open.json links elsewhere stay there.
+            where = {f.key: tracked(f, open_entries, issues, split) for f in fam.findings}
+            a = Action("file", fam, new=[f for f in fam.sorted() if where[f.key] is None])
+            a.elsewhere = sorted({n for n in where.values() if n is not None})
+            if not a.new:
+                a.kind, a.issue, a.how = "tracked", a.elsewhere[0], "mention"
+            actions.append(a)
+            continue
+        k = known(n, fam, open_entries, issues)
+        new, worse = [], []
+        for f in fam.sorted():
+            entry = open_entries.get(f.key)
+            own = issue_number((entry or {}).get("issue"))
+            if entry and own not in split:
+                # open.json tracks it (here or on its own issue): news only when it got worse than recorded.
+                if f.source == "host" and worse_than_open(f, entry):
+                    worse.append((f, own))
+            elif f.key not in k:
+                new.append(f)
+            elif k[f.key] is not None and f.badness > k[f.key] + SLACK.get(f.primary, 0):
+                worse.append((f, n))
+        actions.append(Action("comment" if new or worse else "tracked", fam, n, how, new, worse))
+    for s in sorted(split):
+        # The catch-all's cases, regrouped: the family with most of them keeps the issue, the rest are filed new.
+        mine = [a for a in actions if a.kind == "file" and any(
+            issue_number((open_entries.get(f.key) or {}).get("issue")) == s for f in a.fam.findings)]
+        for a in mine:
+            a.from_split = s
+        if mine:
+            keep = max(mine, key=lambda a: (len(a.new), a.fam.key))
+            keep.kind, keep.issue, keep.how = "adopt", s, "split"
+            keep.split_into = [a for a in mine if a is not keep]
+    filing = [a for a in actions if a.kind == "file"]
+    filing.sort(key=lambda a: (-len(a.new), a.fam.key))
+    for a in filing[max_new:]:
+        a.kind = "capped"
+    return actions
+
+
+# -------------------------------------------------------------------------------------------------------------- writing
+
+SOURCE_WORDS = {
+    "host": "the Vitro parity harness on the host: Vitro under Robolectric against Home Assistant's own render in "
+            "headless Chromium, at each panel's size and density, on the fake HA (made-up entities)",
+    "device": "the device parity run: Home Assistant's frontend in GeckoView and Vitro on one API 29 emulator (Android "
+              "10, the S1's), at the S1's size and density, on the fake HA (made-up entities)",
+}
+
+
+def measures_line(f):
+    return "; ".join(f"{CHECK_WORDS[c]} {f.shown.get(c, '')}".strip() for c in sorted(f.checks, key=lambda c: c != f.primary))
+
+
+def case_table(findings, limit):
+    lines = ["| Case | Measures against the thresholds |", "|---|---|"]
+    for f in findings[:limit]:
+        lines.append(f"| `{f.key}` | {measures_line(f).replace('|', '/')} |")
+    if len(findings) > limit:
+        lines.append(f"| and {len(findings) - limit} more | |")
+    return lines
+
+
+def value(check, v):
+    """A check's badness in its own words."""
+    if check in ("pixels", "ink", "weight", "width"):
+        return pct(v)
+    if check == "region":
+        return f"Δ{v:.2f}"
+    if check == "shape":
+        return f"SSIM {1 - v:.2f}"
+    if check in ("bounds", "font", "size"):
+        return "∞" if v >= UNBOUNDED else f"{v:.1f} px"
+    if check in ("texts", "text-missing"):
+        return f"{int(v)} missing"
+    return str(int(v))
+
+
+def threshold(source, check):
+    if source == "host":
+        return {"pixels": pct(HOST_THRESHOLD["pixels"]), "region": f"Δ{HOST_THRESHOLD['region']:.2f}",
+                "bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
+                "texts": "none missing", "cards": "the same count"}[check]
+    return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
+            "weight": "±" + pct(DEVICE_GATES["weight"]), "width": "±" + pct(DEVICE_GATES["width"]),
+            "size": f"{DEVICE_GATES['size']:.0f} px", "cards": "the same count"}.get(check, "none")
+
+
+def spread(fam, fs=None):
+    fs = fs or fam.sorted()
+    vals = [f.badness for f in fs]
+    others = {}
+    for f in fs:
+        for c in f.checks:
+            if c != fam.check:
+                others[c] = others.get(c, 0) + 1
+    word, thr = CHECK_WORDS[fam.check], threshold(fam.source, fam.check)
+    if len(vals) > 1 and min(vals) != max(vals):
+        out = f"The {word} check fails in all {len(fs)}: {value(fam.check, min(vals))} to {value(fam.check, max(vals))}, against {thr}"
+    elif len(vals) > 1:
+        out = f"The {word} check fails in all {len(fs)}: {value(fam.check, vals[0])}, against {thr}"
+    else:
+        out = f"The {word} check fails: {value(fam.check, vals[0])}, against {thr}"
+    if others:
+        out += "; also failing: " + ", ".join(f"{CHECK_WORDS[c]} in {n}" for c, n in sorted(others.items(), key=lambda x: (-x[1], x[0])))
+    return out + "."
+
+
+def strips(findings, count):
+    return [(f.image, f"HA, Vitro and the diff: {f.key}") for f in findings if f.image][:count]
+
+
+def state_block(fam, findings):
+    st = {"key": fam.key, "cases": {f.key: round(f.badness, 4) for f in findings}}
+    return f"<!-- {STATE}: {json.dumps(st, ensure_ascii=False, separators=(',', ':'))} -->"
+
+
+def issue_body(a, run_url, limit, n_strips):
+    fam = a.fam
+    fs = a.new or fam.sorted()
+    found = f"[this run]({run_url})" if run_url else "a parity run"
+    lines = [f"<!-- {MARKER}: {fam.key} -->",
+             f"Found by {SOURCE_WORDS[fam.source]}, in {found}.", "",
+             f"**{card_name(fam.subject)}**{' drawn in an island' if fam.route == 'island' else ''}: " +
+             (f"{len(fs)} cases that fail the same check by about as much: one cause. " if len(fs) > 1 else "one case. ") +
+             spread(fam, fs), "",
+             f"**Parity cases** ({len(fs)}):", ""] + case_table(fs, limit)
+    if a.elsewhere:
+        lines += ["", f"{len(fam.findings) - len(fs)} more case(s) of this family are tracked by " +
+                  ", ".join(f"#{n}" for n in a.elsewhere) + "."]
+    att = strips(fs, n_strips)
+    if att:
+        lines += ["", "The strips below show HA, Vitro and the diff side by side for the worst cases."]
+        lines += [f"\n![{alt}]({path})" for path, alt in att]
+    lines += ["", f"Filed by `tools/vitro-parity/report_issues.py`, family `{fam.key}`. A later run comments here when "
+              "a new case joins this family or one gets worse. List the cases in "
+              "`engines/engine-vitro/src/test/parity/open.json` with `\"issue\"` set to this issue.", "",
+              state_block(fam, fs)]
+    return "\n".join(lines) + "\n", att
+
+
+def comments(actions):
+    """What each issue gets this run: {issue: [(action, kind, findings)]}, kind 'adopt', 'new' or 'worse'."""
+    out = {}
+    for a in actions:
+        if a.kind == "adopt":
+            out.setdefault(a.issue, []).append((a, "adopt", a.fam.sorted()))
+        if a.kind == "comment":
+            if a.new:
+                out.setdefault(a.issue, []).append((a, "new", a.new))
+            by = {}
+            for f, n in a.worse:
+                by.setdefault(n, []).append(f)
+            for n, fs in by.items():
+                out.setdefault(n, []).append((a, "worse", fs))
+    return out
+
+
+def comment_body(parts, run_url, limit, n_strips):
+    found = f"[this run]({run_url})" if run_url else "this parity run"
+    lines, att = [], []
+    for a, kind, fs in parts:
+        fam = a.fam
+        lines += [f"<!-- {MARKER}: {fam.key} -->"]
+        if kind == "adopt":
+            lines += [f"Split by `tools/vitro-parity/report_issues.py`: of the cases this issue held, the family "
+                      f"`{fam.key}` ({len(fs)} case(s)) stays here. {spread(fam, fs)}", ""] + case_table(fs, limit)
+            if a.split_into:
+                lines += ["", "The other causes are filed on their own: " + ", ".join(
+                    f"#{x.filed}" if x.filed else f"“{title(x.fam)}”" for x in a.split_into) + "."]
+        else:
+            what = f"{len(fs)} new case(s)" if kind == "new" else f"{len(fs)} case(s) worse than recorded"
+            lines += [f"Family `{fam.key}` in {found}: {what}.", ""] + case_table(fs, limit)
+            for path, alt in strips(fs, n_strips):
+                lines.append(f"\n![{alt}]({path})")
+                att.append((path, alt))
+        lines += ["", state_block(fam, fs), ""]
+    return "\n".join(lines), att
+
+
+def markdown(actions, seen, apply, limit=20, n_strips=3, run_url=None, details=30):
+    count = {}
+    for a in actions:
+        count[a.kind] = count.get(a.kind, 0) + 1
+    mode = "" if apply else " (dry run)"
+    lines = [f"## Vitro parity issues{mode}", "",
+             f"Read {seen['reports']} report(s): {seen['host']} host and {seen['device']} device case(s). "
+             f"{sum(len(a.fam.findings) for a in actions)} differing case(s) in {len(actions)} families: "
+             f"{count.get('file', 0)} to file, {count.get('comment', 0) + count.get('adopt', 0)} to comment on, "
+             f"{count.get('tracked', 0)} already tracked" +
+             (f", {count['capped']} left for a later run (at most this many new issues a run)" if count.get("capped") else "") + ".", ""]
+    if not actions:
+        return "\n".join(lines + ["Nothing differs."]) + "\n"
+    order = {"file": 0, "adopt": 1, "comment": 2, "capped": 3, "tracked": 4}
+    lines += ["| Action | Family | Cases | Title or issue |", "|---|---|---|---|"]
+    for a in sorted(actions, key=lambda a: (order[a.kind], -(len(a.new) if a.kind in ("file", "capped") else len(a.fam.findings)), a.fam.key)):
+        n = len(a.new) if a.kind in ("file", "capped") else len(a.fam.findings)
+        if a.kind in ("file", "capped"):
+            what = ("filed #%d: " % a.filed if a.filed else "") + title(a.fam)
+            act = "file" if a.kind == "file" else "later"
+        elif a.kind == "adopt":
+            what, act = f"#{a.issue} keeps it (split)", "comment"
+        elif a.kind == "comment":
+            parts = []
+            if a.new:
+                parts.append(f"#{a.issue} ({a.how}): {len(a.new)} new")
+            elsewhere = sorted({n for _, n in a.worse})
+            if a.worse:
+                parts.append(f"{len(a.worse)} worse (" + ", ".join(f"#{n}" for n in elsewhere) + ")")
+            what, act = "; ".join(parts), "comment"
+        else:
+            what, act = f"#{a.issue} ({a.how})", "none"
+        lines.append(f"| {act} | `{a.fam.key}` | {n} | {what.replace('|', '/')} |")
+    shown = 0
+    for a in actions:
+        if a.kind != "file" or shown >= details:
+            continue
+        shown += 1
+        body, att = issue_body(a, run_url, limit, n_strips)
+        lines += ["", f"<details><summary>file: {title(a.fam)}</summary>", "", "```markdown", body.rstrip(), "```", "",
+                  "Attachments: " + (", ".join(f"`{os.path.basename(p)}`" for p, _ in att) or "none"), "", "</details>"]
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------------------------------------------- github
+
+class Gh:
+    def __init__(self, exe, repo):
+        self.exe, self.repo = exe, repo
+        self._attach = None
+
+    def attaches(self):
+        """Whether this gh uploads attachments (`--attach`, gh 2.101+)."""
+        if self._attach is None:
+            try:
+                self._attach = "--attach" in self.run("issue", "create", "--help")
+            except RuntimeError:
+                self._attach = False
+        return self._attach
+
+    def run(self, *args):
+        p = subprocess.run([*shlex.split(self.exe), *args], capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError(f"gh {' '.join(args[:2])} failed: {p.stderr.strip()[:300]}")
+        return p.stdout
+
+    def issues(self, label):
+        out = json.loads(self.run("issue", "list", "--repo", self.repo, "--state", "open", "--label", label,
+                                  "--limit", "1000", "--json", "number,title,body,comments"))
+        return {i["number"]: Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or []) for i in out}
+
+    def _with_body(self, args, body, attach):
+        if attach and not self.attaches():
+            # An older gh: the strips stay in the run's report artifact, named by their path in it.
+            for p, alt in attach:
+                body = body.replace(f"![{alt}]({p})", f"{alt}: `{os.path.basename(p)}` in the run's report artifact")
+            attach = []
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
+            fh.write(body)
+        try:
+            extra = [x for p, alt in attach for x in ("--attach", f"{p}#{alt}")]
+            return self.run(*args, "--body-file", fh.name, *extra)
+        finally:
+            os.unlink(fh.name)
+
+    def create(self, title_, body, labels, attach):
+        out = self._with_body(["issue", "create", "--repo", self.repo, "--title", title_] +
+                              [x for l in labels for x in ("--label", l)], body, attach)
+        m = re.search(r"/issues/(\d+)", out)
+        if not m:
+            raise RuntimeError(f"gh issue create printed no issue URL: {out.strip()[:200]}")
+        return int(m.group(1))
+
+    def comment(self, number, body, attach):
+        self._with_body(["issue", "comment", str(number), "--repo", self.repo], body, attach)
+
+
+def apply_actions(gh, actions, labels, run_url, limit, n_strips, log):
+    for a in actions:
+        if a.kind == "file":
+            body, att = issue_body(a, run_url, limit, n_strips)
+            a.filed = gh.create(title(a.fam), body, labels, att)
+            log(f"filed #{a.filed}: {title(a.fam)}")
+    for n, parts in sorted(comments(actions).items()):
+        body, att = comment_body(parts, run_url, limit, n_strips)
+        gh.comment(n, body, att[:50])
+        log(f"commented on #{n}: {', '.join(a.fam.key for a, _, _ in parts)}")
+
+
+def relink_open_json(path, actions, split):
+    """Points the open.json entries of each split family's cases at its issue, keeping everything else byte for byte."""
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    moved = 0
+    for a in actions:
+        target = a.filed if a.kind == "file" else a.issue if a.kind == "adopt" else None
+        if not target:
+            continue
+        for f in a.fam.findings:
+            m = re.search(r'\n {1,2}' + re.escape(json.dumps(f.key)) + r': \{(.*?)\n {1,2}\}', text, re.S)
+            if not m:
+                continue
+            block = m.group(1)
+            im = re.search(r'"issue": "#(\d+)"', block)
+            if not im or int(im.group(1)) not in split or int(im.group(1)) == target:
+                continue
+            new_block = block[:im.start()] + f'"issue": "#{target}"' + block[im.end():]
+            text = text[:m.start(1)] + new_block + text[m.end(1):]
+            moved += 1
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return moved
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("reports", nargs="+", help="report folders (report.json, img/), or folders above them")
+    ap.add_argument("--apply", action="store_true", help="file the issues and comments (needs GH_TOKEN with issues: write)")
+    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "GlassworksHQ/glassworks"))
+    ap.add_argument("--gh", default="gh", help="the gh command (tests pass a fake)")
+    ap.add_argument("--corpus", default=PARITY, help="the parity corpus folder (open.json, corpus/)")
+    ap.add_argument("--label", action="append", help="labels for a new issue (default: 'area: vitro' and 'bug')")
+    ap.add_argument("--max-new", type=int, default=10, help="new issues a run files at most (default 10); the rest wait")
+    ap.add_argument("--max-cases", type=int, default=20, help="cases an issue lists (default 20), then 'and N more'")
+    ap.add_argument("--strips", type=int, default=3, help="strips attached to an issue or comment (default 3)")
+    ap.add_argument("--run-url", default=None, help="the run that found them, linked from the issue")
+    ap.add_argument("--split", action="append", default=[], metavar="ISSUE",
+                    help="regroup the cases open.json links to this catch-all issue (see above)")
+    ap.add_argument("--write-open-json", action="store_true", help="with --split and --apply: relink the moved entries")
+    ap.add_argument("--no-issues", action="store_true", help="don't read GitHub (plan from open.json alone)")
+    a = ap.parse_args(argv)
+    labels = a.label or ["area: vitro", "bug"]
+    split = {issue_number(s) for s in a.split if issue_number(s)}
+    log = lambda m: print(m, file=sys.stderr)
+
+    findings, seen = load(a.reports, a.corpus)
+    if not seen["reports"]:
+        print("## Vitro parity issues\n\nNo parity report to read (the harness failed before comparing).")
+        return 0
+    open_entries = read_open_json(os.path.join(a.corpus, "open.json"))
+    fams = families(findings, a.corpus, lambda f: (lambda n: n if n in split else None)(
+        issue_number((open_entries.get(f.key) or {}).get("issue"))))
+    gh = Gh(a.gh, a.repo)
+    issues, note = {}, ""
+    if not a.no_issues:
+        try:
+            issues = gh.issues(labels[0])
+        except (RuntimeError, OSError, ValueError) as e:
+            if a.apply:
+                log(f"report_issues.py: can't read the open issues, so nothing is filed: {e}")
+                return 1
+            note = f"\n> The open issues couldn't be read ({str(e)[:160]}), so markers and mentions weren't checked.\n"
+    actions = plan(fams, open_entries, issues, split, a.max_new if not split else max(a.max_new, len(fams)))
+    if a.apply:
+        apply_actions(gh, actions, labels, a.run_url, a.max_cases, a.strips, log)
+        if a.write_open_json and split:
+            n = relink_open_json(os.path.join(a.corpus, "open.json"), actions, split)
+            log(f"relinked {n} open.json entries")
+    print(markdown(actions, seen, a.apply, a.max_cases, a.strips, a.run_url) + note, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

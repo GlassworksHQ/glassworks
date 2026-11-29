@@ -154,7 +154,8 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         for job, body in self.jobs.items():
             if job == 'changes':
                 continue
-            self.assertIn('    needs: changes\n', body, job)
+            # `needs: changes`, or a list with it first (vitro-parity-issues also waits for the jobs whose reports it reads).
+            self.assertRegex(body, r'(?m)^    needs: (changes|\[changes(, [a-z0-9-]+)+\])$', job)
             self.assertRegex(body, r"    if: \$\{\{ !cancelled\(\)", job)
 
     def test_every_key_is_an_output_of_changes_and_used(self):
