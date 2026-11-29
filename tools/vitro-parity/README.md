@@ -26,7 +26,7 @@ Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `-
 
 The capture tool's helpers (options, asset paths, scrubbing, which cards are slots) have their own tests, which need nothing but Node: `npm test --prefix tools/vitro-parity`. The fake HA's parity home, the corpus's fixtures and the state matrix have theirs in Python: `python3 -m unittest discover -s tools/vitro-parity/test`.
 
-The report is `engines/engine-vitro/build/reports/vitro-parity/index.html`, with `report.md` and `report.json` next to it for scripts and issues.
+The report is `engines/engine-vitro/build/reports/vitro-parity/index.html`, with `report.md` and `report.json` next to it for scripts and issues. When the harness fails in CI, `summary.py` writes the failing cases into the job's summary, each with where its HA | Vitro | diff strip sits in the uploaded report (GitHub's summary doesn't show images it doesn't host). A new parity issue carries the strip itself: `gh issue create … --attach "$(python3 tools/vitro-parity/summary.py <report dir> --strip s1/<case>)#HA, Vitro and the diff"`.
 
 ## Where Home Assistant comes from
 

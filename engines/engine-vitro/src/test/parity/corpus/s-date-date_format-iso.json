@@ -1,0 +1,21 @@
+{
+ "title": "card:date: date_format = \"iso\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "date_format",
+   "arm": "iso"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "date",
+  "date_format": "iso"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "title": "card:clock: date_format = \"long\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "date_format",
+   "arm": "long"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "clock",
+  "date_format": "long"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

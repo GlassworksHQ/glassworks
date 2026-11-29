@@ -1,0 +1,22 @@
+{
+ "title": "card:clock: date_format = \"full\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "date_format",
+   "arm": "full"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "clock",
+  "date_format": "full"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
