@@ -962,14 +962,15 @@ jobs:
       - name: Typecheck
         run: npm run typecheck -w site
       # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed: other side closed")
-      # failed about one site run in seven on 2026-11-18 and 19. Then it builds once more; any other failure fails.
+      # failed about one site run in seven on 2026-11-18 and 19, and GitHub answers a 5xx now and then (HTTP 502 on
+      # 2026-11-29). Then it builds once more; any other failure, a 403 or 404 included, fails.
       - name: Builds as Vercel builds it
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/site-build.log"
           if npm run build -w site 2>&1 | tee "$log"; then exit 0; fi
-          grep -q 'fetch failed' "$log" || exit 1
-          echo "::warning::The site build lost a connection to GitHub's API (fetch failed). Building once more."
+          grep -qE 'fetch failed|api\.github\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
+          echo "::warning::The site build lost a connection to GitHub's API (fetch failed or HTTP 5xx). Building once more."
           npm run build -w site
         env:
           # The blueprints and the latest release read GitHub's Releases API. Unauthenticated, a shared runner
