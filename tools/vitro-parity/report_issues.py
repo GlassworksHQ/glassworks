@@ -884,19 +884,32 @@ class Gh:
                 if i.get("title", "").lower().startswith("vitro parity")]
         return {i["number"]: Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or []) for i in out}
 
+    @staticmethod
+    def _unattached(body, attach):
+        """The body with each strip named by its file in the run's report artifact instead of uploaded."""
+        for p, alt in attach:
+            body = body.replace(f"![{alt}]({p})", f"{alt}: `{os.path.basename(p)}` in the run's report artifact")
+        return body
+
     def _with_body(self, args, body, attach):
         if attach and not self.attaches():
             # An older gh: the strips stay in the run's report artifact, named by their path in it.
-            for p, alt in attach:
-                body = body.replace(f"![{alt}]({p})", f"{alt}: `{os.path.basename(p)}` in the run's report artifact")
-            attach = []
+            body, attach = self._unattached(body, attach), []
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
             fh.write(body)
         try:
             extra = [x for p, alt in attach for x in ("--attach", f"{p}#{alt}")]
-            return self.run(*args, "--body-file", fh.name, *extra)
+            try:
+                return self.run(*args, "--body-file", fh.name, *extra)
+            except RuntimeError as e:
+                # A workflow's GITHUB_TOKEN can file issues but not upload attachments (they need write access to the
+                # repository). gh fails before it creates anything, so file again without them, and stop trying.
+                if not extra or "attaching files requires" not in str(e):
+                    raise
+                self._attach = False
         finally:
             os.unlink(fh.name)
+        return self._with_body(args, body, attach)
 
     def create(self, title_, body, labels, attach):
         out = self._with_body(["issue", "create", "--repo", self.repo, "--title", title_] +

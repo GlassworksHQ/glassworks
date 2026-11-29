@@ -140,8 +140,8 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::$v is not set: glassworks.dev was not deployed"; exit 1; fi
           done
 
-      # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed") fails a build
-      # now and then (pr.yml's site job). Then it builds once more; any other failure fails.
+      # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed") or a 5xx from
+      # GitHub fails a build now and then (pr.yml's site job). Then it builds once more; any other failure fails.
       - name: Build as Vercel production
         if: steps.check.outputs.deploy == 'true'
         env:
@@ -154,8 +154,8 @@ jobs:
           npx -y "$VERCEL_CLI" pull --yes --environment=production --token "$VERCEL_TOKEN" > /dev/null
           log="$RUNNER_TEMP/site-build.log"
           if npx -y "$VERCEL_CLI" build --prod --token "$VERCEL_TOKEN" 2>&1 | tee "$log"; then exit 0; fi
-          grep -q 'fetch failed' "$log" || exit 1
-          echo "::warning::The site build lost a connection to GitHub's API (fetch failed). Building once more."
+          grep -qE 'fetch failed|api\.github\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
+          echo "::warning::The site build lost a connection to GitHub's API (fetch failed or HTTP 5xx). Building once more."
           npx -y "$VERCEL_CLI" build --prod --token "$VERCEL_TOKEN"
 
       # Before the upload: if the job stops after Vercel took it, this record says the live commit is unknown.
