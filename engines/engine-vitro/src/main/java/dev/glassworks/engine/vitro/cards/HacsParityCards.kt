@@ -2390,7 +2390,8 @@ class LayoutCardView(
             val weight = spanned.sumOf { it.fr.toDouble() }.toFloat()
             val view = build(child)
             placed += Triple(view, used, span)
-            row!!.addView(view, cellParams(fixed, weight, WRAP_CONTENT, used == 0, gap))
+            // A grid item is `align-self: stretch`: as tall as its row (a tile beside a taller card grows to it, as in HA).
+            row!!.addView(view, cellParams(fixed, weight, MATCH_PARENT, used == 0, gap))
             used += span
         }
         closeRow()

@@ -8,6 +8,7 @@ changes, and each arm names the parity case or unit test that checks it.
 | Family | Upstream, pinned | Audit |
 |---|---|---|
 | HA's `tile` card, its parts and its features | home-assistant/frontend `20261028.5` (diffed against `20261125.1`, the 2026.12 beta) | [tile.md](tile.md) |
+| Layout placement: masonry columns, the sections grid, layout-card's grid, and each card's `getCardSize` and `getGridOptions` | home-assistant/frontend `20261028.5`, Mushroom `v5.3.0`, stack-in-card `0.2.0`, layout-card `v2.4.7` | [layout.md](layout.md) |
 
 ## How to read a table
 

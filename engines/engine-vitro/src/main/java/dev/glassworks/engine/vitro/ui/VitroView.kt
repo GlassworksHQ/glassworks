@@ -2246,8 +2246,8 @@ class VitroView(
     /**
      * HA's grid section (`hui-grid-section.ts`): a 12-column grid per section column with
      * `--ha-section-grid-row-gap` / `--ha-section-grid-column-gap` between cards. A card spans its
-     * [HaGridSize] columns, and a card with a fixed number of rows is that many `--ha-section-grid-row-height`
-     * rows tall; cards in a row stretch to the row's height.
+     * [HaGridSize] columns, and a card with a fixed number of rows spans that many `--ha-section-grid-row-height`
+     * rows; the other cards stretch to their grid area ([HaGridLayout]).
      */
     private fun buildSection(section: SectionConfig, ctx: VitroCardContext, span: Int): View {
         val vars = ctx.theme.vars
@@ -2285,15 +2285,25 @@ class VitroView(
                 grid.addView(wrapVisibility(card, View(context), ctx), HaGridLayout.LayoutParams(columns))
                 continue
             }
-            val built = buildCard(card, ctx, fillViewport = false, layout = "grid")
+            // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
+            // collapsible controls has a row more while its entity is active, which HA's grid redraws as the state
+            // changes: this slot can't follow it yet, so the card's own height decides it (#1023).
+            val planned = HaGridSize.of(card, stateForBuild(card)).let { g ->
+                if (card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
+                    card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
+                ) g.copy(rows = null) else g
+            }
+            val islandGrid = dev.glassworks.engine.vitro.cards.IslandGrid(planned.rows?.let { r -> r * (rowHeight + rowGap) - rowGap })
+            val built = buildCard(card, ctx, fillViewport = false, layout = "grid", islandGrid = islandGrid)
             // A card that failed to build takes hui-error-card's size (its grid_options still apply), as in HA.
-            val size = HaGridSize.of(if (built is ErrorCardView) card.copy(type = ErrorCardView.TYPE) else card, stateForBuild(card))
+            val size = if (built is ErrorCardView) HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card)) else planned
             val cardView = wrapVisibility(card, built, ctx)
             slotCards[cardView] = card
             cacheCardAsLayer(cardView, card, ctx)
             startCamerasEarly(cardView)
             val fixed = size.rows?.let { r -> px(r * (rowHeight + rowGap) - rowGap) }
-            grid.addView(cardView, HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, fixed))
+            // `grid-row: span var(--row-size, 1)`: a card with a fixed number of rows spans them.
+            grid.addView(cardView, HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, fixed, size.rows ?: 1))
         }
         return grid
     }
@@ -2535,7 +2545,14 @@ class VitroView(
     }
 
     /** [layout] is HA's `layout` for this card ([VitroCardContext.cardLayout]): `"grid"` straight in a section. */
-    private fun buildCard(card: CardConfig, parentCtx: VitroCardContext, fillViewport: Boolean, layout: String? = null): View {
+    /** [islandGrid]: the card's slot when it's a grid section's own card and an island draws it ([IslandGrid]). */
+    private fun buildCard(
+        card: CardConfig,
+        parentCtx: VitroCardContext,
+        fillViewport: Boolean,
+        layout: String? = null,
+        islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid? = null,
+    ): View {
         val themedCtx = if (card.theme != null && card.theme != parentCtx.theme.name) {
             val overrideTheme = ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
             contextFactory?.invoke(overrideTheme)?.let { themed ->
@@ -2574,7 +2591,7 @@ class VitroView(
         ctx.cardVars = scope
         ctx.cardLayout = layout
         try {
-            return buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod)
+            return buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
         } catch (e: Exception) {
             // One card that can't be built is HA's error card in its slot: the rest of the view builds as before.
             VitroFailures.report("build", card.type, e)
@@ -2669,6 +2686,7 @@ class VitroView(
         fillViewport: Boolean,
         childBuilder: CardBuilder,
         stackMod: CardModStyle,
+        islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
     ): View {
         val verticalGap = cardGap(ctx, "vertical-stack-card-gap", "stack-card-gap")
         val horizontalGap = cardGap(ctx, "horizontal-stack-card-gap", "stack-card-gap")
@@ -2680,7 +2698,7 @@ class VitroView(
         }
         // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
         val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
-            WebIslandCardView(ctx, card, fillViewport = fillViewport, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType)))
+            WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
         } else when (card.type) {
             // Layout containers
             "vertical-stack" -> stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
@@ -2785,7 +2803,7 @@ class VitroView(
             "custom:swipe-card" -> SwipeCardView(ctx, card, childBuilder)
             "custom:weather-card" -> LegacyWeatherCardView(ctx, card)
             // Tier 3: Arbitrary unrecognized custom cards -> stripped Micro-Web Island
-            else -> WebIslandCardView(ctx, card, fillViewport = fillViewport, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType)))
+            else -> WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
         }
         (built as? CardSurface)?.let { surface ->
             // A conditional's child keeps its own type.

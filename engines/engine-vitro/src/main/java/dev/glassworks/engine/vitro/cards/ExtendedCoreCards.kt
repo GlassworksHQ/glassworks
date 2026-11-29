@@ -1124,7 +1124,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         renderItems()
     }
 
-    /** A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu. */
+    /**
+     * A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu, which
+     * makes it 48 px ([applyFeatures]).
+     */
     private fun sectionHeader(title: String, onMenu: ((View) -> Unit)?): LinearLayout = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -1297,6 +1300,12 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         addRow.visibility = if (!hideCreate && features and CREATE != 0) VISIBLE else GONE
         activeHeader.getChildAt(1).visibility = if (features and MOVE != 0 && sortMode == "none") VISIBLE else GONE
         completedHeader.getChildAt(1).visibility = if (features and DELETE != 0) VISIBLE else GONE
+        // `.header` is a flex row (`align-items: center`): as tall as its 48 px menu button when it shows one, else its
+        // title's 44.2 px.
+        for (h in listOf(activeHeader, completedHeader)) {
+            val px = if (h.getChildAt(1).visibility == VISIBLE) ctx.px(48f) else HEADER_PX(ctx)
+            (h.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; h.layoutParams = it }
+        }
     }
 
     private fun renderItems() {

@@ -71,6 +71,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 
 ### Fixed
+- **Vitro puts your cards where Home Assistant does.** With Vitro on, a sections view now stacks a smaller card
+  beside a taller one, such as a Mushroom light with its brightness bar next to a light and a cover, instead of
+  starting a new row under it. A masonry view puts each card in the same column as Home Assistant, a stack-in-card
+  room included, and a custom card in a small browser view of its own fills its slot in a sections grid as it does in
+  Home Assistant. In layout-card's grid, a card next to a taller one grows to the same height.
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
   lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
   pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an

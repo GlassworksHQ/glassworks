@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// What decides where Home Assistant puts each card (#1046, #1047, #1042), read from HA's real frontend, served by the
+// parity harness's fake HA (tools/perf/fakeha.py with fakehome.py, on 127.0.0.1) with every pinned community card as a
+// Lovelace resource:
+//
+//   node tools/vitro-parity/layout-probe.mjs <case.json> [--frame s1] [--json]   # one case, as HA lays it out
+//   node tools/vitro-parity/layout-probe.mjs --all                               # every case: writes layout.json
+//
+// One case: opens the case's view and prints every card on it (every `hui-card`, inside stacks and grids too) with
+// its first `getCardSize()` answer (what a layout placed it by), the one it gives once drawn, its `getGridOptions()`
+// after hui-card merges the config's own, and where HA drew it. HA's masonry view asks each card once as it deals the
+// cards, before they're on the page, and `computeCardSize` takes 1 from a card that doesn't answer within 500 ms: a
+// custom card whose script hasn't loaded yet weighs 1 then, so a first answer can depend on timing.
+//
+// `--all`: one page, once every card script has loaded, then for each card config in the corpus (in each case's
+// views and cards, inside containers too) a new `hui-card` given the case's states (from its reference) and the
+// config, never put on the page, as the masonry view finds a card: its `getCardSize()` and `getGridOptions()`. That's
+// HA's answer without the script race. It writes the corpus's `layout.json`, which HaLayoutAnswersTest checks Vitro's
+// ports (HaCardSize, HaGridSize) against. Run it again after a frontend, card pin or corpus change.
+//
+// Touches: a fake HA on 127.0.0.1 (stopped at the end) and a throwaway headless Chromium. Reads the pinned cards from
+// ~/.cache/glassworks-perf (downloads them on first use). Writes nothing but `layout.json` with `--all`. No real HA,
+// no device.
+import { launch } from './lib/browser.mjs';
+import { startFake } from './lib/fake.mjs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
+const argv = process.argv.slice(2);
+const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+const all = argv.includes('--all');
+if (!all && (!argv[0] || argv[0].startsWith('--'))) {
+  console.error('usage: layout-probe.mjs <case.json> [--frame s1] [--json] | --all [--frame s1]');
+  process.exit(2);
+}
+const frame = JSON.parse(readFileSync(join(CORPUS, 'frames.json'), 'utf8')).frames.find((f) => f.id === (opt('--frame') || 's1'));
+const load = (file) => ({ id: file.replace(/^.*\//, '').replace(/\.json$/, ''), ...JSON.parse(readFileSync(file, 'utf8')) });
+const cases = all
+  ? readdirSync(join(CORPUS, 'corpus')).filter((f) => f.endsWith('.json')).sort().map((f) => load(join(CORPUS, 'corpus', f))).filter((c) => !c.dashboard)
+  : [load(argv[0])];
+// A card case sits in a one-card sections view, as the capture shows it; a view case is its view.
+const viewOf = (c) => c.view_config
+  ? { ...c.view_config, path: c.id }
+  : { title: c.id, path: c.id, type: 'sections', max_columns: 4, sections: [{ type: 'grid', ...(c.span ? { column_span: c.span } : {}), cards: [c.card] }] };
+const first = all ? cases.find((c) => c.id === 'r-wall-panel') || cases[0] : cases[0];
+const { origin, home, now } = await startFake(ROOT, CORPUS, { views: [viewOf(first)], fixture: first.fixture, id: first.id });
+
+const browser = await launch();
+const ctx = await browser.newContext({
+  viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density, hasTouch: frame.input === 'touch',
+  colorScheme: first.dark === false ? 'light' : 'dark', timezoneId: home.config.time_zone, locale: 'en-US',
+});
+await ctx.addInitScript(([origin, now]) => {
+  const RealDate = Date;
+  class FixedDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }
+  window.Date = FixedDate;
+  localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'probe', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: RealDate.now() + 1e12, refresh_token: 'x' }));
+  localStorage.setItem('dockedSidebar', '"always_hidden"');
+  // Every card's first getCardSize() answer, which is what a layout placed it by.
+  customElements.whenDefined('hui-card').then(() => {
+    const proto = customElements.get('hui-card').prototype;
+    const ask = proto.getCardSize;
+    proto.getCardSize = function () {
+      const answer = ask.call(this);
+      if (!this.__gwFirstSize) this.__gwFirstSize = Promise.resolve(answer);
+      return answer;
+    };
+  });
+}, [origin, now]);
+const page = await ctx.newPage();
+await page.goto(`${origin}/vitro-harness/${first.id}`, { waitUntil: 'load' });
+await page.waitForTimeout(8000);
+
+if (all) {
+  // Every config in each case, with where it sits: the case's own cards, the cards in its views and sections, and
+  // the cards inside containers (`cards`, `card`, `elements` aren't cards).
+  const configs = (c) => {
+    const out = [];
+    const card = (cfg, depth) => {
+      if (!cfg || typeof cfg !== 'object' || typeof cfg.type !== 'string') return;
+      out.push({ config: cfg, depth });
+      for (const k of cfg.cards || []) card(k, depth + 1);
+      if (cfg.card && typeof cfg.card === 'object') card(cfg.card, depth + 1);
+    };
+    if (c.card) card(c.card, 0);
+    const v = c.view_config;
+    if (v) {
+      for (const k of v.cards || []) card(k, 0);
+      for (const sec of v.sections || []) for (const k of sec.cards || []) card(k, 0);
+    }
+    return out;
+  };
+  // The states HA's page held for the case (its reference, any frame's), as hass.states holds them.
+  const statesOf = (c) => {
+    for (const f of ['s1', 'tablet', 'mirror']) {
+      try {
+        const st = JSON.parse(readFileSync(join(CORPUS, 'refs', f, `${c.id}.json`), 'utf8')).states || {};
+        return Object.fromEntries(Object.entries(st).map(([id, e]) => [id, {
+          entity_id: id, state: e.s, attributes: e.a || {}, context: { id: '', parent_id: null, user_id: null },
+          last_changed: new Date((e.lc ?? 0) * 1000).toISOString(), last_updated: new Date((e.lu ?? e.lc ?? 0) * 1000).toISOString(),
+        }]));
+      } catch { /* no reference on this frame */ }
+    }
+    return null;
+  };
+  const jobs = cases.map((c) => ({ case: c.id, states: statesOf(c), cards: configs(c) })).filter((j) => j.states && j.cards.length);
+  const answers = await page.evaluate(async (jobs) => {
+    const root = document.querySelector('home-assistant');
+    const base = root.hass;
+    const out = [];
+    for (const job of jobs) {
+      const hass = { ...base, states: job.states };
+      for (const { config, depth } of job.cards) {
+        // As hui-view makes a view's card: hass first, then the config; never connected.
+        const card = document.createElement('hui-card');
+        card.hass = hass;
+        card.config = config;
+        card.load();
+        let size;
+        try { size = await Promise.race([Promise.resolve(card.getCardSize()), new Promise((ok) => setTimeout(() => ok('timeout'), 2000))]); } catch { size = 'throws'; }
+        let grid;
+        try { grid = card.getGridOptions(); } catch { grid = 'throws'; }
+        const tag = card.firstElementChild?.localName ?? card.shadowRoot?.firstElementChild?.localName ?? null;
+        out.push({ case: job.case, depth, tag, config, size, grid });
+      }
+    }
+    return out;
+  }, jobs);
+  // One entry per config and states (cases repeat configs; the same config with other states may answer otherwise).
+  const seen = new Map();
+  for (const a of answers) {
+    if (typeof a.size !== 'number' || typeof a.grid !== 'object' || a.tag === 'hui-error-card') continue;
+    const key = JSON.stringify([a.config, jobs.find((j) => j.case === a.case).states]);
+    if (!seen.has(key)) seen.set(key, { case: a.case, tag: a.tag, config: a.config, size: a.size, grid: a.grid });
+  }
+  const out = {
+    _comment: "What Home Assistant's frontend answers for each card config in the corpus, as its masonry view and grid sections ask a card that isn't on the page yet (getCardSize, getGridOptions), with the case's states and the pinned cards: tools/vitro-parity/layout-probe.mjs --all writes it, HaLayoutAnswersTest checks Vitro's ports against it.",
+    frontend: readFileSync(join(ROOT, 'tools', 'perf', 'hafrontend.py'), 'utf8').match(/^VERSION = "([^"]+)"/m)?.[1] ?? null,
+    cards: [...seen.values()],
+  };
+  writeFileSync(join(CORPUS, 'layout.json'), JSON.stringify(out, null, 1) + '\n');
+  console.log(`layout.json: ${out.cards.length} answers from ${jobs.length} cases (${answers.length - out.cards.length} repeated, errors or timeouts left out)`);
+} else {
+  const r = await page.evaluate(async () => {
+    const els = [];
+    const walk = (r) => r.querySelectorAll('*').forEach((e) => { els.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+    walk(document);
+    const view = els.find((e) => ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'].includes(e.localName));
+    const depth = (el) => { let d = 0; for (let p = el.parentNode || el.host; p; p = p.parentNode || p.host) if (p.localName === 'hui-card') d++; return d; };
+    const out = [];
+    for (const el of els) {
+      if (el.localName !== 'hui-card' || !el.config) continue;
+      const inner = el.firstElementChild || el.shadowRoot?.firstElementChild;
+      const b = el.getBoundingClientRect();
+      // The first answer (null: no layout asked this card), then the one it gives once drawn.
+      let first = null;
+      let size = null;
+      try { first = el.__gwFirstSize ? await Promise.race([el.__gwFirstSize, new Promise((ok) => setTimeout(() => ok('timeout'), 600))]) : null; } catch { first = 'throws'; }
+      try { size = await Promise.race([el.getCardSize(), new Promise((ok) => setTimeout(() => ok('timeout'), 600))]); } catch { size = 'throws'; }
+      let grid = null;
+      try { grid = el.getGridOptions(); } catch { grid = 'throws'; }
+      out.push({ tag: inner?.localName ?? null, depth: depth(el), config: el.config, size, first, grid, box: [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 10) / 10) });
+    }
+    return { view: view?.localName ?? null, cards: out };
+  });
+  if (argv.includes('--json')) {
+    console.log(JSON.stringify(r, null, 1));
+  } else {
+    console.log(`${first.id} on ${frame.id} (${r.view}):`);
+    for (const k of r.cards) {
+      console.log(`${'  '.repeat(k.depth + 1)}${k.tag}  size=${JSON.stringify(k.size)}  first=${JSON.stringify(k.first)}  grid=${JSON.stringify(k.grid)}  box=${k.box.join(',')}`);
+    }
+  }
+}
+await browser.close();
+process.exit(0);

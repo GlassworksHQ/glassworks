@@ -68,6 +68,8 @@ class WebIslandCardView(
     /** The card the island draws: its config, card_mod included, is what the island page receives. */
     internal val config: CardConfig,
     private val fillViewport: Boolean = false,
+    /** The card's slot in a sections view's grid, as HA's grid section gives it ([IslandGrid]); null outside one. */
+    private val grid: IslandGrid? = null,
     /**
      * The island of an earlier build of this very card ([keyOf] equal), which [handOff] gave up: this card takes its
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
@@ -207,7 +209,7 @@ class WebIslandCardView(
             lateinit var idRef: String
             val handler = object : VitroIslandServer.SlotHandler {
                 override val html: String
-                    get() = buildIslandHtml(ctx, config, fillViewport, slotId = idRef, base = server.capPath)
+                    get() = buildIslandHtml(ctx, config, fillViewport, slotId = idRef, base = server.capPath, grid = grid)
 
                 override fun onConnected(send: (JSONObject) -> Unit) {
                     // The snapshot goes first: no patch for this socket can be queued before it (the observer
@@ -260,7 +262,8 @@ class WebIslandCardView(
             val page = kept?.page ?: opener(url)
             if (page != null) {
                 islandPage = page
-                val h = if (fillViewport) LayoutParams.MATCH_PARENT else kept?.height ?: ctx.px(160f)
+                val h = if (fillViewport) LayoutParams.MATCH_PARENT
+                    else kept?.height ?: grid?.heightCss?.let { ctx.px(it) } ?: ctx.px(160f)
                 addView(page.view, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, h))
                 if (kept == null || (!kept.loaded && url.isNotEmpty())) page.load(url)
                 if (kept != null) {
@@ -613,7 +616,7 @@ class WebIslandCardView(
         slotId = null
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
-            keyOf(config, fillViewport, ctx.viewType), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
+            keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
             islandUrl, documentRan,
         )
     }
@@ -999,10 +1002,11 @@ class WebIslandCardView(
          * What makes two builds of a card the same island: the config its page was built with ([islandConfig]: the card's
          * own, plus what it reads from HA's page in a view of [viewType]) and whether it fills the view. A rebuild that
          * only changed the theme, or other cards, hands the island over ([handOff]) instead of opening a new page. A
-         * Bubble card's page built for a sections view is never handed to a masonry one (Greptile on #799).
+         * Bubble card's page built for a sections view is never handed to a masonry one (Greptile on #799), nor a page
+         * built for one grid slot ([IslandGrid]) to another.
          */
-        fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?): String =
-            (if (fillViewport) "fill:" else "card:") + islandConfig(config.raw, viewType)
+        fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?, grid: IslandGrid? = null): String =
+            (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid${it.heightCss ?: ""}:" } ?: "") + islandConfig(config.raw, viewType)
 
         /** A handed-off island's slot until the next build takes it: it serves nothing and drops what the page sends. */
         internal val PARKED = object : VitroIslandServer.SlotHandler {
@@ -1204,6 +1208,7 @@ function vitroSeedStorage(store, origin, seed) {
             fillViewport: Boolean = false,
             slotId: String = "s0",
             base: String = "",
+            grid: IslandGrid? = null,
         ): String {
             val tag = config.type.removePrefix("custom:")
             val themeCss = themeCss(ctx, fillViewport)
@@ -1248,7 +1253,7 @@ $themeCss</style>
    viewport's height fills it, as in HA's kiosk view (the header hidden, its height 0). */
 :root { --header-height: 0px; }
 html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: Inter, system-ui, sans-serif; overflow: hidden; $heightRule }
-#mount { width: 100%; ${if (fillViewport) "height: 100vh;" else ""} }
+#mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""} }
 ha-card.vitro-fallback { padding: 12px 16px; }
 .vitro-title { font-size: 1.15em; font-weight: 500; padding-bottom: 8px; }
 .vitro-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
@@ -2628,6 +2633,9 @@ function makeHass() {
 
 const tag = ${JSONObject.quote(tag)};
 const cfg = $cfgJson;
+// hui-card's layout, which it sets on the card it makes: "grid" in a sections view's grid (IslandGrid), where a card
+// such as Mushroom's fills its slot (:host([layout="grid"]) ha-card { height: 100% }).
+const VITRO_LAYOUT = ${if (grid != null) "'grid'" else "null"};
 let cardEl = null;
 
 function connectBridge() {
@@ -2907,6 +2915,7 @@ async function boot() {
     sendBridge({ type: 'cardError', message: String((e && e.message) || e) });
     return;
   }
+  if (VITRO_LAYOUT) el.layout = VITRO_LAYOUT;
   cardEl = el;
   feedCard();
   document.getElementById('mount').appendChild(cardEl);
@@ -3061,3 +3070,10 @@ boot();
         }
     }
 }
+
+/**
+ * An island card's slot in a sections view's grid (`hui-grid-section.ts`): hui-card sets `layout = "grid"` on the card,
+ * and a card with a fixed number of rows sits in a slot [heightCss] CSS px tall (`.card.fit-rows`), which the card's
+ * own `height: 100%` fills (Mushroom's `ha-card`, centered in it). Null [heightCss]: the row is as tall as the card.
+ */
+data class IslandGrid(val heightCss: Float?)
