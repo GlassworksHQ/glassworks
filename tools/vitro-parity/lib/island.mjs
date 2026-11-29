@@ -40,7 +40,8 @@ export async function probeIsland(root, caseFile, opts = {}) {
   const needsFake = (c.resources || []).some((r) => !r.startsWith(TEST_PREFIX));
   let origin = 'http://island.test';
   let now = Date.now();
-  if (needsFake) ({ origin, now } = await startFake(root, corpus, { cards: [], fixture: c.fixture, id: 'island-probe' }));
+  let stopFake = () => {};
+  if (needsFake) ({ origin, now, stop: stopFake } = await startFake(root, corpus, { cards: [], fixture: c.fixture, id: 'island-probe' }));
   // The fixture's states as HA's state objects: `last_changed` in seconds from now (or now).
   const iso = (v) => new Date(typeof v === 'number' ? now + v * 1000 : now).toISOString();
   const states = Object.fromEntries(Object.entries(c.fixture?.states || {}).map(([id, s]) => [id, {
@@ -164,5 +165,6 @@ export async function probeIsland(root, caseFile, opts = {}) {
   } finally {
     await ctx.close();
     if (!opts.browser) await browser.close();
+    stopFake();
   }
 }

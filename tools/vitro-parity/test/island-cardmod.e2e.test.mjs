@@ -36,7 +36,8 @@ const look = `c => {
   return { background: s.backgroundColor, border: s.borderStyle, radius: s.borderRadius, shadow: s.boxShadow, cardMod: !!h.querySelector('card-mod') };
 }`;
 
-test("card_mod styles an island card's ha-card, and stack-in-card's look reaches it", { skip: !lib && !required ? why : false }, async () => {
+// Each probe stops the fake HA it started; the test gives up after three minutes rather than hang what waits on it.
+test("card_mod styles an island card's ha-card, and stack-in-card's look reaches it", { skip: !lib && !required ? why : false, timeout: 180000 }, async () => {
   assert.ok(lib, why);
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

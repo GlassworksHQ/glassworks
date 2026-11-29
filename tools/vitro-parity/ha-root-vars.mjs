@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // HA's own CSS variables for a Vitro island: every custom property Home Assistant's frontend puts on the page's
-// :root with its default theme, in light and in dark mode, as the pinned frontend computes them. A card in HA's page
+// :root with its default theme, in light and in dark mode, as the pinned frontend declares them. A card in HA's page
 // inherits all of them (HA's color tokens, `--rgb-disabled-color`, `--ha-space-*`, `--ha-font-*`, …); an island page
-// has no HA frontend, so it starts its :root from this table and puts the dashboard's resolved theme over it
+// has no HA frontend, so it starts its :root from this table and puts the dashboard's theme over it as HA applies it
 // (ResolvedTheme.toCssRootBlock). A theme value that names one of them (`ha-card-background:
 // var(--ha-color-surface-default)`) resolves to HA's value too, natively and in the island.
 //
-// Values are computed: Chromium substitutes every var() in a custom property, so each one is a plain value. Left out:
-// what depends on the window or the writing direction (`--safe-*`, `--direction`, `--float-*`, `--margin-title-*`),
+// Values are declared, as HA's page sets them on <html> (its `html` rules, then the inline style of
+// applyThemesOnElement): a value that names another (`--mdc-theme-primary: var(--primary-color)`) follows a theme put
+// over it. The script checks that the table alone computes every name as HA's page does. Left out: what depends on
+// the window's size or the writing direction (`--safe-width`, `--safe-height`, `--direction`, `--float-*`,
+// `--margin-title-*`),
 // the header height (the island's is 0), and the code editor's and Web Awesome's internals (`--codemirror-*`,
 // `--rgb-codemirror-*`, `--wa-*`), which no card reads.
 //
@@ -29,7 +32,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
 const OUT = join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'theme', 'ha-root-vars.json');
 const FRONTEND = readFileSync(join(ROOT, 'tools', 'perf', 'hafrontend.py'), 'utf8').match(/^VERSION = "([^"]+)"/m)[1];
-const SKIP = /^(direction$|float-|margin-title-|header-height$|(rgb-)?codemirror-|wa-)/;
+const SKIP = /^(safe-(width|height)$|direction$|float-|margin-title-|header-height$|(rgb-)?codemirror-|wa-)/;
 
 const { origin, path } = await startFake(ROOT, CORPUS, { cards: [], fixture: {}, id: 'ha-root-vars' });
 const browser = await launch();
