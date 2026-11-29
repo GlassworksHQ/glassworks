@@ -456,7 +456,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same toolchain as the app job.
+      # Same toolchain as app-tests.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -722,7 +722,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Same toolchain as the app job and release.yml.
+      # Same toolchain as app-tests and release.yml.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
