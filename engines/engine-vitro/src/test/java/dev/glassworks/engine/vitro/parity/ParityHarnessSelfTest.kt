@@ -40,6 +40,21 @@ class ParityHarnessSelfTest {
         return b
     }
 
+    /**
+     * A text run that only touches its slot is the next card's: the tablet's dense Mushroom view kept an ellipsized
+     * name under the card beside it, its box ending 0.11 px past that card's left edge (x -164, 163.11 wide).
+     */
+    @Test
+    fun aTextThatOnlyTouchesItsSlotIsTheNextCards() {
+        val slot = CssRect(0.0, 0.0, 188.0, 120.0)
+        assertTrue(ParityReference.touchesOnly(CssRect(-164.0, 12.0, 163.11, 16.0), slot))
+        assertTrue(ParityReference.touchesOnly(CssRect(187.5, 12.0, 40.0, 16.0), slot))
+        assertTrue(ParityReference.touchesOnly(CssRect(10.0, 119.2, 40.0, 16.0), slot))
+        assertFalse(ParityReference.touchesOnly(CssRect(56.0, 17.0, 123.77, 16.0), slot))
+        // Cut at the card's edge but inside it by more than a pixel: still the card's.
+        assertFalse(ParityReference.touchesOnly(CssRect(150.0, 12.0, 80.0, 16.0), slot))
+    }
+
     @Test
     fun identicalRendersDontDiffer() {
         val d = ParityDiff.compare(box(40, 40, 2), box(40, 40, 2), 40, 40)
