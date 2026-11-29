@@ -83,7 +83,7 @@ A local corpus's real HA comes from `~/.t3/glassworks-m1/vitro-parity/ha.json` (
 | Path | What |
 |---|---|
 | `engines/engine-vitro/src/test/parity/frames.json` | The panels: S1 960×480 CSS at 1.5, Pixel Tablet 1280×800 at 2, Mirror 720×1280 at 1.5, and whether each has a touch screen |
-| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), `compare: route` checks only that route (a case Vitro hands off, with no reference), `generated` marks a case a generator writes (`matrix.py`, `sweep.py`, `combos.py`), and `branches` lists the source branch arms a sweep case covers |
+| `…/corpus/<case>.json` | One card per file: `card`, and optionally `title`, `frames`, `dark` (default true), `theme` (a view theme), `span` (section columns), `threshold`, `masks` (CSS px regions relative to the card, each with a `why`; a negative `x` counts from the card's right edge), `more_info` (an entity whose More Info dialog opens over the card's view: the dialog is what's compared, see below), `resources` (Lovelace resources of type `css` from `fixtures/`, see below), `expect` (`{entity_id: state}`: a refresh writes no reference for the case while an entity is in another state, so a case about a light that is on never quietly becomes one about a light that is off), and `fixture` (what the fake HA serves for it, above). A view layout's case has `view_config` (a whole view: a sidebar view, a masonry view, a layout-card view) instead of `card`: it's saved as it is, and compared card by card and as a page. `route` says where Vitro's compat rule sends the case's card on a panel whose Lovelace resources include every community card's script (see [The route key](#the-route-key)), `before` makes it a state change (see [State changes](#state-changes)), `compare: route` checks only that route (a case Vitro hands off, with no reference), `generated` marks a case a generator writes (`matrix.py`, `sweep.py`, `combos.py`), and `branches` lists the source branch arms a sweep case covers |
 | `…/refs/<frame>/<case>.png` and `.json` | Home Assistant's render and what came with it |
 | `…/refs/shared.json` | HA's version, the config fields Vitro reads, and the themes |
 | `…/home.json` | The fake HA's shared inputs: the fixed instant, the config, the themes and the signed-in user |
@@ -173,6 +173,21 @@ Since the strict compat rule, a card Vitro draws claims only the options it draw
 | `frontend` | Its view opens in HA's frontend | Nothing: HA draws it on the panel too. The case reports a match with a note saying why |
 
 The harness works out the route itself before it renders a case. A case whose route differs from what it says fails, because that's a change in what Vitro claims to draw. An `open.json` entry on a `frontend` case fails too, since nothing would ever check the bug it names.
+
+### State changes
+
+A case with `before` checks what a card has to undo when its entity changes: a badge that has to go, controls that
+come back, a "not found" card that gives way. A static case draws the card straight into one state and can't see that.
+
+```json
+"before": { "states": { "light.kitchen_pendant": { "state": "unavailable", "attributes": { "friendly_name": "Kitchen pendant" } }, "sensor.attic": null } }
+```
+
+Vitro draws the case with the `before` states first (`null`: the entity doesn't exist yet), then with the reference's
+states, as HA's subscription would send them, and the second drawing is compared. HA's reference is the case's own
+fixture, captured as usual: HA's cards draw a state the same whatever came before it, so `capture.mjs` ignores the key.
+Each card family's [source audit](../../engines/engine-vitro/docs/source-audit/README.md) lists its state changes and
+the `*-transition-*` cases that check them.
 
 ### More Info cases
 

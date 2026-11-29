@@ -75,7 +75,12 @@ public class VoiceEngine internal constructor(
     private val wwLock = Any()
     @Volatile private var loaded: Loaded? = null // written under wwLock
     @Volatile private var activeWord: String = initialWord
-    private var mic: Microphone? = null
+    /**
+     * Opened on the executor, closed by [stop] on the caller's thread too: both happen under [micLock], with
+     * [running] checked inside it, so a microphone that opens while the engine stops is closed, not left recording.
+     */
+    private val micLock = Any()
+    @Volatile private var mic: Microphone? = null // written under micLock
     @Volatile private var gain = config.micGain
     // Mic thread only: level stats for the current pipeline run.
     private var runPeak = 0
@@ -315,11 +320,13 @@ public class VoiceEngine internal constructor(
     }
 
     private fun startMic() {
-        if (!running || muted || mic != null) return
-        // onMicFrame copies what it keeps (toBytes for HA, the detectors' own buffers) before it returns: one frame array.
-        val m = Microphone(gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame, onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true)
-        mic = m
-        m.start()
+        synchronized(micLock) {
+            if (!running || muted || mic != null) return
+            // onMicFrame copies what it keeps (toBytes for HA, the detectors' own buffers) before it returns: one frame array.
+            val m = Microphone(gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame, onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true)
+            mic = m
+            m.start()
+        }
     }
 
     private fun stopMic() {
@@ -332,8 +339,8 @@ public class VoiceEngine internal constructor(
      * Then reports the level down, as no frame will.
      */
     private fun closeMic() {
-        mic?.stop()
-        mic = null
+        // Taken under the lock, stopped (and joined) outside it.
+        synchronized(micLock) { mic.also { mic = null } }?.stop()
         micProblem = null
         micReadFailures = 0
         onMicLevel?.invoke(0f)

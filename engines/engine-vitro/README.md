@@ -175,7 +175,7 @@ The island server only serves islands. Its proxy forwards what a card loads (`/a
 
 | Card | Compared with HA | What to know |
 |---|---|---|
-| Mushroom entity, light, fan, cover, climate, alarm, number, select, vacuum, template and title cards | Yes | |
+| Mushroom entity, light, fan, cover, climate, alarm, number, select, vacuum, template and title cards | Yes | How the shared parts, the template card and the entity card are drawn, checked against Mushroom's source, is in their [source audit](docs/source-audit/mushroom.md) |
 | Mushroom chips card | Yes | Entity, template, weather, light, action, menu, back, spacer and conditional chips. Its own card-mod styles aren't applied yet |
 | Mushroom person, lock, media player and humidifier cards | Yes, and they differ | Vitro's drawing doesn't match these yet, so they go to an island when Mushroom is a Lovelace resource |
 | Bubble Card | Yes | The separator and the switch, state and name buttons, drawn from Bubble Card 3.4.3's own styles. Sub-buttons, the slider, `styles`, `state_content`, other card types, climate, humidifier, water heater and timer entities go to an island, and so does every Bubble card on a Home Assistant that uses Bubble Card modules |
