@@ -183,6 +183,7 @@ async function main() {
   const dpi = Math.round(frame.density * 160);
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
   // time zone, animations and automatic time off, the screen's size and density.
+  let framework = 'as booted';
   const prepare = async () => {
     await withTimeout(adb('wait-for-device'), 120000).catch(() => {});
     await waitOrReboot();
@@ -192,6 +193,19 @@ async function main() {
     await new Promise((r) => setTimeout(r, 1500));
     const whoami = (await shell('id -u')).trim();
     if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
+    // The emulator sets the app heap (`dalvik.vm.heapsize`, from the AVD's vm.heapSize) during boot, and a zygote
+    // that started before it gives every app the 16 MB default: CI's shards got 576 MB or 16 MB from one config, and
+    // at 16 MB a screen's screenshot runs the test app out of memory. Android's framework is started again once, so
+    // zygote reads the heap the emulator set (a later system restart starts it after the property, too).
+    if (framework === 'as booted' && (await shell('getprop dalvik.vm.heapsize')).trim()) {
+      framework = 'restarted';
+      await shell('setprop sys.boot_completed 0').catch(() => {});
+      await shell('stop').catch(() => {});
+      await shell('start').catch(() => {});
+      await new Promise((r) => setTimeout(r, 5000));
+      await waitOrReboot();
+      console.log(`device parity: Android's framework started again for the app heap (${(await shell('getprop dalvik.vm.heapsize')).trim()})`);
+    }
     // The app's Java heap: an AVD made without a heap size gets 16 MB, which a screen's screenshot alone outgrows,
     // and every screen then risks an OutOfMemoryError that reads as a crash. Said, so a run on one can be told apart.
     console.log(`device parity: ${(await shell('getprop').catch(() => '')).split('\n').filter((l) => /dalvik\.vm\.heap/.test(l)).map((l) => l.trim()).join(' ') || 'no dalvik.vm.heap* properties'}`);
