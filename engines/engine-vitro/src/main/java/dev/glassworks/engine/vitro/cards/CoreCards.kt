@@ -3071,34 +3071,43 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
         val title = config.title
         val rows = config.entities()
-        // HA's header toggle (hui-entities-card's `_showHeaderToggle`, frontend 20261125.1): with a title and no
-        // `show_header_toggle`, shown once two of the rows that name an entity (`"entity" in conf`, a button row's
-        // included) are of a toggle domain (DOMAINS_TOGGLE). An entity filter builds its card from the rows that pass,
-        // so only those count, and the switch comes and goes as they change. `hui-entities-toggle` then switches the
-        // rows' toggle-domain entities that exist, and is on while any of them is "on".
+        // The title's header sits in the same column as the rows, but outside HA's `#states`: no row gap counts it.
+        var headerView: View? = null
+        // HA's header toggle (hui-entities-card's `computeShowHeaderToggle`, frontend 20261125.1): with a `title` key
+        // (an empty one too) and no `show_header_toggle`, on once two of the rows that name an entity (`"entity" in
+        // conf`, a button row's included) are of a toggle domain (DOMAINS_TOGGLE); otherwise `show_header_toggle`. An
+        // entity filter builds its card from the rows that pass, so only those count, and the switch comes and goes as
+        // they change. `hui-entities-toggle` then switches the rows' toggle-domain entities that exist, and is on while
+        // any of them is "on"; with none it draws nothing, in a header that stays.
         val toggleRows = ArrayList<Pair<String, () -> Boolean>>()
         val explicitToggle = if (config.raw.has("show_header_toggle") && !config.raw.isNull("show_header_toggle")) {
             config.raw.optBoolean("show_header_toggle", false)
         } else {
             null
         }
+        val titleKey = config.raw.has("title")
+        val toggleConfigured = explicitToggle ?: titleKey
         val masterSwitch: HaSwitchView? =
-            if (title != null && explicitToggle != false && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx) else null
+            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx) else null
         fun shownToggleIds(): List<String> = toggleRows.filter { it.second() }.map { it.first }
         fun headerToggleIds(): List<String> = shownToggleIds().filter { ctx.store[it] != null }.distinct()
-        if (title != null) {
+        fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)
+        // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
+        // toggle (parity case s-entities-title-empty, #1044).
+        if (title != null || toggleConfigured) {
             val header = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
                 // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
-                minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                // Without a title the `.name` div is empty, with no line box: the header is as tall as its toggle.
+                if (title != null) minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
             }
             header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
                 masterSwitch.contentDescription = "Toggle entities"
@@ -3117,6 +3126,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 header.addView(masterSwitch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
             }
             col.addView(header)
+            headerView = header
         } else {
             col.setPadding(0, ctx.px(16f), 0, ctx.px(16f))
         }
@@ -3125,9 +3135,14 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         var building = true
         fun refreshMaster() {
             if (building) return
+            if (title == null) headerView?.let { header ->
+                val on = headerToggleOn()
+                header.visibility = if (on) VISIBLE else GONE
+                col.setPadding(0, if (on) 0 else ctx.px(16f), 0, ctx.px(16f))
+            }
             val sw = masterSwitch ?: return
             val ids = headerToggleIds()
-            val shown = (explicitToggle ?: (shownToggleIds().size >= 2)) && ids.isNotEmpty()
+            val shown = headerToggleOn() && ids.isNotEmpty()
             sw.visibility = if (shown) VISIBLE else GONE
             sw.setOn(ids.any { ctx.store[it]?.state == "on" })
         }
@@ -3157,7 +3172,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             var prevAny = false
             for (i in 0 until col.childCount) {
                 val child = col.getChildAt(i)
-                if (child.visibility == GONE) continue
+                if (child.visibility == GONE || child === headerView) continue
                 val after = prevAny
                 prevAny = true
                 if (child in gapRows) {
@@ -3488,7 +3503,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 val line = dividerLine(ctx)
                 col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                     marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                    if (col.childCount > 0) topMargin = ctx.px(8f)
+                    if (col.childCount > (if (headerView != null) 1 else 0)) topMargin = ctx.px(8f)
                 })
                 gapRows += line
                 dividerRows += line
@@ -3525,6 +3540,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 val gapAbove = prevWasRow && !structural
                 prevWasRow = !structural
                 if (!structural) gapRows += built
+                // A conditional divider is a divider: it takes the gap after a section heading too, as a plain one does.
+                if (rowCfg.inner?.rowType == "divider") dividerRows += built
                 col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
                 continue
             }
