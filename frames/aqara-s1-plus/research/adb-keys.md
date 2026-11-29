@@ -193,7 +193,7 @@ the earlier one closes, its disconnect empties the slot, and the later one gets 
 `adbd` loads `libadbd.so` (every ELF in the image's `/system/bin` and `/system/lib` was checked for it). The module
 carries it as `system/lib/libadbd.so` (0644 root:root, `system_lib_file`), made the same way as adbd: the live file's
 hash, the 4 bytes `05 92 05 d1` at `0x29cdc`, the 2-byte write, then the result's hash. Verified from the trial's
-mount in attempt 9; Magisk's own mount of it at boot is **untested** (run 20h).
+mount in attempt 9, and from Magisk's own mount across a reboot in attempt 10.
 
 **Attempt 5: run 20c, the patched adbd on the panel** (2026-11-28, verified; driven from METIS with the agent and
 [`trial.sh`](../tools/radio/adbd-auth/trial.sh) pinned at `19e097df`, no reboot).
@@ -326,6 +326,22 @@ time, the case that failed in attempt 8.
 - The panel was restored as found: the trial put both files back (`f1226080`, `ae8f0bc1`, no mounts), and `adb_keys`
   is METIS's key again.
 
+**Attempt 10: run 20h, both files through Magisk across a reboot** (2026-11-29, verified; driven from METIS, the agent
+pinned at `0a7f2d75`, Magisk `31.1:MAGISK:R`). The agent built module version 2 (both files, both `cmp -l` as in
+attempt 9), then `adb reboot`.
+- **USB was back 20 s after the reboot,** through both patched files. The exe was `a5648f6c`,
+  `/system/lib/libadbd.so` read `df98428d` and adbd mapped it, and the status was `on`. The watch stayed quiet. Magisk
+  mounts both from the block device, without `nosuid`:
+  ```
+  /dev/block/by-name/UDISK /system/bin/adbd f2fs ro,lazytime,seclabel,noatime,…
+  /dev/block/by-name/UDISK /system/lib/libadbd.so f2fs ro,lazytime,seclabel,noatime,…
+  ```
+- **METIS's listed key got in** at the first boot (`Received connected key message`).
+- **Live Allow works after the reboot,** with METIS on USB: a fresh key's kept-open connection got its `CNXN` 1.8 s
+  after `t1 allow`, and a shell. The dialog closed, and the kiosk stayed on its page.
+- The panel was restored as found without another reboot: the module removed, then a detached `stop adbd`, both
+  unmounts and `start adbd` (exe `f1226080`, `libadbd.so` `ae8f0bc1`, no mounts), and `adb_keys` is METIS's key again.
+
 ## Result
 
 | Question | Answer | Evidence |
@@ -333,7 +349,7 @@ time, the case that failed in attempt 8.
 | Does Aqara's adbd check keys? | **No.** It never starts the key exchange, although `ro.adb.secure=1` | The binary (the store at 0x20d0); adbd's log in attempt 4 (no `send_auth_request`) |
 | Does the patched adbd check keys? | **Yes.** Through Magisk across a reboot, listed keys get in and an unknown key is `unauthorized` and asks; Allow, once and Remove act from the next connection | Attempt 7 (run 20e, 2026-11-28) |
 | Why did Allow need a reconnect? | Stock Android 10: Android's OK goes to the first connection that claimed `adb_transport`, and a connected listed computer claims it first | `libadbd.so` 0x29cde, 0x2a0be, 0x2aac6 ([the fix](#the-fix)); attempt 8 |
-| Does Allow let a waiting computer in now? | **Yes**, within about 4 s, with the module's `libadbd.so`; Allow once too | Attempt 9 (run 20g, 2026-11-29) |
+| Does Allow let a waiting computer in now? | **Yes**, within about 2–4 s, with the module's `libadbd.so`, also through Magisk across a reboot; Allow once too | Attempts 9 and 10 (runs 20g and 20h, 2026-11-29) |
 | Why? | Aqara's adbd stores `false` over `auth_required` right after reading `ro.adb.secure` | adbd_main 0x20ce–0x20d0 ([the fix](#the-fix)) |
 | Can root answer "Allow USB debugging?" | Yes, through `service call adb 1 i32 1 s16 <key>`, only for the computer asking | `IAdbManager.aidl`, `AdbService.java:238`, `AdbDebuggingManager.java:358` |
 | Does Android 10 forget keys? | Yes, 7 days after the last connection, and the installer's key with them | `AdbDebuggingManager.java:943`–`1028`, `Settings.java:12393` |
@@ -357,8 +373,6 @@ out of `adb_keys`.
 
 ## Open questions
 
-- **Does Magisk mount `libadbd.so` at boot as it does adbd?** Attempt 9 ran both from the trial's mount. **untested**
-  across a reboot: run 20h.
 - **USB:** is it the same as TCP? Plug in a computer with a fresh key over USB. The expected answer is yes.
 - **Stock firmware:** stock ships with adb off (`persist.sys.usb.config=none`), so only panels where adb is on are open.
   Glassworks' first boot turns it on.
