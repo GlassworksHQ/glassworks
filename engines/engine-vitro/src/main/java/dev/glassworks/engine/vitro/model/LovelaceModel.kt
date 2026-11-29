@@ -361,9 +361,10 @@ data class EntityRowConfig(
                 "divider" -> EntityRowConfig(entity = "", rowType = "divider", raw = item)
                 "section" -> EntityRowConfig(entity = "", name = item.str("label"), rowType = "section", raw = item)
                 // hui-call-service-row: a button row whose tap runs its `action` (or `service`) with its data.
+                // hui-call-service-row: its setConfig throws without a name or an action, and HA draws its error card.
                 "call-service", "perform-action" -> {
-                    if (name == null) return null
-                    val service = item.str("action") ?: item.str("service") ?: return null
+                    if (name == null) return errorRow("No name specified", item)
+                    val service = item.str("action") ?: item.str("service") ?: return errorRow("No action specified", item)
                     val tap = JSONObject().put("action", "perform-action").put("perform_action", service)
                     (item.optJSONObject("data") ?: item.optJSONObject("service_data"))?.let { tap.put("data", it) }
                     val merged = JSONObject(item.toString()).apply {
@@ -381,8 +382,8 @@ data class EntityRowConfig(
                         holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
                     )
                 }
-                // hui-text-row: both are required.
-                "text" -> if (name == null || item.str("text") == null) null
+                // hui-text-row: both are required, and without either HA draws its error card as the row.
+                "text" -> if (name == null || item.str("text") == null) errorRow("Name and text required", item)
                     else EntityRowConfig(entity = "", name = name, icon = icon, rowType = "text", raw = item)
                 "weblink" -> {
                     // hui-weblink-row's setConfig throws without a url, and HA draws its error card as the row.

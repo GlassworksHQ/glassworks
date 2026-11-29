@@ -1287,10 +1287,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /**
-     * Only the surface of the card's `card_mod` applies here (its fill, border, radius and shadow), not its padding or
-     * opacity: an island that loads card-mod styles its own `ha-card` with all of it, and this surface lies under
-     * that page, where it has to show what the card's `ha-card` shows (none at all for `background: none; border:
-     * none`), while a padding or an opacity applied here too would count twice.
+     * Only the surface of the card's `card_mod` applies here (its border, radius and shadow, and its fill when opaque),
+     * not its padding or opacity: an island that loads card-mod styles its own `ha-card` with all of it, and this
+     * surface lies under that page, where it has to show what the card's `ha-card` shows (none at all for
+     * `background: none; border: none`), while a padding, an opacity or a translucent fill applied here too would
+     * count twice.
      */
     private var cardModSurfaceOnly = false
 
@@ -1316,10 +1317,16 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val strokePx = ((mod.borderWidthDp ?: theme.cardBorderWidthDp) * ctx.dp).toInt()
         val strokeF = (mod.borderWidthDp ?: theme.cardBorderWidthDp) * ctx.dp
         val strokeColor = mod.borderColor ?: theme.cardBorderColor
-        val gradient = mod.backgroundGradient
-        val layers = mod.backgroundLayers
-        val restyle = gradient != null || layers != null || mod.backgroundColor != null || mod.borderColor != null ||
-            mod.borderWidthDp != null || mod.borderRadiusDp != null
+        val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
+            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null
+        // Under an island that paints its own ha-card ([cardModSurfaceOnly]), a fill that lets anything through would
+        // be painted twice, once here and once in the page: `rgba(0,0,0,0.3)` over a picture or gradient dashboard
+        // came out at about 0.51 (#1102). The frame keeps an opaque solid fill (the same either way, and there before
+        // the page draws) and leaves any other to the page.
+        val frameFill = !cardModSurfaceOnly || (mod.backgroundGradient == null && mod.backgroundLayers == null &&
+            Color.alpha(mod.backgroundColor ?: theme.cardBackgroundColor) == 0xFF)
+        val gradient = mod.backgroundGradient?.takeIf { frameFill }
+        val layers = mod.backgroundLayers?.takeIf { frameFill }
         if (restyle && !seamless && !restyled) {
             baseBackground = background
             baseClip = outlineClip
@@ -1336,7 +1343,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             restyled = false
         }
         if (restyle && !seamless) {
-            val fillColor = mod.backgroundColor ?: theme.cardBackgroundColor
+            val fillColor = if (frameFill) mod.backgroundColor ?: theme.cardBackgroundColor else Color.TRANSPARENT
             val invisibleSurface = gradient == null && layers == null && Color.alpha(fillColor) == 0 && strokePx == 0
             if (invisibleSurface) {
                 // Transparent, borderless card (`background: transparent; border: none;`): drop the rounded

@@ -203,6 +203,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   `disabled` color is Home Assistant's dim gray in dark mode. A custom card in a small browser view of its own now
   follows its card-mod style, such as `background: none; border: none`, even when card-mod is loaded with
   `extra_module_url` rather than as a dashboard resource, and no card outline shows behind it.
+- **Vitro's text, action and divider rows match Home Assistant's height.** With Vitro on, a text, call-service or
+  perform-action row without an icon in an entities card is now as short as Home Assistant draws it, with its name
+  where Home Assistant puts it, and one missing its name or text shows Home Assistant's "Configuration error". A
+  divider no longer adds extra space at the top or bottom of the card. On a dashboard with a picture or gradient
+  background, a custom card in a browser view with a see-through card-mod background is no longer drawn darker than
+  in Home Assistant.
 
 ## [0.9.0] - 2026-11-24
 
