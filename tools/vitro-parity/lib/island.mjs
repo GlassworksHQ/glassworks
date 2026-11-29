@@ -42,18 +42,18 @@ export async function probeIsland(root, caseFile, opts = {}) {
   let now = Date.now();
   let stopFake = () => {};
   if (needsFake) ({ origin, now, stop: stopFake } = await startFake(root, corpus, { cards: [], fixture: c.fixture, id: 'island-probe' }));
-  // The fixture's states as HA's state objects: `last_changed` in seconds from now (or now).
-  const iso = (v) => new Date(typeof v === 'number' ? now + v * 1000 : now).toISOString();
-  const states = Object.fromEntries(Object.entries(c.fixture?.states || {}).map(([id, s]) => [id, {
-    entity_id: id, state: String(s.state), attributes: s.attributes || {},
-    last_changed: iso(s.last_changed), last_updated: iso(s.last_updated ?? s.last_changed), context: { id: 'island-probe' },
-  }]));
-
   // Everything after the fake started is inside this try, so the fake stops whatever fails (a browser that doesn't
   // start), and a browser the caller gave stays the caller's.
   let browser = null;
   let ctx = null;
   try {
+    // The fixture's states as HA's state objects: `last_changed` in seconds from now (or now). A time out of range
+    // throws here, inside the try, so the fake still stops.
+    const iso = (v) => new Date(typeof v === 'number' ? now + v * 1000 : now).toISOString();
+    const states = Object.fromEntries(Object.entries(c.fixture?.states || {}).map(([id, s]) => [id, {
+      entity_id: id, state: String(s.state), attributes: s.attributes || {},
+      last_changed: iso(s.last_changed), last_updated: iso(s.last_updated ?? s.last_changed), context: { id: 'island-probe' },
+    }]));
     browser = opts.browser || await launch();
     // The island's width on the panel: a card in a section of the frame's width.
     ctx = await browser.newContext({ viewport: { width: Math.min(frame.width, 500), height: frame.height }, deviceScaleFactor: frame.density, colorScheme: 'dark' });

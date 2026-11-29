@@ -3155,9 +3155,16 @@ function vitroStackChildren(e, withBg, depth) {
     if (e.childNodes) visit(e);
   }
 }
+// Bumped whenever the stack's style is put back (other options, or no stack): a walk still waiting on a card's
+// update from before then styles nothing.
+let vitroStackGen = 0;
 function vitroStackWait(e, withBg, depth) {
+  const gen = vitroStackGen;
   const done = e && e.updateComplete && typeof e.updateComplete.then === 'function' ? e.updateComplete : Promise.resolve();
-  Promise.resolve(done).catch(() => {}).then(() => vitroStackChildren(e, withBg, depth || 0));
+  Promise.resolve(done).catch(() => {}).then(() => {
+    if (gen !== vitroStackGen || !vitroStackKeep) return;
+    vitroStackChildren(e, withBg, depth || 0);
+  });
 }
 // The `keep` options and the card the style was last put on: the same again (a theme message that changed nothing
 // about the stack) only refreshes it, with no half second of the card's own background.
@@ -3168,7 +3175,9 @@ function vitroStackStyleCard(el) {
   if (!el) return;
   const key = vitroStackKeep ? JSON.stringify(vitroStackKeep) : null;
   if (key === vitroStackAppliedKey && el === vitroStackAppliedEl) { vitroStackRefresh(); return; }
-  // Other options, or no longer a stack's card (a page handed to another build): the card's own look back first.
+  // Other options, or no longer a stack's card (a page handed to another build): the card's own look back first,
+  // and no walk still waiting styles it again.
+  vitroStackGen += 1;
   vitroStackRestore();
   vitroStackBg = false;
   vitroStackAppliedKey = key;
