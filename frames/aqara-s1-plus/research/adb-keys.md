@@ -361,6 +361,7 @@ pinned at `983ceebe`, `trial.sh` as in attempt 9). After the review fixes every 
 checked builder, and the "once" record keeps a line per computer, in milliseconds. The container runs Debian's tools,
 so this run checked them on the panel's mksh and toybox, with a check after every request that METIS's own lines were
 still there.
+
 Commands (METIS, root through `su -c`; fingerprints shortened, key lines and hashes not shown):
 ```
 $ su -c 'cp -p /data/misc/adb/adb_keys /data/local/tmp/gw20i-adb_keys.0'     # step 0: the copy for a restore
