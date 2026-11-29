@@ -92,7 +92,10 @@ export async function pageProbe(opts, topLevelViewCards) {
     whole.selectNodeContents(n);
     const wr = whole.getBoundingClientRect();
     if (wr.width <= 0 || wr.height <= 0) return;
-    const slot = slotOf(wr);
+    // The card a text sits in: where it starts. A long text cut by an ellipsis runs far past its card, so the middle
+    // of its whole range can lie outside it.
+    const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
+    const slot = slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The

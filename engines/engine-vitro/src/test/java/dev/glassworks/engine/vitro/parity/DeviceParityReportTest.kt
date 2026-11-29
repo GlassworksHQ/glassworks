@@ -79,11 +79,11 @@ class DeviceParityReportTest {
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
-            if (ssim < ParityGates.MIN_SSIM) add("shape SSIM ${"%.2f".format(ssim)}")
+            if (ssim < ParityGates.MIN_SSIM) add("shape SSIM ${f2(ssim)}")
             if (weight != null && abs(weight) > ParityGates.MAX_WEIGHT) add("weight ${signed(weight)} (“${weightText?.take(30)}”)")
             if (width != null && abs(width) > ParityGates.MAX_WIDTH) add("width ${signed(width)} (“${widthText?.take(30)}”)")
             if (textProblems.isNotEmpty()) add("text: ${textProblems.size}")
-            if (size != null && size > 2.0) add("size Δ${"%.1f".format(size)} px")
+            if (size != null && size > 2.0) add("size Δ${f1(size)} px")
         }
         fun json() = JSONObject().put("pixel", pixel).put("ink", ink).put("region", region).put("ssim", ssim)
             .put("weight", weight ?: JSONObject.NULL).put("weightText", weightText ?: JSONObject.NULL)
@@ -110,7 +110,7 @@ class DeviceParityReportTest {
     }
 
     /** The worst weight and width ratios over [pairs], each side's profile from its own screenshot. */
-    private fun profiles(pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, sameBox: Boolean): List<Pair<String, Pair<Double, Double>>> =
+    private fun profiles(pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, sameBox: Boolean, density: Float): List<Pair<String, Pair<Double, Double>>> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
             if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
@@ -119,7 +119,9 @@ class DeviceParityReportTest {
             val pw = ParityGates.inkProfile(a, aw, ah, wb) ?: return@mapNotNull null
             val pv = ParityGates.inkProfile(b, bw, bh, vb) ?: return@mapNotNull null
             if (pw.width < 4 || pv.width < 4) return@mapNotNull null
-            p.web.visible to ((pv.weight / pw.weight - 1) to (pv.width.toDouble() / pw.width - 1))
+            // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).
+            val width = if (abs(pv.width - pw.width) <= ParityGates.MIN_WIDTH_SLACK_CSS * density) 0.0 else pv.width.toDouble() / pw.width - 1
+            p.web.visible to ((pv.weight / pw.weight - 1) to width)
         }
 
     private fun worst(list: List<Pair<String, Pair<Double, Double>>>, pick: (Pair<Double, Double>) -> Double): Pair<Double, String>? =
@@ -188,10 +190,19 @@ class DeviceParityReportTest {
                         val sw = max(1, (cw / density).roundToInt()); val sh = max(1, (ch / density).roundToInt())
                         val ab = bitmap(a, cw, ch); val cb = bitmap(c, cw, ch)
                         val pixel = ParityDiff.compare(ab, cb, sw, sh)
-                        val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
-                        val shape = ParityGates.worstSsim(a, c, cw, ch, density)
-                        val pairs = ParityGates.matchTexts(runs(wd, wi, ::webPx), runs(vd, vi, ::vitroPx))
-                        val prof = profiles(pairs, wpx, wb.width, wb.height, vpx, vb.width, vb.height, sameBox = false)
+                        val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
+                        // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
+                        // them out (a glyph's subpixel placement differs between the engines by design).
+                        val textBoxes = webRuns.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } } +
+                            vitroRuns.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) } }
+                        val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
+                            ParityGates.boxMask(textBoxes, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
+                        val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
+                        val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes)
+                        val island = vs[vi].optBoolean("island")
+                        if (island) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
+                        val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns)
+                        val prof = profiles(pairs, wpx, wb.width, wb.height, vpx, vb.width, vb.height, sameBox = false, density = density)
                         val wt = worst(prof) { it.first }; val wd2 = worst(prof) { it.second }
                         val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
                         val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
@@ -199,7 +210,7 @@ class DeviceParityReportTest {
                         gates = gates?.let { old -> worse(old, g) } ?: g
                         if (n == 0) {
                             image = "img/$id.png"
-                            val side = ParityDiff.sideBySide(ab, cb, pixel.image, "${pct(pixel.tolerant)} differ, ink ${pct(ink.share)}", density, listOf("Web (GeckoView)", "Vitro", "Diff"))
+                            val side = ParityDiff.sideBySide(ab, cb, pixel.image, "${pct(pixel.tolerant)} differ, ink ${pct(ink.share)} (${pct(inkAll.share)} with text)", density, listOf("Web (GeckoView)", "Vitro", "Diff"))
                             File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         }
                     }
@@ -246,8 +257,6 @@ class DeviceParityReportTest {
         val sw = max(1, (w / density).roundToInt()); val sh = max(1, (h / density).roundToInt())
         val ab = bitmap(a, w, h); val cb = bitmap(c, w, h)
         val pixel = ParityDiff.compare(ab, cb, sw, sh)
-        val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
-        val shape = ParityGates.worstSsim(a, c, w, h, density)
         val rj = JSONObject(File(refJson.path).readText())
         val clip = rj.getJSONObject("clip")
         val slots = rj.getJSONArray("slots")
@@ -258,10 +267,14 @@ class DeviceParityReportTest {
             val y = ((s.getDouble("y") + t.getDouble("y") - clip.getDouble("y")) * density).roundToInt()
             ParityGates.Run(t.getString("text"), t.getString("text"), 1, intArrayOf(x, y, (t.getDouble("w") * density).roundToInt(), (t.getDouble("h") * density).roundToInt()), t.optDouble("size"), t.optInt("weight"))
         }
+        val boxes = runs.mapNotNull { it.box }
+        val inkText = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
+            ParityGates.boxMask(boxes, sw, sh, w.toDouble() / sw, h.toDouble() / sh))
+        val shapeText = ParityGates.worstSsim(a, c, w, h, density, boxes)
         val pairs = runs.map { ParityGates.TextPair(it, it, emptyList()) }
-        val prof = profiles(pairs, a, w, h, c, w, h, sameBox = true)
+        val prof = profiles(pairs, a, w, h, c, w, h, sameBox = true, density = density)
         val wt = worst(prof) { it.first }; val wd = worst(prof) { it.second }
-        return Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd?.first, wd?.second, emptyList(),
+        return Gates(pixel.tolerant, inkText.share, pixel.region, shapeText.ssim, wt?.first, wt?.second, wd?.first, wd?.second, emptyList(),
             entry.opt("bounds").let { if (it is Number) it.toDouble() else null })
     }
 
@@ -285,7 +298,7 @@ class DeviceParityReportTest {
             for (c in sorted) {
                 val d = c.gates; val h = c.host
                 val fails = (d?.failures().orEmpty().map { "device $it" } + h?.failures().orEmpty().map { "host $it" } + listOfNotNull(c.error)).joinToString("; ").replace("|", "\\|")
-                appendLine("| ${c.verdict} | ${c.case} | ${d?.let { pct(it.ink) } ?: ""} | ${d?.let { "%.2f".format(it.ssim) } ?: ""} | ${d?.weight?.let(::signed) ?: ""} | ${d?.width?.let(::signed) ?: ""} | ${d?.textProblems?.size ?: ""} | ${h?.let { pct(it.ink) } ?: ""} | ${h?.let { "%.2f".format(it.ssim) } ?: ""} | ${h?.weight?.let(::signed) ?: ""} | ${h?.width?.let(::signed) ?: ""} | ${c.hostStatus ?: ""} | $fails |")
+                appendLine("| ${c.verdict} | ${c.case} | ${d?.let { pct(it.ink) } ?: ""} | ${d?.let { f2(it.ssim) } ?: ""} | ${d?.weight?.let(::signed) ?: ""} | ${d?.width?.let(::signed) ?: ""} | ${d?.textProblems?.size ?: ""} | ${h?.let { pct(it.ink) } ?: ""} | ${h?.let { f2(it.ssim) } ?: ""} | ${h?.weight?.let(::signed) ?: ""} | ${h?.width?.let(::signed) ?: ""} | ${c.hostStatus ?: ""} | $fails |")
             }
             if (skipped.isNotEmpty()) {
                 appendLine(); appendLine("Not run on the device:"); appendLine()
@@ -309,8 +322,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             append("<h1>Vitro device parity: ${esc(frame)}</h1><p>${esc(counts)}. Each card drawn on one emulator by HA's frontend in GeckoView and by Vitro. Device only: the difference shows on the device and the host harness misses it. Host only: the host harness (desktop Chromium against Robolectric) shows it and the device doesn't. Diff: red differs even with a 1 px shift, orange only by a shift.</p>")
             for (c in sorted) {
                 append("<div class=\"r\"><div class=\"h\"><span class=\"s v-${c.verdict.replace(' ', '-')}\">${esc(c.verdict)}</span><b>${esc(c.case)}</b><span class=\"m\">${esc(c.batch)}</span>")
-                c.gates?.let { d -> append("<span>device: ink ${pct(d.ink)}, SSIM ${"%.2f".format(d.ssim)}, weight ${d.weight?.let(::signed) ?: "–"}, width ${d.width?.let(::signed) ?: "–"}, pixels ${pct(d.pixel)}</span>") }
-                c.host?.let { h -> append("<span class=\"m\">host: ink ${pct(h.ink)}, SSIM ${"%.2f".format(h.ssim)}, weight ${h.weight?.let(::signed) ?: "–"}, width ${h.width?.let(::signed) ?: "–"}${c.hostStatus?.let { ", $it" } ?: ""}</span>") }
+                c.gates?.let { d -> append("<span>device: ink ${pct(d.ink)}, SSIM ${f2(d.ssim)}, weight ${d.weight?.let(::signed) ?: "–"}, width ${d.width?.let(::signed) ?: "–"}, pixels ${pct(d.pixel)}</span>") }
+                c.host?.let { h -> append("<span class=\"m\">host: ink ${pct(h.ink)}, SSIM ${f2(h.ssim)}, weight ${h.weight?.let(::signed) ?: "–"}, width ${h.width?.let(::signed) ?: "–"}${c.hostStatus?.let { ", $it" } ?: ""}</span>") }
                 append("</div>")
                 val lines = listOfNotNull(c.error) + c.gates?.failures().orEmpty().map { "device: $it" } + c.host?.failures().orEmpty().map { "host: $it" } +
                     c.gates?.textProblems.orEmpty().take(8) + c.notes
@@ -323,7 +336,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
-        fun pct(v: Double) = "%.1f%%".format(v * 100)
-        fun signed(v: Double) = (if (v >= 0) "+" else "") + "%.1f%%".format(v * 100)
+        // Number, not Double: a JSON value can come back as an Integer.
+        fun pct(v: Number) = "%.1f%%".format(v.toDouble() * 100)
+        fun signed(v: Number) = (if (v.toDouble() >= 0) "+" else "") + "%.1f%%".format(v.toDouble() * 100)
+        fun f1(v: Number) = "%.1f".format(v.toDouble())
+        fun f2(v: Number) = "%.2f".format(v.toDouble())
     }
 }

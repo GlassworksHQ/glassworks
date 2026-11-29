@@ -32,8 +32,14 @@ object ParityGates {
     const val MAX_WEIGHT = 0.06
     const val MAX_WIDTH = 0.03
 
+    /** A run's width may always differ by this many CSS px: one glyph's rounding on a short run ("On"). */
+    const val MIN_WIDTH_SLACK_CSS = 1.5
+
     /** The worst ink square's SSIM may not fall below this. */
     const val MIN_SSIM = 0.80
+
+    /** Luma variance under which a square is flat on both sides, and [worstSsim] skips it (a standard deviation of 8 of 255). */
+    const val FLAT_VARIANCE = 64.0
 
     /** Squares [worstSsim] compares, CSS px, and how far Vitro's may sit (CSS px). */
     const val SSIM_SQUARE = 16
@@ -86,6 +92,20 @@ object ParityGates {
             if (differs[i]) d++
         }
         return Ink(if (n == 0) 0.0 else d.toDouble() / n, n, d)
+    }
+
+    /**
+     * Which samples of a [w] x [h] grid the [boxes] (x, y, w, h in px of the image the grid samples, [sx] x [sy] px per
+     * sample) cover: what [inkShare] leaves out.
+     */
+    fun boxMask(boxes: List<IntArray>, w: Int, h: Int, sx: Double, sy: Double): BooleanArray {
+        val m = BooleanArray(w * h)
+        for (r in boxes) {
+            val x0 = max(0, (r[0] / sx).toInt()); val y0 = max(0, (r[1] / sy).toInt())
+            val x1 = min(w, kotlin.math.ceil((r[0] + r[2]) / sx).toInt()); val y1 = min(h, kotlin.math.ceil((r[1] + r[3]) / sy).toInt())
+            for (y in y0 until y1) for (x in x0 until x1) m[y * w + x] = true
+        }
+        return m
     }
 
     /** A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px). */
@@ -150,7 +170,15 @@ object ParityGates {
             val inside = vitro.firstOrNull { v -> !v.visible.contains('…') && !wv.contains('…') && Regex("(^|\\W)" + Regex.escape(wv) + "(\\W|$)").containsMatchIn(norm(v.visible)) }
             if (inside != null) { out += TextPair(wr, inside, emptyList()); continue }
             val wt = norm(wr.text)
+            // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
+            // Two cuts of one text share their start.
+            fun stem(s: String) = norm(s).removeSuffix("…").trimEnd()
+            val cut = wv.endsWith('…')
             val sameText = vitro.firstOrNull { norm(it.text) == wt || (wt.isNotEmpty() && norm(it.text).contains(wt)) }
+                ?: vitro.firstOrNull { v ->
+                    val a = stem(wv); val b = stem(v.visible)
+                    (cut || v.visible.trimEnd().endsWith('…')) && minOf(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))
+                }
             if (sameText != null) {
                 val why = when {
                     wv.contains('…') || sameText.visible.contains('…') -> "cut differently: web “${wv.take(60)}”, Vitro “${norm(sameText.visible).take(60)}”"
@@ -186,7 +214,7 @@ object ParityGates {
      * px) that hold ink on either side, with Vitro's square allowed [SSIM_SHIFT] CSS px away. Compared at two samples
      * per CSS px: fine enough for a stroke, coarse enough that subpixel antialiasing doesn't count.
      */
-    fun worstSsim(a: IntArray, b: IntArray, w: Int, h: Int, density: Float): Shape {
+    fun worstSsim(a: IntArray, b: IntArray, w: Int, h: Int, density: Float, exclude: List<IntArray> = emptyList()): Shape {
         val scale = 2
         val sw = max(1, (w / density * scale).roundToInt()); val sh = max(1, (h / density * scale).roundToInt())
         val la = lumaGrid(a, w, h, sw, sh); val lb = lumaGrid(b, w, h, sw, sh)
@@ -197,6 +225,9 @@ object ParityGates {
         fun hasInk(x: Int, y: Int): Boolean {
             // In the crop's px.
             val px0 = (x * w / sw); val py0 = (y * h / sh); val px1 = min(w, (x + side) * w / sw); val py1 = min(h, (y + side) * h / sh)
+            // A square over a text run is the text gates' (exact text, weight, width): its glyphs' subpixel placement
+            // isn't a shape difference.
+            if (exclude.any { r -> px0 < r[0] + r[2] && r[0] < px1 && py0 < r[1] + r[3] && r[1] < py1 }) return false
             var n = 0
             for (yy in py0 until py1) for (xx in px0 until px1) if (ia[yy * w + xx] || ib[yy * w + xx]) { n++; if (n > 8) return true }
             return false
@@ -213,6 +244,8 @@ object ParityGates {
                 va += da * da; vb += db * db; cov += da * db
             }
             va /= n; vb /= n; cov /= n
+            // A near-flat square (a faint outline at 5% white) has no shape to compare: its SSIM is noise.
+            if (va < FLAT_VARIANCE && vb < FLAT_VARIANCE) return 1.0
             return ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2))
         }
         var worst = 1.0

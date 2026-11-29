@@ -173,11 +173,12 @@ object VitroDump {
                 box = box?.apply { union(r) } ?: r
             }
         }
-        val shown = visible.toString().replace(Regex("\\s+"), " ").trim()
+        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
+        val shown = visible.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim()
         if (shown.isEmpty()) return null
         return JSONObject()
             .put("slot", slotIndex)
-            .put("text", text.toString().replace(Regex("\\s+"), " ").trim())
+            .put("text", text.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim())
             .put("visible", shown)
             .put("lines", lines)
             .put("ellipsized", ellipsized)
@@ -197,8 +198,10 @@ object VitroDump {
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair
                 val at = screen(v)
+                // A card in an island is drawn by its own web page (GeckoView inside Vitro): its texts aren't views.
+                val island = all(v).any { it.javaClass.simpleName == "WebIslandCardView" }
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
-                    .put("type", v.javaClass.simpleName).put("section", section))
+                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island))
                 for (d in drawnTexts(v)) run(d, i, density)?.let(texts::put)
             }
         }

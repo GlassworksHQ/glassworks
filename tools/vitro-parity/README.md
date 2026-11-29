@@ -229,14 +229,16 @@ What each side reports as text is what the reader sees: the web probe measures e
 
 | Gate | Default | What it measures |
 |---|---|---|
-| Ink share | 5% | The share of the ink that differs (after the 1 px shift tolerance): the union of the pixels either side draws on its background, never the blank around the card |
+| Ink share | 5% | The share of the ink that differs (after the 1 px shift tolerance): the union of the pixels either side draws on its background, never the blank around the card. Text runs' boxes are left out, since the text gates judge text and the two engines place glyphs at different subpixel offsets by design; the report shows the share with text too |
 | Visible text | exact | Every web text, as shown, found in a Vitro text as shown: the same characters, the ellipsis in the same place, the same number of lines |
 | Weight | ±6% | A text run's ink per column (its stroke weight), Vitro's against the web's, for runs that show the same text |
-| Width | ±3% | The same runs' ink width |
-| Shape | SSIM ≥ 0.80 | The worst 16 CSS px square that holds ink, compared by structural similarity with Vitro's square up to 2 CSS px away: a clipped badge or a wrong icon keeps a square's mean color but not its shape |
+| Width | ±3% | The same runs' ink width, past 1.5 CSS px (one glyph's rounding on a short run such as "On") |
+| Shape | SSIM ≥ 0.80 | The worst 16 CSS px square that holds ink outside the text runs, compared by structural similarity with Vitro's square up to 2 CSS px away: a clipped badge or a wrong icon keeps a square's mean color but not its shape |
 | Size | 2 CSS px | The card's width and height |
 
-The device run reports a card past a gate; it fails only on a card it couldn't draw or compare, until the device run has its own baseline.
+A card in an island (a `WebIslandCardView`) is drawn by its own web page inside Vitro, so its texts aren't Vitro's views: its text gates are skipped and the report says so. The device run reports a card past a gate; it fails only on a card it couldn't draw or compare, until the device run has its own baseline.
+
+What the first slice found, with numbers, is in [vitro-device-parity.md](../../docs/research/vitro-device-parity.md).
 
 ### What it doesn't draw yet
 
