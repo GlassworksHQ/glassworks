@@ -16,9 +16,29 @@ android {
     namespace = "dev.glassworks.engine.vitro"
     defaultConfig {
         minSdk = 23
+        // The device parity run (src/androidTest, DeviceParityRun): tools/vitro-parity/device.mjs drives it on an
+        // emulator, through `am instrument`. A plain connectedAndroidTest skips it (no `control` argument).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Robolectric reads the bundled icon catalog (src/main/assets/vitro-mdi.tsv.gz) through context.assets.
     testOptions { unitTests.isIncludeAndroidResources = true }
+}
+
+/**
+ * The device parity run's emulator ABI (-PvitroDeviceAbi): x86_64 (CI's emulators, the default) or arm64-v8a (an
+ * Apple Silicon Mac). Its test APK draws HA's frontend in the Gecko engine panels run, with GeckoView built for that ABI
+ * at the version engine-gecko names, as the engine contract's test does (engines/conformance).
+ */
+val deviceAbi: String = (findProperty("vitroDeviceAbi") as String?)?.trim().orEmpty().ifEmpty { "x86_64" }
+    .also { if (it !in listOf("x86_64", "arm64-v8a", "armeabi-v7a", "x86")) throw GradleException("vitroDeviceAbi '$it' is not an Android ABI") }
+
+configurations.matching { "AndroidTest" in it.name || it.name.startsWith("androidTest") }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.mozilla.geckoview" && requested.name.startsWith("geckoview-") && requested.name != "geckoview-$deviceAbi") {
+            useTarget("${requested.group}:geckoview-$deviceAbi:${requested.version}")
+            because("the device parity run draws on a $deviceAbi emulator")
+        }
+    }
 }
 
 dependencies {
@@ -34,6 +54,12 @@ dependencies {
     // The HLS player's tests run ExoPlayer on fake renderers and a fake MediaSource.
     testImplementation("androidx.media3:media3-test-utils:1.11.1")
     testImplementation("androidx.media3:media3-test-utils-robolectric:1.11.1")
+
+    // The device parity run (DeviceParityRun): HA's frontend in the Gecko engine panels run, next to Vitro.
+    androidTestImplementation(project(":engine-gecko"))
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("junit:junit:4.13.2")
 }
 
 // The parity harness (#793, src/test/parity, VitroParityHarnessTest): its corpus and Home Assistant's reference
@@ -75,6 +101,11 @@ tasks.withType<Test>().configureEach {
         "vitroParityUpdateBaseline" to "vitro.parity.updateBaseline",
         "vitroParityCases" to "vitro.parity.cases",
         "vitroParityFrames" to "vitro.parity.frames",
+        // The device parity run's comparison (DeviceParityReportTest): tools/vitro-parity/device.mjs's --out, the host
+        // harness's report for the same cases, and where the report goes.
+        "vitroDeviceParity" to "vitro.device.dir",
+        "vitroDeviceParityHost" to "vitro.device.host",
+        "vitroDeviceParityReport" to "vitro.device.report",
         // The *Mockups renders for a PR's screenshots (ClimateRangeMockups): PNGs into this directory.
         "vitroMockupDir" to "vitro.mockupDir",
         // An island page for tools/vitro-parity/island-probe.mjs (IslandPageDumpTest): the case file it draws.

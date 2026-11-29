@@ -34,6 +34,8 @@ data class PixelDiff(
     val region: Double = 0.0,
     /** Where [region] is, in CSS px of the crop; null when nothing was compared. */
     val regionAt: Rect? = null,
+    /** Which samples differ even with the 1 px shift ([tolerant]'s pixels, row by row): the strict gates' input (ParityGates.inkShare). */
+    val differs: BooleanArray = BooleanArray(0),
 )
 
 /**
@@ -102,6 +104,7 @@ object ParityDiff {
         val b = downsample(vitro, w, h)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val px = IntArray(w * h)
+        val differs = BooleanArray(w * h)
         var strict = 0; var tolerant = 0; var n = 0
         var lumaSum = 0.0
         for (y in 0 until h) for (x in 0 until w) {
@@ -136,6 +139,7 @@ object ParityDiff {
                 px[i] = Color.rgb(230, 150, 40)
             } else {
                 tolerant++
+                differs[i] = true
                 px[i] = Color.rgb(235, 40, 40)
             }
         }
@@ -147,7 +151,7 @@ object ParityDiff {
         }
         out.setPixels(px, 0, w, 0, 0, w, h)
         val total = max(1, n).toDouble()
-        return PixelDiff(strict / total, tolerant / total, lumaSum / total, out, region, at)
+        return PixelDiff(strict / total, tolerant / total, lumaSum / total, out, region, at, differs)
     }
 
     /** Per-channel summed-area table of [p] ([w] x [h]), (w+1) x (h+1). */
@@ -201,7 +205,7 @@ object ParityDiff {
     }
 
     /** HA | Vitro | diff, side by side under one caption line, at the references' scale (the diff is scaled up). */
-    fun sideBySide(ref: Bitmap, vitro: Bitmap, diff: Bitmap, caption: String, density: Float): Bitmap {
+    fun sideBySide(ref: Bitmap, vitro: Bitmap, diff: Bitmap, caption: String, density: Float, labels: List<String> = listOf("Home Assistant", "Vitro", "Diff")): Bitmap {
         val gap = (8 * density).roundToInt()
         val head = (22 * density).roundToInt()
         val w = ref.width * 3 + gap * 4
@@ -210,7 +214,6 @@ object ParityDiff {
         val c = Canvas(out)
         c.drawColor(Color.rgb(24, 24, 27))
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(228, 228, 231); textSize = 12 * density; typeface = Typeface.DEFAULT_BOLD }
-        val labels = listOf("Home Assistant", "Vitro", "Diff")
         listOf(ref, vitro, diff).forEachIndexed { i, b ->
             val x = gap + i * (ref.width + gap)
             c.drawText(labels[i] + if (i == 2) "  $caption" else "", x.toFloat(), head - 6 * density, p)

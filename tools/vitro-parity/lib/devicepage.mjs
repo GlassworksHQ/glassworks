@@ -1,0 +1,214 @@
+// What HA's page shows, read in the page itself: the card slots and every text as it is shown, ellipsis and clamped
+// lines included. The device parity run (device.mjs, DeviceParityRun on the emulator) runs it in GeckoView through
+// the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
+// text gate can take [pageProbe] as it is).
+//
+// Touches: nothing. Runs inside HA's page (its source is sent as a string): it must stay self-contained, no imports
+// and nothing from this module's scope. [topLevelViewCards] (lib/slots.mjs) is passed in.
+
+/**
+ * The page's slots and texts, CSS px in the viewport. A slot is a Sections view's grid cell (with `section`, the index
+ * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). Each text is
+ * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
+ * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko and Blink cut:
+ * the characters that end past the content edge less the ellipsis's width go), `lines` (line boxes shown), `box` (the
+ * shown characters' bounds) and its font.
+ */
+export async function pageProbe(opts, topLevelViewCards) {
+  if (opts && opts.freeze) {
+    const roots = [document];
+    for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+    const seen = new Set();
+    for (const root of roots) {
+      for (const a of root.getAnimations ? root.getAnimations() : []) {
+        if (seen.has(a)) continue;
+        seen.add(a);
+        try {
+          const t = a.effect && a.effect.getComputedTiming();
+          if (t && t.iterations === Infinity) a.cancel(); else a.finish();
+        } catch (e) { /* not ours to stop */ }
+      }
+    }
+  }
+  try { await document.fonts.ready; } catch (e) { /* no fonts API */ }
+
+  const all = [];
+  const walkAll = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walkAll(e.shadowRoot); });
+  walkAll(document);
+  const slots = [];
+  const sections = all.filter((e) => e.localName === 'hui-grid-section');
+  sections.forEach((sec, si) => {
+    if (!sec.shadowRoot) return;
+    for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
+      if (cell.classList.contains('hidden')) continue;
+      const card = cell.querySelector('hui-card');
+      const inner = card && [...card.children].find((c) => c.localName !== 'style');
+      const r = cell.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
+    }
+  });
+  if (!sections.length && topLevelViewCards) {
+    for (const card of topLevelViewCards(document)) {
+      const inner = [...card.children].find((c) => c.localName !== 'style');
+      const r = card.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1 });
+    }
+  }
+
+  const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
+  const px = (v) => parseFloat(v) || 0;
+  const visible = (el) => {
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const s = getComputedStyle(e);
+      if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false;
+      if (e.classList.contains('visually-hidden') || e.classList.contains('sr-only')) return false;
+      if (/^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip) || /^inset\((50|100)%\)$/.test(s.clipPath)) return false;
+      const r = e.getBoundingClientRect();
+      if (r.width <= 1 && r.height <= 1 && s.overflow !== 'visible') return false;
+    }
+    return true;
+  };
+  const canvas = document.createElement('canvas').getContext('2d');
+  const ellipsisWidth = (s) => {
+    canvas.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    return canvas.measureText('…').width;
+  };
+  const slotOf = (r) => {
+    const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    return slots.findIndex((s) => cx >= s.x - 1 && cx <= s.x + s.w + 1 && cy >= s.y - 1 && cy <= s.y + s.h + 1);
+  };
+  const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
+    : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+
+  const texts = [];
+  const onText = (n) => {
+    const raw = n.textContent;
+    const text = raw.replace(/\s+/g, ' ').trim();
+    if (!text || !n.parentElement) return;
+    const box = n.assignedSlot || n.parentElement;
+    const whole = document.createRange();
+    whole.selectNodeContents(n);
+    const wr = whole.getBoundingClientRect();
+    if (wr.width <= 0 || wr.height <= 0) return;
+    const slot = slotOf(wr);
+    if (slot < 0 || !visible(box)) return;
+    const st = getComputedStyle(box);
+    // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
+    // first with text-overflow: ellipsis cuts at its content box; one with -webkit-line-clamp keeps that many lines.
+    let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    let ell = null;
+    let clamp = 0;
+    for (let e = box; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
+      if (lc > 0 && !clamp) clamp = lc;
+      if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
+        const er = e.getBoundingClientRect();
+        const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
+        if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
+        if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+        if (!ell && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
+          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es) };
+        }
+      }
+      if (e.localName === 'ha-card') break;
+    }
+    // Character by character, with the line each sits on.
+    const chars = [];
+    const range = document.createRange();
+    for (let i = 0; i < raw.length; i++) {
+      range.setStart(n, i);
+      range.setEnd(n, i + 1);
+      const rs = range.getClientRects();
+      const r = rs.length ? rs[0] : null;
+      chars.push({ ch: raw[i], r: r && r.width + r.height > 0 ? r : null });
+    }
+    const lineTops = [];
+    const lineOf = (r) => {
+      let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
+      if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
+      return k;
+    };
+    for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
+    const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const rank = new Map(order.map((k, i) => [k, i]));
+    for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
+    const shown = (r) => r.left >= clip.l - 0.5 && r.right <= clip.r + 0.5 && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
+    let ellipsized = false;
+    const keep = chars.map((c) => !!(c.r && shown(c.r)));
+    // Whitespace between kept characters reads as a space.
+    for (let i = 0; i < chars.length; i++) if (!chars[i].r && /\s/.test(chars[i].ch)) keep[i] = null;
+    const linesShown = [...new Set(chars.filter((c, i) => keep[i] && c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+    let cutLine = -1;
+    // Clamped: the lines past the clamp are cut whether or not the box's height already hides them.
+    const linesAll = [...new Set(chars.filter((c) => c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+    if (clamp && linesAll.length > clamp) {
+      cutLine = linesAll[clamp - 1];
+      chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
+    }
+    if (ell) {
+      // A line whose text runs past the content edge: the characters ending past (edge - ellipsis) go.
+      for (const line of linesShown) {
+        const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
+        const over = on.some(([c]) => c.r && c.r.right > ell.right + 0.5) || line === cutLine;
+        if (!over) continue;
+        const limit = ell.right - ell.width + 0.5;
+        let cut = false;
+        for (const [c, i] of on) if (keep[i] && c.r && c.r.right > limit) { keep[i] = false; cut = true; }
+        if (cut || line === cutLine) { ellipsized = true; chars[on[on.length - 1][1]].ellipsisAfter = true; }
+      }
+    } else if (cutLine >= 0) {
+      ellipsized = true;
+    }
+    let out = '';
+    let bx = null;
+    let lastLine = -1;
+    let lines = 0;
+    const lastKeptOnLine = new Map();
+    chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
+    chars.forEach((c, i) => {
+      if (keep[i] === true) {
+        if (c.line !== lastLine && lastLine >= 0) out += ' ';
+        if (c.line !== lastLine) { lines++; lastLine = c.line; }
+        out += c.ch;
+        if (!/\s/.test(c.ch)) {
+          const r = c.r;
+          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+        }
+        if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) out = out.replace(/\s+$/, '') + '…';
+      } else if (keep[i] === null && lastLine >= 0) {
+        out += ' ';
+      }
+    });
+    if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+    const vis = transform(out.replace(/\s+/g, ' ').trim(), st.textTransform);
+    if (!vis) return;
+    texts.push({
+      slot, text: transform(text, st.textTransform), visible: vis, lines, ellipsized,
+      box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
+      size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
+    });
+  };
+  const walk = (root) => {
+    for (const n of root.childNodes) {
+      if (n.nodeType === 3) onText(n);
+      else if (n.nodeType === 1) {
+        if (n.localName === 'style' || n.localName === 'script') continue;
+        if (n.shadowRoot) walk(n.shadowRoot);
+        walk(n);
+      }
+    }
+  };
+  if (slots.length) walk(document.body);
+  return {
+    slots, texts, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
+  };
+}
+
+/** The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. */
+export function probeSource(topLevelViewCards) {
+  return `(opts) => (${pageProbe})(opts, ${topLevelViewCards})`;
+}

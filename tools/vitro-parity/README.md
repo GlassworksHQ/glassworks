@@ -199,6 +199,49 @@ Some older baseline entries describe cards whose look Vitro doesn't match yet (b
 
 An `open.json` entry for a frame or case the corpus doesn't run (a typo, a retired case) fails the run too, whatever frames and cases it selects.
 
+## On the device
+
+The harness above compares desktop Chromium with Robolectric on this computer, and neither is what a panel shows. Robolectric draws text with the host's font rasterizer, which makes Vitro's text heavier than any device draws it, and Chromium cuts long text with an ellipsis by its own rules, not GeckoView's or Android's. So the host run can report differences a panel doesn't have and miss ones it does. The device run draws both sides on one Android emulator instead: HA's frontend in GeckoView, the web engine the panels run, and Vitro, as a panel draws them.
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--host-report DIR]
+```
+
+`device.sh` builds engine-vitro's androidTest APK for the emulator's ABI, runs `device.mjs`, and then the comparison (`DeviceParityReportTest`). The report is `engines/engine-vitro/build/reports/vitro-parity-device/<frame>/index.html`, with the web render, Vitro's and the diff side by side, and `report.md` and `report.json` next to it. With `--host-report` (the host harness's report directory for the same cases) it also scores the host's own crops with the same gates and sorts each card: **device only** (the device shows the difference and the host misses it), **host only** (the host shows it and the device doesn't: a host artefact), **both**, or **match**. CI runs it in `vitro-parity-device.yml` on every PR that touches Vitro, the Gecko engine or the harness, and nightly.
+
+### How a run works
+
+| Step | What happens |
+|---|---|
+| Batches | `lib/batches.mjs` packs the cases into screens: one Sections view per screen, one card per section, each section spanning every column, so each card is as wide as in its own case and nothing reflows around it. A case joins a screen only when its fixture agrees with the screen's on everything they share (an entity in the same state, a device with the same name), and when its span, theme, color scheme, profile and user are the screen's. A whole view (`view_config`) is a screen of its own. Each screen's height is its cases' reference crops, up to the screen's height (2,400 CSS px on the S1) and 50 cards |
+| The screen | The frame's CSS width at its density (`wm size`, `wm density`: 1440 px at 240 dpi for the S1) and a tall height, so a batch fits one screenshot. Animations off, automatic time off, font scale 1, the fake's time zone |
+| The fake | The same fake HA the host capture uses, on 127.0.0.1, with every screen as a view of its dashboard. The emulator reaches it through `adb reverse`. Before each engine draws a screen, `device.mjs` points the fake at the screen's merged fixture and sets the emulator's clock to the fake's instant (adbd as root), so relative times and the clock card read what the references read |
+| The draw | `DeviceParityRun` (engine-vitro's `src/androidTest`) asks `device.mjs` for the next screen, opens it in the Gecko engine with a test web extension (`parity-extension`: it signs the page in, picks HA's dark or light theme and hides HA's header as the kiosk does), waits until every card is there and two screenshots in a row are the same, and reads the page with `lib/devicepage.mjs`. Then it opens the same screen in Vitro, over the same Gecko engine as its fallback, and reads Vitro's views (`VitroDump`). One app start for the whole shard |
+| A crash or a hang | A screen that crashes the app or doesn't finish in time is split in halves and drawn again, until the card that does it is alone: that card fails on its own, and the rest of the shard goes on |
+| The comparison | `DeviceParityReportTest` pairs each case's slots by section, crops each side at its own card (the cards above it may differ in height), and runs `ParityDiff` and the strict gates (`ParityGates`) |
+
+What each side reports as text is what the reader sees: the web probe measures every character's box and keeps the ones inside every clipping ancestor, with the ellipsis where `text-overflow: ellipsis` or `-webkit-line-clamp` puts it, and Vitro's dump reads each layout line by line, with the ellipsis Android draws in place of the characters it cut. Both collapse whitespace as HTML does.
+
+### The strict gates
+
+`ParityGates` holds them, as pure functions the host harness can use too:
+
+| Gate | Default | What it measures |
+|---|---|---|
+| Ink share | 5% | The share of the ink that differs (after the 1 px shift tolerance): the union of the pixels either side draws on its background, never the blank around the card |
+| Visible text | exact | Every web text, as shown, found in a Vitro text as shown: the same characters, the ellipsis in the same place, the same number of lines |
+| Weight | ±6% | A text run's ink per column (its stroke weight), Vitro's against the web's, for runs that show the same text |
+| Width | ±3% | The same runs' ink width |
+| Shape | SSIM ≥ 0.80 | The worst 16 CSS px square that holds ink, compared by structural similarity with Vitro's square up to 2 CSS px away: a clipped badge or a wrong icon keeps a square's mean color but not its shape |
+| Size | 2 CSS px | The card's width and height |
+
+The device run reports a card past a gate; it fails only on a card it couldn't draw or compare, until the device run has its own baseline.
+
+### What it doesn't draw yet
+
+More Info cases, cases with their own stylesheets and cases HA's frontend draws with Vitro on (`route: frontend`) are listed as not run. The emulator draws with SwiftShader, not a panel's GPU: text is rasterized on the CPU by Skia either way, so the text gates hold, but a GPU's blending can still differ by a level here and there.
+
 ## Privacy
 
 The committed corpus is made up: its fixtures name no real person, room, device or media, and its pictures are drawn by `fixture_images.py`. Committed files hold no tokens, origins, IPs (except RFC 5737), MACs, serials, locations or media lists; for a real HA (a local corpus) `lib/scrub.mjs` drops them before anything is written. Every output is also checked against a local denylist (`~/.t3/glassworks-m1/vitro-parity/deny.txt`, one name per line, never committed), and `ParityHarnessSelfTest` scans the committed JSON in CI. Real dashboards stay in the local corpus.

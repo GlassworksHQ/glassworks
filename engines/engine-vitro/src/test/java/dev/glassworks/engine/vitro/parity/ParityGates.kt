@@ -1,0 +1,244 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * The strict gates: what a card must match beyond [ParityDiff]'s share of the whole crop. Pure functions over ARGB
+ * pixel arrays and text runs, so both harnesses use the same ones: the device run (DeviceParityReportTest, GeckoView
+ * and Vitro on one emulator) and the host harness (VitroParityHarnessTest).
+ *
+ * - **Ink share** ([inkShare]): differing pixels over the *ink*, the pixels either side draws on its background. A
+ *   share of the whole crop shrinks with the blank around a card; over the ink it doesn't.
+ * - **Visible text** ([matchTexts]): every text as the reader sees it, exactly: the same characters, the ellipsis at the
+ *   same place and the same number of lines.
+ * - **Weight and width** ([inkProfile]): each text run's ink per column (how heavy its strokes are) and its ink's
+ *   width, Vitro's against the web's.
+ * - **Shape** ([worstSsim]): structural similarity of the luma over small squares that hold ink, the worst one. A
+ *   clipped badge or a wrong icon keeps the mean color of a square ([PixelDiff.region]) but not its shape.
+ */
+object ParityGates {
+    /** Ink share: the most of the ink that may differ (after the 1 px shift tolerance). */
+    const val MAX_INK_SHARE = 0.05
+
+    /** A text run's weight (ink per column) and width may differ by this much, as a ratio of the web side's. */
+    const val MAX_WEIGHT = 0.06
+    const val MAX_WIDTH = 0.03
+
+    /** The worst ink square's SSIM may not fall below this. */
+    const val MIN_SSIM = 0.80
+
+    /** Squares [worstSsim] compares, CSS px, and how far Vitro's may sit (CSS px). */
+    const val SSIM_SQUARE = 16
+    const val SSIM_SHIFT = 2
+
+    private fun r(p: Int) = (p shr 16) and 0xff
+    private fun g(p: Int) = (p shr 8) and 0xff
+    private fun b(p: Int) = p and 0xff
+    fun luma(p: Int): Double = r(p) * 0.299 + g(p) * 0.587 + b(p) * 0.114
+
+    /** pixelmatch's YIQ distance, squared and normalized to 0..1 (ParityDiff.yiq without android.graphics). */
+    fun yiq(a: Int, c: Int): Double {
+        val dr = (r(a) - r(c)).toDouble(); val dg = (g(a) - g(c)).toDouble(); val db = (b(a) - b(c)).toDouble()
+        val y = dr * 0.29889531 + dg * 0.58662247 + db * 0.11448223
+        val i = dr * 0.59597799 - dg * 0.27417610 - db * 0.32180189
+        val q = dr * 0.21147017 - dg * 0.52261711 + db * 0.31114694
+        return (0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q) / 35215.0
+    }
+
+    /** The background of [px]: its most common color, quantized to 4 bits a channel (then the mean of that bucket). */
+    fun background(px: IntArray): Int {
+        if (px.isEmpty()) return 0
+        val counts = HashMap<Int, IntArray>()
+        for (p in px) {
+            val k = ((r(p) shr 4) shl 8) or ((g(p) shr 4) shl 4) or (b(p) shr 4)
+            val c = counts.getOrPut(k) { IntArray(4) }
+            c[0]++; c[1] += r(p); c[2] += g(p); c[3] += b(p)
+        }
+        val best = counts.values.maxByOrNull { it[0] }!!
+        return (0xff shl 24) or ((best[1] / best[0]) shl 16) or ((best[2] / best[0]) shl 8) or (best[3] / best[0])
+    }
+
+    /** Which pixels of [px] are ink: visibly off its background (pixelmatch's threshold, [ParityDiff.MAX_DELTA]). */
+    fun ink(px: IntArray, bg: Int = background(px)): BooleanArray = BooleanArray(px.size) { yiq(px[it], bg) > ParityDiff.MAX_DELTA }
+
+    /** The ink share's result: [share] = [differ] / [ink], the union of both sides' ink. */
+    data class Ink(val share: Double, val ink: Int, val differ: Int)
+
+    /**
+     * The share of the ink that differs: [differs] (a sample differs, e.g. [PixelDiff.differs]) over the union of
+     * [a]'s and [b]'s ink, all at the same sampling. [masked] samples (true) are left out.
+     */
+    fun inkShare(a: IntArray, b: IntArray, differs: BooleanArray, masked: BooleanArray? = null): Ink {
+        val ia = ink(a); val ib = ink(b)
+        var n = 0; var d = 0
+        for (i in a.indices) {
+            if (masked?.get(i) == true) continue
+            if (!ia[i] && !ib[i]) continue
+            n++
+            if (differs[i]) d++
+        }
+        return Ink(if (n == 0) 0.0 else d.toDouble() / n, n, d)
+    }
+
+    /** A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px). */
+    data class Profile(val mass: Double, val width: Int, val height: Int) {
+        /** Ink per column of the run: how heavy its strokes are, independent of its length. */
+        val weight: Double get() = if (width == 0) 0.0 else mass / width
+    }
+
+    /**
+     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
+     * (its most common color), summed, and the extent of the columns and rows that hold ink.
+     */
+    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray): Profile? {
+        val x0 = max(0, box[0]); val y0 = max(0, box[1])
+        val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
+        if (x1 <= x0 || y1 <= y0) return null
+        val sub = IntArray((x1 - x0) * (y1 - y0))
+        var k = 0
+        for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
+        val bg = luma(background(sub))
+        var mass = 0.0
+        var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
+        k = 0
+        for (y in y0 until y1) for (x in x0 until x1) {
+            val c = abs(luma(sub[k++]) - bg) / 255.0
+            // Below 12% contrast it's antialiasing fringe or a gradient, not a stroke.
+            if (c < 0.12) continue
+            mass += c
+            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+        }
+        if (maxX < 0) return Profile(0.0, 0, 0)
+        return Profile(mass, maxX - minX + 1, maxY - minY + 1)
+    }
+
+    /** One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px). */
+    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int)
+
+    /** A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. */
+    data class TextPair(val web: Run, val vitro: Run?, val problems: List<String>)
+
+    private fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim()
+
+    /**
+     * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), then a Vitro run that
+     * shows it inside a longer string (Vitro draws "Desk Lamp · 35 min" in one view where HA has two nodes), then one
+     * whose full text is the same but shows other characters (cut elsewhere, by another ellipsis, on more lines). Each
+     * Vitro run is used once for an exact match. Problems: the visible text differs, the ellipsis is elsewhere, the line
+     * count differs, or Vitro shows nothing like it.
+     */
+    fun matchTexts(web: List<Run>, vitro: List<Run>): List<TextPair> {
+        val free = vitro.toMutableList()
+        val out = ArrayList<TextPair>()
+        for (wr in web) {
+            val wv = norm(wr.visible)
+            val exact = free.firstOrNull { norm(it.visible) == wv }
+            if (exact != null) {
+                free.remove(exact)
+                val p = if (exact.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${exact.lines} in Vitro") else emptyList()
+                out += TextPair(wr, exact, p)
+                continue
+            }
+            val inside = vitro.firstOrNull { v -> !v.visible.contains('…') && !wv.contains('…') && Regex("(^|\\W)" + Regex.escape(wv) + "(\\W|$)").containsMatchIn(norm(v.visible)) }
+            if (inside != null) { out += TextPair(wr, inside, emptyList()); continue }
+            val wt = norm(wr.text)
+            val sameText = vitro.firstOrNull { norm(it.text) == wt || (wt.isNotEmpty() && norm(it.text).contains(wt)) }
+            if (sameText != null) {
+                val why = when {
+                    wv.contains('…') || sameText.visible.contains('…') -> "cut differently: web “${wv.take(60)}”, Vitro “${norm(sameText.visible).take(60)}”"
+                    else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(sameText.visible).take(60)}”"
+                }
+                out += TextPair(wr, sameText, listOf(why))
+                continue
+            }
+            out += TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
+        }
+        return out
+    }
+
+    /** Box-filters [px] ([w] x [h]) to [sw] x [sh] luma samples. */
+    private fun lumaGrid(px: IntArray, w: Int, h: Int, sw: Int, sh: Int): DoubleArray {
+        val out = DoubleArray(sw * sh)
+        val sx = w.toDouble() / sw; val sy = h.toDouble() / sh
+        for (y in 0 until sh) for (x in 0 until sw) {
+            val x0 = (x * sx).toInt(); val x1 = max(x0 + 1, min(w, ((x + 1) * sx).roundToInt()))
+            val y0 = (y * sy).toInt(); val y1 = max(y0 + 1, min(h, ((y + 1) * sy).roundToInt()))
+            var s = 0.0; var n = 0
+            for (yy in y0 until y1) for (xx in x0 until x1) { s += luma(px[yy * w + xx]); n++ }
+            out[y * sw + x] = s / n
+        }
+        return out
+    }
+
+    /** The worst square: its SSIM and where it is (x, y, side, in the crop's px). */
+    data class Shape(val ssim: Double, val at: IntArray?)
+
+    /**
+     * The lowest SSIM over [SSIM_SQUARE] CSS px squares of [a] and [b] (same size, [w] x [h] px, [density] px per CSS
+     * px) that hold ink on either side, with Vitro's square allowed [SSIM_SHIFT] CSS px away. Compared at two samples
+     * per CSS px: fine enough for a stroke, coarse enough that subpixel antialiasing doesn't count.
+     */
+    fun worstSsim(a: IntArray, b: IntArray, w: Int, h: Int, density: Float): Shape {
+        val scale = 2
+        val sw = max(1, (w / density * scale).roundToInt()); val sh = max(1, (h / density * scale).roundToInt())
+        val la = lumaGrid(a, w, h, sw, sh); val lb = lumaGrid(b, w, h, sw, sh)
+        val side = SSIM_SQUARE * scale
+        val shift = SSIM_SHIFT * scale
+        if (sw < side || sh < side) return Shape(1.0, null)
+        val ia = ink(a); val ib = ink(b)
+        fun hasInk(x: Int, y: Int): Boolean {
+            // In the crop's px.
+            val px0 = (x * w / sw); val py0 = (y * h / sh); val px1 = min(w, (x + side) * w / sw); val py1 = min(h, (y + side) * h / sh)
+            var n = 0
+            for (yy in py0 until py1) for (xx in px0 until px1) if (ia[yy * w + xx] || ib[yy * w + xx]) { n++; if (n > 8) return true }
+            return false
+        }
+        val c1 = (0.01 * 255) * (0.01 * 255); val c2 = (0.03 * 255) * (0.03 * 255)
+        fun ssim(x: Int, y: Int, bx: Int, by: Int): Double {
+            var ma = 0.0; var mb = 0.0
+            val n = side * side
+            for (j in 0 until side) for (i in 0 until side) { ma += la[(y + j) * sw + x + i]; mb += lb[(by + j) * sw + bx + i] }
+            ma /= n; mb /= n
+            var va = 0.0; var vb = 0.0; var cov = 0.0
+            for (j in 0 until side) for (i in 0 until side) {
+                val da = la[(y + j) * sw + x + i] - ma; val db = lb[(by + j) * sw + bx + i] - mb
+                va += da * da; vb += db * db; cov += da * db
+            }
+            va /= n; vb /= n; cov /= n
+            return ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2))
+        }
+        var worst = 1.0
+        var at: IntArray? = null
+        val step = 4 * scale
+        var y = 0
+        while (y <= sh - side) {
+            var x = 0
+            while (x <= sw - side) {
+                if (hasInk(x, y)) {
+                    var best = -1.0
+                    for (dy in -shift..shift step scale) for (dx in -shift..shift step scale) {
+                        val bx = x + dx; val by = y + dy
+                        if (bx < 0 || by < 0 || bx > sw - side || by > sh - side) continue
+                        best = max(best, ssim(x, y, bx, by))
+                        if (best > 0.99) break
+                    }
+                    if (best < worst) { worst = best; at = intArrayOf(x * w / sw, y * h / sh, side * w / sw) }
+                }
+                x += step
+            }
+            y += step
+        }
+        return Shape(worst, at)
+    }
+
+    /** sqrt for callers that want ParityDiff's 0..1 region scale from [yiq]. */
+    fun distance(a: Int, b: Int): Double = sqrt(yiq(a, b))
+}

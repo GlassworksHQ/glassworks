@@ -1,0 +1,219 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.SystemClock
+import android.util.Base64
+import android.util.Log
+import android.widget.FrameLayout
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.glassworks.engine.Engine
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.gecko.GeckoEngine
+import dev.glassworks.engine.vitro.VitroEngine
+import org.json.JSONObject
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Vitro's device parity run (tools/vitro-parity/device.mjs drives it): each batch of corpus cards drawn on this
+ * emulator by HA's frontend in GeckoView (the web engine panels run) and by Vitro, one screenshot each, with what
+ * each side shows (card slots and the texts as shown, ellipsis included). DeviceParityReportTest compares them on the
+ * computer afterwards.
+ *
+ * The driver serves the plan on `control` (an instrumentation argument, reached through `adb reverse`): `GET /next`
+ * hands out the next batch until `{done: true}`, `POST /begin` asks it to point the fake Home Assistant at the batch's
+ * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, and `POST /result`
+ * takes each engine's dump and screenshot. A batch that crashes this process or times out is the driver's to split and
+ * retry, so one card's crash fails that card alone.
+ *
+ * Without the `control` argument (a plain connectedAndroidTest run) the test is skipped.
+ */
+class DeviceParityRun {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    private fun <T> onMain(block: () -> T): T {
+        val out = AtomicReference<Result<T>>()
+        instrumentation.runOnMainSync { out.set(runCatching(block)) }
+        return out.get().getOrThrow()
+    }
+
+    private fun http(method: String, url: String, body: ByteArray? = null, type: String = "application/json"): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 10_000
+        c.readTimeout = 120_000
+        if (body != null) {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", type)
+            c.setFixedLengthStreamingMode(body.size)
+            c.outputStream.use { it.write(body) }
+        }
+        val code = c.responseCode
+        val text = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+        if (code !in 200..299) throw IllegalStateException("$method $url: HTTP $code $text")
+        return text
+    }
+
+    /** Hears the web page's probe answers ([WebProbe]) and nothing else. */
+    private class Host : PageHost {
+        @Volatile var answer: ((JSONObject) -> Unit)? = null
+        @Volatile var painted = false
+        override fun onPageStart(url: String) {}
+        override fun onPageStop(success: Boolean) {}
+        override fun onFirstPaint() { painted = true }
+        override fun onLocationChange(url: String?) {}
+        override fun redirect(url: String): String? = null
+        override fun onContentGone(killed: Boolean) { Log.w(TAG, "content process gone (killed=$killed)") }
+        override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+        override fun trusts(url: String): Boolean = false
+        override fun onConnect(port: PagePort) {}
+        override fun onPortMessage(port: PagePort, message: JSONObject) {
+            if (message.optString("type") == "probe" && message.has("json")) answer?.invoke(JSONObject(message.getString("json")))
+        }
+    }
+
+    @Test
+    fun drawBatches() {
+        val args = InstrumentationRegistry.getArguments()
+        val control = args.getString("control")
+        assumeTrue("no control argument: tools/vitro-parity/device.mjs runs this test", control != null)
+        control!!
+        val plan = JSONObject(http("GET", "$control/plan"))
+        val origin = plan.getString("origin")
+        val probeSrc = http("GET", "$control/probe.js")
+
+        val settings = EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 0f, remoteDebugging = false, dashboard = "$origin/${plan.getString("dashboard")}")
+        val gecko = GeckoEngine(
+            settings = { settings },
+            extension = GeckoEngine.Extension("resource://android/assets/parity-extension/", "device-parity@glassworks.dev", nativeApp = "glassworks-parity"),
+            logTag = TAG,
+            generatedBy = "Vitro's device parity run",
+        )
+        val vitro = VitroEngine(
+            fallback = gecko,
+            settings = { settings },
+            enabled = { true },
+            // The fake accepts any token.
+            tokenProvider = { _, done -> done("device-parity") },
+            testDashboard = { null },
+            logTag = "$TAG.Vitro",
+        )
+
+        val intent = Intent(instrumentation.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = instrumentation.startActivitySync(intent) as ParityActivity
+        try {
+            while (true) {
+                val batch = JSONObject(http("GET", "$control/next"))
+                if (batch.optBoolean("done")) break
+                for (engine in listOf("web", "vitro")) runOne(control, activity, batch, engine, if (engine == "web") gecko else vitro, probeSrc)
+            }
+        } finally {
+            onMain { activity.root.removeAllViews() }
+            activity.finish()
+        }
+    }
+
+    private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine, probeSrc: String) {
+        val id = batch.getString("id")
+        val dark = batch.optBoolean("dark", true)
+        val timeoutMs = batch.optLong("timeoutMs", 60_000)
+        val expect = batch.optInt("expect", -1)
+        http("POST", "$control/begin", JSONObject().put("batch", id).put("engine", engine).toString().toByteArray())
+        val t0 = SystemClock.elapsedRealtime()
+        val host = Host()
+        val page: Page = onMain {
+            activity.root.removeAllViews()
+            activity.nightMode(dark)
+            impl.open(activity, host, if (dark) Color.BLACK else Color.WHITE).also {
+                activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+        }
+        val url = batch.getString("url") + (if (engine == "web") (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}" else "")
+        onMain { page.load(url) }
+        val density = activity.resources.displayMetrics.density
+
+        fun dump(freeze: Boolean): JSONObject? = when (engine) {
+            "web" -> webProbe(page, host, probeSrc, freeze)?.also { d ->
+                // Web rects are CSS px in the page: on screen, they sit where the page's view does.
+                val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
+                d.put("viewX", at[0]).put("viewY", at[1])
+            }
+            else -> onMain { VitroDump.dump(page.view, density) }
+        }
+
+        var last: JSONObject? = null
+        var ready = false
+        // Wait for the cards: as many slots as the batch's cases draw (expect), or any slot after 15 s.
+        while (SystemClock.elapsedRealtime() - t0 < timeoutMs) {
+            SystemClock.sleep(500)
+            last = dump(freeze = false) ?: continue
+            val n = last.optJSONArray("slots")?.length() ?: 0
+            val waited = SystemClock.elapsedRealtime() - t0
+            if ((expect >= 0 && n >= expect) || (n > 0 && waited > 15_000) || (expect == 0 && waited > 5_000)) { ready = true; break }
+        }
+        // Then until two screenshots in a row are the same (animations stopped first on the web side).
+        var prev: Bitmap? = null
+        var stable = false
+        var shot: Bitmap? = null
+        if (ready) {
+            SystemClock.sleep(800)
+            for (i in 0 until 12) {
+                if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
+                if (engine == "web") dump(freeze = true)
+                val s = screenshot()
+                if (prev != null && s.sameAs(prev)) { stable = true; shot = s; break }
+                prev?.recycle()
+                prev = s
+                SystemClock.sleep(400)
+            }
+        }
+        val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+        if (shot == null) shot = prev ?: screenshot()
+        val png = ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val result = JSONObject()
+            .put("batch", id).put("engine", engine).put("ready", ready).put("stable", stable)
+            .put("ms", SystemClock.elapsedRealtime() - t0)
+            .put("screen", JSONObject().put("w", shot.width).put("h", shot.height).put("density", density.toDouble()))
+            .put("dump", finalDump)
+            .put("png", Base64.encodeToString(png, Base64.NO_WRAP))
+        http("POST", "$control/result", result.toString().toByteArray())
+        onMain { activity.root.removeAllViews() }
+    }
+
+    private fun screenshot(): Bitmap {
+        val b = instrumentation.uiAutomation.takeScreenshot() ?: throw IllegalStateException("no screenshot")
+        return if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false).also { b.recycle() } else b
+    }
+
+    /** Runs the probe in HA's page through the parity extension and waits up to 10 s for its answer. */
+    private fun webProbe(page: Page, host: Host, src: String, freeze: Boolean): JSONObject? {
+        val id = "p" + SystemClock.elapsedRealtimeNanos()
+        val latch = CountDownLatch(1)
+        val out = AtomicReference<JSONObject>()
+        host.answer = { m -> if (m.optString("id") == id) { out.set(m); latch.countDown() } }
+        onMain { page.post(JSONObject().put("type", "probe").put("id", id).put("src", "($src)({ freeze: $freeze })")) }
+        if (!latch.await(10, TimeUnit.SECONDS)) return null
+        val m = out.get()
+        if (m.has("error")) { Log.w(TAG, "probe: ${m.getString("error")}"); return null }
+        return m.optJSONObject("result")?.put("engine", "web")
+    }
+
+    private companion object {
+        const val TAG = "VitroDeviceParity"
+    }
+}

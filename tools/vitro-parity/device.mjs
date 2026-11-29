@@ -1,0 +1,279 @@
+#!/usr/bin/env node
+// Vitro's device parity run, the computer's side: every corpus card drawn on one Android emulator by HA's frontend in
+// GeckoView (the web engine the panels run) and by Vitro, many cards per screen, for DeviceParityReportTest to
+// compare. Where the host harness (capture.mjs + VitroParityHarnessTest) compares desktop Chromium with Robolectric
+// on this computer, this compares the two engines as a panel draws them. README.md, "On the device".
+//
+// What it touches:
+//   - The one emulator ANDROID_SERIAL names (it refuses a real device): installs and runs engine-vitro's androidTest
+//     APK (dev.glassworks.engine.vitro.test), restarts adbd as root, sets the clock to the fake's instant before each
+//     screen, turns animations and automatic time off, overrides the screen size and density (`wm size`, `wm
+//     density`) for the frame, and sets two `adb reverse` ports. It resets the size and density and removes the
+//     ports at the end. Use an emulator only.
+//   - adb as ADB names it, through the server its environment names (ANDROID_ADB_SERVER_PORT): device.sh
+//     starts one of its own with USB and mDNS off. Never a bare adb.
+//   - On this computer: the fake HA (tools/perf/fakeha.py + fakehome.py) and this run's control server, both on
+//     127.0.0.1 only, and --out. No real HA, no credentials.
+//
+//   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--frames s1] [--cases a,b|glob] [--shard 0/4]
+//        [--out build/vitro-parity-device] [--max-cards 50] [--timeout 90]
+import { createServer } from 'node:http';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { startFakeServer } from './lib/fake.mjs';
+import { planBatches, skipReason, halves, shard as shardOf, batchView } from './lib/batches.mjs';
+import { probeSource } from './lib/devicepage.mjs';
+import { topLevelViewCards } from './lib/slots.mjs';
+
+const run = promisify(execFile);
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
+const PKG = 'dev.glassworks.engine.vitro.test';
+const RUNNER = `${PKG}/androidx.test.runner.AndroidJUnitRunner`;
+const TEST = 'dev.glassworks.engine.vitro.device.DeviceParityRun';
+
+/** The screen's CSS height per frame: the batch budget. Width and density are the frame's. */
+const SCREEN_CSS_HEIGHT = { s1: 2400, tablet: 2000, mirror: 2400 };
+
+function fail(msg) {
+  console.error(`device parity: ${msg}`);
+  process.exit(2);
+}
+
+function parse(argv) {
+  const o = { frames: 's1', out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '50', timeout: '90', shard: '0/1' };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
+    const name = k.slice(2);
+    if (!['apk', 'frames', 'cases', 'shard', 'out', 'max-cards', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
+    if (name === 'no-install') { o[name] = true; continue; }
+    const v = argv[++i];
+    if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
+    o[name] = v;
+  }
+  return o;
+}
+
+const args = parse(process.argv.slice(2));
+const ADB = process.env.ADB || 'adb';
+const SERIAL = process.env.ANDROID_SERIAL;
+const adbArgs = (a) => (SERIAL ? ['-s', SERIAL, ...a] : a);
+async function adb(...a) {
+  const { stdout } = await run(ADB, adbArgs(a), { maxBuffer: 64 * 1024 * 1024 });
+  return stdout.replace(/\r/g, '');
+}
+const shell = (cmd) => adb('shell', cmd);
+
+/** A case id glob (`m-tile-*`) as a RegExp. */
+const globRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
+
+function loadCases() {
+  const dir = join(CORPUS, 'corpus');
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
+    .map((f) => ({ id: f.replace(/\.json$/, ''), ...JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
+}
+
+function refOf(frame, id) {
+  const f = join(CORPUS, 'refs', frame, `${id}.json`);
+  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null;
+}
+
+async function main() {
+  const frames = JSON.parse(readFileSync(join(CORPUS, 'frames.json'), 'utf8')).frames;
+  const frameIds = args.frames.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const id of frameIds) if (!frames.some((f) => f.id === id)) fail(`no frame ${id} in frames.json`);
+  if (frameIds.length !== 1) fail('one frame per run (each frame is its own screen size): --frames s1');
+  const frame = frames.find((f) => f.id === frameIds[0]);
+  const [si, sn] = args.shard.split('/').map((x) => parseInt(x, 10));
+  if (!(sn >= 1 && si >= 0 && si < sn)) fail(`--shard ${args.shard}: i/n with 0 <= i < n`);
+  if (!args.apk || !existsSync(args.apk)) fail(`no androidTest APK at ${args.apk}: ./gradlew :engine-vitro:assembleDebugAndroidTest`);
+
+  let cases = loadCases().filter((c) => !c.frames || c.frames.includes(frame.id));
+  if (args.cases) {
+    const want = args.cases.split(',').map((s) => s.trim()).filter(Boolean);
+    const res = want.map(globRe);
+    const unknown = want.filter((w, k) => !cases.some((c) => res[k].test(c.id)));
+    if (unknown.length) fail(`no case matches ${unknown.join(', ')}`);
+    cases = cases.filter((c) => res.some((r) => r.test(c.id)));
+  }
+  const skipped = {};
+  for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
+  const runnable = cases.filter((c) => !skipped[c.id]);
+  const heightOf = (c) => {
+    const ref = refOf(frame.id, c.id);
+    if (!ref) return 300;
+    if (c.view_config) return ref.docSize?.height ?? 2000;
+    return ref.clip?.height ?? (ref.slots || []).reduce((s, x) => s + x.h, 0) + 16;
+  };
+  const budget = SCREEN_CSS_HEIGHT[frame.id] ?? 2400;
+  const all = planBatches(runnable, { heightOf, budget, maxCards: +args['max-cards'], prefix: `${frame.id}-b` });
+  const mine = shardOf(all, si, sn);
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const out = join(resolve(args.out), frame.id);
+  mkdirSync(out, { recursive: true });
+  console.log(`device parity: ${frame.id}, ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cards`);
+
+  // The emulator, checked before anything touches it.
+  const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
+  if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
+  await adb('root').catch(() => {});
+  await adb('wait-for-device');
+  await new Promise((r) => setTimeout(r, 1500));
+  const whoami = (await shell('id -u')).trim();
+  if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
+  const home = JSON.parse(readFileSync(join(CORPUS, 'home.json'), 'utf8'));
+  const tz = home.config?.time_zone;
+  const deviceTz = (await shell('getprop persist.sys.timezone')).trim();
+  if (tz && deviceTz !== tz) {
+    await shell(`setprop persist.sys.timezone ${tz}`);
+    console.log(`device parity: time zone ${deviceTz || '(none)'} -> ${tz} (start the emulator with -timezone ${tz} to skip this)`);
+  }
+  const sizePx = `${Math.round(frame.width * frame.density)}x${Math.round(budget * frame.density)}`;
+  const dpi = Math.round(frame.density * 160);
+  for (const cmd of [
+    'settings put global window_animation_scale 0', 'settings put global transition_animation_scale 0',
+    'settings put global animator_duration_scale 0', 'settings put global auto_time 0', 'settings put global auto_time_zone 0',
+    'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',
+    `wm size ${sizePx}`, `wm density ${dpi}`, 'input keyevent KEYCODE_WAKEUP', 'wm dismiss-keyguard',
+  ]) await shell(cmd).catch((e) => console.warn(`  ${cmd}: ${e.message}`));
+  if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
+
+  // The fake HA with every screen of this shard as one view of the harness dashboard.
+  const fake = await startFakeServer(ROOT);
+  const views = new Map(mine.map((b) => [b.id, b]));
+  const postHome = () => fake.post('/vitro-parity/home', {
+    ...home, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', views: [...views.values()].map((b) => b.view) },
+  });
+  const res = await postHome();
+  const nowEpoch = Math.round(res.now);
+  const fakePort = new URL(fake.origin).port;
+
+  const queue = [...mine];
+  let current = null;
+  let currentStart = 0;
+  const done = {};
+  const failures = {};
+  const timeoutMs = +args.timeout * 1000;
+  const probe = probeSource(topLevelViewCards);
+
+  const body = (req) => new Promise((ok, no) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', no); });
+  const send = (res, code, obj) => { const b = Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj)); res.writeHead(code, { 'Content-Type': typeof obj === 'string' ? 'text/plain' : 'application/json', 'Content-Length': b.length }); res.end(b); };
+  const server = createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://x');
+      if (req.method === 'GET' && u.pathname === '/plan') return send(res, 200, { origin: fake.origin, dashboard: 'vitro-harness' });
+      if (req.method === 'GET' && u.pathname === '/probe.js') return send(res, 200, probe);
+      if (req.method === 'GET' && u.pathname === '/next') {
+        current = queue.shift() || null;
+        if (!current) return send(res, 200, { done: true });
+        currentStart = Date.now();
+        const expect = current.cases.filter((id) => (refOf(frame.id, id)?.slots?.length ?? 1) > 0).length;
+        const c0 = byId.get(current.cases[0]);
+        return send(res, 200, {
+          id: current.id, url: `${fake.origin}/vitro-harness/${current.id}`, dark: c0.dark !== false,
+          expect: c0.view_config ? -1 : expect, timeoutMs,
+        });
+      }
+      if (req.method === 'POST' && u.pathname === '/begin') {
+        const b = JSON.parse(await body(req));
+        const batch = views.get(b.batch);
+        await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
+        // The clock every card reads (relative times, the clock card): the fake's instant, set again before each
+        // engine draws so a long batch doesn't drift a minute.
+        await shell(`date @${nowEpoch}`).catch(async () => shell(`toybox date @${nowEpoch}`));
+        return send(res, 200, {});
+      }
+      if (req.method === 'POST' && u.pathname === '/result') {
+        const r = JSON.parse(await body(req));
+        const dir = join(out, r.batch);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
+        delete r.png;
+        writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
+        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.ready ? '' : ' (NOT READY)'}`);
+        if (r.engine === 'vitro') {
+          const batch = views.get(r.batch);
+          writeFileSync(join(dir, 'batch.json'), JSON.stringify({ id: batch.id, cases: batch.cases, view: batch.view, frame }, null, 1));
+          done[r.batch] = Date.now() - currentStart;
+          current = null;
+        }
+        return send(res, 200, {});
+      }
+      return send(res, 404, 'not found');
+    } catch (e) {
+      console.error(`  control: ${e.stack || e}`);
+      return send(res, 500, String(e.message || e));
+    }
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const controlPort = server.address().port;
+  await adb('reverse', `tcp:${controlPort}`, `tcp:${controlPort}`);
+  await adb('reverse', `tcp:${fakePort}`, `tcp:${fakePort}`);
+
+  const t0 = Date.now();
+  let launches = 0;
+  try {
+    while (queue.length || current) {
+      launches++;
+      await shell(`am force-stop ${PKG}`).catch(() => {});
+      await shell('logcat -c').catch(() => {});
+      const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
+      let log = '';
+      child.stdout.on('data', (d) => { log += d; });
+      child.stderr.on('data', (d) => { log += d; });
+      // A screen that takes longer than twice its budget is stopped: the instrumentation ends, and the batch is retried.
+      const watchdog = setInterval(() => {
+        if (current && Date.now() - currentStart > 2 * timeoutMs + 30000) {
+          console.warn(`  ${current.id}: no result in ${Math.round((Date.now() - currentStart) / 1000)} s, stopping the app`);
+          shell(`am force-stop ${PKG}`).catch(() => {});
+        }
+      }, 5000);
+      const code = await new Promise((ok) => child.on('exit', ok));
+      clearInterval(watchdog);
+      const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
+      if (current) {
+        const b = current;
+        current = null;
+        const why = crashed ? 'crash' : 'timeout';
+        const tail = (await shell('logcat -d -t 400 *:E').catch(() => '')).split('\n').filter((l) => /FATAL|AndroidRuntime|VitroDeviceParity|Exception/.test(l)).slice(-30).join('\n');
+        if (b.cases.length === 1) {
+          failures[b.cases[0]] = { why, batch: b.id, log: tail.slice(0, 4000) };
+          console.warn(`  ${b.cases[0]}: ${why} on its own: failed`);
+        } else {
+          const parts = halves(b.cases).map((ids, k) => {
+            const cs = ids.map((id) => byId.get(id));
+            const id = `${b.id}${'ab'[k]}`;
+            return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs) };
+          });
+          for (const p of parts) views.set(p.id, p);
+          await postHome();
+          queue.unshift(...parts);
+          console.warn(`  ${b.id}: ${why} with ${b.cases.length} cards: retrying as ${parts.map((p) => `${p.id} (${p.cases.length})`).join(' + ')}`);
+        }
+      } else if (code !== 0 && queue.length) {
+        console.warn(`  instrumentation ended (${code}) between screens:\n${log.slice(-2000)}`);
+      }
+      if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
+    }
+  } finally {
+    await adb('reverse', '--remove', `tcp:${controlPort}`).catch(() => {});
+    await adb('reverse', '--remove', `tcp:${fakePort}`).catch(() => {});
+    await shell(`am force-stop ${PKG}`).catch(() => {});
+    await shell('wm size reset').catch(() => {});
+    await shell('wm density reset').catch(() => {});
+    server.close();
+    try { fake.child.kill(); } catch {}
+  }
+  const summary = {
+    frame: frame.id, shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
+    skipped, failures, screenMs: done,
+  };
+  writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
+  console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own; ${out}`);
+}
+
+main().catch((e) => { console.error(e.stack || e); process.exit(1); });
