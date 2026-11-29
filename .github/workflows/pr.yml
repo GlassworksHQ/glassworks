@@ -747,7 +747,7 @@ jobs:
   # emulator (Android 10, the S1's) by HA's frontend in GeckoView, the web engine panels run, and by Vitro, many
   # cards per screenshot, then compared with the strict gates (ink share, the visible text exactly, each text's
   # weight and width, the worst ink square's shape). The one emulator job on pull requests: the maintainer's call
-  # (2026-11-29), CI minutes are free. Eight shards, each building its APK, drawing an eighth of the corpus' screens
+  # (2026-11-29), CI minutes are free. Twelve shards, each building its APK, drawing a twelfth of the corpus' screens
   # and comparing them, so no shard waits on another. API 29 with SwiftShader: the panel's HWUI, Skia, Minikin and
   # Roboto, and text is rasterized on the CPU either way. A difference past a gate is reported (each shard's summary
   # and report artifact), not failed; a card the run couldn't draw or compare fails its shard.
@@ -759,8 +759,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
-    name: vitro-parity (${{ matrix.shard }} of 8)
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    name: vitro-parity (${{ matrix.shard }} of 12)
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -807,15 +807,17 @@ jobs:
           # The S1's width at its density, and a tall screen so a batch of cards fits one screenshot (device.mjs sets
           # the same with wm size/density); the fake HA's time zone.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago
-          script: node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --frames s1 --shard ${{ matrix.shard }}/8 --out build/vitro-parity-device
+          script: node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --frames s1 --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
-      # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact, the layout the host harness's
-      # tools/vitro-parity/summary.py (#1057) links from a job summary: once it lands, it replaces the report.md
-      # dump below. On main and the nightly, the shared issue reporter (the coverage work's next PR) files a family's
-      # differences with their strips; this job hands it the same report folder then, and has no reporter of its own.
+      # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
+      # the host harness's, lists the device's differences (and errors) with their strips. On main and the nightly,
+      # the shared issue reporter (the coverage work's next PR) files a family's differences with their strips; this
+      # job hands it the same report folder then, and has no reporter of its own.
       - name: Summary
         if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 - build/vitro-parity-device/*/run-*.json >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
           import json, sys
@@ -823,8 +825,8 @@ jobs:
               d = json.load(open(path))
               print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"])))
           PY
-          for f in engines/engine-vitro/build/reports/vitro-parity-device/*/report.md; do
-            if [ -f "$f" ]; then head -c 60000 "$f" >> "$GITHUB_STEP_SUMMARY"; fi
+          for d in engines/engine-vitro/build/reports/vitro-parity-device/*/; do
+            if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

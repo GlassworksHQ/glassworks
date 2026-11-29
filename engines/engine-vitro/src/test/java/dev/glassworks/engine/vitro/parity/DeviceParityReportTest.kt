@@ -295,7 +295,22 @@ class DeviceParityReportTest {
     private fun write(dir: File, frame: String, cards: List<Card>, skipped: Map<String, String>) {
         val order = listOf("error", "device only", "both", "differs", "host only", "match")
         val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(it.verdict) }.thenBy { it.case })
-        File(dir, "report.json").writeText(JSONObject().put("frame", frame).put("cards", JSONArray(sorted.map { c ->
+        // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py: a card
+        // the run couldn't draw or compare is an error, a device difference open.json already lists is open, any other
+        // device difference is listed as a regression (a finding; the job fails only on errors), the rest match.
+        val open = File(corpus, "open.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
+        fun status(c: Card) = when {
+            c.error != null -> "error"
+            c.gates?.failures().orEmpty().isEmpty() -> "match"
+            open?.has("$frame/${c.case}") == true -> "open"
+            else -> "regression"
+        }
+        val results = JSONArray(sorted.map { c ->
+            JSONObject().put("frame", frame).put("case", c.case).put("status", status(c))
+                .put("reasons", JSONArray(listOfNotNull(c.error) + c.gates?.failures().orEmpty() + c.gates?.textProblems.orEmpty().take(3)))
+                .put("image", c.image ?: JSONObject.NULL)
+        })
+        File(dir, "report.json").writeText(JSONObject().put("frame", frame).put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("batch", c.batch).put("verdict", c.verdict)
                 .put("device", c.gates?.json() ?: JSONObject.NULL).put("host", c.host?.json() ?: JSONObject.NULL)
                 .put("hostStatus", c.hostStatus ?: JSONObject.NULL).put("notes", JSONArray(c.notes)).put("error", c.error ?: JSONObject.NULL)
