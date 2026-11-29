@@ -169,10 +169,17 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val rowGap = ((if (size != null) 12f else 6f) * dp).roundToInt()
 
         title?.let { t ->
-            val tv = MarkdownRenderer.cssLine(ctx.context, dp, raw.optString("title"), t.style!!)
-            tv.gravity = Gravity.CENTER_HORIZONTAL
+            val text = raw.optString("title")
             wrapper.gap = rowGap
-            wrapper.addView(tv)
+            if (text.isEmpty()) {
+                // An empty `.time-title` is an empty div: no line box, so no height, but still a flex item that takes
+                // the row gap (parity case s-clock-title-empty, #1044).
+                wrapper.addView(View(ctx.context))
+            } else {
+                val tv = MarkdownRenderer.cssLine(ctx.context, dp, text, t.style!!)
+                tv.gravity = Gravity.CENTER_HORIZONTAL
+                wrapper.addView(tv)
+            }
         }
 
         // .clock-container is a full-width flex row; its justify-content places the digits.
