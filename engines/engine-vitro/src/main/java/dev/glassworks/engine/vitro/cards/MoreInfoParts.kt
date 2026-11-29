@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /*
  * The pieces HA's newer More Info controls are built from (frontend 20261028.5), drawn at HA's CSS sizes:
@@ -55,7 +56,7 @@ internal fun lineBoxPx(ctx: VitroCardContext, sizeCss: Float, lineHeight: Float)
  */
 internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
     private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
-    private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { letterSpacing = 0.1f / 16f }
+    private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setCssLetterSpacing(0.1f / 16f) }
     private val timeRow = FrameLayout(ctx.context)
     private var absolute = false
     private var changedMs = 0L
@@ -186,13 +187,13 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        letterSpacing = 0.4f / 12f
+        setCssLetterSpacing(0.4f / 12f)
         text = label
     }
     private val valueText = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        letterSpacing = 0.25f / 14f
+        setCssLetterSpacing(0.25f / 14f)
     }
     private var options: List<Pair<String, String>> = emptyList()
     private var selected: String? = null

@@ -180,6 +180,14 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   starting a new row under it. A masonry view puts each card in the same column as Home Assistant, a stack-in-card
   room included, and a custom card in a small browser view of its own fills its slot in a sections grid as it does in
   Home Assistant. In layout-card's grid, a card next to a taller one grows to the same height.
+- **Vitro shows Home Assistant's "Configuration error" card, and cuts long names where it does.** With Vitro on, a
+  card missing something Home Assistant requires, such as a gauge without an entity or a stack without cards, now
+  shows Home Assistant's red "Configuration error" card in its place, sized as Home Assistant sizes it, instead of
+  an empty or made-up card. An entities row Home Assistant can't show, like a link without an address, shows the same
+  error inside the card. Long tile and Mushroom names now end with "…" at the same letter as in Home Assistant, and a
+  tile's state line no longer cuts off a part Home Assistant still shows. An unavailable fan, light or switch tile
+  keeps its grey round icon background. In an entities card, an unavailable row's icon is grey and its switch is
+  dimmed and can't be flipped, and a dimmed light's icon is darker, as in Home Assistant.
 
 ## [0.9.0] - 2026-11-24
 

@@ -52,6 +52,7 @@ import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /**
  * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261028): `ha-adaptive-dialog`'s
@@ -1498,7 +1499,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }, LinearLayout.LayoutParams(ctx.px(6f), ctx.px(6f)).apply { marginEnd = ctx.px(6f) })
         addView(text(11f, Color.WHITE, Inter.MEDIUM).apply {
             this.text = "LIVE"
-            letterSpacing = 0.08f
+            setCssLetterSpacing(0.08f)
         })
     }
 

@@ -282,7 +282,8 @@ data class EntityRowConfig(
     val holdAction: ActionConfig? = null,
     /**
      * `entity` for an entity row; HA's special rows by their `type` otherwise: `divider`, `section`, `button` (also
-     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `buttons` and `conditional`.
+     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `buttons` and `conditional`; and
+     * [ERROR_ROW] for a row HA can't make, its message in [name].
      */
     val rowType: String = "entity",
     /** A special row's own config, as HA's `hui-*-row` reads it (null for entity rows). */
@@ -319,12 +320,15 @@ data class EntityRowConfig(
     }
 
     companion object {
+        /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
+        const val ERROR_ROW = "error"
+
         /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
         val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
 
         /**
-         * One `entities:` entry as HA's `createRowElement` builds it, or null for one HA can't build (it shows an error
-         * row there, Vitro leaves it out): a string is an entity row, an object with a special [SPECIAL_TYPES] `type`
+         * One `entities:` entry as HA's `createRowElement` builds it, or null for one Vitro can't build: a weblink or
+         * conditional row whose setConfig throws is an [ERROR_ROW] (HA's error card as the row); a string is an entity row, an object with a special [SPECIAL_TYPES] `type`
          * that row, any other object with an `entity` an entity row.
          */
         fun parse(item: Any?): EntityRowConfig? = when (item) {
@@ -352,6 +356,10 @@ data class EntityRowConfig(
                 ?: "".takeIf { item.optString("type", "") in NAME_SPEC_ROWS }
             return parseRow(item, text)?.let { if (it.isEntity || it.rowType == "button") it.copy(nameSpec = spec) else it }
         }
+
+        /** A row whose `hui-*-row` refuses its config: HA's `createRowElement` puts `hui-error-card` in its place. */
+        private fun errorRow(message: String, item: JSONObject) =
+            EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
 
         private fun parseRow(item: JSONObject, name: String?): EntityRowConfig? {
             val icon = item.str("icon")
@@ -383,9 +391,10 @@ data class EntityRowConfig(
                 "text" -> if (name == null || item.emptyName() || item.str("text") == null) null
                     else EntityRowConfig(entity = "", name = name, icon = icon, rowType = "text", raw = item)
                 "weblink" -> {
-                    val url = item.str("url") ?: return null
+                    // hui-weblink-row's setConfig throws without a url, and HA draws its error card as the row.
+                    val url = item.str("url") ?: return errorRow("URL required", item)
                     // HA refuses a scheme that would run script (`javascript:`, `data:`, `vbscript:`).
-                    if (unsafeUrl(url)) return null
+                    if (unsafeUrl(url)) return errorRow("Invalid URL", item)
                     EntityRowConfig(entity = "", name = name ?: url, icon = icon ?: "mdi:link", rowType = "weblink", raw = item)
                 }
                 "buttons" -> {
@@ -401,8 +410,11 @@ data class EntityRowConfig(
                     EntityRowConfig(entity = "", rowType = "buttons", raw = item, buttons = list)
                 }
                 "conditional" -> {
+                    // hui-conditional-row's setConfig: its conditions, then its row; either missing throws, and HA
+                    // draws its error card as the row.
+                    HaConfigErrors.conditionsError(item)?.let { return errorRow(it, item) }
                     val conds = item.optJSONArray("conditions") ?: return null
-                    val row = item.optJSONObject("row") ?: return null
+                    val row = item.optJSONObject("row") ?: return errorRow("No row configured", item)
                     // hui-conditional-row passes the card's `color` on to its row (applyDefaultColor).
                     val inner = parse(row) ?: return null
                     EntityRowConfig(
@@ -1362,6 +1374,8 @@ object HaCardSize {
         fun has(key: String) = raw.has(key) && !raw.isNull(key)
         fun titled() = card.title != null
         fun headerFooter() = (if (has("header")) 3 else 0) + (if (has("footer")) 3 else 0)
+        // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]), whose getCardSize is 1.
+        if (HaConfigErrors.of(card) != null) return 1.0
         return when (card.type) {
             "vertical-stack" -> card.childCards.sumOf { of(it) }
             "horizontal-stack" -> card.childCards.maxOfOrNull { of(it) } ?: 0.0

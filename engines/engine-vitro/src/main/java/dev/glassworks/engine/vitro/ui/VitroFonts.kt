@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Paint
 import android.graphics.Typeface
+import android.widget.TextView
 import dev.glassworks.engine.vitro.fonts.CssFontFaces
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -223,3 +225,24 @@ object VitroFonts {
  * [fontFamily] ([VitroFonts.familyOf]). Anything else goes to the wrapped context.
  */
 class VitroFontContext(base: Context, val fontFamily: String) : ContextWrapper(base)
+
+/**
+ * CSS `letter-spacing`, as a fraction of the font size ([em]), kept fractional as a browser keeps it.
+ *
+ * Minikin on Android 10 (the S1's) rounds letter spacing to a whole pixel unless the paint is linear
+ * ([Paint.LINEAR_TEXT_FLAG]): HA's `letter-spacing: 0.1px` on a 14 px name (0.15 px on the S1) becomes 0, and
+ * `0.4px` on a 12 px state line (0.6 px) becomes 1. The name then measures narrower than HA's and its ellipsis falls a
+ * character later, while the state line measures wider and cuts a character earlier. A linear paint keeps the spacing
+ * as given, and lays glyphs out on their unhinted advances, as browsers do, instead of whole-pixel hinted ones.
+ */
+fun TextView.setCssLetterSpacing(em: Float) {
+    letterSpacing = em
+    // Set and cleared from the spacing alone, so a view re-rendered to `normal` measures as a fresh one does.
+    paintFlags = if (em != 0f) paintFlags or Paint.LINEAR_TEXT_FLAG else paintFlags and Paint.LINEAR_TEXT_FLAG.inv()
+}
+
+/** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
+fun Paint.setCssLetterSpacing(em: Float) {
+    letterSpacing = em
+    flags = if (em != 0f) flags or Paint.LINEAR_TEXT_FLAG else flags and Paint.LINEAR_TEXT_FLAG.inv()
+}

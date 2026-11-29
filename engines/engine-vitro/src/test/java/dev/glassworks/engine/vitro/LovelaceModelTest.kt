@@ -874,8 +874,10 @@ class LovelaceModelTest {
         assertEquals(HaGridSize(12, 2), HaGridSize.of(card("""{"type": "clock", "clock_size": "large", "grid_options": {"columns": 12}}""")))
         assertEquals(HaGridSize(6, 1), HaGridSize.of(card("""{"type": "tile", "entity": "light.a"}""")))
         assertEquals(HaGridSize(12, null), HaGridSize.of(card("""{"type": "markdown", "content": "x"}""")))
-        assertEquals(HaGridSize(null, null), HaGridSize.of(card("""{"type": "markdown", "grid_options": {"columns": "full"}}""")))
-        assertEquals(HaGridSize(9, 3), HaGridSize.of(card("""{"type": "markdown", "layout_options": {"grid_columns": 3, "grid_rows": 3}}""")))
+        assertEquals(HaGridSize(null, null), HaGridSize.of(card("""{"type": "markdown", "content": "x", "grid_options": {"columns": "full"}}""")))
+        assertEquals(HaGridSize(9, 3), HaGridSize.of(card("""{"type": "markdown", "content": "x", "layout_options": {"grid_columns": 3, "grid_rows": 3}}""")))
+        // Without content hui-markdown-card's setConfig throws: hui-error-card's 1 row, under the config's columns.
+        assertEquals(HaGridSize(null, 1), HaGridSize.of(card("""{"type": "markdown", "grid_options": {"columns": "full"}}""")))
     }
 
     @Test

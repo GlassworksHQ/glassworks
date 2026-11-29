@@ -42,6 +42,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /** HA's size classes of a state control (`xs` < 130 px, `sm` < 190, `md` < 250, `lg`). */
 internal enum class DialSize {
@@ -776,11 +777,11 @@ internal class ThermostatDialView(
         decPaint.textSize = cssText(big * 0.42f)
         unitPaint.textSize = cssText(big * 0.33f)
         // ha-big-number's letter-spacing, -0.25 px; the info's, 0.1 px.
-        for (pp in listOf(bigPaint, decPaint, unitPaint)) pp.letterSpacing = -0.25f / (pp.textSize / dp)
+        for (pp in listOf(bigPaint, decPaint, unitPaint)) pp.setCssLetterSpacing(-0.25f / (pp.textSize / dp))
         labelPaint.textSize = cssText(info)
         curPaint.textSize = cssText(info)
-        labelPaint.letterSpacing = 0.1f / info
-        curPaint.letterSpacing = 0.1f / info
+        labelPaint.setCssLetterSpacing(0.1f / info)
+        curPaint.setCssLetterSpacing(0.1f / info)
         lowWhole.reset(); lowDec.reset(); highWhole.reset(); highDec.reset()
     }
 

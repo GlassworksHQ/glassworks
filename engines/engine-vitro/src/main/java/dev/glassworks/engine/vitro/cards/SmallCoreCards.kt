@@ -43,6 +43,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 // The small built-in cards of Home Assistant 2026.11 (frontend 20261028.8), each drawn as its `hui-*-card.ts` draws
 // it: statistic, date, plant-status, toggle-group, shortcut and alert, and HA's error card for a config HA can't build.
@@ -251,8 +252,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             primary.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             secondary.gravity = primary.gravity
-            primary.letterSpacing = 0.1f / 14f
-            secondary.letterSpacing = 0.4f / 12f
+            primary.setCssLetterSpacing(0.1f / 14f)
+            secondary.setCssLetterSpacing(0.4f / 12f)
             addView(primary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (22.4f * ctx.dp).roundToInt()))
             addView(secondary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (14.4f * ctx.dp).roundToInt()))
         }
