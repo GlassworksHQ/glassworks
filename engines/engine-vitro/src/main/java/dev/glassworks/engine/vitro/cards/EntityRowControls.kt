@@ -338,8 +338,8 @@ internal object EntityRowControls {
         }
         return Control(field, hideName = true, rowHeightDp = 56f, update = { s ->
             current = s
-            // The field's visible label is the drawn name: `name: ""` leaves it empty. name() is the spoken one.
-            field.label.text = if (row.name == "") "" else name()
+            // The field's visible label is the drawn name: `name: ""` or `name: []` leaves it empty. name() is the spoken one.
+            field.label.text = if (row.nameFor(s) == "") "" else name()
             val opts = options(s)
             field.value.text = when {
                 s == null -> ""

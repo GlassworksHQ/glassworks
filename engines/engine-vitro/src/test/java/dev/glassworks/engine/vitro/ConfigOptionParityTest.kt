@@ -71,6 +71,7 @@ class ConfigOptionParityTest {
         put("sensor.humidity", "48", mapOf("friendly_name" to "Humidity", "unit_of_measurement" to "%"))
         put("sensor.unnamed", "21.5", mapOf("friendly_name" to "Living Room Temperature", "unit_of_measurement" to "°C", "state_class" to "measurement"))
         put("binary_sensor.back_door", "on", mapOf("friendly_name" to "Back Door", "device_class" to "door"))
+        put("input_select.mode", "Away", mapOf("friendly_name" to "Mode", "options" to listOf("Home", "Away")))
         put("plant.fern", "ok", mapOf("friendly_name" to "Fern", "moisture" to 40, "temperature" to 21))
         // An entity with a registry entry but no name of its own and no device: HA's DEFAULT_ENTITY_NAME parts are empty.
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.unnamed", "pl": "esphome"}]""")))
@@ -216,6 +217,18 @@ class ConfigOptionParityTest {
         val rowView = all(entities).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>().single()
         assertEquals("Kitchen Pendant", rowView.accessibleName.toString())
         assertTrue(all(entities).any { it.contentDescription?.toString() == "Toggle Kitchen Pendant" })
+    }
+
+    @Test
+    fun aSelectRowsLabelFollowsTheDrawnNameEvenWhenItIsAnEmptyList() {
+        fun labelShown(name: String): Boolean {
+            val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [{"entity": "input_select.mode" $name}]}"""))
+            return "Mode" in shownTexts(c)
+        }
+        assertTrue(labelShown(""))
+        assertFalse(labelShown(", \"name\": \"\""))
+        // `name: []` resolves to "" through formatEntityName, so the label stays empty as well.
+        assertFalse(labelShown(", \"name\": []"))
     }
 
     // --- shortcut `description` (#1052) ---
