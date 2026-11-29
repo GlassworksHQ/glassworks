@@ -45,6 +45,17 @@ class LegacyBuildTest {
 
     private fun build(path: String) = File(dirs[path] ?: throw AssertionError("$path isn't in settings.gradle.kts"), "build.gradle.kts").readText()
 
+    /** A dependency line of a test configuration (`testImplementation`, `androidTestImplementation`, ...). */
+    private val testConfiguration = Regex("""^\s*(test|androidTest)\w*\(""")
+
+    /**
+     * The projects a build file's APK or library takes in: every `project(...)` but its test configurations', which
+     * never reach the legacy APK (engine-vitro's device parity test builds on the current Gecko engine).
+     */
+    private fun shipped(file: String): List<String> = file.lines()
+        .filter { !testConfiguration.containsMatchIn(it) }
+        .flatMap { line -> dependency.findAll(line).map { it.groupValues[1] } }
+
     /** The dependencies lines of this build file that the legacy build gets: all but the debug and release ones. */
     private fun legacyDependencies(): Set<String> = buildFile.substringAfter("\ndependencies {").lines()
         .filter { !it.trim().startsWith("debugImplementation(") && !it.trim().startsWith("releaseImplementation(") }
@@ -73,7 +84,7 @@ class LegacyBuildTest {
         val todo = ArrayDeque(legacyDependencies().toList())
         while (todo.isNotEmpty()) {
             val p = todo.removeFirst()
-            if (seen.add(p)) todo += dependency.findAll(build(p)).map { it.groupValues[1] }.filter { it != p }
+            if (seen.add(p)) todo += shipped(build(p)).filter { it != p }
         }
         assertTrue("found only $seen", seen.size >= 8)
         val missing = seen.mapNotNull { p ->

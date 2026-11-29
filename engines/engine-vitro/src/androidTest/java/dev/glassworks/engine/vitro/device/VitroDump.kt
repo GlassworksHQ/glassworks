@@ -1,0 +1,216 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+import android.graphics.Rect
+import android.os.Build
+import android.text.Layout
+import android.text.TextPaint
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Space
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
+import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
+import dev.glassworks.engine.vitro.ui.SidebarStackLayout
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * What Vitro shows, read from its views on the device: the card slots (screen px, with the section each sits in) and
+ * every text a slot shows, as it shows it. The same shape as the web side's probe (tools/vitro-parity/lib/devicepage.mjs),
+ * so DeviceParityReportTest pairs them up. The slot rules are the host harness's (ParityViews.cardSlots in the unit
+ * tests, which an androidTest APK can't import), repeated here; keep the two in step.
+ */
+object VitroDump {
+    fun all(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    fun vitroView(root: View): VitroView? = all(root).filterIsInstance<VitroView>().firstOrNull { it.isShown }
+
+    private fun shown(v: View, stop: View): Boolean {
+        var cur: View? = v
+        while (cur != null) {
+            if (cur.visibility != View.VISIBLE || cur.alpha <= 0f) return false
+            if (cur === stop) return true
+            cur = cur.parent as? View
+        }
+        return true
+    }
+
+    /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
+    fun slots(viewRoot: View): List<Pair<View, Int>> {
+        otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
+        val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull() ?: return emptyList()
+        val out = ArrayList<Pair<View, Int>>()
+        for (i in 0 until sectionsGrid.childCount) {
+            val section = sectionsGrid.getChildAt(i)
+            if (section.visibility != View.VISIBLE) continue
+            val grid = all(section).filterIsInstance<HaGridLayout>().firstOrNull() ?: continue
+            for (j in 0 until grid.childCount) {
+                val c = grid.getChildAt(j)
+                if (c.javaClass == View::class.java) continue // a pinned card's placeholder
+                if (c.visibility != View.VISIBLE || c.width == 0 || c.height == 0) continue
+                if (c is TextView) continue // the section's title
+                out += c to i
+            }
+        }
+        return out
+    }
+
+    private fun otherViewSlots(viewRoot: View): List<View>? {
+        fun kids(g: ViewGroup) = (0 until g.childCount).map { g.getChildAt(it) }
+        fun shownSlot(v: View) = v.visibility == View.VISIBLE && v.width > 0 && v.height > 0 && v !is Space
+        val views = all(viewRoot).toList()
+        views.filterIsInstance<MasonryColumnsLayout>().firstOrNull()?.let { row ->
+            return kids(row).flatMap { col -> kids(col as ViewGroup) }.filter(::shownSlot)
+        }
+        views.filterIsInstance<SidebarColumnsLayout>().firstOrNull()?.let { row ->
+            return kids(row).flatMap { col -> kids(col as ViewGroup) }.filter(::shownSlot)
+        }
+        views.filterIsInstance<SidebarStackLayout>().firstOrNull()?.let { stack ->
+            return kids(stack).flatMap { col -> kids(col as ViewGroup) }.filter(::shownSlot)
+        }
+        views.filterIsInstance<LayoutCardView>().firstOrNull()
+            ?.takeIf { it.parent is android.widget.ScrollView }
+            ?.let { grid -> return grid.tracks.flatMap { kids(it) }.filter(::shownSlot) }
+        return null
+    }
+
+    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint)
+
+    private fun drawnTexts(slot: View): List<Drawn> = all(slot)
+        .filter { (it is TextView || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
+        .flatMap { v ->
+            when (v) {
+                is TextView -> if (v.text.isBlank()) emptyList()
+                    else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
+                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
+                else -> emptyList()
+            }
+        }.toList()
+
+    private fun screen(v: View): IntArray = IntArray(2).also { v.getLocationOnScreen(it) }
+
+    private fun rect(r: Rect): JSONObject = JSONObject().put("x", r.left).put("y", r.top).put("w", r.width()).put("h", r.height())
+
+    private fun weightOf(p: TextPaint): Int {
+        if (Build.VERSION.SDK_INT >= 26) p.fontVariationSettings?.let { s -> Regex("'wght'\\s+([0-9.]+)").find(s)?.let { return it.groupValues[1].toFloat().toInt() } }
+        val tf = p.typeface
+        if (Build.VERSION.SDK_INT >= 28 && tf != null) return tf.weight + if (p.isFakeBoldText) 300 else 0
+        return if (tf?.isBold == true || p.isFakeBoldText) 700 else 400
+    }
+
+    /**
+     * One text as shown: line by line, each line's characters inside the view's visible rect (ancestors' clips
+     * included), with the ellipsis Android draws in place of the characters it cut. Whitespace collapses as HTML's
+     * does, so both sides' strings compare as they read.
+     */
+    private fun run(d: Drawn, slotIndex: Int, density: Float): JSONObject? {
+        val layout = d.layout ?: return null
+        val text = layout.text ?: d.text
+        val clip = Rect()
+        if (!d.view.getGlobalVisibleRect(clip)) return null
+        val at = screen(d.view)
+        val ox = at[0] + d.originX
+        val oy = at[1] + d.originY
+        val visible = StringBuilder()
+        var lines = 0
+        var ellipsized = false
+        var box: Rect? = null
+        for (line in 0 until layout.lineCount) {
+            val top = oy + layout.getLineTop(line)
+            val bottom = oy + layout.getLineBottom(line)
+            // A line the view's clip hides by more than half isn't shown.
+            val shownTop = max(top, clip.top.toFloat())
+            val shownBottom = min(bottom, clip.bottom.toFloat())
+            if (shownBottom - shownTop < (bottom - top) / 2f) continue
+            val start = layout.getLineStart(line)
+            val end = layout.getLineEnd(line)
+            val es = layout.getEllipsisCount(line).takeIf { it > 0 }?.let { start + layout.getEllipsisStart(line) }
+            val ec = layout.getEllipsisCount(line)
+            val sb = StringBuilder()
+            var o = start
+            var lineLeft = Float.MAX_VALUE
+            var lineRight = -Float.MAX_VALUE
+            while (o < end) {
+                if (es != null && o == es) {
+                    sb.append('…')
+                    ellipsized = true
+                    val x = ox + layout.getPrimaryHorizontal(o)
+                    lineLeft = min(lineLeft, x); lineRight = max(lineRight, x + d.paint.measureText("…"))
+                    o += max(1, ec)
+                    continue
+                }
+                val ch = text[o]
+                val x0 = ox + layout.getPrimaryHorizontal(o)
+                val x1 = if (o + 1 < end) ox + layout.getPrimaryHorizontal(o + 1) else ox + layout.getLineRight(line)
+                val l = min(x0, x1); val r = max(x0, x1)
+                if (l >= clip.left - 0.5f && r <= clip.right + 0.5f) {
+                    sb.append(ch)
+                    if (!ch.isWhitespace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
+                }
+                o++
+            }
+            val s = sb.toString()
+            if (s.isBlank()) continue
+            lines++
+            if (visible.isNotEmpty()) visible.append(' ')
+            visible.append(s)
+            if (lineRight > lineLeft) {
+                val r = Rect(lineLeft.toInt(), top.toInt(), kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(bottom).toInt())
+                box = box?.apply { union(r) } ?: r
+            }
+        }
+        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
+        val shown = visible.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim()
+        if (shown.isEmpty()) return null
+        return JSONObject()
+            .put("slot", slotIndex)
+            .put("text", text.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim())
+            .put("visible", shown)
+            .put("lines", lines)
+            .put("ellipsized", ellipsized)
+            .put("box", box?.let(::rect) ?: JSONObject.NULL)
+            .put("size", (d.paint.textSize / density).toDouble())
+            .put("weight", weightOf(d.paint))
+            .put("color", String.format("#%08x", d.paint.color))
+            .put("view", d.view.javaClass.simpleName)
+    }
+
+    /** The whole dump: {slots: [{x, y, w, h, type, section}], texts: [...], px: true}, screen px. */
+    fun dump(root: View, density: Float): JSONObject {
+        val vv = vitroView(root)
+        val slots = JSONArray()
+        val texts = JSONArray()
+        val described = JSONArray()
+        if (vv != null) {
+            for ((i, pair) in slots(vv).withIndex()) {
+                val (v, section) = pair
+                val at = screen(v)
+                // A card in an island is drawn by its own web page (GeckoView inside Vitro): its texts aren't views.
+                val island = all(v).any { it.javaClass.simpleName == "WebIslandCardView" }
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
+                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island))
+                for (d in drawnTexts(v)) run(d, i, density)?.let(texts::put)
+                // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
+                // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
+                all(v).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, v) }
+                    .forEach { d -> described.put(JSONObject().put("slot", i).put("text", d.contentDescription.toString().replace(Regex("\\s+"), " ").trim())) }
+            }
+        }
+        return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
+            .put("slots", slots).put("texts", texts).put("described", described)
+    }
+}

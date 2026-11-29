@@ -6,11 +6,15 @@
      2026-11-15 on an API 23 emulator), so on a Mirror it would crash at every boot (BootReceiver) and as a HOME
      choice. Making the app itself run on API 23-25 is a later part of #198. Until then the APK's only entry is the
      engine check (EngineCheckActivity), and the disabled components can be turned on to try them:
-     adb shell pm enable dev.glassworks.s1.legacy/sh.edm.s1kiosk.MainActivity -->
+     adb shell pm enable dev.glassworks.s1.legacy/sh.edm.s1kiosk.MainActivity
+
+     dev.glassworks.engine.gecko is named too: engine-vitro's device parity test (its androidTest) builds on the
+     current Gecko engine, and LegacyTestAppManifestTest reads every project a build file names. This APK itself
+     links the legacy engine only. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-sdk tools:overrideLibrary="dev.glassworks.core,dev.glassworks.paneapi,dev.glassworks.panes.camera,dev.glassworks.panes.assist,dev.glassworks.panes.bluetoothproxy,dev.glassworks.panes.timers,dev.glassworks.panes.notifications,dev.glassworks.panes.sendspin,dev.glassworks.frames.s1.wallbase,dev.glassworks.panes.diagnostics,dev.glassworks.panes.radio,dev.glassworks.sendspin,dev.glassworks.voice" />
+    <uses-sdk tools:overrideLibrary="dev.glassworks.core,dev.glassworks.paneapi,dev.glassworks.panes.camera,dev.glassworks.panes.assist,dev.glassworks.panes.bluetoothproxy,dev.glassworks.panes.timers,dev.glassworks.panes.notifications,dev.glassworks.panes.sendspin,dev.glassworks.frames.s1.wallbase,dev.glassworks.panes.diagnostics,dev.glassworks.panes.radio,dev.glassworks.sendspin,dev.glassworks.voice,dev.glassworks.engine.gecko" />
 
     <application
         android:label="Glassworks legacy check"
