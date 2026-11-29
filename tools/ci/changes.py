@@ -65,13 +65,14 @@ class Rule:
     on_delete: bool = False  # any deleted or renamed file runs it (links to it may break)
 
 
-# Keys are pr.yml's job ids with `_` for `-`, or a step group inside a job (app_apk, esphome, perf).
+# Keys are pr.yml's job ids with `_` for `-`, or a step group inside a job (esphome, perf). `app` gates both the
+# app-tests shards and the app check that waits for them.
 RULES = {
-    # hotspot-name: the S1's setup hotspot overlay, which app builds beside the release APK (#430).
-    'app': Rule('app: every module\'s unit tests', when=ANDROID + TEST_INPUTS + (HOTSPOT_NAME,)),
-    'app_apk': Rule('app: release build, update check', when=ANDROID + APK_INPUTS + (
+    # hotspot-name: the S1's setup hotspot overlay, which app-apk builds into the release APK (#430).
+    'app': Rule('app-tests: every module\'s unit tests', when=ANDROID + TEST_INPUTS + (HOTSPOT_NAME,)),
+    'app_apk': Rule('app-apk: release build, update check', when=ANDROID + APK_INPUTS + (
         'tools/release/check-update-compat.sh', HOTSPOT_NAME)),
-    'esphome': Rule('app: aioesphomeapi tests', when=LIBS),
+    'esphome': Rule('app-apk: aioesphomeapi tests', when=LIBS),
     'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS),
     'api23': Rule('api23', when=ANDROID + ('tools/legacy',)),
     'libs_publish': Rule('libs-publish', when=LIBS + (

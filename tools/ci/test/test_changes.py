@@ -133,7 +133,7 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         for job, body in self.jobs.items():
             if job == 'changes':
                 continue
-            self.assertIn('    needs: changes\n', body, job)
+            self.assertRegex(body, r'^    needs: (changes|\[changes(, [a-z0-9-]+)+\])\n', job)
             self.assertRegex(body, r"    if: \$\{\{ !cancelled\(\)", job)
 
     def test_every_key_is_an_output_of_changes_and_used(self):
@@ -231,6 +231,41 @@ class PrYmlSpeedUps(unittest.TestCase):
         self.assertIn('        part: [relay, dialogs]\n', body)
         for part in ('relay', 'dialogs'):
             self.assertIn(f'            {part})\n', body)
+
+    def test_the_app_shards_run_every_test_task(self):
+        """`others` runs `test` without the tasks that have a shard of their own, and without nothing else."""
+        shards = dict(re.findall(r"^          - shard: ([a-z0-9-]+)\n            tasks: '([^']+)'\n", self.jobs['app-tests'], re.M))
+        others = shards.pop('others').split()
+        self.assertTrue(shards)
+        self.assertEqual(others[0], 'test')
+        self.assertEqual(others[1::2], ['-x'] * (len(others) // 2))
+        self.assertEqual(set(others[2::2]), {tasks.split()[0] for tasks in shards.values()})
+        self.assertIn('    strategy:\n      fail-fast: false\n', self.jobs['app-tests'])
+
+    def test_the_release_build_and_update_check_run_beside_the_tests(self):
+        apk = self.jobs['app-apk']
+        self.assertIn('        run: ./gradlew --no-daemon :kiosk:assembleRelease\n', apk)
+        self.assertIn('tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/'
+                      'kiosk-release-unsigned.apk\n', apk)
+
+    def test_app_passes_only_when_every_shard_did(self):
+        """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""
+        app = self.jobs['app']
+        self.assertIn('    needs: [changes, app-tests, app-apk]\n', app)
+        self.assertIn('NEEDS: ${{ toJSON(needs) }}', app)
+        self.assertIn('\'.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))\'', app)
+        self.assertNotIn('continue-on-error', app)
+
+    def test_app_apk_and_the_esphome_tests_never_run_without_app(self):
+        """app-apk only reports through `app`, so its rule sits inside app's, and the aioesphomeapi step (in app-apk)
+        inside app-apk's."""
+        def inside(inner, outer):
+            when = changes.RULES[outer].when
+            for pattern in changes.RULES[inner].when:
+                self.assertTrue(pattern in when or any(pattern.startswith(f'{a}/') for a in when), (inner, pattern))
+        inside('app_apk', 'app')
+        inside('esphome', 'app_apk')
+        self.assertIn('aioesphomeapi client)\n', self.jobs['app-apk'])
 
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
