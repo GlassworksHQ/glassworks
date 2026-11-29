@@ -26,7 +26,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, GRID, ROWS_PER_CASE, WIDTHS } from './lib/batches.mjs';
+import { planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, culprits, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS } from './lib/batches.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -163,7 +163,7 @@ async function main() {
   const skipped = {};
   for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
   const runnable = cases.filter((c) => !skipped[c.id]);
-  // A case's height on the screen (its rows, lib/batches.mjs's ROWS_PER_CASE), estimated from the host reference at
+  // A case's height on the screen (its share of rows, lib/batches.mjs's rowsOf), estimated from the host reference at
   // another width: a card whose text wraps or whose picture keeps its aspect gets taller at another width, so a fifth
   // more. A screen whose cards still run past its bottom is drawn again in halves (below), so a short estimate only
   // costs time.
@@ -172,7 +172,7 @@ async function main() {
     if (!ref) return 300;
     if (c.view_config) return ref.docSize?.height ?? 2000;
     const h = ref.slots?.length ? Math.max(...ref.slots.map((x) => x.h)) : (ref.clip?.height ?? 300);
-    return Math.ceil(ROWS_PER_CASE * (h * 1.2 + GRID.gap) - GRID.gap);
+    return Math.ceil(rowsOf(c) * (h * 1.2 + GRID.gap));
   };
   const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], prefix: 'b' });
   const mine = shardOf(all, si, sn);
@@ -181,7 +181,7 @@ async function main() {
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
-  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')}, ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${mine.reduce((s, b) => s + b.cases.length, 0) * WIDTHS.length} cards)`);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config)).length} cards and ${mine.filter((b) => batchSections(b.cases.map((id) => byId.get(id))) === null).length} views)`);
 
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
@@ -233,18 +233,29 @@ async function main() {
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
    */
-  const splitAgain = async (b, why) => {
+  const splitAgain = async (b, why, named = []) => {
     const halved = why === 'frontend' || why === 'overflow';
-    const groups = halved ? halves(b.cases) : b.cases.map((id) => [id]);
+    // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
+    // together; without a name, halves until the card is alone.
+    const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
+      : halved ? halves(b.cases) : b.cases.map((id) => [id]);
     const parts = groups.map((ids, k) => {
       const cs = ids.map((id) => byId.get(id));
-      const id = halved ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
+      const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs) };
     });
     for (const p of parts) views.set(p.id, p);
     await postHome();
     queue.unshift(...parts);
     console.warn(`  ${b.id}: ${why} with ${b.cases.length} cards: drawing it again as ${parts.map((p) => `${p.id} (${p.cases.length})`).join(' + ')}`);
+  };
+  /** The cases of [batch] that Vitro's log names as the reason it handed the screen to HA's frontend (lib/batches.mjs). */
+  const frontendCulprits = async (batch) => {
+    const log = await withTimeout(shell('logcat -d -t 2000 -s VitroDeviceParity.Vitro:I'), 15000).catch(() => '');
+    const line = log.split('\n').reverse().find((l) => l.includes("Vitro doesn't draw") && l.includes(`/vitro-harness/${batch.id}`));
+    const named = line ? culprits(line, batch.cases.map((id) => byId.get(id))) : [];
+    if (named.length) console.warn(`  ${batch.id}: Vitro's log names ${named.join(', ')}`);
+    return named;
   };
   let current = null;
   let currentStart = 0;
@@ -364,7 +375,7 @@ async function main() {
             // One card sent the whole view to HA's frontend: split the screen until that card is alone, and draw the
             // rest natively. Its own screen is kept and reported as drawn by HA's frontend on the device.
             try {
-              await splitAgain(batch, 'frontend');
+              await splitAgain(batch, 'frontend', await frontendCulprits(batch));
             } catch (e) {
               for (const id of batch.cases) failures[id] = { why: `HA's frontend draws one of its cards, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
             }

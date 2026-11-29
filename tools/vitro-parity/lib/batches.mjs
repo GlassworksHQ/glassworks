@@ -54,8 +54,21 @@ export const WIDTHS = [
   { css: 672, span: 4 },
 ];
 
-/** How many rows of [GRID] one case takes: three cases' sections fill five rows ([sectionOrder]). */
-export const ROWS_PER_CASE = 5 / 3;
+/**
+ * The widths an island card is drawn at: the narrow layout and the width most cards have. An island draws the card with
+ * the card's own code in a web page, so how its layout follows its width is the card's, not Vitro's: two widths judge
+ * the island (its fonts, HA's variables, its size), and the run skips the other two for a quarter of its screens.
+ */
+export const ISLAND_WIDTHS = WIDTHS.filter((w) => w.css === 150 || w.css === 498);
+
+/** Whether Vitro draws [c] in islands: an island card, or a native card holding one. */
+export const inIslands = (c) => c.route === 'island' || !!c.islands;
+
+/** The widths [c] is drawn at: [ISLAND_WIDTHS] for a case in islands, else all of [WIDTHS]. */
+export const widthsOf = (c) => (inIslands(c) ? ISLAND_WIDTHS : WIDTHS);
+
+/** The share of a screen's six columns [c]'s sections take: its rows, for the height a screen needs. */
+export const rowsOf = (c) => widthsOf(c).reduce((n, w) => n + w.span, 0) / GRID.columns;
 
 /** The width label of a card's key in reports (`w320/tile-light`), or `view` for a whole view drawn on the canvas. */
 export const widthKey = (w) => (w == null ? 'view' : `w${typeof w === 'number' ? w : w.css}`);
@@ -165,8 +178,8 @@ export function customCards(c) {
  * (Mushroom, Bubble Card) cost nothing extra.
  */
 export function islandCards(c) {
-  if (c.route !== 'island' && !c.islands) return 0;
-  return Math.max(1, customCards(c)) * (c.view_config ? 1 : WIDTHS.length);
+  if (!inIslands(c)) return 0;
+  return Math.max(1, customCards(c)) * (c.view_config ? 1 : widthsOf(c).length);
 }
 
 /**
@@ -246,20 +259,32 @@ function mergeIn(into, fx) {
 export const ROW_COLUMNS = GRID.columns;
 
 /**
- * The sections of [cases], in the order that fills whole rows of six columns: for each three cases A, B and C, their
- * 4 + 2 each on a row of its own, A's and B's 3 side by side, then C's 3 beside the three 1s; [{case, width, span}].
- * Two cases left: 4 + 2, 4 + 2, 3 + 3, 1 + 1; one: 4 + 2, 3 + 1.
+ * The sections of [cases] ([widthsOf] each), in the order that fills rows of six columns: first fit, widest first. HA
+ * places a section after the one before it when it fits there and on the next row when it doesn't, and first fit never
+ * leaves room in a row for a later section, so the rows are these. Three cases at every width fill five whole rows.
+ * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
  */
 export function sectionOrder(cases) {
-  const by = (c, span) => { const w = WIDTHS.find((x) => x.span === span); return { case: c.id, width: w.css, span }; };
-  const out = [];
-  for (let i = 0; i < cases.length; i += 3) {
-    const g = cases.slice(i, i + 3);
-    for (const c of g) out.push(by(c, 4), by(c, 2));
-    if (g.length === 3) out.push(by(g[0], 3), by(g[1], 3), by(g[2], 3), by(g[0], 1), by(g[1], 1), by(g[2], 1));
-    else for (const span of [3, 1]) for (const c of g) out.push(by(c, span));
+  const items = cases.flatMap((c) => widthsOf(c).map((w) => ({ case: c.id, width: w.css, span: w.span })));
+  const rows = [];
+  for (const it of [...items].sort((a, b) => b.span - a.span)) {
+    const row = rows.find((r) => r.used + it.span <= GRID.columns);
+    if (row) { row.items.push(it); row.used += it.span; } else rows.push({ used: it.span, items: [it] });
   }
-  return out;
+  return rows.flatMap((r) => r.items);
+}
+
+/**
+ * The cases of [cases] (corpus cases) a reason Vitro logged for handing a screen to HA's frontend names: every card
+ * type in backticks (`custom:auto-entities`, `picture-elements`: a community card, or a built-in one with a hyphen, never
+ * a word that is also an option's name) that a case's card config holds. Empty when it names
+ * none of them, or all of them (nothing to split out).
+ */
+export function culprits(reason, cases) {
+  const types = [...String(reason || '').matchAll(/`([a-z][a-z0-9_:-]*)`/g)].map((m) => m[1]).filter((t) => /^custom:|-/.test(t));
+  if (!types.length) return [];
+  const hit = cases.filter((c) => types.some((t) => JSON.stringify(c.card || c.view_config || {}).includes(`"type":"${t}"`)));
+  return hit.length && hit.length < cases.length ? hit.map((c) => c.id) : [];
 }
 
 /**

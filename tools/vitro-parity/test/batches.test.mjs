@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -62,10 +62,10 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(customCards(stack), 2);
   // Native: no island page. In islands: one a card, at every width.
   assert.equal(islandCards(stack), 0);
-  assert.equal(islandCards({ ...stack, islands: true }), 2 * WIDTHS.length);
-  assert.equal(islandCards(bubble('0')), WIDTHS.length);
+  assert.equal(islandCards({ ...stack, islands: true }), 2 * ISLAND_WIDTHS.length);
+  assert.equal(islandCards(bubble('0')), ISLAND_WIDTHS.length);
   const b = planBatches(Array.from({ length: 9 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000 });
-  assert.deepEqual(b.map((x) => x.cases.length), [3, 3, 3]); // 12 island pages a screen, Vitro's own budget
+  assert.deepEqual(b.map((x) => x.cases.length), [6, 3]); // 12 island pages a screen (two widths a card), Vitro's own budget
   // A native port of a community card costs nothing extra.
   const native = (i) => ({ ...bubble(i), route: undefined });
   assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);
@@ -125,6 +125,27 @@ test('the widths: six columns fit the canvas, each section is its width and hold
   assert.match(kt, new RegExp(`val WIDTHS = listOf\\(${WIDTHS.map((w) => w.css).join(', ')}\\)`));
   assert.equal(widthKey(WIDTHS[1]), 'w324');
   assert.equal(widthKey(null), 'view');
+});
+
+test('an island card is drawn at two widths, the narrow one and the common one, and packs beside the others', () => {
+  const isl = { id: 'i', route: 'island', card: { type: 'custom:bar-card' }, fixture: { states: {} } };
+  assert.deepEqual(widthsOf(isl).map((w) => w.css), [150, 498]);
+  assert.deepEqual(widthsOf(sensor('a')).map((w) => w.css), WIDTHS.map((w) => w.css));
+  assert.equal(rowsOf(isl), 4 / 6);
+  // a4 a2 | i3 a3 | a1 i1: every section in a row of at most six columns.
+  const order = sectionOrder([sensor('a'), isl]);
+  assert.deepEqual(order.map((s) => `${s.case}${s.span}`).join(' '), 'a4 a2 a3 i3 a1 i1');
+  assert.deepEqual(batchSections([sensor('a'), isl]).filter((s) => s.case === 'i').map((s) => s.width).sort(), [150, 498]);
+});
+
+test("the card Vitro's log names for HA's frontend is split out at once", () => {
+  const auto = { id: 'auto', card: { type: 'custom:auto-entities', card: { type: 'entities' } } };
+  const plain = { id: 'ent', card: { type: 'entities', entities: [] } };
+  const reason = "Vitro doesn't draw a row `custom:auto-entities` matched: `entities` `entities[0]` (a `cover` entity) isn't drawn natively";
+  assert.deepEqual(culprits(reason, [auto, plain, sensor('s')]), ['auto']);
+  // A word that is also an option's name (`entities`) names no card; nothing named, or everything, splits in halves.
+  assert.deepEqual(culprits('`entities` is too long', [plain, sensor('s')]), []);
+  assert.deepEqual(culprits(reason, [auto]), []);
 });
 
 test('More Info, stylesheet and frontend cases are not drawn on the device', () => {
