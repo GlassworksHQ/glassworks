@@ -937,8 +937,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
-    name: vitro-parity (${{ matrix.shard }} of 6)
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    name: vitro-parity (${{ matrix.shard }} of 12)
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -992,7 +992,7 @@ jobs:
           # even `adb reboot` unanswered) on three shards of #1064's first full runs.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
           # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
-          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --shard ${{ matrix.shard }}/6 --out build/vitro-parity-device
+          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
