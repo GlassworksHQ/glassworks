@@ -61,6 +61,9 @@ class ParityGatesTest {
         val lines = ParityGates.matchTexts(listOf(run("Living room", lines = 1)), listOf(run("Living room", lines = 2))).single()
         assertTrue(lines.problems.single().contains("line"))
         assertTrue(ParityGates.matchTexts(listOf(run("Kitchen")), listOf(run("Hall"))).single().problems.single().startsWith("not in Vitro"))
+        // HA's "21" and "°" as two nodes, Vitro's "21°C" as one run; a dial's value only in its description.
+        assertTrue(ParityGates.matchTexts(listOf(run("°")), listOf(run("21°C"))).single().problems.isEmpty())
+        assertTrue(ParityGates.matchTexts(listOf(run("Heating")), emptyList(), listOf("Thermostat, Heating, 21 °C")).single().problems.isEmpty())
     }
 
     @Test

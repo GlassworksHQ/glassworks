@@ -153,9 +153,10 @@ object ParityGates {
      * shows it inside a longer string (Vitro draws "Desk Lamp · 35 min" in one view where HA has two nodes), then one
      * whose full text is the same but shows other characters (cut elsewhere, by another ellipsis, on more lines). Each
      * Vitro run is used once for an exact match. Problems: the visible text differs, the ellipsis is elsewhere, the line
-     * count differs, or Vitro shows nothing like it.
+     * count differs, or Vitro shows nothing like it. [described] is the text Vitro draws on a canvas and describes for
+     * screen readers (a dial's value): a web run found there is present, with nothing more to compare.
      */
-    fun matchTexts(web: List<Run>, vitro: List<Run>): List<TextPair> {
+    fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList()): List<TextPair> {
         val free = vitro.toMutableList()
         val out = ArrayList<TextPair>()
         for (wr in web) {
@@ -167,7 +168,12 @@ object ParityGates {
                 out += TextPair(wr, exact, p)
                 continue
             }
-            val inside = vitro.firstOrNull { v -> !v.visible.contains('…') && !wv.contains('…') && Regex("(^|\\W)" + Regex.escape(wv) + "(\\W|$)").containsMatchIn(norm(v.visible)) }
+            // A word inside a longer run at word boundaries; a symbol alone ("°" after HA's "21") anywhere in it.
+            val symbol = wv.none { it.isLetterOrDigit() }
+            val inside = vitro.firstOrNull { v ->
+                !v.visible.contains('…') && !wv.contains('…') &&
+                    (if (symbol) norm(v.visible).contains(wv) else Regex("(^|\\W)" + Regex.escape(wv) + "(\\W|$)").containsMatchIn(norm(v.visible)))
+            } ?: described.firstOrNull { d -> norm(d).contains(wv) }?.let { Run(it, it, wr.lines, null, wr.size, wr.weight) }
             if (inside != null) { out += TextPair(wr, inside, emptyList()); continue }
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.

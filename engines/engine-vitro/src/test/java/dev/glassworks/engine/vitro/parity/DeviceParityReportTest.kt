@@ -201,7 +201,9 @@ class DeviceParityReportTest {
                         val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes)
                         val island = vs[vi].optBoolean("island")
                         if (island) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
-                        val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns)
+                        val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                            .orEmpty().filter { it.optInt("slot", -1) == vi }.map { it.optString("text") }
+                        val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described)
                         val prof = profiles(pairs, wpx, wb.width, wb.height, vpx, vb.width, vb.height, sameBox = false, density = density)
                         val wt = worst(prof) { it.first }; val wd2 = worst(prof) { it.second }
                         val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()

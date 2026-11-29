@@ -194,6 +194,7 @@ object VitroDump {
         val vv = vitroView(root)
         val slots = JSONArray()
         val texts = JSONArray()
+        val described = JSONArray()
         if (vv != null) {
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair
@@ -203,9 +204,13 @@ object VitroDump {
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
                     .put("type", v.javaClass.simpleName).put("section", section).put("island", island))
                 for (d in drawnTexts(v)) run(d, i, density)?.let(texts::put)
+                // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
+                // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
+                all(v).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, v) }
+                    .forEach { d -> described.put(JSONObject().put("slot", i).put("text", d.contentDescription.toString().replace(Regex("\\s+"), " ").trim())) }
             }
         }
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
-            .put("slots", slots).put("texts", texts)
+            .put("slots", slots).put("texts", texts).put("described", described)
     }
 }
