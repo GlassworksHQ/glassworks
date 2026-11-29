@@ -80,8 +80,11 @@ class SweepTest(unittest.TestCase):
     def test_the_branch_list_names_its_sources_at_their_pins(self):
         with open(S.BRANCHES, encoding="utf-8") as fh:
             b = json.load(fh)
-        with open(os.path.join(os.path.dirname(HERE), "..", "perf", "hafrontend.py"), encoding="utf-8") as fh:
-            pin = next(line.split('"')[1] for line in fh if line.startswith("VERSION"))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("frontend_pin", os.path.join(os.path.dirname(HERE), "frontend_pin.py"))
+        fp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fp)
+        pin = fp.RELEASES[fp.DEFAULT][0]
         self.assertEqual(b["sources"]["frontend"]["ref"], pin, "the frontend pin moved: node tools/vitro-parity/branches.mjs fetch && node tools/vitro-parity/branches.mjs")
         for s in b["sources"].values():
             self.assertRegex(s["commit"], r"^[0-9a-f]{40}$")

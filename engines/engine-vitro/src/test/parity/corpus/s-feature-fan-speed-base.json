@@ -8,6 +8,10 @@
   {
    "field": null,
    "arm": "base"
+  },
+  {
+   "field": "style",
+   "arm": "unset"
   }
  ],
  "expect": {

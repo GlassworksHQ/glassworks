@@ -14,6 +14,10 @@
    "arm": "unset"
   },
   {
+   "field": "color",
+   "arm": "unset"
+  },
+  {
    "field": "entity",
    "arm": "sensor-printer-black-ink"
   },

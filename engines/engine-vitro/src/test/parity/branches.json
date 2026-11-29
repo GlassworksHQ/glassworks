@@ -4,8 +4,8 @@
  "sources": {
   "frontend": {
    "repo": "home-assistant/frontend",
-   "ref": "20261028.5",
-   "commit": "e32bc0696ebefde323f5b791269ad0c57f3f99d9"
+   "ref": "20261125.1",
+   "commit": "1c708972262489b7e5e6ef50df20894c39647359"
   },
   "mushroom": {
    "repo": "piitaya/lovelace-mushroom",
@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "4e5857c6fe97397a4753c70792f5a77d3b63d3397900e27d1b9162c2017da48c",
+  "native-options.json": "ffe51aa8edf9f03a58a2d0b5512cab303c72cfcac3011f199b986a8b5b5e7a0c",
   "cards.json": "8d8198ea8ab8d9dda42dbeacc3b3c5301c03f7819e6d1238cf3f679eb217c4aa"
  },
  "targets": {
@@ -476,45 +476,45 @@
     "src/panels/lovelace/cards/hui-area-card.ts"
    ],
    "availability": [
-    "src/panels/lovelace/cards/hui-area-card.ts:448 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-area-card.ts:457 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-area-card.ts:475 UNAVAILABLE"
+    "src/panels/lovelace/cards/hui-area-card.ts:476 UNAVAILABLE",
+    "src/panels/lovelace/cards/hui-area-card.ts:485 UNAVAILABLE",
+    "src/panels/lovelace/cards/hui-area-card.ts:503 UNAVAILABLE"
    ],
    "fields": {
     "alert_classes": {
      "kind": "array",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-area-card.ts:359",
-      "src/panels/lovelace/cards/hui-area-card.ts:361",
-      "src/panels/lovelace/cards/hui-area-card.ts:367",
-      "src/panels/lovelace/cards/hui-area-card.ts:372"
+      "src/panels/lovelace/cards/hui-area-card.ts:387",
+      "src/panels/lovelace/cards/hui-area-card.ts:389",
+      "src/panels/lovelace/cards/hui-area-card.ts:395",
+      "src/panels/lovelace/cards/hui-area-card.ts:400"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:359 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:361 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:367 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:372 read(.map)"
+        "src/panels/lovelace/cards/hui-area-card.ts:387 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:389 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:395 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:400 read(.map)"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:359 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:361 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:367 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:372 read(.map)"
+        "src/panels/lovelace/cards/hui-area-card.ts:387 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:389 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:395 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:400 read(.map)"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:359 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:367 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:372 read(.map)"
+        "src/panels/lovelace/cards/hui-area-card.ts:387 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:395 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:400 read(.map)"
        ]
       }
      ]
@@ -526,12 +526,12 @@
       "src/panels/lovelace/cards/hui-area-card.ts:110",
       "src/panels/lovelace/cards/hui-area-card.ts:142",
       "src/panels/lovelace/cards/hui-area-card.ts:226",
-      "src/panels/lovelace/cards/hui-area-card.ts:357",
-      "src/panels/lovelace/cards/hui-area-card.ts:358",
-      "src/panels/lovelace/cards/hui-area-card.ts:427",
-      "src/panels/lovelace/cards/hui-area-card.ts:428",
-      "src/panels/lovelace/cards/hui-area-card.ts:604",
-      "src/panels/lovelace/cards/hui-area-card.ts:605"
+      "src/panels/lovelace/cards/hui-area-card.ts:385",
+      "src/panels/lovelace/cards/hui-area-card.ts:386",
+      "src/panels/lovelace/cards/hui-area-card.ts:455",
+      "src/panels/lovelace/cards/hui-area-card.ts:456",
+      "src/panels/lovelace/cards/hui-area-card.ts:632",
+      "src/panels/lovelace/cards/hui-area-card.ts:633"
      ],
      "arms": [
       {
@@ -540,15 +540,15 @@
         "src/panels/lovelace/cards/hui-area-card.ts:110 truthiness",
         "src/panels/lovelace/cards/hui-area-card.ts:142 read",
         "src/panels/lovelace/cards/hui-area-card.ts:226 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:357 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:358 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:358 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:427 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:428 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:428 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:604 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:605 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:605 truthiness"
+        "src/panels/lovelace/cards/hui-area-card.ts:385 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:386 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:386 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:455 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:456 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:456 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:632 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:633 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:633 truthiness"
        ]
       },
       {
@@ -557,15 +557,15 @@
         "src/panels/lovelace/cards/hui-area-card.ts:110 truthiness",
         "src/panels/lovelace/cards/hui-area-card.ts:142 read",
         "src/panels/lovelace/cards/hui-area-card.ts:226 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:357 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:358 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:358 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:427 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:428 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:428 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:604 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:605 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:605 truthiness"
+        "src/panels/lovelace/cards/hui-area-card.ts:385 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:386 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:386 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:455 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:456 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:456 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:632 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:633 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:633 truthiness"
        ]
       },
       {
@@ -574,15 +574,15 @@
         "src/panels/lovelace/cards/hui-area-card.ts:110 truthiness",
         "src/panels/lovelace/cards/hui-area-card.ts:142 read",
         "src/panels/lovelace/cards/hui-area-card.ts:226 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:357 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:358 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:358 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:427 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:428 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:428 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:604 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:605 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:605 truthiness"
+        "src/panels/lovelace/cards/hui-area-card.ts:385 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:386 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:386 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:455 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:456 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:456 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:632 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:633 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:633 truthiness"
        ]
       }
      ]
@@ -591,35 +591,35 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-area-card.ts:589",
-      "src/panels/lovelace/cards/hui-area-card.ts:590",
-      "src/panels/lovelace/cards/hui-area-card.ts:681",
-      "src/panels/lovelace/cards/hui-area-card.ts:691"
+      "src/panels/lovelace/cards/hui-area-card.ts:617",
+      "src/panels/lovelace/cards/hui-area-card.ts:618",
+      "src/panels/lovelace/cards/hui-area-card.ts:709",
+      "src/panels/lovelace/cards/hui-area-card.ts:719"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:589 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:590 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:617 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:618 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:589 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:590 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:681 default",
-        "src/panels/lovelace/cards/hui-area-card.ts:691 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:617 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:618 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:709 default",
+        "src/panels/lovelace/cards/hui-area-card.ts:719 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:589 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:590 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:681 default",
-        "src/panels/lovelace/cards/hui-area-card.ts:691 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:617 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:618 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:709 default",
+        "src/panels/lovelace/cards/hui-area-card.ts:719 default"
        ]
       }
      ]
@@ -628,19 +628,19 @@
      "kind": "object",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-area-card.ts:674"
+      "src/panels/lovelace/cards/hui-area-card.ts:702"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:674 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:702 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:674 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:702 read"
        ]
       }
      ]
@@ -649,37 +649,37 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-area-card.ts:634",
-      "src/panels/lovelace/cards/hui-area-card.ts:635",
-      "src/panels/lovelace/cards/hui-area-card.ts:746",
-      "src/panels/lovelace/cards/hui-area-card.ts:761"
+      "src/panels/lovelace/cards/hui-area-card.ts:662",
+      "src/panels/lovelace/cards/hui-area-card.ts:663",
+      "src/panels/lovelace/cards/hui-area-card.ts:774",
+      "src/panels/lovelace/cards/hui-area-card.ts:789"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:634 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:635 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:746 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:761 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:662 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:663 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:774 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:789 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:634 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:635 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:746 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:761 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:662 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:663 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:774 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:789 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:634 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:635 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:746 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:761 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:662 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:663 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:774 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:789 read"
        ]
       }
      ]
@@ -693,7 +693,7 @@
       "src/panels/lovelace/cards/hui-area-card.ts:180",
       "src/panels/lovelace/cards/hui-area-card.ts:208",
       "src/panels/lovelace/cards/hui-area-card.ts:225",
-      "src/panels/lovelace/cards/hui-area-card.ts:625"
+      "src/panels/lovelace/cards/hui-area-card.ts:653"
      ],
      "arms": [
       {
@@ -702,7 +702,7 @@
         "src/panels/lovelace/cards/hui-area-card.ts:115 default",
         "src/panels/lovelace/cards/hui-area-card.ts:155 default",
         "src/panels/lovelace/cards/hui-area-card.ts:180 default",
-        "src/panels/lovelace/cards/hui-area-card.ts:625 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:653 default"
        ]
       },
       {
@@ -713,7 +713,7 @@
         "src/panels/lovelace/cards/hui-area-card.ts:180 default",
         "src/panels/lovelace/cards/hui-area-card.ts:208 compare",
         "src/panels/lovelace/cards/hui-area-card.ts:225 compare",
-        "src/panels/lovelace/cards/hui-area-card.ts:625 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:653 default"
        ]
       },
       {
@@ -742,7 +742,7 @@
         "AreaCardConfig.display_type: type",
         "src/panels/lovelace/cards/hui-area-card.ts:155 default",
         "src/panels/lovelace/cards/hui-area-card.ts:180 default",
-        "src/panels/lovelace/cards/hui-area-card.ts:625 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:653 default"
        ]
       }
      ]
@@ -752,44 +752,44 @@
      "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-area-card.ts:143",
-      "src/panels/lovelace/cards/hui-area-card.ts:360",
-      "src/panels/lovelace/cards/hui-area-card.ts:368",
-      "src/panels/lovelace/cards/hui-area-card.ts:430",
-      "src/panels/lovelace/cards/hui-area-card.ts:439",
-      "src/panels/lovelace/cards/hui-area-card.ts:502"
+      "src/panels/lovelace/cards/hui-area-card.ts:388",
+      "src/panels/lovelace/cards/hui-area-card.ts:396",
+      "src/panels/lovelace/cards/hui-area-card.ts:458",
+      "src/panels/lovelace/cards/hui-area-card.ts:467",
+      "src/panels/lovelace/cards/hui-area-card.ts:530"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
         "src/panels/lovelace/cards/hui-area-card.ts:143 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:360 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:368 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:430 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:439 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:502 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:388 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:396 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:458 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:467 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:530 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
         "src/panels/lovelace/cards/hui-area-card.ts:143 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:360 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:368 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:430 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:439 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:502 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:388 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:396 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:458 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:467 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:530 read"
        ]
       },
       {
        "value": [],
        "from": [
         "src/panels/lovelace/cards/hui-area-card.ts:143 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:360 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:368 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:430 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:439 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:502 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:388 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:396 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:458 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:467 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:530 read"
        ]
       }
      ]
@@ -799,31 +799,31 @@
      "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-area-card.ts:171",
-      "src/panels/lovelace/cards/hui-area-card.ts:580",
-      "src/panels/lovelace/cards/hui-area-card.ts:584"
+      "src/panels/lovelace/cards/hui-area-card.ts:608",
+      "src/panels/lovelace/cards/hui-area-card.ts:612"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
         "src/panels/lovelace/cards/hui-area-card.ts:171 length",
-        "src/panels/lovelace/cards/hui-area-card.ts:580 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:584 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:608 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:612 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:580 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:584 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:608 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:612 read"
        ]
       },
       {
        "value": [],
        "from": [
         "src/panels/lovelace/cards/hui-area-card.ts:171 length",
-        "src/panels/lovelace/cards/hui-area-card.ts:580 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:584 read"
+        "src/panels/lovelace/cards/hui-area-card.ts:608 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:612 read"
        ]
       }
      ]
@@ -832,26 +832,26 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-area-card.ts:576"
+      "src/panels/lovelace/cards/hui-area-card.ts:604"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:576 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:604 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:576 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:604 default"
        ]
       },
       {
        "value": "bottom",
        "from": [
         "AreaCardConfig.features_position: type",
-        "src/panels/lovelace/cards/hui-area-card.ts:576 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:604 default"
        ]
       },
       {
@@ -905,19 +905,19 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-area-card.ts:617"
+      "src/panels/lovelace/cards/hui-area-card.ts:645"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:617 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:645 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:617 default"
+        "src/panels/lovelace/cards/hui-area-card.ts:645 default"
        ]
       }
      ]
@@ -957,36 +957,40 @@
      "kind": "array",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-area-card.ts:429",
-      "src/panels/lovelace/cards/hui-area-card.ts:431",
-      "src/panels/lovelace/cards/hui-area-card.ts:438",
-      "src/panels/lovelace/cards/hui-area-card.ts:442"
+      "src/panels/lovelace/cards/hui-area-card.ts:457",
+      "src/panels/lovelace/cards/hui-area-card.ts:459",
+      "src/panels/lovelace/cards/hui-area-card.ts:466",
+      "src/panels/lovelace/cards/hui-area-card.ts:470",
+      "src/panels/lovelace/cards/hui-area-card.ts:529"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:429 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:431 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:438 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:442 read(.map)"
+        "src/panels/lovelace/cards/hui-area-card.ts:457 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:459 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:466 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:470 read(.map)",
+        "src/panels/lovelace/cards/hui-area-card.ts:529 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:429 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:431 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:438 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:442 read(.map)"
+        "src/panels/lovelace/cards/hui-area-card.ts:457 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:459 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:466 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:470 read(.map)",
+        "src/panels/lovelace/cards/hui-area-card.ts:529 read"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/cards/hui-area-card.ts:429 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:438 read",
-        "src/panels/lovelace/cards/hui-area-card.ts:442 read(.map)"
+        "src/panels/lovelace/cards/hui-area-card.ts:457 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:466 read",
+        "src/panels/lovelace/cards/hui-area-card.ts:470 read(.map)",
+        "src/panels/lovelace/cards/hui-area-card.ts:529 read"
        ]
       }
      ]
@@ -1062,9 +1066,9 @@
       "src/panels/lovelace/cards/hui-area-card.ts:116",
       "src/panels/lovelace/cards/hui-area-card.ts:159",
       "src/panels/lovelace/cards/hui-area-card.ts:182",
-      "src/panels/lovelace/cards/hui-area-card.ts:573",
-      "src/panels/lovelace/cards/hui-area-card.ts:714",
-      "src/panels/lovelace/cards/hui-area-card.ts:733"
+      "src/panels/lovelace/cards/hui-area-card.ts:601",
+      "src/panels/lovelace/cards/hui-area-card.ts:742",
+      "src/panels/lovelace/cards/hui-area-card.ts:761"
      ],
      "arms": [
       {
@@ -1073,9 +1077,9 @@
         "src/panels/lovelace/cards/hui-area-card.ts:116 read",
         "src/panels/lovelace/cards/hui-area-card.ts:159 truthiness",
         "src/panels/lovelace/cards/hui-area-card.ts:182 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:573 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:714 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:733 truthiness"
+        "src/panels/lovelace/cards/hui-area-card.ts:601 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:742 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:761 truthiness"
        ]
       },
       {
@@ -1083,9 +1087,9 @@
        "from": [
         "src/panels/lovelace/cards/hui-area-card.ts:159 truthiness",
         "src/panels/lovelace/cards/hui-area-card.ts:182 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:573 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:714 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:733 truthiness"
+        "src/panels/lovelace/cards/hui-area-card.ts:601 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:742 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:761 truthiness"
        ]
       },
       {
@@ -1094,9 +1098,9 @@
         "src/panels/lovelace/cards/hui-area-card.ts:116 read",
         "src/panels/lovelace/cards/hui-area-card.ts:159 truthiness",
         "src/panels/lovelace/cards/hui-area-card.ts:182 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:573 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:714 truthiness",
-        "src/panels/lovelace/cards/hui-area-card.ts:733 truthiness"
+        "src/panels/lovelace/cards/hui-area-card.ts:601 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:742 truthiness",
+        "src/panels/lovelace/cards/hui-area-card.ts:761 truthiness"
        ]
       }
      ]
@@ -1725,28 +1729,28 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292"
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:294"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292 default"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:294 default"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292 default",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:132 editor-default",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:132 editor-option"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:294 default",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:139 editor-default",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:139 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:292 default",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:132 editor-option"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:294 default",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:139 editor-option"
        ]
       }
      ]
@@ -1755,8 +1759,8 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237",
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:239",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:268",
       "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172",
       "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173",
       "src/panels/lovelace/cards/hui-clock-card.ts:39",
@@ -1768,9 +1772,9 @@
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 read",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 truthiness",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:239 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:239 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:268 default",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172 truthiness",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:110 read",
@@ -1780,9 +1784,9 @@
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 read",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 truthiness",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:239 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:239 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:268 default",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172 truthiness",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:110 read",
@@ -1792,9 +1796,9 @@
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 read",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:237 truthiness",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:266 default",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:239 read",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:239 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:268 default",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:172 truthiness",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:173 read",
         "src/panels/lovelace/cards/hui-clock-card.ts:39 compare",
@@ -1864,28 +1868,79 @@
      ]
     },
     "date_format": {
-     "kind": "array",
+     "kind": "array|string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/clock-date-format.ts:178"
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:219",
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:221",
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:222",
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:226"
      ],
      "arms": [
       {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:219 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:221 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:222 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:226 read"
+       ]
+      },
+      {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:178 read"
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:219 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:221 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:222 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:226 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:178 read"
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:219 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:221 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:222 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:226 read"
+       ]
+      },
+      {
+       "value": "full",
+       "from": [
+        "ClockCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "iso",
+       "from": [
+        "ClockCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "long",
+       "from": [
+        "ClockCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "medium",
+       "from": [
+        "ClockCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "short",
+       "from": [
+        "ClockCardConfig.date_format: type"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:178 read"
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:219 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:221 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:222 read",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:226 read"
        ]
       }
      ]
@@ -1895,7 +1950,7 @@
      "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:229",
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:262"
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:264"
      ],
      "arms": [
       {
@@ -1914,15 +1969,15 @@
        "value": "$unset",
        "from": [
         "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:229 read(.split)",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:262 compare"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:264 compare"
        ]
       },
       {
        "value": "markers",
        "from": [
         "ClockCardConfig.face_style: type",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:262 compare",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:196 editor-default"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:264 compare",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:203 editor-default"
        ]
       },
       {
@@ -1956,14 +2011,14 @@
        "value": false,
        "from": [
         "src/panels/lovelace/cards/hui-clock-card.ts:105 default",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:106 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:113 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
         "src/panels/lovelace/cards/hui-clock-card.ts:105 default",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:106 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:113 editor-option"
        ]
       }
      ]
@@ -1972,30 +2027,30 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:391",
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:395"
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:393",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:397"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:391 compare",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:395 compare"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:393 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:397 compare"
        ]
       },
       {
        "value": "continuous",
        "from": [
         "ClockCardConfig.seconds_motion: type",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:169 editor-default"
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:176 editor-default"
        ]
       },
       {
        "value": "tick",
        "from": [
         "ClockCardConfig.seconds_motion: type",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:391 compare",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:395 compare"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:393 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:397 compare"
        ]
       }
      ]
@@ -2004,38 +2059,38 @@
      "kind": "boolean|object",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:388",
       "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:388 truthiness",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:388 truthiness",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:388 truthiness",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:105 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:112 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:386 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:388 truthiness",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:136 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:105 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:112 editor-option"
        ]
       }
      ]
@@ -2044,46 +2099,46 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:296",
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310",
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:311",
-      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:325"
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:298",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:312",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:313",
+      "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:327"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310 truthiness"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:312 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310 truthiness"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:312 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:296 compare",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:310 truthiness",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:311 compare",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:325 compare"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:298 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:312 truthiness",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:313 compare",
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:327 compare"
        ]
       },
       {
        "value": "hour",
        "from": [
         "ClockCardConfig.ticks: type",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:311 compare",
-        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:145 editor-default"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:313 compare",
+        "src/panels/lovelace/editor/config-elements/hui-clock-card-editor.ts:152 editor-default"
        ]
       },
       {
        "value": "minute",
        "from": [
         "ClockCardConfig.ticks: type",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:325 compare"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:327 compare"
        ]
       },
       {
@@ -2096,7 +2151,7 @@
        "value": "quarter",
        "from": [
         "ClockCardConfig.ticks: type",
-        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:296 compare"
+        "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:298 compare"
        ]
       }
      ]
@@ -2105,22 +2160,22 @@
      "kind": "object",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/clock-date-format.ts:30",
-      "src/panels/lovelace/cards/clock/clock-date-format.ts:31"
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:67",
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:68"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:30 truthiness",
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:31 read"
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:67 truthiness",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:68 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:30 truthiness",
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:31 read"
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:67 truthiness",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:68 read"
        ]
       }
      ]
@@ -2129,7 +2184,7 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/clock/clock-date-format.ts:35",
+      "src/panels/lovelace/cards/clock/clock-date-format.ts:72",
       "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:66",
       "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:41"
      ],
@@ -2144,7 +2199,7 @@
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:35 default",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:72 default",
         "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:66 read",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:41 read"
        ]
@@ -2152,7 +2207,7 @@
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/clock/clock-date-format.ts:35 default",
+        "src/panels/lovelace/cards/clock/clock-date-format.ts:72 default",
         "src/panels/lovelace/cards/clock/hui-clock-card-analog.ts:66 read",
         "src/panels/lovelace/cards/clock/hui-clock-card-digital.ts:41 read"
        ]
@@ -8985,7 +9040,7 @@
     },
     "color": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/cards/template-card/template-card.ts:415",
       "src/cards/template-card/template-card.ts:416"
@@ -10507,12 +10562,18 @@
    "availability": [],
    "fields": {
     "date_format": {
-     "kind": "array",
+     "kind": "array|string",
      "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-date-card.ts:149"
      ],
      "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-date-card.ts:149 read"
+       ]
+      },
       {
        "value": "$set",
        "from": [
@@ -10523,6 +10584,36 @@
        "value": "$unset",
        "from": [
         "src/panels/lovelace/cards/hui-date-card.ts:149 read"
+       ]
+      },
+      {
+       "value": "full",
+       "from": [
+        "DateCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "iso",
+       "from": [
+        "DateCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "long",
+       "from": [
+        "DateCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "medium",
+       "from": [
+        "DateCardConfig.date_format: type"
+       ]
+      },
+      {
+       "value": "short",
+       "from": [
+        "DateCardConfig.date_format: type"
        ]
       },
       {
@@ -10608,14 +10699,14 @@
        "value": false,
        "from": [
         "src/panels/lovelace/cards/hui-date-card.ts:215 default",
-        "src/panels/lovelace/editor/config-elements/hui-date-card-editor.ts:76 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-date-card-editor.ts:84 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
         "src/panels/lovelace/cards/hui-date-card.ts:215 default",
-        "src/panels/lovelace/editor/config-elements/hui-date-card-editor.ts:76 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-date-card-editor.ts:84 editor-option"
        ]
       }
      ]
@@ -10814,33 +10905,33 @@
      "kind": "string",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/cards/hui-entities-card.ts:225",
-      "src/panels/lovelace/cards/hui-entities-card.ts:231",
-      "src/panels/lovelace/cards/hui-entities-card.ts:235"
+      "src/panels/lovelace/cards/hui-entities-card.ts:215",
+      "src/panels/lovelace/cards/hui-entities-card.ts:216",
+      "src/panels/lovelace/cards/hui-entities-card.ts:229"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-entities-card.ts:225 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:231 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:235 read"
+        "src/panels/lovelace/cards/hui-entities-card.ts:215 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:216 read",
+        "src/panels/lovelace/cards/hui-entities-card.ts:229 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-entities-card.ts:225 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:231 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:235 read"
+        "src/panels/lovelace/cards/hui-entities-card.ts:215 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:216 read",
+        "src/panels/lovelace/cards/hui-entities-card.ts:229 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-entities-card.ts:225 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:231 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:235 read"
+        "src/panels/lovelace/cards/hui-entities-card.ts:215 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:216 read",
+        "src/panels/lovelace/cards/hui-entities-card.ts:229 truthiness"
        ]
       }
      ]
@@ -10891,16 +10982,18 @@
      "reads": [
       "src/panels/lovelace/cards/hui-entities-card.ts:37",
       "src/panels/lovelace/cards/hui-entities-card.ts:133",
-      "src/panels/lovelace/cards/hui-entities-card.ts:225",
-      "src/panels/lovelace/cards/hui-entities-card.ts:240"
+      "src/panels/lovelace/cards/hui-entities-card.ts:229",
+      "src/panels/lovelace/cards/hui-entities-card.ts:234",
+      "src/panels/lovelace/cards/hui-entities-card.ts:236"
      ],
      "arms": [
       {
        "value": "",
        "from": [
         "src/panels/lovelace/cards/hui-entities-card.ts:37 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:225 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:240 read"
+        "src/panels/lovelace/cards/hui-entities-card.ts:229 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:234 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:236 read"
        ]
       },
       {
@@ -10908,8 +11001,9 @@
        "from": [
         "src/panels/lovelace/cards/hui-entities-card.ts:37 truthiness",
         "src/panels/lovelace/cards/hui-entities-card.ts:133 default",
-        "src/panels/lovelace/cards/hui-entities-card.ts:225 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:240 read"
+        "src/panels/lovelace/cards/hui-entities-card.ts:229 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:234 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:236 read"
        ]
       },
       {
@@ -10917,8 +11011,9 @@
        "from": [
         "src/panels/lovelace/cards/hui-entities-card.ts:37 truthiness",
         "src/panels/lovelace/cards/hui-entities-card.ts:133 default",
-        "src/panels/lovelace/cards/hui-entities-card.ts:225 truthiness",
-        "src/panels/lovelace/cards/hui-entities-card.ts:240 read"
+        "src/panels/lovelace/cards/hui-entities-card.ts:229 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:234 truthiness",
+        "src/panels/lovelace/cards/hui-entities-card.ts:236 read"
        ]
       }
      ]
@@ -11781,57 +11876,154 @@
     "src/panels/lovelace/cards/hui-gauge-card.ts"
    ],
    "availability": [
-    "src/panels/lovelace/cards/hui-gauge-card.ts:151 UNAVAILABLE"
+    "src/panels/lovelace/cards/hui-gauge-card.ts:152 UNAVAILABLE"
    ],
    "fields": {
     "attribute": {
      "kind": "string",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:163",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:166",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:177",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:164",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:167",
       "src/panels/lovelace/cards/hui-gauge-card.ts:178",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:185",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:188"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:179",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:186",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:189"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:163 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:166 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:177 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:178 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:185 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:188 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:164 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:167 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:178 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:179 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:186 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:189 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:163 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:166 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:177 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:178 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:185 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:188 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:164 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:167 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:178 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:179 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:186 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:189 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:163 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:166 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:177 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:178 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:185 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:188 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:164 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:167 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:178 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:179 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:186 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:189 read"
+       ]
+      }
+     ]
+    },
+    "color": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [
+      "src/panels/lovelace/cards/hui-gauge-card.ts:295",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:296",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:343",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:344"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:295 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:296 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:343 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:344 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:295 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:296 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:343 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:344 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:295 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:296 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:343 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:344 read"
        ]
       }
      ]
     },
     "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-gauge-card.ts:212"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:212 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:212 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "required": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-gauge-card.ts:127",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:130",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:157",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:189"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:127 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:127 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:130 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:157 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:189 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-gauge-card.ts:127 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:130 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:157 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:189 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
      "kind": "action",
      "claimed": true,
      "reads": [
@@ -11852,81 +12044,23 @@
       }
      ]
     },
-    "entity": {
-     "kind": "string",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:126",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:129",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:156",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:188"
-     ],
-     "arms": [
-      {
-       "value": "",
-       "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:126 truthiness"
-       ]
-      },
-      {
-       "value": "$set",
-       "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:126 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:129 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:156 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:188 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:126 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:129 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:156 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:188 read"
-       ]
-      }
-     ]
-    },
-    "hold_action": {
-     "kind": "action",
-     "claimed": true,
-     "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:210"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:210 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:210 read"
-       ]
-      }
-     ]
-    },
     "max": {
      "kind": "number",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:222"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:223"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:222 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:223 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:222 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:223 read"
        ]
       }
      ]
@@ -11935,19 +12069,22 @@
      "kind": "number",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:221"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:222",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:342"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:221 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:222 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:342 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:221 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:222 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:342 default"
        ]
       }
      ]
@@ -11956,31 +12093,31 @@
      "kind": "array|object|string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:194"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:195"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:194 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:195 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:194 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:195 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:194 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:195 read"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:194 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:195 read"
        ]
       }
      ]
@@ -11989,34 +12126,34 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:230",
       "src/panels/lovelace/cards/hui-gauge-card.ts:231",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:268"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:232",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:269"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:230 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:231 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:268 truthiness"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:231 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:232 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:269 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:231 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:268 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-gauge-card-editor.ts:131 editor-option"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:232 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:269 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-gauge-card-editor.ts:140 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:230 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:231 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:268 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-gauge-card-editor.ts:131 editor-option"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:231 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:232 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:269 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-gauge-card-editor.ts:140 editor-option"
        ]
       }
      ]
@@ -12025,56 +12162,56 @@
      "kind": "array",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:273",
       "src/panels/lovelace/cards/hui-gauge-card.ts:274",
       "src/panels/lovelace/cards/hui-gauge-card.ts:275",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:277",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:276",
       "src/panels/lovelace/cards/hui-gauge-card.ts:278",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:282",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:324",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:325",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:326"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:279",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:283",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:327",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:328",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:329"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:273 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:274 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:275 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:277 length",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:278 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:282 length",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:282 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:324 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:325 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:326 read(.map)"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:274 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:275 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:276 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:278 length",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:279 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:283 length",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:283 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:327 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:328 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:329 read(.map)"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:273 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:274 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:275 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:278 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:282 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:324 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:325 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:326 read(.map)"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:274 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:275 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:276 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:279 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:283 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:327 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:328 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:329 read(.map)"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:273 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:275 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:277 length",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:278 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:282 length",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:282 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:324 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:326 read(.map)"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:274 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:276 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:278 length",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:279 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:283 length",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:283 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:327 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:329 read(.map)"
        ]
       }
      ]
@@ -12083,40 +12220,40 @@
      "kind": "object",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:291",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:293",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:297",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:292",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:294",
       "src/panels/lovelace/cards/hui-gauge-card.ts:300",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:334",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:336",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:340",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:342"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:303",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:337",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:339",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:350",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:352"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:291 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:293 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:297 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:292 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:294 truthiness",
         "src/panels/lovelace/cards/hui-gauge-card.ts:300 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:334 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:336 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:340 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:342 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:303 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:337 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:339 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:350 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:352 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:291 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:293 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:297 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:292 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:294 truthiness",
         "src/panels/lovelace/cards/hui-gauge-card.ts:300 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:334 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:336 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:340 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:342 read"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:303 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:337 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:339 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:350 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:352 read"
        ]
       }
      ]
@@ -12125,21 +12262,21 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:214"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:215"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:214 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:214 truthiness"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:215 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:215 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:214 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:214 truthiness"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:215 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:215 truthiness"
        ]
       }
      ]
@@ -12148,33 +12285,33 @@
      "kind": "string",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/cards/hui-gauge-card.ts:171",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:174",
-      "src/panels/lovelace/cards/hui-gauge-card.ts:226"
+      "src/panels/lovelace/cards/hui-gauge-card.ts:172",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:175",
+      "src/panels/lovelace/cards/hui-gauge-card.ts:227"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:171 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:174 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:226 default"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:172 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:175 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:227 default"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:171 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:174 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:226 default"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:172 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:175 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:227 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-gauge-card.ts:171 read",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:174 truthiness",
-        "src/panels/lovelace/cards/hui-gauge-card.ts:226 default"
+        "src/panels/lovelace/cards/hui-gauge-card.ts:172 read",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:175 truthiness",
+        "src/panels/lovelace/cards/hui-gauge-card.ts:227 default"
        ]
       }
      ]
@@ -13486,29 +13623,29 @@
    "availability": [
     "src/panels/lovelace/cards/hui-light-card.ts:170 disabled",
     "src/panels/lovelace/cards/hui-light-card.ts:170 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-light-card.ts:184 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-light-card.ts:186 disabled",
-    "src/panels/lovelace/cards/hui-light-card.ts:186 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-light-card.ts:208 UNAVAILABLE"
+    "src/panels/lovelace/cards/hui-light-card.ts:185 UNAVAILABLE",
+    "src/panels/lovelace/cards/hui-light-card.ts:188 disabled",
+    "src/panels/lovelace/cards/hui-light-card.ts:188 UNAVAILABLE",
+    "src/panels/lovelace/cards/hui-light-card.ts:210 UNAVAILABLE"
    ],
    "fields": {
     "double_tap_action": {
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-light-card.ts:194"
+      "src/panels/lovelace/cards/hui-light-card.ts:196"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-light-card.ts:194 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:196 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-light-card.ts:194 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:196 read"
        ]
       }
      ]
@@ -13519,8 +13656,8 @@
      "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-light-card.ts:117",
-      "src/panels/lovelace/cards/hui-light-card.ts:270",
-      "src/panels/lovelace/cards/hui-light-card.ts:300"
+      "src/panels/lovelace/cards/hui-light-card.ts:278",
+      "src/panels/lovelace/cards/hui-light-card.ts:308"
      ],
      "arms": [
       {
@@ -13534,8 +13671,8 @@
        "from": [
         "src/panels/lovelace/cards/hui-light-card.ts:117 read(.split)",
         "src/panels/lovelace/cards/hui-light-card.ts:117 truthiness",
-        "src/panels/lovelace/cards/hui-light-card.ts:270 read",
-        "src/panels/lovelace/cards/hui-light-card.ts:300 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:278 read",
+        "src/panels/lovelace/cards/hui-light-card.ts:308 read"
        ]
       },
       {
@@ -13543,8 +13680,8 @@
        "from": [
         "src/panels/lovelace/cards/hui-light-card.ts:117 read(.split)",
         "src/panels/lovelace/cards/hui-light-card.ts:117 truthiness",
-        "src/panels/lovelace/cards/hui-light-card.ts:270 read",
-        "src/panels/lovelace/cards/hui-light-card.ts:300 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:278 read",
+        "src/panels/lovelace/cards/hui-light-card.ts:308 read"
        ]
       }
      ]
@@ -13553,19 +13690,19 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-light-card.ts:193"
+      "src/panels/lovelace/cards/hui-light-card.ts:195"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-light-card.ts:193 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:195 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-light-card.ts:193 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:195 read"
        ]
       }
      ]
@@ -13574,25 +13711,25 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-light-card.ts:199"
+      "src/panels/lovelace/cards/hui-light-card.ts:201"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-light-card.ts:199 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:201 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-light-card.ts:199 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:201 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-light-card.ts:199 read"
+        "src/panels/lovelace/cards/hui-light-card.ts:201 read"
        ]
       }
      ]
@@ -14137,8 +14274,8 @@
     "src/panels/lovelace/cards/hui-media-control-card.ts"
    ],
    "availability": [
-    "src/panels/lovelace/cards/hui-media-control-card.ts:209 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-media-control-card.ts:212 UNAVAILABLE"
+    "src/panels/lovelace/cards/hui-media-control-card.ts:210 UNAVAILABLE",
+    "src/panels/lovelace/cards/hui-media-control-card.ts:213 UNAVAILABLE"
    ],
    "fields": {
     "entity": {
@@ -14146,42 +14283,42 @@
      "required": true,
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-media-control-card.ts:155",
-      "src/panels/lovelace/cards/hui-media-control-card.ts:543",
-      "src/panels/lovelace/cards/hui-media-control-card.ts:550",
+      "src/panels/lovelace/cards/hui-media-control-card.ts:156",
+      "src/panels/lovelace/cards/hui-media-control-card.ts:547",
       "src/panels/lovelace/cards/hui-media-control-card.ts:554",
-      "src/panels/lovelace/cards/hui-media-control-card.ts:563",
-      "src/panels/lovelace/cards/hui-media-control-card.ts:586"
+      "src/panels/lovelace/cards/hui-media-control-card.ts:558",
+      "src/panels/lovelace/cards/hui-media-control-card.ts:567",
+      "src/panels/lovelace/cards/hui-media-control-card.ts:590"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-media-control-card.ts:155 truthiness"
+        "src/panels/lovelace/cards/hui-media-control-card.ts:156 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-media-control-card.ts:155 read(.split)",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:155 truthiness",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:543 read",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:550 read",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:156 read(.split)",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:156 truthiness",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:547 read",
         "src/panels/lovelace/cards/hui-media-control-card.ts:554 read",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:563 read",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:586 read"
+        "src/panels/lovelace/cards/hui-media-control-card.ts:558 read",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:567 read",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:590 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-media-control-card.ts:155 read(.split)",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:155 truthiness",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:543 read",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:550 read",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:156 read(.split)",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:156 truthiness",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:547 read",
         "src/panels/lovelace/cards/hui-media-control-card.ts:554 read",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:563 read",
-        "src/panels/lovelace/cards/hui-media-control-card.ts:586 read"
+        "src/panels/lovelace/cards/hui-media-control-card.ts:558 read",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:567 read",
+        "src/panels/lovelace/cards/hui-media-control-card.ts:590 read"
        ]
       }
      ]
@@ -14190,31 +14327,31 @@
      "kind": "array|object|string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-media-control-card.ts:277"
+      "src/panels/lovelace/cards/hui-media-control-card.ts:281"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-media-control-card.ts:277 read"
+        "src/panels/lovelace/cards/hui-media-control-card.ts:281 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-media-control-card.ts:277 read"
+        "src/panels/lovelace/cards/hui-media-control-card.ts:281 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-media-control-card.ts:277 read"
+        "src/panels/lovelace/cards/hui-media-control-card.ts:281 read"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/cards/hui-media-control-card.ts:277 read"
+        "src/panels/lovelace/cards/hui-media-control-card.ts:281 read"
        ]
       }
      ]
@@ -16107,45 +16244,46 @@
     "src/panels/lovelace/cards/hui-todo-list-card.ts"
    ],
    "availability": [
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:468 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:527 disabled",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:536 disabled",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:548 disabled",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:733 disabled"
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:473 UNAVAILABLE",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:532 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:541 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:553 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:749 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:759 disabled"
    ],
    "fields": {
     "due_date_period": {
      "kind": "object",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:471",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:483",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:489",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:496",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:504",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:942"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:476",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:488",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:494",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:501",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:509",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:1000"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:471 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:483 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:489 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:496 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:504 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:942 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:476 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:488 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:494 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:501 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:509 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:1000 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:471 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:483 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:489 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:496 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:504 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:942 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:476 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:488 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:494 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:501 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:509 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:1000 truthiness"
        ]
       }
      ]
@@ -16154,32 +16292,32 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:209",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:213"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:214",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:218"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:209 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 read(.split)",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:214 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 read(.split)",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:209 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 read(.split)",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:214 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 read(.split)",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:209 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 read(.split)",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:214 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 read(.split)",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 truthiness"
        ]
       }
      ]
@@ -16188,25 +16326,25 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:619"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:631"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:619 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:631 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:619 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:631 truthiness"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:619 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:631 truthiness"
        ]
       }
      ]
@@ -16215,25 +16353,25 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:517"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:522"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:517 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:522 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:517 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:522 truthiness"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:517 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:522 truthiness"
        ]
       }
      ]
@@ -16242,29 +16380,29 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:577",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:624"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:589",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:636"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:577 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:624 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:589 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:636 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:577 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:624 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:589 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:636 truthiness"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:577 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:624 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:589 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:636 truthiness"
        ]
       }
      ]
@@ -16279,29 +16417,32 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:202",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:511"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:207",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:516",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:561"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:202 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:511 read"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:207 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:516 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:202 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:511 read"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:207 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:516 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:561 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:202 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:511 read"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:207 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:516 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:561 default"
        ]
       }
      ]
@@ -16649,14 +16790,14 @@
        "value": false,
        "from": [
         "src/panels/lovelace/cards/hui-statistic-card.ts:370 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:161 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:160 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
         "src/panels/lovelace/cards/hui-statistic-card.ts:370 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:161 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:160 editor-option"
        ]
       }
      ]
@@ -16752,49 +16893,49 @@
       {
        "value": "last_month",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       },
       {
        "value": "last_week",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       },
       {
        "value": "last_year",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       },
       {
        "value": "this_month",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       },
       {
        "value": "this_week",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       },
       {
        "value": "this_year",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       },
       {
        "value": "today",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       },
       {
        "value": "yesterday",
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:128 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistic-card-editor.ts:133 editor-option"
        ]
       }
      ]
@@ -16977,7 +17118,7 @@
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:252 truthiness",
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:265 truthiness",
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:301 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:243 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:242 editor-option"
        ]
       },
       {
@@ -16990,7 +17131,7 @@
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:252 truthiness",
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:265 truthiness",
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:301 truthiness",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:243 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:242 editor-option"
        ]
       }
      ]
@@ -17052,14 +17193,14 @@
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:314 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:313 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:399 read",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:314 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:313 editor-option"
        ]
       }
      ]
@@ -17081,14 +17222,14 @@
        "value": false,
        "from": [
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:394 default",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:292 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:291 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:394 default",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:292 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:291 editor-option"
        ]
       }
      ]
@@ -17113,7 +17254,7 @@
        "from": [
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:157 truthiness",
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:395 default",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:309 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:308 editor-option"
        ]
       },
       {
@@ -17121,7 +17262,7 @@
        "from": [
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:157 truthiness",
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:395 default",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:309 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:308 editor-option"
        ]
       }
      ]
@@ -17143,14 +17284,14 @@
        "value": false,
        "from": [
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:396 default",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:304 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:303 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
         "src/panels/lovelace/cards/hui-statistics-graph-card.ts:396 default",
-        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:304 editor-option"
+        "src/panels/lovelace/editor/config-elements/hui-statistics-graph-card-editor.ts:303 editor-option"
        ]
       }
      ]
@@ -18100,45 +18241,46 @@
     "src/panels/lovelace/cards/hui-todo-list-card.ts"
    ],
    "availability": [
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:468 UNAVAILABLE",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:527 disabled",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:536 disabled",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:548 disabled",
-    "src/panels/lovelace/cards/hui-todo-list-card.ts:733 disabled"
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:473 UNAVAILABLE",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:532 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:541 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:553 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:749 disabled",
+    "src/panels/lovelace/cards/hui-todo-list-card.ts:759 disabled"
    ],
    "fields": {
     "due_date_period": {
      "kind": "object",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:471",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:483",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:489",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:496",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:504",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:942"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:476",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:488",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:494",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:501",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:509",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:1000"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:471 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:483 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:489 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:496 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:504 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:942 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:476 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:488 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:494 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:501 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:509 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:1000 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:471 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:483 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:489 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:496 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:504 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:942 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:476 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:488 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:494 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:501 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:509 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:1000 truthiness"
        ]
       }
      ]
@@ -18147,32 +18289,32 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:209",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:213"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:214",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:218"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:209 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 read(.split)",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:214 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 read(.split)",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:209 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 read(.split)",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:214 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 read(.split)",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:209 read",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 read(.split)",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:213 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:214 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 read(.split)",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:218 truthiness"
        ]
       }
      ]
@@ -18181,25 +18323,25 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:619"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:631"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:619 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:631 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:619 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:631 truthiness"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:619 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:631 truthiness"
        ]
       }
      ]
@@ -18208,25 +18350,25 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:517"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:522"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:517 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:522 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:517 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:522 truthiness"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:517 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:522 truthiness"
        ]
       }
      ]
@@ -18235,29 +18377,29 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:577",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:624"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:589",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:636"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:577 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:624 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:589 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:636 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:577 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:624 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:589 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:636 truthiness"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:577 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:624 truthiness"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:589 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:636 truthiness"
        ]
       }
      ]
@@ -18272,29 +18414,32 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:202",
-      "src/panels/lovelace/cards/hui-todo-list-card.ts:511"
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:207",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:516",
+      "src/panels/lovelace/cards/hui-todo-list-card.ts:561"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:202 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:511 read"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:207 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:516 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:202 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:511 read"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:207 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:516 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:561 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:202 truthiness",
-        "src/panels/lovelace/cards/hui-todo-list-card.ts:511 read"
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:207 truthiness",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:516 read",
+        "src/panels/lovelace/cards/hui-todo-list-card.ts:561 default"
        ]
       }
      ]
@@ -18533,19 +18678,19 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:359"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:360"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:359 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:360 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:359 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:360 read"
        ]
       }
      ]
@@ -18624,7 +18769,7 @@
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:223",
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:274",
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:310",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:751"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:744"
      ],
      "arms": [
       {
@@ -18654,14 +18799,14 @@
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:223 compare",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:274 read",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:310 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:751 compare"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:744 compare"
        ]
       },
       {
        "value": "daily",
        "from": [
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:223 compare",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:751 compare",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:744 compare",
         "WeatherForecastCardConfig.forecast_type: type"
        ]
       },
@@ -18690,19 +18835,19 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:358"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:359"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:358 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:359 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:358 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:359 read"
        ]
       }
      ]
@@ -18712,35 +18857,35 @@
      "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:300",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:329"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:330"
      ],
      "arms": [
       {
        "value": "",
        "from": [
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:300 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:329 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:330 read"
        ]
       },
       {
        "value": "$set",
        "from": [
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:300 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:329 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:330 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:300 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:329 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:330 read"
        ]
       },
       {
        "value": [],
        "from": [
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:300 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:329 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:330 read"
        ]
       }
      ]
@@ -18749,26 +18894,26 @@
      "kind": "boolean",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:331"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:332"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:331 truthiness"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:332 truthiness"
        ]
       },
       {
        "value": false,
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:331 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:332 truthiness",
         "src/panels/lovelace/editor/config-elements/hui-weather-forecast-card-editor.ts:161 editor-option"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:331 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:332 truthiness",
         "src/panels/lovelace/editor/config-elements/hui-weather-forecast-card-editor.ts:161 editor-option"
        ]
       }
@@ -18778,54 +18923,54 @@
      "kind": "object",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:336",
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:337",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:340",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:342",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:413",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:416",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:423",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:430",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:434",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:447",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:453"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:338",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:341",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:343",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:414",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:417",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:424",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:431",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:435",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:448",
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:454"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:336 truthiness",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:337 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:340 truthiness",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:342 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:413 truthiness",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:416 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:423 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:430 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:447 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:453 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:337 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:338 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:341 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:343 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:414 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:417 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:424 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:431 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:448 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:454 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:336 truthiness",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:337 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:340 truthiness",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:342 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:413 truthiness",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:416 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:423 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:430 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:434 compare",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:447 read",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:453 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:337 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:338 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:341 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:343 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:414 truthiness",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:417 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:424 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:431 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:435 compare",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:448 read",
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:454 read"
        ]
       },
       {
        "value": "wind_speed",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:434 compare"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:435 compare"
        ]
       }
      ]
@@ -18836,7 +18981,7 @@
      "reads": [
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:217",
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:319",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:739"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:732"
      ],
      "arms": [
       {
@@ -18844,7 +18989,7 @@
        "from": [
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:217 compare",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:319 compare",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:739 compare"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:732 compare"
        ]
       },
       {
@@ -18852,7 +18997,7 @@
        "from": [
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:217 compare",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:319 compare",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:739 compare"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:732 compare"
        ]
       }
      ]
@@ -18864,7 +19009,7 @@
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:220",
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:270",
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:316",
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:740"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:733"
      ],
      "arms": [
       {
@@ -18873,7 +19018,7 @@
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:220 compare",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:270 compare",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:316 compare",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:740 compare"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:733 compare"
        ]
       },
       {
@@ -18882,7 +19027,7 @@
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:220 compare",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:270 compare",
         "src/panels/lovelace/cards/hui-weather-forecast-card.ts:316 compare",
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:740 compare"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:733 compare"
        ]
       }
      ]
@@ -18891,19 +19036,19 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:362"
+      "src/panels/lovelace/cards/hui-weather-forecast-card.ts:363"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:362 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:363 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:362 read"
+        "src/panels/lovelace/cards/hui-weather-forecast-card.ts:363 read"
        ]
       }
      ]
@@ -19714,12 +19859,52 @@
     "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts"
    ],
    "availability": [
-    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:171 disabled",
-    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:171 UNAVAILABLE",
-    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:193 disabled",
-    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:193 UNAVAILABLE"
+    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:195 disabled",
+    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:195 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:217 disabled",
+    "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:217 UNAVAILABLE"
    ],
-   "fields": {}
+   "fields": {
+    "style": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [
+      "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:154"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:154 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:154 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:154 read"
+       ]
+      },
+      {
+       "value": "buttons",
+       "from": [
+        "FanSpeedCardFeatureConfig.style: type"
+       ]
+      },
+      {
+       "value": "slider",
+       "from": [
+        "FanSpeedCardFeatureConfig.style: type"
+       ]
+      }
+     ]
+    }
+   }
   },
   "feature:light-brightness": {
    "source": "frontend",
@@ -19824,33 +20009,33 @@
      "required": true,
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:43",
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:44",
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:55",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:47",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:48",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:59",
       "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:43 truthiness"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:43 truthiness",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:44 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:55 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
         "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:43 truthiness",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:44 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:55 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
         "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34 read"
        ]
       }
@@ -19860,25 +20045,25 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:80"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:86"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:80 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:80 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:80 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
        ]
       }
      ]
@@ -19887,25 +20072,25 @@
      "kind": "string",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:81"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:87"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:81 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:81 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:81 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
        ]
       }
      ]
@@ -19914,31 +20099,31 @@
      "kind": "array|object|string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:62"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:66"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       }
      ]
@@ -19947,25 +20132,25 @@
      "kind": "object|string",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:101"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:107"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read"
        ]
       },
       {
@@ -20029,25 +20214,25 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:83"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:83 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:83 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:83 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
        ]
       }
      ]
@@ -20062,19 +20247,19 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:70"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:70 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:70 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
        ]
       }
      ]
@@ -20084,33 +20269,33 @@
      "required": true,
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:43",
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:44",
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:55",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:47",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:48",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:59",
       "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:41"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:43 truthiness"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:43 truthiness",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:44 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:55 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
         "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:41 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:43 truthiness",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:44 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:55 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
         "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:41 read"
        ]
       }
@@ -20120,19 +20305,19 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:69"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:69 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:69 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
        ]
       }
      ]
@@ -20141,25 +20326,25 @@
      "kind": "string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:80"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:86"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:80 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:80 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:80 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
        ]
       }
      ]
@@ -20168,25 +20353,25 @@
      "kind": "string",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:81"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:87"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:81 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:81 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:81 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
        ]
       }
      ]
@@ -20195,31 +20380,31 @@
      "kind": "array|object|string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:62"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:66"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:62 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
        ]
       }
      ]
@@ -20228,39 +20413,39 @@
      "kind": "array|string",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:61",
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:100",
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:137"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:61 truthiness",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:100 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:137 truthiness"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:61 truthiness",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:100 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:137 truthiness"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:61 truthiness",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:100 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:137 truthiness"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
        ]
       },
       {
        "value": [],
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:100 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read"
        ]
       }
      ]
@@ -20295,19 +20480,19 @@
      "deprecated": true,
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:82"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
      ],
      "arms": [
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:82 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
        ]
       },
       {
        "value": true,
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:82 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
        ]
       }
      ]
@@ -20316,21 +20501,21 @@
      "kind": "action",
      "claimed": true,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:73"
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
      ],
      "arms": [
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:73 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:73 truthiness"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:73 read",
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:73 truthiness"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
        ]
       }
      ]
@@ -20339,27 +20524,27 @@
      "kind": "object|string",
      "claimed": false,
      "reads": [
-      "src/panels/lovelace/components/hui-generic-entity-row.ts:101",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:107",
       "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:63"
      ],
      "arms": [
       {
        "value": "",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read"
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read"
        ]
       },
       {
        "value": "$set",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
         "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:63 default"
        ]
       },
       {
        "value": "$unset",
        "from": [
-        "src/panels/lovelace/components/hui-generic-entity-row.ts:101 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
         "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:63 default"
        ]
       },

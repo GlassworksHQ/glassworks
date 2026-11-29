@@ -22,11 +22,11 @@ tools/vitro-parity/run.sh --refresh --ha 2026.11  # the cases that keep HA 2026.
 ./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*'
 ```
 
-Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
+Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. `-PvitroParitySkip=s-*,x-*` leaves cases out (CI's app job leaves the generated ones to the `vitro-parity-generated` job, which runs beside it). The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
 
 The capture tool's helpers (options, asset paths, scrubbing, which cards are slots) have their own tests, which need nothing but Node: `npm test --prefix tools/vitro-parity`. The fake HA's parity home, the corpus's fixtures and the state matrix have theirs in Python: `python3 -m unittest discover -s tools/vitro-parity/test`.
 
-The report is `engines/engine-vitro/build/reports/vitro-parity/index.html`, with `report.md` and `report.json` next to it for scripts and issues.
+The report is `engines/engine-vitro/build/reports/vitro-parity/index.html`, with `report.md` and `report.json` next to it for scripts and issues. When the harness fails in CI, `summary.py` writes the failing cases into the job's summary, each with where its HA | Vitro | diff strip sits in the uploaded report (GitHub's summary doesn't show images it doesn't host). A new parity issue carries the strip itself: `gh issue create … --attach "$(python3 tools/vitro-parity/summary.py <report dir> --strip s1/<case>)#HA, Vitro and the diff"`.
 
 ## Where Home Assistant comes from
 
@@ -118,7 +118,7 @@ After a change to `matrix.py`, run it, then capture the new or changed cases' re
 
 The matrix covers entity states. The branch sweep covers the card's own options, taken from the upstream source rather than from anyone's idea of which edge cases matter. Two misses on a real dashboard showed why: a Mushroom template card with no `icon` (Mushroom 5.3.0 draws none, Vitro drew a house), and a card inside another with card_mod. The strict compat rule checks which options a config uses, never what a card does when one is left out.
 
-`branches.mjs` reads the render path of every card, row, tile feature and Mushroom chip that `native-options.json` declares, at the harness's own pins: HA's frontend at the version `tools/perf/hafrontend.py` serves (its git tag), and Mushroom, Bubble Card, auto-entities, layout-card and stack-in-card at the releases `cards.json` pins. With TypeScript's parser it finds each field of the card's config type that the render reads, and every branch on it, and writes them to `branches.json` with the file and line each came from:
+`branches.mjs` reads the render path of every card, row, tile feature and Mushroom chip that `native-options.json` declares, at the harness's own pins: HA's frontend at the build `frontend_pin.py` pins for the default release (its git tag), and Mushroom, Bubble Card, auto-entities, layout-card and stack-in-card at the releases `cards.json` pins. With TypeScript's parser it finds each field of the card's config type that the render reads, and every branch on it, and writes them to `branches.json` with the file and line each came from:
 
 | In the source | Arms |
 |---|---|
@@ -144,7 +144,7 @@ tools/vitro-parity/run.sh --refresh --cases 's-tile-*'          # capture a subs
 python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json
 ```
 
-When a pin moves (HA's frontend to a new release, say), run `fetch`, the extractor and the generator again: new fields and new branches become cases by themselves. `test/test_sweep.py` fails while `branches.json` names another frontend version than `hafrontend.py` serves.
+When a pin moves (HA's frontend to a new release, say), run `fetch`, the extractor and the generator again: new fields and new branches become cases by themselves. `test/test_sweep.py` fails while `branches.json` names another frontend build than `frontend_pin.py` pins, or when `native-options.json` or `cards.json` changed since it was written.
 
 `coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. CI writes it to the app job's summary after the unit tests.
 

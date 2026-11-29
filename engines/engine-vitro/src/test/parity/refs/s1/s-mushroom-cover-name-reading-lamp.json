@@ -1,7 +1,7 @@
 {
  "case": "s-mushroom-cover-name-reading-lamp",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -97,9 +97,9 @@
    "entity_component": {
     "cover": {
      "_": {
-      "default": "mdi:window-open",
+      "default": "mdi:dock-top",
       "state": {
-       "closed": "mdi:window-closed",
+       "closed": "mdi:card",
        "closing": "mdi:arrow-down-box",
        "opening": "mdi:arrow-up-box"
       }

@@ -406,7 +406,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
         // The config Vitro reads, with the version of the HA that drew the reference: Vitro draws what that release's
-        // frontend draws (HaRelease), so a reference from an older HA still compares like for like.
+        // frontend draws (HaRelease), so a reference from an older HA still compares like for like. An island's card
+        // reads it on every render too (Mushroom 5.3 draws nothing without it).
         val haConfig = JSONObject((shared?.haConfig ?: JSONObject()).toString()).apply {
             (ref?.json?.optString("haVersion")?.takeIf { it.isNotBlank() && it != "?" } ?: shared?.haVersion?.takeIf { it != "?" })
                 ?.let { put("version", it) }

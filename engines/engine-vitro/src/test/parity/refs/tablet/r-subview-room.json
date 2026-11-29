@@ -1,7 +1,7 @@
 {
  "case": "r-subview-room",
  "frame": "tablet",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -67,7 +67,7 @@
    "x": 656,
    "y": 121.59,
    "w": 500,
-   "h": 343,
+   "h": 346.17,
    "type": "hui-todo-list-card"
   }
  ],
@@ -207,8 +207,8 @@
    "clipped": false,
    "text": "Active",
    "x": 17,
-   "y": 112.5,
-   "w": 40.02,
+   "y": 104.8,
+   "w": 39.23,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -219,9 +219,9 @@
    "slot": 6,
    "clipped": false,
    "text": "Water the plants",
-   "x": 49,
-   "y": 156.5,
-   "w": 103.66,
+   "x": 65,
+   "y": 152,
+   "w": 101.56,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -232,9 +232,9 @@
    "slot": 6,
    "clipped": false,
    "text": "Take the bins out",
-   "x": 49,
-   "y": 196.5,
-   "w": 108.38,
+   "x": 65,
+   "y": 198.39,
+   "w": 106.16,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -246,8 +246,8 @@
    "clipped": false,
    "text": "Completed",
    "x": 17,
-   "y": 261.5,
-   "w": 69.52,
+   "y": 266.58,
+   "w": 68.34,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -258,9 +258,9 @@
    "slot": 6,
    "clipped": false,
    "text": "Descale the kettle",
-   "x": 49,
-   "y": 305.5,
-   "w": 112.92,
+   "x": 65,
+   "y": 313.78,
+   "w": 110.55,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -417,9 +417,9 @@
    "entity_component": {
     "cover": {
      "_": {
-      "default": "mdi:window-open",
+      "default": "mdi:dock-top",
       "state": {
-       "closed": "mdi:window-closed",
+       "closed": "mdi:card",
        "closing": "mdi:arrow-down-box",
        "opening": "mdi:arrow-up-box"
       }
@@ -525,7 +525,6 @@
     "component.media_player.entity_component._.state.on": "On",
     "component.media_player.entity_component._.state.paused": "Paused",
     "component.media_player.entity_component._.state.playing": "Playing",
-    "component.media_player.entity_component._.state.standby": "Standby",
     "component.media_player.entity_component._.state_attributes.app_id.name": "App ID",
     "component.media_player.entity_component._.state_attributes.app_name.name": "App",
     "component.media_player.entity_component._.state_attributes.entity_picture_local.name": "Local accessible entity picture",
