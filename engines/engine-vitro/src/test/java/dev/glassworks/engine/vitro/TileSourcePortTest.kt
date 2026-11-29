@@ -291,6 +291,34 @@ class TileSourcePortTest {
     }
 
     @Test
+    fun anUnavailableTileKeepsItsIconShapeInTheUnavailableColor() {
+        // ha-tile-icon draws `.container.background` whenever it's interactive (hasTileIconAction, from the config
+        // alone) and shows no image: an unavailable fan keeps its round shape, in --state-unavailable-color at 20%.
+        put("fan.bedroom_ceiling", "unavailable")
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "fan.bedroom_ceiling"}"""))
+        val shape = icon(tile).background as android.graphics.drawable.GradientDrawable
+        val glyph = all(tile).filterIsInstance<MdiIconView>().first()
+        assertEquals(glyph.tintColor and 0xFFFFFF, shape.color!!.defaultColor and 0xFFFFFF)
+        assertEquals(0x33, shape.color!!.defaultColor ushr 24)
+        // An icon without an action (a sensor) has no shape, unavailable or not.
+        put("sensor.hall", "unavailable")
+        val bare = TileCardView(ctx(), card("""{"type": "tile", "entity": "sensor.hall"}"""))
+        assertEquals(null, icon(bare).background)
+    }
+
+    @Test
+    fun theTilesLinesKeepTheirFractionalLetterSpacing() {
+        // ha-tile-info: 0.1 px on the 14 px name, 0.4 px on the 12 px state. Android 10's Minikin rounds letter spacing
+        // to whole pixels unless the paint is linear, which moved the name's ellipsis a character later than HA's.
+        put("light.hallway", "on")
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.hallway"}"""))
+        val (name, state) = all(tile).filterIsInstance<android.widget.TextView>()
+        assertEquals(0.1f / 14f, name.letterSpacing, 1e-6f)
+        assertEquals(0.4f / 12f, state.letterSpacing, 1e-6f)
+        for (t in listOf(name, state)) assertTrue(t.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG != 0)
+    }
+
+    @Test
     fun aTileWithoutAnEntityIsSizedAsHasErrorCard() {
         // hui-error-card: 6 x 1, and a card size of 1, whatever the tile asked for.
         assertEquals(HaGridSize(6, 1), HaGridSize.of(card("""{"type": "tile", "vertical": true, "features": [{"type": "toggle"}]}""")))

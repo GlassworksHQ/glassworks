@@ -20,16 +20,6 @@
   "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
  },
- "mirror/entities-secondary-info": {
-  "owner": "#799",
-  "issue": "#1011",
-  "pixel": 0.0099,
-  "bounds": 0.8,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.44,
-  "reason": "Entities rows: an active automation's icon is drawn in Vitro's blue active color where HA's state-badge uses --state-active-color (amber); predates the batch (ThemeResolver.activeColor), found by the region check on #926's new case"
- },
  "mirror/more-info-alarm-disarmed": {
   "owner": "#799",
   "issue": "#1012",
@@ -110,16 +100,6 @@
   "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
  },
- "s1/entities-secondary-info": {
-  "owner": "#799",
-  "issue": "#1011",
-  "pixel": 0.0099,
-  "bounds": 0.8,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.44,
-  "reason": "Entities rows: an active automation's icon is drawn in Vitro's blue active color where HA's state-badge uses --state-active-color (amber); predates the batch (ThemeResolver.activeColor), found by the region check on #926's new case"
- },
  "s1/entities-special-rows": {
   "owner": "#799",
   "issue": "#1015",
@@ -139,66 +119,6 @@
   "missingText": 0,
   "region": 0.16,
   "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
- },
- "s1/m-alarm-panel-alarm-control-panel-unavailable": {
-  "owner": "#799",
-  "issue": "#1016",
-  "pixel": 0.0474,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "Alarm panel, unavailable: Disarm matches HA now; the 'Unavailable' chip is a lighter grey than HA's"
- },
- "s1/m-entities-alarm": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0145,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.48,
-  "reason": "Entities rows: a dimmed light's icon keeps full color where HA dims it (stateColorBrightness), an unavailable row's icon is blue and its toggle enabled where HA's are grey and disabled, and alarm rows are colored as other domains"
- },
- "s1/m-entities-fan": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0107,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "Entities rows: a dimmed light's icon keeps full color where HA dims it (stateColorBrightness), an unavailable row's icon is blue and its toggle enabled where HA's are grey and disabled, and alarm rows are colored as other domains"
- },
- "s1/m-entities-light": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0181,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "Entities rows: a dimmed light's icon keeps full color where HA dims it (stateColorBrightness), an unavailable row's icon is blue and its toggle enabled where HA's are grey and disabled, and alarm rows are colored as other domains"
- },
- "s1/m-entities-sensor": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0126,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.15,
-  "reason": "Entities rows: a dimmed light's icon keeps full color where HA dims it (stateColorBrightness), an unavailable row's icon is blue and its toggle enabled where HA's are grey and disabled, and alarm rows are colored as other domains"
- },
- "s1/m-entities-switch": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0106,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "Entities rows: a dimmed light's icon keeps full color where HA dims it (stateColorBrightness), an unavailable row's icon is blue and its toggle enabled where HA's are grey and disabled, and alarm rows are colored as other domains"
  },
  "s1/m-entity-binary-sensor-unavailable": {
   "owner": "#799",
@@ -280,16 +200,6 @@
   "region": 0.21,
   "reason": "real-shaped tablet home: the cards' places and heights match HA's (the to-do list's section headers are 48 px with their menu); left: the Office Mushroom template card's `icon_color: disabled` icon is light gray where HA's is dim; at 1.5x the Mushroom chip rows come out 1 device px shorter than Chromium's 38 CSS px (36 + its 1 px borders), so the cards under them sit up to 3 px higher"
  },
- "s1/s-alarm-panel-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0719,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.24,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 7.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 92,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-alarm-panel-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -350,56 +260,6 @@
   "region": 0.21,
   "reason": "alert card with `vertical: true` or `pulse: true` (found by the generated cases: pixels 17.3% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 20,108)"
  },
- "s1/s-area-area-empty": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0501,
-  "bounds": 128,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.22,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.22 > 0.10 at 80,28; bounds Δ128.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-area-area-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0501,
-  "bounds": 128,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.22,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.22 > 0.10 at 80,28; bounds Δ128.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-auto-entities-filter-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0802,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.19,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 8.0% > 2.0%; a 16 px region differs in color: Δ0.19 > 0.10 at 160,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-bubble-card_type-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.6615,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.44,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 66.2% > 2.0%; a 16 px region differs in color: Δ0.44 > 0.10 at 246,12; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-bubble-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0566,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.36,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.7% > 2.0%; a 16 px region differs in color: Δ0.36 > 0.10 at 28,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-button-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
@@ -440,26 +300,6 @@
   "region": 0.2,
   "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
  },
- "s1/s-calendar-entities-empty-list": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0769,
-  "bounds": 320,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.19,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.19 > 0.10 at 176,32; bounds Δ320.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-calendar-entities-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0769,
-  "bounds": 320,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.19,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.19 > 0.10 at 176,32; bounds Δ320.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-calendar-title-living-room": {
   "owner": "#799",
   "issue": "#1044",
@@ -479,17 +319,6 @@
   "missingText": 0,
   "region": 0.17,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 4.5% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 136,24)"
- },
- "s1/s-conditional-card-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0591,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 1,
-  "region": 0.3,
-  "slotDelta": -1,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 80,28; bounds Δ∞ px > 2.0; 1 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
  },
  "s1/s-date-base": {
   "owner": "#799",
@@ -601,16 +430,6 @@
   "region": 0.02,
   "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 6.2% > 2.0%)"
  },
- "s1/s-entities-entities-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.052,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-entities-title-empty": {
   "owner": "#799",
   "issue": "#1044",
@@ -651,46 +470,6 @@
   "region": 0.2,
   "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
  },
- "s1/s-entity-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0647,
-  "bounds": 64,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 6.5% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ64.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-entity-filter-entities-empty-list": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.052,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-entity-filter-entities-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.052,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-entity-filter-state_filter-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0832,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 8.3% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 36,36; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-entity-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -711,16 +490,6 @@
   "region": 0.11,
   "reason": "toggle tile feature shows the entity icon instead of HA's power icon (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 180,88)"
  },
- "s1/s-gauge-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-gauge-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -740,17 +509,6 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: bounds Δ28.1 px > 2.0)"
- },
- "s1/s-grid-cards-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0591,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 1,
-  "region": 0.3,
-  "slotDelta": -1,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 80,28; bounds Δ∞ px > 2.0; 1 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
  },
  "s1/s-heading-heading-empty": {
   "owner": "#799",
@@ -924,27 +682,6 @@
   "region": 0.03,
   "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.1% > 2.0%)"
  },
- "s1/s-horizontal-stack-cards-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0591,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 1,
-  "region": 0.3,
-  "slotDelta": -1,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 80,28; bounds Δ∞ px > 2.0; 1 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/s-humidifier-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 256,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ256.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-humidifier-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -964,16 +701,6 @@
   "missingText": 0,
   "region": 0.7,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.70 > 0.10 at 140,88)"
- },
- "s1/s-light-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-light-name-empty": {
   "owner": "#799",
@@ -995,26 +722,6 @@
   "region": 0.02,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: bounds Δ26.5 px > 2.0)"
  },
- "s1/s-logbook-entities-empty-list": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0661,
-  "bounds": 320,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 6.6% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ320.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-logbook-entities-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0661,
-  "bounds": 320,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 6.6% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ320.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-logbook-title-living-room": {
   "owner": "#799",
   "issue": "#1044",
@@ -1024,26 +731,6 @@
   "missingText": 0,
   "region": 0.28,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.28 > 0.10 at 360,148)"
- },
- "s1/s-markdown-content-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.052,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-media-control-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.7612,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.48,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 76.1% > 2.0%; a 16 px region differs in color: Δ0.48 > 0.10 at 24,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-media-control-name-empty": {
   "owner": "#799",
@@ -1086,16 +773,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
- },
- "s1/s-mushroom-climate-icon-mdi-lamp": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0204,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 2.2% > 2.0%)"
  },
  "s1/s-mushroom-climate-name-empty": {
   "owner": "#799",
@@ -1397,46 +1074,6 @@
   "region": 0.12,
   "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 80,36)"
  },
- "s1/s-picture-elements-elements-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.1691,
-  "bounds": 444,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.59,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 16.9% > 2.0%; a 16 px region differs in color: Δ0.59 > 0.10 at 246,56; bounds Δ444.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-picture-elements-image-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-picture-entity-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.1691,
-  "bounds": 444,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.59,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 16.9% > 2.0%; a 16 px region differs in color: Δ0.59 > 0.10 at 246,56; bounds Δ444.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-picture-entity-image-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-picture-entity-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -1447,16 +1084,6 @@
   "region": 0.13,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.13 > 0.10 at 28,476)"
  },
- "s1/s-picture-glance-entities-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.1691,
-  "bounds": 444,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.59,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 16.9% > 2.0%; a 16 px region differs in color: Δ0.59 > 0.10 at 246,56; bounds Δ444.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-picture-glance-entity-switch-switch-on": {
   "owner": "#799",
   "issue": "#1055",
@@ -1466,26 +1093,6 @@
   "missingText": 0,
   "region": 0.18,
   "reason": "picture-glance shows its entity's name where HA shows none (found by the generated cases: a 16 px region differs in color: Δ0.18 > 0.10 at 40,476)"
- },
- "s1/s-picture-glance-image-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-picture-image-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-plant-status-name-empty": {
   "owner": "#799",
@@ -1607,26 +1214,6 @@
   "region": 0.29,
   "reason": "text, call-service and perform-action rows are taller than HA's (found by the generated cases: pixels 3.0% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 100,44; bounds Δ56.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
- "s1/s-row-conditional-conditions-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.03,
-  "bounds": 56.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 3.0% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 100,44; bounds Δ56.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-row-conditional-row-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.03,
-  "bounds": 56.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 3.0% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 100,44; bounds Δ56.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-row-divider-base": {
   "owner": "#799",
   "issue": "#1056",
@@ -1636,16 +1223,6 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "divider row's entities card is shorter than HA's (found by the generated cases: bounds Δ15.7 px > 2.0)"
- },
- "s1/s-row-entity-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.052,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-row-entity-name-empty": {
   "owner": "#799",
@@ -1787,36 +1364,6 @@
   "region": 0.1,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.10 > 0.10 at 108,40)"
  },
- "s1/s-row-weblink-url-empty": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.03,
-  "bounds": 56.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 3.0% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 100,44; bounds Δ56.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-row-weblink-url-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.03,
-  "bounds": 56.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 3.0% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 100,44; bounds Δ56.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-sensor-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0677,
-  "bounds": 64,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.24,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 6.8% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 92,28; bounds Δ64.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-shopping-list-title-living-room": {
   "owner": "#799",
   "issue": "#1044",
@@ -1836,16 +1383,6 @@
   "missingText": 0,
   "region": 0.14,
   "reason": "shortcut card with `description` (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 80,40)"
- },
- "s1/s-stack-in-cards-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0591,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.3,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/s-statistic-name-empty": {
   "owner": "#799",
@@ -2137,16 +1674,6 @@
   "region": 0.17,
   "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
  },
- "s1/s-thermostat-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 256,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ256.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-thermostat-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -2187,16 +1714,6 @@
   "region": 0.14,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 64,40)"
  },
- "s1/s-todo-list-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0429,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.14,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 8.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 72,24; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-todo-list-title-living-room": {
   "owner": "#799",
   "issue": "#1044",
@@ -2206,27 +1723,6 @@
   "missingText": 0,
   "region": 0.48,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.47 > 0.10 at 32,508; bounds Δ25.6 px > 2.0)"
- },
- "s1/s-vertical-stack-cards-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0591,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 1,
-  "region": 0.3,
-  "slotDelta": -1,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.9% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 80,28; bounds Δ∞ px > 2.0; 1 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/s-weather-forecast-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/view-string-badges": {
   "owner": "#799",
@@ -2347,16 +1843,6 @@
   "missingText": 1,
   "region": 0.09,
   "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
- },
- "tablet/entities-secondary-info": {
-  "owner": "#799",
-  "issue": "#1011",
-  "pixel": 0.0128,
-  "bounds": 1.5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.45,
-  "reason": "Entities rows: an active automation's icon is drawn in Vitro's blue active color where HA's state-badge uses --state-active-color (amber); predates the batch (ThemeResolver.activeColor), found by the region check on #926's new case"
  },
  "tablet/entities-special-rows": {
   "owner": "#799",
