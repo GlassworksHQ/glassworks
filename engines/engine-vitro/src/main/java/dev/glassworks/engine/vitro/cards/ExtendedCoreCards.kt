@@ -47,6 +47,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -173,7 +174,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
         bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info"), eid)
         enablePressFeedback()
-        if (eid != null) observe(eid, ::update) else render(null)
+        // hui-entity-card (and the sensor card, its subclass): hui-warning instead of the card while the entity doesn't exist.
+        if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
     }
 
     /** A state change: only what's inside the card changes ([render]), so [local] lays out only the card. */
@@ -223,7 +225,12 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         nameView.setTextIfChanged(config.name(s) ?: s?.displayName ?: config.entity.orEmpty())
         val color = if (colored(s)) stateColor(s) else null
         // HA's `filter: stateColorBrightness`: a colored light's icon dims with its brightness.
-        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), color?.let { stateColorBrightness(s, it) } ?: ctx.theme.stateIconColor)
+        // iconColorCSS: `ha-state-icon[data-state="unavailable"]` takes `--state-unavailable-color`, under the card's
+        // `--state-icon-color`, whether or not the card colors the icon by state.
+        val unavailable = s?.state == "unavailable"
+        val iconColor = color?.let { stateColorBrightness(s, it) }
+            ?: if (unavailable) HaStateColor.property(ctx, "state-unavailable-color") ?: ctx.theme.disabledTextColor else ctx.theme.stateIconColor
+        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor)
         val (value, unit) = valueAndUnit(config.raw, s)
         valueView.setTextIfChanged(value)
         unitView.setTextIfChanged(unit)
@@ -323,7 +330,8 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 showDragBrightness(pct)
                 describeDial(ctx.store[eid])
             }
-            observe(eid, ::render)
+            // hui-light-card: hui-warning instead of the card while the light doesn't exist.
+            observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         } else {
             render(null)
         }
@@ -797,7 +805,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val eid = config.entity
         chip.isClickable = true
         chip.setOnClickListener { eid?.let(ctx.openMoreInfo) }
-        if (eid != null) observe(eid, ::render) else render(null)
+        // hui-alarm-panel-card: hui-warning instead of the card while the alarm doesn't exist.
+        if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) } else render(null)
     }
 
     private fun buildKeypad() {
@@ -1046,6 +1055,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     /** `max_items` caps the active rows; the rest collapse into a "+ N more" line. 0 shows them all. */
     private val maxItems = config.raw.optInt("max_items", 0).coerceAtLeast(0)
     private val addRow: LinearLayout
+    private val plus: View
+
+    /**
+     * hui-todo-list-card's `unavailable`: the list is unavailable or unknown, and every control on it is disabled (the
+     * add field and its button, each row and its checkbox, drawn at half opacity) until it's back.
+     */
+    private var unavailable = false
 
     /** The list's `supported_features` (CREATE 1, DELETE 2, UPDATE 4, MOVE 8): what HA offers on it. */
     private var features = 0
@@ -1089,7 +1105,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 }
             }
         }
-        val plus = FrameLayout(ctx.context).apply {
+        plus = FrameLayout(ctx.context).apply {
             isClickable = true
             contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:plus", 0xFFCCCCCC.toInt()) },
@@ -1170,7 +1186,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val eid = config.entity ?: return
         // While the item subscription is down, an entity change reads the list again (the old path).
         observe(eid) { s ->
+            // hui-todo-list-card: hui-warning instead of the card while the list doesn't exist.
+            if (showEntityNotFound(eid, s)) return@observe
             applyFeatures(s)
+            val off = s?.state == "unavailable" || s?.state == "unknown"
+            if (off != unavailable) {
+                unavailable = off
+                input.isEnabled = !off
+                plus.isEnabled = !off
+                renderItems()
+            }
             if (!itemsLive) fetch(eid)
         }
         subscribeItems(eid)
@@ -1256,8 +1281,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     private fun toggle(item: TodoItem) {
         val eid = config.entity ?: return
-        // A row just added has no Home Assistant uid yet: nothing to update until the list comes back with it.
-        if (item.pending) return
+        // A row just added has no Home Assistant uid yet: nothing to update until the list comes back with it. An
+        // unavailable list takes no change (its rows are disabled; a tap already on its way lands here).
+        if (item.pending || unavailable) return
         val now = !item.completed
         val flipped = item.copy(completed = now)
         items = items.map { if (it.uid == item.uid) flipped else it }
@@ -1285,6 +1311,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     private fun addItem() {
         val eid = config.entity ?: return
+        if (unavailable) return
         val text = input.text?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
         input.setText("")
@@ -1354,8 +1381,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(20f), 0, ctx.px(20f), 0)
-            isClickable = true
             setOnClickListener { toggle(item) }
+            // ha-list-item-option and its ha-checkbox are `disabled` while the list is unavailable.
+            isClickable = !unavailable
+            isEnabled = !unavailable
         }
         // ha-check-list-item: a checkbox named by its summary, checked once done.
         dev.glassworks.engine.vitro.ui.VitroAccess.role(row, dev.glassworks.engine.vitro.ui.A11yRole.CHECKBOX) { item.completed }
@@ -1367,6 +1396,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
             if (item.completed) addView(MdiIconView(ctx.context).apply { setIcon("mdi:check-bold", Color.WHITE) },
                 FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
+            // A disabled checkbox at half opacity (measured on HA's render: the checked fill is #009ac7 at 50%).
+            if (unavailable) alpha = 0.5f
         }
         row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
         val text = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
@@ -1878,11 +1909,15 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         floorplan.addView(view, FloorplanLayout.Params(el.xFrac, el.yFrac))
     }
 
+    /** Whether [eid] doesn't exist, as an element's `!stateObj` reads it: HA draws its hui-warning-element then. */
+    private fun warnsMissing(eid: String, s: EntityState?): Boolean = s == null && ctx.store.isMissing(eid)
+
     private fun bindActions(view: View, el: PictureElement, defaultTap: String) {
         val tap = ActionConfig.parse(el.raw.optJSONObject("tap_action"), defaultTap)
         val hold = ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
         view.isClickable = true
-        view.setOnClickListener { ctx.performAction(tap, el.entity) }
+        // hui-warning-element, drawn while the entity doesn't exist, has no action handler: a tap then does nothing.
+        view.setOnClickListener { if (el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } != true) ctx.performAction(tap, el.entity) }
         view.bindHoldAction(ctx, hold, el.entity)
     }
 
@@ -1901,7 +1936,12 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         bindActions(halo, el, "more-info")
         val eid = el.entity
         if (eid != null) {
-            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), tintFor(s)) }
+            observe(eid) { s ->
+                // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: the 24 px
+                // `mdi:alert-outline` in `--warning-color`, where the state badge was, with no action.
+                val missing = warnsMissing(eid, s)
+                icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), if (missing) haWarningColor(ctx) else tintFor(s))
+            }
         } else {
             icon.setIcon(el.icon ?: "mdi:home", ctx.theme.stateIconColor)
         }
@@ -1946,6 +1986,18 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         bindActions(badge, el, "more-info")
         val eid = el.entity ?: return badge
         observe(eid) { s ->
+            // hui-state-badge-element: hui-warning-element (the icon alone, no badge, no action) while the entity
+            // doesn't exist.
+            if (warnsMissing(eid, s)) {
+                badge.background = null
+                value.visibility = GONE
+                icon.visibility = VISIBLE
+                icon.layoutParams = (icon.layoutParams as LayoutParams).apply { width = ctx.px(24f); height = ctx.px(24f) }
+                icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                return@observe
+            }
+            badge.background = ring
+            icon.layoutParams = (icon.layoutParams as LayoutParams).apply { width = ctx.px(20f); height = ctx.px(20f) }
             val color = if (s?.isActive == true) ctx.theme.activeColor(s.domain) else ctx.theme.dividerColor
             ring.setStroke(ctx.px(2f).coerceAtLeast(1), s?.lightTintColor() ?: color)
             val shown = s?.takeIf { !it.isUnavailable && (it.unit != null || it.state.toDoubleOrNull() != null) }

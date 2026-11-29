@@ -129,7 +129,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
         if (eid != null) {
             more.setOnClickListener { ctx.openMoreInfo(eid) }
-            observe(eid) { s -> render(s) }
+            // hui-media-control-card: hui-warning instead of the player while the entity doesn't exist.
+            observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         } else {
             render(null)
         }
