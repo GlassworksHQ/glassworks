@@ -3,7 +3,8 @@
 # release.yml makes releases. The changes job picks which jobs a change needs (tools/ci/changes.py; the map
 # is in docs/ci.md), and the nightly run runs them all.
 #
-#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk, others)
+#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
+#            Vitro parity harness; engine-vitro, Vitro's other tests; others, every other module)
 #   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
 #            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
 #            aioesphomeapi client

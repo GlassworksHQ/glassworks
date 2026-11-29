@@ -24,6 +24,12 @@ android {
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
+// What the device parity run decides on the emulator and a unit test checks on the computer (ScreenReadiness): one
+// source folder in both source sets. Through the DSL's CommonExtension, as build-logic reaches them.
+extensions.getByType(com.android.build.api.dsl.CommonExtension::class.java).sourceSets.apply {
+    for (set in listOf("androidTest", "test")) getByName(set).kotlin.srcDir("src/deviceParity/java")
+}
+
 /**
  * The device parity run's emulator ABI (-PvitroDeviceAbi): x86_64 (CI's emulators, the default) or arm64-v8a (an
  * Apple Silicon Mac). Its test APK draws HA's frontend in the Gecko engine panels run, with GeckoView built for that ABI
