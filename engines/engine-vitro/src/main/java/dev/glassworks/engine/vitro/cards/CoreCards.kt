@@ -1529,10 +1529,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             if (tapAction.action != "none") setOnClickListener { ctx.performAction(tapAction, entityId) }
             bindHoldAction(holdAction, entityId)
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
-            // HA names it by its info (`aria-labelledby="info"`); a card with an icon alone, by its entity.
+            // HA names it by its info (`aria-labelledby="info"`: both lines); a card with an icon alone, by its entity.
             VitroAccess.role(this, A11yRole.BUTTON, name = {
-                primary.text?.toString()?.takeIf { it.isNotBlank() }
-                    ?: secondary.text?.toString()?.takeIf { it.isNotBlank() }
+                listOf(primary, secondary).mapNotNull { t -> t.text?.toString()?.takeIf { t.visibility == VISIBLE && it.isNotBlank() } }
+                    .joinToString(", ").ifEmpty { null }
                     ?: entityId?.let { ctx.store[it]?.displayName ?: it }
                     // Nothing to name it by: what it does ("Navigate"), as its icon is named.
                     ?: (if (tapAction.action != "none") tapAction else holdAction).action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
@@ -1541,6 +1541,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
         var iconName = ""
         var iconColor: Int? = null
+        /** The `picture` the card has now (rendered): Mushroom's ha-tile-icon is there for it, loaded or not. */
+        var pictureValue = ""
+        /** The picture being loaded or shown; "" after a failure, so the next delivery of it asks again. */
         var pictureUrl = ""
         /** The picture of [pictureUrl] has loaded: until then (or when it fails) the icon shows. */
         var pictureLoaded = false
@@ -1555,7 +1558,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
          * content's 10 px padding.
          */
         fun refreshParts() {
-            val parts = MushroomTemplateParts.of(iconName, pictureUrl, primaryValue, secondaryValue)
+            val parts = MushroomTemplateParts.of(iconName, pictureValue, primaryValue, secondaryValue)
             avatarFrame.visibility = if (parts.icon) VISIBLE else GONE
             labels.visibility = if (parts.info) VISIBLE else GONE
             row.visibility = if (parts.content) VISIBLE else GONE
@@ -1606,7 +1609,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         bindTpl("icon", "") { v -> iconName = v; refreshAvatar() }
         bindTpl("icon_color", "") { v -> iconColor = MushroomColors.parse(v, ctx.theme); refreshAvatar() }
         bindTpl("picture", "") { v ->
-            if (v == pictureUrl) return@bindTpl
+            pictureValue = v
+            if (v == pictureUrl) { refreshParts(); return@bindTpl }
             // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails).
             pictureUrl = v
             pictureLoaded = false
@@ -1619,8 +1623,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                     pictureLoaded = true
                     refreshAvatar()
                 } else {
-                    // Failed: the icon stays (none: no shape either), and the next delivery of the same picture asks
-                    // again.
+                    // Failed: the icon stays (none: the empty shape, as HA's tile icon keeps its failed image's place,
+                    // with its badge and icon action), and the next delivery of the same picture asks again.
                     pictureUrl = ""
                     refreshAvatar()
                 }

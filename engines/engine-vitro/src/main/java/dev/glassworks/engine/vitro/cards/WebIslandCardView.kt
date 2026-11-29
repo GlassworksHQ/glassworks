@@ -3114,10 +3114,25 @@ function wireResize() {
 // a `keep` option or the card's `--keep-background: true` says otherwise). Inline, so card_mod's own sheet can't bring
 // them back, as in HA. A card that holds its cards in a #root or #card (a stack of its own) gets it on each of them.
 let vitroStackKeep = null;
-const vitroStackStyled = new Set();
+// Each element stack-in-card's style is on, with its own inline values from before: they come back when the style
+// changes or goes. An element the card dropped from the page is forgotten.
+const vitroStackStyled = new Map();
+const VITRO_STACK_PROPS = ['box-shadow', 'background', 'border-radius', 'margin'];
+function vitroStackRemember(e) {
+  if (!vitroStackStyled.has(e)) vitroStackStyled.set(e, VITRO_STACK_PROPS.map((p) => [p, e.style.getPropertyValue(p), e.style.getPropertyPriority(p)]));
+}
+function vitroStackRestore() {
+  vitroStackStyled.forEach((saved, e) => {
+    for (const [p, v, priority] of saved) { if (v) e.style.setProperty(p, v, priority); else e.style.removeProperty(p); }
+  });
+  vitroStackStyled.clear();
+}
+function vitroStackPrune() {
+  vitroStackStyled.forEach((_, e) => { if (!e.isConnected) vitroStackStyled.delete(e); });
+}
 function vitroStackStyleOne(e, withBg) {
   if (!e || !e.style) return;
-  vitroStackStyled.add(e);
+  vitroStackRemember(e);
   const keep = vitroStackKeep || {};
   if (!keep.box_shadow) e.style.boxShadow = 'none';
   if (!keep.background && withBg && getComputedStyle(e).getPropertyValue('--keep-background').trim() !== 'true') e.style.background = 'transparent';
@@ -3127,7 +3142,7 @@ function vitroStackChildren(e, withBg, depth) {
   if (!e || depth > 8) return;
   const visit = (root) => root.childNodes.forEach((c) => {
     if (c.tagName === 'STACK-IN-CARD') return;
-    if (c.style && !(vitroStackKeep && vitroStackKeep.margin)) c.style.margin = '0px';
+    if (c.style && !(vitroStackKeep && vitroStackKeep.margin)) { vitroStackRemember(c); c.style.margin = '0px'; }
     vitroStackWait(c, withBg, depth + 1);
   });
   if (e.shadowRoot) {
@@ -3144,29 +3159,40 @@ function vitroStackWait(e, withBg, depth) {
   const done = e && e.updateComplete && typeof e.updateComplete.then === 'function' ? e.updateComplete : Promise.resolve();
   Promise.resolve(done).catch(() => {}).then(() => vitroStackChildren(e, withBg, depth || 0));
 }
+// The `keep` options and the card the style was last put on: the same again (a theme message that changed nothing
+// about the stack) only refreshes it, with no half second of the card's own background.
+let vitroStackAppliedKey = null;
+let vitroStackAppliedEl = null;
+let vitroStackBg = false;
 function vitroStackStyleCard(el) {
   if (!el) return;
-  if (!vitroStackKeep) {
-    // No longer a stack's card (a page handed to another build): the card's own look back.
-    vitroStackStyled.forEach((e) => { e.style.boxShadow = ''; e.style.background = ''; e.style.borderRadius = ''; });
-    vitroStackStyled.clear();
-    return;
-  }
+  const key = vitroStackKeep ? JSON.stringify(vitroStackKeep) : null;
+  if (key === vitroStackAppliedKey && el === vitroStackAppliedEl) { vitroStackRefresh(); return; }
+  // Other options, or no longer a stack's card (a page handed to another build): the card's own look back first.
+  vitroStackRestore();
+  vitroStackBg = false;
+  vitroStackAppliedKey = key;
+  vitroStackAppliedEl = el;
+  if (!vitroStackKeep) return;
   vitroStackWait(el, false, 0);
   setTimeout(() => {
-    if (!vitroStackKeep || cardEl !== el) return;
+    if (!vitroStackKeep || cardEl !== el || vitroStackAppliedKey !== key) return;
     vitroStackBg = true;
     vitroStackWait(el, true, 0);
   }, 500);
 }
 // The style again after each update the card gets (a card may draw a new ha-card), once per update, after it renders.
-let vitroStackBg = false;
 let vitroStackQueued = false;
 function vitroStackRefresh() {
   if (!vitroStackKeep || !cardEl || vitroStackQueued) return;
   vitroStackQueued = true;
   const el = cardEl;
-  Promise.resolve().then(() => { vitroStackQueued = false; if (vitroStackKeep && cardEl === el) vitroStackWait(el, vitroStackBg, 0); });
+  Promise.resolve().then(() => {
+    vitroStackQueued = false;
+    if (!vitroStackKeep || cardEl !== el) return;
+    vitroStackPrune();
+    vitroStackWait(el, vitroStackBg, 0);
+  });
 }
 // card-mod's second way in, as HA's hui-card patch has it (patch/hui-card.ts): the card's card_mod applied on the card
 // itself, into its shadow root, once card-mod is defined. Only when the first way (the ha-card hook above) didn't run:

@@ -183,6 +183,9 @@ class MushroomTemplatePartsTest {
         // With text, the text names it.
         val hall = card("""{"type": "custom:mushroom-template-card", "primary": "Hall", "tap_action": {"action": "navigate", "navigation_path": "/x"}}""")
         assertEquals("Hall", hall.createAccessibilityNodeInfo().contentDescription?.toString())
+        // Both lines, as HA's aria-labelledby="info" reads the whole info block.
+        val room = card("""{"type": "custom:mushroom-template-card", "primary": "Living Room", "secondary": "Lights off", "tap_action": {"action": "navigate", "navigation_path": "/x"}}""")
+        assertEquals("Living Room, Lights off", room.createAccessibilityNodeInfo().contentDescription?.toString())
     }
 
     @Test

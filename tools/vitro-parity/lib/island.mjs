@@ -49,10 +49,14 @@ export async function probeIsland(root, caseFile, opts = {}) {
     last_changed: iso(s.last_changed), last_updated: iso(s.last_updated ?? s.last_changed), context: { id: 'island-probe' },
   }]));
 
-  const browser = opts.browser || await launch();
-  // The island's width on the panel: a card in a section of the frame's width.
-  const ctx = await browser.newContext({ viewport: { width: Math.min(frame.width, 500), height: frame.height }, deviceScaleFactor: frame.density, colorScheme: 'dark' });
+  // Everything after the fake started is inside this try, so the fake stops whatever fails (a browser that doesn't
+  // start), and a browser the caller gave stays the caller's.
+  let browser = null;
+  let ctx = null;
   try {
+    browser = opts.browser || await launch();
+    // The island's width on the panel: a card in a section of the frame's width.
+    ctx = await browser.newContext({ viewport: { width: Math.min(frame.width, 500), height: frame.height }, deviceScaleFactor: frame.density, colorScheme: 'dark' });
     await ctx.route(origin + '/__vitro/island/probe', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(pageFile, 'utf8') }));
     // The island server's icons: an empty one (this probe is about the card, not MDI).
     await ctx.route((u) => u.pathname.startsWith('/__vitro/icon/'), (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>' }));
@@ -163,8 +167,8 @@ export async function probeIsland(root, caseFile, opts = {}) {
     if (opts.shot) writeFileSync(opts.shot, await page.screenshot({ omitBackground: !!opts.shotTransparent }));
     return out;
   } finally {
-    await ctx.close();
-    if (!opts.browser) await browser.close();
+    if (ctx) await ctx.close().catch(() => {});
+    if (browser && !opts.browser) await browser.close().catch(() => {});
     stopFake();
   }
 }

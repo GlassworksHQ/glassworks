@@ -519,7 +519,13 @@ object ThemeResolver {
         overrideTheme: String? = null,
         viewBackground: String? = null,
     ): ResolvedTheme {
-        val raw = LinkedHashMap<String, String>(if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS)
+        // HA's own variables for the mode ([HaRootVars], as its frontend declares them).
+        val ha = HaRootVars.of(dark)
+        // Vitro's defaults, except where HA's page declares the name: there HA's declaration, which may follow another
+        // of HA's (`--primary-color: var(--ha-color-primary-40)`), so a theme that sets that one moves both, as in HA.
+        val defaults = if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS
+        val raw = LinkedHashMap<String, String>(defaults.size + 32)
+        for ((k, v) in defaults) raw[k] = ha[k] ?: v
         val pickedName = pickedName(catalog, dark, overrideTheme)
 
         // The theme as HA's applyThemesOnElement sets it: its values for the mode, and an `rgb-<name>` for each `#hex`
@@ -544,13 +550,14 @@ object ThemeResolver {
         // one with no fallback (`b: var(--a)` with `a` in a cycle): left out of the scope, so a `var()` of one takes
         // its fallback (as the card parser does). They're left out of the result entirely, not exported empty:
         // `--b: ;` would be a valid empty value, and an island's `var(--b, fallback)` would never take its fallback.
-        // HA's own variables for the mode ([HaRootVars], as its frontend declares them) are defined around the theme, as
-        // on HA's page: a theme value that names one (`var(--ha-color-surface-default)`) takes HA's value instead of
-        // being invalid, and one of HA's that names a theme's (`--mdc-theme-primary: var(--primary-color)`) the theme's.
-        val ha = HaRootVars.of(dark)
-        val invalid = invalidNames(raw, ha.keys)
+        // HA's variables are defined around the theme, as on HA's page: a theme value that names one
+        // (`var(--ha-color-surface-default)`) takes HA's value instead of being invalid, and one of HA's that names a
+        // theme's (`--mdc-theme-primary: var(--primary-color)`) the theme's. Validity is decided over that combined map,
+        // as the browser does, so a cycle through one of HA's (`primary-color: var(--mdc-theme-primary)`) is one. HA's
+        // table alone is valid, so only what [raw]'s values reach can be invalid: that part is checked.
+        val invalid = invalidNames(reachedThrough(raw, ha))
         val own: Map<String, String> = if (invalid.isEmpty()) raw else raw - invalid
-        // A theme name that is invalid hides HA's default of that name: a `var()` of it takes its fallback.
+        // An invalid name hides HA's default of that name: a `var()` of it takes its fallback.
         val scope: Map<String, String> = if (ha.isEmpty()) own else (if (invalid.isEmpty()) ha else ha - invalid) + own
         val resolved = LinkedHashMap<String, String>(raw.size)
         for (k in raw.keys) {
@@ -659,6 +666,28 @@ object ThemeResolver {
      * The names of [raw] that are invalid at computed-value time: those in a cycle, and (to a fixed point) those whose
      * value uses a missing or invalid name through a `var()` with no fallback (a fallback that does the same counts).
      */
+    /**
+     * [raw] with [ha] around it, cut to what [raw]'s values reach: every name of [raw], and each of [ha]'s that a
+     * value reached names (through any number of [ha]'s), with the value in force ([raw]'s over [ha]'s).
+     */
+    internal fun reachedThrough(raw: Map<String, String>, ha: Map<String, String>): Map<String, String> {
+        if (ha.isEmpty()) return raw
+        val out = LinkedHashMap<String, String>(raw)
+        val queue = ArrayDeque(raw.values)
+        while (queue.isNotEmpty()) {
+            val v = queue.removeFirst()
+            if ("var(" !in v) continue
+            for (m in VAR_NAME.findAll(v)) {
+                val name = m.groupValues[1]
+                if (name in out) continue
+                val haValue = ha[name] ?: continue
+                out[name] = haValue
+                queue.addLast(haValue)
+            }
+        }
+        return out
+    }
+
     internal fun invalidNames(raw: Map<String, String>, outside: Set<String> = emptySet()): Set<String> {
         val invalid = HashSet(cyclicNames(raw))
         while (true) {

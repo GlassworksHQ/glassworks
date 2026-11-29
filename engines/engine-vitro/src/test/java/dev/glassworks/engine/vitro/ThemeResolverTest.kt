@@ -641,6 +641,31 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun aCycleThroughOneOfHasVariablesIsACycle() {
+        // HA declares --mdc-theme-primary: var(--primary-color), so a theme's primary-color: var(--mdc-theme-primary) is a
+        // cycle in HA's page: invalid, and a var() of it takes its fallback (the island's browser does the same).
+        val t = resolveWith("""{"primary-color": "var(--mdc-theme-primary)", "card-background-color": "var(--primary-color, #123456)", "ha-card-background": "var(--card-background-color)"}""")
+        assertEquals(argb(0xFF123456), t.cardBackgroundColor)
+        assertFalse("primary-color" in t.vars)
+    }
+
+    @Test
+    fun hasTokensMoveTheNamesThatFollowThemNativelyAndInTheIsland() {
+        // HA declares --primary-color: var(--ha-color-primary-40): a theme that sets the token sets the primary color.
+        val t = resolveWith("""{"ha-color-primary-40": "#ff0000"}""")
+        assertEquals(argb(0xFFFF0000), t.primaryColor)
+        val css = t.toCssRootBlock()
+        assertTrue(css, css.contains("  --ha-color-primary-40: #ff0000;\n"))
+        assertTrue(css, css.contains("  --primary-color: var(--ha-color-primary-40);\n"))
+        // With no theme, native colors are HA's own, as its page computes them (dark: #009ac7, #1c1c1c, #e1e1e1).
+        val plain = ThemeResolver.resolve(ThemeCatalog(), true)
+        assertEquals(argb(0xFF009AC7), plain.primaryColor)
+        assertEquals(argb(0xFF1C1C1C), plain.cardBackgroundColor)
+        assertEquals(argb(0xFFE1E1E1), plain.primaryTextColor)
+        assertTrue(plain.toCssRootBlock().contains("  --primary-color: var(--ha-color-primary-40);\n"))
+    }
+
+    @Test
     fun rgbIsDerivedAsHasApplyThemesDoesIt() {
         // processTheme (frontend 20261028.5): every `#` value that parses, unless the theme sets that rgb- name itself.
         assertEquals(
