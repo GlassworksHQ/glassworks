@@ -15,6 +15,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   with a mute switch. Home Assistant's *Speaker* volume and mute now control the same thing, so turning the panel
   down in Home Assistant quiets all of it, not only announcements. The Music page's slider is now called
   **Music volume** and sets Music Assistant's level under it.
+- **Nothing on the S1 reaches Aqara.** With **Block Aqara cloud** on (the default), the panel now keeps all of
+  Aqara's own software off the internet, not only its cloud service. That includes the analytics Aqara's settings
+  app was queueing with the panel's ID. No app on the panel can look up an Aqara address either, and Home Assistant
+  works as before. The S1 Plus settings page shows it under **Aqara's internet access**. Comes with the next frame
+  bundle.
 - **Critical alerts play at full volume.** A critical notification's alert tone now plays at full volume, even
   when the panel is turned down or muted, and the volume goes back to where it was after each tone.
 - **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
@@ -44,15 +49,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
 
-
-
 ### Changed
-- **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
-  Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
-  sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
-  update's details show the release's own notices, a media player's details show its Stop button, and buttons and
-  switches follow a theme that sets only its primary color. Tapping a cover opens Home Assistant's own redesigned
-  dialog, which takes longer to open than Vitro's. On an older Home Assistant, Vitro keeps that version's look.
+- **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
+  Assistant's energy device class, so the Energy dashboard and long-term statistics read it
+  correctly; it had been a raw, unitless number. The base's settings page still shows power only.
 - **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
   rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
   stands out as an alert.
@@ -61,6 +61,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   an install shows where you stopped and what's already on the device, with Continue and a way out. Start over asks
   first, in a dialog that says what starts again and what stays. On a phone, a slim step bar opens the full list of
   steps, and the main button stays at the bottom of the screen.
+- **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
+  Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
+  sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
+  update's details show the release's own notices, a media player's details show its Stop button, and buttons and
+  switches follow a theme that sets only its primary color. Tapping a cover opens Home Assistant's own redesigned
+  dialog, which takes longer to open than Vitro's. On an older Home Assistant, Vitro keeps that version's look.
 - **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
   cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
   changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
@@ -79,20 +85,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
   it optimizes its apps.
 
-
 ### Fixed
-- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
-  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
-  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
-  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
-  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
-- **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
-  lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
-  pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
-  entity shows Home Assistant's error card, and a long press on a tile without a hold action does what a tap does.
-  A triggered alarm's or jammed lock's tile icon pulses, and a timer's icon blinks when it finishes.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
   saving an address with an explicit `:80` or `:443` used to mismatch the browser's normalized page origin, causing
   the panel to refuse dashboard authentication tokens, dashboard lists, theme updates, and permissions. Default ports
@@ -154,6 +149,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   **Join** and **Leave Zigbee network**, **Thread dataset**) need the key too, so a stranger on your network can't
   put an alert on the screen or move the panel's radio to another network. On an older Home Assistant, `notify`
   calls fail until you update it.
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
+- **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
+  lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
+  pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
+  entity shows Home Assistant's error card, and a long press on a tile without a hold action does what a tap does.
+  A triggered alarm's or jammed lock's tile icon pulses, and a timer's icon blinks when it finishes.
 - **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
   `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
   address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it

@@ -5,7 +5,7 @@
   "requires": [
     "s1-wall-base"
   ],
-  "status": "alpha",
+  "status": "stable",
   "frame": "aqara-s1-plus",
   "docs": "docs/esphome.md#wall-base-entities"
 }
