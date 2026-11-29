@@ -113,11 +113,11 @@ tasks.withType<Test>().configureEach {
         // Draw `islands: true` cases' islands on a desk (ParityIslands), as GW_VITRO_ISLAND_E2E=1 does on CI.
         "vitroParityIslands" to "vitro.parity.islands",
         "vitroParityFrames" to "vitro.parity.frames",
-        // The device parity run's comparison (DeviceParityReportTest): tools/vitro-parity/device.mjs's --out, the host
-        // harness's report for the same cases, and where the report goes.
+        // The device parity run's comparison (DeviceParityReportTest): tools/vitro-parity/device.mjs's --out, where the
+        // report goes, and whether to rewrite its known list (device-known.json) from the run.
         "vitroDeviceParity" to "vitro.device.dir",
-        "vitroDeviceParityHost" to "vitro.device.host",
         "vitroDeviceParityReport" to "vitro.device.report",
+        "vitroDeviceKnownUpdate" to "vitro.device.updateKnown",
         // Where the strict compat rule routes each corpus case (ParityRoutesDumpTest), for tools/vitro-parity/sweep.py.
         "vitroParityRoutes" to "vitro.parity.routes",
         // The fuzzer's corpus (tools/vitro-parity/fuzz.py): each case goes where the compat rule sends it.

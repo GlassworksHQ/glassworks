@@ -27,9 +27,11 @@ import java.util.TimeZone
 
 /**
  * The parity harness (#793): every corpus case drawn by Vitro at each panel's size and density, compared with the
- * render Home Assistant's own frontend made of it (refs/, from tools/vitro-parity/capture.mjs). Writes
- * build/reports/vitro-parity/index.html (and report.md, report.json) and fails when a case drifts past its
- * threshold and isn't listed in baseline.json, or drifts further than baseline.json says it does.
+ * render Home Assistant's own frontend made of it (refs/, from tools/vitro-parity/capture.mjs), on structure: the
+ * card's bounds and slots, its texts and their sizes, taps on controls HA disables. How a card looks is the device
+ * run's to judge (DeviceParityReportTest), on Android: desktop Chromium against Robolectric can't tell a Vitro bug from
+ * how two hosts rasterize. Writes build/reports/vitro-parity/index.html (and report.md, report.json) and fails when a
+ * case drifts past its threshold and isn't listed in open.json or baseline.json, or further than they say it does.
  *
  * Needs no device and no Home Assistant: CI runs it on the committed references. Regenerating them needs HA:
  * tools/vitro-parity/run.sh. Options (Gradle -P): vitroParityCases, vitroParityFrames, vitroParityOut,
@@ -191,8 +193,10 @@ class VitroParityHarnessTest {
             }
             val (m, side) = ParityCompare.measure(case, frame, ref, render)
             if (m.slotsHa != m.slotsVitro) notes += "HA shows ${m.slotsHa} card slot(s), Vitro ${m.slotsVitro}"
-            // A view with no Sections grid (masonry, panel) has no slots to compare: only its pixels were checked.
-            if (m.slotsHa == 0 && m.slotsVitro == 0) notes += "pixels only: no card slots to compare (not a Sections view), so bounds and texts weren't checked"
+            if (m.cutTexts.isNotEmpty()) notes += "cut by Vitro's ellipsis on the host (the device run judges where text is cut): " + m.cutTexts.take(3).joinToString { "“$it”" }
+            // A view with no Sections grid (masonry, panel) has no slots to compare: the host checks nothing of it (the
+            // device run judges how it looks).
+            if (m.slotsHa == 0 && m.slotsVitro == 0) notes += "no card slots to compare (not a Sections view): bounds and texts weren't checked here; the device run draws it"
             val img = "img/$label/${frame.id}/${case.id}.png"
             File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
             // A tap on a control HA disables that acts in Vitro is a mismatch like a wrong pixel.

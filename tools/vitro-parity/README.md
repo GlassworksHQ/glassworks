@@ -1,11 +1,24 @@
 # Vitro parity harness
 
-The harness checks how closely Vitro draws each card compared with Home Assistant. Home Assistant's own render is the spec, and the harness turns "looks off" into a list. It renders every case in a corpus twice:
+The harness checks how closely Vitro draws each card compared with Home Assistant. Home Assistant's own render is the spec, and the harness turns "looks off" into a list. It has two halves, and each judges what it can see truly:
+
+| | Host harness (this computer) | Device run (one Android emulator) |
+|---|---|---|
+| What draws HA's side | HA's frontend in headless desktop Chromium | HA's frontend in GeckoView, the web engine the panels run |
+| What draws Vitro | `VitroView` under Robolectric, with the host's font rasterizer | Vitro itself, with Android's HWUI, Skia, Minikin and Roboto |
+| At what size | each panel's CSS size and density (`frames.json`) | one canvas, every card at four card widths: 150, 324, 498 and 672 CSS px |
+| What it judges | **structure**: card bounds and slot counts, texts Vitro leaves out, font sizes, taps on controls HA disables, accessibility, transitions | **how a card looks**: ink, shape, the visible text exactly (characters, ellipsis, lines), text weight and width, size |
+| Known differences | `open.json` (bugs) and `baseline.json` (structural drift) | `device-known.json`: real Vitro bugs only, each check linked to its issue |
+| On CI | `app-tests` and `vitro-parity-generated` | `vitro-parity`, six shards |
+
+Why the split: what matters is that a card renders the same in Vitro as in Home Assistant, whatever the device, and only Android can show what Vitro draws on Android. Desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize text (Robolectric's text came out 7–16% heavier than any device draws it, and Chromium cuts long text by its own rules), so the host no longer judges pixels, colors or text rendering, and nothing is excused as platform drift. Neither half is tied to a panel or an Android version: the device run draws on one emulator image that runs reliably, and its widths come from where card layouts change, not from any frame ([On the device](#on-the-device)).
+
+The host harness renders every case in a corpus twice:
 
 - **Home Assistant:** HA's real frontend, the build the harness pins (HA 2026.12's), served by a fake Home Assistant that answers from the case's own made-up fixture (see [Where Home Assistant comes from](#where-home-assistant-comes-from)), in headless Chromium at the panel's CSS size and density, with card-mod loaded before the dashboard (as `frontend: extra_module_url` does) and the kiosk's header hidden. A panel with a touch screen (`"input": "touch"` in `frames.json`: the S1 and the tablet) gets a touch screen in Chromium too, so HA's page has the coarse pointer it has on the panel; the Mirror has none.
 - **Vitro:** `VitroView` under Robolectric's native graphics, at the same size and density, fed the entity states HA's page held when it drew the reference, HA's themes, the templates HA rendered, and the history and statistics HA's graphs got.
 
-It then compares each card: a perceptual pixel diff, the worst small region's color, the card's bounds, and every text HA drew (found in Vitro's views or not, and at what font size). It writes a report with HA, Vitro and the diff side by side, and fails when a card drifts past its threshold.
+It then compares each card's structure: the card's bounds and slot count, and every text HA drew (found in Vitro's views or not, and at what font size). It writes a report with HA, Vitro and a pixel diff side by side, for a person to look at, and fails when a card's structure drifts past its threshold. The pixel diff is shown, never judged.
 
 ## Commands
 
@@ -280,11 +293,13 @@ It asks headless Chromium's `Intl` (the browser the references are captured with
 
 | Check | Default | What it measures |
 |---|---|---|
-| Pixels | 2% | Share of the crop that differs, at one sample per CSS px (both images box-filtered first, which irons out font antialiasing), with pixelmatch's YIQ color distance at 0.1. A pixel that matches a neighbour within 1 CSS px counts as a shift, not a difference |
-| Region | 0.10 | The worst small region: the color distance (pixelmatch's YIQ, 0 to 1) between HA's and Vitro's mean color over a 16 CSS px square, with Vitro's square allowed to sit up to 2 px away, sampled every 4 px. A share of the whole crop can't see a small element in the wrong color (a 24 px icon green where HA's is white is 1% of a chips card), while a mean over a square ignores anti-aliasing and sub-pixel text but not a color. Squares that touch a mask are left out, and the diff image outlines the worst one in magenta |
 | Bounds | 2 CSS px | The largest offset of any edge of the card's slot |
+| Slots | the same count | How many card slots each side shows: a card Vitro adds or drops can sit outside the reference crop |
 | Font | 1 CSS px | The largest font size difference among the texts found |
-| Texts | 0 missing | HA texts not found in any of Vitro's TextViews. Text Vitro draws straight on a canvas (gauges, the thermostat dial) shows up here as missing. HA text that is visually hidden (a 1×1 or clipped screen-reader label, `.visually-hidden`, `.sr-only`) isn't counted |
+| Texts | 0 missing | HA texts not found in any of Vitro's TextViews. Text Vitro draws straight on a canvas (gauges, the thermostat dial) shows up here as missing, unless Vitro describes it for screen readers. HA text that is visually hidden (a 1×1 or clipped screen-reader label, `.visually-hidden`, `.sr-only`) isn't counted. A text Vitro holds but cuts with an ellipsis counts as found, with a note: where a long text is cut depends on how each engine sets type, which the device run judges |
+| Disabled taps | none | A tap on a control HA's card disables that acts in Vitro |
+
+The report also shows each card's pixel diff (the share of the crop that differs at one sample per CSS px, with a 1 px shift tolerated) and its worst 16 px region's color distance, for a person reading it. Neither is judged here: how a card looks is the [device run](#on-the-device)'s to judge, on Android.
 
 A refresh from the fake HA is deterministic: the same fixtures, frontend and cards give the same references, so a refresh with no change to them leaves the scores where they were. After a refresh that changes inputs, run `run.sh --update-baseline` and commit the references and the baseline together (the reasons stay).
 
@@ -292,13 +307,13 @@ A refresh from the fake HA is deterministic: the same fixtures, frontend and car
 
 The report (`index.html`, `report.md`) lists every case with its status, frame, pixels, region Δ, bounds Δ, font Δ, the texts found, and why it failed or what it's known for.
 
-A case over its threshold is a **known drift** if `baseline.json` lists it and it hasn't got worse, with 2% pixels, 0.02 region, 1 px bounds and 0.5 px font of slack. A different number of cards than the entry records is worse too. Otherwise it's a **regression** and the test fails. A listed case that comes back within its threshold gets a note to drop it from the baseline. The parity audit works through the baseline until each case either matches or carries a reason.
+A case over its threshold is a **known drift** if `baseline.json` lists it and it hasn't got worse, with 1 px bounds and 0.5 px font of slack. A different number of cards than the entry records is worse too. Otherwise it's a **regression** and the test fails. A listed case that comes back within its threshold gets a note to drop it from the baseline. The parity audit works through the baseline until each case either matches or carries a reason.
 
 ### Open bugs: `open.json`
 
-The baseline is for drift Vitro can't remove because it comes from the two text engines, such as text metrics and anti-aliasing. A case Vitro draws wrong goes in the corpus's `open.json` instead, even before anyone fixes it, keyed `frame/case` with its `owner` (the PR that fixes it, or `#799` for one filed on the exp/vitro list with no fixer yet) and a `reason` that says what's wrong:
+Both files hold structure only. The baseline is for structural drift (a community card whose layout Vitro doesn't match yet, listed with its reason); nothing in it is for pixels or for how a host draws text, since the host no longer judges either. A case Vitro draws wrong goes in the corpus's `open.json` instead, even before anyone fixes it, keyed `frame/case` with its `owner` (the PR that fixes it, or `#799` for one filed on the exp/vitro list with no fixer yet) and a `reason` that says what's wrong:
 
-Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"`), so a known difference is never only a note, and records the case's measures when it was written (`pixel`, `bounds`, `font`, `missingText`, `region`, `slotDelta`, as `baseline.json` does): an open case that gets worse than them fails as a regression, so a known bug can't hide a new one in the same card or dashboard. A run fails on an entry without them, and `ParityHarnessSelfTest` checks every committed entry.
+Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"`), so a known difference is never only a note, and records the case's measures when it was written (`bounds`, `font`, `missingText`, `slotDelta`, as `baseline.json` does; an older entry's `pixel` and `region` are kept but not judged): an open case that gets worse than them fails as a regression, so a known bug can't hide a new one in the same card or dashboard. A run fails on an entry without them, and `ParityHarnessSelfTest` checks every committed entry.
 
 - **Over its threshold, listed in `open.json`:** the run reports it as **open**, not as a regression, and doesn't fail on it.
 - **Back within its threshold, still listed:** the run **fails** with "matches HA now: drop it from open.json". The fix's PR removes the entry, and from then on the case guards the fix.
@@ -310,26 +325,39 @@ An `open.json` entry for a frame or case the corpus doesn't run (a typo, a retir
 
 ## On the device
 
-The harness above compares desktop Chromium with Robolectric on this computer, and neither is what a panel shows. Robolectric draws text with the host's font rasterizer, which makes Vitro's text heavier than any device draws it, and Chromium cuts long text with an ellipsis by its own rules, not GeckoView's or Android's. So the host run can report differences a panel doesn't have and miss ones it does. The device run draws both sides on one Android emulator instead: HA's frontend in GeckoView, the web engine the panels run, and Vitro, as a panel draws them.
+The device run is the visual judge. The host harness compares desktop Chromium with Robolectric on this computer, and neither is what a panel shows: Robolectric draws text with the host's font rasterizer, which makes Vitro's text heavier than any device draws it, and Chromium cuts long text with an ellipsis by its own rules, not GeckoView's or Android's. The device run draws both sides on one Android emulator instead: HA's frontend in GeckoView, the web engine the panels run, and Vitro, as Android draws it. What matters is that a card renders the same in Vitro as in Home Assistant whatever the device, so the run is tied to no panel and no Android version. It draws on the image that runs reliably (API 29, a 512 MB app heap) and draws every card at four card widths on one canvas.
 
 ```sh
 export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
-ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--host-report DIR]
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--update-known]
 ```
 
-`device.sh` builds engine-vitro's androidTest APK for the emulator's ABI, runs `device.mjs`, and then the comparison (`DeviceParityReportTest`). The report is `engines/engine-vitro/build/reports/vitro-parity-device/<frame>/index.html`, with the web render, Vitro's and the diff side by side, and `report.md` and `report.json` next to it. With `--host-report` (the host harness's report directory for the same cases) it also scores the host's own crops with the same gates and sorts each card: **device only** (the device shows the difference and the host misses it), **host only** (the host shows it and the device doesn't: a host artefact), **both**, or **match**. CI runs it in `pr.yml`'s `vitro-parity` job, twelve shards that each build, draw and compare, on every PR that touches Vitro, the engines, the corpus or this harness, and on `main` and nightly.
+`device.sh` builds engine-vitro's androidTest APK for the emulator's ABI, runs `device.mjs`, and then the comparison (`DeviceParityReportTest`). The report is `engines/engine-vitro/build/reports/vitro-parity-device/index.html`, with the web render, Vitro's and the diff side by side for every card at every width (`w324/tile-light`), and `report.md` and `report.json` next to it. CI runs it in `pr.yml`'s `vitro-parity` job, six shards that each build, draw and compare, on every PR that touches Vitro, the engines, the corpus or this harness, and on `main` and nightly. The job fails on a difference its known list doesn't hold ([The gate](#the-gate-device-knownjson)).
+
+### The canvas and the widths
+
+Every screen is the same canvas, 1080 × 5400 CSS px at density 1.5 (`lib/batches.mjs`, `CANVAS`), and every card is drawn at four widths. A Sections view does the sizing, as HA's frontend and Vitro both lay it out: a theme pins its six columns to 150 px with 24 px gaps (`--ha-view-sections-column-min-width` and `-max-width`), each width is a section of its own `column_span`, and the card fills its section (`grid_options.columns: full`; a card that sets its own column count keeps the same share of the section). Six columns and four-column sections are as far as Vitro lays out: its compat rule hands a view with more to HA's frontend. So the widths are a series of one column's step (174 px), and three cases' sections fill five whole rows. The canvas is as tall as the emulator's GPU emulation draws a window: 8100 px drew, 12000 px came out black.
+
+| Width | Span | Why this one |
+|---|---|---|
+| 150 px | 1 | A half-width tile in HA's narrowest sections column (156 px). Under the 300 px where entity rows (fan, number, input_number) drop their state and the media control card goes narrow, under the energy period selector's 275, the weather forecast's 180 ("very very narrow") and the thermostat dial's 190 (its small size) |
+| 324 px | 2 | A full card in HA's narrowest sections column (320): rows show their state, the weather is "narrow" (300–375), the media control card is under its 350 |
+| 498 px | 3 | A full card in HA's default 500 px column, the width most cards have: every card's wide layout (past the weather's 375 and the energy selector's 425) |
+| 672 px | 4 | A card two columns wide (a `column_span: 2` section). The calendar card's 870 px desktop toolbar stays out of reach, as on every panel but a desktop |
+
+The widths come from where card layouts change: every width breakpoint in HA's frontend (2026.12) and the pinned community cards, read from their source (`offsetWidth`, `clientWidth` and container queries), with each width at least 20 px from every breakpoint so a sub-pixel difference can't flip a layout. Each is also wider than its section's own grid needs: a span-n section has 12n columns with 8 px gaps. A whole view (`view_config`, the `d-*` and `r-*` dashboards) is drawn as written, on the whole canvas, and keyed `view/<case>`.
 
 ### How a run works
 
 | Step | What happens |
 |---|---|
-| Batches | `lib/batches.mjs` packs the cases into screens: one Sections view per screen, one card per section, each section spanning every column, so each card is as wide as in its own case and nothing reflows around it. A case joins a screen only when its fixture agrees with the screen's on everything they share (an entity in the same state, a device with the same name), and when its span, theme, color scheme, profile and user are the screen's. A whole view (`view_config`) is a screen of its own. Each screen's height is its cases' reference crops, up to the screen's height (2,400 CSS px on the S1), 50 cards and 6 community cards (`custom:`): Vitro draws many of those in islands, each its own GeckoView page, and a screen of a dozen islands ran the emulator's system out of memory |
-| The screen | The frame's CSS width at its density (`wm size`, `wm density`: 1440 px at 240 dpi for the S1) and a tall height, so a batch fits one screenshot. Animations off, automatic time off, font scale 1, the fake's time zone. The AVD needs a panel's Java heap (`vm.heapSize=512`, the runner's `heap-size: 512M`): an AVD made without one gets 16 MB, the test app then runs out of memory on most screens (a screenshot alone is 20 MB), and the driver warns, also when the emulator sets neither heap property (Android's 16 MB default then). The emulator sets that heap while it boots, and a zygote that started first gives every app the 16 MB default, so the driver starts Android's framework again once before the first screen |
+| Batches | `lib/batches.mjs` packs the cases into screens: one Sections view per screen on the grid theme, one card per section, each case's four widths as four sections, three cases' at a time filling five whole rows of the six columns (a 672 and a 324 each, two 498s side by side, then the third 498 beside the three 150s). A section never stretches to its neighbours, since HA's grid aligns sections to the top. A case joins a screen only when its fixture agrees with the screen's on everything they share (an entity in the same state, a device with the same name), and when its theme, color scheme, profile and user are the screen's (a case's own theme gets the grid over it). A whole view (`view_config`) is a screen of its own. Each screen's height is its cases' estimated rows, from the host references, up to the canvas's height, 60 cases and 16 island pages: Vitro draws an island card in its own GeckoView page, once per width, and a screen of a dozen islands over HA's own page once ran the emulator's system out of memory. A screen whose cards still run past its bottom is drawn again in halves |
+| The screen | The canvas (`wm size`, `wm density`: 1620 × 8100 px at 240 dpi), so a batch fits one screenshot. Animations off, automatic time off, font scale 1, the fake's time zone. The AVD needs a panel's Java heap (`vm.heapSize=512`, the runner's `heap-size: 512M`): an AVD made without one gets 16 MB, the test app then runs out of memory on most screens, and the driver warns, also when the emulator sets neither heap property (Android's 16 MB default then). The emulator sets that heap while it boots, and a zygote that started first gives every app the 16 MB default, so the driver starts Android's framework again once before the first screen |
 | The fake | The same fake HA the host capture uses, on 127.0.0.1, with every screen as a view of its dashboard. The emulator reaches it through `adb reverse`. Before each engine draws a screen, `device.mjs` points the fake at the screen's merged fixture and sets the emulator's clock to the fake's instant (adbd as root), so relative times and the clock card read what the references read |
 | The draw | `DeviceParityRun` (engine-vitro's `src/androidTest`) asks `device.mjs` for the next screen, opens it in the Gecko engine with a test web extension (`parity-extension`: it signs the page in, picks HA's dark or light theme and hides HA's header as the kiosk does), waits until every card is there and two screenshots in a row are the same, and reads the page with `lib/devicepage.mjs`. After 15 s it takes the cards there are, but an empty screen only once the page has loaded (HA has drawn its view, or Vitro says its page is ready) or when the other engine's screen was empty too: a page still loading would otherwise report every card as differing, and one that never loads is reported as not ready ([`ScreenReadiness`](../../engines/engine-vitro/src/deviceParity/java/dev/glassworks/engine/vitro/device/ScreenReadiness.kt)). The page fetches each probe request from `device.mjs`'s control server and posts the answer back over plain HTTP: a native port from a content script never reached the app in the test APK, and an HTTP request shows in the driver's log. A probe goes only to the current screen's page, in its web stage, and each page is closed when its screen is done, so no page left from an earlier screen answers for a later one. Then it opens the same screen in Vitro, over the same Gecko engine as its fallback, and reads Vitro's views (`VitroDump`). One app start for the whole shard |
 | A crash or a hang | A screen that crashes the app or doesn't finish in time is drawn again card by card. A card that does it alone is drawn once more after a fresh app start, since a crash can follow the emulator's state after an earlier screen's crash rather than the card; only a second failure fails it ("couldn't be drawn"), with the last lines of its log in the run's summary and the report, and the rest of the shard goes on. Each app start's log is read and cleared when it ends, Android's crash buffer, `AndroidRuntime`, `libc`, `DEBUG`, `ActivityManager` and lmkd included, so a crash's stack can't scroll out behind later screens: a failed screen keeps its start's log next to it (`crash-logcat-1.txt`, `timeout-logcat-2.txt`), and what `am instrument` said (`crash-instrument-1.txt`: a test that threw has its stack there, and the driver prints it), and the shard's `logcat-*.txt` holds every start's. A stuck screen also leaves its screenshot, logcat and meminfo next to it. When a screen takes Android's system down, the driver waits for it, then tries `adb reboot`, then (with `EMULATOR_CMD`, as CI sets it) starts the emulator again, and sets it up again (root, screen, reverse ports, clock) before the next screen. A reboot starts adbd as the shell user, so the driver restores root after every wait that may have rebooted, including the one after the first framework restart (`lib/emulator.mjs`). If the emulator is lost for good, every card not drawn yet is reported as one that couldn't be drawn |
 | A card HA's frontend draws | Vitro's compat rule can hand a whole view to HA's frontend for one card it doesn't draw (on the device it answers HA's own frontend and resources, which can differ from a case's `route`). The test sees no Vitro view within 8 s and says so; the driver splits the screen until that card is alone and the rest draw natively. The report lists the card with the ones the device doesn't compare |
-| The comparison | `DeviceParityReportTest` pairs each case's slots by section, crops each side at its own card (the cards above it may differ in height), and runs `ParityDiff` and the strict gates (`ParityGates`) |
+| The comparison | `DeviceParityReportTest` pairs each card's slots by section (`batch.json`'s `sections` say which case and width each holds), crops each side at its own card (the cards above it may differ in height), runs `ParityDiff` and the strict gates (`ParityGates`), and judges what fails against `device-known.json` |
 
 What each side reports as text is what the reader sees: the web probe measures every character's box and keeps the ones inside every clipping ancestor, with the ellipsis where `text-overflow: ellipsis` or `-webkit-line-clamp` puts it, and Vitro's dump reads each layout line by line, with the ellipsis Android draws in place of the characters it cut. Both collapse whitespace as HTML does.
 
@@ -341,14 +369,25 @@ What each side reports as text is what the reader sees: the web probe measures e
 |---|---|---|
 | Ink share | 5% | The share of the ink that differs (after the 1 px shift tolerance): the union of the pixels either side draws on its background, never the blank around the card. Text runs' boxes are left out, since the text gates judge text and the two engines place glyphs at different subpixel offsets by design; the report shows the share with text too |
 | Visible text | exact | Every web text, as shown, found in a Vitro text as shown: the same characters, the ellipsis in the same place, the same number of lines |
-| Weight | ±6% | A text run's ink per column (its stroke weight), Vitro's against the web's, for runs that show the same text |
+| Weight | ±6% | A text run's ink per column (its stroke weight), Vitro's against the web's, for runs that show the same text. A run of one to three glyphs (°C, 74%, a fan's "3") gets ±24%, ±12% or ±8%: where each engine puts its first glyph within a pixel moves a few percent of so short a run's ink across the profile's contrast cutoff, though the two look the same |
 | Width | ±3% | The same runs' ink width, past 1.5 CSS px (one glyph's rounding on a short run such as "On") |
 | Shape | SSIM ≥ 0.80 | The worst 16 CSS px square that holds ink outside the text runs, compared by structural similarity with Vitro's square up to 2 CSS px away: a clipped badge or a wrong icon keeps a square's mean color but not its shape |
 | Size | 2 CSS px | The card's width and height |
 
-A card in an island (a `WebIslandCardView`) is drawn by its own web page inside Vitro, so its texts aren't Vitro's views: its text gates are skipped and the report says so. The device run reports a card past a gate; it fails only on a card it couldn't draw or compare, until the device run has its own baseline.
+A card in an island (a `WebIslandCardView`) is drawn by its own web page inside Vitro, so its texts aren't Vitro's views: its text gates are skipped and the report says so.
 
-What the first slice found, with numbers, is in [vitro-device-parity.md](../../docs/research/vitro-device-parity.md).
+### The gate: `device-known.json`
+
+The run fails on two things: a card it couldn't draw or compare (a crash twice alone, a side that never became ready), and a difference its known list doesn't hold. `device-known.json`, next to `open.json` in the corpus, holds the device run's known differences, one line per card at a width, with the GitHub issue behind each failing check:
+
+```json
+ "w150/tile-light": {"text-cut": "#1070"},
+ "w324/m-tile-fan-unavailable": {"shape": "#1071", "ink": "#1071"},
+```
+
+The checks are `cards` (a card one side draws and the other doesn't, or another slot count), `ink`, `shape`, `weight`, `width`, `size`, and the visible text by kind: `text-missing`, `text-extra`, `text-cut`, `text-chars` and `text` (another number of lines). A card at a width fails when a check fails that its entry names no issue for: a new card, a new width or a new check on a known card. Everything in it is a real Vitro bug with an issue: nothing is drift, because both engines draw on the same Android, and what the two engines do differently by design is the gates' to absorb (text boxes out of the ink, the shift tolerance, a short run's weight), never this list's. A listed check that passes now is reported, not failed, so a fix lands without touching the list; `device.sh --update-known` (`-PvitroDeviceKnownUpdate=true`) rewrites the list from a run: it drops what matches, keeps every issue, gives a new failing check the issue its case has for the same check at another width, and leaves the rest without one. The run then fails on those until `report_issues.py --write-device-known` links each to its family's issue, filed or found ([Filing issues](#filing-issues)). An entry without an issue, for a retired case, a width the run doesn't draw or a check that doesn't exist fails the run too.
+
+What the device run found, with numbers, and how it came to judge alone, is in [vitro-device-parity.md](../../docs/research/vitro-device-parity.md).
 
 ### What it changes on the emulator
 
@@ -366,7 +405,7 @@ What the first slice found, with numbers, is in [vitro-device-parity.md](../../d
 
 ### What it doesn't draw yet
 
-More Info cases, cases with their own stylesheets and cases HA's frontend draws with Vitro on (`route: frontend`) are listed as not run. The emulator draws with SwiftShader, not a panel's GPU: text is rasterized on the CPU by Skia either way, so the text gates hold, but a GPU's blending can still differ by a level here and there.
+More Info cases, cases with their own stylesheets and cases HA's frontend draws with Vitro on (`route: frontend`) are listed as not run: until they are, the host checks their structure and nothing judges how they look. The emulator draws with SwiftShader, not a panel's GPU: text is rasterized on the CPU by Skia either way, so the text gates hold, but a GPU's blending can still differ by a level here and there.
 
 ## Filing issues
 

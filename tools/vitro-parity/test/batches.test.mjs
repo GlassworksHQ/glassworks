@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { absentEntities, batchKey, batchView, customCards, halves, mergeFixture, planBatches, shard, skipReason } from '../lib/batches.mjs';
+import { readFileSync } from 'node:fs';
+import { absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -39,8 +40,8 @@ test("a case about a missing entity never finds it in another case's fixture", (
   }
 });
 
-test('span, theme, color scheme, profile and user split batches', () => {
-  assert.notEqual(batchKey(sensor('a')), batchKey({ ...sensor('b'), span: 2 }));
+test('theme, color scheme, profile and user split batches; a span no longer does', () => {
+  assert.equal(batchKey(sensor('a')), batchKey({ ...sensor('b'), span: 2 }));
   assert.notEqual(batchKey(sensor('a')), batchKey({ ...sensor('b'), dark: false }));
   assert.notEqual(batchKey(sensor('a')), batchKey({ ...sensor('b'), theme: 'Glass' }));
   assert.notEqual(batchKey(sensor('a')), batchKey({ ...sensor('b'), fixture: { states: {}, admin: false } }));
@@ -49,33 +50,81 @@ test('span, theme, color scheme, profile and user split batches', () => {
 
 test('the height budget and the card cap close a screen', () => {
   const cases = Array.from({ length: 10 }, (_, i) => ({ ...sensor(`s${i}`), fixture: { states: { [`sensor.t${i}`]: { state: '1' } } } }));
-  assert.equal(planBatches(cases, { heightOf: () => 176, budget: 1000 }).length, 2); // 5 x (176 + 24)
+  assert.equal(planBatches(cases, { heightOf: () => 176, budget: 1000 }).length, 2); // 5 x (176 + 24) a screen
   assert.equal(planBatches(cases, { heightOf: () => 10, budget: 1000, maxCards: 4 }).length, 3);
   // A case taller than the budget still gets a screen.
   assert.equal(planBatches([sensor('x')], { heightOf: () => 5000, budget: 1000 }).length, 1);
 });
 
-test('a screen holds a few community cards at most: each island is a browser page', () => {
-  const bubble = (i) => ({ id: `bubble-${i}`, card: { type: 'custom:bubble-card', entity: `light.l${i}` }, fixture: { states: { [`light.l${i}`]: { state: 'on' } } } });
+test('a screen holds a few island pages at most: each island is a browser page, once per width', () => {
+  const bubble = (i) => ({ id: `bubble-${i}`, route: 'island', card: { type: 'custom:bubble-card', entity: `light.l${i}` }, fixture: { states: { [`light.l${i}`]: { state: 'on' } } } });
   const stack = { id: 'stack', card: { type: 'vertical-stack', cards: [{ type: 'custom:bar-card' }, { type: 'custom:bar-card' }] }, fixture: { states: {} } };
   assert.equal(customCards(stack), 2);
-  const b = planBatches(Array.from({ length: 13 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000 });
-  assert.deepEqual(b.map((x) => x.cases.length), [6, 6, 1]);
+  // Native: no island page. In islands: one a card, at every width.
+  assert.equal(islandCards(stack), 0);
+  assert.equal(islandCards({ ...stack, islands: true }), 2 * WIDTHS.length);
+  assert.equal(islandCards(bubble('0')), WIDTHS.length);
+  const b = planBatches(Array.from({ length: 9 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000, maxIslands: 16 });
+  assert.deepEqual(b.map((x) => x.cases.length), [4, 4, 1]);
+  // A native port of a community card costs nothing extra.
+  const native = (i) => ({ ...bubble(i), route: undefined });
+  assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);
 });
 
-test('each card gets a section of its own, at its case width', () => {
+test('every case is a section a width, three cases filling whole rows of six columns, its card filling the section', () => {
   const v = batchView('b0', [sensor('a'), sensor('b')]);
   assert.equal(v.type, 'sections');
-  assert.equal(v.max_columns, 1);
-  assert.equal(v.sections.length, 2);
-  assert.deepEqual(v.sections[1].cards, [sensor('b').card]);
-  const wide = batchView('b1', [{ ...sensor('a'), span: 2 }]);
-  assert.equal(wide.max_columns, 2);
-  assert.equal(wide.sections[0].column_span, 2);
-  // A whole view is its own screen, as written.
+  assert.equal(v.max_columns, 6);
+  assert.equal(ROW_COLUMNS, 6);
+  assert.equal(v.theme, GRID_THEME);
+  assert.equal(v.sections.length, 2 * WIDTHS.length);
+  // Two cases: a4 a2 | b4 b2 | a3 b3 | a1 b1.
+  assert.deepEqual(v.sections.map((s) => s.column_span), [4, 2, 4, 2, 3, 3, 1, 1]);
+  assert.deepEqual(v.sections[2].cards, [{ ...sensor('b').card, grid_options: { columns: 'full' } }]);
+  assert.deepEqual(batchSections([sensor('a'), sensor('b')]).slice(0, 2), [{ case: 'a', width: 672 }, { case: 'a', width: 324 }]);
+  // Three cases fill five whole rows: a4 a2 | b4 b2 | c4 c2 | a3 b3 | c3 a1 b1 c1.
+  const three = sectionOrder([sensor('a'), sensor('b'), sensor('c')]);
+  assert.deepEqual(three.map((s) => `${s.case}${s.span}`).join(' '), 'a4 a2 b4 b2 c4 c2 a3 b3 c3 a1 b1 c1');
+  let used = 0;
+  let rows = 1;
+  for (const s of three) { if (used + s.span > 6) { rows++; used = 0; } used += s.span; }
+  assert.deepEqual([rows, used], [5, 6]);
+  // Every section is no wider than Vitro lays out (four columns), and one case alone still gets all four widths.
+  assert.ok(sectionOrder([sensor('a'), sensor('b'), sensor('c'), sensor('d')]).every((s) => s.span <= 4));
+  assert.deepEqual(batchView('b3', [sensor('a')]).sections.map((s) => s.column_span), [4, 2, 3, 1]);
+  // A case's own theme stays, with the grid over it.
+  const themed = batchView('b1', [{ ...sensor('a'), theme: 'Glass' }]);
+  assert.equal(themed.theme, gridTheme('Glass').name);
+  const themes = withGridThemes({ Glass: { 'primary-color': 'red' } });
+  assert.equal(themes[gridTheme('Glass').name]['primary-color'], 'red');
+  assert.equal(themes[gridTheme('Glass').name]['ha-view-sections-column-max-width'], `${GRID.column}px`);
+  assert.equal(themes[GRID_THEME]['ha-view-sections-column-min-width'], `${GRID.column}px`);
+  // A whole view is its own screen, as written, at the canvas's width.
   const view = { id: 'd-x', view_config: { type: 'masonry', cards: [] }, fixture: { states: {} } };
   assert.equal(batchView('b2', [view]).type, 'masonry');
+  assert.equal(batchSections([view]), null);
   assert.equal(planBatches([view, { ...view, id: 'd-y' }], { heightOf: () => 10, budget: 1000 }).length, 2);
+});
+
+test('a card sized to a section: full width, or the same share of it when it sets its own columns', () => {
+  assert.deepEqual(sizedCard({ type: 'tile' }, 5).grid_options, { columns: 'full' });
+  assert.deepEqual(sizedCard({ type: 'tile', grid_options: { rows: 2 } }, 5).grid_options, { rows: 2, columns: 'full' });
+  assert.deepEqual(sizedCard({ type: 'tile', grid_options: { columns: 3, rows: 1 } }, 5).grid_options, { columns: 15, rows: 1 });
+  assert.deepEqual(sizedCard({ type: 'calendar', grid_options: { columns: 24 } }, 7).grid_options, { columns: 'full' });
+  assert.deepEqual(sizedCard({ type: 'tile', grid_options: { columns: 6, max_columns: 9 } }, 2).grid_options, { columns: 12, max_columns: 18 });
+});
+
+test('the widths: six columns fit the canvas, each section is its width and holds its own grid, and the Kotlin report agrees', () => {
+  assert.deepEqual(WIDTHS.map((w) => w.span * (GRID.column + GRID.gap) - GRID.gap), WIDTHS.map((w) => w.css));
+  assert.ok(ROW_COLUMNS * (GRID.column + GRID.gap) - GRID.gap + 2 * GRID.gap <= CANVAS.width);
+  // HA's column count, as hui-sections-view computes it, must reach all six (and Vitro lays out no more than six).
+  assert.ok(Math.floor((CANVAS.width - 2 * GRID.gap + GRID.gap) / (GRID.column + GRID.gap)) >= ROW_COLUMNS);
+  // A span-n section is a 12n-column grid with 8 px gaps: narrower than those gaps, its card would overflow it.
+  for (const w of WIDTHS) assert.ok(w.css >= (12 * w.span - 1) * 8, `${w.css} px holds a ${12 * w.span}-column grid`);
+  const kt = readFileSync(new URL('../../../engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt', import.meta.url), 'utf8');
+  assert.match(kt, new RegExp(`val WIDTHS = listOf\\(${WIDTHS.map((w) => w.css).join(', ')}\\)`));
+  assert.equal(widthKey(WIDTHS[1]), 'w324');
+  assert.equal(widthKey(null), 'view');
 });
 
 test('More Info, stylesheet and frontend cases are not drawn on the device', () => {

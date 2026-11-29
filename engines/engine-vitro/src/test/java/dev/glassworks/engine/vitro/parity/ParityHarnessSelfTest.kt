@@ -140,6 +140,15 @@ class ParityHarnessSelfTest {
         .put("font", 0).put("missingText", 0).apply { reason?.let { put("reason", it) } }
 
     @Test
+    fun theHostJudgesStructureNeverPixels() {
+        // How a card looks is the device run's to judge: on the host, a picture that differs everywhere isn't a failure.
+        assertTrue(measure(pixel = 0.9).over(Threshold()).isEmpty())
+        assertTrue(ParityBaseline.worseThan(entry(0.0, 0), measure(pixel = 0.9)).isEmpty())
+        assertTrue(measure(bounds = 3.0).over(Threshold()).isNotEmpty())
+        assertTrue(runCatching { Threshold.parse(JSONObject().put("pixel", 0.05)) }.isFailure)
+    }
+
+    @Test
     fun aDifferentNumberOfCardsIsAStructuralFailure() {
         assertTrue(measure(ha = 3, vitro = 3).over(Threshold()).isEmpty())
         val over = measure(ha = 3, vitro = 4).over(Threshold())
@@ -174,17 +183,17 @@ class ParityHarnessSelfTest {
     @Test
     fun anOpenBugIsReportedNotFailedAndFailsOnceItMatches() {
         val f = File.createTempFile("open", ".json")
-        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("issue", "#927").put("pixel", 0.3).put("reason", "the brightness bar is a square")).toString())
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("issue", "#927").put("bounds", 6.0).put("reason", "the brightness bar is a row too tall")).toString())
         val open = ParityOpen(f)
-        assertEquals(null, open.judge("s1/other", listOf("pixels 30%"), false))
-        val (still, why) = open.judge("s1/c", listOf("pixels 30% > 2%"), false)!!
+        assertEquals(null, open.judge("s1/other", listOf("bounds Δ6.0 px > 2.0"), false))
+        val (still, why) = open.judge("s1/c", listOf("bounds Δ6.0 px > 2.0"), false)!!
         assertEquals(ParityStatus.OPEN, still)
-        assertTrue(why.toString(), why.any { "#928" in it && "square" in it })
-        assertTrue(fatalResults(listOf(result(still, measure(pixel = 0.3))), acceptDrift = false).isEmpty())
+        assertTrue(why.toString(), why.any { "#928" in it && "too tall" in it })
+        assertTrue(fatalResults(listOf(result(still, measure(bounds = 6.0))), acceptDrift = false).isEmpty())
         // Fixed: the entry must go, so the case guards the fix from then on.
         assertEquals(ParityStatus.ERROR, open.judge("s1/c", emptyList(), false)!!.first)
         // An open bug is never drift as well.
-        assertEquals(ParityStatus.ERROR, open.judge("s1/c", listOf("pixels 30% > 2%"), true)!!.first)
+        assertEquals(ParityStatus.ERROR, open.judge("s1/c", listOf("bounds Δ6.0 px > 2.0"), true)!!.first)
         // On a case HA's frontend draws, nothing checks the bug: an error, never an ordinary match.
         assertEquals(null, open.judgeFrontend("s1/other"))
         val (frontend, frontendWhy) = open.judgeFrontend("s1/c")!!
@@ -197,7 +206,7 @@ class ParityHarnessSelfTest {
     fun aBaselineUpdateNeverRecordsAnOpenBugAsDrift() {
         val f = File.createTempFile("baseline", ".json")
         f.writeText("{}")
-        ParityBaseline(f).write(listOf(result(ParityStatus.OPEN, measure(pixel = 0.3))))
+        ParityBaseline(f).write(listOf(result(ParityStatus.OPEN, measure(bounds = 6.0))))
         assertFalse(JSONObject(f.readText()).has("s1/c"))
     }
 
@@ -220,11 +229,11 @@ class ParityHarnessSelfTest {
     fun anOpenCaseThatGetsWorseIsARegression() {
         // An open bug can't hide a new one in the same card: the entry's measures are what it was when written.
         val f = File.createTempFile("open", ".json")
-        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#799").put("issue", "#1").put("pixel", 0.05).put("bounds", 1.0)
-            .put("font", 0.0).put("missingText", 0).put("reason", "the badge is clipped")).toString())
+        f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#799").put("issue", "#1").put("bounds", 4.0)
+            .put("font", 0.0).put("missingText", 0).put("reason", "the badge row is taller")).toString())
         val open = ParityOpen(f)
-        assertEquals(ParityStatus.OPEN, open.judge("s1/c", listOf("pixels 5% > 2%"), false, measure(pixel = 0.06))!!.first)
-        val (worse, why) = open.judge("s1/c", listOf("pixels 40% > 2%"), false, measure(pixel = 0.4))!!
+        assertEquals(ParityStatus.OPEN, open.judge("s1/c", listOf("bounds Δ4.5 px > 2.0"), false, measure(bounds = 4.5))!!.first)
+        val (worse, why) = open.judge("s1/c", listOf("bounds Δ12.0 px > 2.0"), false, measure(bounds = 12.0))!!
         assertEquals(ParityStatus.REGRESSION, worse)
         assertTrue(why.toString(), why.any { "open.json" in it })
     }
@@ -239,7 +248,7 @@ class ParityHarnessSelfTest {
     @Test
     fun aBaselineUpdateStillFailsOnErrorsAndMissingReferences() {
         val results = listOf(
-            result(ParityStatus.REGRESSION, measure(pixel = 0.5)),
+            result(ParityStatus.REGRESSION, measure(bounds = 5.0)),
             result(ParityStatus.ERROR, null, case("e")),
             result(ParityStatus.NO_REFERENCE, null, case("n")),
             result(ParityStatus.MATCH, measure(), case("m")),

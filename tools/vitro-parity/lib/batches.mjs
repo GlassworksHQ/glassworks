@@ -3,16 +3,96 @@
 //
 // Touches: nothing (pure functions over parsed corpus cases and their references).
 //
-// A screen holds at most 6 community cards (`custom:`): Vitro draws many in islands, each its own GeckoView page.
+// The device run is the visual judge, and it isn't tied to any panel: every screen is one canvas ([CANVAS]: one
+// density, as tall as an API 29 emulator draws reliably), and every card is drawn at each of [WIDTHS]. A Sections
+// view does the sizing, as HA's frontend and Vitro both lay it out: a theme pins its six columns to [GRID]
+// (`--ha-view-sections-column-min-width` = max-width), and each width is a section of its own `column_span`, 1 to 4.
+// Its card fills the section (`grid_options.columns: full`), so the card is that wide on both sides. Six columns and
+// four-column sections are as far as Vitro lays out (its compat rule hands a view of more to HA's frontend), so the
+// widths are a series of one column's step, and the canvas is narrow and tall.
 //
 // The rules that keep a batch's cards from changing each other:
-//   - One card per section, one section per row: a Sections view of `max_columns: span` whose every section spans
-//     every column. Each card is as wide as in its own case's view (the host capture's, `max_columns: span` too), and
-//     nothing reflows around it. A case of another span, theme, color scheme, profile or user goes to another batch.
+//   - One card per section: a case's four sections, three cases' at a time, fill whole rows of the six columns
+//     ([sectionOrder]), and a section never stretches to its neighbours (HA's grid aligns sections to the top). A case
+//     of another theme, color scheme, profile or user goes to another batch.
 //   - One fixture per batch: the cases' fixtures merged. A case joins a batch only when everything it shares with the
 //     batch is identical (an entity in the same state, a device with the same name); otherwise the next batch.
+//   - A screen holds at most [maxIslands] island cards: Vitro draws each in its own GeckoView page, and a screen of a
+//     dozen islands over HA's own page ran an emulator's system out of memory.
 //   - A whole view (`view_config`), a More Info case, a case with its own stylesheets and one HA's frontend draws
-//     (route frontend) are never packed: a view is its own screen, and the others aren't run on the device yet.
+//     (route frontend) are never packed: a view is its own screen, drawn as written at the canvas's width, and the
+//     others aren't run on the device yet.
+
+/**
+ * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
+ * columns, their gaps and the view's padding (1068 px, and some slack); the height is the batch budget: 8100 px, as
+ * tall as the emulator's GPU emulation draws a window (a 12000 px one came out black, a 6000 px one drew).
+ */
+export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
+
+/** The Sections grid every card screen uses: six 150 px columns 24 px apart, so a section of span n is 174n − 24 px wide. */
+export const GRID = { column: 150, gap: 24, columns: 6 };
+
+/**
+ * The card widths, CSS px, a section of span 1 to 4 each. Each sits in a different layout band of the cards that change
+ * with their width, at least 20 px from every breakpoint in HA's frontend (2026.12) and the pinned community cards,
+ * and each is wider than its section's own grid needs (a span-n section has 12n columns with 8 px gaps between):
+ *   - 150: a half-width tile in HA's narrowest sections column (156). Under the 300 px where entity rows (fan, number,
+ *     input_number) drop their state and the media control card goes narrow, under the energy period selector's 275,
+ *     the weather forecast's 180 ("very very narrow") and the thermostat dial's 190 (its small size).
+ *   - 324: a full card in HA's narrowest sections column (320): rows show their state, the weather is "narrow"
+ *     (300–375), the media control card is under its 350.
+ *   - 498: a full card in HA's default 500 px column, the width most cards have: every card's wide layout (past the
+ *     weather's 375 and the energy selector's 425).
+ *   - 672: a card two columns wide (a `column_span: 2` section); the calendar card's 870 px desktop toolbar stays out
+ *     of reach, as on every panel but a desktop.
+ */
+export const WIDTHS = [
+  { css: 150, span: 1 },
+  { css: 324, span: 2 },
+  { css: 498, span: 3 },
+  { css: 672, span: 4 },
+];
+
+/** How many rows of [GRID] one case takes: three cases' sections fill five rows ([sectionOrder]). */
+export const ROWS_PER_CASE = 5 / 3;
+
+/** The width label of a card's key in reports (`w320/tile-light`), or `view` for a whole view drawn on the canvas. */
+export const widthKey = (w) => (w == null ? 'view' : `w${typeof w === 'number' ? w : w.css}`);
+
+/** The theme that pins the Sections grid to [GRID], as theme variables (HA's theme format: no leading `--`). */
+export const GRID_VARS = {
+  'ha-view-sections-column-min-width': `${GRID.column}px`,
+  'ha-view-sections-column-max-width': `${GRID.column}px`,
+  'ha-view-sections-column-gap': `${GRID.gap}px`,
+};
+export const GRID_THEME = 'Device parity grid';
+
+/** The grid theme over [theme] (a case's own named theme, or none): its name and its variables. */
+export function gridTheme(theme, themes = {}) {
+  if (!theme) return { name: GRID_THEME, vars: { ...GRID_VARS } };
+  return { name: `${theme} · ${GRID_THEME}`, vars: { ...(themes[theme] || {}), ...GRID_VARS } };
+}
+
+/** HA's themes (`frontend/get_themes`' `themes`) with the grid theme over each of them added. */
+export function withGridThemes(themes = {}) {
+  const out = { ...themes, [GRID_THEME]: gridTheme(null).vars };
+  for (const name of Object.keys(themes)) out[gridTheme(name, themes).name] = gridTheme(name, themes).vars;
+  return out;
+}
+
+/**
+ * [card] sized to fill a section of [span] columns: `grid_options.columns: full`, the rest of its grid options kept. A
+ * card that sets its own column count keeps the same share of the section (a 3-column tile is a quarter of it).
+ */
+export function sizedCard(card, span) {
+  const g = card.grid_options || {};
+  const c = g.columns;
+  const columns = typeof c === 'number' && c < 12 ? c * span : 'full';
+  const scaled = {};
+  for (const k of ['min_columns', 'max_columns']) if (typeof g[k] === 'number') scaled[k] = Math.min(g[k] * span, 12 * span);
+  return { ...card, grid_options: { ...g, ...scaled, columns } };
+}
 
 /** Fixture keys that hold one value per entity id (merged key by key). */
 const BY_ID = ['states', 'history', 'todo', 'forecast', 'calendar', 'release_notes'];
@@ -35,7 +115,7 @@ export function batchKey(c) {
   if (c.view_config) return `view:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
-    span: c.span || 1, dark: c.dark !== false, theme: c.theme || null,
+    dark: c.dark !== false, theme: c.theme || null,
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
   });
 }
@@ -73,16 +153,20 @@ export function mergeFixture(into, fx) {
 }
 
 /**
- * The batches for one frame: [{id, key, cases: [id], fixture, view, height}], in a stable order. [heightOf](case) is
- * the case's height in CSS px (its reference's crop), [budget] the screen's CSS height, [maxCards] the most cards on
- * one screen. A case taller than the budget gets a screen of its own.
- */
-/**
- * How many community cards (`custom:`) a case draws, nested ones included. Vitro draws many of them in islands, each its
- * own browser page, and a screen of a dozen islands over HA's own page ran an API 29 emulator out of memory.
+ * How many community cards (`custom:`) a case draws, nested ones included.
  */
 export function customCards(c) {
   return (JSON.stringify(c.card || c.view_config || {}).match(/"type":\s*"custom:/g) || []).length;
+}
+
+/**
+ * How many island pages a case costs on one screen: its community cards when Vitro draws it in islands (`route:
+ * island`, or `islands` for a native card holding one), once per width it's drawn at. Native ports of community cards
+ * (Mushroom, Bubble Card) cost nothing extra.
+ */
+export function islandCards(c) {
+  if (c.route !== 'island' && !c.islands) return 0;
+  return Math.max(1, customCards(c)) * (c.view_config ? 1 : WIDTHS.length);
 }
 
 /**
@@ -95,8 +179,13 @@ export function absentEntities(c, domains) {
   return new Set(ids.map((q) => q.slice(1, -1)).filter((id) => domains.has(id.split('.')[0]) && !own.has(id)));
 }
 
-export function planBatches(cases, { heightOf, budget, maxCards = 50, maxCustom = 6, gap = 24, prefix = 'b' }) {
-  const open = []; // {key, cases, fixture, height, custom, absent}
+/**
+ * The batches: [{id, key, cases: [id], fixture, view, height}], in a stable order. [heightOf](case) is the CSS height
+ * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen and
+ * [maxIslands] the most island pages ([islandCards]). A case taller than the budget gets a screen of its own.
+ */
+export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = 16, gap = 24, prefix = 'b' }) {
+  const open = []; // {key, cases, fixture, height, islands, absent}
   const out = [];
   const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -104,13 +193,13 @@ export function planBatches(cases, { heightOf, budget, maxCards = 50, maxCustom 
     const key = batchKey(c);
     const h = heightOf(c) + gap;
     if (c.view_config) {
-      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, custom: customCards(c) });
+      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c) });
       continue;
     }
     let placed = false;
     for (const b of open) {
       if (b.key !== key || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
-      if (b.custom + customCards(c) > maxCustom && b.cases.length) continue;
+      if (b.islands + islandCards(c) > maxIslands && b.cases.length) continue;
       // A case that leaves an entity out must not find it in another case's fixture, either way round.
       const absent = absentEntities(c, domains);
       if ([...absent].some((id) => id in (b.fixture.states || {})) || Object.keys(c.fixture?.states || {}).some((id) => b.absent.has(id))) continue;
@@ -119,13 +208,13 @@ export function planBatches(cases, { heightOf, budget, maxCards = 50, maxCustom 
       b.fixture = trial;
       b.cases.push(c);
       b.height += h;
-      b.custom += customCards(c);
+      b.islands += islandCards(c);
       for (const id of absentEntities(c, domains)) b.absent.add(id);
       placed = true;
       break;
     }
     if (!placed) {
-      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, custom: customCards(c), absent: absentEntities(c, domains) };
+      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), absent: absentEntities(c, domains) };
       open.push(b);
       out.push(b);
     }
@@ -146,22 +235,50 @@ function mergeIn(into, fx) {
   return into;
 }
 
+/** The columns one row of [WIDTHS] takes: the view's `max_columns`. */
+export const ROW_COLUMNS = GRID.columns;
+
 /**
- * The batch's view: a whole view case as written; otherwise one Sections view whose sections each hold one case's card
- * and span every column, so each card has its own row at its own case's width.
+ * The sections of [cases], in the order that fills whole rows of six columns: for each three cases A, B and C, their
+ * 4 + 2 each on a row of its own, A's and B's 3 side by side, then C's 3 beside the three 1s; [{case, width, span}].
+ * Two cases left: 4 + 2, 4 + 2, 3 + 3, 1 + 1; one: 4 + 2, 3 + 1.
+ */
+export function sectionOrder(cases) {
+  const by = (c, span) => { const w = WIDTHS.find((x) => x.span === span); return { case: c.id, width: w.css, span }; };
+  const out = [];
+  for (let i = 0; i < cases.length; i += 3) {
+    const g = cases.slice(i, i + 3);
+    for (const c of g) out.push(by(c, 4), by(c, 2));
+    if (g.length === 3) out.push(by(g[0], 3), by(g[1], 3), by(g[2], 3), by(g[0], 1), by(g[1], 1), by(g[2], 1));
+    else for (const span of [3, 1]) for (const c of g) out.push(by(c, span));
+  }
+  return out;
+}
+
+/**
+ * The batch's view: a whole view case as written; otherwise one Sections view on the grid theme ([gridTheme] over the
+ * cases' own theme) with a row per case, a section per width, its card filling the section ([sizedCard]).
  */
 export function batchView(id, cases) {
   if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
   const c0 = cases[0];
-  const span = c0.span || 1;
   return {
     title: id,
     path: id,
     type: 'sections',
-    max_columns: span,
-    ...(c0.theme ? { theme: c0.theme } : {}),
-    sections: cases.map((c) => ({ type: 'grid', ...(span > 1 ? { column_span: span } : {}), cards: [c.card] })),
+    max_columns: ROW_COLUMNS,
+    theme: gridTheme(c0.theme).name,
+    sections: sectionOrder(cases).map((s) => ({ type: 'grid', column_span: s.span, cards: [sizedCard(cases.find((c) => c.id === s.case).card, s.span)] })),
   };
+}
+
+/**
+ * What each section of [batch]'s view holds, in order: [{case, width}] (width in CSS px, null for a whole view's).
+ * DeviceParityReportTest pairs each side's slots by it.
+ */
+export function batchSections(cases) {
+  if (cases.length === 1 && cases[0].view_config) return null;
+  return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
 }
 
 /** Splits [cases] in two halves for a retry (a crash or a timeout): the culprit ends up alone. */

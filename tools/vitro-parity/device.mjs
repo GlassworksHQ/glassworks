@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 // Vitro's device parity run, the computer's side: every corpus card drawn on one Android emulator by HA's frontend in
 // GeckoView (the web engine the panels run) and by Vitro, many cards per screen, for DeviceParityReportTest to
-// compare. Where the host harness (capture.mjs + VitroParityHarnessTest) compares desktop Chromium with Robolectric
-// on this computer, this compares the two engines as a panel draws them. README.md, "On the device".
+// compare. It is the visual judge: one canvas and one density, not any panel's, and every card at each of a spread of
+// card widths (lib/batches.mjs: CANVAS, WIDTHS). Where the host harness (capture.mjs + VitroParityHarnessTest)
+// checks structure (bounds, texts, slots) against desktop Chromium, this compares what the two engines draw on
+// Android. README.md, "On the device".
 //
 // What it touches:
 //   - The one emulator ANDROID_SERIAL names (it refuses a real device): installs and runs engine-vitro's androidTest
 //     APK (dev.glassworks.engine.vitro.test), restarts adbd as root, sets the clock to the fake's instant before each
 //     screen, turns animations and automatic time off, overrides the screen size and density (`wm size`, `wm
-//     density`) for the frame, and sets two `adb reverse` ports. It resets the size and density and removes the
+//     density`) to the canvas, and sets two `adb reverse` ports. It resets the size and density and removes the
 //     ports at the end. Use an emulator only.
 //   - adb as ADB names it, through the server its environment names (ANDROID_ADB_SERVER_PORT): device.sh
 //     starts one of its own with USB and mDNS off. Never a bare adb.
 //   - On this computer: the fake HA (tools/perf/fakeha.py + fakehome.py) and this run's control server, both on
 //     127.0.0.1 only, and --out. No real HA, no credentials.
 //
-//   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--frames s1] [--cases a,b|glob] [--shard 0/4]
-//        [--out build/vitro-parity-device] [--max-cards 50] [--timeout 90]
+//   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--cases a,b|glob] [--shard 0/4]
+//        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 16] [--timeout 90]
 import { createServer } from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,7 +26,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { planBatches, skipReason, halves, shard as shardOf, batchView } from './lib/batches.mjs';
+import { planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, GRID, ROWS_PER_CASE, WIDTHS } from './lib/batches.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -36,8 +38,6 @@ const PKG = 'dev.glassworks.engine.vitro.test';
 const RUNNER = `${PKG}/androidx.test.runner.AndroidJUnitRunner`;
 const TEST = 'dev.glassworks.engine.vitro.device.DeviceParityRun';
 
-/** The screen's CSS height per frame: the batch budget. Width and density are the frame's. */
-const SCREEN_CSS_HEIGHT = { s1: 2400, tablet: 2000, mirror: 2400 };
 
 function fail(msg) {
   console.error(`device parity: ${msg}`);
@@ -45,12 +45,13 @@ function fail(msg) {
 }
 
 function parse(argv) {
-  const o = { frames: 's1', out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '50', timeout: '60', shard: '0/1' };
+  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '16', timeout: '60', shard: '0/1' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
-    if (!['apk', 'frames', 'cases', 'shard', 'out', 'max-cards', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
+    if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
+    if (!['apk', 'cases', 'shard', 'out', 'max-cards', 'max-islands', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
@@ -133,22 +134,25 @@ function loadCases() {
     .map((f) => ({ id: f.replace(/\.json$/, ''), ...JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
 }
 
-function refOf(frame, id) {
-  const f = join(CORPUS, 'refs', frame, `${id}.json`);
-  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null;
+/**
+ * A host reference of case [id], from any panel the host harness captures it at: only its card's height and slot count
+ * are read, to plan screens (the device run draws HA's frontend itself).
+ */
+function refOf(id) {
+  for (const frame of ['s1', 'tablet', 'mirror']) {
+    const f = join(CORPUS, 'refs', frame, `${id}.json`);
+    if (existsSync(f)) return JSON.parse(readFileSync(f, 'utf8'));
+  }
+  return null;
 }
 
 async function main() {
-  const frames = JSON.parse(readFileSync(join(CORPUS, 'frames.json'), 'utf8')).frames;
-  const frameIds = args.frames.split(',').map((s) => s.trim()).filter(Boolean);
-  for (const id of frameIds) if (!frames.some((f) => f.id === id)) fail(`no frame ${id} in frames.json`);
-  if (frameIds.length !== 1) fail('one frame per run (each frame is its own screen size): --frames s1');
-  const frame = frames.find((f) => f.id === frameIds[0]);
   const [si, sn] = args.shard.split('/').map((x) => parseInt(x, 10));
   if (!(sn >= 1 && si >= 0 && si < sn)) fail(`--shard ${args.shard}: i/n with 0 <= i < n`);
   if (!args.apk || !existsSync(args.apk)) fail(`no androidTest APK at ${args.apk}: ./gradlew :engine-vitro:assembleDebugAndroidTest`);
 
-  let cases = loadCases().filter((c) => !c.frames || c.frames.includes(frame.id));
+  // Every case, whatever panels the host harness captures it at (`frames`): the device run is no panel's.
+  let cases = loadCases();
   if (args.cases) {
     const want = args.cases.split(',').map((s) => s.trim()).filter(Boolean);
     const res = want.map(globRe);
@@ -159,29 +163,33 @@ async function main() {
   const skipped = {};
   for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
   const runnable = cases.filter((c) => !skipped[c.id]);
+  // A case's height on the screen (its rows, lib/batches.mjs's ROWS_PER_CASE), estimated from the host reference at
+  // another width: a card whose text wraps or whose picture keeps its aspect gets taller at another width, so a fifth
+  // more. A screen whose cards still run past its bottom is drawn again in halves (below), so a short estimate only
+  // costs time.
   const heightOf = (c) => {
-    const ref = refOf(frame.id, c.id);
+    const ref = refOf(c.id);
     if (!ref) return 300;
     if (c.view_config) return ref.docSize?.height ?? 2000;
-    return ref.clip?.height ?? (ref.slots || []).reduce((s, x) => s + x.h, 0) + 16;
+    const h = ref.slots?.length ? Math.max(...ref.slots.map((x) => x.h)) : (ref.clip?.height ?? 300);
+    return Math.ceil(ROWS_PER_CASE * (h * 1.2 + GRID.gap) - GRID.gap);
   };
-  const budget = SCREEN_CSS_HEIGHT[frame.id] ?? 2400;
-  const all = planBatches(runnable, { heightOf, budget, maxCards: +args['max-cards'], prefix: `${frame.id}-b` });
+  const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], prefix: 'b' });
   const mine = shardOf(all, si, sn);
   const byId = new Map(cases.map((c) => [c.id, c]));
-  const out = join(resolve(args.out), frame.id);
+  const out = resolve(args.out);
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
-  console.log(`device parity: ${frame.id}, ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cards`);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')}, ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${mine.reduce((s, b) => s + b.cases.length, 0) * WIDTHS.length} cards)`);
 
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
   if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
   const home = JSON.parse(readFileSync(join(CORPUS, 'home.json'), 'utf8'));
   const tz = home.config?.time_zone;
-  const sizePx = `${Math.round(frame.width * frame.density)}x${Math.round(budget * frame.density)}`;
-  const dpi = Math.round(frame.density * 160);
+  const sizePx = `${Math.round(CANVAS.width * CANVAS.density)}x${Math.round(CANVAS.height * CANVAS.density)}`;
+  const dpi = Math.round(CANVAS.density * 160);
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
   // time zone, animations and automatic time off, the screen's size and density (lib/emulator.mjs).
   const emulatorState = { framework: 'as booted' };
@@ -197,8 +205,10 @@ async function main() {
   // The fake HA with every screen of this shard as one view of the harness dashboard.
   const fake = await startFakeServer(ROOT);
   const views = new Map(mine.map((b) => [b.id, b]));
+  // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
+  const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
   const postHome = () => fake.post('/vitro-parity/home', {
-    ...home, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', views: [...views.values()].map((b) => b.view) },
+    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', views: [...views.values()].map((b) => b.view) },
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
@@ -224,10 +234,11 @@ async function main() {
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
    */
   const splitAgain = async (b, why) => {
-    const groups = why === 'frontend' ? halves(b.cases) : b.cases.map((id) => [id]);
+    const halved = why === 'frontend' || why === 'overflow';
+    const groups = halved ? halves(b.cases) : b.cases.map((id) => [id]);
     const parts = groups.map((ids, k) => {
       const cs = ids.map((id) => byId.get(id));
-      const id = why === 'frontend' ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
+      const id = halved ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs) };
     });
     for (const p of parts) views.set(p.id, p);
@@ -293,7 +304,7 @@ async function main() {
         current = queue.shift() || null;
         if (!current) return send(res, 200, { done: true });
         currentStart = Date.now();
-        const expect = current.cases.filter((id) => (refOf(frame.id, id)?.slots?.length ?? 1) > 0).length;
+        const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
         const c0 = byId.get(current.cases[0]);
         return send(res, 200, {
           id: current.id, url: `${fake.origin}/vitro-harness/${current.id}`, dark: c0.dark !== false,
@@ -318,8 +329,28 @@ async function main() {
         delete r.png;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.ready ? '' : ' (NOT READY)'}`);
+        if (r.engine === 'web' && r.dump) {
+          // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
+          // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
+          const batch = views.get(r.batch);
+          const dpr = r.dump.dpr ?? CANVAS.density;
+          const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
+          if (bottom > r.screen.h && batch.cases.length > 1) {
+            batch.overflow = true;
+            console.warn(`  ${r.batch}: its cards run ${Math.round((bottom - r.screen.h) / dpr)} px past the screen`);
+          }
+        }
         if (r.engine === 'vitro') {
           const batch = views.get(r.batch);
+          if (batch.overflow) {
+            try {
+              await splitAgain(batch, 'overflow');
+            } catch (e) {
+              for (const id of batch.cases) failures[id] = { why: `its screen ran past the canvas, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
+            }
+            current = null;
+            return send(res, 200, {});
+          }
           if (r.dump && r.dump.native === false && batch.cases.length > 1) {
             // One card sent the whole view to HA's frontend: split the screen until that card is alone, and draw the
             // rest natively. Its own screen is kept and reported as drawn by HA's frontend on the device.
@@ -331,7 +362,9 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          writeFileSync(join(dir, 'batch.json'), JSON.stringify({ id: batch.id, cases: batch.cases, view: batch.view, frame }, null, 1));
+          writeFileSync(join(dir, 'batch.json'), JSON.stringify({
+            id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
+          }, null, 1));
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
           current = null;
@@ -468,7 +501,7 @@ async function main() {
     writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), launchLogs.join('\n').split('\n').slice(-20000).join('\n'));
   } catch (e) { console.warn(`  logcat: ${e.message}`); }
   const summary = {
-    frame: frame.id, shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
+    canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, frontend, screenMs: done,
   };
   writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
