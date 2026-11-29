@@ -3,10 +3,10 @@
 # release.yml makes releases. The changes job picks which jobs a change needs (tools/ci/changes.py; the map
 # is in docs/ci.md), and the nightly run runs them all.
 #
-#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk, others). When the
-#            libraries change, others also runs the ESPHome tests against the real aioesphomeapi client
+#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk, others)
 #   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
-#            in place), beside the tests
+#            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
+#            aioesphomeapi client
 #   app      the required check: passes only when every app-tests shard and app-apk passed (app-apk may skip)
 #   libs-api23  the libraries' lint (NewApi at minSdk 23, #151). Their androidTest checks on an API 23 emulator
 #            run in core-emulators.yml, on main and nightly only, like every emulator test (docs/ci.md)
@@ -151,6 +151,7 @@ jobs:
   app-tests:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    name: app-tests (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -228,49 +229,13 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-new.outputs.key }}
 
-      # EspHomeKeepaliveTest (#180), EspHomeActionsCameraTest (#120), EspHomeHaEventTest (#118), EspHomeCapsTimeTest (#337),
-      # EspHomeBluetoothConnectionsTest (#246) and BluetoothProxyHomeAssistantTest (#121) against the real aioesphomeapi
-      # client. They skip without ESPHOME_PYTHON, so this step fails if one skipped. About 30 s (venv
-      # from hashed wheels, then those tests only), and only when the libraries changed: in the others shard, which
-      # runs the libraries' tests and is done first. The kiosk's EspHomeApiTest uses the same
-      # client but isn't here yet. It failed once in two CI runs (#184).
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: matrix.shard == 'others' && (needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false')
-        with:
-          python-version: '3.12'
-
-      - name: Keepalive, actions, camera, event and Bluetooth proxy tests (real aioesphomeapi client)
-        if: matrix.shard == 'others' && (needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false')
-        run: |
-          esphome_api=libs/esphome-api
-          bluetooth_proxy=libs/bluetooth-proxy
-          python -m venv "$RUNNER_TEMP/esphome-venv"
-          "$RUNNER_TEMP/esphome-venv/bin/pip" install --quiet --require-hashes --only-binary :all: \
-            -r "$esphome_api/test-requirements.txt"
-          results=$esphome_api/build/test-results/test
-          reports="$results/TEST-dev.glassworks.esphome.EspHomeKeepaliveTest.xml $results/TEST-dev.glassworks.esphome.EspHomeActionsCameraTest.xml
-            $results/TEST-dev.glassworks.esphome.EspHomeHaEventTest.xml $results/TEST-dev.glassworks.esphome.EspHomeCapsTimeTest.xml
-            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml
-            $bluetooth_proxy/build/test-results/testDebugUnitTest/TEST-dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest.xml"
-          # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the Unit tests step left the task up to date.
-          # On a failure, the report's message holds the Python client's output.
-          ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --no-daemon --continue \
-            :esphome-api:test --tests dev.glassworks.esphome.EspHomeKeepaliveTest \
-            --tests dev.glassworks.esphome.EspHomeActionsCameraTest --tests dev.glassworks.esphome.EspHomeHaEventTest \
-            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest --rerun \
-            :bluetooth-proxy:testDebugUnitTest --tests dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest --rerun \
-            || { cat $reports; exit 1; }
-          for report in $reports; do
-            grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: a test skipped"; exit 1; }
-          done
-
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   # The unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels in place),
-  # beside the unit tests rather than after them.
+  # beside the unit tests rather than after them, then the ESPHome tests against the real aioesphomeapi client.
   app-apk:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false') }}
@@ -301,6 +266,42 @@ jobs:
       - name: Still updates panels in place
         run: |
           tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk
+
+      # EspHomeKeepaliveTest (#180), EspHomeActionsCameraTest (#120), EspHomeHaEventTest (#118), EspHomeCapsTimeTest (#337),
+      # EspHomeBluetoothConnectionsTest (#246) and BluetoothProxyHomeAssistantTest (#121) against the real aioesphomeapi
+      # client. They skip without ESPHOME_PYTHON, so this step fails if one skipped. About 30 s (venv
+      # from hashed wheels, then those tests only), and only when the libraries changed. Here rather than in a test shard:
+      # this job is done first, and its rule runs whenever this step's does. The kiosk's EspHomeApiTest uses the same
+      # client but isn't here yet. It failed once in two CI runs (#184).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
+        with:
+          python-version: '3.12'
+
+      - name: Keepalive, actions, camera, event and Bluetooth proxy tests (real aioesphomeapi client)
+        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
+        run: |
+          esphome_api=libs/esphome-api
+          bluetooth_proxy=libs/bluetooth-proxy
+          python -m venv "$RUNNER_TEMP/esphome-venv"
+          "$RUNNER_TEMP/esphome-venv/bin/pip" install --quiet --require-hashes --only-binary :all: \
+            -r "$esphome_api/test-requirements.txt"
+          results=$esphome_api/build/test-results/test
+          reports="$results/TEST-dev.glassworks.esphome.EspHomeKeepaliveTest.xml $results/TEST-dev.glassworks.esphome.EspHomeActionsCameraTest.xml
+            $results/TEST-dev.glassworks.esphome.EspHomeHaEventTest.xml $results/TEST-dev.glassworks.esphome.EspHomeCapsTimeTest.xml
+            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml
+            $bluetooth_proxy/build/test-results/testDebugUnitTest/TEST-dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest.xml"
+          # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the build cache holds these tests' results from a run without it.
+          # On a failure, the report's message holds the Python client's output.
+          ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --no-daemon --continue \
+            :esphome-api:test --tests dev.glassworks.esphome.EspHomeKeepaliveTest \
+            --tests dev.glassworks.esphome.EspHomeActionsCameraTest --tests dev.glassworks.esphome.EspHomeHaEventTest \
+            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest --rerun \
+            :bluetooth-proxy:testDebugUnitTest --tests dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest --rerun \
+            || { cat $reports; exit 1; }
+          for report in $reports; do
+            grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: a test skipped"; exit 1; }
+          done
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure

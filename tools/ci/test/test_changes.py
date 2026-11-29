@@ -257,11 +257,15 @@ class PrYmlSpeedUps(unittest.TestCase):
         self.assertNotIn('continue-on-error', app)
 
     def test_app_apk_and_the_esphome_tests_never_run_without_app(self):
-        """app-apk and the aioesphomeapi step only report through `app`, so their rules must sit inside its rule."""
-        app = set(changes.RULES['app'].when)
-        for key in ('app_apk', 'esphome'):
-            for pattern in changes.RULES[key].when:
-                self.assertTrue(pattern in app or any(pattern.startswith(f'{a}/') for a in app), (key, pattern))
+        """app-apk only reports through `app`, so its rule sits inside app's, and the aioesphomeapi step (in app-apk)
+        inside app-apk's."""
+        def inside(inner, outer):
+            when = changes.RULES[outer].when
+            for pattern in changes.RULES[inner].when:
+                self.assertTrue(pattern in when or any(pattern.startswith(f'{a}/') for a in when), (inner, pattern))
+        inside('app_apk', 'app')
+        inside('esphome', 'app_apk')
+        self.assertIn('aioesphomeapi client)\n', self.jobs['app-apk'])
 
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
