@@ -2147,7 +2147,10 @@ open class StackInCardView(
     /** Takes the surface off every card in [v]'s tree, so the children share this card's one surface. */
     private fun strip(v: View) {
         if (v is CardSurface) {
-            v.makeSeamless(keepBackground = keep.optBoolean("background", false), keepRadius = keep.optBoolean("border_radius", false))
+            v.makeSeamless(
+                keepBackground = keep.optBoolean("background", false), keepRadius = keep.optBoolean("border_radius", false),
+                keepBoxShadow = keep.optBoolean("box_shadow", false), keepMargin = keep.optBoolean("margin", false),
+            )
         }
         // auto-entities replaces its inner card when its matches change: the replacement shares the surface too.
         if (v is AutoEntitiesCardView) {

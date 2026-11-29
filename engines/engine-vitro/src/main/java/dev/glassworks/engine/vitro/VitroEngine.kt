@@ -775,6 +775,8 @@ class VitroEngine(
         override val view: View get() = container
 
         init {
+            // HA's own theme variables, read off the main thread before the first view resolves its theme.
+            CompatWarmup.warmTheme()
             activity.application.registerActivityLifecycleCallbacks(lifecycle)
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)

@@ -40,18 +40,23 @@ export async function probeIsland(root, caseFile, opts = {}) {
   const needsFake = (c.resources || []).some((r) => !r.startsWith(TEST_PREFIX));
   let origin = 'http://island.test';
   let now = Date.now();
-  if (needsFake) ({ origin, now } = await startFake(root, corpus, { cards: [], fixture: c.fixture, id: 'island-probe' }));
-  // The fixture's states as HA's state objects: `last_changed` in seconds from now (or now).
-  const iso = (v) => new Date(typeof v === 'number' ? now + v * 1000 : now).toISOString();
-  const states = Object.fromEntries(Object.entries(c.fixture?.states || {}).map(([id, s]) => [id, {
-    entity_id: id, state: String(s.state), attributes: s.attributes || {},
-    last_changed: iso(s.last_changed), last_updated: iso(s.last_updated ?? s.last_changed), context: { id: 'island-probe' },
-  }]));
-
-  const browser = opts.browser || await launch();
-  // The island's width on the panel: a card in a section of the frame's width.
-  const ctx = await browser.newContext({ viewport: { width: Math.min(frame.width, 500), height: frame.height }, deviceScaleFactor: frame.density, colorScheme: 'dark' });
+  let stopFake = () => {};
+  if (needsFake) ({ origin, now, stop: stopFake } = await startFake(root, corpus, { cards: [], fixture: c.fixture, id: 'island-probe' }));
+  // Everything after the fake started is inside this try, so the fake stops whatever fails (a browser that doesn't
+  // start), and a browser the caller gave stays the caller's.
+  let browser = null;
+  let ctx = null;
   try {
+    // The fixture's states as HA's state objects: `last_changed` in seconds from now (or now). A time out of range
+    // throws here, inside the try, so the fake still stops.
+    const iso = (v) => new Date(typeof v === 'number' ? now + v * 1000 : now).toISOString();
+    const states = Object.fromEntries(Object.entries(c.fixture?.states || {}).map(([id, s]) => [id, {
+      entity_id: id, state: String(s.state), attributes: s.attributes || {},
+      last_changed: iso(s.last_changed), last_updated: iso(s.last_updated ?? s.last_changed), context: { id: 'island-probe' },
+    }]));
+    browser = opts.browser || await launch();
+    // The island's width on the panel: a card in a section of the frame's width.
+    ctx = await browser.newContext({ viewport: { width: Math.min(frame.width, 500), height: frame.height }, deviceScaleFactor: frame.density, colorScheme: 'dark' });
     await ctx.route(origin + '/__vitro/island/probe', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(pageFile, 'utf8') }));
     // The island server's icons: an empty one (this probe is about the card, not MDI).
     await ctx.route((u) => u.pathname.startsWith('/__vitro/icon/'), (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>' }));
@@ -82,10 +87,33 @@ export async function probeIsland(root, caseFile, opts = {}) {
       });
       // As the panel's seed: where HA's connection is (a page asks for its subscriptions once it hears), then states.
       ws.send(JSON.stringify({ type: 'conn', connected: true, epoch: 1 }) + '\n');
+      // A card a stack-in-card holds (`in_stack`: its `keep` options): the panel says so in its theme message, as Vitro
+      // does for an island in a native stack-in-card. No css: the page keeps the theme it was written with.
+      // `opts.inStack` overrides the case's (false: the card alone).
+      const inStack = opts.inStack !== undefined ? opts.inStack : c.in_stack;
+      if (inStack) ws.send(JSON.stringify({ type: 'theme', dark: c.dark !== false, name: '', stack: inStack }) + '\n');
       const snapshot = () => ws.send(JSON.stringify({ type: 'snapshot', states }) + '\n');
       if (opts.snapshotDelayMs) setTimeout(snapshot, opts.snapshotDelayMs); else snapshot();
     });
     const page = await ctx.newPage();
+    // `timing`: Chromium's own style, layout and script time for the page, and when the card first took room, with the
+    // CPU slowed `cpuThrottle` times (a panel's CPU is several times slower than a computer's).
+    let cdp = null;
+    if (opts.timing) {
+      cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable');
+      if (opts.cpuThrottle) await cdp.send('Emulation.setCPUThrottlingRate', { rate: opts.cpuThrottle });
+      await page.addInitScript((tag) => {
+        const tick = () => {
+          const mount = document.getElementById('mount');
+          const card = mount && [...mount.children].find((e) => e.localName === tag);
+          const drawn = card && [...(card.shadowRoot ? card.shadowRoot.children : card.children)].some((e) => e.localName !== 'style' && e.getBoundingClientRect().height > 0);
+          if (drawn) { window.__vitroDrawnAt = performance.now(); return; }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }, tag);
+    }
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 200)); });
@@ -110,6 +138,17 @@ export async function probeIsland(root, caseFile, opts = {}) {
       ? await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => !k.startsWith('__vitro')).map((k) => [k, localStorage.getItem(k)])))
       : undefined;
     const out = { card: c.card.type, before, bridge: bridge(sent), tap: null, errors, storage };
+    if (cdp) {
+      const { metrics } = await cdp.send('Performance.getMetrics');
+      const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
+      const ms = (v) => Math.round((v || 0) * 10000) / 10;
+      out.timing = {
+        drawnMs: await page.evaluate(() => (window.__vitroDrawnAt ? Math.round(window.__vitroDrawnAt) : null)),
+        styleMs: ms(m.RecalcStyleDuration), layoutMs: ms(m.LayoutDuration), scriptMs: ms(m.ScriptDuration), taskMs: ms(m.TaskDuration),
+        styleRecalcs: m.RecalcStyleCount, pageBytes: readFileSync(pageFile).length,
+        rootVariables: await page.evaluate(() => [...getComputedStyle(document.documentElement)].filter((p) => p.startsWith('--')).length),
+      };
+    }
     if (opts.evaluate) {
       out.evaluated = await page.evaluate(([src, tag]) => {
         const mount = document.getElementById('mount');
@@ -128,7 +167,8 @@ export async function probeIsland(root, caseFile, opts = {}) {
     if (opts.shot) writeFileSync(opts.shot, await page.screenshot({ omitBackground: !!opts.shotTransparent }));
     return out;
   } finally {
-    await ctx.close();
-    if (!opts.browser) await browser.close();
+    if (ctx) await ctx.close().catch(() => {});
+    if (browser && !opts.browser) await browser.close().catch(() => {});
+    stopFake();
   }
 }
