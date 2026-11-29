@@ -70,6 +70,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 private fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR) =
     TextView(ctx.context).apply {
@@ -1657,8 +1658,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 t.ellipsize = TextUtils.TruncateAt.END
                 t.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             }
-            nameView.letterSpacing = 0.1f / 14f
-            secondaryView.letterSpacing = 0.4f / 12f
+            nameView.setCssLetterSpacing(0.1f / 14f)
+            secondaryView.setCssLetterSpacing(0.4f / 12f)
             val w = if (vertical) WRAP_CONTENT else MATCH_PARENT
             addView(nameView, LinearLayout.LayoutParams(w, (22.4f * ctx.dp).roundToInt()))
             addView(secondaryView, LinearLayout.LayoutParams(w, (14.4f * ctx.dp).roundToInt()))

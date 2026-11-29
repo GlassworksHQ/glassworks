@@ -45,6 +45,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /** CSS color and opacity helpers shared by the Markdown engine and other cards. */
 object MarkdownInline {
@@ -88,7 +89,7 @@ object MarkdownInline {
 class LetterSpacingSpan(val em: Float?, val px: Float?) : MetricAffectingSpan() {
     private fun applyTo(p: TextPaint) {
         val size = p.textSize
-        if (em != null) p.letterSpacing = em else if (px != null && size > 0f) p.letterSpacing = px / size
+        if (em != null) p.setCssLetterSpacing(em) else if (px != null && size > 0f) p.setCssLetterSpacing(px / size)
     }
 
     override fun updateDrawState(tp: TextPaint) = applyTo(tp)
@@ -1003,7 +1004,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         setLineSpacing(0f, 1f)
         setPadding(0, 0, 0, 0)
         if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
-        if (s.letterSpacing != 0f && s.fontSize > 0f) letterSpacing = s.letterSpacing / s.fontSize
+        if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
     }
 
     /** A run of inline content (text, inline elements, icons, images, line breaks) as one TextView. */
@@ -1263,7 +1264,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             setPadding(0, 0, 0, 0)
             maxLines = 1
             if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
-            if (s.letterSpacing != 0f && s.fontSize > 0f) letterSpacing = s.letterSpacing / s.fontSize
+            if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { typeface = tf; textSize = s.fontSize * dp }
             val fm = p.fontMetrics
             val lh = s.lineHeightPx(dp, CssLineBoxSpan.normalLineHeight(-fm.ascent, fm.descent, fm.leading, dp))

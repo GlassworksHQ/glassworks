@@ -53,7 +53,17 @@ internal object SpecialRows {
         "text" -> textRow(ctx, row)
         "weblink" -> weblinkRow(ctx, row)
         "buttons" -> buttonsRow(ctx, row, observe)
+        EntityRowConfig.ERROR_ROW -> errorRow(ctx, row)
         else -> null
+    }
+
+    /**
+     * A row HA can't make: `createRowElement` puts `hui-error-card` in its place, a card of its own within the
+     * entities card's 16 px sides (its title for an administrator alone, as on any error card).
+     */
+    private fun errorRow(ctx: VitroCardContext, row: EntityRowConfig): View = FrameLayout(ctx.context).apply {
+        setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+        addView(HaErrorCardView(ctx, row.name.orEmpty()), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     private fun text(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =

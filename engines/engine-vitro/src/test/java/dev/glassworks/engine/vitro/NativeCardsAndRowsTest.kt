@@ -158,11 +158,12 @@ class NativeCardsAndRowsTest {
             """{"type": "text", "name": "Wi-Fi", "text": "Guest", "icon": "mdi:wifi"}""",
             """{"type": "weblink", "url": "/config/integrations"}""",
             """{"type": "weblink", "name": "Docs", "url": "https://www.home-assistant.io/"}""",
-            // HA refuses a script URL: the row isn't built.
+            // HA refuses a script URL: hui-weblink-row throws "Invalid URL", and HA's error card is the row.
             """{"type": "weblink", "url": "javascript:alert(1)"}""",
         )
-        assertEquals(listOf("Wi-Fi", "Guest", "/config/integrations", "Docs"), texts(c))
-        assertEquals(listOf("mdi:wifi", "mdi:link", "mdi:link"), icons(c))
+        assertEquals(listOf("Wi-Fi", "Guest", "/config/integrations", "Docs", "Configuration error"), texts(c))
+        assertEquals(1, all(c).count { it is dev.glassworks.engine.vitro.cards.HaErrorCardView })
+        assertEquals(listOf("mdi:wifi", "mdi:link", "mdi:link", "mdi:alert-circle-outline"), icons(c))
         val docs = all(c).filterIsInstance<TextView>().first { it.text == "Docs" }
         assertTrue("a link's text is underlined", docs.paintFlags and Paint.UNDERLINE_TEXT_FLAG != 0)
         (docs.parent as View).performClick()

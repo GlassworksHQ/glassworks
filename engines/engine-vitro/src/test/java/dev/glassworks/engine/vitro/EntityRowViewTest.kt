@@ -36,6 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import kotlin.math.roundToInt
 
 /**
  * The entities card's plain row drawn as one view ([EntityRowView]): it draws what the row of four views it replaced
@@ -138,6 +139,39 @@ class EntityRowViewTest {
         put("sensor.temp", "21.456", "friendly_name" to "Living room temperature", "unit_of_measurement" to "°C", "device_class" to "temperature", "state_class" to "measurement")
         put("binary_sensor.door", "on", "friendly_name" to "Front door", "device_class" to "door")
         put("sensor.unknown", "unknown", "friendly_name" to "Mystery")
+    }
+
+    @Test
+    fun aRowsIconAndToggleFollowStateBadgeAndEntityToggle() {
+        // hui-entities-card's rows get `color: "state"`: state-badge's stateColorCss (the unavailable color when
+        // unavailable), under stateColorBrightness; ha-entity-toggle is disabled while unavailable.
+        put("light.full", "on", "friendly_name" to "Full", "brightness" to 255)
+        put("light.dim", "on", "friendly_name" to "Dim", "brightness" to 13)
+        put("light.gone", "unavailable", "friendly_name" to "Gone light")
+        put("binary_sensor.closed", "off", "friendly_name" to "Closed", "device_class" to "door")
+        put("binary_sensor.gone", "unavailable", "friendly_name" to "Gone sensor", "device_class" to "door")
+        val json = """{"type": "entities", "entities": ["light.full", "light.dim", "light.gone", "binary_sensor.closed", "binary_sensor.gone"]}"""
+        for (flat in listOf(true, false)) {
+            EntityRowView.enabled = flat
+            val (card, _) = render(json)
+            val icons: List<Int> = if (flat) {
+                all(card).filterIsInstance<EntityRowView>().map { it.iconColor }
+            } else {
+                all(card).filter { it.javaClass.simpleName == "EntityRowLayout" }
+                    .map { r -> all(r).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first().tintColor }
+            }
+            val (full, dim, goneLight, closed, goneSensor) = icons
+            val f = (13 + 245) / 500f
+            fun ch(c: Int) = (c * f).roundToInt()
+            assertEquals("a dimmed light's icon is HA's brightness filter of the full one",
+                android.graphics.Color.rgb(ch(android.graphics.Color.red(full)), ch(android.graphics.Color.green(full)), ch(android.graphics.Color.blue(full))) and 0xFFFFFF,
+                dim and 0xFFFFFF)
+            assertEquals("unavailable rows share the unavailable color", goneLight, goneSensor)
+            assertTrue("an unavailable binary sensor isn't --state-icon-color", goneSensor != closed)
+            val switches = all(card).filterIsInstance<HaSwitchView>()
+            assertEquals(listOf(true, true, false), switches.map { it.isEnabled })
+            assertEquals(0.3f, switches[2].alpha, 0.001f)
+        }
     }
 
     @Test
