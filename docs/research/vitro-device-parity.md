@@ -94,6 +94,8 @@ The corpus has grown since (#1057's `s-*` cases, HA's 2026.12 frontend), so a re
 
 ## Open questions
 
+- Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
+
 - The whole corpus: CI's `vitro-parity` shards run it on every PR. Its triage goes into issues and `open.json`,
   and the host-only artefacts (text weight) into the host harness's gates.
 - The tablet and Mirror sizes: the driver takes `--frames tablet`. The Mirror runs Android 6 and the legacy Gecko,

@@ -274,6 +274,8 @@ Text draws in the font Home Assistant's page would use. Vitro reads a `font-fami
 
 The list comes from the theme's `--ha-font-family-body` (or `--primary-font-family`), from a card's own `theme:`, or from a card-mod `font-family` on the card (`ha-card { font-family: Lora, serif; }`), which every text in the card and in the cards stacked inside it inherits. Markdown follows its sheets' `font-family` element by element.
 
+Text is set the way the panel's browser sets it: glyphs at their exact size and position, without hinting, so a size that falls between two pixels on the panel's screen draws as wide and as heavy as in Home Assistant.
+
 A few details keep this light on a small panel:
 
 - **Nothing is downloaded until it's needed.** A dashboard with no `type: css` resources makes no request at all. Otherwise Vitro reads the stylesheets the first time it draws text, as the browser loads them with the dashboard, but fetches a font only once some text uses it.

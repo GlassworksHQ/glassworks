@@ -71,12 +71,13 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 private fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR) =
     TextView(ctx.context).apply {
         textSize = sp
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, sp)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
         includeFontPadding = false
     }
 
@@ -1095,7 +1096,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         input.apply {
             hint = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
             textSize = 14f
-            typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
             setTextColor(ctx.theme.primaryTextColor)
             setHintTextColor(ctx.theme.secondaryTextColor)
             isSingleLine = true

@@ -197,7 +197,14 @@ export async function pageProbe(opts, topLevelViewCards) {
           const r = c.r;
           bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
         }
-        if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) out = out.replace(/\s+$/, '') + '…';
+        if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
+          out = out.replace(/\s+$/, '') + '…';
+          // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
+          // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
+          const r = c.r;
+          const right = r.right + (ell ? ell.width : ellipsisWidth(st));
+          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+        }
       } else if (keep[i] === null && lastLine >= 0) {
         out += ' ';
       }
