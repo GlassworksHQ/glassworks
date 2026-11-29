@@ -2298,6 +2298,16 @@
   "region": 0.38,
   "reason": "an island card's card_mod (`ha-card { background: none; border: none; }`) doesn't reach the island's own ha-card in a sections grid, so it keeps its background and border; its place and height match HA's since its slot is HA's (layout: grid, the slot's two rows)"
  },
+ "s1/x-stack-in-card-island-plain-light": {
+  "owner": "#799",
+  "issue": "#1060",
+  "pixel": 0.0181,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "an island card's icon shape is a different shade than HA's in a stack-in-card (light theme, since #1030's island theming; found by the combinations: region Δ0.11 at the icon)"
+ },
  "s1/x-vertical-stack-island-cardmod-dark": {
   "owner": "#799",
   "issue": "#1060",
