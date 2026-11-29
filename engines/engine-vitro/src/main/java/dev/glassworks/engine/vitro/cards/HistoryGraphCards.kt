@@ -2093,7 +2093,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
          * Like HA, a type the recorder doesn't know is passed on, and the recorder refuses the call.
          */
         fun readStatTypes(raw: Any?): List<String> = when (raw) {
-            is String -> if (raw.isEmpty()) DEFAULT_TYPES else listOf(raw)
+            // HA tests for a string before falsiness, so even "" is a one-item list.
+            is String -> listOf(raw)
             is JSONArray -> (0 until raw.length()).mapNotNull { raw.opt(it) as? String }
             null, JSONObject.NULL, false -> DEFAULT_TYPES
             is Number -> if (raw.toDouble() == 0.0 || raw.toDouble().isNaN()) DEFAULT_TYPES else emptyList()

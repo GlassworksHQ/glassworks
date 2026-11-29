@@ -806,8 +806,9 @@ class LovelaceModelTest {
         assertEquals(listOf("max", "bogus", "min"), StatisticsGraphCardView.readStatTypes(JSONArray("""["max", "bogus", "min"]""")))
         assertEquals(emptyList<String>(), StatisticsGraphCardView.readStatTypes(JSONArray("[]")))
         assertEquals(listOf("mean"), StatisticsGraphCardView.readStatTypes("mean"))
-        // Falsy values take the default, as `!config.stat_types` does.
-        assertEquals(6, StatisticsGraphCardView.readStatTypes("").size)
+        // HA checks for a string first, so an empty string is still a one-item list.
+        assertEquals(listOf(""), StatisticsGraphCardView.readStatTypes(""))
+        // Other falsy values take the default, as `!config.stat_types` does.
         assertEquals(6, StatisticsGraphCardView.readStatTypes(false).size)
         assertEquals(6, StatisticsGraphCardView.readStatTypes(org.json.JSONObject.NULL).size)
         assertEquals(listOf("min", "change", "mean", "max"), StatisticsGraphCardView.sortBandTypes(listOf("change", "min", "max", "mean")))
