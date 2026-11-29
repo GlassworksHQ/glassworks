@@ -453,6 +453,22 @@ class OutputTest(unittest.TestCase):
         self.assertIn("`tile-a.png` in the run's report artifact", c["body"])
         self.assertNotIn("](/", c["body"])
 
+    def test_a_token_that_cant_upload_files_without_strips(self):
+        # CI's GITHUB_TOKEN (issues: write) can't upload attachments: the first create fails before filing anything,
+        # and the run files every issue without strips instead of stopping.
+        rd = self.fx.host_report([host("tile-a", pixel=0.03), host("glance-a", region=0.5)])
+        os.environ["FAKE_GH_ATTACH"] = "refused"
+        try:
+            code, _ = self.fx.run(rd, "--apply")
+        finally:
+            del os.environ["FAKE_GH_ATTACH"]
+        self.assertEqual(code, 0)
+        creates = self.fx.calls("create")
+        self.assertEqual(len(creates), 2)
+        for c in creates:
+            self.assertNotIn("--attach", c["args"])
+            self.assertIn("in the run's report artifact", c["body"])
+
     def test_no_report(self):
         code, md = self.fx.run(os.path.join(self.tmp.name, "nothing"))
         self.assertEqual(code, 0)
