@@ -14,7 +14,7 @@
   "light.light_on_dimmed": "on"
  },
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-entity-card",
   "entity": ""

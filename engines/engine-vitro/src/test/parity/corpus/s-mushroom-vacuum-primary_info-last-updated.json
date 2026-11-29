@@ -14,7 +14,7 @@
   "vacuum.vacuum_docked": "docked"
  },
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-vacuum-card",
   "entity": "vacuum.vacuum_docked",

@@ -14,7 +14,7 @@
   "select.select_option": "Eco"
  },
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-select-card",
   "entity": "select.select_option",

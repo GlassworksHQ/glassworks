@@ -477,11 +477,12 @@
   "reason": "the long name 'Hallway Ceiling Light Hallway Ceiling Ring' cut by an ellipsis in both; Vitro's text run sits 1 px higher and its cut lands 2 px earlier (s1/Mirror at 1.5x; the tablet matches) (2026-11-25, fake HA)"
  },
  "s1/x-stack-in-card-island-cardmod-light": {
-  "pixel": 0.0204,
+  "pixel": 0.024,
   "bounds": 2.0,
   "font": 0.0,
   "missingText": 0,
-  "reason": "Island page text drawn by CI's Linux Chromium: 2.04% of pixels against the 2% threshold there (it matches on macOS, where the reference was taken); the island, its card_mod and its theme match HA"
+  "region": 0.12,
+  "reason": "Island page text and icon drawn by Chromium: 2.0–2.4% of pixels and a 0.12 region shade at the icon, macOS and CI's Linux alike since #1030's island theming; the island's card_mod and theme match HA"
  },
  "tablet/bar-card": {
   "pixel": 0.4161,

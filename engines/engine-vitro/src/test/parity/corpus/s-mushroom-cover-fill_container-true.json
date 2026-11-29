@@ -14,7 +14,7 @@
   "cover.cover_open_position": "open"
  },
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-cover-card",
   "entity": "cover.cover_open_position",

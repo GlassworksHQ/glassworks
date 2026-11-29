@@ -15,7 +15,7 @@
   "switch.switch_on": "on"
  },
  "route": "island",
- "compare": "route",
+ "islands": true,
  "card": {
   "type": "custom:mushroom-chips-card",
   "chips": [

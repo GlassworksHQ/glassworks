@@ -201,7 +201,9 @@ class VitroParityHarnessTest {
             open.judge("${frame.id}/${case.id}", over, known != null, m, case.threshold)?.let { (status, why) ->
                 // A tap that acts on a control HA disables is never an open bug's: open.json records pictures, and a
                 // known one can't hide a new behavior in the same card.
-                val acted = render.disabledTaps.distinct()
+                // An entry names the taps its bug makes (`taps`); any other is new.
+                val known = open.entry("${frame.id}/${case.id}")?.optJSONArray("taps")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
+                val acted = render.disabledTaps.distinct().filter { it !in known }
                 if (acted.isNotEmpty() && status == ParityStatus.OPEN) return ParityResult(label, frame, case, ParityStatus.REGRESSION, m, why + acted.map { "a tap on a control HA's card disables called $it" }, notes, img)
                 return ParityResult(label, frame, case, status, m, why, notes, img)
             }

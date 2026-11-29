@@ -1,0 +1,149 @@
+{
+ "case": "t-plant-status-available-to-unavailable",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 125
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 108.39,
+   "type": "hui-plant-status-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Window Fern",
+   "x": 17,
+   "y": 26,
+   "w": 138.66,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "plant.window_fern": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Window Fern",
+    "restored": true
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "plant"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.plant.entity_component._.state.ok": "OK",
+    "component.plant.entity_component._.state.problem": "Problem"
+   },
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "plant.window_fern": {
+   "s": "problem",
+   "a": {
+    "problem": "moisture low",
+    "sensors": {
+     "moisture": "sensor.fern_moisture",
+     "temperature": "sensor.fern_temperature",
+     "brightness": "sensor.fern_light",
+     "conductivity": "sensor.fern_conductivity"
+    },
+    "unit_of_measurement_dict": {
+     "moisture": "%",
+     "temperature": "°C",
+     "brightness": "lx",
+     "conductivity": "µS/cm"
+    },
+    "moisture": 12,
+    "temperature": 21.5,
+    "brightness": 1830,
+    "conductivity": 410,
+    "friendly_name": "Window Fern"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "sensor.fern_conductivity": {
+   "s": "410",
+   "a": {
+    "unit_of_measurement": "µS/cm",
+    "friendly_name": "Fern Conductivity"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "sensor.fern_light": {
+   "s": "1830",
+   "a": {
+    "unit_of_measurement": "lx",
+    "device_class": "illuminance",
+    "friendly_name": "Fern Light"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "sensor.fern_moisture": {
+   "s": "12",
+   "a": {
+    "unit_of_measurement": "%",
+    "friendly_name": "Fern Moisture"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "sensor.fern_temperature": {
+   "s": "21.5",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Fern Temperature"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "controls": {
+  "total": 0,
+  "enabled": 0
+ }
+}

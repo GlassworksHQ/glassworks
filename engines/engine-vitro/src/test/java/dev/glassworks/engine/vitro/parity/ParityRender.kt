@@ -304,7 +304,9 @@ class FixtureHttp(
                 ex.sendResponseHeaders(200, bytes.size.toLong())
                 ex.responseBody.use { it.write(bytes) }
             } else {
-                missing += path
+                // What an island's card script asks for besides pictures (Bubble Card's bubble-modules.yaml) isn't
+                // a capture input: HA's page got nothing for it either.
+                if (!path.startsWith("/local/") || Regex("(?i)\\.(png|jpe?g|gif|svg|webp|bmp|ico)$").containsMatchIn(path)) missing += path
                 ex.sendResponseHeaders(404, -1)
                 ex.close()
             }
@@ -440,7 +442,20 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
                     fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, ref?.now ?: System.currentTimeMillis()) { main.post { done(it) } } },
-                    callWs = { msg, done -> ws.call(msg) { ok, result, error -> main.post { done(ok, result, error) } } },
+                    callWs = { msg, done ->
+                        when {
+                            // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control
+                            // probe counts, answered as HA would.
+                            msg.optString("type") == "call_service" -> {
+                                serviceCalls += "${msg.optString("domain")}.${msg.optString("service")} ${msg.optJSONObject("service_data") ?: ""}".trim()
+                                main.post { done(true, JSONObject(), null) }
+                            }
+                            // An island card's own command HA's page never made for it (Bubble Card's module list): HA's
+                            // "unknown command", not a graph call that differs.
+                            islands && ws.find(msg) == null -> main.post { done(false, null, JSONObject().put("code", "unknown_command").put("message", "Unknown command.")) }
+                            else -> ws.call(msg) { ok, result, error -> main.post { done(ok, result, error) } }
+                        }
+                    },
                     subscribeWs = { msg, onEvent, onError -> ws.subscribe(msg, { main.post(it) }, onEvent, onError) },
                     // HaDashboardClient's held forecast, answered from HA's own `weather/subscribe_forecast`.
                     subscribeForecast = { entityId, type, onForecast ->

@@ -122,6 +122,8 @@ object ParityIslands {
             val canvas = Canvas(bmp)
             islands.forEachIndexed { i, island ->
                 val png = File(out, "island-$i.png")
+                // the card drew nothing in its island page: nothing to lay over
+                if (!png.isFile && shown["island-$i"]?.optBoolean("empty") == true) return@forEachIndexed
                 if (!png.isFile) return null to "island $i: no shot (${log.lines().firstOrNull { "island-$i" in it }.orEmpty().take(300)})"
                 val shot = BitmapFactory.decodeFile(png.path) ?: return null to "island $i: unreadable shot"
                 val (x, y) = ParityViews.offsetIn(root, island)

@@ -1,0 +1,57 @@
+{
+ "title": "feature:fan-speed: fan.fan_on_speed appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "fan.fan_on_speed": "on"
+ },
+ "transition": {
+  "states": {
+   "fan.fan_on_speed": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 67,
+     "percentage_step": 33.333333333333336,
+     "supported_features": 49,
+     "friendly_name": "Bedroom Ceiling Fan"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:195 disabled",
+   "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:195 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:217 disabled",
+   "src/panels/lovelace/card-features/hui-fan-speed-card-feature.ts:217 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "fan.fan_on_speed",
+  "features": [
+   {
+    "type": "fan-speed"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [
+   {
+    "ei": "fan.fan_on_speed",
+    "pl": "demo",
+    "di": "dev-bedroom",
+    "en": "Ceiling Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom",
+    "name": "Bedroom"
+   }
+  ]
+ }
+}
