@@ -70,6 +70,25 @@ object ParityIslands {
 
     fun server(haBase: String) = VitroIslandServer(session = { haBase to TOKEN })
 
+    /**
+     * HA's own Roboto (the pinned frontend's `static/fonts/roboto`): the font an island page draws in by default,
+     * Android's system sans on a panel. Headless Chromium on a desk or CI has none, so island-shot.mjs adds these faces
+     * as capture.mjs adds them to HA's page. From the cache, else fetched and checked by frontend_pin.py (once per
+     * cache); null when that fails, and the island draws in Chromium's own sans.
+     */
+    private val roboto: File? by lazy {
+        fun fonts(dir: File) = File(dir, "static/fonts/roboto").takeIf { File(it, "Roboto-Regular.woff2").isFile }
+        cache.parentFile.listFiles { f -> f.isDirectory && f.name.startsWith("hass_frontend-") }
+            ?.sortedByDescending { it.name }
+            ?.firstNotNullOfOrNull { fonts(File(it, "hass_frontend")) }
+            ?: runCatching {
+                val p = ProcessBuilder(System.getenv("PYTHON") ?: "python3", File(RepoFiles.root, "tools/vitro-parity/frontend_pin.py").path)
+                    .redirectErrorStream(true).start()
+                val path = p.inputStream.bufferedReader().readText().trim().lines().lastOrNull().orEmpty()
+                if (p.waitFor(300, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0) fonts(File(path)) else null
+            }.getOrNull()
+    }
+
     fun page(activity: Activity): RecordingPage = RecordingPage(activity)
 
     private fun urlOf(card: WebIslandCardView): String =
@@ -78,9 +97,10 @@ object ParityIslands {
     /**
      * Draws every island under [root] in Chromium while the main looper keeps turning (the bridge posts to it: states
      * go out, the page's height comes back and the island resizes), then runs [relayout] and lays the shots over
-     * [bitmap]'s islands. Returns what went wrong, or null.
+     * [bitmap]'s islands. Returns what went wrong, or null. [nowMs] is the instant HA's page was frozen at (the reference's
+     * "now"): each island page's clock stands still there too, so a relative time ("35 minutes ago") reads as HA's did.
      */
-    fun shoot(root: View, density: Float, dark: Boolean, relayout: () -> Unit, bitmapAfter: () -> Bitmap, texts: MutableMap<View, String> = HashMap()): Pair<Bitmap?, String?> {
+    fun shoot(root: View, density: Float, dark: Boolean, relayout: () -> Unit, bitmapAfter: () -> Bitmap, texts: MutableMap<View, String> = HashMap(), nowMs: Long? = null): Pair<Bitmap?, String?> {
         val islands = ParityViews.all(root).filterIsInstance<WebIslandCardView>().filter { it.isShown && it.width > 0 }.toList()
         // None shown (a conditional that hides its island, a card the compat rule kept native): Vitro's render as it
         // is, which the comparison then judges against HA's.
@@ -91,9 +111,12 @@ object ParityIslands {
             val jobs = JSONArray()
             islands.forEachIndexed { i, island ->
                 jobs.put(JSONObject().put("name", "island-$i").put("url", urlOf(island)).put("width", island.width / density.toDouble())
-                    .put("density", density.toDouble()).put("dark", dark).put("png", File(out, "island-$i.png").path))
+                    .put("density", density.toDouble()).put("dark", dark).put("png", File(out, "island-$i.png").path)
+                    .apply { if (nowMs != null) put("now", nowMs) })
             }
-            val job = File(out, "job.json").apply { writeText(JSONObject().put("islands", jobs).toString()) }
+            val job = File(out, "job.json").apply {
+                writeText(JSONObject().put("islands", jobs).apply { roboto?.let { put("roboto", it.path) } }.toString())
+            }
             var result: Pair<Int, String>? = null
             var failure: Throwable? = null
             val runner = thread {

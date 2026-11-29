@@ -1715,6 +1715,33 @@ class VitroEngineTest {
         }
     }
 
+    /**
+     * HA's `ha-state-icon` draws the icon HA's icon data gives each state (a number's `mdi:ray-vertex`, an on switch's
+     * `mdi:toggle-switch-variant`): the island's stand-in gets the one Vitro's own cards draw, beside each state, and
+     * none for a state that names its own `icon` (the stand-in reads that first) (#1089, #1092).
+     */
+    @Test
+    fun anIslandGetsTheIconHaGivesEachStateBesideIt() {
+        val store = EntityStore().apply {
+            applyStatesArray(org.json.JSONArray()
+                .put(JSONObject().put("entity_id", "number.level").put("state", "40").put("attributes", JSONObject()))
+                .put(JSONObject().put("entity_id", "switch.heater").put("state", "on").put("attributes", JSONObject()))
+                .put(JSONObject().put("entity_id", "light.lamp").put("state", "on").put("attributes", JSONObject().put("icon", "mdi:lamp"))))
+        }
+        val island = islandWith(store, """{"type": "custom:button-card", "entity": "switch.heater"}""")
+        val sent = mutableListOf<JSONObject>()
+        island.seedInitialStates { sent += it }
+        val icons = sent.single().getJSONObject("icons")
+        assertEquals("mdi:ray-vertex", icons.getString("number.level"))
+        assertEquals("mdi:toggle-switch-variant", icons.getString("switch.heater"))
+        assertFalse(icons.has("light.lamp"))
+        // A patch carries the new state's icon, and a removed entity's goes as null.
+        store.putLocal(EntityState("switch.heater", "off", emptyMap()))
+        assertEquals("mdi:toggle-switch-variant-off", island.patchFor(setOf("switch.heater"))!!.getJSONObject("icons").getString("switch.heater"))
+        island.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "switch.gone")) {}
+        assertTrue(island.patchFor(setOf("switch.gone"))!!.getJSONObject("icons").isNull("switch.gone"))
+    }
+
     @Test
     fun anIslandNamingItsEntitiesStillSeesTheWholeStoreButOnlyFollowsItsOwn() {
         val store = storeWith("light.lounge_lamp", "light.kitchen")

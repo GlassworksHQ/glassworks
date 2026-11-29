@@ -19,6 +19,8 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
     // A view the probe recognizes: lib/slots.mjs looks for its views by name.
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
     assert.equal(r.slots.length, 1);
+    // No HA view drawn: a page still loading, as far as the run can tell.
+    assert.equal(r.loaded, false);
     const [ell, clip, clamp, short] = r.texts;
     assert.match(ell.visible, /^Hallway Ceil.*…$/);
     assert.equal(ell.ellipsized, true);
@@ -28,6 +30,32 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
     assert.ok(clamp.visible.endsWith('…'), clamp.visible);
     assert.equal(short.visible, 'Short');
     assert.equal(short.ellipsized, false);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("loaded: HA's view drawn, with or without cards", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<home-assistant></home-assistant>');
+    assert.equal((await page.evaluate(probe)).loaded, false);
+    // A masonry view that has rendered (its shadow root) and shows no card: loaded, no slots.
+    await page.evaluate(() => {
+      const view = document.createElement('hui-view');
+      view.appendChild(document.createElement('hui-masonry-view')).attachShadow({ mode: 'open' });
+      document.querySelector('home-assistant').attachShadow({ mode: 'open' }).appendChild(view);
+    });
+    const r = await page.evaluate(probe);
+    assert.equal(r.loaded, true);
+    assert.equal(r.slots.length, 0);
+    // A custom view's layout (layout-card's) under hui-view counts too.
+    await page.setContent('<hui-view><grid-layout></grid-layout></hui-view>');
+    await page.evaluate(() => document.querySelector('grid-layout').attachShadow({ mode: 'open' }));
+    assert.equal((await page.evaluate(probe)).loaded, true);
   } finally {
     await browser.close();
   }

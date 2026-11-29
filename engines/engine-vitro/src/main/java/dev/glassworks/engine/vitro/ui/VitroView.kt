@@ -2294,26 +2294,65 @@ class VitroView(
                 continue
             }
             // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
-            // collapsible controls has a row more while its entity is active, which HA's grid redraws as the state
-            // changes: this slot can't follow it yet, so the card's own height decides it (#1023).
-            val planned = HaGridSize.of(card, stateForBuild(card)).let { g ->
-                if (card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
-                    card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
-                ) g.copy(rows = null) else g
-            }
-            val islandGrid = dev.glassworks.engine.vitro.cards.IslandGrid(planned.rows?.let { r -> r * (rowHeight + rowGap) - rowGap })
+            // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
+            // as the state changes: a native card's slot follows it ([followMushroomRows]). An island can't be told a
+            // new height yet, so there the card's own height decides it.
+            val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
+                card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
+            val planned = HaGridSize.of(card, stateForBuild(card))
+            val islandGrid = dev.glassworks.engine.vitro.cards.IslandGrid(
+                if (collapsible) null else planned.rows?.let { r -> r * (rowHeight + rowGap) - rowGap },
+            )
             val built = buildCard(card, ctx, fillViewport = false, layout = "grid", islandGrid = islandGrid)
+            val inIsland = collapsible && islandsIn(built).isNotEmpty()
             // A card that failed to build takes hui-error-card's size (its grid_options still apply), as in HA.
-            val size = if (built is ErrorCardView) HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card)) else planned
+            val size = when {
+                built is ErrorCardView -> HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card))
+                inIsland -> planned.copy(rows = null)
+                else -> planned
+            }
             val cardView = wrapVisibility(card, built, ctx)
             slotCards[cardView] = card
             cacheCardAsLayer(cardView, card, ctx)
             startCamerasEarly(cardView)
+            val span = size.columns?.coerceAtMost(columns) ?: columns
             val fixed = size.rows?.let { r -> px(r * (rowHeight + rowGap) - rowGap) }
             // `grid-row: span var(--row-size, 1)`: a card with a fixed number of rows spans them.
-            grid.addView(cardView, HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, fixed, size.rows ?: 1))
+            grid.addView(cardView, HaGridLayout.LayoutParams(span, fixed, size.rows ?: 1))
+            if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, span, size.rows) { r -> px(r * (rowHeight + rowGap) - rowGap) }
         }
         return grid
+    }
+
+    /**
+     * A Mushroom card with `collapsible_controls` in a sections grid: its slot takes the rows `getGridOptions` gives
+     * for each state of its entity (the controls' row only while it's active, [HaGridSize.mushroomGrid]), as HA's grid
+     * sizes it again on every state. [rows] is the slot's rows as built; [height] gives the px a number of rows spans.
+     */
+    private fun followMushroomRows(card: CardConfig, slot: View, span: Int, rows: Int?, height: (Int) -> Int) {
+        val eid = card.entity ?: return
+        var current = rows
+        fun update() {
+            val next = HaGridSize.of(card, store[eid]).rows
+            if (next == current) return
+            current = next
+            slot.layoutParams = HaGridLayout.LayoutParams(span, next?.let(height), next ?: 1)
+        }
+        fun subscribe() = store.subscribe(eid) { _ -> post { update() } }
+        var unsub: (() -> Unit)? = subscribe()
+        slot.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                // Back after a detach: listen again, and take the rows of what changed meanwhile.
+                if (unsub == null) {
+                    unsub = subscribe()
+                    update()
+                }
+            }
+            override fun onViewDetachedFromWindow(v: View) {
+                unsub?.invoke()
+                unsub = null
+            }
+        })
     }
 
     /**

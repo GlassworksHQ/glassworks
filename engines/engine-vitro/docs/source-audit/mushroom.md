@@ -83,14 +83,37 @@ branch.
 | C1 | `getWeatherStateSVG(state)` for a state with no picture | An empty 17 × 17 `<svg>` that keeps its box | The icon box kept, drawn empty | wrong (a cloud glyph) | match | `m-mushroom-chip-weather-unavailable` |
 | C2 | `show_temperature` without a `temperature` attribute | `formatEntityAttributeValue`: "Unknown" | `weatherChipLabel` | missing (no text) | match | same |
 
+## Cards with controls: where the parts sit (`shared/card.ts`, `shared/state-item.ts`, `utils/base-card.ts`)
+
+The arms behind the parity bugs of the light, fan, vacuum and climate cards. Before: `exp/vitro` at 651256853.
+
+| # | Arm | Mushroom | Vitro | Before | After | Checked by |
+|---|---|---|---|---|---|---|
+| L1 | `layout: horizontal`: `.container.horizontal > *` are `flex: 1`, and the actions keep `padding-right: var(--control-spacing)` (10 px, border box) | The halves split what that padding leaves: the state item is (width - 10) / 2 wide, the slider runs from there to 10 px before the end | `MushroomShellCardView`: the actions' end padding is a margin the weights share out after; the state item's container keeps its 10 px on both sides inside its half | wrong (even halves: the slider started 5 px late) | match | `mushroom-light-horizontal`, `m-mushroom-light-horizontal-*`, `MushroomShellLayoutTest.theHorizontalSliderStartsWhereMushroomsHalvesSplitTheRow` |
+| L2 | Vacuum `isCommandsControlVisible`: no `commands`, no `.actions` | One row, the state item filling it | `MushroomVacuumCardView.render` | wrong (an empty actions block took 12 px and cut "Docked" at the card's edge) | match | `s-mushroom-vacuum-*`, `t-mushroom-vacuum-*`, `MushroomShellLayoutTest.aVacuumWithoutCommandsKeepsItsStateLineInsideItsOneRow` |
+| L3 | `getGridOptions` with `collapsible_controls`: the controls' row counts only while `isActive` | HA's grid sizes the slot again on every state: 2 rows while on, 1 while off | `VitroView.followMushroomRows`; an island in the slot still takes its own height | wrong (the card's own height: 10 px short and its info 8 px high) | match | `m-mushroom-light-collapsible-light-on-dimmed`, `MushroomShellLayoutTest.aCollapsibleCardsGridSlotFollowsItsEntitysState` |
+| L4 | Fan `hasControls`: any of its three options, whatever the fan supports | A fan without speeds keeps the controls' row in its grid size | `HaGridSize.mushroomCardHasControls` | match (fixed before this pass) | match | `m-mushroom-fan-fan-on-no-speed` |
+| L5 | Climate `renderActionBadge` | `mushroom-badge-icon` on the shape's top right, `--main-color` the action's | `MushroomClimateCardView.render` | match (fixed before this pass) | match | `s-mushroom-climate-*` (`name-empty` waits on the empty name, #1036) |
+
+## Cards in an island
+
+A Mushroom card Vitro sends to an island is drawn by Mushroom itself, on the island page's stand-ins for HA's elements.
+What differed was the page's, not Mushroom's.
+
+| # | What | HA's page | Island page | Before | After | Checked by |
+|---|---|---|---|---|---|---|
+| I1 | The body font | `--ha-font-family-body` (`Roboto, Noto, sans-serif`), smoothed by `--ha-font-smoothing` | `WebIslandCardView`'s page style: the theme's body font, as Vitro's own cards (`VitroFonts`) | wrong (Inter: every text wider and the cards' texts off) | match | the `s-mushroom-*` island cases |
+| I2 | `ha-state-icon` with no icon of its own | HA's icon data for the state (registry, integration, device class: a number's `mdi:ray-vertex`, an on switch's `mdi:toggle-switch-variant`) | The panel's own resolution (`MdiIcons.resolveIconName`) sent beside each state (`icons` in snapshot and patch) | wrong (a domain table: `mdi:bookmark`, `mdi:flash`) | match | `s-mushroom-number-*`, `s-mushroom-chips-*`, `VitroEngineTest.anIslandGetsTheIconHaGivesEachStateBesideIt` |
+| I3 | `ha-icon` size | `--mdc-icon-size` where the icon sits (a chip's `0.5em` of 36 px) | The stand-in's width and height are `var(--mdc-icon-size, 24px)` | wrong (read once, often before the chip slotted it: 24 px) | match | `s-chip-*` |
+| I4 | Relative times ("35 minutes ago") | The capture freezes the page's clock at the reference's `now` | The harness's island shot freezes the island page's clock there too (`island-shot.mjs`); on a panel both run on the real clock | harness gap | match | the `*-last-changed`, `*-last-updated` island cases |
+
 ## Not audited yet
 
 | Card | Known before this audit | Open parity bugs left |
 |---|---|---|
-| Light | Collapsible controls sit about 8 px high; the horizontal slider is a few px narrow | `m-mushroom-light-collapsible-light-on-dimmed`, `mushroom-light-horizontal`, `m-mushroom-light-horizontal-*` |
-| Fan | `show_percentage_control` on a fan without speeds keeps two rows in Mushroom | `m-mushroom-fan-fan-on-no-speed` |
+| Light, fan | Their layout arms are L1 to L4 above | — |
 | Person, lock, media player, humidifier | Routed to their island when Mushroom is a resource (`baseline.json` says how they differ) | — |
-| Cover, climate, alarm, vacuum, number, select, title, chips (other than the weather chip), empty | Match the state matrix | — |
+| Cover, climate, alarm, vacuum, number, select, title, chips (other than the weather chip), empty | Match the state matrix; the vacuum's and climate's layout arms are L2 and L5 above | — |
 
 ## Totals for what this pass audited
 

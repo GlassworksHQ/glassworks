@@ -143,49 +143,46 @@ object ParityGates {
     /** One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px). */
     data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int)
 
-    /** A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. */
-    data class TextPair(val web: Run, val vitro: Run?, val problems: List<String>)
+    /**
+     * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run
+     * with text the web doesn't show (its [web] is the run itself, its problem starts with [EXTRA]), [extra] is where
+     * that text is: character ranges of its shown text (whitespace collapsed and trimmed), for [matchedBoxes].
+     */
+    data class TextPair(val web: Run, val vitro: Run?, val problems: List<String>, val extra: List<IntRange> = emptyList())
 
     private fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim()
 
     /**
-     * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), then a Vitro run that
-     * shows it inside a longer string (Vitro draws "Desk Lamp · 35 min" in one view where HA has two nodes), then one
-     * whose full text is the same but shows other characters (cut elsewhere, by another ellipsis, on more lines). Each
-     * Vitro run is used once for an exact match. Problems: the visible text differs, the ellipsis is elsewhere, the line
-     * count differs, or Vitro shows nothing like it. [described] is the text Vitro draws on a canvas and describes for
-     * screen readers (a dial's value): a web run found there is present, with nothing more to compare.
+     * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), for every web run
+     * before any other kind, so a short label inside a longer one ("Light" before "Hall Light") can't take the Vitro run
+     * the longer one shows whole. Then a Vitro run that shows it inside a longer string (Vitro draws "Desk Lamp · 35 min"
+     * in one view where HA has two nodes), then one whose full text is the same but shows other characters (cut
+     * elsewhere, by another ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
+     * visible text differs, the ellipsis is elsewhere, the line count differs, or Vitro shows nothing like it.
+     * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
+     * there is present, with nothing more to compare.
      */
     fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList()): List<TextPair> {
         // What of each Vitro run no web run has claimed yet: a web run takes its own occurrence, so one Vitro run never
-        // stands for two identical web runs, and what's left at the end is text Vitro shows and the web doesn't.
-        val left = vitro.map { norm(it.visible) }.toMutableList()
-        fun take(k: Int, range: IntRange) { left[k] = left[k].removeRange(range).let { (it.take(range.first) + " " + it.drop(range.first)) } }
-        val out = ArrayList<TextPair>()
-        for (wr in web) {
+        // stands for two identical web runs, and what's left at the end is text Vitro shows and the web doesn't. A claimed
+        // character becomes a space, so what's left keeps the run's own offsets (for [TextPair.extra]).
+        val shown = vitro.map { norm(it.visible) }
+        val left = shown.toMutableList()
+        fun take(k: Int, range: IntRange) { left[k] = left[k].replaceRange(range, " ".repeat(range.last - range.first + 1)) }
+        fun takeAll(k: Int) { left[k] = " ".repeat(left[k].length) }
+        // A web run no Vitro run shows exactly: inside a longer run, described, the same text shown otherwise, or none.
+        fun partOrNone(wr: Run): TextPair {
             val wv = norm(wr.visible)
-            val exact = vitro.indices.firstOrNull { left[it] == wv && norm(vitro[it].visible) == wv }
-            if (exact != null) {
-                left[exact] = ""
-                val v = vitro[exact]
-                val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
-                out += TextPair(wr, v, p)
-                continue
-            }
             // A word inside a longer run at word boundaries; a symbol alone ("°" after HA's "21") anywhere in it.
             val symbol = wv.none { it.isLetterOrDigit() }
             val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex("(?<=^|\\W)" + Regex.escape(wv) + "(?=\\W|$)")
             val inside = if (wv.contains('…')) null else vitro.indices.firstOrNull { k -> !vitro[k].visible.contains('…') && pattern.containsMatchIn(left[k]) }
             if (inside != null) {
                 take(inside, pattern.find(left[inside])!!.range)
-                out += TextPair(wr, vitro[inside], emptyList())
-                continue
+                return TextPair(wr, vitro[inside], emptyList())
             }
             val d = described.firstOrNull { norm(it).contains(wv) }
-            if (d != null) {
-                out += TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
-                continue
-            }
+            if (d != null) return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
             // Two cuts of one text share their start.
@@ -198,22 +195,70 @@ object ParityGates {
                 }
             if (sameText != null) {
                 val v = vitro[sameText]
-                left[sameText] = ""
+                takeAll(sameText)
                 val why = when {
                     wv.contains('…') || v.visible.contains('…') -> "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                     else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                 }
-                out += TextPair(wr, v, listOf(why))
-                continue
+                return TextPair(wr, v, listOf(why))
             }
-            out += TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
+            return TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
         }
+        val out = arrayOfNulls<TextPair>(web.size)
+        for ((i, wr) in web.withIndex()) {
+            val wv = norm(wr.visible)
+            val exact = vitro.indices.firstOrNull { left[it] == wv && shown[it] == wv } ?: continue
+            takeAll(exact)
+            val v = vitro[exact]
+            val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
+            out[i] = TextPair(wr, v, p)
+        }
+        for ((i, wr) in web.withIndex()) {
+            if (out[i] != null) continue
+            out[i] = partOrNone(wr)
+        }
+        val pairs = out.filterNotNull().toMutableList()
         // Text Vitro shows that no web run accounts for (a word or a number; separators and lone symbols aside).
         for ((k, rest) in left.withIndex()) {
             val extra = rest.replace(Regex("\\s+"), " ").trim()
-            if (extra.count { it.isLetterOrDigit() } >= 2) out += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"))
+            if (extra.count { it.isLetterOrDigit() } < 2) continue
+            val ranges = Regex("\\S+").findAll(rest).map { it.range }.toList()
+            pairs += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"), ranges)
         }
-        return out
+        return pairs
+    }
+
+    /**
+     * The parts of [run]'s box (x, y, w, h px) that show text the web shows too, for the ink and shape gates' text mask:
+     * the box less [extra] ([TextPair.extra], the characters only Vitro shows), which stays in those gates. On one line
+     * each part is the box's slice by character share (an estimate: glyphs differ in width), widened by half a
+     * character on each side so the shared glyphs' edges stay masked. A run on more lines keeps its whole box (where its
+     * lines break isn't in the dump); a run whose every word is extra has no part.
+     */
+    fun matchedBoxes(run: Run, extra: List<IntRange>): List<IntArray> {
+        val box = run.box ?: return emptyList()
+        val shown = norm(run.visible)
+        if (extra.isEmpty()) return listOf(box)
+        val isExtra = BooleanArray(shown.length).also { e -> for (r in extra) for (c in r) if (c in e.indices) e[c] = true }
+        // The matched characters: each stretch with no extra character in it, whitespace at its ends dropped.
+        val parts = ArrayList<IntRange>()
+        var c = 0
+        while (c < shown.length) {
+            if (isExtra[c] || shown[c].isWhitespace()) { c++; continue }
+            var e = c
+            while (e + 1 < shown.length && !isExtra[e + 1]) e++
+            val next = e + 1
+            while (shown[e].isWhitespace()) e--
+            parts += c..e
+            c = next
+        }
+        if (parts.isEmpty()) return emptyList()
+        if (run.lines > 1) return listOf(box)
+        val per = box[2].toDouble() / shown.length
+        return parts.map { r ->
+            val x0 = max(0.0, (r.first - 0.5) * per).toInt(); val x1 = min(box[2].toDouble(), (r.last + 1.5) * per).roundToInt()
+            intArrayOf(box[0] + x0, box[1], x1 - x0, box[3])
+        }
     }
 
     /** The start of the problem [matchTexts] gives a Vitro run (its [TextPair.web] is the run itself) with text the web doesn't show. */
