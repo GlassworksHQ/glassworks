@@ -12,7 +12,7 @@
  * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
  * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko and Blink cut:
  * the characters that end past the content edge less the ellipsis's width go), `lines` (line boxes shown), `box` (the
- * shown characters' bounds) and its font.
+ * shown characters' bounds) and its font. `loaded`: whether HA has drawn the view at all.
  */
 export async function pageProbe(opts, topLevelViewCards) {
   if (opts && opts.freeze) {
@@ -35,6 +35,12 @@ export async function pageProbe(opts, topLevelViewCards) {
   const all = [];
   const walkAll = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walkAll(e.shadowRoot); });
   walkAll(document);
+  // Whether HA has drawn the view: its layout element (masonry, sections, panel, sidebar, or a custom view's, a
+  // `hui-view`'s child) has rendered. No slots on a drawn view is a view with no card shown; on a page that hasn't
+  // drawn one yet it's a page still loading, which the run keeps waiting for (ScreenReadiness).
+  const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
+  const loaded = all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
+    && !!e.shadowRoot && e.hasUpdated !== false);
   const slots = [];
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
   sections.forEach((sec, si) => {
@@ -217,7 +223,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   if (slots.length) walk(document.body);
   return {
-    slots, texts, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

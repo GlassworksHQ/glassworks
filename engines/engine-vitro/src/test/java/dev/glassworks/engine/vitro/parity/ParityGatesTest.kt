@@ -77,6 +77,43 @@ class ParityGatesTest {
     }
 
     @Test
+    fun exactMatchesAreReservedBeforePartialOnes() {
+        // "Light" comes first and sits inside "Hall Light": the exact pair is "Hall Light"'s, and "Light" has no run left.
+        val pairs = ParityGates.matchTexts(listOf(run("Light"), run("Hall Light")), listOf(run("Hall Light")))
+        assertEquals(2, pairs.size)
+        assertEquals("not in Vitro: “Light”", pairs[0].problems.single())
+        assertTrue(pairs[1].problems.toString(), pairs[1].problems.isEmpty())
+        assertEquals("Hall Light", pairs[1].vitro?.visible)
+        // In the other order nothing changes, and a partial match still takes what no exact match wants.
+        val other = ParityGates.matchTexts(listOf(run("Hall Light"), run("Light")), listOf(run("Hall Light"), run("Light · On")))
+        assertTrue(other.toString(), other.all { it.problems.isEmpty() || it.problems.single().startsWith(ParityGates.EXTRA) })
+        assertEquals("Light · On", other[1].vitro?.visible)
+        assertEquals(ParityGates.EXTRA + "“· On”", other.last().problems.single())
+    }
+
+    @Test
+    fun anExtraRunKeepsItsMatchedPartMasked() {
+        // Web "35 minutes ago" inside Vitro's "On · 35 minutes ago" (19 characters, 190 px: 10 px each).
+        val v = ParityGates.Run("On · 35 minutes ago", "On · 35 minutes ago", 1, intArrayOf(100, 40, 190, 20), 14.0, 400)
+        val extra = ParityGates.matchTexts(listOf(run("35 minutes ago")), listOf(v)).single { it.problems.singleOrNull()?.startsWith(ParityGates.EXTRA) == true }
+        assertEquals(listOf(0..1, 3..3), extra.extra)
+        val boxes = ParityGates.matchedBoxes(v, extra.extra)
+        // The matched characters 5..18, half a character wider on the left (the box's right edge stops it there).
+        assertEquals(1, boxes.size)
+        assertEquals(listOf(145, 40, 145, 20), boxes.single().toList())
+        // A run with nothing extra keeps its whole box; one with nothing matched has none.
+        assertEquals(listOf(100, 40, 190, 20), ParityGates.matchedBoxes(v, emptyList()).single().toList())
+        val none = ParityGates.matchTexts(listOf(run("Kitchen")), listOf(v)).single { it.problems.singleOrNull()?.startsWith(ParityGates.EXTRA) == true }
+        assertEquals(emptyList<IntArray>(), ParityGates.matchedBoxes(v, none.extra))
+        // Extra text between two matched parts: two parts. On more lines the whole box stays masked.
+        val mid = ParityGates.Run("Desk Lamp on Kitchen", "Desk Lamp on Kitchen", 1, intArrayOf(0, 0, 200, 20), 14.0, 400)
+        val midExtra = ParityGates.matchTexts(listOf(run("Desk Lamp"), run("Kitchen")), listOf(mid)).last().extra
+        assertEquals(listOf(10..11), midExtra)
+        assertEquals(listOf(listOf(0, 0, 95, 20), listOf(125, 0, 75, 20)), ParityGates.matchedBoxes(mid, midExtra).map { it.toList() })
+        assertEquals(listOf(listOf(0, 0, 200, 20)), ParityGates.matchedBoxes(mid.copy(lines = 2), midExtra).map { it.toList() })
+    }
+
+    @Test
     fun shapeSeesAMovedStroke() {
         val a = bars(64, 64, 20, 24, 8, 56)
         assertEquals(1.0, ParityGates.worstSsim(a, a.copyOf(), 64, 64, 2f).ssim, 1e-6)

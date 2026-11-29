@@ -234,11 +234,12 @@ class DeviceParityReportTest {
                             .orEmpty().filter { it.optInt("slot", -1) == vi }.map { it.optString("text") }
                         val island = vs[vi].optBoolean("island")
                         val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described)
-                        // A Vitro run with text the web doesn't show stays in the ink and shape checks: only text both sides
-                        // show is left to the text gates.
-                        val extra = pairs.filter { p -> p.problems.any { it.startsWith(ParityGates.EXTRA) } }.mapNotNull { it.vitro }.toSet()
+                        // Text Vitro shows and the web doesn't stays in the ink and shape checks: only text both sides show
+                        // is left to the text gates. A Vitro run that holds both keeps its matched part masked.
+                        val extra = pairs.filter { p -> p.problems.any { it.startsWith(ParityGates.EXTRA) } }.associate { it.web to it.extra }
                         val textBoxes = webRuns.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } } +
-                            vitroRuns.filter { it !in extra }.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) } }
+                            vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
+                                .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                         val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
                             ParityGates.boxMask(textBoxes, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
                         val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
