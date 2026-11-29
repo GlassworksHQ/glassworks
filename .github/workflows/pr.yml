@@ -56,8 +56,10 @@ name: PR checks
 
 on:
   pull_request:
+  # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
+  # differences from a push's run (the nightly only runs main's workflow). A push run checks only what it changed.
   push:
-    branches: [main]
+    branches: [main, exp/vitro]
   # Every job once a night, whatever changed: the net under the changes job's map.
   schedule:
     - cron: '17 3 * * *'
@@ -149,6 +151,10 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -221,9 +227,10 @@ jobs:
 
       # When the Vitro parity harness fails, its report says which card drifted and how (HA, Vitro and the diff side
       # by side), and the test's XML lists every failing case: the log only shows the assertion's line.
+      # On main and the nightly the report goes up whatever the result: vitro-parity-issues files from it.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: parity-report
-        if: failure()
+        if: failure() || (!cancelled() && github.event_name != 'pull_request')
         with:
           name: vitro-parity-report
           path: |
@@ -238,6 +245,13 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
         run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+      # What the parity issue reporter would file or comment for this report (tools/vitro-parity/report_issues.py),
+      # a dry run: on a PR it never writes. On main and the nightly vitro-parity-issues files them.
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
 
       # Saved only when the tests fetched a jar the restored copy didn't have, and never by a PR.
       - name: Robolectric's jars, what changed
@@ -319,6 +333,9 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -404,7 +421,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: parity-report
-        if: failure()
+        if: failure() || (!cancelled() && github.event_name != 'pull_request')
         with:
           name: vitro-parity-generated-report
           path: |
@@ -417,6 +434,13 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
         run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+      # What the parity issue reporter would file or comment for this report (tools/vitro-parity/report_issues.py),
+      # a dry run: on a PR it never writes. On main and the nightly vitro-parity-issues files them.
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
@@ -489,6 +513,45 @@ jobs:
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+
+  # Files the parity runs' differences as issues, one per family of cases with one cause
+  # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
+  # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
+  # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
+  # pass (app, vitro-parity-generated, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
+  vitro-parity-issues:
+    needs: [changes, app, vitro-parity-generated, vitro-parity]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) || github.event_name == 'schedule') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # One reporter at a time across branches and the nightly, so two runs can't read the same issues and both file
+    # one family. Never cancelled: GitHub keeps one waiting run per group, so a newer one can replace a waiting older
+    # one, whose differences the next run's reports carry again.
+    concurrency:
+      group: vitro-parity-issues
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Every parity report this run uploaded, each artifact in its own folder; none when the jobs were skipped.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: vitro-parity-*
+          path: ${{ runner.temp }}/parity-reports
+      - name: File the parity issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORTS: ${{ runner.temp }}/parity-reports
+        run: |
+          mkdir -p "$REPORTS"
+          python3 tools/vitro-parity/report_issues.py "$REPORTS" --apply --run-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"
 
   libs-publish:
     needs: changes
@@ -756,6 +819,10 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
+    permissions:
+      contents: read
+      issues: read
     strategy:
       fail-fast: false
       matrix:
@@ -814,9 +881,9 @@ jobs:
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
-      # the host harness's, lists the device's differences (and errors) with their strips. On main and the nightly,
-      # the shared issue reporter (the coverage work's next PR) files a family's differences with their strips; this
-      # job hands it the same report folder then, and has no reporter of its own.
+      # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
+      # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
+      # files every shard's differences from the uploaded reports (tools/vitro-parity/report_issues.py).
       - name: Summary
         if: always()
         env:
@@ -831,6 +898,11 @@ jobs:
           for d in engines/engine-vitro/build/reports/vitro-parity-device/*/; do
             if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
           done
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity-device/*/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
