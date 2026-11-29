@@ -41,6 +41,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * The entities-card rows whose control isn't a switch, as HA's frontend (20261028.5) draws them inside
@@ -137,7 +138,7 @@ internal object EntityRowControls {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
-            typeface = VitroFonts.typeface(ctx.context, weight, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -739,7 +740,7 @@ internal object EntityRowControls {
             setPadding(0, 0, 0, 0)
             val sp = ctx.scaledSp(14f)
             textSize = sp
-            typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             includeFontPadding = false
             setTextColor(ctx.theme.primaryTextColor)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL

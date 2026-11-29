@@ -42,6 +42,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 // custom:button-card (custom-cards/button-card v7.0.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with
@@ -329,7 +330,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.setTextColor(st.color)
         val sp = st.sizePx
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sp))
-        tv.typeface = VitroFonts.typeface(ctx.context, st.weight, ctx.scaledSp(sp), st.italic, st.family)
+        tv.cssTypeface = VitroFonts.typeface(ctx.context, st.weight, ctx.scaledSp(sp), st.italic, st.family)
         tv.setCssLetterSpacing(st.letterSpacing?.let { ls ->
             if (ls.trim() == "normal") 0f else ButtonCardCss.length(ls)?.let { it.px(sp, sp) / sp } ?: 0f
         } ?: 0f)

@@ -46,6 +46,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** CSS color and opacity helpers shared by the Markdown engine and other cards. */
 object MarkdownInline {
@@ -998,7 +999,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 
     private fun textView(s: MdStyle): TextView = TextView(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
-        typeface = typefaceFor(s)
+        cssTypeface = typefaceFor(s)
         setTextColor(s.color)
         includeFontPadding = false
         setLineSpacing(0f, 1f)
@@ -1240,7 +1241,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val px = s.fontSize * dp
         val key = (System.identityHashCode(tf).toLong() shl 32) or java.lang.Float.floatToIntBits(px).toLong().and(0xFFFFFFFFL)
         return metricsCache.getOrPut(key) {
-            metricsPaint.typeface = tf
+            metricsPaint.cssTypeface = tf
             metricsPaint.textSize = px
             val fm = metricsPaint.fontMetrics
             floatArrayOf(-fm.ascent, fm.descent, fm.leading)
@@ -1257,7 +1258,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         fun cssLine(context: Context, dp: Float, text: CharSequence, s: MdStyle): TextView = CssLineText(context).apply {
             val tf = MdFonts.typeface(context, s.fontWeight, s.italic, s.fontFamily, s.fontSize)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
-            typeface = tf
+            cssTypeface = tf
             setTextColor(s.color)
             includeFontPadding = false
             setLineSpacing(0f, 1f)
@@ -1265,7 +1266,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             maxLines = 1
             if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
-            val p = TextPaint().apply { typeface = tf; textSize = s.fontSize * dp }
+            val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
             val fm = p.fontMetrics
             val lh = s.lineHeightPx(dp, CssLineBoxSpan.normalLineHeight(-fm.ascent, fm.descent, fm.leading, dp))
             val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)
@@ -1333,7 +1334,7 @@ class MdListSymbol(
     val boxWidth: Int
 
     init {
-        val p = Paint().apply { this.typeface = typeface; textSize = textSizePx / dp }
+        val p = Paint().apply { cssTypeface = typeface; textSize = textSizePx / dp }
         ascent = (-p.fontMetrics.ascent).roundToInt()
         offset = ascent * 2 / 3
         boxWidth = ((offset + 8) * dp).roundToInt()

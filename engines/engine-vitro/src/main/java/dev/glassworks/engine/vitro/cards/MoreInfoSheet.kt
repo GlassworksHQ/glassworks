@@ -53,6 +53,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261028): `ha-adaptive-dialog`'s
@@ -1675,7 +1676,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun text(sp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
         textSize = sp
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, sp)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
         includeFontPadding = false
     }
 
@@ -3010,7 +3011,7 @@ internal class AlarmModesSelect(
             val label = TextView(ctx.context).apply {
                 text = AlarmModes.label(mode)
                 textSize = ctx.scaledSp(14f)
-                typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+                cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
                 includeFontPadding = false
                 gravity = Gravity.CENTER
             }

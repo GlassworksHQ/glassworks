@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * HA's special `entities` rows that carry no state of their own (`special-rows/hui-*-row.ts`, frontend 20261028.8):
@@ -71,7 +72,7 @@ internal object SpecialRows {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
-            typeface = VitroFonts.typeface(ctx.context, weight, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END

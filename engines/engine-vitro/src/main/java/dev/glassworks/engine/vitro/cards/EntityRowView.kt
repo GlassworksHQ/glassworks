@@ -25,6 +25,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.max
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * A plain entities-card row, `hui-generic-entity-row` with a toggle or its state at the end, as one view: it draws the
@@ -451,7 +452,7 @@ internal class EntityRowView(
             density = dm.density
             val sp = ctx.scaledSp(14f)
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
-            typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             color = ctx.theme.primaryTextColor
         }
     }

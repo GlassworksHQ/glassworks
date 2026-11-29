@@ -28,6 +28,7 @@ import { planBatches, skipReason, halves, shard as shardOf, batchView } from './
 import { probeSource } from './lib/devicepage.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
+import { interBytes } from './lib/inter.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -241,6 +242,7 @@ async function main() {
   const failures = {};
   const timeoutMs = +args.timeout * 1000;
   const probe = probeSource(topLevelViewCards);
+  const inter = interBytes();
 
   const body = (req) => new Promise((ok, no) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', no); });
   // HA's page (the fake's origin) asks too, cross-origin: every answer allows it.
@@ -256,6 +258,11 @@ async function main() {
     try {
       const u = new URL(req.url, 'http://x');
       if (req.method === 'GET' && u.pathname === '/plan') return send(res, 200, { origin: fake.origin, dashboard: 'vitro-harness' });
+      // Inter for HA's page (the parity extension adds it as a FontFace), as the host capture gives it to Chromium.
+      if (req.method === 'GET' && u.pathname === '/font/inter.ttf') {
+        res.writeHead(200, { 'Content-Type': 'font/ttf', 'Content-Length': inter.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=3600' });
+        return res.end(inter);
+      }
       if (req.method === 'POST' && u.pathname === '/probe/request') {
         const b = JSON.parse(await body(req) || '{}');
         const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;

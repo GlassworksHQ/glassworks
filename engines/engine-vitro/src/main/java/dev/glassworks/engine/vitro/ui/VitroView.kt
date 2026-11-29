@@ -200,7 +200,7 @@ class VitroView(
         textSize = 14f
         setTextColor(0xFFA1A1AA.toInt())
         gravity = Gravity.CENTER
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
     }
 
     /** One top-bar tab and the dashboard view it opens. */
@@ -1307,7 +1307,7 @@ class VitroView(
                 text = content.text
                 visibility = if (content.text == null) GONE else VISIBLE
                 textSize = 13f
-                typeface = VitroFonts.typeface(context, Inter.MEDIUM, 13f)
+                cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 13f)
                 includeFontPadding = false
             }
             row.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -2042,7 +2042,7 @@ class VitroView(
             text = "←  ${view.title}"
             textSize = 18f
             setTextColor(ctx.theme.primaryTextColor)
-            typeface = VitroFonts.typeface(context, Inter.MEDIUM, 18f)
+            cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 18f)
         })
         return backRow
     }
@@ -2182,7 +2182,7 @@ class VitroView(
         if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })
         fun line(sp: Float, weight: Int, color: Int) = TextView(context).apply {
             textSize = sp
-            typeface = VitroFonts.typeface(context, weight, sp)
+            cssTypeface = VitroFonts.typeface(context, weight, sp)
             setTextColor(color)
             includeFontPadding = false
             maxLines = 1
@@ -2293,7 +2293,7 @@ class VitroView(
                 text = title
                 textSize = 15f
                 setTextColor(ctx.theme.primaryTextColor)
-                typeface = VitroFonts.typeface(context, Inter.MEDIUM, 15f)
+                cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 15f)
                 setPadding(px(4f), 0, px(4f), 0)
             }, HaGridLayout.LayoutParams(columns))
         }

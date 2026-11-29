@@ -102,6 +102,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   power button, or a bulb for a light) instead of the entity's, a picture glance card shows only its title, an empty
   heading and Mushroom's empty card keep their place in a sections view, and a vertical alert card is only as tall as
   what it shows.
+- **Vitro sets text the way Home Assistant does on the panel.** With Vitro on, text at sizes that fall between
+  pixels on the panel's screen, such as Bubble Card's names and the button card's state, no longer draws heavier
+  and narrower than in Home Assistant, and the value in a select dropdown is as dim as Home Assistant shows it.
 - **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
   and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
   is unavailable, as Home Assistant's do. Before, a tap could still send the command.

@@ -7,12 +7,14 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.format.DateFormat
@@ -65,6 +67,7 @@ import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** Inter's semibold weight (the variable font takes any weight; core's [Inter] names only up to medium). */
 private const val INTER_SEMIBOLD = 600
@@ -116,6 +119,26 @@ internal object HaMotion {
  */
 internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
     view.foreground = HaRipple(cornerRadiusPx, isDark)
+}
+
+/**
+ * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card): a row whose fill is
+ * `.select-anchor:before`, `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned
+ * pseudo-element, and the value and the arrow aren't positioned, so HA paints the fill over them, not under: the
+ * value reads dimmer than its `--primary-text-color` (225 to 194 on HA's dark theme). [fill] draws the same way here,
+ * over the children; the ripple (the foreground) still draws over both.
+ */
+internal class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        fill.setBounds(0, 0, width, height)
+        fill.draw(canvas)
+    }
+
+    companion object {
+        /** The value's `letter-spacing`: `.select-anchor`'s 0.25px, which `.value` inherits, on its 14 px. */
+        const val VALUE_LETTER_SPACING_EM = 0.25f / 14f
+    }
 }
 
 /**
@@ -174,7 +197,7 @@ private fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int =
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
     }
 
@@ -424,9 +447,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // Mushroom 5's tile info sets its own font sizes; a font-size on ha-card doesn't reach it.
         if (mushroom == null) {
             titleView.textSize = scaled
-            titleView.typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
+            titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
             stateView.textSize = sub
-            stateView.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
+            stateView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
             // The line boxes grow with the text (line-height 1.6 and 1.2).
             titleView.layoutParams?.let {
                 // A fixed info height keeps its 32 px primary box (`min-height`) unless the line outgrows it.
@@ -557,12 +580,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val current = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
             }
-            val box = LinearLayout(ctx.context).apply {
+            val box = HaSelectMenuBox(ctx.context, featureFill(ctx)).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.px(20f), 0, ctx.px(10f), 0)
-                background = featureFill(ctx)
                 applyHaRipple(this, 10f * ctx.dp, ctx.theme.dark)
                 isClickable = true
                 addView(current, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -4160,7 +4183,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 text = config.title
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 24f * ctx.dp)
                 setTextColor(ctx.theme.primaryTextColor)
-                typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 24f)
+                cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 24f)
                 includeFontPadding = false
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
@@ -4386,7 +4409,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
             // spread apart, or one of them centered (`.single`).
             caption.textSize = ctx.scaledSp(16f)
-            caption.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
             val bar = FrameLayout(ctx.context).apply {
                 setBackgroundColor(0x4D000000)
@@ -4400,7 +4423,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             // a 32 px line 8 px in; then the entities' 40 px icon buttons in two rows, the ones that open More Info and
             // the ones that toggle, spread out as the box's `justify-content: space-between` does.
             caption.textSize = ctx.scaledSp(16f)
-            caption.typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
             val (toggles, dialogs) = glanceEntities.partition { !forceDialog && it.entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE }
             val bar = GlanceBar(ctx.context).apply {
@@ -4850,7 +4873,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         val label = TextView(ctx.context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, st.fontSize * ctx.dp * ctx.theme.fontScale)
             setTextColor(st.textColor)
-            typeface = MdFonts.typeface(ctx.context, st.fontWeight, false, null, st.fontSize)
+            cssTypeface = MdFonts.typeface(ctx.context, st.fontWeight, false, null, st.fontSize)
             includeFontPadding = false
             maxLines = 1
         }

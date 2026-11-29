@@ -8,6 +8,7 @@
 //   - signs the page in with a made-up token (the fake accepts any) and docks the sidebar away;
 //   - picks HA's default theme, dark or light as the URL's `gw_dark` says (1 or 0);
 //   - hides HA's header as the kiosk's own extension does (HUI_CSS, as in engines/engine-gecko's content.js);
+//   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -54,6 +55,13 @@
     }, 100);
     const control = ${JSON.stringify(control)};
     if (!control) return;
+    // Inter, as Vitro bundles it, for a theme that names it (device.mjs serves the pinned file): Android has no
+    // Inter, and the host capture gives Chromium's pages the same file (tools/vitro-parity/lib/inter.mjs).
+    try {
+      const inter = new FontFace('Inter', 'url(' + control + '/font/inter.ttf)', { weight: '100 900' });
+      document.fonts.add(inter);
+      inter.load().catch(() => {});
+    } catch (e) {}
     // The probe loop: one request at a time, from the control server; the answer goes back the same way.
     let busy = false;
     setInterval(async () => {

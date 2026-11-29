@@ -36,6 +36,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 // Native fast paths for three more HACS cards the island census found often: swipe-card (bramkragten, v5.0.0, MIT:
 // its Swiper 6 pager), weather-card (bramkragten, v1.5.0, MIT) and HA's own error card for a card config HA rejects.
@@ -89,7 +90,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ctx.theme.primaryTextColor
         textSize = ctx.scaledSp(14f) * ctx.dp
-        typeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(14f))
+        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(14f))
         textAlign = Paint.Align.CENTER
     }
     private val autoplay = Runnable { goTo(if (loop || index < pages() - 1) index + 1 else 0, true); scheduleAutoplay() }
@@ -334,7 +335,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             includeFontPadding = false
             setTextColor(ctx.theme.primaryTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(px))
-            typeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
+            cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
             maxLines = 1
         }
 

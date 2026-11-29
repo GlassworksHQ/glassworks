@@ -230,16 +230,6 @@
   "region": 0.01,
   "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
- "s1/s-date-no_background-true": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.0313,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
  "s1/s-date-time_zone-empty": {
   "owner": "#799",
   "issue": "#1043",
@@ -429,16 +419,6 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-title-pressure": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.021,
-  "bounds": 0.2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.03,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.1% > 2.0%)"
  },
  "s1/s-mushroom-alarm-control-panel-entity-unset": {
   "owner": "#799",
@@ -1089,16 +1069,6 @@
   "region": 0.17,
   "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
  },
- "s1/t-alarm-panel-state-disarmed-to-disarmed-no-code": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.022,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.05,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 2.2% > 2.0%)"
- },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -1153,26 +1123,6 @@
   "region": 0.05,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.9% > 2.0%)"
  },
- "s1/t-entity-state-temperature-to-power": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.0227,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 2.3% > 2.0%)"
- },
- "s1/t-gauge-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0307,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 3.1% > 2.0%)"
- },
  "s1/t-history-graph-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -1212,16 +1162,6 @@
   "missingText": 0,
   "region": 0.14,
   "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 32,236)"
- },
- "s1/t-mushroom-alarm-control-panel-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0748,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.31,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 7.5% > 2.0%; a 16 px region differs in color: Δ0.31 > 0.10 at 40,16; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-mushroom-chips-added-to-removed": {
   "owner": "#799",

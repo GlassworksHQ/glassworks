@@ -25,6 +25,7 @@ import org.json.JSONObject
 import java.net.URI
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** The config checks of HA's small cards' `setConfig`: the error HA's card shows instead, or null when it builds. */
 object SmallCardConfigs {
@@ -135,7 +136,7 @@ class IframeCardView(
             col.addView(TextView(ctx.context).apply {
                 val sp = ctx.scaledSp(24f)
                 textSize = sp
-                typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+                cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
                 setTextColor(ctx.theme.primaryTextColor)
                 includeFontPadding = false
                 maxLines = 1

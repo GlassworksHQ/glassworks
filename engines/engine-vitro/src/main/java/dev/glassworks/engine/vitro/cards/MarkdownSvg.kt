@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * A small SVG subset, for the `data:image/svg+xml,…` images dashboards build with Jinja and show through a
@@ -199,7 +200,7 @@ class MdSvg private constructor(
             paint.style = Paint.Style.FILL
             paint.color = st.fill ?: 0
             paint.textSize = st.textSize
-            paint.typeface = MdFonts.typeface(context, st.textWeight, false, null, st.textSize)
+            paint.cssTypeface = MdFonts.typeface(context, st.textWeight, false, null, st.textSize)
             paint.textAlign = st.textAlign
             canvas.drawText(shape.text, st.x, st.y, paint)
             canvas.restore()

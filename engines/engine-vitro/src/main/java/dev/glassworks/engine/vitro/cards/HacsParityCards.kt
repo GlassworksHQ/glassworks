@@ -44,6 +44,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 // Tier 2 HACS parity wave: the rest of the Mushroom suite, mini-media-player, auto-entities, the seamless stack
 // containers (stack-in-card, vertical-stack-in-card, layout-card). Every card here
@@ -61,7 +62,7 @@ private fun label(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = In
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
-        typeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -235,10 +236,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val sp = mod.fontSizeSp ?: return
         val scaled = ctx.scaledSp(sp)
         primary.textSize = scaled
-        primary.typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
+        primary.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
         val sub = ctx.scaledSp((sp * 0.75f).coerceAtLeast(12f))
         secondary.textSize = sub
-        secondary.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
+        secondary.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
     }
 
     /** Subscribes to the card's entity (or renders once without one). Call last in the subclass `init`. */
@@ -1527,20 +1528,20 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     // ha-control-select-menu: --control-select-menu-background-color (the disabled color) at 20%, the value 14 px
     // regular 20 px in, a 20 px arrow 10 px from the end, both in the text color.
-    private val current = label(ctx, 14f, ctx.theme.primaryTextColor)
-    private val dropdown = LinearLayout(ctx.context).apply {
+    // The fill draws over the value and the arrow, as HA's `.select-anchor:before` does ([HaSelectMenuBox]).
+    private val current = label(ctx, 14f, ctx.theme.primaryTextColor).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
+    private val dropdown = HaSelectMenuBox(ctx.context, GradientDrawable().apply {
+        cornerRadius = ctx.px(12f).toFloat()
+        val menuColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(
+            ctx.theme.vars["disabled-color"]?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
+        ) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        setColor(CardSurface.withAlpha(menuColor, 0.2f))
+    }).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         contentDescription = "Choose option"
         setPadding(ctx.px(20f), 0, ctx.px(10f), 0)
-        val menuColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(
-            ctx.theme.vars["disabled-color"]?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
-        background = GradientDrawable().apply {
-            cornerRadius = ctx.px(12f).toFloat()
-            setColor(CardSurface.withAlpha(menuColor, 0.2f))
-        }
     }
 
     init {
@@ -2719,7 +2720,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         val tv = TextView(ctx.context).apply {
             val scaled = ctx.scaledSp(line.sizeDp)
             textSize = scaled
-            typeface = VitroFonts.typeface(ctx.context, line.weight, scaled)
+            cssTypeface = VitroFonts.typeface(ctx.context, line.weight, scaled)
             includeFontPadding = false
             setTextColor(line.color)
             gravity = gravityX

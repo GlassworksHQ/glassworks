@@ -39,6 +39,43 @@ fun awaitCondition(
 }
 
 /**
+ * A clock for [dev.glassworks.engine.vitro.data.HaDashboardClient]'s timers (its `scheduler`) that moves only when a
+ * test calls [advance]: what falls due then runs on the test's thread, in order, so a keep-alive tick or a pong check
+ * can't land between a test's check and its assertion, however slow the machine is.
+ */
+class ManualClock {
+    private class Task(val at: Long, val seq: Long, val block: () -> Unit)
+
+    private val lock = Any()
+    private var now = 0L
+    private var seq = 0L
+    private val tasks = java.util.PriorityQueue<Task>(compareBy<Task>({ it.at }, { it.seq }))
+
+    fun schedule(delayMs: Long, block: () -> Unit): Boolean {
+        synchronized(lock) { tasks += Task(now + delayMs, seq++, block) }
+        return true
+    }
+
+    /** How many tasks wait for the clock. */
+    fun waiting(): Int = synchronized(lock) { tasks.size }
+
+    /** Moves the clock on by [ms], running every task due by then (a task scheduled on the way runs too if due). */
+    fun advance(ms: Long) {
+        val target = synchronized(lock) { now + ms }
+        while (true) {
+            val task = synchronized(lock) {
+                tasks.peek()?.takeIf { it.at <= target }?.also {
+                    tasks.poll()
+                    now = it.at
+                }
+            } ?: break
+            task.block()
+        }
+        synchronized(lock) { now = target }
+    }
+}
+
+/**
  * One hardware frame of [v]'s window, as Android's renderer draws it (Robolectric's native graphics record real display
  * lists): pending messages run first (unless not [idle]: a frame before a posted swap runs), then [beforeFrame], then the root records again only if it was invalidated
  * itself. Otherwise each parent rebuilds just the display lists of the views that changed below it, straight from its
