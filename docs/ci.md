@@ -2,7 +2,8 @@
 
 `.github/workflows/pr.yml` checks every pull request, every push to `main` and, once a night, the whole
 repo. It needs no secrets, so it runs the same on forks. This page says which jobs run for which change,
-and why. The emulator tests run apart from it, on `main` and nightly only ([Emulator tests](#emulator-tests)).
+and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run
+([Emulator tests](#emulator-tests)).
 
 ## Only what a change needs
 
@@ -49,7 +50,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | refract | `kiln/workers` |
 | scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e` |
 | perf-webrtc | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity` |
-| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py` |
+| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py` |
 | root | `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio` |
 | size | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json` |
 | size-generic | `frames/generic-android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `testing`, `build-logic`, `LICENSE`, `LICENSES`, `THIRD-PARTY-NOTICES.md`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh` |

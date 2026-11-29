@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { batchKey, batchView, customCards, halves, mergeFixture, planBatches, shard, skipReason } from '../lib/batches.mjs';
+import { absentEntities, batchKey, batchView, customCards, halves, mergeFixture, planBatches, shard, skipReason } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -29,6 +29,14 @@ test('the same entity in two states never shares a screen', () => {
   assert.deepEqual(b[0].cases, ['a', 'c']);
   assert.deepEqual(b[1].cases, ['b']);
   assert.equal(b[0].fixture.states['light.desk'].state, 'on');
+});
+
+test("a case about a missing entity never finds it in another case's fixture", () => {
+  const missing = { id: 'tile-missing', card: { type: 'tile', entity: 'light.desk' }, fixture: { states: {} } };
+  assert.deepEqual([...absentEntities(missing, new Set(['light']))], ['light.desk']);
+  for (const order of [[light('a', 'on'), missing], [missing, light('a', 'on')]]) {
+    assert.equal(planBatches(order, { heightOf: () => 100, budget: 2400 }).length, 2);
+  }
 });
 
 test('span, theme, color scheme, profile and user split batches', () => {

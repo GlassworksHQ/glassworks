@@ -19,7 +19,7 @@
 //        [--out build/vitro-parity-device] [--max-cards 50] [--timeout 90]
 import { createServer } from 'node:http';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -112,7 +112,9 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeou
  */
 async function restartEmulator() {
   await withTimeout(adb('emu', 'kill'), 20000).catch(() => {});
-  await run('pkill', ['-9', '-f', 'qemu-system']).catch(() => {});
+  // Only this run's AVD (EMULATOR_CMD names it): another emulator on the machine is someone else's.
+  const avd = (process.env.EMULATOR_CMD.match(/-avd\s+(\S+)/) || [])[1];
+  if (avd) await run('pkill', ['-9', '-f', `qemu-system.*-avd ${avd}( |$)`]).catch(() => {});
   await new Promise((r) => setTimeout(r, 5000));
   const child = spawn('sh', ['-c', process.env.EMULATOR_CMD], { stdio: 'ignore', detached: true });
   child.unref();
@@ -168,6 +170,8 @@ async function main() {
   const byId = new Map(cases.map((c) => [c.id, c]));
   const out = join(resolve(args.out), frame.id);
   mkdirSync(out, { recursive: true });
+  // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
+  for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
   console.log(`device parity: ${frame.id}, ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cards`);
 
   // The emulator, checked before anything touches it.
@@ -257,6 +261,8 @@ async function main() {
   // The web probe: the test asks for one (POST /probe/request), HA's page picks it up (GET /probe/next), runs it and
   // posts the answer (POST /probe/result), and the test collects it (GET /probe/result).
   let probeWanted = null;
+  /** The engine drawing the current screen (POST /begin): web probes are the web stage's only. */
+  let stage = null;
   const probeAnswers = new Map();
   let pagePolling = null;
   const server = createServer(async (req, res) => {
@@ -275,6 +281,10 @@ async function main() {
           pagePolling = `${current.id} ${page}`;
           console.log(`  ${current.id} web: the page asks for probes (${page.replace(fake.origin, '')})`);
         }
+        // Only the current screen's page, in its web stage: any other page still polling (a fallback page of Vitro's,
+        // one not closed yet) must not answer for it.
+        const ours = current && stage === 'web' && new URL(page, 'http://x').pathname === `/vitro-harness/${current.id}`;
+        if (!ours) return send(res, 200, {});
         const w = probeWanted;
         probeWanted = null;
         return send(res, 200, w || {});
@@ -305,6 +315,7 @@ async function main() {
       }
       if (req.method === 'POST' && u.pathname === '/begin') {
         const b = JSON.parse(await body(req));
+        stage = b.engine;
         const batch = views.get(b.batch);
         await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
         // The clock every card reads (relative times, the clock card): the fake's instant, set again before each
@@ -325,7 +336,11 @@ async function main() {
           if (r.dump && r.dump.native === false && batch.cases.length > 1) {
             // One card sent the whole view to HA's frontend: split the screen until that card is alone, and draw the
             // rest natively. Its own screen is kept and reported as drawn by HA's frontend on the device.
-            await splitAgain(batch, 'frontend');
+            try {
+              await splitAgain(batch, 'frontend');
+            } catch (e) {
+              for (const id of batch.cases) failures[id] = { why: `HA's frontend draws one of its cards, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
+            }
             current = null;
             return send(res, 200, {});
           }
@@ -397,15 +412,20 @@ async function main() {
       }
       if (current) {
         const b = current;
-        current = null;
         const why = stopped || !crashed ? 'timeout' : 'crash';
-        const tail = (await shell('logcat -d -t 400 *:E').catch(() => '')).split('\n').filter((l) => /FATAL|AndroidRuntime|VitroDeviceParity|Exception/.test(l)).slice(-30).join('\n');
+        const tail = (await withTimeout(shell('logcat -d -t 400 *:E'), 20000).catch(() => '')).split('\n').filter((l) => /FATAL|AndroidRuntime|VitroDeviceParity|Exception/.test(l)).slice(-30).join('\n');
         if (b.cases.length === 1) {
           failures[b.cases[0]] = { why, batch: b.id, log: tail.slice(0, 4000) };
           console.warn(`  ${b.cases[0]}: ${why} on its own: failed`);
         } else {
-          await splitAgain(b, why);
+          // Its cards stay the current screen's until the redraw is queued: if that fails, they're failures, not lost.
+          try {
+            await splitAgain(b, why);
+          } catch (e) {
+            for (const id of b.cases) failures[id] = { why: `${why}, and its redraw couldn't be set up (${e.message})`, batch: b.id, log: tail.slice(0, 4000) };
+          }
         }
+        current = null;
       } else if (code !== 0 && queue.length) {
         console.warn(`  instrumentation ended (${code}) between screens:\n${log.slice(-2000)}`);
       }

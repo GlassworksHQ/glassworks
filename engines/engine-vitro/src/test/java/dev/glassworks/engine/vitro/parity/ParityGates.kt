@@ -157,46 +157,67 @@ object ParityGates {
      * screen readers (a dial's value): a web run found there is present, with nothing more to compare.
      */
     fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList()): List<TextPair> {
-        val free = vitro.toMutableList()
+        // What of each Vitro run no web run has claimed yet: a web run takes its own occurrence, so one Vitro run never
+        // stands for two identical web runs, and what's left at the end is text Vitro shows and the web doesn't.
+        val left = vitro.map { norm(it.visible) }.toMutableList()
+        fun take(k: Int, range: IntRange) { left[k] = left[k].removeRange(range).let { (it.take(range.first) + " " + it.drop(range.first)) } }
         val out = ArrayList<TextPair>()
         for (wr in web) {
             val wv = norm(wr.visible)
-            val exact = free.firstOrNull { norm(it.visible) == wv }
+            val exact = vitro.indices.firstOrNull { left[it] == wv && norm(vitro[it].visible) == wv }
             if (exact != null) {
-                free.remove(exact)
-                val p = if (exact.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${exact.lines} in Vitro") else emptyList()
-                out += TextPair(wr, exact, p)
+                left[exact] = ""
+                val v = vitro[exact]
+                val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
+                out += TextPair(wr, v, p)
                 continue
             }
             // A word inside a longer run at word boundaries; a symbol alone ("°" after HA's "21") anywhere in it.
             val symbol = wv.none { it.isLetterOrDigit() }
-            val inside = vitro.firstOrNull { v ->
-                !v.visible.contains('…') && !wv.contains('…') &&
-                    (if (symbol) norm(v.visible).contains(wv) else Regex("(^|\\W)" + Regex.escape(wv) + "(\\W|$)").containsMatchIn(norm(v.visible)))
-            } ?: described.firstOrNull { d -> norm(d).contains(wv) }?.let { Run(it, it, wr.lines, null, wr.size, wr.weight) }
-            if (inside != null) { out += TextPair(wr, inside, emptyList()); continue }
+            val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex("(?<=^|\\W)" + Regex.escape(wv) + "(?=\\W|$)")
+            val inside = if (wv.contains('…')) null else vitro.indices.firstOrNull { k -> !vitro[k].visible.contains('…') && pattern.containsMatchIn(left[k]) }
+            if (inside != null) {
+                take(inside, pattern.find(left[inside])!!.range)
+                out += TextPair(wr, vitro[inside], emptyList())
+                continue
+            }
+            val d = described.firstOrNull { norm(it).contains(wv) }
+            if (d != null) {
+                out += TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
+                continue
+            }
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
             // Two cuts of one text share their start.
             fun stem(s: String) = norm(s).removeSuffix("…").trimEnd()
             val cut = wv.endsWith('…')
-            val sameText = vitro.firstOrNull { norm(it.text) == wt || (wt.isNotEmpty() && norm(it.text).contains(wt)) }
-                ?: vitro.firstOrNull { v ->
-                    val a = stem(wv); val b = stem(v.visible)
-                    (cut || v.visible.trimEnd().endsWith('…')) && minOf(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))
+            val sameText = vitro.indices.firstOrNull { k -> left[k].isNotBlank() && (norm(vitro[k].text) == wt || (wt.isNotEmpty() && norm(vitro[k].text).contains(wt))) }
+                ?: vitro.indices.firstOrNull { k ->
+                    val a = stem(wv); val b = stem(vitro[k].visible)
+                    left[k].isNotBlank() && (cut || vitro[k].visible.trimEnd().endsWith('…')) && minOf(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))
                 }
             if (sameText != null) {
+                val v = vitro[sameText]
+                left[sameText] = ""
                 val why = when {
-                    wv.contains('…') || sameText.visible.contains('…') -> "cut differently: web “${wv.take(60)}”, Vitro “${norm(sameText.visible).take(60)}”"
-                    else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(sameText.visible).take(60)}”"
+                    wv.contains('…') || v.visible.contains('…') -> "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                 }
-                out += TextPair(wr, sameText, listOf(why))
+                out += TextPair(wr, v, listOf(why))
                 continue
             }
             out += TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
         }
+        // Text Vitro shows that no web run accounts for (a word or a number; separators and lone symbols aside).
+        for ((k, rest) in left.withIndex()) {
+            val extra = rest.replace(Regex("\\s+"), " ").trim()
+            if (extra.count { it.isLetterOrDigit() } >= 2) out += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"))
+        }
         return out
     }
+
+    /** The start of the problem [matchTexts] gives a Vitro run (its [TextPair.web] is the run itself) with text the web doesn't show. */
+    const val EXTRA = "extra in Vitro: "
 
     /** Box-filters [px] ([w] x [h]) to [sw] x [sh] luma samples. */
     private fun lumaGrid(px: IntArray, w: Int, h: Int, sw: Int, sh: Int): DoubleArray {

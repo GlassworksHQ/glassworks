@@ -149,13 +149,16 @@ class DeviceParityReportTest {
             val cards = ArrayList<Card>()
             val skipped = LinkedHashMap<String, String>()
             val failed = LinkedHashMap<String, String>()
+            // The screens this run drew: the ones its shards' manifests list (an output folder can hold an older run's).
+            val drawn = HashSet<String>()
             frameDir.listFiles().orEmpty().filter { it.name.startsWith("run-") && it.name.endsWith(".json") }.forEach { f ->
                 val o = JSONObject(f.readText())
+                o.optJSONObject("screenMs")?.keys()?.forEach { drawn += it }
                 o.optJSONObject("skipped")?.let { s -> s.keys().forEach { skipped[it] = s.getString(it) } }
                 o.optJSONObject("failures")?.let { s -> s.keys().forEach { failed[it] = s.getJSONObject(it).optString("why") } }
             }
             val outDir = File(outRoot, frame).apply { mkdirs() }
-            for (b in frameDir.listFiles().orEmpty().filter { File(it, "batch.json").isFile }.sortedBy { it.name }) {
+            for (b in frameDir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }) {
                 val batch = JSONObject(File(b, "batch.json").readText())
                 val web = JSONObject(File(b, "web.json").readText())
                 val vit = JSONObject(File(b, "vitro.json").readText())
@@ -183,9 +186,18 @@ class DeviceParityReportTest {
                             (if (ParityCaseRoute.declared(corpus, id) == "native") " (the case says `route: native`)" else "")
                         continue
                     }
+                    // A side that never became ready (its budget ran out first) shows nothing to score: its cards couldn't
+                    // be compared, which fails the run (a card Vitro hands to HA's frontend is the exception, above).
+                    val unready = listOf("web" to web, "Vitro" to vit).filter { !it.second.optBoolean("ready", true) }
+                    if (unready.isNotEmpty()) {
+                        cards += Card(frame, id, b.name, null, null, null, null, notes,
+                            unready.joinToString { (side, r) -> "the $side side never became ready (${r.optLong("ms")} ms)" })
+                        continue
+                    }
                     val wIdx = ws.indices.filter { view || ws[it].optInt("section") == k }
                     val vIdx = vs.indices.filter { view || vs[it].optInt("section") == k }
-                    if (wIdx.size != vIdx.size) notes += "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}"
+                    // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
+                    val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
                     if (wIdx.isEmpty() && vIdx.isEmpty()) { cards += Card(frame, id, b.name, null, null, null, null, notes + "no card on either side"); continue }
                     // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
                     // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
@@ -210,17 +222,20 @@ class DeviceParityReportTest {
                         val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                         // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                         // them out (a glyph's subpixel placement differs between the engines by design).
+                        val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                            .orEmpty().filter { it.optInt("slot", -1) == vi }.map { it.optString("text") }
+                        val island = vs[vi].optBoolean("island")
+                        val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described)
+                        // A Vitro run with text the web doesn't show stays in the ink and shape checks: only text both sides
+                        // show is left to the text gates.
+                        val extra = pairs.filter { p -> p.problems.any { it.startsWith(ParityGates.EXTRA) } }.mapNotNull { it.vitro }.toSet()
                         val textBoxes = webRuns.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } } +
-                            vitroRuns.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) } }
+                            vitroRuns.filter { it !in extra }.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) } }
                         val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
                             ParityGates.boxMask(textBoxes, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
                         val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
                         val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes)
-                        val island = vs[vi].optBoolean("island")
                         if (island) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
-                        val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-                            .orEmpty().filter { it.optInt("slot", -1) == vi }.map { it.optString("text") }
-                        val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described)
                         val prof = profiles(pairs, wpx, wb.width, wb.height, vpx, vb.width, vb.height, sameBox = false, density = density)
                         val wt = worst(prof) { it.first }; val wd2 = worst(prof) { it.second }
                         val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
@@ -235,7 +250,7 @@ class DeviceParityReportTest {
                     }
                     val hostEntry = hostResults["$frame/$id"]
                     val host = hostEntry?.let { hostGates(frame, id, it, hostDir!!) }
-                    cards += Card(frame, id, b.name, gates, host, hostEntry?.optString("status")?.let(::hostStatus), image, notes)
+                    cards += Card(frame, id, b.name, gates, host, hostEntry?.optString("status")?.let(::hostStatus), image, notes, finding = slotFinding)
                 }
             }
             for ((id, why) in failed) { cards += Card(frame, id, "", null, null, null, null, emptyList(), "the device run's $why: this card alone") ; errors += "$frame/$id: $why" }

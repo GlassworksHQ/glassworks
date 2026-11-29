@@ -85,9 +85,20 @@ export function customCards(c) {
   return (JSON.stringify(c.card || c.view_config || {}).match(/"type":\s*"custom:/g) || []).length;
 }
 
+/**
+ * The entity ids [c]'s card names that its own fixture doesn't have (a case about a missing entity), among [domains]
+ * (the domains any fixture has, so a file name or an icon isn't taken for an entity).
+ */
+export function absentEntities(c, domains) {
+  const own = new Set(Object.keys(c.fixture?.states || {}));
+  const ids = JSON.stringify(c.card || c.view_config || {}).match(/"([a-z_]+\.[a-z0-9_]+)"/g) || [];
+  return new Set(ids.map((q) => q.slice(1, -1)).filter((id) => domains.has(id.split('.')[0]) && !own.has(id)));
+}
+
 export function planBatches(cases, { heightOf, budget, maxCards = 50, maxCustom = 6, gap = 24, prefix = 'b' }) {
-  const open = []; // {key, cases, fixture, height}
+  const open = []; // {key, cases, fixture, height, custom, absent}
   const out = [];
+  const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const c of sorted) {
     const key = batchKey(c);
@@ -100,17 +111,21 @@ export function planBatches(cases, { heightOf, budget, maxCards = 50, maxCustom 
     for (const b of open) {
       if (b.key !== key || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
       if (b.custom + customCards(c) > maxCustom && b.cases.length) continue;
+      // A case that leaves an entity out must not find it in another case's fixture, either way round.
+      const absent = absentEntities(c, domains);
+      if ([...absent].some((id) => id in (b.fixture.states || {})) || Object.keys(c.fixture?.states || {}).some((id) => b.absent.has(id))) continue;
       const trial = structuredClone(b.fixture);
       if (!mergeFixture(trial, c.fixture)) continue;
       b.fixture = trial;
       b.cases.push(c);
       b.height += h;
       b.custom += customCards(c);
+      for (const id of absentEntities(c, domains)) b.absent.add(id);
       placed = true;
       break;
     }
     if (!placed) {
-      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, custom: customCards(c) };
+      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, custom: customCards(c), absent: absentEntities(c, domains) };
       open.push(b);
       out.push(b);
     }

@@ -103,10 +103,16 @@ export async function pageProbe(opts, topLevelViewCards) {
     let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
+    let clampEll = null;
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
-      if (lc > 0 && !clamp) clamp = lc;
+      if (lc > 0 && !clamp) {
+        clamp = lc;
+        // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
+        const cr = e.getBoundingClientRect();
+        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es) };
+      }
       if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
         const er = e.getBoundingClientRect();
         const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
@@ -138,7 +144,9 @@ export async function pageProbe(opts, topLevelViewCards) {
     const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     const rank = new Map(order.map((k, i) => [k, i]));
     for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
-    const shown = (r) => r.left >= clip.l - 0.5 && r.right <= clip.r + 0.5 && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
+    // A character is shown when its middle is inside the clip: a glyph's box can overhang its advance (the "T" of
+    // "Thursday" pokes left of the edge it starts on) without being cut.
+    const shown = (r) => (r.left + r.right) / 2 >= clip.l && (r.left + r.right) / 2 <= clip.r && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
     let ellipsized = false;
     const keep = chars.map((c) => !!(c.r && shown(c.r)));
     // Whitespace between kept characters reads as a space.
@@ -151,16 +159,19 @@ export async function pageProbe(opts, topLevelViewCards) {
       cutLine = linesAll[clamp - 1];
       chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
     }
+    // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
+    if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
     if (ell) {
-      // A line whose text runs past the content edge: the characters ending past (edge - ellipsis) go.
+      // A line whose text runs past the content edge: the characters ending past (edge - ellipsis) go, and the line
+      // shows an ellipsis even when every character it keeps already fit.
       for (const line of linesShown) {
         const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
         const over = on.some(([c]) => c.r && c.r.right > ell.right + 0.5) || line === cutLine;
         if (!over) continue;
         const limit = ell.right - ell.width + 0.5;
-        let cut = false;
-        for (const [c, i] of on) if (keep[i] && c.r && c.r.right > limit) { keep[i] = false; cut = true; }
-        if (cut || line === cutLine) { ellipsized = true; chars[on[on.length - 1][1]].ellipsisAfter = true; }
+        for (const [c, i] of on) if (keep[i] && c.r && c.r.right > limit) keep[i] = false;
+        ellipsized = true;
+        chars[on[on.length - 1][1]].ellipsisAfter = true;
       }
     } else if (cutLine >= 0) {
       ellipsized = true;

@@ -57,7 +57,8 @@ class PrTypes(unittest.TestCase):
         for f in ('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/ui/VitroView.kt',
                   'engines/engine-gecko/src/main/java/dev/glassworks/engine/gecko/GeckoEngine.kt',
                   'engines/engine-vitro/src/test/parity/corpus/tile-light.json', 'tools/vitro-parity/device.mjs',
-                  'tools/perf/fakeha.py'):
+                  'tools/perf/fakeha.py', 'core/build.gradle.kts', 'engines/engine-vitro/build.gradle.kts',
+                  'build-logic/src/main/kotlin/glassworks.android.gradle.kts'):
             self.assertIn('vitro_parity', running(f), f)
         for f in ('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt', 'kiln/apps/kiln/src/wizard/Flow.tsx', 'docs/esphome.md'):
             self.assertNotIn('vitro_parity', running(f), f)

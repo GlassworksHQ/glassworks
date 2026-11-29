@@ -79,8 +79,18 @@ aren't views and its text gates are skipped.
 
 ## How to reproduce
 
-`tools/vitro-parity/README.md`, "On the device". It touches only the emulator it's given (it refuses a real device)
-and puts the screen size and density back at the end.
+`tools/vitro-parity/README.md`, "On the device", has the setup. It touches only the emulator it's given (it refuses a
+real device), and that README lists what the run changes there and how to put each setting back. The slice above, on
+an API 29 emulator, with its own adb server (USB and mDNS off):
+
+```sh
+SLICE='d-mushroom-dense,d-sections-home,entities,entities-controls,entities-name-parts,entities-secondary-info,entities-special-rows,entities-timestamp,m-entities-alarm,m-entities-binary-sensor,m-entities-fan,m-entities-light,m-entities-sensor,m-entities-switch,m-mushroom-alarm-alarm-control-panel-unavailable,m-mushroom-chip-entity-sensor-unavailable,m-mushroom-chip-weather-unavailable,m-mushroom-climate-climate-unavailable,m-mushroom-cover-cover-unavailable,m-mushroom-entity-sensor-long-name,m-mushroom-entity-sensor-unavailable,m-mushroom-entity-vertical-sensor-long-name,m-mushroom-fan-fan-unavailable,m-mushroom-light-light-long-name,m-mushroom-light-light-unavailable,m-mushroom-number-number-unavailable,m-mushroom-select-select-unavailable,m-tile-alarm-control-panel-unavailable,m-tile-binary-sensor-unavailable,m-tile-cover-unavailable,m-tile-fan-unavailable,m-tile-light-long-name,m-tile-light-unavailable,m-tile-lock-unavailable,m-tile-number-unavailable,m-tile-select-unavailable,m-tile-sensor-long-name,m-tile-sensor-unavailable,m-tile-switch-unavailable,m-tile-vertical-light-long-name,m-tile-weather-unavailable,mushroom-chips,mushroom-climate,mushroom-cover,mushroom-entity,mushroom-light-on,mushroom-person,mushroom-template,mushroom-title,tile-climate,tile-cover,tile-fan,tile-grid-clamped,tile-light,tile-name-parts,tile-person,tile-sensor,tile-state-content,tile-timestamp,tile-vertical-hide-state'
+./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' -PvitroParityFrames=s1 \
+    "-PvitroParityCases=$SLICE" -PvitroParityOut=/tmp/host-report          # the host harness, for the same cases
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases "$SLICE" --host-report /tmp/host-report
+```
+
+The corpus has grown since (#1057's `s-*` cases, HA's 2026.12 frontend), so a rerun now measures today's references.
 
 ## Open questions
 

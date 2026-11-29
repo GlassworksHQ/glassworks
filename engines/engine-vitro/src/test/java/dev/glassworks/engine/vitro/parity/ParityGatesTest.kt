@@ -52,18 +52,28 @@ class ParityGatesTest {
     fun visibleTextMustMatchExactly() {
         val same = ParityGates.matchTexts(listOf(run("Desk Lamp")), listOf(run("Desk Lamp")))
         assertTrue(same.single().problems.isEmpty())
-        // HA's two nodes in one Vitro view.
-        assertTrue(ParityGates.matchTexts(listOf(run("35 minutes ago")), listOf(run("On · 35 minutes ago"))).single().problems.isEmpty())
+        // HA's node inside one Vitro view: found, and what's left of the view ("On") is text the web doesn't show.
+        val merged = ParityGates.matchTexts(listOf(run("35 minutes ago")), listOf(run("On · 35 minutes ago")))
+        assertTrue(merged.first().problems.isEmpty())
+        assertTrue(merged.last().problems.single().startsWith(ParityGates.EXTRA))
         // The ellipsis elsewhere (the reported case).
         val cut = ParityGates.matchTexts(listOf(run("10:20 A…", "10:20 AM")), listOf(run("10:20 …", "10:20 AM"))).single()
         assertTrue(cut.problems.single(), cut.problems.single().startsWith("cut differently"))
         // Another line count.
         val lines = ParityGates.matchTexts(listOf(run("Living room", lines = 1)), listOf(run("Living room", lines = 2))).single()
         assertTrue(lines.problems.single().contains("line"))
-        assertTrue(ParityGates.matchTexts(listOf(run("Kitchen")), listOf(run("Hall"))).single().problems.single().startsWith("not in Vitro"))
+        assertTrue(ParityGates.matchTexts(listOf(run("Kitchen")), listOf(run("Hall"))).first().problems.single().startsWith("not in Vitro"))
         // HA's "21" and "°" as two nodes, Vitro's "21°C" as one run; a dial's value only in its description.
-        assertTrue(ParityGates.matchTexts(listOf(run("°")), listOf(run("21°C"))).single().problems.isEmpty())
+        assertTrue(ParityGates.matchTexts(listOf(run("21"), run("°")), listOf(run("21°C"))).all { it.problems.isEmpty() })
         assertTrue(ParityGates.matchTexts(listOf(run("Heating")), emptyList(), listOf("Thermostat, Heating, 21 °C")).single().problems.isEmpty())
+        // One Vitro run never stands for two identical web runs, and what no web run claims is extra.
+        val twice = ParityGates.matchTexts(listOf(run("Desk Lamp"), run("Desk Lamp")), listOf(run("Desk Lamp")))
+        assertTrue(twice[0].problems.isEmpty())
+        assertTrue(twice[1].problems.single().startsWith("not in Vitro"))
+        val extra = ParityGates.matchTexts(listOf(run("Kitchen")), listOf(run("Kitchen"), run("On · 35 minutes ago")))
+        assertTrue(extra.any { it.problems.singleOrNull()?.startsWith(ParityGates.EXTRA) == true })
+        // Split nodes still match one merged run, each in its own place.
+        assertTrue(ParityGates.matchTexts(listOf(run("On"), run("35 minutes ago")), listOf(run("On · 35 minutes ago"))).all { it.problems.isEmpty() })
     }
 
     @Test

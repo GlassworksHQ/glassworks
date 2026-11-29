@@ -137,60 +137,69 @@ class DeviceParityRun {
                 activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
-        val url = batch.getString("url") + if (engine != "web") "" else
-            (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8")
-        onMain { page.load(url) }
-        val density = activity.resources.displayMetrics.density
+        // Whatever happens below (a probe, a capture or the upload fails), the page goes: closed, not just taken off the
+        // screen, since a hidden GeckoView page keeps running (its probe loop included) and a Vitro page keeps its
+        // socket. The next screen starts with only its own page alive.
+        try {
+            val url = batch.getString("url") + if (engine != "web") "" else
+                (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8")
+            onMain { page.load(url) }
+            val density = activity.resources.displayMetrics.density
 
-        fun dump(freeze: Boolean): JSONObject? = when (engine) {
-            "web" -> webProbe(control, freeze)?.also { d ->
-                // Web rects are CSS px in the page: on screen, they sit where the page's view does.
-                val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
-                d.put("viewX", at[0]).put("viewY", at[1])
+            fun dump(freeze: Boolean): JSONObject? = when (engine) {
+                "web" -> webProbe(control, freeze)?.also { d ->
+                    // Web rects are CSS px in the page: on screen, they sit where the page's view does.
+                    val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
+                    d.put("viewX", at[0]).put("viewY", at[1])
+                }
+                else -> onMain { VitroDump.dump(page.view, density) }
             }
-            else -> onMain { VitroDump.dump(page.view, density) }
-        }
 
-        var last: JSONObject? = null
-        var ready = false
-        // Wait for the cards: as many slots as the batch's cases draw (expect), or any slot after 15 s.
-        while (SystemClock.elapsedRealtime() - t0 < timeoutMs) {
-            SystemClock.sleep(500)
-            last = dump(freeze = false) ?: continue
-            val n = last.optJSONArray("slots")?.length() ?: 0
-            val waited = SystemClock.elapsedRealtime() - t0
-            if ((expect >= 0 && n >= expect) || (n > 0 && waited > 15_000) || (expect == 0 && waited > 5_000)) { ready = true; break }
-            // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
-            // for the driver to find the card that does it, rather than after the whole budget.
-            if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
-        }
-        // Then until two screenshots in a row are the same (animations stopped first on the web side).
-        var prev: Bitmap? = null
-        var stable = false
-        var shot: Bitmap? = null
-        if (ready) {
-            SystemClock.sleep(800)
-            for (i in 0 until 12) {
-                if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
-                if (engine == "web") dump(freeze = true)
-                val s = screenshot()
-                if (prev != null && s.sameAs(prev)) { stable = true; shot = s; break }
-                prev?.recycle()
-                prev = s
-                SystemClock.sleep(400)
+            var last: JSONObject? = null
+            var ready = false
+            // Wait for the cards: as many slots as the batch's cases draw (expect), or any slot after 15 s.
+            while (SystemClock.elapsedRealtime() - t0 < timeoutMs) {
+                SystemClock.sleep(500)
+                last = dump(freeze = false) ?: continue
+                val n = last.optJSONArray("slots")?.length() ?: 0
+                val waited = SystemClock.elapsedRealtime() - t0
+                if ((expect >= 0 && n >= expect) || (n > 0 && waited > 15_000) || (expect == 0 && waited > 5_000)) { ready = true; break }
+                // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
+                // for the driver to find the card that does it, rather than after the whole budget.
+                if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
+            }
+            // Then until two screenshots in a row are the same (animations stopped first on the web side).
+            var prev: Bitmap? = null
+            var stable = false
+            var shot: Bitmap? = null
+            if (ready) {
+                SystemClock.sleep(800)
+                for (i in 0 until 12) {
+                    if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
+                    if (engine == "web") dump(freeze = true)
+                    val s = screenshot()
+                    if (prev != null && s.sameAs(prev)) { stable = true; shot = s; break }
+                    prev?.recycle()
+                    prev = s
+                    SystemClock.sleep(400)
+                }
+            }
+            val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            if (shot == null) shot = prev ?: screenshot()
+            val png = ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            val result = JSONObject()
+                .put("batch", id).put("engine", engine).put("ready", ready).put("stable", stable)
+                .put("ms", SystemClock.elapsedRealtime() - t0)
+                .put("screen", JSONObject().put("w", shot.width).put("h", shot.height).put("density", density.toDouble()))
+                .put("dump", finalDump)
+                .put("png", Base64.encodeToString(png, Base64.NO_WRAP))
+            http("POST", "$control/result", result.toString().toByteArray())
+        } finally {
+            onMain {
+                activity.root.removeAllViews()
+                page.close()
             }
         }
-        val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
-        if (shot == null) shot = prev ?: screenshot()
-        val png = ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        val result = JSONObject()
-            .put("batch", id).put("engine", engine).put("ready", ready).put("stable", stable)
-            .put("ms", SystemClock.elapsedRealtime() - t0)
-            .put("screen", JSONObject().put("w", shot.width).put("h", shot.height).put("density", density.toDouble()))
-            .put("dump", finalDump)
-            .put("png", Base64.encodeToString(png, Base64.NO_WRAP))
-        http("POST", "$control/result", result.toString().toByteArray())
-        onMain { activity.root.removeAllViews() }
     }
 
     private fun screenshot(): Bitmap {
