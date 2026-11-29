@@ -202,7 +202,7 @@ first computer that asked, so a B that connects before A and stays connected get
 The agent narrows the window from its side. Every new question replaces the one it publishes, and an Allow for a
 fingerprint that isn't the one asking any more is refused (`changed`). So B has to ask after the last question
 the agent saw and before adbd reads the `OK`: the follower's lag in reading the system log, plus the `service call`
-itself. That's a window of well under a second, and B can't see it coming. Closing it would mean binding the answer
+itself. We haven't measured that window (**untested**); our estimate is under a second, and B can't see it coming. Closing it would mean binding the answer
 to a connection inside adbd, a larger patch than these 2 bytes. Only
 `adbd` loads `libadbd.so` (every ELF in the image's `/system/bin` and `/system/lib` was checked for it). The module
 carries it as `system/lib/libadbd.so` (0644 root:root, `system_lib_file`), made the same way as adbd: the live file's
