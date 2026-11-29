@@ -69,6 +69,8 @@ tasks.withType<Test>().configureEach {
     // the same on every machine, so a test's English is English.
     systemProperty("user.language", "en")
     systemProperty("user.country", "US")
+    // CI's app-tests shards (pr.yml): the engine-vitro shard leaves out the classes engine-vitro-parity runs with --tests.
+    (findProperty("vitroTestsExclude") as String?)?.split(',')?.forEach { filter.excludeTestsMatching(it) }
     // A unit test never reaches the network: HTTP and HTTPS to any host but this computer go to a closed port on
     // loopback and fail at once. FakeHaServer.BASE (192.0.2.10, a documentation address) or a card's CDN would
     // otherwise hold an image-pool thread for its whole timeout, and the load would land in a later test (D28).
@@ -89,7 +91,7 @@ tasks.withType<Test>().configureEach {
     // The Playwright pin the end to end drives Chromium with (npm ci builds node_modules from these).
     inputs.files(rootProject.file("tools/vitro-parity/package.json"), rootProject.file("tools/vitro-parity/package-lock.json"))
         .withPropertyName("vitroIslandE2ePackages").withPathSensitivity(PathSensitivity.RELATIVE)
-    // The end to end runs only with GW_VITRO_ISLAND_E2E=1 (CI's app job): a run with it is never one without it.
+    // The end to end runs only with GW_VITRO_ISLAND_E2E=1 (CI's app-tests): a run with it is never one without it.
     inputs.property("vitroIslandE2e", System.getenv("GW_VITRO_ISLAND_E2E") ?: "")
     // ClarityStatsTest holds Vitro's Clarity harness to the web harness's cases.
     inputs.file(rootProject.file("tools/perf/test/stats-cases.json")).withPropertyName("clarityStatsCases")
@@ -100,7 +102,7 @@ tasks.withType<Test>().configureEach {
         "vitroParityCollect" to "vitro.parity.collect",
         "vitroParityUpdateBaseline" to "vitro.parity.updateBaseline",
         "vitroParityCases" to "vitro.parity.cases",
-        // Cases a run leaves out (globs): CI's app job leaves the generated ones to vitro-parity-generated.
+        // Cases a run leaves out (globs): CI's app-tests leaves the generated ones to vitro-parity-generated.
         "vitroParitySkip" to "vitro.parity.skip",
         // Draw `islands: true` cases' islands on a desk (ParityIslands), as GW_VITRO_ISLAND_E2E=1 does on CI.
         "vitroParityIslands" to "vitro.parity.islands",
