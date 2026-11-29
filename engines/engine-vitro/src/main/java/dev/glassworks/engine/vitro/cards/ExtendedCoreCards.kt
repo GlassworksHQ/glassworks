@@ -1917,9 +1917,22 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val tap = ActionConfig.parse(el.raw.optJSONObject("tap_action"), defaultTap)
         val hold = ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
         view.isClickable = true
-        // hui-warning-element, drawn while the entity doesn't exist, has no action handler: a tap then does nothing.
-        view.setOnClickListener { if (el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } != true) ctx.performAction(tap, el.entity) }
-        view.bindHoldAction(ctx, hold, el.entity)
+        // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap or hold acts then
+        // (double tap isn't one Vitro draws natively), and both act again once the entity is back.
+        fun missing() = el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
+        view.setOnClickListener { if (!missing()) ctx.performAction(tap, el.entity) }
+        if (hold.action == "none") {
+            view.setOnLongClickListener(null)
+            view.isLongClickable = false
+        } else {
+            view.setOnLongClickListener { v ->
+                if (!missing()) {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    ctx.performAction(hold, el.entity)
+                }
+                true
+            }
+        }
     }
 
     private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)

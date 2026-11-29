@@ -13,6 +13,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.MushroomHumidifierCardView
+import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -171,5 +173,57 @@ class TransitionUpdatesTest {
         idle()
         halves.first { it.contentDescription == "On" }.performClick()
         assertEquals(listOf("switch.turn_on"), calls)
+    }
+
+    @Test fun aMushroomCardGetsItsOwnIconActionBackWithItsEntity() {
+        answered("humidifier.nursery")
+        fun humidifier() = EntityState("humidifier.nursery", "on", mapOf("friendly_name" to "Nursery", "humidity" to 45))
+        store.putLocal(humidifier())
+        val card = MushroomHumidifierCardView(ctx, card("""{"type": "custom:mushroom-humidifier-card", "entity": "humidifier.nursery"}"""))
+        idle()
+        // The humidifier card's own icon action: a toggle, with no icon_tap_action configured.
+        card.iconView.performClick()
+        assertEquals(listOf("humidifier.toggle"), calls)
+
+        calls.clear()
+        remove("humidifier.nursery")
+        // renderNotFound's `mushroom-state-item disabled`: no tap, hold or icon action.
+        assertTrue(!card.iconView.isClickable && !card.isClickable && !card.isLongClickable)
+        card.performClick()
+        card.performLongClick()
+        assertTrue("no call while the entity is missing: $calls", calls.isEmpty())
+
+        store.putLocal(humidifier())
+        idle()
+        assertTrue("the icon's own toggle is back", card.iconView.isClickable)
+        card.iconView.performClick()
+        assertEquals(listOf("humidifier.toggle"), calls)
+    }
+
+    @Test fun aPictureElementTakesNoTapOrHoldWhileItsEntityIsMissing() {
+        answered("light.kitchen")
+        store.putLocal(light())
+        val card = PictureElementsCardView(ctx, card("""{"type": "picture-elements", "image": "/local/floor.png", "elements": [
+            {"type": "state-icon", "entity": "light.kitchen", "style": {"left": "50%", "top": "50%"},
+             "tap_action": {"action": "perform-action", "perform_action": "light.turn_off"},
+             "hold_action": {"action": "perform-action", "perform_action": "light.turn_on"}}]}"""))
+        idle()
+        val element = all(card).single { it.isLongClickable }
+        element.performClick()
+        element.performLongClick()
+        assertEquals(listOf("light.turn_off", "light.turn_on"), calls)
+
+        calls.clear()
+        remove("light.kitchen")
+        // hui-warning-element has no action handler: neither the tap nor the hold acts.
+        element.performClick()
+        element.performLongClick()
+        assertTrue("no call while the entity is missing: $calls", calls.isEmpty())
+
+        store.putLocal(light())
+        idle()
+        element.performClick()
+        element.performLongClick()
+        assertEquals(listOf("light.turn_off", "light.turn_on"), calls)
     }
 }

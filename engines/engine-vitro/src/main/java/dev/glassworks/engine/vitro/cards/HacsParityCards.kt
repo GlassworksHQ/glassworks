@@ -111,6 +111,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** Mushroom's `--rgb-danger`, for the not-found badge ([renderNotFound]). */
     private val mushroomDanger = mushroomDangerColor(ctx)
     protected val shape = FrameLayout(ctx.context)
+    /** The card's icon (its `mushroom-shape-icon`), for tests. */
+    internal val iconView: View get() = shape
     protected val shapeIcon = MdiIconView(ctx.context)
     protected val shapePicture = ImageView(ctx.context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -243,6 +245,16 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** True while the card draws Mushroom's `renderNotFound` ([renderNotFound]). */
     private var notFound = false
 
+    // `mushroom-state-item disabled`: nothing acts while the entity is missing, a tap or hold TalkBack sends included.
+    override fun performClick(): Boolean = if (notFound) false else super.performClick()
+    override fun performLongClick(): Boolean = if (notFound) false else super.performLongClick()
+
+    /**
+     * The card's and its icon's tap and hold as the card set them up (its own defaults included, such as the
+     * humidifier's icon toggle), put aside while [notFound] and given back as they were.
+     */
+    private var actionsAside: BooleanArray? = null
+
     /**
      * Mushroom's `renderNotFound` (`utils/base-card.ts`), which every one of these cards renders instead of itself
      * while its entity doesn't exist: the state item `disabled` (no tap, hold or icon action) with a disabled
@@ -252,9 +264,21 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     private fun renderNotFound(missing: Boolean) {
         if (!missing && !notFound) return
         notFound = missing
-        isClickable = !missing
-        isLongClickable = !missing
-        shape.isClickable = !missing && config.raw.optJSONObject("icon_tap_action") != null
+        if (missing) {
+            if (actionsAside == null) actionsAside = booleanArrayOf(isClickable, isLongClickable, shape.isClickable, shape.isLongClickable)
+            isClickable = false
+            isLongClickable = false
+            shape.isClickable = false
+            shape.isLongClickable = false
+        } else {
+            actionsAside?.let { a ->
+                isClickable = a[0]
+                isLongClickable = a[1]
+                shape.isClickable = a[2]
+                shape.isLongClickable = a[3]
+            }
+            actionsAside = null
+        }
         if (!missing) {
             controls.visibility = if (controls.childCount == 0) GONE else VISIBLE
             if (!hideState) secondary.visibility = VISIBLE

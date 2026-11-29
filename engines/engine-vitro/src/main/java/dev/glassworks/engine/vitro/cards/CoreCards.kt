@@ -3708,12 +3708,16 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 })
                 if (showState) cell.addView(state, LinearLayout.LayoutParams(MATCH_PARENT, line))
                 cell.setOnClickListener {
+                    // `.entity.warning` has no action handler while the entity doesn't exist.
+                    if (ctx.store[e.entity] == null && ctx.store.isMissing(e.entity)) return@setOnClickListener
                     ctx.performAction(e.tapAction ?: ActionConfig("more-info"), e.entity)
                 }
                 cell.bindHoldAction(ctx, e.holdAction ?: ActionConfig("more-info"), e.entity)
                 val cellLp = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(12f) }
                 val cellRipple = cell.background
                 var warned = false
+                // The cell's tap and hold as built, put aside while it warns and given back as they were.
+                var actionsAside: Pair<Boolean, Boolean>? = null
                 /**
                  * hui-glance-card's `.entity.warning` while the entity doesn't exist: no action, 8 px all round, 2 px
                  * in from its column (`margin: 0 2px`, none below), `--warning-color` at 12% behind it (4 px corners),
@@ -3724,9 +3728,14 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 fun warn(missing: Boolean) {
                     if (missing == warned) return
                     warned = missing
-                    cell.isClickable = !missing
-                    cell.isLongClickable = !missing
-                    cell.isEnabled = !missing
+                    if (missing) {
+                        actionsAside = cell.isClickable to cell.isLongClickable
+                        cell.isClickable = false
+                        cell.isLongClickable = false
+                    } else {
+                        actionsAside?.let { (tap, hold) -> cell.isClickable = tap; cell.isLongClickable = hold }
+                        actionsAside = null
+                    }
                     cell.background = if (missing) GradientDrawable().apply {
                         cornerRadius = 4f * ctx.dp
                         setColor(withAlpha(haWarningColor(ctx), 0.12f))
