@@ -2,7 +2,7 @@
 """What a failed parity run shows whoever reads the check: the cases that fail, each with its HA | Vitro | diff strip.
 
 What it touches: reads a harness report (report.json and its img/ folder) and prints Markdown; writes nothing. No
-network, no HA, no device. Shared by pr.yml's app job and the device parity workflow, so both read the same.
+network, no HA, no device. Shared by pr.yml's app-tests and the device parity workflow, so both read the same.
 
     python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity [--artifact-url URL] [--max 20]
     python3 tools/vitro-parity/summary.py <report dir> --strip s1/tile-light     # the strip's path, for an issue's --attach

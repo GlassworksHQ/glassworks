@@ -30,7 +30,7 @@ internal object IslandNode {
     fun require(): String {
         val node = find()
         if (node == null) {
-            if (System.getenv("CI") != null) fail("node isn't installed: pr.yml's app job sets it up (actions/setup-node)")
+            if (System.getenv("CI") != null) fail("node isn't installed: pr.yml's app-tests sets it up (actions/setup-node)")
             assumeTrue("node isn't installed", false)
         }
         return node!!

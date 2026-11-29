@@ -39,9 +39,9 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | Job or step | Runs when a PR changes |
 |---|---|
 | every job | `.github/workflows`, `.github/actions`, `tools/ci`, `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `gradle`, `frames/*/design/frame.json`, `package.json`, `package-lock.json` |
-| app: every module's unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
-| app: release build, update check | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
-| app: aioesphomeapi tests | `libs`, `build-logic` |
+| app-tests: every module's unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
+| app-apk: release build, update check | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
+| app-apk: aioesphomeapi tests | `libs`, `build-logic` |
 | libs-api23: lint at minSdk 23 | `libs`, `build-logic` |
 | api23 | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `tools/legacy` |
 | libs-publish | `libs`, `build-logic`, `LICENSE`, `LICENSES`, `THIRD-PARTY-NOTICES.md`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh` |
@@ -62,10 +62,10 @@ Clarity tests (ffmpeg, the fast and slow sets) run only on their row.
 
 Some rows need explaining.
 
-- **app** reads more than the modules. The unit tests read `docs/**/*.md`, `CHANGELOG.md`, `README.md`
+- **app-tests** reads more than the modules. The unit tests read `docs/**/*.md`, `CHANGELOG.md`, `README.md`
   and a few files from Kiln and the frames (their list is `Test.readsRepoFiles` in
   `build-logic/src/main/kotlin/glassworks.android.gradle.kts`). So a docs-only PR still runs the unit tests.
-  It skips the release build, which reads none of them.
+  It skips the release build (app-apk), which reads none of them.
 - **web** works the other way round. The npm workspaces read across the repo (the frames, the panes'
   `pane.json` and icons, the core's setup page and font, `RepoFiles.kt`). The row lists what can't reach
   them, and `web` runs for anything else.
@@ -96,7 +96,7 @@ emulators, in twelve shards that each build, draw and compare on their own, behi
 job. It runs on `main` and nightly with the rest of `pr.yml`. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).
 
-A PR still gets the fast checks for the same code: the unit tests (`app`), lint's NewApi at minSdk 23
+A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23
 (`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits
 for them.
 
@@ -176,9 +176,9 @@ run, a manual run) save them, and a PR only reads them.
 
 | Cache | What | Named by | Why |
 |---|---|---|---|
-| `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`, `libgbm1` for the island end to end's Chromium in `app`), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
-| `vitro-islands-<lock and pins>` | Playwright's Chromium headless shell (`~/.cache/ms-playwright`) and the parity harness's pinned community cards (`~/.cache/glassworks-perf/cards`), in `app`, for the island end to end (`IslandEndToEndTest`) | The parity tools' `package-lock.json` (Playwright's version) and `cards.json` (the cards' pins) | Without it each run downloads the browser and the cards (GitHub releases) before the tests. The cards are checked by SHA-256 either way |
-| `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in `app` | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
+| `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`, `libgbm1` for the island end to end's Chromium in the two `engine-vitro` shards of `app-tests`), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
+| `vitro-islands-<lock and pins>` | Playwright's Chromium headless shell (`~/.cache/ms-playwright`) and the parity harness's pinned community cards (`~/.cache/glassworks-perf/cards`), in the two `engine-vitro` shards of `app-tests`, for the island end to end (`IslandEndToEndTest`) | The parity tools' `package-lock.json` (Playwright's version) and `cards.json` (the cards' pins) | Without it each run downloads the browser and the cards (GitHub releases) before the tests. The cards are checked by SHA-256 either way |
+| `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in each `app-tests` shard | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
 
 Clarity's own cache (`~/.cache/glassworks-perf`) isn't kept between runs: its tests make the camera streams
 there, and a restored copy would change what they check.
@@ -192,6 +192,7 @@ What else cut a job's time (#536, measured on the runs of 2026-11-18 and 19):
 | `root` | The 32-bit ARM containers under QEMU on x86: 17 minutes (median), the longest job | On an Arm runner (`ubuntu-24.04-arm`), whose CPU runs them itself: 6 minutes on #630's first run. Its first step runs the image's `uname -m`, and QEMU is set up only when that fails |
 | `perf-webrtc` | Four end-to-end files one after the other, 9.5 minutes | Two halves on two runners, `perf-webrtc (relay)` (the peer, the relay, Chrome and Firefox; 4.6 minutes) and `perf-webrtc (dialogs)` (HA's more-info dialogs; 5.7). `tools/ci/test/test_changes.py` fails when a WebRTC or dialog test file is in neither |
 | `branding` | The S1's frames, then the Mirror's: 2.5 and 5.5 minutes | One frame per runner, `branding (aqara-s1-plus)` and `branding (lululemon-mirror)`. Side by side on one runner they took 4.3 and 7.2 minutes: the generator already uses every core |
+| `app` | One job: every module's unit tests, then the release build, the update check and the aioesphomeapi tests, one after another. 7.3 minutes (median of main's last 10 runs, 2026-11-28 and 29) | Side by side on four runners (#1086's runs, 2026-11-29): `app-tests (kiosk)`, the S1 app's tests (2.9 to 3.3 minutes, the longest), `app-tests (others)`, every other module (2.3 to 2.9), and `app-apk`, the release build, the update check and the aioesphomeapi tests (1.2 to 1.7). Then `app`, the check branch protection requires, in seconds. The runner time in all is about the old job's (7 to 7.5 minutes), so a busy runner pool isn't worse off. The kiosk's tests are 124 s of test classes, so splitting them further would save about a minute for one more runner in the queue |
 
 **The site's prerender.** `/blueprints` reads GitHub's API while the site builds, and a dropped connection
 (`fetch failed`) failed about one `site` run in seven. The build runs once more after that error only (it did on #630's first run, and passed).
@@ -209,6 +210,8 @@ failed job's log with `tools/ci/rerun_flakes.py`: only the output of the steps t
 its last try. Every failed step must show a download failure and nothing else, and when Gradle says what went wrong,
 each of its `* What went wrong:` blocks must be a download, or a test task's failing tests that all failed on
 Robolectric's fetch. If every failed job passes that, it reruns the failed jobs once (`gh run rerun --failed`). It writes one line in its job summary and posts nothing on the PR.
+
+A gate job, such as `app` over the `app-tests` shards and `app-apk`, fails whenever a job it needs fails. It prints `::error::Gate: …`, and the script leaves it out of the judgment, so a download flake in a shard still reruns, and `--failed` reruns the gate with it. A gate that failed with no failed job under it is a real failure.
 
 | A download failure | What the log says |
 |---|---|
