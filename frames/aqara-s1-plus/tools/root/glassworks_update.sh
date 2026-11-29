@@ -94,6 +94,11 @@ bg_dex2oat() {
     done
   done
 }
+# Another update replaced $v_ since the last check: its own job compiles and owns the status from here.
+replaced() {
+  vc_=$(field "$(pkg_line)" versionCode)
+  [ -n "$vc_" ] && [ "$vc_" != "$v_" ] && say "compile: versionCode $v_ was replaced by $vc_ $1; its job owns the status"
+}
 odex_mb() { # the compiled code's size, for the status
   a_=$(pm path "$PKG" 2>/dev/null | sed -n 's/^package://p' | head -n 1)
   for f_ in "${a_%/*}"/oat/*/base.odex; do [ -f "$f_" ] && echo $(( $(stat -c %s "$f_") / 1048576 )) && return; done
@@ -129,6 +134,7 @@ compile_after_update() { # <versionCode> the update installed
   say "compile: ProfileInstaller result=${r_:-none}"
   [ -s "$PROFILES/cur/0/$PKG/primary.prof" ] || [ -s "$PROFILES/ref/$PKG/primary.prof" ] ||
     { cstatus "skipped: no profile (ProfileInstaller result=${r_:-none})"; return; }
+  replaced "before compiling" && return
   cstatus "running: speed-profile, versionCode $v_, ${m_:-?} MB available"
   t0_=$(uptime_s); o_=$STAGE_DIR/compile-$$.out; seen=" "
   cmd package compile -m speed-profile -f "$PKG" > "$o_" 2>&1 &
@@ -137,6 +143,7 @@ compile_after_update() { # <versionCode> the update installed
   wait "$p_"
   out_=$(cat "$o_" 2>/dev/null); rm -f "$o_"
   t_=$(( $(uptime_s) - t0_ ))
+  replaced "while compiling" && return
   case "$out_" in
     *Success*) mb_=$(odex_mb); cstatus "ok: speed-profile, versionCode $v_, ${t_} s${mb_:+, odex $mb_ MB}" ;;
     *) cstatus "error: after ${t_} s: $(echo "$out_" | grep -v '^$' | tail -n 1 | cut -c 1-60)" ;;

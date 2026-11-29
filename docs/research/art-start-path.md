@@ -194,7 +194,7 @@ How a panel gets the compiled code:
 
 | Install path | Profile at install | Compiled when | In this change |
 |---|---|---|---|
-| S1 in-app update (root `pm install`) | no | the background optimizer, once ProfileInstaller wrote the profile | yes, app only |
+| S1 in-app update (root `pm install`) | no | about a minute after the update, by the update service ([below](#the-compile-after-an-update)); without the new frame bundle, the background optimizer once ProfileInstaller wrote the profile | yes |
 | `adb install -r` (test builds, the CLI) | no | the same | yes |
 | `adb install-multiple -r app.apk app.dm` | yes | at install | `tools/perf/apk-dm.sh` |
 | Root: `cmd package compile -m speed-profile -f sh.edm.s1kiosk` after an update | – | about a minute after the update | the update service, from the frame bundle ([below](#the-compile-after-an-update)) |

@@ -1206,6 +1206,13 @@ check "memory freed during the waits: compiles" has "$(cstat)" "ok: speed-profil
 cupd GWU_COMPILE_DELAY=3; echo 30400 > "$T/pm-version"; cwait
 check "replaced by a newer update during the wait: this job does nothing" test ! -e "$T/cmd.log" -a "$(cstat)" = "waiting: versionCode 30300, the kiosk's first start"
 check "...and logs why" grep -q "compile: versionCode 30300 was replaced by 30400" "$T/log"
+echo 3 > "$T/dex2oat-secs"; cupd
+i=0; while [ ! -e "$T/cmd.log" ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i + 1)); done
+echo 30400 > "$T/pm-version"; cwait
+check "replaced by a newer update while compiling: no result written over the newer job's status" \
+  has "$(cstat)" "running: speed-profile, versionCode 30300"
+check "...and logs why" grep -q "compile: versionCode 30300 was replaced by 30400 while compiling" "$T/log"
+echo 1 > "$T/dex2oat-secs"
 cupd GWU_COMPILE_DELAY=2; echo 1 > "$T/pm-down"; cwait
 check "PackageManager away for a check (a framework restart): waits, then compiles" has "$(cstat)" "ok: speed-profile, versionCode 30300"
 check "...said while it waited" grep -q "compile: waiting: PackageManager isn't answering" "$T/log"
