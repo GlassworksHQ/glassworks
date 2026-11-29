@@ -55,6 +55,15 @@ class S1ManageOwnTest {
         for (k in listOf("sys.s1kiosk.radio.status", "persist.s1kiosk.radio_mode", "persist.s1kiosk.radio_zigbee")) assertTrue(k, text.contains("  $k = "))
     }
 
+    @Test fun theUsbCardsNeedAnAgentThatKeepsTheComputers() {
+        val dir = app.filesDir
+        fun usb(vararg props: Pair<String, String>) = S1Manage.usbComputers({ k -> props.toMap()[k].orEmpty() }, dir, dir) {}
+        val loader = dev.glassworks.frame.FrameRelease.ID_PROP to dev.glassworks.s1.frame.S1Names.FRAME_ID
+        assertTrue("0.4.3's boot image: no cards", usb(dev.glassworks.s1.manage.S1AdbComputers.STATUS to "ok") == null)
+        assertTrue("a loader image whose agent is older (no adb status): no cards", usb(loader) == null)
+        assertTrue("the agent keeps the computers: the cards", usb(loader, dev.glassworks.s1.manage.S1AdbComputers.STATUS to "ok") != null)
+    }
+
     @Test fun aboutKeepsTheS1sLicenceLine() {
         assertEquals("MIT, with the Glassworks core under MPL-2.0", manage().status().about.toMap()["License"])
     }

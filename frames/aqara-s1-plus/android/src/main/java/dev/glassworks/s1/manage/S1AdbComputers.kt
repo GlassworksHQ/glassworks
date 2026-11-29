@@ -119,8 +119,11 @@ class S1AdbComputers(
         return Removed.DONE
     }
 
-    /** Hands the agent "<id> [op] [fingerprint]" and waits for its answer: (ok, detail), or null when none came. */
-    private fun ask(op: String, fingerprint: String): Pair<Boolean, String>? {
+    /** The agent's answer to one request: `ok`, or refused with [detail] (`once`, `already`, `none-asking`, …). */
+    private data class Answer(val ok: Boolean, val detail: String)
+
+    /** Hands the agent "<id> [op] [fingerprint]" and waits for its [Answer], or null when none came. */
+    private fun ask(op: String, fingerprint: String): Answer? {
         val id = buildString { repeat(12) { append(ID[RANDOM.nextInt(ID.length)]) } }
         try {
             request.parentFile?.mkdirs()
@@ -133,7 +136,7 @@ class S1AdbComputers(
         val until = System.nanoTime() + answerMs * 1_000_000
         while (true) {
             val parts = read("adb-result")?.trim()?.split(' ', limit = 3)
-            if (parts != null && parts.size >= 2 && parts[0] == id) return (parts[1] == "ok") to parts.getOrElse(2) { "" }
+            if (parts != null && parts.size >= 2 && parts[0] == id) return Answer(parts[1] == "ok", parts.getOrElse(2) { "" })
             if (System.nanoTime() >= until) break
             try {
                 Thread.sleep(pollMs)

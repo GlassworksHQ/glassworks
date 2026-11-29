@@ -50,11 +50,15 @@ class S1Manage(
             },
             logSource = ::s1LogSource,
             licence = "MIT, with the Glassworks core under MPL-2.0",
-            // The computers over USB adb, which the frame agent keeps in adb_keys: on a frame loader image only.
-            usb = { context, dir, event ->
-                if (S1Names.of(AppManage::prop) !== S1Names.LOADER) null
-                else S1AdbComputers(File(S1AdbComputers.PUB), File(context.filesDir, S1AdbComputers.REQUEST), File(dir, "adb-notes.json"), event)
-            },
+            usb = { context, dir, event -> usbComputers(AppManage::prop, context.filesDir, dir, event) },
         )
+
+        /**
+         * The computers over USB adb, which the frame agent keeps in adb_keys: on a frame loader image whose agent
+         * keeps them. The app and the frame bundle update apart, so an older agent (no adb status) gets no cards.
+         */
+        internal fun usbComputers(prop: (String) -> String, files: File, dir: File, event: (String) -> Unit): S1AdbComputers? =
+            if (S1Names.of(prop) !== S1Names.LOADER || prop(S1AdbComputers.STATUS).isBlank()) null
+            else S1AdbComputers(File(S1AdbComputers.PUB), File(files, S1AdbComputers.REQUEST), File(dir, "adb-notes.json"), event)
     }
 }
