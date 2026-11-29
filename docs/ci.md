@@ -106,11 +106,14 @@ the report job after every job.
 
 ## Cancelled runs
 
-A new push to a PR cancels that PR's older run (`concurrency` with the PR's number). A push to `main`,
-the nightly run and a manual run each get a group of their own (`github.run_id`), so nothing cancels or
-holds them. So does a rerun (attempt 2 on, by hand or by [Reruns](#reruns)): rerunning an older commit's jobs
-must not cancel the newer commit's run in the PR's group. A new push doesn't cancel a rerun either. `core-emulators.yml` runs on no PR, so it has no group: every run finishes. The test builds (`test-build.yml`,
-`generic-test-build.yml`) cancel per branch. Releases and the libraries' release never cancel.
+A new push to a PR cancels that PR's older run (`concurrency` with the PR's number), and a new push to a
+branch (`main`, `exp/vitro`) cancels that branch's older push run (`concurrency` with the branch's ref): only the
+newest commit's results count, so the runners go to it. `core-emulators.yml` does the same for pushes to `main`.
+The nightly run and a manual run each get a group of their own (`github.run_id`), so nothing cancels or holds
+them. So does a rerun (attempt 2 on, by hand or by [Reruns](#reruns)): rerunning an older commit's jobs must not
+cancel the newer commit's run. A new push doesn't cancel a rerun either. A cancelled push run reports nothing
+(no emulator issue, no parity issues); the newer run, or the nightly, does. The test builds (`test-build.yml`,
+`generic-test-build.yml`) cancel per branch. Releases, the libraries' release and the site deploy never cancel.
 
 ## Caches
 

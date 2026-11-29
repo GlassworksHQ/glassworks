@@ -77,11 +77,12 @@ permissions:
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
 
-# A new push to a PR cancels the PR's older run. Every other run has a group of its own, so a push to main
-# is never cancelled, nor held behind the next one. So does a rerun (attempt 2 on, by hand or by
+# A new push to a PR cancels the PR's older run, and a new push to a branch (main, exp/vitro) cancels that branch's
+# older push run: only the newest commit's results count, and the runners go to it. The nightly run and a manual run
+# each have a group of their own, so nothing cancels them. So does a rerun (attempt 2 on, by hand or by
 # rerun-download-flakes.yml): rerunning an older commit's jobs must not cancel the newer commit's run.
 concurrency:
-  group: pr-${{ github.event.pull_request.number || github.run_id }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
+  group: pr-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
