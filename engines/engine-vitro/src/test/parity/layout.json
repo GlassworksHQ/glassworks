@@ -1,6 +1,6 @@
 {
  "_comment": "What Home Assistant's frontend answers for each card config in the corpus, as its masonry view and grid sections ask a card that isn't on the page yet (getCardSize, getGridOptions), with the case's states and the pinned cards: tools/vitro-parity/layout-probe.mjs --all writes it, HaLayoutAnswersTest checks Vitro's ports against it.",
- "frontend": "20261028.5",
+ "frontend": "20261125.1",
  "cards": [
   {
    "case": "alarm-panel-armed-away",
@@ -2121,7 +2121,7 @@
    }
   },
   {
-   "case": "entities-special-rows",
+   "case": "entities-special-rows-theme-primary",
    "tag": "hui-entities-card",
    "config": {
     "type": "entities",
@@ -2619,6 +2619,97 @@
    },
    "size": 5,
    "grid": {}
+  },
+  {
+   "case": "ha2611-more-info-update-notes",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "Hallway Display firmware"
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "ha2611-sensor-graph-quiet",
+   "tag": "hui-sensor-card",
+   "config": {
+    "type": "sensor",
+    "entity": "sensor.attic_temperature",
+    "name": "Attic",
+    "graph": "line"
+   },
+   "size": 5,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "ha2611-tile-cover-gate-no-position",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "cover.side_gate",
+    "features": [
+     {
+      "type": "cover-open-close"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "ha2611-tile-timer-finishes-at",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "timer.laundry",
+    "state_content": [
+     "finishes_at"
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "ha2611-todo-list",
+   "tag": "hui-todo-list-card",
+   "config": {
+    "type": "todo-list",
+    "entity": "todo.chores"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "ha2611-weather-forecast-freezing",
+   "tag": "hui-weather-forecast-card",
+   "config": {
+    "type": "weather-forecast",
+    "entity": "weather.forecast_home",
+    "forecast_type": "daily"
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "rows": 4,
+    "min_columns": 5,
+    "min_rows": 3
+   }
   },
   {
    "case": "heading-badges-options",
@@ -7866,16 +7957,6 @@
    "grid": {}
   },
   {
-   "case": "more-info-update-notes",
-   "tag": "hui-markdown-card",
-   "config": {
-    "type": "markdown",
-    "content": "Hallway Display firmware"
-   },
-   "size": 1,
-   "grid": {}
-  },
-  {
    "case": "more-info-update-skipped",
    "tag": "hui-markdown-card",
    "config": {
@@ -8123,11 +8204,109 @@
    }
   },
   {
+   "case": "mushroom-entity-no-entity",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Above",
+      "icon": "mdi:arrow-up"
+     },
+     {
+      "type": "custom:mushroom-entity-card",
+      "name": "Nothing"
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Below",
+      "icon": "mdi:arrow-down"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "mushroom-entity-no-entity",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Above",
+    "icon": "mdi:arrow-up"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-entity-no-entity",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "name": "Nothing"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-entity-no-entity",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Below",
+    "icon": "mdi:arrow-down"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-entity-not-found",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "sensor.missing_attic_humidity"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "mushroom-entity-timestamp",
    "tag": "mushroom-entity-card",
    "config": {
     "type": "custom:mushroom-entity-card",
     "entity": "sensor.next_sunrise"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-entity-transition-missing-to-found",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "sensor.attic_humidity"
    },
    "size": 1,
    "grid": {
@@ -8253,6 +8432,22 @@
    }
   },
   {
+   "case": "mushroom-light-transition-unavailable-to-on",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.kitchen_pendant",
+    "show_brightness_control": true
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "mushroom-light-vertical",
    "tag": "mushroom-light-card",
    "config": {
@@ -8331,6 +8526,21 @@
    }
   },
   {
+   "case": "mushroom-number-transition-to-unavailable",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.fan_level"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "mushroom-number",
    "tag": "mushroom-number-card",
    "config": {
@@ -8374,6 +8584,39 @@
     "min_columns": 4,
     "columns": 6,
     "rows": 2
+   }
+  },
+  {
+   "case": "mushroom-template-badge-default",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Mail",
+    "secondary": "2 letters",
+    "icon": "mdi:mailbox",
+    "badge_icon": "mdi:email"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-template-color",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.reading_lamp",
+    "primary": "Reading lamp",
+    "secondary": "{{ states('light.reading_lamp') }}",
+    "icon": "mdi:floor-lamp",
+    "color": "amber"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
    }
   },
   {
@@ -8465,6 +8708,35 @@
    },
    "size": 1,
    "grid": {}
+  },
+  {
+   "case": "mushroom-template-icon-only",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "icon": "mdi:sofa",
+    "color": "teal",
+    "entity": "light.reading_lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "mushroom-template-no-icon",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Good evening",
+    "secondary": "Everything is off"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
   },
   {
    "case": "mushroom-template-picture",
@@ -8570,6 +8842,21 @@
    "grid": {
     "columns": 6,
     "rows": 2
+   }
+  },
+  {
+   "case": "mushroom-template-weather-icon",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Outside",
+    "secondary": "Sunny",
+    "icon": "{{ 'weather-' ~ 'sunny' }}"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
    }
   },
   {
@@ -11565,6 +11852,22 @@
    }
   },
   {
+   "case": "s-clock-time_zone-europe-berlin",
+   "tag": "hui-clock-card",
+   "config": {
+    "type": "clock",
+    "time_zone": "Europe/Berlin"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 1,
+    "rows": 1,
+    "max_rows": 4,
+    "min_columns": 3,
+    "columns": 6
+   }
+  },
+  {
    "case": "s-clock-title-empty",
    "tag": "hui-clock-card",
    "config": {
@@ -11733,6 +12036,22 @@
    "config": {
     "type": "date",
     "time_zone": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "rows": 1,
+    "max_rows": 4,
+    "min_columns": 4,
+    "columns": 6
+   }
+  },
+  {
+   "case": "s-date-time_zone-europe-berlin",
+   "tag": "hui-date-card",
+   "config": {
+    "type": "date",
+    "time_zone": "Europe/Berlin"
    },
    "size": 1,
    "grid": {
@@ -18830,16 +19149,6 @@
    }
   },
   {
-   "case": "s-todo-list-base",
-   "tag": "hui-todo-list-card",
-   "config": {
-    "type": "todo-list",
-    "entity": "todo.chores"
-   },
-   "size": 3,
-   "grid": {}
-  },
-  {
    "case": "s-todo-list-hide_completed-false",
    "tag": "hui-todo-list-card",
    "config": {
@@ -19987,6 +20296,36 @@
     "rows": 3,
     "min_columns": 3,
     "min_rows": 3
+   }
+  },
+  {
+   "case": "tile-transition-missing-to-found",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "sensor.attic_humidity"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "tile-transition-unavailable-to-on",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.kitchen_pendant"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
    }
   },
   {

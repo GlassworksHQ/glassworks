@@ -23,6 +23,7 @@
 // no device.
 import { launch } from './lib/browser.mjs';
 import { startFake } from './lib/fake.mjs';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,7 +139,8 @@ if (all) {
   }
   const out = {
     _comment: "What Home Assistant's frontend answers for each card config in the corpus, as its masonry view and grid sections ask a card that isn't on the page yet (getCardSize, getGridOptions), with the case's states and the pinned cards: tools/vitro-parity/layout-probe.mjs --all writes it, HaLayoutAnswersTest checks Vitro's ports against it.",
-    frontend: readFileSync(join(ROOT, 'tools', 'perf', 'hafrontend.py'), 'utf8').match(/^VERSION = "([^"]+)"/m)?.[1] ?? null,
+    // The frontend the fake served: the harness's pin (frontend_pin.py, GW_VITRO_PARITY_HA selects another release).
+    frontend: execFileSync(process.env.PYTHON || 'python3', [join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py'), '--version'], { encoding: 'utf8' }).trim(),
     cards: [...seen.values()],
   };
   writeFileSync(join(CORPUS, 'layout.json'), JSON.stringify(out, null, 1) + '\n');
