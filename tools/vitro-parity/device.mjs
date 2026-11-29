@@ -26,6 +26,7 @@ import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
 import { planBatches, skipReason, halves, shard as shardOf, batchView } from './lib/batches.mjs';
 import { probeSource } from './lib/devicepage.mjs';
+import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 
 const run = promisify(execFile);
@@ -182,48 +183,14 @@ async function main() {
   const sizePx = `${Math.round(frame.width * frame.density)}x${Math.round(budget * frame.density)}`;
   const dpi = Math.round(frame.density * 160);
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
-  // time zone, animations and automatic time off, the screen's size and density.
-  let framework = 'as booted';
-  const prepare = async () => {
-    await withTimeout(adb('wait-for-device'), 120000).catch(() => {});
-    await waitOrReboot();
-    // After the boot: a reboot starts adbd as the shell user again.
-    await adb('root').catch(() => {});
-    await adb('wait-for-device');
-    await new Promise((r) => setTimeout(r, 1500));
-    const whoami = (await shell('id -u')).trim();
-    if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
-    // The emulator sets the app heap (`dalvik.vm.heapsize`, from the AVD's vm.heapSize) during boot, and a zygote
-    // that started before it gives every app the 16 MB default: CI's shards got 576 MB or 16 MB from one config, and
-    // at 16 MB a screen's screenshot runs the test app out of memory. Android's framework is started again once, so
-    // zygote reads the heap the emulator set (a later system restart starts it after the property, too).
-    if (framework === 'as booted' && (await shell('getprop dalvik.vm.heapsize')).trim()) {
-      framework = 'restarted';
-      await shell('setprop sys.boot_completed 0').catch(() => {});
-      await shell('stop').catch(() => {});
-      await shell('start').catch(() => {});
-      await new Promise((r) => setTimeout(r, 5000));
-      await waitOrReboot();
-      console.log(`device parity: Android's framework started again for the app heap (${(await shell('getprop dalvik.vm.heapsize')).trim()})`);
-    }
-    // The app's Java heap: an AVD made without a heap size gets 16 MB, which a screen's screenshot alone outgrows,
-    // and every screen then risks an OutOfMemoryError that reads as a crash. Said, so a run on one can be told apart.
-    console.log(`device parity: ${(await shell('getprop').catch(() => '')).split('\n').filter((l) => /dalvik\.vm\.heap/.test(l)).map((l) => l.trim()).join(' ') || 'no dalvik.vm.heap* properties'}`);
-    const heap = (await shell('getprop dalvik.vm.heapgrowthlimit')).trim() || (await shell('getprop dalvik.vm.heapsize')).trim();
-    const heapMb = parseInt(heap, 10) * (/g$/i.test(heap) ? 1024 : 1);
-    if (heapMb < 128) console.warn(`device parity: the emulator's app heap is ${heap}: screens will run out of memory (give the AVD vm.heapSize=512, the runner heap-size: 512M)`);
-    const deviceTz = (await shell('getprop persist.sys.timezone')).trim();
-    if (tz && deviceTz !== tz) {
-      await shell(`setprop persist.sys.timezone ${tz}`);
-      console.log(`device parity: time zone ${deviceTz || '(none)'} -> ${tz} (start the emulator with -timezone ${tz} to skip this)`);
-    }
-    for (const cmd of [
-      'settings put global window_animation_scale 0', 'settings put global transition_animation_scale 0',
-      'settings put global animator_duration_scale 0', 'settings put global auto_time 0', 'settings put global auto_time_zone 0',
-      'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',
-      `wm size ${sizePx}`, `wm density ${dpi}`, 'input keyevent KEYCODE_WAKEUP', 'wm dismiss-keyguard',
-    ]) await shell(cmd).catch((e) => console.warn(`  ${cmd}: ${e.message}`));
-  };
+  // time zone, animations and automatic time off, the screen's size and density (lib/emulator.mjs).
+  const emulatorState = { framework: 'as booted' };
+  const prepare = () => prepareEmulator({
+    adb, shell, waitOrReboot, fail, tz, sizePx, dpi,
+    waitForDevice: () => withTimeout(adb('wait-for-device'), 120000).catch(() => {}),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    log: (m) => console.log(m), warn: (m) => console.warn(m),
+  }, emulatorState);
   await prepare();
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
