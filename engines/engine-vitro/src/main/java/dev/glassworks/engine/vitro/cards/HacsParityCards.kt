@@ -43,6 +43,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 // Tier 2 HACS parity wave: the rest of the Mushroom suite, mini-media-player, auto-entities, the seamless stack
 // containers (stack-in-card, vertical-stack-in-card, layout-card). Every card here
@@ -114,10 +115,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         visibility = GONE
     }
     protected val primary = label(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        gravity = Gravity.CENTER_VERTICAL; letterSpacing = 0.1f / 14f
+        gravity = Gravity.CENTER_VERTICAL; setCssLetterSpacing(0.1f / 14f)
     }
     protected val secondary = label(ctx, 12f, ctx.theme.primaryTextColor).apply {
-        gravity = Gravity.CENTER_VERTICAL; letterSpacing = 0.4f / 12f
+        gravity = Gravity.CENTER_VERTICAL; setCssLetterSpacing(0.4f / 12f)
     }
     /** mushroom-badge-icon: a 16 px disc with a white 12 px icon on the shape's top right ([setBadge]). */
     protected val badge = FrameLayout(ctx.context).apply { visibility = GONE }
@@ -2628,7 +2629,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             includeFontPadding = false
             setTextColor(line.color)
             gravity = gravityX
-            letterSpacing = if (line.sizeDp > 0f) line.letterDp / line.sizeDp else 0f
+            setCssLetterSpacing(if (line.sizeDp > 0f) line.letterDp / line.sizeDp else 0f)
         }
         val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it, "none") }
         val actionable = action != null && action.action != "none"

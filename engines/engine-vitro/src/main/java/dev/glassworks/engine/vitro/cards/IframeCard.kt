@@ -24,6 +24,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.net.URI
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /** The config checks of HA's small cards' `setConfig`: the error HA's card shows instead, or null when it builds. */
 object SmallCardConfigs {
@@ -139,7 +140,7 @@ class IframeCardView(
                 includeFontPadding = false
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                letterSpacing = -0.012f
+                setCssLetterSpacing(-0.012f)
                 gravity = Gravity.CENTER_VERTICAL
                 text = title
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))

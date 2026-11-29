@@ -100,6 +100,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.compat.CompatChecker
@@ -2637,7 +2638,7 @@ class VitroView(
         val color = v("ha-card-header-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
         return cssText(ctx, size, color).apply {
             text = title
-            letterSpacing = -0.012f
+            setCssLetterSpacing(-0.012f)
             textAlignment = when (v("ha-stack-title-text-align")?.lowercase()) {
                 "center" -> View.TEXT_ALIGNMENT_CENTER
                 "end" -> View.TEXT_ALIGNMENT_VIEW_END
@@ -2706,6 +2707,9 @@ class VitroView(
         // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
         val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
             WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
+        } else if (HaConfigErrors.of(card) != null) {
+            // The card's setConfig throws for this config: HA draws hui-error-card in its place.
+            HaErrorCardView(ctx, HaConfigErrors.of(card)!!)
         } else if (card.type in MUSHROOM_ENTITY_CARDS && card.entity == null) {
             // Mushroom's entity cards render `nothing` without an `entity` (each card's render): an empty slot.
             View(context)

@@ -36,6 +36,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 // ---------------------------------------------------------------------------------------------
 // The data: HA's computeHistory, mergeHistoryResults and the chart data modules
@@ -503,7 +504,7 @@ private fun cardHeader(ctx: VitroCardContext, title: String, onLink: () -> Unit)
     }
     val tv = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
         text = title
-        letterSpacing = -0.012f
+        setCssLetterSpacing(-0.012f)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
