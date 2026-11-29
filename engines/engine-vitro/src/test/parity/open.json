@@ -10,16 +10,6 @@
   "region": 0.19,
   "reason": "Masonry dashboard: the 10 cards pair up with HA's (the capture counts a stack as one card), and their places, heights and texts match. The weather card is what's left: its current temperature's unit is drawn at the value's 24 px where HA's is a 16 px superscript (the font check), and its forecast fits five days where HA's clips the fifth, so the day columns sit up to 40 px off (the region check)"
  },
- "mirror/d-sections-home": {
-  "owner": "#799",
-  "issue": "#1024",
-  "pixel": 0.0144,
-  "bounds": 2.0,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.09,
-  "reason": "Sections dashboard: placement matches; the tile icon colors (battery, unavailable), the Plugs header toggle and the media art (see m-media-control-*) differ, each on its own card"
- },
  "mirror/entities-secondary-info": {
   "owner": "#799",
   "issue": "#1011",
@@ -4017,8 +4007,8 @@
   "bounds": 0.7,
   "font": 0.0,
   "missingText": 0,
-  "region": 0.37,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.3% > 2.0%; a 16 px region differs in color: Δ0.37 > 0.10 at 80,20)"
+  "region": 0.42,
+  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.3% > 2.0%; a 16 px region differs in color: Δ0.42 > 0.10 at 80,20 since the chip is Chromium's 38 px at 1.5x)"
  },
  "s1/t-mushroom-climate-added-to-removed": {
   "owner": "#799",
