@@ -216,7 +216,7 @@ jobs:
       - name: Unit tests
         env:
           GW_VITRO_ISLAND_E2E: '1'
-        run: ./gradlew --no-daemon --parallel test '-PvitroParitySkip=s-*,x-*,t-*'
+        run: ./gradlew --no-daemon --parallel test '-PvitroParitySkip=s-*,x-*'
 
       # When the Vitro parity harness fails, its report says which card drifted and how (HA, Vitro and the diff side
       # by side), and the test's XML lists every failing case: the log only shows the assertion's line.
@@ -382,15 +382,15 @@ jobs:
           python3 tools/vitro-parity/cards.py fetch
 
       # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
-      # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, transitions
-      # t-*), beside the app job so neither runs past its time: Vitro against HA's references, islands drawn, and the
-      # a11y walk over the same cases. The app job runs every other case.
+      # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*), beside the
+      # app job so neither runs past its time: Vitro against HA's references, islands drawn, and the a11y walk over the
+      # same cases. The app job runs every other case.
       - name: Vitro parity, generated cases
         env:
           GW_VITRO_ISLAND_E2E: '1'
         run: >-
           ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
-          '-PvitroParityCases=s-*,x-*,t-*'
+          '-PvitroParityCases=s-*,x-*'
 
       # The branch sweep's coverage per card (tools/vitro-parity/sweep.py): arms found in the upstream source, arms with
       # a case, and arms whose case matches HA. The "pass % of drawn" column is the number to watch.
