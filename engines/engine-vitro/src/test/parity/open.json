@@ -120,16 +120,6 @@
   "region": 0.16,
   "reason": "Theme that sets only primary-color: the Run and Go buttons take 2026.12's generated palette as HA's do; the buttons row's chips differ: HA dims a light chip's icon by the light's brightness, and keeps the icon-only chip's end padding (Vitro's chip is ~6 px narrower). Not 2026.12's change: the same row in the default theme is open for its header toggle"
  },
- "s1/m-alarm-panel-alarm-control-panel-unavailable": {
-  "owner": "#799",
-  "issue": "#1016",
-  "pixel": 0.0474,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "Alarm panel, unavailable: Disarm matches HA now; the 'Unavailable' chip is a lighter grey than HA's"
- },
  "s1/m-entity-binary-sensor-unavailable": {
   "owner": "#799",
   "issue": "#1018",
@@ -3228,26 +3218,6 @@
   "region": 0.49,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.49 > 0.10 at 36,104; bounds Δ16.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
- "s1/t-entities-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0126,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: a 16 px region differs in color: Δ0.18 > 0.10 at 456,36)"
- },
- "s1/t-entities-state-on-dimmed-to-on-low": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0126,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "entities rows: a dimmed light's icon keeps full color after its brightness changes (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 36,36)"
- },
  "s1/t-entity-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -3277,16 +3247,6 @@
   "missingText": 1,
   "region": 0.28,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 11.2% > 2.0%; a 16 px region differs in color: Δ0.28 > 0.10 at 112,44; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-entity-filter-state-on-dimmed-to-on-low": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0117,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "entities rows: a dimmed light's icon keeps full color after its brightness changes (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 36,36)"
  },
  "s1/t-entity-state-temperature-to-power": {
   "owner": "#799",
@@ -3556,56 +3516,6 @@
   "region": 0.32,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 6.1% > 2.0%; a 16 px region differs in color: Δ0.32 > 0.10 at 40,16; 1 HA text(s) not found in Vitro's views)"
  },
- "s1/t-mushroom-climate-state-heat-to-heat-cool": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.0215,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/t-mushroom-cover-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0279,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.03,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.8% > 2.0%)"
- },
- "s1/t-mushroom-entity-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0254,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.5% > 2.0%)"
- },
- "s1/t-mushroom-fan-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0214,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.03,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.1% > 2.0%)"
- },
- "s1/t-mushroom-light-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0254,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.5% > 2.0%)"
- },
  "s1/t-mushroom-number-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -3856,16 +3766,6 @@
   "region": 0.24,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 44,48; bounds Δ16.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
  },
- "s1/t-row-entity-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0117,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: a 16 px region differs in color: Δ0.18 > 0.10 at 456,36)"
- },
  "s1/t-row-entity-sensor-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -3875,16 +3775,6 @@
   "missingText": 1,
   "region": 0.24,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 44,48; bounds Δ16.3 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-entity-state-on-dimmed-to-on-low": {
-  "owner": "#799",
-  "issue": "#1017",
-  "pixel": 0.0117,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "entities rows: a dimmed light's icon keeps full color after its brightness changes (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 36,36)"
  },
  "s1/t-sensor-added-to-removed": {
   "owner": "#799",
