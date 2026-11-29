@@ -8,7 +8,7 @@ aqara_cloud|1186447373|TextSensorEntity|Aqara cloud daemon|mdi:cloud-outline||DI
 auto_brightness|783277728|SwitchEntity|Auto brightness|mdi:brightness-auto||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 base|1037866200|TextSensorEntity|Base|mdi:wall||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_button_1|914984321|EventEntity|Base button 1|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
-base_energy|-902653099|SensorEntity|Base energy|mdi:counter||NONE|authOnly=false|options=|eventTypes=
+base_energy|-902653099|SensorEntity|Base energy|mdi:counter|energy|NONE|authOnly=false|options=|eventTypes=
 base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -19,7 +19,7 @@ bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|au
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
-dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=|disabledByDefault
+dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
@@ -93,7 +93,7 @@ auto_brightness|783277728|SwitchEntity|Auto brightness|mdi:brightness-auto||CONF
 base|1037866200|TextSensorEntity|Base|mdi:wall||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_button_1|914984321|EventEntity|Base button 1|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
 base_button_2|864651464|EventEntity|Base button 2|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
-base_energy|-902653099|SensorEntity|Base energy|mdi:counter||NONE|authOnly=false|options=|eventTypes=
+base_energy|-902653099|SensorEntity|Base energy|mdi:counter|energy|NONE|authOnly=false|options=|eventTypes=
 base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -105,7 +105,7 @@ bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|au
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
-dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=|disabledByDefault
+dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
@@ -180,7 +180,7 @@ base|1037866200|TextSensorEntity|Base|mdi:wall||DIAGNOSTIC|authOnly=false|option
 base_button_1|914984321|EventEntity|Base button 1|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
 base_button_2|864651464|EventEntity|Base button 2|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
 base_button_3|881429083|EventEntity|Base button 3|mdi:gesture-tap-button|button|NONE|authOnly=false|options=|eventTypes=single,double,triple,long,release,unknown
-base_energy|-902653099|SensorEntity|Base energy|mdi:counter||NONE|authOnly=false|options=|eventTypes=
+base_energy|-902653099|SensorEntity|Base energy|mdi:counter|energy|NONE|authOnly=false|options=|eventTypes=
 base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -193,7 +193,7 @@ bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|au
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
-dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=|disabledByDefault
+dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
@@ -272,7 +272,7 @@ bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|au
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
-dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=|disabledByDefault
+dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
@@ -351,7 +351,7 @@ bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|au
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
-dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=|disabledByDefault
+dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=

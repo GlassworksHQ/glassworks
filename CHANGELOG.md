@@ -19,15 +19,27 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   connection. Kiln is on the list too, and comes back if Android had already forgotten it, unless you remove it.
   Android's own question on the panel's screen closes once you answer on the Manage page. Needs the next S1 frame
   update.
+- **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
 - **One volume for everything the panel plays.** The new **Sound** page in the panel's settings and on the Manage
   page sets the volume of voice replies, timers, notifications, Music Assistant, and the dashboard's own sound,
   with a mute switch. Home Assistant's *Speaker* volume and mute now control the same thing, so turning the panel
   down in Home Assistant quiets all of it, not only announcements. The Music page's slider is now called
   **Music volume** and sets Music Assistant's level under it.
+- **Nothing on the S1 reaches Aqara.** With **Block Aqara cloud** on (the default), the panel now keeps all of
+  Aqara's own software off the internet, not only its cloud service. That includes the analytics Aqara's settings
+  app was queueing with the panel's ID. No app on the panel can look up an Aqara address either, and Home Assistant
+  works as before. The S1 Plus settings page shows it under **Aqara's internet access**. Comes with the next frame
+  bundle.
 - **Critical alerts play at full volume.** A critical notification's alert tone now plays at full volume, even
   when the panel is turned down or muted, and the volume goes back to where it was after each tone.
 
 ### Changed
+- **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
+  Assistant's energy device class, so the Energy dashboard and long-term statistics read it
+  correctly; it had been a raw, unitless number. The base's settings page still shows power only.
+- **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
+  rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
+  stands out as an alert.
 - **Kiln is easier to move around in.** Every installer screen has a Back button in the same place when going back is
   safe, and says why when it isn't. Done steps on the side rail are links back to them. Reopening Kiln partway through
   an install shows where you stopped and what's already on the device, with Continue and a way out. Start over asks
@@ -35,6 +47,27 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   steps, and the main button stays at the bottom of the screen.
 
 ### Fixed
+- **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
+  microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
+- **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
+  saving an address with an explicit `:80` or `:443` used to mismatch the browser's normalized page origin, causing
+  the panel to refuse dashboard authentication tokens, dashboard lists, theme updates, and permissions. Default ports
+  are now stripped from origins and omitted for port 80 discovery.
+- **Home Assistant addresses entered without `http://` or a port now work.** Typing a bare address such as
+  `192.0.2.10` or `homeassistant.local` in Settings or manual setup now fills in `http://` and port `8123`
+  automatically, while explicit `http://` and `https://` addresses keep their scheme and port. Invalid addresses
+  are rejected with an inline error instead of being saved.
+- **Sign-in errors and loading timeouts no longer trap the panel on the connecting screen or leave a blank dark screen.**
+  If Home Assistant rejects authentication without revoking the panel's token (for example during a temporary error or
+  IP ban), the panel now stops bouncing between the dashboard and the login page, hides the connecting screen right
+  away, and reveals Home Assistant's launch screen on auth failure or fallback timeout so any error is visible.
+- **Changing Screen settings to stay on wakes a sleeping panel right away.** Setting *Turn off when idle* to *Never*
+  or turning *Wake when someone's near* off from Manage or Settings now wakes the display immediately instead of
+  leaving a sleeping screen dark until restart.
+- **Manage sign-in clarifies how to show a panel code and keeps the screen awake while it is displayed.** On the
+  Manage sign-in page, the fallback link now reads *Show a code on the panel* so it is clear you need to click it to
+  display a code, and the panel keeps its screen awake for the full 5 minutes while a code is on screen instead of
+  dimming on its idle timeout.
 - **Another device on your network can no longer replace the panel's Home Assistant sign-in.** Once the panel is
   signed in, its sign-in page only lets you sign in again from a browser signed in to the panel's Manage page. To use
   another account, sign the panel out first. The panel's web pages also answer only to the panel's own address now,

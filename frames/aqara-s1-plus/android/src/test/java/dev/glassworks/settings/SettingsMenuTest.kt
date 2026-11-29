@@ -249,6 +249,27 @@ class SettingsMenuTest {
     }
 
     @Test
+    fun settingScreenToAlwaysOnOrNeverWakesASleepingScreen() {
+        val prefs = KioskPrefs(app)
+        var wakes = 0
+        val items = screen(live = CoreSettings.Live(screenAwake = { wakes++ }))
+        val wake = items.filterIsInstance<SettingsItem.Switch>().first { it.title == CoreSettings.WAKE_TITLE }
+        val idle = items.filterIsInstance<SettingsItem.Duration>().first { it.title == "Turn off when idle" }
+
+        wake.save(true) {}
+        assertEquals("turning presence wake on does not force a wake", 0, wakes)
+        wake.save(false) {}
+        assertEquals("switching to always-on wakes a sleeping screen", 1, wakes)
+        assertEquals("always", prefs.screenMode)
+
+        idle.save(300) {}
+        assertEquals("picking a finite timeout does not wake", 1, wakes)
+        idle.save(0) {}
+        assertEquals("setting idle timeout to Never wakes a sleeping screen", 2, wakes)
+        assertEquals(0, prefs.idleOffSec)
+    }
+
+    @Test
     fun rangeZeroPromisesNoDistance() {
         // CodeRabbit on #163: 0 leaves the sensor's threshold alone, which may not be 1.5 m.
         val prefs = KioskPrefs(app)
@@ -312,5 +333,60 @@ class SettingsMenuTest {
         assertEquals("Never", CoreSettings.afterIdle(0))
         assertEquals("1.25", CoreSettings.number(1.25f))
         assertEquals("2", CoreSettings.number(2f))
+    }
+
+    @Test
+    fun dashboardPickerAppearsWhenDashboardsExistAndReloadsInPlace() {
+        val prefs = KioskPrefs(app)
+        val dashes = listOf(
+            dev.glassworks.dashboard.Dashboard("tablet", "Tablet"),
+            dev.glassworks.dashboard.Dashboard("energy", "Energy"),
+        )
+        val reloaded = mutableListOf<String>()
+        fun build(list: List<dev.glassworks.dashboard.Dashboard>) = CoreSettings(
+            prefs, "1.0.0", status = { "" }, deviceSettings = null,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+            live = CoreSettings.Live(dashboard = { reloaded += it }),
+            hardware = MenuFixture.S1_HARDWARE,
+            dashboards = { list },
+        ).sections().getValue(SettingsPlace.DASHBOARD)
+
+        // Hidden until Home Assistant is known.
+        assertTrue(build(dashes).items.none { it is SettingsItem.Choice && it.title == CoreSettings.DASHBOARD_ROW_TITLE })
+
+        prefs.setHaUrl("http://192.0.2.10:8123", dev.glassworks.discovery.HaDiscovery.SOURCE_MDNS)
+        // Hidden when no custom dashboards exist and on Default.
+        assertTrue(build(emptyList()).items.none { it is SettingsItem.Choice && it.title == CoreSettings.DASHBOARD_ROW_TITLE })
+
+        // Shown right under Home Assistant when custom dashboards exist; no Custom option while on Default.
+        val page = build(dashes)
+        assertEquals(listOf("Home Assistant", "Dashboard", "Full screen", "Zoom", "Secure hosts"), titles(page.items))
+        val choice = page.items[1] as SettingsItem.Choice
+        assertTrue("each panel owns its dashboard", choice.perPanel)
+        assertFalse("reloads in place without restart", SettingsChange.restarts(choice))
+        assertEquals("Default", choice.value())
+        assertEquals(listOf("Default", "Tablet", "Energy"), choice.options().map { it.first })
+
+        // Picking a dashboard saves the URL and invokes live.dashboard(url).
+        var err: String? = "unset"
+        choice.save("Tablet") { err = it }
+        assertEquals(null, err)
+        assertEquals("http://192.0.2.10:8123/tablet", prefs.urlSetting)
+        assertEquals(listOf("http://192.0.2.10:8123/tablet"), reloaded)
+        assertEquals("Tablet", choice.value())
+
+        // Picking the current dashboard again is a no-op.
+        choice.save("Tablet") { err = it }
+        assertEquals(null, err)
+        assertEquals(1, reloaded.size)
+
+        // Custom appears only while on a custom URL.
+        prefs.urlSetting = "http://192.0.2.10:8123/custom-view"
+        val withCustom = build(dashes).items[1] as SettingsItem.Choice
+        assertEquals("Custom", withCustom.value())
+        assertEquals(listOf("Default", "Tablet", "Energy", "Custom"), withCustom.options().map { it.first })
+        withCustom.save("Custom") { err = it }
+        assertEquals(null, err)
+        assertEquals(1, reloaded.size)
     }
 }

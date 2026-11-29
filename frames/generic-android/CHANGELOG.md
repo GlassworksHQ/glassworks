@@ -11,6 +11,53 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+- **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
+
+### Fixed
+- **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
+  microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
+
+## [0.9.2] - 2026-11-28
+
+**Bluetooth devices Home Assistant connects to now work through the Mirror, with steadier sign-in, simpler addresses and softer chimes.**
+
+### Changed
+- **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
+  rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
+  stands out as an alert.
+
+### Fixed
+- **Listen and connect works on Android 6, the Mirror included.** In *Listen and connect*, Home Assistant could
+  connect to a Bluetooth device through the panel but then saw only one of its services, so a lock, a heart-rate
+  strap or anything else it has to connect to never worked. It now sees every service the device has. Legacy
+  build only.
+- **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
+  saving an address with an explicit `:80` or `:443` used to mismatch the browser's normalized page origin, causing
+  the panel to refuse dashboard authentication tokens, dashboard lists, theme updates, and permissions. Default ports
+  are now stripped from origins and omitted for port 80 discovery.
+- **Home Assistant addresses entered without `http://` or a port now work.** Typing a bare address such as
+  `192.0.2.10` or `homeassistant.local` in Settings or manual setup now fills in `http://` and port `8123`
+  automatically, while explicit `http://` and `https://` addresses keep their scheme and port. Invalid addresses
+  are rejected with an inline error instead of being saved.
+- **Sign-in errors and loading timeouts no longer trap the panel on the connecting screen or leave a blank dark screen.**
+  If Home Assistant rejects authentication without revoking the panel's token (for example during a temporary error or
+  IP ban), the panel now stops bouncing between the dashboard and the login page, hides the connecting screen right
+  away, and reveals Home Assistant's launch screen on auth failure or fallback timeout so any error is visible.
+- **Changing Screen settings to stay on wakes a sleeping panel right away.** Setting *Turn off when idle* to *Never*
+  or turning *Wake when someone's near* off from Manage or Settings now wakes a sleeping or blacked-out display
+  immediately instead of leaving it dark until restart.
+- **Lockdown messages are no longer hidden behind the connecting screen.** When the legacy browser engine blocks a
+  page or waits on its lockdown, the connecting screen now steps aside so you can read the message. In the legacy
+  build.
+- **Manage sign-in clarifies how to show a panel code and keeps the screen awake while it is displayed.** On the
+  Manage sign-in page, the fallback link now reads *Show a code on the panel* so it is clear you need to click it to
+  display a code, and the panel keeps its screen awake for the full 5 minutes while a code is on screen instead of
+  dimming on its idle timeout.
+- **Manage's Log page now captures app logs on Android 6.** Older Android builds do not support `logcat -v epoch`,
+  which left Manage's Log showing only Manage events; Glassworks now falls back to `threadtime` format on Android 6
+  so app, sign-in, and screen logs appear as expected. In the legacy build.
+
 ## [0.9.1] - 2026-11-27
 
 **One volume for everything the panel plays, and a round of fixes for the lululemon Mirror: a real camera picture, Wi-Fi that stays on, and a screen that wakes without lines.**

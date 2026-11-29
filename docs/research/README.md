@@ -170,7 +170,9 @@ The UI went through five mockups before *option E*, the one that shipped.
 - **Aqara's cloud.** Disabling Aqara's apps didn't stop it phoning home. A native daemon,
   `ha_master`, kept the cloud link up. A watchdog in Aqara's system manager also forced a Wi-Fi
   reassociation whenever that link dropped. The kiosk stops the daemon at start, and the panel
-  then holds no internet connections. → [debloat.md](../../frames/aqara-s1-plus/research/debloat.md)
+  then holds no internet connections. Later, Aqara's settings app turned out to queue analytics for Aqara too, so the
+  frame agent now keeps all of Aqara's software off the internet and refuses Aqara's domains to everyone.
+  → [debloat.md](../../frames/aqara-s1-plus/research/debloat.md) · [aqara-egress.md](../../frames/aqara-s1-plus/research/aqara-egress.md)
 - **Voice.** microWakeWord runs on the panel with LiteRT (TensorFlow Lite). The ESPHome native API makes the panel an
   Assist satellite, and the *Ambient Stage* overlay shows the conversation.
 
@@ -251,6 +253,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [web-installer.md](../../frames/aqara-s1-plus/research/web-installer.md) | The WebUSB installer's design spec: FEL port, fastboot, byte-exact boot patch, per-OS setup |
 | [screen-policy.md](../../frames/aqara-s1-plus/research/screen-policy.md) | Why the panel turned its screen off (Aqara's DND night rule) and what replaced it |
 | [debloat.md](../../frames/aqara-s1-plus/research/debloat.md) | Aqara's packages, the reversible de-bloat, and the cloud daemon and its Wi-Fi watchdog |
+| [aqara-egress.md](../../frames/aqara-s1-plus/research/aqara-egress.md) | Everything on the S1 that sends data to Aqara (SensorsData in LumiSettings, the gateway daemons), and the frame agent's block |
 | [bases.md](../../frames/aqara-s1-plus/research/bases.md) | Which wall bases exist, how the panel talks to them, the kiosk's driver |
 | [base-protocol.md](../../frames/aqara-s1-plus/research/base-protocol.md) | The wall base UART protocol, with the emulator proof against Aqara's own tool |
 | [zigbee2mqtt.md](../../frames/aqara-s1-plus/research/zigbee2mqtt.md) | Zigbee2MQTT on the stock radio: Silicon Labs' zigbeed 8.2.2 on Aqara's RCP, panel tests, licences |
@@ -288,6 +291,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [camera-stock.md](../../frames/lululemon-mirror/research/camera-stock.md) | Why Home Assistant got mostly solid green stills and stream from the Mirror's stock Android 6 camera: the pane's fixed 15–15 fps request, which the camera lists but runs broken, plus about a third of sessions starting with no frames; the frame reader in every request slowing a LEGACY stream to 7 fps; bursts of connects crashing `mediaserver`; and the camera reporting its sensor at 0 degrees while it sits at 180 (upside-down stills, a stream on its side). What the camera pane does about each, from the top-rate request to the GPU-turned 720×1280 stream (spike app 2026-11-25, verified on the Mirror 2026-11-26) |
 | [stock-wifi-boot.md](../../frames/lululemon-mirror/research/stock-wifi-boot.md) | Why the stock Mirror's Wi-Fi switches itself off for good after a fast boot (Android loads the WCNSS driver before stock's scripts start the Pronto firmware, then writes `wifi_on=0`), why `svc wifi enable` is killed on stock (shell lacks `CHANGE_WIFI_STATE`), and the fix: the app switches Wi-Fi back on after the driver failure, Kiln sets `wifi_on` for the next start (cause and the app's recovery verified 2026-11-25, three reboots; Kiln's `keepWifiOn`, the 0.1 brightness floor and the hotspot wait untested on a Mirror) |
 | [improv-ble-disconnect.md](../../frames/lululemon-mirror/research/improv-ble-disconnect.md) | Why Improv over Bluetooth on the Mirror (Android 6) never finished in Home Assistant: the legacy advertisement's restart on each state change dropped the connected client ~270 ms after PROVISIONING, so the Wi-Fi result never arrived. Reproduced from a Mac with HA's own `py-improv-ble-client`; holding the restart while a client is connected delivers the result in 5.7 s (`libs/improv` 0.2.1, verified 2026-11-25) |
+| [gatt-handles-android6.md](../../frames/lululemon-mirror/research/gatt-handles-android6.md) | Why Home Assistant saw one service with one characteristic through the Mirror's *Listen and connect*: on Android 6 a GATT instance id is 0 for nearly every attribute, not its handle, so they all collided. The library numbers them itself below Android 7 (#987); the fix is unit-tested only |
 
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 

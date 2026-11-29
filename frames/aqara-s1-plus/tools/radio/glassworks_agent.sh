@@ -565,6 +565,170 @@ fw_off() {
   setprop $PROP_ALLOWED ""; FW_ALLOWED_SHOWN=""
 }
 
+# --- nothing reaches Aqara ------------------------------------------------------------------------
+# Aqara's software sends data out by itself: LumiSettings (uid system) queues SensorsData analytics with the device
+# id for datasink.aqara.cn, ha_master (root) keeps a CoAP link to Aqara's cloud, and the other gateway daemons and
+# apps know Aqara's hosts (frames/aqara-s1-plus/research/aqara-egress.md). With $AQ_PROP not "off" (the app's "Block
+# Aqara cloud", on by default), an OUTPUT chain in both families ($AQ_CHAIN) stops all of it:
+# - Names, for every process: a DNS query (udp/tcp 53) for any name under $AQ_DOMAINS is refused, whoever asks, so
+#   new subdomains are covered too. DNS over TLS (tcp 853) is refused, so Android's automatic private DNS falls back
+#   to plain DNS that this can read; a panel set to a private DNS hostname keeps 853, and its status says names aren't
+#   checked.
+# - Addresses, for every process: $AQ_ADDRS, Aqara's addresses seen without a DNS lookup.
+# - Aqara's processes: root (uid 0, Aqara's daemons), system (uid 1000, where LumiSettings, SystemManager, OTA and
+#   the other Lumi apps run) and every Aqara app's own uid reach only the local network, DNS and NTP. Replies to
+#   connections opened to the panel pass (conntrack REPLY), so Home Assistant still reaches the radio.
+# - Android's network check runs in system_server here (InProcessNetworkStack, uid 1000), so with the block on
+#   captive_portal_mode is 0 (Android skips the check and treats the network as working) and the old value is kept
+#   in $AQ_WAS; off puts it back.
+# The rules are checked every loop and replaced atomically, like the radio firewall. Status in $AQ_STATUS.
+AQ_PROP=persist.glassworks.aqara_block      # app -> agent: off turns the block off; anything else (unset) is on
+AQ_STATUS=sys.glassworks.aqara.block
+AQ_CHAIN=GWAQARA; AQ_NAMES=GWAQARA_NAMES; AQ_DST=GWAQARA_DST
+AQ_DOMAINS=${GWA_AQ_DOMAINS:-"aqara.com aqara.cn lumiunited.com"}
+AQ_ADDRS=${GWA_AQ_ADDRS:-"43.131.7.8"}      # ha_master's CoAP server (debloat.md, 2026-11-09)
+AQ_PKGS=${GWA_PACKAGES_LIST:-/data/system/packages.list}
+AQ_WAS=$DIR/aqara-captive-portal-mode       # captive_portal_mode before the block ("-" = unset)
+AQ_STATE=""; AQ_SAID=""; AQ_N=0; AQ_UIDS=""; AQ_LAN4=""; AQ_LAN6=""; AQ_DOT=refuse; AQ_FORM=""; AQ_GEN4=""; AQ_GEN6=""
+
+aq_say() { [ "$1" = "$AQ_SAID" ] || { setprop $AQ_STATUS "$1"; AQ_SAID=$1; }; }
+
+aq_uids() { # 0, 1000, then the own uid of every Aqara app, one per line, sorted
+  { echo 0; echo 1000
+    [ -r "$AQ_PKGS" ] && while read -r ap_ au_ ar_; do
+      case "$ap_" in com.aqara.*|com.lumi.*|com.goodix.*|com.baidu.input_auto|com.android.gallery3d)
+        case "$au_" in ''|*[!0-9]*) ;; *) echo "$au_" ;; esac ;;
+      esac
+    done < "$AQ_PKGS"
+  } | sort -un | tr '\n' ' '
+}
+
+aq_lan() { # 4|6: the local network, and the panel's own subnets (a LAN on public addresses)
+  if [ "$1" = 4 ]; then
+    echo "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 127.0.0.0/8 224.0.0.0/4 255.255.255.255/32"
+    ip -4 -o addr show 2>/dev/null | while read -r a1_ a2_ a3_ a4_ ar_; do
+      case "$a4_" in */*) echo "$(ip4_net "${a4_%/*}" "${a4_#*/}")/${a4_#*/}" ;; esac
+    done
+  else
+    echo "::1/128 fe80::/10 fc00::/7 ff00::/8"
+    ip -6 -o addr show scope global 2>/dev/null | while read -r a1_ a2_ a3_ a4_ ar_; do
+      case "$a4_" in */*) echo "$a4_" ;; esac
+    done
+  fi | tr ' ' '\n' | grep . | sort -u | tr '\n' ' '
+}
+
+aq_hex() { # a.b.c -> |01|a|01|b|01|c|00| (the name as a DNS query carries it)
+  hx_=""
+  for hl_ in $(echo "$1" | tr '.' ' '); do hx_="$hx_|$(printf '%02x' ${#hl_})|$hl_"; done
+  echo "$hx_|00|"
+}
+
+aq_rules() { # family: the restore input for $AQ_FORM ("<reply> <names>": ctdir|state, string|nostring)
+  rp_=${AQ_FORM% *}; nm_=${AQ_FORM#* }
+  echo "*filter"
+  echo ":$AQ_CHAIN - [0:0]"; echo ":$AQ_NAMES - [0:0]"; echo ":$AQ_DST - [0:0]"
+  echo "-A $AQ_CHAIN -o lo -j RETURN"
+  if [ "$nm_" = string ]; then
+    echo "-A $AQ_CHAIN -p udp -m udp --dport 53 -j $AQ_NAMES"
+    echo "-A $AQ_CHAIN -p tcp -m tcp --dport 53 -j $AQ_NAMES"
+    for ad_ in $AQ_DOMAINS; do echo "-A $AQ_NAMES -m string --hex-string \"$(aq_hex "$ad_")\" --algo bm --icase -j REJECT"; done
+  fi
+  [ "$AQ_DOT" = refuse ] && echo "-A $AQ_CHAIN -p tcp -m tcp --dport 853 -j REJECT"
+  [ "$1" = 4 ] && for aa_ in $AQ_ADDRS; do echo "-A $AQ_CHAIN -d $aa_ -j REJECT"; done
+  if [ "$rp_" = ctdir ]; then echo "-A $AQ_CHAIN -m conntrack --ctdir REPLY -j RETURN"
+  else echo "-A $AQ_CHAIN -m state --state RELATED,ESTABLISHED -j RETURN"; fi
+  for au_ in $AQ_UIDS; do echo "-A $AQ_CHAIN -m owner --uid-owner $au_ -j $AQ_DST"; done
+  echo "-A $AQ_DST -p udp -m udp --dport 53 -j RETURN"; echo "-A $AQ_DST -p tcp -m tcp --dport 53 -j RETURN"
+  echo "-A $AQ_DST -p tcp -m tcp --dport 853 -j RETURN"; echo "-A $AQ_DST -p udp -m udp --dport 123 -j RETURN"
+  if [ "$1" = 4 ]; then al_=$AQ_LAN4; else al_=$AQ_LAN6; fi
+  for an_ in $al_; do echo "-A $AQ_DST -d $an_ -j RETURN"; done
+  echo "-A $AQ_DST -j REJECT"
+  echo "COMMIT"
+}
+
+aq_count() { # chain, rules text -> how many rules of the chain it has
+  printf '%s\n' "$2" | grep -c "^-A $1 "
+}
+
+aq_ok() { # family: the chains hold what was put there, and OUTPUT jumps to ours exactly once
+  [ -n "$AQ_FORM" ] || return 1
+  sv_=$(ipt_save $1) || return 1
+  if [ "$1" = 4 ]; then gn_=$AQ_GEN4; else gn_=$AQ_GEN6; fi
+  for ac_ in $AQ_CHAIN $AQ_NAMES $AQ_DST; do
+    [ "$(aq_count $ac_ "$sv_")" = "$(aq_count $ac_ "$gn_")" ] || return 1
+  done
+  [ "$(printf '%s\n' "$sv_" | grep -c "^-A OUTPUT -j $AQ_CHAIN\$")" = 1 ]
+}
+
+aq_del_jumps() { # family: every OUTPUT jump to our chain
+  ipt_save $1 | grep -c "^-A OUTPUT -j $AQ_CHAIN\$" | { read -r nj_; while [ "${nj_:-0}" -gt 0 ]; do ipt $1 -D OUTPUT -j $AQ_CHAIN; nj_=$((nj_ - 1)); done; }
+}
+
+aq_set() { # family: the chains (one restore), then one jump at the top of OUTPUT
+  ru_=$(aq_rules $1)
+  printf '%s\n' "$ru_" | ipt_restore $1 || return 1
+  if [ "$1" = 4 ]; then AQ_GEN4=$ru_; else AQ_GEN6=$ru_; fi
+  [ "$(ipt_save $1 | grep -c "^-A OUTPUT -j $AQ_CHAIN\$")" = 1 ] || { aq_del_jumps $1; ipt $1 -I OUTPUT 1 -j $AQ_CHAIN || return 1; }
+}
+
+aq_clear() {
+  for af_ in 4 6; do
+    aq_del_jumps $af_
+    for ac_ in $AQ_CHAIN $AQ_NAMES $AQ_DST; do ipt $af_ -F $ac_ 2>/dev/null; done
+    for ac_ in $AQ_CHAIN $AQ_NAMES $AQ_DST; do ipt $af_ -X $ac_ 2>/dev/null; done
+  done
+  AQ_GEN4=""; AQ_GEN6=""; AQ_FORM=""
+}
+
+aq_captive() { # on|off: captive_portal_mode 0 while the block is on; the old value back after
+  if [ "$1" = on ]; then
+    [ -s "$AQ_WAS" ] && return 0
+    cv_=$(timeout 10 settings get global captive_portal_mode 2>/dev/null | tr -d '\r') || return 1
+    case "$cv_" in ''|null) cv_=- ;; esac
+    ( umask 077; echo "$cv_" > "$AQ_WAS.tmp" ) && mv -f "$AQ_WAS.tmp" "$AQ_WAS" || return 1
+    timeout 10 settings put global captive_portal_mode 0 >/dev/null 2>&1 || return 1
+    say "aqara block: Android's network check off (captive_portal_mode was $cv_)"
+  else
+    [ -s "$AQ_WAS" ] || return 0
+    read -r cv_ < "$AQ_WAS"
+    if [ "$cv_" = - ]; then timeout 10 settings delete global captive_portal_mode >/dev/null 2>&1
+    else timeout 10 settings put global captive_portal_mode "$cv_" >/dev/null 2>&1; fi && rm -f "$AQ_WAS"
+  fi
+}
+
+# Every loop. What it blocks (uids, the panel's subnets, private DNS) is read again every 10th loop and at a change
+# of the switch; the rules themselves are checked every loop.
+aq_apply() {
+  if [ "$(getprop $AQ_PROP)" = off ]; then
+    if [ "$AQ_STATE" != off ]; then aq_clear; aq_captive off; AQ_STATE=off; say "aqara block: off"; fi
+    aq_say off; return 0
+  fi
+  if [ "$AQ_STATE" = off ] || [ $AQ_N -le 0 ]; then
+    AQ_N=10
+    AQ_UIDS=$(aq_uids); AQ_LAN4=$(aq_lan 4); AQ_LAN6=$(aq_lan 6)
+    case "$(timeout 10 settings get global private_dns_mode 2>/dev/null | tr -d '\r')" in hostname) AQ_DOT=keep ;; *) AQ_DOT=refuse ;; esac
+    aq_captive on || say "aqara block: couldn't turn Android's network check off"
+  fi
+  AQ_N=$((AQ_N - 1))
+  sg_="$AQ_UIDS|$AQ_LAN4|$AQ_LAN6|$AQ_DOT"
+  [ "$AQ_STATE" = "$sg_" ] && aq_ok 4 && aq_ok 6 && return 0
+  # The kernel may lack the string match (names) or conntrack's direction: the strongest form it takes.
+  for AQ_FORM in "${AQ_FORM:-ctdir string}" "ctdir string" "state string" "ctdir nostring" "state nostring"; do
+    aq_set 4 && aq_set 6 && aq_ok 4 && aq_ok 6 && break
+    AQ_FORM=""
+  done
+  if [ -z "$AQ_FORM" ]; then
+    AQ_STATE=""; aq_say "error: iptables refused the rules"; say "aqara block: iptables refused the rules"; return 1
+  fi
+  nu_=$(echo $AQ_UIDS | wc -w | tr -d ' ')
+  # Under 92 bytes (PROP_VALUE_MAX): the domains are in the log line below, not here.
+  st_="on: $nu_ uids local only"
+  case "$AQ_FORM" in *nostring) st_="$st_, names not checked (no string match)" ;; *)
+    if [ "$AQ_DOT" = keep ]; then st_="$st_, names not checked (private DNS hostname)"; else st_="$st_, names blocked"; fi ;; esac
+  [ "$AQ_STATE" = "$sg_" ] || say "aqara block: $st_ ($AQ_FORM; uids $AQ_UIDS; names $AQ_DOMAINS)"
+  AQ_STATE=$sg_; aq_say "$st_"
+}
+
 # --- who is connected now (#217) ---------------------------------------------------------------
 # $PROP_PEER: the EZSP bridge's client in the coordinator modes, from the kernel's socket tables (Android
 # 10 doesn't let the app read them): "none" | "<address> <epoch seconds first seen>"; "" in every other
@@ -2013,6 +2177,7 @@ while true; do
   adb_dialog_close   # Android's own dialog, once Manage answered it
   adb_list
   bt_publish   # the Bluetooth adapter's address for the app (#246), in every mode
+  aq_apply     # nothing reaches Aqara (in every mode, the radio's off too)
   peer_report
   if [ -n "$FW_HOLD" ]; then
     # radio without a trusted application after an interrupted flash: everything stays off
