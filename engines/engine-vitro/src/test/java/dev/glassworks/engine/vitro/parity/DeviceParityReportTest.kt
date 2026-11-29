@@ -94,10 +94,15 @@ class DeviceParityReportTest {
     data class Card(
         val frame: String, val case: String, val batch: String, val gates: Gates?, val host: Gates?, val hostStatus: String?,
         val image: String?, val notes: List<String>, val error: String? = null,
+        /** A difference the gates can't score: a card one side draws and the other doesn't. */
+        val finding: String? = null,
     ) {
+        /** What fails on the device: the gates' failures and [finding]. */
+        val deviceFails: List<String> get() = listOfNotNull(finding) + gates?.failures().orEmpty()
+
         val verdict: String get() {
             if (error != null) return "error"
-            val d = gates?.failures().orEmpty().isNotEmpty()
+            val d = deviceFails.isNotEmpty()
             val h = host?.failures().orEmpty().isNotEmpty() || hostStatus in setOf("regression", "drift", "open")
             return when {
                 host == null && hostStatus == null -> if (d) "differs" else "match"
@@ -182,7 +187,13 @@ class DeviceParityReportTest {
                     val vIdx = vs.indices.filter { view || vs[it].optInt("section") == k }
                     if (wIdx.size != vIdx.size) notes += "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}"
                     if (wIdx.isEmpty() && vIdx.isEmpty()) { cards += Card(frame, id, b.name, null, null, null, null, notes + "no card on either side"); continue }
-                    if (wIdx.isEmpty() || vIdx.isEmpty()) { cards += Card(frame, id, b.name, null, null, null, null, notes, "a card on one side only"); continue }
+                    // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
+                    // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
+                    if (wIdx.isEmpty() || vIdx.isEmpty()) {
+                        val only = if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
+                        cards += Card(frame, id, b.name, null, null, null, null, notes, finding = only)
+                        continue
+                    }
                     // One row per case: its slots, worst over them.
                     var gates: Gates? = null
                     var image: String? = null
@@ -233,6 +244,8 @@ class DeviceParityReportTest {
             println("Vitro device parity ($frame): ${cards.size} cards; " + cards.groupingBy { it.verdict }.eachCount().entries.joinToString { "${it.value} ${it.key}" } +
                 "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
         }
+        // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
+        if (errors.isNotEmpty()) println("Vitro device parity: couldn't compare:\n" + errors.joinToString("\n"))
         if (errors.isNotEmpty()) throw AssertionError("Vitro device parity: ${errors.size} card(s) couldn't be compared:\n" + errors.joinToString("\n"))
     }
 
@@ -301,13 +314,13 @@ class DeviceParityReportTest {
         val open = File(corpus, "open.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
         fun status(c: Card) = when {
             c.error != null -> "error"
-            c.gates?.failures().orEmpty().isEmpty() -> "match"
+            c.deviceFails.isEmpty() -> "match"
             open?.has("$frame/${c.case}") == true -> "open"
             else -> "regression"
         }
         val results = JSONArray(sorted.map { c ->
             JSONObject().put("frame", frame).put("case", c.case).put("status", status(c))
-                .put("reasons", JSONArray(listOfNotNull(c.error) + c.gates?.failures().orEmpty() + c.gates?.textProblems.orEmpty().take(3)))
+                .put("reasons", JSONArray(listOfNotNull(c.error) + c.deviceFails + c.gates?.textProblems.orEmpty().take(3)))
                 .put("image", c.image ?: JSONObject.NULL)
         })
         File(dir, "report.json").writeText(JSONObject().put("frame", frame).put("results", results).put("cards", JSONArray(sorted.map { c ->
@@ -326,7 +339,7 @@ class DeviceParityReportTest {
             appendLine("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|")
             for (c in sorted) {
                 val d = c.gates; val h = c.host
-                val fails = (d?.failures().orEmpty().map { "device $it" } + h?.failures().orEmpty().map { "host $it" } + listOfNotNull(c.error)).joinToString("; ").replace("|", "\\|")
+                val fails = (c.deviceFails.map { "device $it" } + h?.failures().orEmpty().map { "host $it" } + listOfNotNull(c.error)).joinToString("; ").replace("|", "\\|")
                 appendLine("| ${c.verdict} | ${c.case} | ${d?.let { pct(it.ink) } ?: ""} | ${d?.let { f2(it.ssim) } ?: ""} | ${d?.weight?.let(::signed) ?: ""} | ${d?.width?.let(::signed) ?: ""} | ${d?.textProblems?.size ?: ""} | ${h?.let { pct(it.ink) } ?: ""} | ${h?.let { f2(it.ssim) } ?: ""} | ${h?.weight?.let(::signed) ?: ""} | ${h?.width?.let(::signed) ?: ""} | ${c.hostStatus ?: ""} | $fails |")
             }
             if (skipped.isNotEmpty()) {
@@ -354,7 +367,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 c.gates?.let { d -> append("<span>device: ink ${pct(d.ink)}, SSIM ${f2(d.ssim)}, weight ${d.weight?.let(::signed) ?: "–"}, width ${d.width?.let(::signed) ?: "–"}, pixels ${pct(d.pixel)}</span>") }
                 c.host?.let { h -> append("<span class=\"m\">host: ink ${pct(h.ink)}, SSIM ${f2(h.ssim)}, weight ${h.weight?.let(::signed) ?: "–"}, width ${h.width?.let(::signed) ?: "–"}${c.hostStatus?.let { ", $it" } ?: ""}</span>") }
                 append("</div>")
-                val lines = listOfNotNull(c.error) + c.gates?.failures().orEmpty().map { "device: $it" } + c.host?.failures().orEmpty().map { "host: $it" } +
+                val lines = listOfNotNull(c.error) + c.deviceFails.map { "device: $it" } + c.host?.failures().orEmpty().map { "host: $it" } +
                     c.gates?.textProblems.orEmpty().take(8) + c.notes
                 if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")
                 c.image?.let { append("<img loading=\"lazy\" src=\"${esc(it)}\" alt=\"${esc(c.case)}\">") }
