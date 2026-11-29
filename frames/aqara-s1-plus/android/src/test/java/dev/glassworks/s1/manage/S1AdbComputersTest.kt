@@ -136,9 +136,12 @@ class S1AdbComputersTest {
 
     @Test fun `the card says when the panel's adb doesn't check keys yet`() {
         var auth = "off: not the adbd this patch knows (0123456789ab)"
-        val c = S1AdbComputers(pub, request, File(root, "notes.json"), {}, clock = { now }, authStatus = { auth })
+        var agent = ""
+        val c = S1AdbComputers(pub, request, File(root, "notes.json"), {}, clock = { now }, authStatus = { auth }, agentStatus = { agent })
         val f = ManageFixture(usb = ManageUsbDebugging(c, { "09:41" }, {}))
         fun page() = f.Browser().apply { signInWithHa() }.get("/security").text()
+        assertTrue("an older agent, or one not started yet", page().contains(S1AdbComputers.AGENT_MISSING))
+        agent = "ok"
         assertTrue(page().contains(S1AdbComputers.AUTH_OFF))
         auth = "on after a restart"
         assertTrue(page().contains(S1AdbComputers.AUTH_AFTER_RESTART))

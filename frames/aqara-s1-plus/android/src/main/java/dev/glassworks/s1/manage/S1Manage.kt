@@ -54,11 +54,13 @@ class S1Manage(
         )
 
         /**
-         * The computers over USB adb, which the frame agent keeps in adb_keys: on a frame loader image whose agent
-         * keeps them. The app and the frame bundle update apart, so an older agent (no adb status) gets no cards.
+         * The computers over USB adb, which the frame agent keeps in adb_keys: on a frame loader image only. Manage
+         * builds this once, maybe before the agent has started, so whether the agent keeps them is read on every page
+         * ([S1AdbComputers.notice]): an older agent, or one not started yet, gets the cards with a notice.
          */
         internal fun usbComputers(prop: (String) -> String, files: File, dir: File, event: (String) -> Unit): S1AdbComputers? =
-            if (S1Names.of(prop) !== S1Names.LOADER || prop(S1AdbComputers.STATUS).isBlank()) null
-            else S1AdbComputers(File(S1AdbComputers.PUB), File(files, S1AdbComputers.REQUEST), File(dir, "adb-notes.json"), event)
+            if (S1Names.of(prop) !== S1Names.LOADER) null
+            else S1AdbComputers(File(S1AdbComputers.PUB), File(files, S1AdbComputers.REQUEST), File(dir, "adb-notes.json"), event,
+                agentStatus = { prop(S1AdbComputers.STATUS) }, authStatus = { prop(S1AdbComputers.AUTH) })
     }
 }

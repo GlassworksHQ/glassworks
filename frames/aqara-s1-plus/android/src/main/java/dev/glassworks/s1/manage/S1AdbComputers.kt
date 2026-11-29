@@ -35,10 +35,12 @@ class S1AdbComputers(
     private val pollMs: Long = 200L,
     /** The agent's adbd key check ([AUTH]): "on" when adbd checks keys, so the list decides who gets in. */
     private val authStatus: () -> String = { dev.glassworks.manage.AppManage.prop(AUTH) },
+    /** The agent's own status ([STATUS]): empty when this panel's agent doesn't keep the computers, or hasn't started. */
+    private val agentStatus: () -> String = { dev.glassworks.manage.AppManage.prop(STATUS) },
 ) : UsbComputers {
     override val listsInstaller get() = true
 
-    override fun notice(): String? = when (authStatus().trim()) {
+    override fun notice(): String? = if (agentStatus().isBlank()) AGENT_MISSING else when (authStatus().trim()) {
         "on" -> null
         "on after a restart" -> AUTH_AFTER_RESTART
         else -> AUTH_OFF
@@ -187,6 +189,7 @@ class S1AdbComputers(
         /** The agent's adbd key check (glassworks_agent.sh, "adbd checks keys"). */
         const val AUTH = "sys.glassworks.adb.auth"
         const val AUTH_AFTER_RESTART = "The panel checks computers against this list from its next restart. Until then, any computer can connect over USB."
+        const val AGENT_MISSING = "This panel isn't keeping the list yet. If this note stays, update the panel's frame software: until then, any computer can connect over USB."
         const val AUTH_OFF = "Right now any computer can connect over USB: this panel's key check is off. The list below takes effect once it's on."
 
         private const val ID = "0123456789abcdefghijklmnopqrstuvwxyz"
