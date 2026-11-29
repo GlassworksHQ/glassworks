@@ -801,8 +801,15 @@ class LovelaceModelTest {
         assertEquals(listOf("sensor.c"), StatisticsGraphCardView.statisticIds(card("""{"type": "statistics-graph", "entity": "sensor.c"}""")))
         // HA's default asks for every type; the chart draws the ones the statistic has.
         assertEquals(listOf("change", "state", "sum", "min", "max", "mean"), StatisticsGraphCardView.readStatTypes(null))
-        assertEquals(listOf("max", "min"), StatisticsGraphCardView.readStatTypes(JSONArray("""["max", "bogus", "min"]""")))
+        // A list goes to the recorder as it is, as HA's card passes it: `[]` is truthy in JavaScript, so an empty list
+        // asks for no types (#1037), and a type the recorder doesn't know is its to refuse.
+        assertEquals(listOf("max", "bogus", "min"), StatisticsGraphCardView.readStatTypes(JSONArray("""["max", "bogus", "min"]""")))
+        assertEquals(emptyList<String>(), StatisticsGraphCardView.readStatTypes(JSONArray("[]")))
         assertEquals(listOf("mean"), StatisticsGraphCardView.readStatTypes("mean"))
+        // Falsy values take the default, as `!config.stat_types` does.
+        assertEquals(6, StatisticsGraphCardView.readStatTypes("").size)
+        assertEquals(6, StatisticsGraphCardView.readStatTypes(false).size)
+        assertEquals(6, StatisticsGraphCardView.readStatTypes(org.json.JSONObject.NULL).size)
         assertEquals(listOf("min", "change", "mean", "max"), StatisticsGraphCardView.sortBandTypes(listOf("change", "min", "max", "mean")))
     }
 

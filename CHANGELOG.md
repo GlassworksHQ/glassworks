@@ -96,6 +96,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   it optimizes its apps.
 
 ### Fixed
+- **Vitro's history and statistics graphs match Home Assistant's more closely.** With Vitro on, a statistics graph
+  labels the days around a month change as Home Assistant does, a graph's grid lines sit where Home Assistant puts
+  them, and `stat_types: []` asks Home Assistant for the same data its own card does. A history or statistics graph
+  with no entities now shows Home Assistant's "Configuration error" card instead of an empty graph.
 - **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
   and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
   is unavailable, as Home Assistant's do. Before, a tap could still send the command.
