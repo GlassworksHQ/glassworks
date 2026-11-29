@@ -721,6 +721,16 @@
   "region": 0.01,
   "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
  },
+ "s1/s-date-time_zone-europe-berlin": {
+  "owner": "#799",
+  "issue": "#1043",
+  "pixel": 0.0375,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.01,
+  "reason": "date card's text sits lower than HA's (found by the generated cases: pixels 3.7% > 2.0%)"
+ },
  "s1/s-date-title-empty": {
   "owner": "#799",
   "issue": "#1043",

@@ -91,7 +91,8 @@ A local corpus's real HA comes from `~/.t3/glassworks-m1/vitro-parity/ha.json` (
 | `…/fixtures/` | A case's own pictures (`images/`), stylesheets and fonts, at `/local/vitro-harness-fixtures/` on HA's origin. The capture answers those requests in the browser and adds each sheet to HA's page the way HA loads a `type: css` resource, so nothing is added to Home Assistant. Vitro gets the same files from the fixture server |
 | `…/baseline.json` | Known drift per `frame/case`, with a `reason` |
 | `…/branches.json` | Every config field each native target's upstream render path reads, and each branch arm on it, from `branches.mjs` (see [The branch sweep](#the-branch-sweep-cases-from-the-upstream-source)) |
-| `…/open.json` | Known mismatches per `frame/case`, each with the `owner` of its fix and a `reason` (see [Open bugs](#open-bugs-openjson)) |
+| `…/open.json` | Known mismatches per `frame/case`, each with the `owner` of its fix, the `issue` that tracks it, its measures and a `reason` (see [Open bugs](#open-bugs-openjson)) |
+| `…/a11y-open.json` | Controls `VitroA11yCorpusTest` finds TalkBack or a keyboard can't use today, each with the issue that tracks it: the test fails on any other, and on a listed one that's fixed |
 
 A local corpus (`--local [dir]`, default `~/.t3/glassworks-m1/vitro-parity/harness-local`) has the same layout. Its cases name a real dashboard view instead of a card, `{"dashboard": "s1-home-vitro", "view": "home", "frames": ["s1"]}`, and compare the whole view: every card slot in order, plus the full page.
 
@@ -241,7 +242,7 @@ A case over its threshold is a **known drift** if `baseline.json` lists it and i
 
 The baseline is for drift Vitro can't remove because it comes from the two text engines, such as text metrics and anti-aliasing. A case Vitro draws wrong goes in the corpus's `open.json` instead, even before anyone fixes it, keyed `frame/case` with its `owner` (the PR that fixes it, or `#799` for one filed on the exp/vitro list with no fixer yet) and a `reason` that says what's wrong:
 
-Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"`), so a known difference is never only a note: a run fails on an entry without one, and `ParityHarnessSelfTest` checks every committed entry.
+Every entry also names the GitHub `issue` that tracks the bug (`"issue": "#1003"`), so a known difference is never only a note, and records the case's measures when it was written (`pixel`, `bounds`, `font`, `missingText`, `region`, `slotDelta`, as `baseline.json` does): an open case that gets worse than them fails as a regression, so a known bug can't hide a new one in the same card or dashboard. A run fails on an entry without them, and `ParityHarnessSelfTest` checks every committed entry.
 
 - **Over its threshold, listed in `open.json`:** the run reports it as **open**, not as a regression, and doesn't fail on it.
 - **Back within its threshold, still listed:** the run **fails** with "matches HA now: drop it from open.json". The fix's PR removes the entry, and from then on the case guards the fix.
