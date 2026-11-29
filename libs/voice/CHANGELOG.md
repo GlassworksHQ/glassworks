@@ -12,6 +12,11 @@ publish the matching section below as the release notes.
   are now in `META-INF/dev.glassworks/voice/` instead of at the top of `META-INF/`, as every Glassworks library's are,
   so an app can use it beside another library that carries the same licence without a duplicate-file error.
 
+### Fixed
+- **Stopping the engine while the microphone opens closes it.** `stop()` on one thread while the engine's own thread
+  was opening the microphone (just after `setMuted(false)`) could miss it, and that microphone kept recording after
+  `stop()`, with nothing left that could close it. A read that outlives `stop()` no longer delivers its audio either.
+
 ## [0.2.0] - 2026-11-26
 
 ### Changed

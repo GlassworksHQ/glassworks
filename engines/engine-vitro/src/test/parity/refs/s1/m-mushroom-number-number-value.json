@@ -1,7 +1,7 @@
 {
  "case": "m-mushroom-number-number-value",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -106,7 +106,15 @@
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.number.entity_component._.state_attributes.step.name": "Step"
+   },
    "entity": {}
   }
  }

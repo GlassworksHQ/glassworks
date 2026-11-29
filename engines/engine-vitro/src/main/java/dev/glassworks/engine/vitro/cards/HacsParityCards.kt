@@ -105,6 +105,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected val eid: String? = config.entity
     /** Mushroom's off color, from the card scope in force while the card is built. */
     protected val mushroomDisabled = mushroomDisabledColor(ctx)
+    /** Mushroom's `--rgb-warning`, for the unavailable badge ([renderShell]). */
+    private val mushroomWarning = mushroomWarningColor(ctx)
     protected val shape = FrameLayout(ctx.context)
     protected val shapeIcon = MdiIconView(ctx.context)
     protected val shapePicture = ImageView(ctx.context).apply {
@@ -137,6 +139,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val column = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             if (horizontal) setPadding(ctx.px(10f), ctx.px(10f), ctx.px(10f), ctx.px(10f))
+            // Beside the controls (horizontal), the badge's overflow lands in this padding instead.
+            clipChildren = false
+            clipToPadding = false
         }
         shape.addView(shapeIcon, FrameLayout.LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
         shape.addView(shapePicture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -154,6 +159,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val stateItem = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
+            // Its own end padding (horizontal) mustn't cut the badge either.
+            clipToPadding = false
             gravity = Gravity.CENTER_VERTICAL
             if (!config.raw.optBoolean("hide_icon", false)) {
                 // The shape, and Mushroom's badge on its top right (16 px, 3 px past the shape's edge).
@@ -173,6 +180,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // mushroom-badge-icon sits 3 px past the shape (`top: -3px; right: -3px`), into this padding: drawn there,
+            // as the card's padding holds it in Mushroom, not cut at the state item's edge.
+            clipChildren = false
+            clipToPadding = false
             addView(stateItem, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             // The state item's own 10 px end padding is the gap: a slider starts right after it (mushroom-light-horizontal).
             if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -228,7 +239,13 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 
     private fun renderShell(s: EntityState?) {
         primary.text = config.name(s) ?: s?.displayName ?: eid ?: ""
+        // Each render draws the badge afresh, as Mushroom's template does: none unless the card sets one (the climate
+        // card's action), so a "?" from an unavailable state goes when the entity comes back.
+        setBadge(null, 0)
         render(s)
+        // Mushroom's `renderBadge` (utils/base-card.ts), which every one of these cards draws on its icon: an entity
+        // that isn't available gets `mdi:help` on --rgb-warning, over any badge of the card's own.
+        if (s?.state == "unavailable") setBadge(MUSHROOM_UNAVAILABLE_BADGE, mushroomWarning)
     }
 
     /** Draws the state: the shape, [secondary] and the controls. */
@@ -728,13 +745,15 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val color = MushroomColors.parse(config.raw.optString("icon_color").ifEmpty { "blue" }, ctx.theme) ?: ctx.theme.primaryColor
     private val valueLabel = label(ctx, 15f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
     private var slider: HaHorizontalSliderView? = null
+    private var minus: FrameLayout? = null
+    private var plus: FrameLayout? = null
 
     init {
         val row = controlRow()
         if (buttons) {
-            addCell(row, mushroomButton("mdi:minus", "Decrease") { step(-1) })
+            minus = mushroomButton("mdi:minus", "Decrease") { step(-1) }.also { addCell(row, it) }
             addCell(row, valueLabel, 1.4f)
-            addCell(row, mushroomButton("mdi:plus", "Increase") { step(+1) })
+            plus = mushroomButton("mdi:plus", "Increase") { step(+1) }.also { addCell(row, it) }
         } else {
             val s = HaHorizontalSliderView(ctx, color) { frac ->
                 val st = eid?.let { ctx.store[it] }
@@ -769,7 +788,9 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     private fun step(dir: Int) {
-        val s = eid?.let { ctx.store[it] } ?: return
+        // Mushroom's controls are disabled while the entity isn't available: nothing is sent.
+        // Mushroom's isAvailable is `state !== "unavailable"`: an `unknown` number (after an HA restart) stays settable.
+        val s = eid?.let { ctx.store[it] }?.takeIf { it.state != "unavailable" } ?: return
         val (min, max, stepSize) = bounds(s)
         // The pending target holds until HA reports it (an earlier press's ack doesn't end it), or for 5 s at most,
         // so a refused write doesn't keep the buttons ahead of the device. The 5 s count from the first unconfirmed press.
@@ -784,6 +805,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     private fun setValue(v: Double) {
         val id = eid ?: return
+        if (ctx.store[id]?.state.let { it == null || it == "unavailable" }) return
         val domain = id.substringBefore('.')
         val svcDomain = if (domain == "input_number") "input_number" else "number"
         val clean: Number = if (abs(v - Math.rint(v)) < 1e-9) v.toLong() else Math.round(v * 1e6) / 1e6
@@ -798,15 +820,25 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // HA reported the value the last press asked for: nothing is pending any more (an earlier press's value
         // isn't it, so an ack of that one keeps the target).
         if (v != null && pendingValue == v) pendingValue = null
+        // `.disabled=${!isAvailable(entity)}` on the slider and the buttons: no value, no touch, no write.
+        // `.disabled=${!isAvailable(entity)}`: only `unavailable`, not `unknown`.
+        val available = s != null && s.state != "unavailable"
+        slider?.isEnabled = available
+        minus?.let { setMushroomButtonEnabled(it, available) }
+        plus?.let { setMushroomButtonEnabled(it, available) }
         val text = when {
-            v == null -> s?.state ?: "…"
+            // An unavailable or unknown number has no value to show (Mushroom formats NaN as nothing).
+            s == null -> "…"
+            v == null -> ""
             // Whole numbers only when the step, the range's start and the value all are: `min: 0.5, step: 1` shows 1.5.
             stepSize % 1.0 == 0.0 && min % 1.0 == 0.0 && v % 1.0 == 0.0 -> v.roundToInt().toString()
             else -> v.toString()
         }
-        valueLabel.text = s?.unit?.let { "$text $it" } ?: text
+        valueLabel.text = if (text.isEmpty()) "" else s?.unit?.let { "$text $it" } ?: text
         if (v != null) slider?.setValue(((v - min) / (max - min)).toFloat().coerceIn(0f, 1f), active = true)
-        controls.visibility = if (s == null || s.isUnavailable) GONE else VISIBLE
+        else if (s != null) slider?.setValue(0f, active = false)
+        // mushroom-number-value-control is always drawn (hasControls is true), disabled while unavailable.
+        controls.visibility = if (s == null) GONE else VISIBLE
     }
 }
 
@@ -1133,6 +1165,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     /** The buttons [s] supports, shown while they are the active control, each enabled while it can act. */
     private fun bindButtons(s: EntityState?) {
         var first = true
+        // Mushroom ships its own copy of HA's cover helpers as they were before 2026.12 (`modern = false`).
         for ((bit, b) in buttons) {
             val shown = activeControl == "buttons_control" && s != null && s.supports(bit)
             b.visibility = if (shown) VISIBLE else GONE
@@ -1144,11 +1177,11 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             }
             first = false
             when (bit) {
-                COVER_OPEN -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.openIcon(s), it.tintColor) }
-                COVER_CLOSE -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.closeIcon(s), it.tintColor) }
+                COVER_OPEN -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.openIcon(s, modern = false), it.tintColor) }
+                COVER_CLOSE -> (b.getChildAt(0) as? MdiIconView)?.let { it.setIcon(CoverState.closeIcon(s, modern = false), it.tintColor) }
             }
             setMushroomButtonEnabled(b, when (bit) {
-                COVER_OPEN -> CoverState.canOpen(s)
+                COVER_OPEN -> CoverState.canOpen(s, modern = false)
                 COVER_CLOSE -> CoverState.canClose(s)
                 else -> s.state != "unavailable"
             })
@@ -1322,7 +1355,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         setBadge(badgeIcon, ACTION_COLORS[action] ?: ctx.theme.disabledTextColor)
         val unit = (s?.attributes?.get("temperature_unit") as? String) ?: "°C"
         // HA's label for the mode ("Heat"), not the action.
-        val line = StringBuilder(s?.let { dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) ?: it.state.replace('_', ' ').replaceFirstChar { c -> c.titlecase(Locale.ROOT) } } ?: "…")
+        // climate-card.ts: `formatEntityState(stateObj)`, whose "Unavailable" and "Unknown" are the frontend's own words.
+        val line = StringBuilder(s?.let { if (it.isUnavailable) it.formattedState() else dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) ?: it.state.replace('_', ' ').replaceFirstChar { c -> c.titlecase(Locale.ROOT) } } ?: "…")
         (s?.attributes?.get("current_temperature") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} $unit") }
         (s?.attributes?.get("current_humidity") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} %") }
         setSecondary(line.toString())
@@ -1449,9 +1483,12 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     override fun render(s: EntityState?) {
         // `--rgb-state-entity`: Mushroom's blue. The state shows under the name as well as in the dropdown.
         setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:format-list-bulleted", BLUE, s != null && !s.isUnavailable)
-        setSecondary(if (s == null) "…" else s.state)
-        current.text = s?.state.orEmpty()
-        controls.visibility = if (s == null || s.isUnavailable) GONE else VISIBLE
+        // renderStateInfo: HA's formatEntityState ("Unavailable", an option's label).
+        setSecondary(s?.formattedState() ?: "…")
+        // mushroom-select-option-control is always drawn (hasControls is true); an option that isn't in the list
+        // (unavailable, unknown) leaves the box empty.
+        current.text = s?.state?.takeIf { st -> (s.attributes["options"] as? List<*>)?.any { it?.toString() == st } == true }.orEmpty()
+        controls.visibility = if (s == null) GONE else VISIBLE
     }
 
     private companion object {

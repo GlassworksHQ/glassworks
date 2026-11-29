@@ -1,7 +1,7 @@
 {
  "case": "entities-number",
  "frame": "tablet",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -313,7 +313,26 @@
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.input_number.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_number.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_number.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_number.entity_component._.state_attributes.initial.name": "Initial value",
+    "component.input_number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.input_number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.input_number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.input_number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.input_number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.input_number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.input_number.entity_component._.state_attributes.step.name": "Step",
+    "component.number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.number.entity_component._.state_attributes.step.name": "Step"
+   },
    "entity": {}
   }
  }

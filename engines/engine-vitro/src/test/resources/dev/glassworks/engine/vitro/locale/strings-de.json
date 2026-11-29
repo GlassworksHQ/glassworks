@@ -38,6 +38,7 @@
  "ui.card.media_player.media_pause": "Pause",
  "ui.card.media_player.media_play": "Wiedergabe",
  "ui.card.media_player.media_previous_track": "Vorheriger Titel",
+ "ui.card.media_player.media_stop": "Stopp",
  "ui.card.media_player.volume_mute": "Stummschalten",
  "ui.card.scene.activate": "Aktivieren",
  "ui.card.script.cancel": "Abbrechen",

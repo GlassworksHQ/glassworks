@@ -19,6 +19,8 @@
 #   tools/vitro-parity/run.sh --refresh                capture new references from the fake HA, then compare
 #   tools/vitro-parity/run.sh --local [--refresh]      the local corpus of real dashboards
 #   options: --frames s1,tablet  --cases tile-light,clock  --update-baseline  --out <dir>
+#            --ha 2026.11   with --refresh: capture the cases that keep an older HA's references (`"ha": "2026.11"`)
+#                           with that release's pinned frontend (tools/vitro-parity/frontend_pin.py)
 #
 # The report: engines/engine-vitro/build/reports/vitro-parity/index.html (and report.md, report.json), or --out.
 set -euo pipefail
@@ -27,7 +29,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$ROOT/tools/vitro-parity"
 LOCAL_DEFAULT="$HOME/.t3/glassworks-m1/vitro-parity/harness-local"
 
-refresh=0 local_dir="" frames="" cases="" update=0 out=""
+refresh=0 local_dir="" frames="" cases="" update=0 out="" ha=""
 # An option that takes a value must get a non-empty one: `--cases ""` is an error, not "every case".
 need_value() {
   if [ $# -lt 2 ] || [ -z "$2" ] || [ "${2#--}" != "$2" ]; then echo "$1 needs a value" >&2; exit 2; fi
@@ -42,6 +44,7 @@ while [ $# -gt 0 ]; do
     --frames) need_value "$@"; frames="$2"; shift ;;
     --cases) need_value "$@"; cases="$2"; shift ;;
     --update-baseline) update=1 ;;
+    --ha) need_value "$@"; ha="$2"; shift ;;
     --out) need_value "$@"; out="$2"; shift ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -53,6 +56,7 @@ gradle_props=()
 node_args=()
 [ -n "$frames" ] && gradle_props+=("-PvitroParityFrames=$frames") && node_args+=(--frames "$frames")
 [ -n "$cases" ] && gradle_props+=("-PvitroParityCases=$cases") && node_args+=(--cases "$cases")
+[ -n "$ha" ] && node_args+=(--ha "$ha")
 if [ -n "$out" ]; then
   # Gradle runs the test in engines/engine-vitro: a relative --out is the caller's, made absolute here.
   case "$out" in /*) ;; *) out="$PWD/$out" ;; esac

@@ -25,34 +25,61 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import kotlin.math.floor
 
-/** HA's cover helpers (frontend 20261028.5, `data/cover.ts`, `common/entity/cover_icon.ts`). */
+/**
+ * HA's cover helpers (`data/cover.ts`, `common/entity/cover_icon.ts`). [modern] is HA 2026.12's frontend (20261125.1):
+ * a cover without a position is never "fully open", so its open button stays enabled while it's open; a door's and a
+ * gate's buttons show a door or a gate, and an awning's open down. Before (20261028.5, and Mushroom's own copy of
+ * these helpers to this day), the state said open, and an awning, door, gate and curtain all opened sideways.
+ */
 internal object CoverState {
     private fun position(s: EntityState): Number? = s.attributes["current_position"] as? Number
 
-    private fun fullyOpen(s: EntityState): Boolean =
-        if (s.attributes.containsKey("current_position")) position(s)?.toDouble() == 100.0 else s.state == "open"
+    private fun fullyOpen(s: EntityState, modern: Boolean): Boolean = when {
+        modern -> position(s)?.toDouble() == 100.0
+        s.attributes.containsKey("current_position") -> position(s)?.toDouble() == 100.0
+        else -> s.state == "open"
+    }
 
     private fun fullyClosed(s: EntityState): Boolean =
         if (s.attributes.containsKey("current_position")) position(s)?.toDouble() == 0.0 else s.state == "closed"
 
     private fun assumed(s: EntityState) = s.attributes["assumed_state"] == true
 
-    fun canOpen(s: EntityState): Boolean =
-        s.state != "unavailable" && (assumed(s) || (!fullyOpen(s) && s.state != "opening"))
+    fun canOpen(s: EntityState, modern: Boolean): Boolean =
+        s.state != "unavailable" && (assumed(s) || (!fullyOpen(s, modern) && s.state != "opening"))
 
     fun canClose(s: EntityState): Boolean =
         s.state != "unavailable" && (assumed(s) || (!fullyClosed(s) && s.state != "closing"))
 
     private val SIDEWAYS = setOf("awning", "door", "gate", "curtain")
 
-    fun openIcon(s: EntityState): String = if (s.deviceClass in SIDEWAYS) "mdi:arrow-expand-horizontal" else "mdi:arrow-up"
+    fun openIcon(s: EntityState, modern: Boolean): String = if (modern) {
+        when (s.deviceClass) {
+            "door" -> "mdi:door-open"
+            "gate" -> "mdi:gate-open"
+            "curtain" -> "mdi:arrow-expand-horizontal"
+            "awning" -> "mdi:arrow-down"
+            else -> "mdi:arrow-up"
+        }
+    } else if (s.deviceClass in SIDEWAYS) "mdi:arrow-expand-horizontal" else "mdi:arrow-up"
 
-    fun closeIcon(s: EntityState): String = if (s.deviceClass in SIDEWAYS) "mdi:arrow-collapse-horizontal" else "mdi:arrow-down"
+    fun closeIcon(s: EntityState, modern: Boolean): String = if (modern) {
+        when (s.deviceClass) {
+            "door" -> "mdi:door-closed"
+            "gate" -> "mdi:gate"
+            "curtain" -> "mdi:arrow-collapse-horizontal"
+            "awning" -> "mdi:arrow-up"
+            else -> "mdi:arrow-down"
+        }
+    } else if (s.deviceClass in SIDEWAYS) "mdi:arrow-collapse-horizontal" else "mdi:arrow-down"
 }
 
 /** HA's fan speeds (`data/fan.ts`): a fan with few steps is set by named or numbered speeds instead of a slider. */
 internal object FanSpeeds {
     private const val MAX_FOR_BUTTONS = 6
+
+    /** HA 2026.12's narrowest speed button (`SPEED_BUTTON_MIN_WIDTH`, WCAG 2.2 AA's target size), in CSS px. */
+    const val BUTTON_MIN_WIDTH = 24
     private val NAMED = mapOf(
         2 to listOf("off", "on"),
         3 to listOf("off", "low", "high"),

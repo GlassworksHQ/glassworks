@@ -1467,7 +1467,7 @@
       "stateContent": {
         "pattern": "^(?!(device_name|parent_device_name|area_name|floor_name|device_class)$)[\\s\\S]+$",
         "why": "Vitro doesn't show a name or a device class as a state",
-        "note": "HA's state-display (frontend 20261028.5): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time, or any attribute formatted by formatEntityAttributeValue. The name contents and device_class (a translated class name) aren't drawn"
+        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The name contents and device_class (a translated class name) aren't drawn"
       },
       "tileFeature": {
         "by": "type",
@@ -1779,7 +1779,7 @@
           "separator-dot",
           "separator-new-line"
         ],
-        "why": "presets and separator-comma are newer than the pinned HA"
+        "why": "HA 2026.12's presets and separator-comma aren't drawn yet"
       },
       "todoOptions": {
         "keys": {
@@ -2314,8 +2314,9 @@
         "note": "Mushroom renders templates with the variables config and user (plus entity, and area on the template card), strict; Vitro's render_template gets only `entity` (a {% set %} prefix), so a template that reads user, config or area renders differently"
       },
       "mushroomTemplateIcon": {
-        "why": "as mushroomTemplate; an icon `weather-<condition>` (no mdi: prefix) draws Mushroom's weather SVG, Vitro an MDI glyph",
-        "pattern": "^(?!weather-)(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$"
+        "why": "as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph",
+        "note": "An icon `weather-<condition>` for one of Mushroom's weatherSVGs (sunny, cloudy, ...) draws Mushroom's weather picture, natively too (TileCardView.buildMushroomTemplate)",
+        "pattern": "^(?!weather-(?!(?:clear-night|cloudy|fog|lightning|lightning-rainy|partlycloudy|pouring|rainy|hail|snowy|snowy-rainy|sunny|windy|windy-variant)$))(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$"
       },
       "mushroomRgbColor": {
         "why": "Vitro reads Mushroom's color names and #hex only",
@@ -4747,6 +4748,7 @@
           "primary": "@mushroomTemplate",
           "secondary": "@mushroomTemplate",
           "icon": "@mushroomTemplateIcon",
+          "color": "@mushroomTemplateCssColor",
           "icon_color": "@mushroomTemplateCssColor",
           "picture": "@mushroomTemplate",
           "badge_icon": "@mushroomTemplate",

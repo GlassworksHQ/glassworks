@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.KeyedText
 import dev.glassworks.engine.vitro.ui.NumberText
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
@@ -555,7 +556,10 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                     GaugeLevel(level, severityColorOf(k) ?: return@mapNotNull null, null)
                 }.toList()
             }
-            else -> listOf(GaugeLevel(minVal, raw.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info, null))
+            // HA 2026.12 starts the one level at `min`; before, at 0. Its new `color` isn't claimed (native-options.json
+            // leaves it out, so HA's frontend draws a gauge that sets it).
+            else -> listOf(GaugeLevel(if (HaRelease.is202612(ctx.haConfig())) minVal else 0.0,
+                raw.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info, null))
         }.sortedBy { it.level }
         // ha-gauge: a first level that doesn't start at min gets one in `--info-color` before it.
         return if (out.isNotEmpty() && out[0].level != minVal) listOf(GaugeLevel(minVal, info, null)) + out else out
@@ -1282,7 +1286,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * these two with their icon.
      */
     private fun showMetric(s: EntityState?, unit: String, metric: TextView, icon: MdiIconView, row: View) {
-        val (high, low) = extrema(forecast, ctx.now())
+        val (high, low) = extrema(forecast, ctx.now(), HaRelease.is202612(ctx.haConfig()))
         val text: String
         var iconName: String? = null
         // A humidity an integration reports as text ("55", or a word) is a number only if it reads as one: no cast
@@ -1420,12 +1424,27 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
          * the first that doesn't. JavaScript's falsy checks are kept: a 0 °C high or low counts as none, as in HA, and
          * an entry without a `templow` (or with 0) offers its temperature as the low.
          */
-        internal fun extrema(forecast: List<ForecastDay>, nowMs: Long): Pair<Double?, Double?> {
+        internal fun extrema(forecast: List<ForecastDay>, nowMs: Long, since202612: Boolean = true): Pair<Double?, Double?> {
             val cal = java.util.Calendar.getInstance()
             cal.timeInMillis = nowMs
             val today = cal.get(java.util.Calendar.DAY_OF_MONTH)
             var high: Double? = null
             var low: Double? = null
+            // HA 2026.12's getWeatherExtrema: a 0° high or low counts, and an hour without a temperature is skipped.
+            if (since202612) {
+                for (day in forecast) {
+                    val date = parseIso(day.datetime) ?: break
+                    cal.time = date
+                    if (cal.get(java.util.Calendar.DAY_OF_MONTH) != today) break
+                    val t = day.temperature?.takeIf { !it.isNaN() } ?: continue
+                    if (high == null || t > high) high = t
+                    val tl = day.templow?.takeIf { !it.isNaN() }
+                    if (tl != null && (low == null || tl < low)) low = tl
+                    if (tl == null && (low == null || t < low)) low = t
+                }
+                return high to low
+            }
+            // Before: JavaScript's truthiness, so a 0° high or low read as none.
             fun unset(v: Double?) = v == null || v == 0.0 || v.isNaN()
             for (day in forecast) {
                 val date = parseIso(day.datetime) ?: break

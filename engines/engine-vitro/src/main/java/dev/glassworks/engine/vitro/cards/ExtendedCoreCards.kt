@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -1019,6 +1020,12 @@ data class TodoItem(
 
 /** Native HA `todo-list` card (`hui-todo-list-card`): live items, checkboxes, completed section and add row. */
 class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+    /**
+     * HA 2026.12's rows (`ha-list-item-option`, an `ha-row-item`): 12 px above and below, a 1.6 line height, the text
+     * 24 px after the checkbox, and no 8 px padding around the list; before, `ha-check-list-item` rows of 40 px (21 px
+     * lines) in an 8 px-padded `mwc-list`. Measured on HA's own render (the parity corpus' `todo-list`).
+     */
+    private val modern = HaRelease.is202612(ctx.haConfig())
     private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor)
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"), null)
     private val activeBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -1110,19 +1117,22 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // The list starts 24 px under the field (measured: 8 px under the add row, then 16 to the first header).
         val list = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, ctx.px(16f), 0, ctx.px(8f))
+            if (modern) setPadding(0, ctx.px(8f), 0, 0) else setPadding(0, ctx.px(16f), 0, ctx.px(8f))
         }
-        list.addView(activeHeader, LinearLayout.LayoutParams(MATCH_PARENT, HEADER_PX(ctx)))
+        list.addView(activeHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx()))
         list.addView(activeBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         list.addView(completedDivider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
             topMargin = ctx.px(10f); bottomMargin = ctx.px(10f)
         })
-        list.addView(completedHeader, LinearLayout.LayoutParams(MATCH_PARENT, HEADER_PX(ctx)))
+        list.addView(completedHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx()))
         list.addView(completedBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         renderItems()
     }
+
+    /** A section header's height: the h2's 11.6 px margins around its 21 px line (22.4 px from HA 2026.12). */
+    private fun headerPx(): Int = ((if (modern) 45.64f else 44.2f) * ctx.dp).roundToInt()
 
     /** A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu. */
     private fun sectionHeader(title: String, onMenu: ((View) -> Unit)?): LinearLayout = LinearLayout(ctx.context).apply {
@@ -1349,7 +1359,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (item.completed) addView(MdiIconView(ctx.context).apply { setIcon("mdi:check-bold", Color.WHITE) },
                 FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
         }
-        row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(8f) })
+        row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
         val text = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
             this.text = item.summary
             maxLines = 1
@@ -1363,14 +1373,14 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         // A multiline row: the summary and each extra line 21 px tall (14 / 12 px text), 8 px above and below.
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(text, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(21f)))
+        column.addView(text, LinearLayout.LayoutParams(MATCH_PARENT, linePx(14f)))
         item.description?.let { d ->
             column.addView(extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
                 this.text = d
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
-            }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(21f)))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, linePx(12f)))
         }
         dueText(item)?.let { (label, overdue) ->
             // `.due`: a 14 px clock, then the time, in the secondary color (`--warning-color` once overdue, unless
@@ -1381,7 +1391,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 gravity = Gravity.CENTER_VERTICAL
                 addView(MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }, LinearLayout.LayoutParams(ctx.px(14f), ctx.px(14f)).apply { marginEnd = ctx.px(4f) })
                 addView(extLabel(ctx, 12f, color).apply { this.text = label; maxLines = 1 })
-            }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(21f)))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, linePx(12f)))
         }
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         return row
@@ -1389,8 +1399,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     private fun isMultiline(item: TodoItem) = item.due != null || item.description != null
 
-    private fun rowHeight(item: TodoItem): Int =
-        if (isMultiline(item)) ctx.px(16f + 21f * (1 + (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0))) else ctx.px(40f)
+    /** A line of [sizePx] text: 21 px before HA 2026.12; from it, the row's 1.6 line height (22.4 and 19.2 px). */
+    private fun linePx(sizePx: Float): Int = if (modern) (sizePx * 1.6f * ctx.dp).roundToInt() else ctx.px(21f)
+
+    private fun rowHeight(item: TodoItem): Int {
+        val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
+        if (!modern) return if (isMultiline(item)) ctx.px(16f + 21f * (1 + extra)) else ctx.px(40f)
+        // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
+        val lines = 14f * 1.6f + extra * 12f * 1.6f
+        return ((24f + lines + (if (isMultiline(item)) 16f else 0f)) * ctx.dp).roundToInt()
+    }
 
     /**
      * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
@@ -1442,7 +1460,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private const val CREATE = 1
         private const val DELETE = 2
         private const val MOVE = 8
-        private val HEADER_PX = { ctx: VitroCardContext -> (44.2f * ctx.dp).roundToInt() }
 
         /** Reads `{ items: [{ uid, summary, status }] }`, a `todo/item/subscribe` event. */
         fun parseItems(result: JSONObject?): List<TodoItem> {

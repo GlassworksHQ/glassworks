@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.cards.CssSelector
 import org.json.JSONObject
 import java.util.Locale
@@ -107,7 +108,7 @@ data class CardModStyle(
 /** HA's base theme (`color.globals`): the domains whose `--state-<domain>-active-color` it defines itself. */
 private val HA_BASE_ACTIVE: Map<String, Int> = mapOf(
     "light" to 0xFFFFC107, "switch" to 0xFFFFC107, "input_boolean" to 0xFFFFC107, "binary_sensor" to 0xFFFFC107,
-    "fan" to 0xFF00BCD4, "cover" to 0xFF926BC7, "media_player" to 0xFF03A9F4, "vacuum" to 0xFF009688,
+    "fan" to 0xFF00BCD4, "cover" to 0xFF2196F3, "media_player" to 0xFF03A9F4, "vacuum" to 0xFF009688,
     "valve" to 0xFF2196F3, "siren" to 0xFFF44336, "update" to 0xFFFF9800, "lawn_mower" to 0xFF009688,
     "climate" to 0xFFFF6F22,
 ).mapValues { it.value.toInt() }
@@ -188,7 +189,7 @@ data class ResolvedTheme(
             "binary_sensor" -> ThemeResolver.parseColor(vars["state-binary_sensor-active-color"]) ?: 0xFFFFC107.toInt()
             "sensor" -> ThemeResolver.parseColor(vars["state-sensor-active-color"]) ?: 0xFF2196F3.toInt()
             "fan" -> ThemeResolver.parseColor(vars["state-fan-active-color"]) ?: 0xFF00BCD4.toInt()
-            "cover" -> ThemeResolver.parseColor(vars["state-cover-active-color"]) ?: 0xFF926BC7.toInt()
+            "cover" -> ThemeResolver.parseColor(vars["state-cover-active-color"]) ?: 0xFF2196F3.toInt()
             "person", "device_tracker" -> ThemeResolver.parseColor(vars["state-person-home-color"]) ?: 0xFF4CAF50.toInt()
             else -> primaryColor
         }
@@ -227,6 +228,11 @@ data class ThemeCatalog(
     val defaultTheme: String = "default",
     val defaultDarkTheme: String? = null,
     val themes: Map<String, ThemeDefinition> = emptyMap(),
+    /**
+     * The HA release that sent them, for HA's base theme of that release's frontend (null: the newest, see
+     * [dev.glassworks.engine.vitro.data.HaRelease]).
+     */
+    val haVersion: String? = null,
 ) {
     data class ThemeDefinition(
         val base: Map<String, String>,
@@ -235,7 +241,10 @@ data class ThemeCatalog(
     )
 
     companion object {
-        fun parse(raw: JSONObject?): ThemeCatalog {
+        fun parse(raw: JSONObject?, haVersion: String? = null): ThemeCatalog =
+            parse(raw).copy(haVersion = haVersion?.takeIf { it.isNotEmpty() })
+
+        private fun parse(raw: JSONObject?): ThemeCatalog {
             if (raw == null) return ThemeCatalog()
             val defTheme = raw.optString("default_theme", "default").ifEmpty { "default" }
             val defDark = raw.optString("default_dark_theme", "").ifEmpty { null }
@@ -417,7 +426,7 @@ object ThemeResolver {
         "primary-color" to "#009ac7",
         "accent-color" to "#ff9800",
         "primary-background-color" to "#111111",
-        // HA's dark theme (frontend 20261028.5, `darkColorStyles`): #282828, not the neutral-10 #202020. Bubble Card's
+        // HA's dark theme (frontend 20261125.1, `darkColorStyles`): #282828, not the neutral-10 #202020. Bubble Card's
         // buttons draw on it (tablet Vitro run 3: #202020 here, #282828 in HA).
         "secondary-background-color" to "#282828",
         "card-background-color" to "#1c1c1c",
@@ -440,7 +449,7 @@ object ThemeResolver {
         "state-binary_sensor-active-color" to "#ffc107",
         "state-sensor-active-color" to "#2196f3",
         "state-fan-active-color" to "#00BCD4",
-        "state-cover-active-color" to "#926bc7",
+        "state-cover-active-color" to "#2196f3",
         "state-person-home-color" to "#4caf50",
         "state-icon-color" to "#44739e",
         "state-inactive-color" to "#9e9e9e",
@@ -471,7 +480,7 @@ object ThemeResolver {
         "state-binary_sensor-active-color" to "#ffc107",
         "state-sensor-active-color" to "#2196f3",
         "state-fan-active-color" to "#00BCD4",
-        "state-cover-active-color" to "#926bc7",
+        "state-cover-active-color" to "#2196f3",
         "state-person-home-color" to "#4caf50",
         "state-icon-color" to "#44739e",
         "state-inactive-color" to "#9e9e9e",
@@ -479,7 +488,7 @@ object ThemeResolver {
 
     /**
      * The `rgb-<name>` variables HA's frontend derives when it applies a theme (`processTheme` in
-     * apply_themes_on_element.ts, frontend 20261028.5): for each value that starts with `#` and parses as a color,
+     * apply_themes_on_element.ts, frontends 20261028.5 and 20261125.1): for each value that starts with `#` and parses as a color,
      * unless the theme sets that `rgb-` name itself, the color's red, green and blue joined by commas (`56,189,248`;
      * `#rgb` widened, an alpha dropped).
      */
@@ -526,19 +535,29 @@ object ThemeResolver {
         val defaults = if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS
         val raw = LinkedHashMap<String, String>(defaults.size + 32)
         for ((k, v) in defaults) raw[k] = ha[k] ?: v
+        // What the Home Assistant in use declares otherwise than the release [HaRootVars] was read from: in an island
+        // too. HA 2026.12's base theme made a cover's active color blue; before, it was purple.
+        val release = LinkedHashMap<String, String>()
+        if (!HaRelease.atLeast(catalog.haVersion, 2026, 12)) release["state-cover-active-color"] = "#926bc7"
+        raw.putAll(release)
         val pickedName = pickedName(catalog, dark, overrideTheme)
 
         // The theme as HA's applyThemesOnElement sets it: its values for the mode, and an `rgb-<name>` for each `#hex`
         // one it doesn't give an rgb of its own. Those replace Vitro's defaults of the same names.
         val declared = LinkedHashMap<String, String>()
         catalog.themes[pickedName]?.let { def ->
+            // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
+            // (HaPalette), set with the theme as HA's applyThemesOnElement sets it; its own keys, applied next, still win.
+            if (pickedName != "default" && HaRelease.atLeast(catalog.haVersion, 2026, 12)) {
+                declared.putAll(HaPalette.rulesFor(def.base + (if (dark) def.dark else def.light), dark, ::parseColor))
+            }
             declared.putAll(def.base)
             declared.putAll(if (dark) def.dark else def.light)
         }
         val derived = derivedRgb(declared)
         raw.putAll(declared)
         raw.putAll(derived)
-        val themeDeclared: Map<String, String> = if (derived.isEmpty()) declared else declared + derived
+        val themeDeclared: Map<String, String> = release + declared + derived
 
         val themeVarNames = LinkedHashSet<String>()
         catalog.themes[pickedName]?.let { def ->

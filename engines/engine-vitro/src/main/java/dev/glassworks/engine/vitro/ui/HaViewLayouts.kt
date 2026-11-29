@@ -16,7 +16,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * HA's masonry view (`hui-masonry-view.ts`, frontend 20261028.8), the parts that decide where each card goes:
+ * HA's masonry view (`hui-masonry-view.ts`, frontend 20261125.1: 2026.12 reuses its columns, the placement is 2026.11's), the parts that decide where each card goes:
  * - **Columns:** one per `(min-width: 300px)`, `600`, `900` and `1200` query the screen matches, at least one (the
  *   kiosk has no docked sidebar to take one away), and never more than there are cards. `max_columns` is a sections
  *   view option: the masonry view doesn't read it.
@@ -50,7 +50,7 @@ object HaMasonry {
 }
 
 /**
- * HA's cards whose own `ha-card` style is `height: 100%` (frontend 20261028.5: each card module's styles, the tile's in
+ * HA's cards whose own `ha-card` style is `height: 100%` (frontend 20261125.1: each card module's styles, the tile's in
  * `tile-card-style.ts`; the sensor card extends the entity card's). Area, heading and the sankey cards aren't; a custom
  * card's is its own and unknown, so it keeps its height. A card pinned with card-mod's `position: fixed` resolves that
  * 100% against the viewport ([VitroView.pinnedLayoutParams]).

@@ -1,7 +1,7 @@
 {
  "case": "tile-fan",
  "frame": "s1",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -81,7 +81,8 @@
     "ei": "fan.ceiling_fan",
     "pl": "zha",
     "tk": "fan",
-    "di": "device-1"
+    "di": "device-1",
+    "np": "device"
    }
   ],
   "devices": [
@@ -141,9 +142,22 @@
   "translations": {
    "entity_component": {
     "component.fan.entity_component._.state.off": "Off",
-    "component.fan.entity_component._.state.on": "On"
+    "component.fan.entity_component._.state.on": "On",
+    "component.fan.entity_component._.state_attributes.direction.name": "Direction",
+    "component.fan.entity_component._.state_attributes.direction.state.forward": "Forward",
+    "component.fan.entity_component._.state_attributes.direction.state.reverse": "Reverse",
+    "component.fan.entity_component._.state_attributes.oscillating.name": "Oscillating",
+    "component.fan.entity_component._.state_attributes.oscillating.state.false": "No",
+    "component.fan.entity_component._.state_attributes.oscillating.state.true": "Yes",
+    "component.fan.entity_component._.state_attributes.percentage.name": "Speed",
+    "component.fan.entity_component._.state_attributes.percentage_step.name": "Speed step",
+    "component.fan.entity_component._.state_attributes.preset_mode.name": "Preset mode",
+    "component.fan.entity_component._.state_attributes.preset_modes.name": "Available preset modes"
    },
-   "entity": {}
+   "entity": {
+    "component.zha.entity.fan.fan.state_attributes.preset_mode.state.auto": "Auto",
+    "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
+   }
   }
  }
 }

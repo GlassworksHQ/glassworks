@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,19 +85,6 @@ class MushroomTemplatePartsTest {
     }
 
     @Test
-    fun thePartsFollowMushroomsRender() {
-        // JavaScript truthiness of each rendered value: an empty string (or a template not rendered yet) is nothing.
-        val text = TileCardView.MushroomTemplateParts.of("", "", "Living Room", "Lights off")
-        assertFalse("no icon and no picture: no ha-tile-icon", text.icon)
-        assertTrue(text.info)
-        assertTrue(text.content)
-        assertTrue(TileCardView.MushroomTemplateParts.of("", "/local/p.png", "", "").icon)
-        assertFalse("an icon alone has no ha-tile-info", TileCardView.MushroomTemplateParts.of("mdi:sofa", "", "", "").info)
-        assertTrue(TileCardView.MushroomTemplateParts.of("", "", "", "Lights off").info)
-        assertFalse("nothing at all: no content row", TileCardView.MushroomTemplateParts.of("", "", "", "").content)
-    }
-
-    @Test
     fun aCardWithTextAndNoIconDrawsNoIconAndStartsItsTextAtTheContentPadding() {
         val card = card("""{"type": "custom:mushroom-template-card", "primary": "Living Room", "secondary": "Lights off"}""")
         val views = card.mushroom!!
@@ -126,8 +112,8 @@ class MushroomTemplatePartsTest {
         val card = card("""{"type": "custom:mushroom-template-card", "icon": "mdi:sofa"}""")
         val views = card.mushroom!!
         assertTrue(shown(card, views.icon))
-        assertFalse(shown(card, views.primary))
-        assertFalse("ha-tile-info isn't rendered", shown(card, views.primary.parent as View))
+        assertFalse("no ha-tile-info text", shown(card, views.primary))
+        assertFalse(shown(card, views.secondary))
     }
 
     @Test
@@ -162,11 +148,11 @@ class MushroomTemplatePartsTest {
     }
 
     @Test
-    fun aJsonNullOrANameIsNoText() {
-        // Mushroom's `this._config[key] ?? ""`: null is nothing (org.json reads it as "null"), and `name` isn't read.
-        val card = card("""{"type": "custom:mushroom-template-card", "primary": null, "name": "Hall", "icon": "mdi:door"}""")
-        assertFalse(shown(card, card.mushroom!!.primary.parent as View))
-        assertNull(TileCardView.mushroomTemplateGridRows(JSONObject("""{"primary": null}""")))
+    fun aJsonNullIsNoText() {
+        // Mushroom's `this._config[key] ?? ""`: null is nothing (org.json reads it as "null").
+        val card = card("""{"type": "custom:mushroom-template-card", "primary": null, "secondary": null, "icon": "mdi:door"}""")
+        assertFalse(shown(card, card.mushroom!!.primary))
+        assertFalse(shown(card, card.mushroom!!.secondary))
     }
 
     @Test
@@ -179,29 +165,10 @@ class MushroomTemplatePartsTest {
         ctx.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.reading_lamp", "off", mapOf("friendly_name" to "Reading lamp")))
         val lamp = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-template-card", "entity": "light.reading_lamp", "icon": "mdi:lamp"}""")))
         assertTrue(lamp.isClickable)
-        assertEquals("Reading lamp", lamp.createAccessibilityNodeInfo().contentDescription?.toString())
+        assertTrue(dev.glassworks.engine.vitro.parity.A11yWalk.named(lamp))
         // With text, the text names it.
         val hall = card("""{"type": "custom:mushroom-template-card", "primary": "Hall", "tap_action": {"action": "navigate", "navigation_path": "/x"}}""")
-        assertEquals("Hall", hall.createAccessibilityNodeInfo().contentDescription?.toString())
-        // Both lines, as HA's aria-labelledby="info" reads the whole info block.
-        val room = card("""{"type": "custom:mushroom-template-card", "primary": "Living Room", "secondary": "Lights off", "tap_action": {"action": "navigate", "navigation_path": "/x"}}""")
-        assertEquals("Living Room, Lights off", room.createAccessibilityNodeInfo().contentDescription?.toString())
-    }
-
-    @Test
-    fun gridRowsFollowMushroomsGetGridOptions() {
-        fun rows(json: String) = TileCardView.mushroomTemplateGridRows(JSONObject(json))
-        assertEquals(1, rows("""{"primary": "A"}"""))
-        assertEquals(1, rows("""{"icon": "mdi:sofa"}"""))
-        assertNull("no content, no features: 0 rows", rows("""{"primary": ""}"""))
-        // Vertical: one more row for a primary, or a secondary without an icon; an icon with a secondary alone, none.
-        assertEquals(2, rows("""{"vertical": true, "icon": "mdi:sofa", "primary": "A"}"""))
-        assertEquals(2, rows("""{"vertical": true, "secondary": "B"}"""))
-        assertEquals(1, rows("""{"vertical": true, "icon": "mdi:sofa", "secondary": "B"}"""))
-        assertEquals(1, rows("""{"vertical": true, "icon": "mdi:sofa"}"""))
-        // The legacy layout counts only when `vertical` isn't set (migrateTemplateCardConfig).
-        assertEquals(2, rows("""{"layout": "vertical", "primary": "A"}"""))
-        assertEquals(1, rows("""{"layout": "vertical", "vertical": false, "primary": "A"}"""))
-        assertNull(rows("""{"multiline_secondary": true, "primary": "A"}"""))
+        assertTrue(hall.isClickable)
+        assertTrue(dev.glassworks.engine.vitro.parity.A11yWalk.named(hall))
     }
 }

@@ -1,0 +1,10 @@
+{
+ "title": "Mushroom entity card on an entity HA doesn't have: Mushroom's renderNotFound (help icon, red badge, the id and \"Entity not found\")",
+ "card": {
+  "type": "custom:mushroom-entity-card",
+  "entity": "sensor.missing_attic_humidity"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

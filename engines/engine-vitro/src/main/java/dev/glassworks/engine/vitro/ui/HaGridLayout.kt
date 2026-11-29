@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.VitroFailures
-import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import kotlin.math.max
@@ -363,7 +362,17 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
                     val forecast = raw.optBoolean("show_forecast", true)
                     HaGridSize(12, 1 + (if (current) 1 else 0) + (if (forecast) 1 + (if (raw.optString("forecast_type") == "daily") 1 else 0) else 0))
                 }
-                "custom:mushroom-template-card" -> HaGridSize(6, TileCardView.mushroomTemplateGridRows(raw))
+                "custom:mushroom-template-card" -> {
+                    // template-card.ts getGridOptions: a row with any content, and a vertical card one more when it has
+                    // a primary line (or a secondary and no icon); `multiline_secondary` leaves the rows to the content.
+                    fun has(k: String) = raw.optString(k).isNotBlank()
+                    val hasContent = has("icon") || has("picture") || has("primary") || has("secondary")
+                    // migrateTemplateCardConfig: `layout` sets `vertical` only when `vertical` isn't set.
+                    val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
+                    val extra = vertical && (has("primary") || (has("secondary") && !has("icon")))
+                    if (raw.has("multiline_secondary") && raw.optBoolean("multiline_secondary")) HaGridSize(6, null)
+                    else HaGridSize(6, ((if (hasContent) 1 else 0) + if (extra) 1 else 0).takeIf { it > 0 })
+                }
                 "custom:mushroom-entity-card", "custom:mushroom-light-card", "custom:mushroom-fan-card",
                 "custom:mushroom-cover-card", "custom:mushroom-person-card", "custom:mushroom-lock-card",
                 "custom:mushroom-media-player-card", "custom:mushroom-climate-card", "custom:mushroom-vacuum-card",

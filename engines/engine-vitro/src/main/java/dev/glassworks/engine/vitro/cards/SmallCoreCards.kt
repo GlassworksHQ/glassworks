@@ -77,7 +77,7 @@ internal object HaStateColor {
     private val STATE_COLORED = setOf(
         "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "camera", "climate", "cover",
         "device_tracker", "fan", "group", "humidifier", "input_boolean", "lawn_mower", "light", "lock", "media_player",
-        "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer", "update", "vacuum",
+        "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer", "timer_list", "update", "vacuum",
         "valve", "water_heater", "weather",
     )
 
@@ -109,7 +109,7 @@ internal object HaStateColor {
         "state-binary_sensor-sound-on-color" to "red", "state-binary_sensor-tamper-on-color" to "red",
         "state-climate-auto-color" to "green", "state-climate-cool-color" to "blue", "state-climate-dry-color" to "orange",
         "state-climate-fan_only-color" to "cyan", "state-climate-heat-color" to "deep-orange", "state-climate-heat-cool-color" to "amber",
-        "state-cover-active-color" to "purple", "state-device_tracker-active-color" to "blue", "state-device_tracker-home-color" to "green",
+        "state-cover-active-color" to "blue", "state-device_tracker-active-color" to "blue", "state-device_tracker-home-color" to "green",
         "state-fan-active-color" to "cyan", "state-humidifier-on-color" to "blue", "state-lawn_mower-active-color" to "teal",
         "state-lawn_mower-error-color" to "red", "state-light-active-color" to "amber",
         "state-lock-jammed-color" to "red", "state-lock-locked-color" to "green", "state-lock-locking-color" to "orange",

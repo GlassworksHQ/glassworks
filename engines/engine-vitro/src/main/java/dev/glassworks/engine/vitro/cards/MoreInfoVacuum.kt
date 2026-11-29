@@ -26,7 +26,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * `more-info-vacuum` (HA 20261028.5): the state header (the vacuum's `status` when it reports one, the device's
+ * `more-info-vacuum` (HA 20261125.1): the state header (the vacuum's `status` when it reports one, the device's
  * battery at the time row's end), `ha-state-control-vacuum-status`'s robot, the command buttons the vacuum's
  * `supported_features` allow (start/pause, stop, return home, locate, clean spot) and the fan speed menu. Cleaning by
  * area is a view of its own the sheet doesn't draw: such a vacuum's dialog is HA's ([MoreInfoRoute]).

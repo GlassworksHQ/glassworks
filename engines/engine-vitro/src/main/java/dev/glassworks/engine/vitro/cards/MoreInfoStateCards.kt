@@ -29,7 +29,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * The state row of HA's default More Info view (`ha-more-info-info`'s `state-card-content`, frontend 20261028.5) for
+ * The state row of HA's default More Info view (`ha-more-info-info`'s `state-card-content`, frontend 20261125.1) for
  * every domain the sheet draws there but a number's ([StateCardRow]): the row `stateCardType` picks, built again when
  * the state picks another (an alert going idle, a select going unavailable).
  *

@@ -120,6 +120,13 @@
   "missingText": 0,
   "reason": "text antialiasing of 'Office Blind' and 'Closing ⸱ 30%' at 1.5x; texts, shape and colors match (the tablet matches) (2026-11-26, fake HA)"
  },
+ "mirror/mushroom-entity-not-found": {
+  "pixel": 0.0222,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "sub-pixel text: Mushroom's not-found card (the help shape, its red badge, the id and \"Entity not found\") matches; the long entity id, cut by an ellipsis in both, differs only in Chromium's and Skia's glyph antialiasing (2026-11-28, fake HA)"
+ },
  "mirror/mushroom-humidifier": {
   "pixel": 0.111,
   "bounds": 0,
@@ -293,6 +300,20 @@
   "missingText": 0,
   "reason": "sub-pixel text: the name and state are the same text, size and place, and differ only in Chromium's and Skia's glyph antialiasing over a long name (2026-11-26, fake HA, state matrix)"
  },
+ "s1/m-mushroom-entity-sensor-temperature": {
+  "pixel": 0.0222,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "sub-pixel text: Mushroom's icon, its color and its badge match, and the name and state are the same text, size and place; they differ only in Chromium's and Skia's glyph antialiasing over a long name (2026-11-28, fake HA, state matrix)"
+ },
+ "s1/m-mushroom-entity-sensor-unavailable": {
+  "pixel": 0.028,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "sub-pixel text: drawn with the tile's parts, whose badge was never clipped: the icon, its color and the whole ? badge match (checked against HA's crop 2026-11-28); the long name and the state differ only in Chromium's and Skia's glyph antialiasing (fake HA, state matrix)"
+ },
  "s1/m-tile-fan-unavailable": {
   "pixel": 0.0247,
   "bounds": 0,
@@ -400,6 +421,13 @@
   "font": 0,
   "missingText": 0,
   "reason": "text antialiasing of 'Office Blind' and 'Closing ⸱ 30%' at 1.5x; texts, shape and colors match (the tablet matches) (2026-11-26, fake HA)"
+ },
+ "s1/mushroom-entity-not-found": {
+  "pixel": 0.0222,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "sub-pixel text: Mushroom's not-found card (the help shape, its red badge, the id and \"Entity not found\") matches; the long entity id, cut by an ellipsis in both, differs only in Chromium's and Skia's glyph antialiasing (2026-11-28, fake HA)"
  },
  "s1/mushroom-humidifier": {
   "pixel": 0.111,
@@ -525,6 +553,13 @@
   "missingText": 2,
   "region": 0.45,
   "reason": "modern-circular-gauge 0.15.0 fills its grid slot (a ~490 px square ring, 47 % at 90 px, the drop icon and the name below); Vitro's view lays it out at its own small size, cut by the card at the right (bounds off by 254 px) (2026-11-25, fake HA)"
+ },
+ "tablet/mushroom-entity-not-found": {
+  "pixel": 0.0286,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "reason": "sub-pixel text: Mushroom's not-found card (the help shape, its red badge, the id and \"Entity not found\") matches; the long entity id, cut by an ellipsis in both, differs only in Chromium's and Skia's glyph antialiasing (2026-11-28, fake HA)"
  },
  "tablet/mushroom-humidifier": {
   "pixel": 0.1084,

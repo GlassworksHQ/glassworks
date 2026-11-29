@@ -21,8 +21,9 @@ class HistoryState(val s: String, var lu: Double, val a: JSONObject? = null) {
 }
 
 /**
- * The data side of Home Assistant's graphs, ported from its frontend (home-assistant/frontend 20261028.4, the release
- * HA 2026.11.0 ships) so Vitro asks for the same data and draws the same points:
+ * The data side of Home Assistant's graphs, ported from its frontend (home-assistant/frontend 20261125.1, the release
+ * HA 2026.12 ships; 20261028.x's down-sampling is kept for HA 2026.11) so Vitro asks for the same data and draws the
+ * same points:
  * `src/data/history.ts` (the `history/stream` request and `HistoryStream`), `src/components/chart/down-sample.ts`
  * (`downSampleLineData`), `src/panels/lovelace/common/graph/coordinates.ts` (`calcPoints`) and `get-path.ts`.
  */
@@ -204,8 +205,19 @@ object HaGraph {
     /**
      * `downSampleLineData` for `[x, y]` points (y NaN for a gap marker, as the chart data's `null`): at most
      * [maxDetails] frames on absolute time, the mean of each ([useMean]) or its min and max in order.
+     *
+     * [holdLast] is HA 2026.12's rule (frontend 20261125.1): a frame's last value also stays when it differs from the
+     * frame's later extreme and no point falls in the next frame, because a step line holds it until the next point;
+     * a gap marker then counts against the frame's last value, not its later extreme. Before 2026.12 neither held.
      */
-    fun downSample(data: List<DoubleArray>, maxDetails: Double, minX: Double?, maxX: Double?, useMean: Boolean): List<DoubleArray> {
+    fun downSample(
+        data: List<DoubleArray>,
+        maxDetails: Double,
+        minX: Double?,
+        maxX: Double?,
+        useMean: Boolean,
+        holdLast: Boolean = true,
+    ): List<DoubleArray> {
         if (data.size <= maxDetails) return data
         if (data.isEmpty()) return data
         val min = minX ?: data[0][0]
@@ -225,7 +237,7 @@ object HaGraph {
             }
             return frames.values.map { doubleArrayOf(it[0] / it[2], it[1] / it[2]) }
         }
-        class Frame(var hasValue: Boolean, var minP: DoubleArray, var maxP: DoubleArray, var gap: DoubleArray?)
+        class Frame(var hasValue: Boolean, var minP: DoubleArray, var maxP: DoubleArray, var lastP: DoubleArray, var gap: DoubleArray?)
         val frames = LinkedHashMap<Double, Frame>()
         for (p in data) {
             val x = p[0]
@@ -234,31 +246,36 @@ object HaGraph {
             val idx = floor(x / step)
             if (y.isNaN()) {
                 val f = frames[idx]
-                if (f != null) f.gap = p else frames[idx] = Frame(false, p, p, p)
+                if (f != null) f.gap = p else frames[idx] = Frame(false, p, p, p, p)
                 continue
             }
             val f = frames[idx]
             when {
-                f == null -> frames[idx] = Frame(true, p, p, null)
+                f == null -> frames[idx] = Frame(true, p, p, p, null)
                 f.hasValue -> {
+                    f.lastP = p
                     if (y < f.minP[1]) f.minP = p
                     if (y > f.maxP[1]) f.maxP = p
                 }
-                else -> { f.hasValue = true; f.minP = p; f.maxP = p }
+                else -> { f.hasValue = true; f.minP = p; f.maxP = p; f.lastP = p }
             }
         }
         val out = ArrayList<DoubleArray>()
-        for (f in frames.values) {
+        for ((idx, f) in frames) {
+            val gap = f.gap
+            val keepGap = gap != null && if (holdLast) {
+                gap[0] >= f.lastP[0]
+            } else {
+                gap[0] >= (if (f.hasValue) maxOf(f.minP[0], f.maxP[0]) else gap[0])
+            }
             if (f.hasValue) {
                 if (f.minP[0] > f.maxP[0]) out += f.maxP
                 out += f.minP
                 if (f.minP[0] < f.maxP[0]) out += f.maxP
+                val laterExtreme = if (f.minP[0] < f.maxP[0]) f.maxP[1] else f.minP[1]
+                if (holdLast && !keepGap && !frames.containsKey(idx + 1) && f.lastP[1] != laterExtreme) out += f.lastP
             }
-            val gap = f.gap
-            if (gap != null) {
-                val lastValueX = if (f.hasValue) maxOf(f.minP[0], f.maxP[0]) else gap[0]
-                if (gap[0] >= lastValueX) out += gap
-            }
+            if (keepGap) out += gap!!
         }
         return out
     }
@@ -293,12 +310,112 @@ object HaGraph {
         return points
     }
 
-    /** `coordinatesMinimalResponseCompressedState`: an entity's states to footer coordinates. */
-    fun footerCoordinates(states: List<HistoryState>, width: Double, height: Double, maxDetails: Double, minX: Double?, maxX: Double?, minY: Double?, maxY: Double?, useMean: Boolean): List<DoubleArray> {
+    /**
+     * `coordinatesMinimalResponseCompressedState`: an entity's states to footer coordinates. [since202612] draws as
+     * HA 2026.12 does: the line holds the value flat across a stretch where the sensor went quiet ([holdQuiet]), and
+     * the down-sampling keeps a frame's held value ([downSample]'s `holdLast`).
+     */
+    fun footerCoordinates(
+        states: List<HistoryState>,
+        width: Double,
+        height: Double,
+        maxDetails: Double,
+        minX: Double?,
+        maxX: Double?,
+        minY: Double?,
+        maxY: Double?,
+        useMean: Boolean,
+        since202612: Boolean = true,
+    ): List<DoubleArray> {
         if (states.isEmpty()) return emptyList()
-        val mapped = states.map { doubleArrayOf(it.lu * 1000, jsNumber(it.s)) }.filter { !it[1].isNaN() }
-        val sampled = downSample(mapped, maxDetails, minX, maxX, useMean)
-        return calcPoints(sampled, width, height, minX, maxX, minY, maxY)
+        val mapped = ArrayList<DoubleArray>(states.size)
+        // Whether a state that isn't a number (unavailable) follows each reading: the value is unknown from there.
+        val unknownAfter = ArrayList<Boolean>(states.size)
+        for (st in states) {
+            val v = jsNumber(st.s)
+            if (v.isNaN()) {
+                if (unknownAfter.isNotEmpty()) unknownAfter[unknownAfter.size - 1] = true
+                continue
+            }
+            mapped += doubleArrayOf(st.lu * 1000, v)
+            unknownAfter += false
+        }
+        val sampled = downSample(mapped, maxDetails, minX, maxX, useMean, since202612)
+        val points = if (since202612) holdQuiet(mapped, unknownAfter, sampled, maxDetails, useMean, minX, maxX) else sampled
+        return calcPoints(points, width, height, minX, maxX, minY, maxY)
+    }
+
+    // A stretch without readings is quiet when it is this many times the average distance between the other readings
+    // and this much of the graph (coordinates.ts, HA 2026.12).
+    private const val QUIET_DISTANCE = 3.0
+    private const val QUIET_WIDTH = 0.1
+
+    /** `findQuietStretches`: the readings the sensor went quiet after (the last one's stretch runs to [maxX]). */
+    private fun quietStretches(history: List<DoubleArray>, unknownAfter: List<Boolean>, maxX: Double, frame: Double, startsAtWindow: Boolean): List<Int> {
+        if (history.size < 2) return emptyList()
+        val width = maxX - history[0][0]
+        if (width <= 0) return emptyList()
+        val quiet = ArrayList<Int>()
+        for (i in history.indices) {
+            val nextX = if (i + 1 < history.size) history[i + 1][0] else maxX
+            val distance = nextX - history[i][0]
+            // `Math.max(…) || distance / 10`: 0 (or NaN) falls back to a tenth of the stretch.
+            val spacing = maxOf((width - distance) / (history.size - 1), 0.0).takeIf { it != 0.0 && !it.isNaN() } ?: (distance / 10)
+            if (!unknownAfter[i] && distance > QUIET_DISTANCE * spacing &&
+                ((i == 0 && startsAtWindow) || (distance > QUIET_WIDTH * width && distance > frame))
+            ) quiet += i
+        }
+        return quiet
+    }
+
+    /**
+     * `holdQuietStretches` (HA 2026.12): [sampled] with the value held flat across each quiet stretch of [history]:
+     * the reading before it, a held line from one average distance after it to two and one before the next reading,
+     * and that reading too unless the graph shows means.
+     */
+    internal fun holdQuiet(
+        history: List<DoubleArray>,
+        unknownAfter: List<Boolean>,
+        sampled: List<DoubleArray>,
+        maxDetails: Double,
+        useMean: Boolean,
+        minXLimit: Double?,
+        maxXLimit: Double?,
+    ): List<DoubleArray> {
+        if (history.isEmpty()) return sampled
+        val minX = minXLimit ?: history[0][0]
+        val maxX = maxXLimit ?: history[history.size - 1][0]
+        val quiet = quietStretches(
+            history, unknownAfter, maxX,
+            ceil((maxX - minX) / maxOf(floor(maxDetails), 1.0)),
+            minXLimit != null && history[0][0] <= minXLimit,
+        )
+        if (quiet.isEmpty()) return sampled
+        val ends = quiet.map { history.getOrNull(it + 1)?.get(0) ?: maxX }
+        val quietWidth = quiet.indices.sumOf { ends[it] - history[quiet[it]][0] }
+        val spacing = (maxX - history[0][0] - quietWidth) / maxOf(sampled.size - 1, 1)
+        val out = ArrayList<DoubleArray>()
+        var next = 0
+        quiet.forEachIndexed { i, index ->
+            val settled = history[index]
+            val resumed = history.getOrNull(index + 1)
+            val endX = ends[i]
+            val step = minOf(spacing.takeIf { it != 0.0 && !it.isNaN() } ?: ((endX - settled[0]) / 10), (endX - settled[0]) / 4)
+            while (next < sampled.size && sampled[next][0] <= settled[0]) out += sampled[next++]
+            val last = out.lastOrNull()
+            if (last == null || last[0] != settled[0] || last[1] != settled[1]) out += settled
+            // A frame's mean that lands inside the stretch stands for the readings after it: it moves to where they start.
+            val moved = ArrayList<DoubleArray>()
+            while (next < sampled.size && sampled[next][0] < endX) moved += doubleArrayOf(endX, sampled[next++][1])
+            out += doubleArrayOf(settled[0] + step, settled[1])
+            out += doubleArrayOf(endX - 2 * step, settled[1])
+            out += doubleArrayOf(endX - step, settled[1])
+            out += moved
+            val kept = sampled.getOrNull(next)
+            if (resumed != null && !useMean && (kept == null || kept[0] != resumed[0] || kept[1] != resumed[1])) out += resumed
+        }
+        while (next < sampled.size) out += sampled[next++]
+        return out
     }
 
     /**

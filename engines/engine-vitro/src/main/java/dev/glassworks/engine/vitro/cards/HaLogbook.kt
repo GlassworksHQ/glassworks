@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * What HA's `ha-logbook` computes for a row, from `src/data/logbook.ts` and `src/panels/logbook/logbook-entry-model.ts`
- * (frontend 20261028.5): which entities have an Activity section, how the stream's messages merge, a row's value, its
+ * (frontend 20261125.1): which entities have an Activity section, how the stream's messages merge, a row's value, its
  * cause and its node's color. The views are [MoreInfoLogbookView]'s.
  */
 internal object HaLogbook {
@@ -27,7 +27,7 @@ internal object HaLogbook {
         "alarm_control_panel", "automation", "calendar", "camera", "climate", "configurator", "conversation", "counter",
         "cover", "date", "datetime", "fan", "group", "humidifier", "image", "input_boolean", "input_datetime",
         "lawn_mower", "light", "lock", "media_player", "person", "remote", "script", "scene", "siren", "sun", "switch",
-        "time", "timer", "update", "vacuum", "valve", "water_heater", "weather",
+        "time", "timer", "timer_list", "update", "vacuum", "valve", "water_heater", "weather",
     )
 
     /**

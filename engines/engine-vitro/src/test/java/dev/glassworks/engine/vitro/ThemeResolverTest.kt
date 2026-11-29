@@ -696,9 +696,11 @@ class ThemeResolverTest {
 
     @Test
     fun hasVariablesComeFromThePinnedFrontend() {
-        val pinned = Regex("^VERSION = \"([^\"]+)\"", RegexOption.MULTILINE)
-            .find(java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/perf/hafrontend.py").readText())!!.groupValues[1]
-        assertEquals("run node tools/vitro-parity/ha-root-vars.mjs after a frontend update", pinned, dev.glassworks.engine.vitro.theme.HaRootVars.frontend)
+        // The parity harness's own release (frontend_pin.py's DEFAULT), the HA release Vitro follows.
+        val pin = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/frontend_pin.py").readText()
+        val release = Regex("^DEFAULT = \"([^\"]+)\"", RegexOption.MULTILINE).find(pin)!!.groupValues[1]
+        val frontend = Regex("\"" + Regex.escape(release) + "\": \\(\"([^\"]+)\"").find(pin)!!.groupValues[1]
+        assertEquals("run node tools/vitro-parity/ha-root-vars.mjs after moving the pin", frontend, dev.glassworks.engine.vitro.theme.HaRootVars.frontend)
     }
 
     @Test
@@ -734,7 +736,8 @@ class ThemeResolverTest {
         assertEquals(argb(0xFFFFC107), t.activeColor("input_boolean"))
         assertEquals(argb(0xFFFFC107), t.activeColor("binary_sensor"))
         assertEquals(argb(0xFF00BCD4), t.activeColor("fan")) // HA 2026 cyan
-        assertEquals(argb(0xFF926BC7), t.activeColor("cover"))
+        // HA 2026.12's base theme (a theme catalog that doesn't say its HA counts as the newest); purple before.
+        assertEquals(argb(0xFF2196F3), t.activeColor("cover"))
         assertEquals(argb(0xFF4CAF50), t.activeColor("person"))
         assertEquals(argb(0xFF4CAF50), t.activeColor("device_tracker"))
         assertEquals(argb(0xFF2196F3), t.activeColor("sensor")) // HA blue
@@ -851,7 +854,7 @@ class ThemeResolverTest {
         // HA's base theme colors these domains itself, so the theme-wide key never reaches them (measured in HA).
         assertEquals(argb(0xFFFFC107), t.activeColor("switch"))
         assertEquals(argb(0xFF00BCD4), t.activeColor("fan"))
-        assertEquals(argb(0xFF926BC7), t.activeColor("cover"))
+        assertEquals(argb(0xFF2196F3), t.activeColor("cover")) // HA 2026.12's blue (purple before)
         assertEquals(argb(0xFFFF6F22), t.activeColor("climate"))
         assertEquals(argb(0xFFFFC107), t.activeColor("binary_sensor"))
         assertEquals(argb(0xFF03A9F4), t.activeColor("media_player"))

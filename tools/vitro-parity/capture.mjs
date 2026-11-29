@@ -37,7 +37,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
@@ -77,7 +77,7 @@ function fail(msg) {
 process.on('uncaughtException', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 process.on('unhandledRejection', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 
-const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha]';
+const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>]';
 let args;
 try {
   args = parseArgs(process.argv.slice(2));
@@ -91,6 +91,21 @@ const committed = corpusRoot === DEFAULT_CORPUS;
 // The committed corpus is always drawn from the fake HA: its references must not depend on anyone's real home.
 if (committed && args['real-ha']) fail('--real-ha: the committed corpus is captured from the fake HA only (its fixtures); a real HA is for a local corpus (--root)');
 const fakeMode = committed || Boolean(args.fakeha);
+// The HA release the fake serves (frontend_pin.py): the corpus's default, or an older one for the cases that keep
+// its references (`"ha": "2026.11"`). The fake and the tools read it from GW_VITRO_PARITY_HA.
+const pinPy = join(dirname(fileURLToPath(import.meta.url)), 'frontend_pin.py');
+const pinOut = (flag, env) => execFileSync(process.env.PYTHON || 'python3', [pinPy, flag], { encoding: 'utf8', env }).trim();
+const DEFAULT_RELEASE = pinOut('--default', process.env);
+const release = args.ha || DEFAULT_RELEASE;
+if (args.ha && !fakeMode) fail('--ha: a real HA is the release it runs');
+if (fakeMode) {
+  // A reference says which HA drew it, so the fake serves only a pinned frontend: never GW_PERF_FRONTEND's stub.
+  if (process.env.GW_PERF_FRONTEND) fail('GW_PERF_FRONTEND is set: the capture serves the pinned frontend only (unset it)');
+  process.env.GW_VITRO_PARITY_HA = release;
+  try { pinOut('--version', process.env); } catch { fail(`--ha ${release}: not a release frontend_pin.py pins`); }
+}
+/** Whether [c] is captured with this run's release: a case's `ha`, else the default release. */
+const ofRelease = (c) => (c.ha || DEFAULT_RELEASE) === release;
 if (!fakeMode) {
   creds = loadCredentials();
   if (!creds) fail('no Home Assistant credentials (set VITRO_PARITY_HA or create ~/.t3/glassworks-m1/vitro-parity/ha.json); the CI-safe part needs none: ./gradlew :engine-vitro:testDebugUnitTest');
@@ -112,7 +127,12 @@ function loadCases() {
   } catch (e) {
     fail(e.message);
   }
-  return cases.filter((c) => ids.has(c.id));
+  const picked = cases.filter((c) => ids.has(c.id));
+  // A case of another release is captured by a run of that release (`--ha`), never with this one's frontend.
+  const other = picked.filter((c) => !ofRelease(c));
+  if (other.length && args.cases) fail(`${other.map((c) => `${c.id} (HA ${c.ha || DEFAULT_RELEASE})`).join(', ')}: capture with --ha <its release>`);
+  if (other.length) log(`${other.length} case(s) of another HA release left as they are${other.length <= 10 ? `: ${other.map((c) => c.id).join(', ')}` : ''}`);
+  return picked.filter(ofRelease);
 }
 
 /**
@@ -272,7 +292,17 @@ const slotsInPage = (topLevelViewCards) => {
       slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: inner ? inner.localName : null });
     }
   }
-  return { slots, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight };
+  // The page's size without a card's helper hung on <body> that draws nothing until pressed and takes no pointer:
+  // bar-card's `action-handler-bar` (absolute, 100 px on a touch screen, half below <body>'s content) would make every
+  // page 50 px taller than its window, whatever the window's height, so a grown page would never fit. Hidden for the
+  // measurement only, in the same task (nothing is drawn in between).
+  const helpers = [...document.body.children].filter((e) => e.localName !== 'home-assistant' && e.localName !== 'script'
+    && getComputedStyle(e).position === 'absolute' && getComputedStyle(e).pointerEvents === 'none');
+  const shown = helpers.map((e) => e.style.display);
+  helpers.forEach((e) => { e.style.display = 'none'; });
+  const size = { docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight };
+  helpers.forEach((e, i) => { e.style.display = shown[i]; });
+  return { slots, ...size };
 };
 /** [slotsInPage] as the expression page.evaluate runs, with lib/slots.mjs's walk inlined. */
 const SLOTS_JS = `(${slotsInPage})(${topLevelViewCards})`;
@@ -902,7 +932,7 @@ srv.serve_forever()`;
   const home = JSON.parse(readFileSync(homeFile, 'utf8'));
   fakeHomeProfile = home.user_data?.language ?? null;
   const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard: harnessConfig(cases) });
-  log(`fake HA on 127.0.0.1, frontend pinned (tools/perf/hafrontend.py), now ${new Date(res.now * 1000).toISOString()}`);
+  log(`fake HA on 127.0.0.1, frontend pinned (tools/vitro-parity/frontend_pin.py), now ${new Date(res.now * 1000).toISOString()}`);
   return Math.round(res.now * 1000);
 }
 
@@ -999,8 +1029,11 @@ async function capture() {
   // Every reference is drawn with these inputs (themes, config): a partial refresh can't change them under the
   // references it leaves alone. Written only after the whole capture succeeds.
   const sharedFile = join(refs, 'shared.json');
-  const partial = Boolean(args.cases || args.frames);
-  if (partial && existsSync(sharedFile) && readFileSync(sharedFile, 'utf8') !== sharedText + '\n') {
+  // Only the default release's refresh writes refs/shared.json; an older release's references record their own HA
+  // version, and share the config and themes the default's capture wrote.
+  const ownShared = release === DEFAULT_RELEASE;
+  const partial = Boolean(args.cases || args.frames) || !ownShared;
+  if (ownShared && partial && existsSync(sharedFile) && readFileSync(sharedFile, 'utf8') !== sharedText + '\n') {
     fail('HA\'s shared inputs (version, config or themes) changed since the references were taken: run a full --refresh, without --cases or --frames');
   }
 
@@ -1249,10 +1282,11 @@ async function capture() {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
   }
-  writeFileSync(sharedFile, sharedText + '\n');
+  if (ownShared) writeFileSync(sharedFile, sharedText + '\n');
   // Only a full refresh that captured everything knows what no reference uses anymore: an image HA stopped loading
-  // or drawing must not stay in assets/, where the fixture server would keep handing it to Vitro.
-  if (!args.cases && !args.frames) {
+  // or drawing must not stay in assets/, where the fixture server would keep handing it to Vitro. (An older
+  // release's cases aren't captured by it, so it keeps every asset while the corpus has such a case.)
+  if (!partial && !loadCasesAll().some((c) => !ofRelease(c))) {
     for (const p of staleAssets(existingAssets(), keptAssets)) {
       rmSync(assetDestination(join(corpusRoot, 'assets'), p, false));
       log(`asset ${p} removed: no reference draws it anymore`);

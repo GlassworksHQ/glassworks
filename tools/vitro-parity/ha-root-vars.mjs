@@ -14,16 +14,17 @@
 // the header height (the island's is 0), and the code editor's and Web Awesome's internals (`--codemirror-*`,
 // `--rgb-codemirror-*`, `--wa-*`), which no card reads.
 //
-// Touches: a fake HA on 127.0.0.1 (tools/perf/fakeha.py with fakehome.py, stopped at the end) with the pinned
-// frontend (tools/perf/hafrontend.py fetches it into ~/.cache/glassworks-perf on first use), and a throwaway headless
-// Chromium. Writes only engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-root-vars.json.
-// No real HA, no device.
+// Touches: a fake HA on 127.0.0.1 (tools/perf/fakeha.py with fakehome.py, stopped at the end) with the harness's
+// pinned frontend (tools/vitro-parity/frontend_pin.py's default release, fetched into ~/.cache/glassworks-perf on first
+// use), and a throwaway headless Chromium. Writes only
+// engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-root-vars.json. No real HA, no device.
 //
 //   node tools/vitro-parity/ha-root-vars.mjs [--check]
 //
 // `--check` writes nothing and exits 1 when the committed table differs from what the frontend computes now.
 import { launch } from './lib/browser.mjs';
 import { startFake } from './lib/fake.mjs';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,12 +32,16 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
 const OUT = join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'theme', 'ha-root-vars.json');
-const FRONTEND = readFileSync(join(ROOT, 'tools', 'perf', 'hafrontend.py'), 'utf8').match(/^VERSION = "([^"]+)"/m)[1];
+// The release the parity harness pins as the corpus's own (frontend_pin.py's DEFAULT): the one Vitro follows.
+const PIN = join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py');
+const RELEASE = execFileSync('python3', [PIN, '--default'], { encoding: 'utf8', env: { ...process.env, GW_VITRO_PARITY_HA: '' } }).trim();
+process.env.GW_VITRO_PARITY_HA = RELEASE;
+const FRONTEND = execFileSync('python3', [PIN, '--version'], { encoding: 'utf8' }).trim();
 const SKIP = /^(safe-(width|height)$|direction$|float-|margin-title-|header-height$|(rgb-)?codemirror-|wa-)/;
 
 const { origin, path } = await startFake(ROOT, CORPUS, { cards: [], fixture: {}, id: 'ha-root-vars' });
 const browser = await launch();
-const table = { _comment: `Home Assistant frontend ${FRONTEND}'s :root custom properties with its default theme, as it declares them (Apache-2.0, Copyright Home Assistant contributors), from tools/vitro-parity/ha-root-vars.mjs. Don't edit: run the script again.`, frontend: FRONTEND };
+const table = { _comment: `Home Assistant frontend ${FRONTEND}'s :root custom properties with its default theme, as it declares them (Apache-2.0, Copyright Home Assistant contributors), from tools/vitro-parity/ha-root-vars.mjs. Don't edit: run the script again.`, release: RELEASE, frontend: FRONTEND };
 const problems = [];
 try {
   for (const mode of ['light', 'dark']) {

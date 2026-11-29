@@ -128,7 +128,7 @@ data class ViewConfig(
     }
 
     /**
-     * What HA's `hui-root` puts in this view's tab (frontend 20261028.5): a view with an icon shows the icon alone, or
+     * What HA's `hui-root` puts in this view's tab (frontend 20261125.1): a view with an icon shows the icon alone, or
      * the icon and its title when the view sets `show_icon_and_title` and has a title; a view with no icon shows its
      * title, or [unnamed] (HA's "Unnamed view") when it has none.
      */
