@@ -201,6 +201,8 @@ its last try. Every failed step must show a download failure and nothing else, a
 each of its `* What went wrong:` blocks must be a download, or a test task's failing tests that all failed on
 Robolectric's fetch. If every failed job passes that, it reruns the failed jobs once (`gh run rerun --failed`). It writes one line in its job summary and posts nothing on the PR.
 
+A gate job, such as `app` over the `app-tests` shards and `app-apk`, fails whenever a job it needs fails. It prints `::error::Gate: …`, and the script leaves it out of the judgment, so a download flake in a shard still reruns, and `--failed` reruns the gate with it. A gate that failed with no failed job under it is a real failure.
+
 | A download failure | What the log says |
 |---|---|
 | Gradle, a dependency | `Could not find org.jetbrains.kotlin:kotlin-stdlib:2.4.10.` |

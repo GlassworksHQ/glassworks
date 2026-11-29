@@ -201,6 +201,30 @@ class Decide(unittest.TestCase):
     def test_no_failed_job_no_rerun(self):
         self.assertEqual(rf.decide([]), (False, 'no failed job'))
 
+    # pr.yml's `app` is a gate over the app-tests shards and app-apk (#1086): it fails whenever one of them does.
+    GATE = log("app-tests: failure", "app-apk: success",
+               "##[error]Gate: a unit test shard or the release build didn't pass.")
+
+    def test_a_gate_over_a_download_flake_still_reruns(self):
+        rerun, line = rf.decide([('app-tests (kiosk)', job(ROBOLECTRIC)), ('app', job(self.GATE, step='jq'))])
+        self.assertTrue(rerun)
+        self.assertIn('`app-tests (kiosk)` (Robolectric', line)
+        self.assertIn('the gate over them: `app`', line)
+
+    def test_a_gate_over_a_real_failure_stays_red(self):
+        rerun, line = rf.decide([('app-tests (others)', job(CLARITY_FAILURE)), ('app', job(self.GATE, step='jq'))])
+        self.assertEqual((rerun, line), (False, '`app-tests (others)` failed on something other than a download'))
+
+    def test_a_gate_that_failed_alone_is_a_real_failure(self):
+        rerun, line = rf.decide([('app', job(self.GATE, step='jq'))])
+        self.assertEqual((rerun, line), (False, '`app` failed with no failed job under it'))
+
+    def test_the_workflows_gate_says_gate(self):
+        # The marker the script looks for is the one pr.yml's app job prints.
+        import pathlib
+        wf = (pathlib.Path(__file__).resolve().parents[3] / '.github/workflows/pr.yml').read_text()
+        self.assertIn('echo "::error::Gate: ', wf)
+
 
 class FakeGh:
     """gh for judge(): the run as GitHub returns it on each read, one failed job, the PR's head on each read."""

@@ -322,9 +322,10 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           # app-tests runs whenever this job does, so it must have passed; app-apk may have been skipped by its rule.
+          # "Gate: " marks this as a gate for tools/ci/rerun_flakes.py: a download flake in a shard still reruns.
           jq -r 'del(.changes) | to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e '.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
-            || { echo "::error::A unit test shard or the release build didn't pass."; exit 1; }
+            || { echo "::error::Gate: a unit test shard or the release build didn't pass."; exit 1; }
 
 
   libs-api23:
