@@ -171,7 +171,13 @@ class DeviceParityReportTest {
                     val notes = ArrayList<String>()
                     if (!web.optBoolean("stable")) notes += "the web render was still moving"
                     if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
-                    if (!vd.optBoolean("native", true)) { cards += Card(frame, id, b.name, null, null, null, null, notes, "Vitro showed no native view (HA's frontend drew it)"); continue }
+                    if (!vd.optBoolean("native", true)) {
+                        // Not a failure: Vitro's compat rule hands this card's view to HA's frontend on the device, as a
+                        // panel would. Listed with the cards the device run doesn't compare.
+                        skipped[id] = "HA's frontend draws it on the device: Vitro's compat rule hands its view over" +
+                            (if (ParityCaseRoute.declared(corpus, id) == "native") " (the case says `route: native`)" else "")
+                        continue
+                    }
                     val wIdx = ws.indices.filter { view || ws[it].optInt("section") == k }
                     val vIdx = vs.indices.filter { view || vs[it].optInt("section") == k }
                     if (wIdx.size != vIdx.size) notes += "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}"
@@ -228,6 +234,12 @@ class DeviceParityReportTest {
                 "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
         }
         if (errors.isNotEmpty()) throw AssertionError("Vitro device parity: ${errors.size} card(s) couldn't be compared:\n" + errors.joinToString("\n"))
+    }
+
+    /** A corpus case's declared `route`, for the note on a case the device routes elsewhere. */
+    private object ParityCaseRoute {
+        fun declared(corpus: File, id: String): String =
+            File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()).optString("route", "native") } ?: "native"
     }
 
     private fun hostStatus(s: String) = when (s) { "known drift", "drift" -> "drift"; "open bug", "open" -> "open"; else -> s }

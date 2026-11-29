@@ -160,6 +160,9 @@ class DeviceParityRun {
             val n = last.optJSONArray("slots")?.length() ?: 0
             val waited = SystemClock.elapsedRealtime() - t0
             if ((expect >= 0 && n >= expect) || (n > 0 && waited > 15_000) || (expect == 0 && waited > 5_000)) { ready = true; break }
+            // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
+            // for the driver to find the card that does it, rather than after the whole budget.
+            if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
         }
         // Then until two screenshots in a row are the same (animations stopped first on the web side).
         var prev: Bitmap? = null

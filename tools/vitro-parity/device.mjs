@@ -81,6 +81,19 @@ async function waitForSystem() {
   throw new Error("the emulator's system didn't come back in 4 minutes");
 }
 
+/** [waitForSystem], and once more after `adb reboot` when the system stays down. */
+async function waitOrReboot() {
+  try {
+    await waitForSystem();
+  } catch (e) {
+    console.warn(`  ${e.message}: rebooting the emulator`);
+    await adb('reboot').catch(() => {});
+    await new Promise((r) => setTimeout(r, 10000));
+    await adb('wait-for-device');
+    await waitForSystem();
+  }
+}
+
 /** A case id glob (`m-tile-*`) as a RegExp. */
 const globRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
 
@@ -140,9 +153,12 @@ async function main() {
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
   // time zone, animations and automatic time off, the screen's size and density.
   const prepare = async () => {
+    await adb('wait-for-device');
+    await waitOrReboot();
+    // After the boot: a reboot starts adbd as the shell user again.
     await adb('root').catch(() => {});
     await adb('wait-for-device');
-    await waitForSystem();
+    await new Promise((r) => setTimeout(r, 1500));
     const whoami = (await shell('id -u')).trim();
     if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
     const deviceTz = (await shell('getprop persist.sys.timezone')).trim();
@@ -183,6 +199,20 @@ async function main() {
   await setClock(nowEpoch);
 
   const queue = [...mine];
+  /** Cases whose own screen Vitro handed to HA's frontend on the device. */
+  const frontend = {};
+  /** Draws [b] again as two screens, in front of the queue: a crash, a hang or a frontend card ends up alone. */
+  const splitAgain = async (b, why) => {
+    const parts = halves(b.cases).map((ids, k) => {
+      const cs = ids.map((id) => byId.get(id));
+      const id = `${b.id}${'ab'[k]}`;
+      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs) };
+    });
+    for (const p of parts) views.set(p.id, p);
+    await postHome();
+    queue.unshift(...parts);
+    console.warn(`  ${b.id}: ${why} with ${b.cases.length} cards: drawing it again as ${parts.map((p) => `${p.id} (${p.cases.length})`).join(' + ')}`);
+  };
   let current = null;
   let currentStart = 0;
   const done = {};
@@ -261,8 +291,16 @@ async function main() {
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.ready ? '' : ' (NOT READY)'}`);
         if (r.engine === 'vitro') {
           const batch = views.get(r.batch);
+          if (r.dump && r.dump.native === false && batch.cases.length > 1) {
+            // One card sent the whole view to HA's frontend: split the screen until that card is alone, and draw the
+            // rest natively. Its own screen is kept and reported as drawn by HA's frontend on the device.
+            await splitAgain(batch, 'frontend');
+            current = null;
+            return send(res, 200, {});
+          }
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({ id: batch.id, cases: batch.cases, view: batch.view, frame }, null, 1));
           done[r.batch] = Date.now() - currentStart;
+          if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
           current = null;
         }
         return send(res, 200, {});
@@ -298,6 +336,13 @@ async function main() {
         // Each engine has the screen's budget (`--timeout`) inside the app; past both plus a minute, it's stuck.
         if (current && !stopped && Date.now() - currentStart > 2 * timeoutMs + 60000) {
           stopped = true;
+          // What the stuck screen shows and what the app logged, before it's stopped: the first place to look.
+          const dir = join(out, current.id);
+          mkdirSync(dir, { recursive: true });
+          run(ADB, adbArgs(['exec-out', 'screencap', '-p']), { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 })
+            .then(({ stdout }) => writeFileSync(join(dir, 'stuck.png'), stdout)).catch(() => {});
+          shell('logcat -d -v time -t 3000').then((o) => writeFileSync(join(dir, 'stuck-logcat.txt'), o)).catch(() => {});
+          shell('dumpsys meminfo -s').then((o) => writeFileSync(join(dir, 'stuck-meminfo.txt'), o)).catch(() => {});
           console.warn(`  ${current.id}: no result in ${Math.round((Date.now() - currentStart) / 1000)} s, stopping the app`);
           shell(`am force-stop ${PKG}`).catch(() => {});
         }
@@ -325,15 +370,7 @@ async function main() {
           failures[b.cases[0]] = { why, batch: b.id, log: tail.slice(0, 4000) };
           console.warn(`  ${b.cases[0]}: ${why} on its own: failed`);
         } else {
-          const parts = halves(b.cases).map((ids, k) => {
-            const cs = ids.map((id) => byId.get(id));
-            const id = `${b.id}${'ab'[k]}`;
-            return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs) };
-          });
-          for (const p of parts) views.set(p.id, p);
-          await postHome();
-          queue.unshift(...parts);
-          console.warn(`  ${b.id}: ${why} with ${b.cases.length} cards: retrying as ${parts.map((p) => `${p.id} (${p.cases.length})`).join(' + ')}`);
+          await splitAgain(b, why);
         }
       } else if (code !== 0 && queue.length) {
         console.warn(`  instrumentation ended (${code}) between screens:\n${log.slice(-2000)}`);
@@ -356,7 +393,7 @@ async function main() {
   } catch (e) { console.warn(`  logcat: ${e.message}`); }
   const summary = {
     frame: frame.id, shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
-    skipped, failures, screenMs: done,
+    skipped, failures, frontend, screenMs: done,
   };
   writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own; ${out}`);
