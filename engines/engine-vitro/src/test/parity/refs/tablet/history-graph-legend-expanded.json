@@ -1,7 +1,7 @@
 {
  "case": "history-graph-legend-expanded",
  "frame": "tablet",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -289,42 +289,48 @@
     "pl": "esphome",
     "dp": 1,
     "di": "device-1",
-    "en": "Temperature"
+    "en": "Temperature",
+    "np": "device"
    },
    {
     "ei": "sensor.bedroom_temperature",
     "pl": "esphome",
     "dp": 1,
     "di": "device-2",
-    "en": "Temperature"
+    "en": "Temperature",
+    "np": "device"
    },
    {
     "ei": "sensor.freezer_temperature",
     "pl": "demo",
     "dp": 1,
     "di": "device-3",
-    "en": "Temperature"
+    "en": "Temperature",
+    "np": "device"
    },
    {
     "ei": "sensor.fridge_temperature",
     "pl": "demo",
     "dp": 1,
     "di": "device-4",
-    "en": "Temperature"
+    "en": "Temperature",
+    "np": "device"
    },
    {
     "ei": "sensor.hallway_temperature",
     "pl": "zha",
     "dp": 1,
     "di": "device-5",
-    "en": "Temperature"
+    "en": "Temperature",
+    "np": "device"
    },
    {
     "ei": "sensor.living_room_temperature",
     "pl": "esphome",
     "dp": 1,
     "di": "device-6",
-    "en": "Temperature"
+    "en": "Temperature",
+    "np": "device"
    }
   ],
   "devices": [
@@ -375,7 +381,14 @@
   "translations": {
    "entity_component": {
     "component.sensor.entity_component._.state.off": "Off",
-    "component.sensor.entity_component._.state.on": "On"
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
    },
    "entity": {}
   }

@@ -1037,7 +1037,8 @@ class VitroView(
             v.badges.forEach { cardThemes(it.raw) }
             v.sections.forEach { section -> section.cards.forEach { cardThemes(it.raw) } }
         }
-        return listOf<Any?>(dark) + asked.map { name ->
+        // The HA release too: its base theme changes with it (a cover's active color in 2026.12).
+        return listOf<Any?>(dark, catalog.haVersion) + asked.map { name ->
             val picked = ThemeResolver.pickedName(catalog, dark, name)
             picked to catalog.themes[picked]
         }
@@ -1164,9 +1165,15 @@ class VitroView(
     internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
-        // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
+        // One card context for the decisions below, resolved (theme included) only when one of them needs it.
+        val cardCtx by lazy { contextFactory?.invoke(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)) }
+        // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one
+        // (for the connected HA's release: get_config's version, as every other gate reads it, else the themes').
+        // Only a cover's dialog depends on the release.
         if (inFrontend != null && trace == null && view != null) {
-            MoreInfoRoute.handOff(entityId, store[entityId])?.let { reason ->
+            val haVersion = if (entityId.substringBefore('.') != "cover") null
+            else cardCtx?.haConfig()?.optString("version")?.takeIf { it.isNotEmpty() } ?: themeCatalog.haVersion
+            MoreInfoRoute.handOff(entityId, store[entityId], haVersion)?.let { reason ->
                 closeMoreInfo()
                 inFrontend(view, entityId, "More Info: $reason", null)
                 return
@@ -1174,7 +1181,7 @@ class VitroView(
         }
         // A script with fields (its `get_services` entry): its form is in HA's dialog alone (#926's Run finds the same).
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
-            val ctx = contextFactory?.invoke(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)) ?: return
+            val ctx = cardCtx ?: return
             val request = ++moreInfoRequest
             dev.glassworks.engine.vitro.cards.EntityRowControls.scriptHasFields(ctx, entityId) { fields ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
@@ -1252,7 +1259,7 @@ class VitroView(
     }
 
     /**
-     * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261028.5): `--app-header-background-color`,
+     * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
      * with no fallback of its own. HA's theme sets it to `--sidebar-background-color`, which it sets to
      * `--card-background-color`: the theme variable, never the card-only `--ha-card-background` or a card-mod style, so
      * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
@@ -2681,6 +2688,9 @@ class VitroView(
         // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
         val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
             WebIslandCardView(ctx, card, fillViewport = fillViewport, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType)))
+        } else if (card.type in MUSHROOM_ENTITY_CARDS && card.entity == null) {
+            // Mushroom's entity cards render `nothing` without an `entity` (each card's render): an empty slot.
+            View(context)
         } else when (card.type) {
             // Layout containers
             "vertical-stack" -> stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
@@ -3033,6 +3043,15 @@ class VitroView(
     }
 
     companion object {
+        /** Mushroom 5.3.0's cards that render `nothing` without an `entity` (`!this._config.entity` in their render). */
+        private val MUSHROOM_ENTITY_CARDS = setOf(
+            "custom:mushroom-alarm-control-panel-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card",
+            "custom:mushroom-fan-card", "custom:mushroom-entity-card", "custom:mushroom-humidifier-card",
+            "custom:mushroom-lock-card", "custom:mushroom-light-card", "custom:mushroom-select-card",
+            "custom:mushroom-media-player-card", "custom:mushroom-vacuum-card", "custom:mushroom-person-card",
+            "custom:mushroom-number-card",
+        )
+
         /**
          * Takes every hardware layer off the views between [island] and the VitroView holding it ([cacheCardAsLayer]):
          * an island attached into a card that already has a layer (an auto-entities or conditional child made later,

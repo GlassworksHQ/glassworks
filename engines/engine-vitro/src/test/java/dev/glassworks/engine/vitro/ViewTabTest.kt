@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A view's tab, as HA's `hui-root` (frontend 20261028.5) draws it: `show_icon_and_title && icon && title` shows both,
+ * A view's tab, as HA's `hui-root` (frontend 20261125.1) draws it: `show_icon_and_title && icon && title` shows both,
  * else an icon shows alone (the title as its label), else the title, or "Unnamed view".
  */
 @RunWith(RobolectricTestRunner::class)

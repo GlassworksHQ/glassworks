@@ -4,13 +4,14 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import org.json.JSONArray
 
 /**
  * Which More Info dialogs Vitro's sheet ([MoreInfoSheet]) draws, and which go to Home Assistant's frontend instead.
  *
- * HA's dialog (frontend 20261028.5, `src/dialogs/more-info/`) is the spec. A domain with a dialog of its own
+ * HA's dialog (frontend 20261125.1, `src/dialogs/more-info/`, for the HA release the panel talks to) is the spec. A domain with a dialog of its own
  * (`DOMAINS_WITH_MORE_INFO`) or a control in its state row (`input_text`, `text`) that the sheet doesn't draw, or a
  * feature of one it does draw that the sheet leaves out, opens HA's own dialog: never a generic sheet with the controls
  * missing. The rest are HA's default dialog (the state row, the history, the Activity section), which the sheet draws:
@@ -22,8 +23,11 @@ internal object MoreInfoRoute {
      * Why [s]'s dialog goes to HA's frontend, or null when the sheet draws it as HA does. [entityId] names it when
      * there's no state yet (the sheet then waits for one, as HA's dialog does).
      */
-    fun handOff(entityId: String, s: EntityState?): String? {
+    fun handOff(entityId: String, s: EntityState?, haVersion: String? = null): String? {
         val domain = entityId.substringBefore('.')
+        // HA 2026.12 redrew the cover dialog (ha-state-control-cover: the cover's own shape, drag to move it, a
+        // position and tilt mode); the sheet draws the one before it.
+        if (domain == "cover" && HaRelease.atLeast(haVersion, 2026, 12)) return "cover's dialog (HA 2026.12's design)"
         if (s?.attributes?.containsKey("custom_ui_more_info") == true) return "a custom more-info element (custom_ui_more_info)"
         // more-info-content lists a group entity's members under its control (`attributes.entity_id`).
         if (domain in NATIVE_CONTROLS && memberCount(s) > 0) return "a group's member list in $domain's dialog"
@@ -53,7 +57,9 @@ internal object MoreInfoRoute {
         // more-info-automation (last triggered, Run actions) and more-info-humidifier (the target humidity dial).
         "automation", "humidifier",
         "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
-        "lawn_mower", "person", "remote", "sun", "time", "timer", "valve", "water_heater", "weather",
+        "lawn_mower", "person", "remote", "sun", "time", "timer",
+        // HA 2026.12's timer list (more-info-timer_list).
+        "timer_list", "valve", "water_heater", "weather",
     )
 
     /** `DOMAINS_HIDE_DEFAULT_MORE_INFO` whose state row is a control the sheet doesn't draw. */

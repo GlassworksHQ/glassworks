@@ -1,0 +1,37 @@
+{
+ "title": "State change: a Mushroom light card with its slider, unavailable then on (Mushroom's ? badge goes)",
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.kitchen_pendant",
+  "show_brightness_control": true
+ },
+ "before": {
+  "states": {
+   "light.kitchen_pendant": {
+    "state": "unavailable",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "friendly_name": "Kitchen pendant"
+    }
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen_pendant": {
+    "state": "on",
+    "last_changed": "-1m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Kitchen pendant"
+    }
+   }
+  }
+ }
+}

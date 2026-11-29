@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * HA's Activity section in Vitro's More Info sheet (`ha-more-info-logbook`, frontend 20261028.5): where it shows, the
+ * HA's Activity section in Vitro's More Info sheet (`ha-more-info-logbook`, frontend 20261125.1): where it shows, the
  * `logbook/event_stream` subscription and how its messages page in, what a row says, its cause, and what a tap does.
  * The parity cases `more-info-activity-*` compare the drawn section with HA's.
  */

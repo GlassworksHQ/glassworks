@@ -1,0 +1,13 @@
+{
+ "title": "Mushroom template card with a badge icon and no badge color: the badge on --secondary-text-color",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "Mail",
+  "secondary": "2 letters",
+  "icon": "mdi:mailbox",
+  "badge_icon": "mdi:email"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

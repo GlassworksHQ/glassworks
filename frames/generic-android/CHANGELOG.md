@@ -43,6 +43,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Changed
+- **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
+  Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
+  sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
+  update's details show the release's own notices, a media player's details show its Stop button, and buttons and
+  switches follow a theme that sets only its primary color. Tapping a cover opens Home Assistant's own redesigned
+  dialog, which takes longer to open than Vitro's. On an older Home Assistant, Vitro keeps that version's look.
 - **The dashboard shows sooner after the app starts.** The app now waits to start its voice assistant, music player
   and ESPHome device until the dashboard starts to show, or the setup screen does, so they no longer slow down the
   first draw. If neither shows within 10 seconds, for example when Home Assistant can't be reached, they start
@@ -55,11 +61,18 @@ line of each version is what Home Assistant shows on the update card. A change o
   entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
   four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
   and respond to taps exactly as before.
+- **The app starts faster.** The app now tells Android which of its code runs at start, so Android prepares that code
+  ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
 
 
 ### Fixed
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
 - **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
   lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
   pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an

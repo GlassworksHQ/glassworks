@@ -1,7 +1,7 @@
 {
  "case": "locale-de-weather-forecast",
  "frame": "tablet",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -478,7 +478,8 @@
    {
     "ei": "weather.forecast_home",
     "pl": "met",
-    "di": "device-1"
+    "di": "device-1",
+    "np": "device"
    }
   ],
   "devices": [
@@ -535,7 +536,25 @@
     "component.weather.entity_component._.state.snowy-rainy": "Schneeregen",
     "component.weather.entity_component._.state.sunny": "Sonnig",
     "component.weather.entity_component._.state.windy": "Windig",
-    "component.weather.entity_component._.state.windy-variant": "Windig, bewölkt"
+    "component.weather.entity_component._.state.windy-variant": "Windig, bewölkt",
+    "component.weather.entity_component._.state_attributes.apparent_temperature.name": "Gefühlte Temperatur",
+    "component.weather.entity_component._.state_attributes.cloud_coverage.name": "Bewölkung",
+    "component.weather.entity_component._.state_attributes.dew_point.name": "Taupunkt-Temperatur",
+    "component.weather.entity_component._.state_attributes.forecast.name": "Prognose",
+    "component.weather.entity_component._.state_attributes.humidity.name": "Luftfeuchtigkeit",
+    "component.weather.entity_component._.state_attributes.ozone.name": "Ozon",
+    "component.weather.entity_component._.state_attributes.precipitation_unit.name": "Niederschlagseinheit",
+    "component.weather.entity_component._.state_attributes.pressure.name": "Druck",
+    "component.weather.entity_component._.state_attributes.pressure_unit.name": "Druckeinheit",
+    "component.weather.entity_component._.state_attributes.temperature.name": "Temperatur",
+    "component.weather.entity_component._.state_attributes.temperature_unit.name": "Temperatureinheit",
+    "component.weather.entity_component._.state_attributes.uv_index.name": "UV-Index",
+    "component.weather.entity_component._.state_attributes.visibility.name": "Sichtweite",
+    "component.weather.entity_component._.state_attributes.visibility_unit.name": "Sichtweiteneinheit",
+    "component.weather.entity_component._.state_attributes.wind_bearing.name": "Windrichtung",
+    "component.weather.entity_component._.state_attributes.wind_gust_speed.name": "Windböengeschwindigkeit",
+    "component.weather.entity_component._.state_attributes.wind_speed.name": "Windgeschwindigkeit",
+    "component.weather.entity_component._.state_attributes.wind_speed_unit.name": "Windgeschwindigkeitseinheit"
    },
    "entity": {}
   }

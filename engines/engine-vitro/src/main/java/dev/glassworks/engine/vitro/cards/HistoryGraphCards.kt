@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaRelease
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
@@ -1020,10 +1021,11 @@ object HaTimelineChart {
         // Frames are as wide as one device pixel of the chart, snapped to the clock (downSampleTimelineSegments).
         val rawFrame = ceil(span / floor(widthCss * ctx.dp))
         val frameMs = if (rawFrame.isFinite() && rawFrame > 0) HaGraph.snapFrameSize(rawFrame) else 0.0
+        val since202612 = HaRelease.is202612(ctx.haConfig())
         rows.forEachIndexed { i, row ->
             val cy = grid.top + band * (i + 0.5f)
             val segs = segments(row, start.toDouble(), end.toDouble())
-            for (seg in downSample(segs, frameMs)) {
+            for (seg in downSample(segs, frameMs, since202612)) {
                 val x0 = max(xOf(seg.start).toFloat(), grid.left)
                 val x1 = min(xOf(seg.end).toFloat(), grid.right)
                 if (x1 <= x0) continue
@@ -1066,8 +1068,12 @@ object HaTimelineChart {
         return out
     }
 
-    /** `downSampleTimelineSegments`: segments narrower than a frame resolve to the state covering most of it. */
-    fun downSample(segments: List<Segment>, frameMs: Double): List<Segment> {
+    /**
+     * `downSampleTimelineSegments`: segments narrower than a frame resolve to the state covering most of it. With
+     * [keepRuns] (HA 2026.12), a run's first and last frames prefer any other state over the neighbour's they touch, so
+     * a run never disappears into its neighbours.
+     */
+    fun downSample(segments: List<Segment>, frameMs: Double, keepRuns: Boolean = true): List<Segment> {
         if (frameMs <= 0) return segments
         val result = ArrayList<Segment>()
         fun push(seg: Segment) {
@@ -1087,12 +1093,17 @@ object HaTimelineChart {
             index++
             while (index < segments.size && segments[index].end - segments[index].start < frameMs &&
                 segments[index].start - segments[index - 1].end < frameMs) index++
-            collapse(segments, from, index, frameMs, ::push)
+            val last = result.lastOrNull()
+            val next = segments.getOrNull(index)
+            val before = if (keepRuns && last != null && last.end == segments[from].start) last.state else null
+            val after = if (keepRuns && next != null && next.start == segments[index - 1].end) next.state else null
+            collapse(segments, from, index, frameMs, before, after, ::push)
         }
         return result
     }
 
-    private fun collapse(segs: List<Segment>, from: Int, to: Int, frameMs: Double, push: (Segment) -> Unit) {
+    private fun collapse(segs: List<Segment>, from: Int, to: Int, frameMs: Double, before: String?, after: String?, push: (Segment) -> Unit) {
+        val runStart = segs[from].start
         val runEnd = segs[to - 1].end
         var frameStart = segs[from].start
         var index = from
@@ -1117,6 +1128,14 @@ object HaTimelineChart {
                 if (d > bestDur) { bestDur = d; best = g.state }
             }
             while (index < to && segs[index].end <= frameEnd) index++
+            val avoidBefore = if (frameStart == runStart) before else null
+            val avoidAfter = if (frameEnd == runEnd) after else null
+            if (best != null && (best == avoidBefore || best == avoidAfter)) {
+                var other = 0.0
+                for ((state, d) in durations) {
+                    if (state != avoidBefore && state != avoidAfter && d > other) { other = d; best = state }
+                }
+            }
             best?.let { push(Segment(it, labels.getValue(it), frameStart, frameEnd)) }
             frameStart = frameEnd
         }
@@ -1126,7 +1145,7 @@ object HaTimelineChart {
     private val STATE_COLORED = setOf(
         "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "camera", "climate", "cover",
         "device_tracker", "fan", "group", "humidifier", "input_boolean", "lawn_mower", "light", "lock", "media_player",
-        "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer", "update", "vacuum",
+        "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer", "timer_list", "update", "vacuum",
         "valve", "water_heater", "weather",
     )
 
@@ -1155,14 +1174,19 @@ object HaTimelineChart {
         // A person's or tracker's zone (any state but home and not_home): its own `--state-<domain>-<zone>-color` when
         // the theme sets one, else a graph color of its own, as for any other value.
         val zoned = (st.domain == "person" || st.domain == "device_tracker") && state != "home" && state != "not_home"
-        if (zoned) {
-            val slug = state.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
-            ThemeResolver.parseColor(ctx.theme.vars["state-${st.domain}-$slug-color"])?.let { return it }
-        } else if (st.domain in STATE_COLORED) {
+        val slug by lazy { state.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_') }
+        if (!zoned && st.domain in STATE_COLORED) {
             // `stateColorProperties`: the state's own color first (an alert on red, acknowledged orange; a lock locked
             // green), then the domain's active or inactive one.
             return HaStateColor.of(ctx, st, state)
                 ?: if (st.copy(state = state).isActive) ctx.theme.activeColor(st.domain) else ctx.theme.stateInactiveColor
+        }
+        if (zoned || HaRelease.is202612(ctx.haConfig())) {
+            // A state without a state color takes the theme's exact variable when it sets one (HA 2026.12 for any domain,
+            // its device class's first; before, only a zone): `--state-<domain>[-<device class>]-<state>-color`.
+            val deviceClass = st.deviceClass?.takeIf { HaRelease.is202612(ctx.haConfig()) }
+            listOfNotNull(deviceClass?.let { "state-${st.domain}-$it-$slug-color" }, "state-${st.domain}-$slug-color")
+                .firstNotNullOfOrNull { ThemeResolver.parseColor(ctx.theme.vars[it]) }?.let { return it }
         }
         val enumLike = st.domain == "select" || st.domain == "input_select" || (st.domain == "sensor" && st.deviceClass == "enum")
         val options = (st.attributes["options"] as? List<*>)?.map { it.toString() }
@@ -1580,7 +1604,8 @@ internal fun stateHistoryLineSpec(
             showNames, ctx.theme, colorIndex, state)
         for (sr in series) {
             // ha-chart-base's minmax down-sampling: one frame per device pixel of the chart's width.
-            val sampled = HaGraph.downSample(sr.xs.indices.map { doubleArrayOf(sr.xs[it], sr.ys[it]) }, widthCss * ctx.dp, start.toDouble(), endD, false)
+            val sampled = HaGraph.downSample(sr.xs.indices.map { doubleArrayOf(sr.xs[it], sr.ys[it]) }, widthCss * ctx.dp, start.toDouble(), endD, false,
+                HaRelease.is202612(ctx.haConfig()))
             val xs = DoubleArray(sampled.size) { sampled[it][0] }
             val ys = DoubleArray(sampled.size) { sampled[it][1] }
             lines += if (sr.fill) {
@@ -1856,6 +1881,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             minYAxis = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() },
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
             fitYData = config.raw.optBoolean("fit_y_data", false),
+            since202612 = HaRelease.is202612(ctx.haConfig()),
         )
         preparedWidth = Float.NaN
         prepare()

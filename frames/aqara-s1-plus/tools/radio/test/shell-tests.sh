@@ -91,6 +91,7 @@ echo "$*" >> /t/settings.calls
 case "$1" in
   get) cat "/t/settings.$2.$3" 2>/dev/null || echo 1 ;;
   put) echo "$4" > "/t/settings.$2.$3" ;;
+  delete) rm -f "/t/settings.$2.$3" ;;
 esac
 EOF
 for b in iptables ip6tables iptables-restore ip6tables-restore iptables-save ip6tables-save; do printf '#!/bin/sh\nexit 0\n' | w "$T/bin/$b"; done
@@ -572,6 +573,8 @@ reset_frame
 CUR=""
 reset_radio() { rm -rf /data/s1kiosk/radio; rm -f "${T:?}"/props/sys.s1kiosk.* "${T:?}"/props/sys.glassworks.* "${T:?}/restarts" "${T:?}/log"; CUR=""; }
 helper() { # env... : run the helper for a couple of loops
+  # The Aqara block stays off unless a test turns it on ("nothing reaches Aqara"): elsewhere it would only add calls.
+  [ -e "$T/props/persist.glassworks.aqara_block" ] || echo off > "$T/props/persist.glassworks.aqara_block"
   env GWA_ONCE=${LOOPS:-2} GWA_SLEEP=0 GW_BOOT="$TB" GW_BUNDLE="$CUR" "$@" /system/bin/sh "$TB/glassworks_agent.sh" >/dev/null 2>&1
 }
 echo "--- glassworks_agent.sh: names"
@@ -1061,7 +1064,7 @@ for f in backup_nvm router_bridge children_ok num_in take_app_dataset thread_lea
   b=$(fnbody "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh" $f)
   check "old helper's $f is the agent's, names aside" test -n "$a" -a "$a" = "$b"
 done
-a=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" | sed 's/glassworks/s1kiosk/g; s/GWA_/S1R_/g; s/the agent/the helper/g')
+a=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" | grep -v '^  aq_apply ' | sed 's/glassworks/s1kiosk/g; s/GWA_/S1R_/g; s/the agent/the helper/g')
 check "...and its main loop is the agent's" test -n "$a" -a "$a" = "$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")"
 
 # ------------------------------------------------------------------------------- app updates
@@ -1360,14 +1363,14 @@ table = 'filter'
 if '-t' in args: i = args.index('-t'); table = args[i + 1]; del args[i:i + 2]
 def path(t): return '/t/ipt/%s-%s' % (fam, t)
 def load(t):
-    chains, rules = ['PREROUTING'] if t == 'nat' else ['INPUT'], []
+    chains, rules = ['PREROUTING'] if t == 'nat' else ['INPUT', 'OUTPUT'], []
     if os.path.exists(path(t)):
         for l in open(path(t)).read().splitlines():
             if l.startswith(':'): chains.append(l[1:])
             elif l: rules.append(l)
     return chains, rules
 def store(t, chains, rules):
-    builtin = ['PREROUTING', 'INPUT']
+    builtin = ['PREROUTING', 'INPUT', 'OUTPUT']
     open(path(t), 'w').write(''.join(':%s\n' % c for c in chains if c not in builtin) + ''.join(r + '\n' for r in rules))
 def spec(r): return r.split(' ', 2)  # ['-A', chain, rest]
 if name.endswith('-save'):
@@ -1380,14 +1383,18 @@ if name.endswith('-save'):
         if n > 0:
             open('/t/ipt-save-fail', 'w').write(str(n - 1)); sys.exit(1)
     chains, rules = load(table); print('*' + table)
-    for c in chains: print(':%s %s [0:0]' % (c, 'ACCEPT' if c in ('PREROUTING', 'INPUT') else '-'))
+    for c in chains: print(':%s %s [0:0]' % (c, 'ACCEPT' if c in ('PREROUTING', 'INPUT', 'OUTPUT') else '-'))
     for r in rules: print(r)
     print('COMMIT'); sys.exit(0)
 if name.endswith('-restore'):
     open('/t/ipt/restores', 'a').write(name + '\n')
     if os.path.exists('/t/ipt-refuse') and fam in open('/t/ipt-refuse').read(): sys.exit(1)
+    data = sys.stdin.read()
+    # a kernel without the string match, or without conntrack's direction: rules using them are refused
+    if os.path.exists('/t/ipt-nostring') and '-m string' in data: sys.exit(1)
+    if os.path.exists('/t/ipt-noctdir') and '--ctdir' in data: sys.exit(1)
     t = None
-    for l in sys.stdin.read().splitlines():
+    for l in data.splitlines():
         if l.startswith('*'): t = l[1:]; chains, rules = load(t)
         elif l.startswith(':'):
             c = l[1:].split()[0]
@@ -1422,7 +1429,7 @@ done
 # `ip -4 -o addr show` from /t/ip-addr4
 w "$T/bin/ip" <<'EOF'
 #!/bin/sh
-case "$*" in *"rule del"*) exit 1 ;; "-4 -o addr show") cat /t/ip-addr4 2>/dev/null ;; esac; exit 0
+case "$*" in *"rule del"*) exit 1 ;; "-4 -o addr show") cat /t/ip-addr4 2>/dev/null ;; "-6 -o addr show scope global") cat /t/ip-addr6 2>/dev/null ;; esac; exit 0
 EOF
 cp "$(command -v sleep)" "$T/hostapd/hostapd"
 hostapd_on() { "$T/hostapd/hostapd" 1000 & HOSTAPD=$!; sleep 0.2; }
@@ -1580,6 +1587,71 @@ check "(setup: an old agent's chain, rule and jump in both families)" test "$(na
 portal
 check "a new helper removes what an old one left" test -z "$(nat 4 | grep GWPORTAL)$(nat 6 | grep GWPORTAL)"
 check "...the filter tables untouched" test "$(cat "$T/ipt/4-filter")" = "$FILTER" -a "$(cat "$T/ipt/6-filter")" = "$FILTER"
+
+# ------------------------------------------------------------------------------ nothing reaches Aqara
+# The OUTPUT chain against the same fake iptables: DNS for Aqara's domains refused for everyone, Aqara's address
+# refused, and root, system and the Aqara apps' uids kept to the local network. Made-up uids and addresses only
+# (192.0.2.10/24, 2001:db8:5::10/64).
+echo "--- nothing reaches Aqara"
+reset_radio; mkdir -p /data/s1kiosk/radio; rm -f "$T"/ipt/* /t/ipt-refuse /t/ipt-nodel /t/ipt-nostring /t/ipt-noctdir
+printf '%s\n' "$FILTER" > "$T/ipt/4-filter"; printf '%s\n' "$FILTER" > "$T/ipt/6-filter"
+rm -f /t/settings.global.captive_portal_mode /t/settings.global.private_dns_mode
+printf '%s\n' "com.aqara.inhome.manager 10061 0 /data/user/0/com.aqara.inhome.manager default:privapp none" \
+  "sh.edm.s1kiosk 10050 0 /data/user/0/sh.edm.s1kiosk default:targetSdkVersion=29 3003" \
+  "com.lumi.settings 1000 0 /data/user/0/com.lumi.settings platform:privapp none" \
+  "com.baidu.input_auto 10070 0 /data/user/0/com.baidu.input_auto default none" > "$T/packages.list"
+echo "23: wlan0    inet 192.0.2.10/24 brd 192.0.2.255 scope global wlan0\       valid_lft forever preferred_lft forever" > /t/ip-addr4
+echo "23: wlan0    inet6 2001:db8:5::10/64 scope global dynamic noprefixroute \       valid_lft 86000sec preferred_lft 14000sec" > /t/ip-addr6
+echo on > "$T/props/persist.glassworks.aqara_block"
+aq() { LOOPS=${1:-1} helper GWA_PACKAGES_LIST="$T/packages.list"; ipt_idle; }
+f4() { cat "$T/ipt/4-filter"; }; f6() { cat "$T/ipt/6-filter"; }
+aq
+check "on: OUTPUT jumps to the chain once in each family" test "$(f4 | grep -c '^-A OUTPUT -j GWAQARA$')/$(f6 | grep -c '^-A OUTPUT -j GWAQARA$')" = 1/1
+check "...the unrelated rule kept" sh -c "cat '$T/ipt/4-filter' | grep -qxF -- '$FILTER'"
+check "...DNS over udp and tcp goes through the names" test "$(f4 | grep -c -- '--dport 53 -j GWAQARA_NAMES$')/$(f6 | grep -c -- '--dport 53 -j GWAQARA_NAMES$')" = 2/2
+for d in '|05|aqara|03|com|00|' '|05|aqara|02|cn|00|' '|0a|lumiunited|03|com|00|'; do
+  check "...a query for any name under $d refused, whoever asks" sh -c "cat '$T/ipt/4-filter' '$T/ipt/6-filter' | grep -cF -- '-A GWAQARA_NAMES -m string --hex-string \"$d\" --algo bm --icase -j REJECT' | grep -qx 2"
+done
+check "...DNS over TLS refused (Android falls back to plain DNS)" test "$(f4 | grep -c -- '-A GWAQARA -p tcp -m tcp --dport 853 -j REJECT')/$(f6 | grep -c -- '-A GWAQARA -p tcp -m tcp --dport 853 -j REJECT')" = 1/1
+check "...Aqara's address refused for everyone" test "$(f4 | grep -c -- '-A GWAQARA -d 43.131.7.8 -j REJECT')" = 1
+check "...replies to connections opened to the panel pass" test "$(f4 | grep -c -- '--ctdir REPLY -j RETURN')/$(f6 | grep -c -- '--ctdir REPLY -j RETURN')" = 1/1
+check "...root, system and the Aqara apps' own uids are kept to the local network" \
+  test "$(f4 | sed -n 's/^-A GWAQARA -m owner --uid-owner \([0-9]*\) -j GWAQARA_DST$/\1/p' | tr '\n' ' ')" = "0 1000 10061 10070 "
+check "...the kiosk's uid isn't" sh -c "! cat '$T/ipt/4-filter' | grep -q 'uid-owner 10050'"
+check "...they reach DNS, NTP, the local network and the panel's own subnets, nothing else" sh -c "
+  cat '$T/ipt/4-filter' | grep -qxF -- '-A GWAQARA_DST -p udp -m udp --dport 123 -j RETURN' &&
+  cat '$T/ipt/4-filter' | grep -qxF -- '-A GWAQARA_DST -d 192.168.0.0/16 -j RETURN' &&
+  cat '$T/ipt/4-filter' | grep -qxF -- '-A GWAQARA_DST -d 192.0.2.0/24 -j RETURN' &&
+  cat '$T/ipt/6-filter' | grep -qxF -- '-A GWAQARA_DST -d fc00::/7 -j RETURN' &&
+  cat '$T/ipt/6-filter' | grep -qxF -- '-A GWAQARA_DST -d 2001:db8:5::10/64 -j RETURN' &&
+  test \"\$(cat '$T/ipt/4-filter' | grep '^-A GWAQARA_DST ' | tail -1)\" = '-A GWAQARA_DST -j REJECT'"
+check "...Android's network check off, its old value kept" test "$(cat /t/settings.global.captive_portal_mode)/$(cat /data/s1kiosk/radio/aqara-captive-portal-mode)" = "0/1"
+check "...and said" test "$(prop sys.glassworks.aqara.block)" = "on: 4 uids local only, names blocked"
+n=$(grep -c . "$T/ipt/restores"); aq 3
+check "a new agent puts them in once (one restore a family), then leaves them at its next loops" test "$(grep -c . "$T/ipt/restores")" = "$((n + 2))"
+grep -v '^-A GWAQARA_DST ' "$T/ipt/4-filter" > "$T/ipt/4-f"; mv "$T/ipt/4-f" "$T/ipt/4-filter"
+grep -v '^-A OUTPUT -j GWAQARA$' "$T/ipt/6-filter" > "$T/ipt/6-f"; mv "$T/ipt/6-f" "$T/ipt/6-filter"
+aq
+check "a chain flushed and a jump dropped (netd restarting): both put back" test "$(f4 | grep -c '^-A GWAQARA_DST ')/$(f6 | grep -c '^-A OUTPUT -j GWAQARA$')" = "14/1"
+echo hostname > /t/settings.global.private_dns_mode; rm -f "$T"/ipt/[46]-filter; aq
+check "a private DNS hostname set: DNS over TLS kept, and said names aren't checked" \
+  test "$(f4 | grep -c -- '--dport 853 -j REJECT')/$(prop sys.glassworks.aqara.block)" = "0/on: 4 uids local only, names not checked (private DNS hostname)"
+rm -f /t/settings.global.private_dns_mode; : > /t/ipt-nostring; rm -f "$T"/ipt/[46]-filter; aq
+check "a kernel without the string match: no names, the rest still on, and said" \
+  test "$(f4 | grep -c '^-A .*GWAQARA_NAMES')/$(f4 | grep -c 'uid-owner 1000 ')/$(prop sys.glassworks.aqara.block)" = "0/1/on: 4 uids local only, names not checked (no string match)"
+rm -f /t/ipt-nostring; : > /t/ipt-noctdir; rm -f "$T"/ipt/[46]-filter; aq
+check "without conntrack's direction: established connections instead, names still blocked" \
+  test "$(f4 | grep -c -- '-m state --state RELATED,ESTABLISHED -j RETURN')/$(f4 | grep -c 'GWAQARA_NAMES -m string')" = "1/3"
+rm -f /t/ipt-noctdir; echo "4 6" > /t/ipt-refuse; rm -f "$T"/ipt/[46]-filter; aq
+check "iptables refusing the rules: said" test "$(prop sys.glassworks.aqara.block)" = "error: iptables refused the rules"
+rm -f /t/ipt-refuse; aq
+check "...and on again once it takes them" has "$(prop sys.glassworks.aqara.block)" "on: "
+printf '%s\n' "$FILTER" | cat - "$T/ipt/4-filter" > "$T/ipt/4-f"; mv "$T/ipt/4-f" "$T/ipt/4-filter"
+echo off > "$T/props/persist.glassworks.aqara_block"; aq
+check "off (Block Aqara cloud off): every chain and jump gone in both families" sh -c "! cat '$T/ipt/4-filter' '$T/ipt/6-filter' | grep -q GWAQARA"
+check "...Android's network check back as it was" test "$(cat /t/settings.global.captive_portal_mode)" = 1 -a ! -e /data/s1kiosk/radio/aqara-captive-portal-mode
+check "...and said" test "$(prop sys.glassworks.aqara.block)" = off
+rm -f "$T/props/persist.glassworks.aqara_block" "$T/packages.list" /t/ip-addr6 /t/settings.global.captive_portal_mode
 for b in iptables ip6tables iptables-restore ip6tables-restore iptables-save ip6tables-save; do printf '#!/bin/sh\nexit 0\n' | w "$T/bin/$b"; done
 w "$T/bin/ip" <<'EOF'
 #!/bin/sh

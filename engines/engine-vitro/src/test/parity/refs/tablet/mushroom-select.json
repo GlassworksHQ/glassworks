@@ -1,7 +1,7 @@
 {
  "case": "mushroom-select",
  "frame": "tablet",
- "haVersion": "2026.11.0",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -107,7 +107,12 @@
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.input_select.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_select.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_select.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_select.entity_component._.state_attributes.options.name": "Options"
+   },
    "entity": {}
   }
  }

@@ -93,7 +93,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 | 👋 **Smart wake and dimming** | Wakes smoothly as you approach, sleeps when the room is empty, and adapts brightness to ambient light using the built-in sensors. Pair it with [Panel night mode](../../docs/blueprints.md) to dim at night ([Sensors guide](docs/sensors.md)). |
 | 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or experimental Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
 | 🔄 **One-click HA updates** | New Glassworks versions appear under *Settings → Updates* in Home Assistant and install hands-free, including radio helper updates ([Updates](#updates)). |
-| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon—tested against an emulator, awaiting first run on a physical wall base ([Wall bases](research/bases.md)). |
+| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). |
 | 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack. |
 | ✨ **Custom boot branding** | Displays the Glassworks splash and animated glass-tile boot sequence ([Boot branding](../../branding/glass-tile/README.md)). |
 
@@ -136,7 +136,7 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Radio: **Zigbee router** and **Thread router** repeaters | 🧪 Experimental · verified joining existing home networks |
 | Radio firewall (Home Assistant only by default) | ✅ Verified |
 | Radio firmware flashing | 🧪 Experimental · verified re-flashing Aqara's stock image; no third-party firmware offered yet |
-| Wall base relays | 🧪 Driver verified against an emulator matching Aqara's `bracket_cli`; not yet tested on a physical wall base |
+| Wall base relays | ✅ Verified · driver checked against an emulator matching Aqara's `bracket_cli` and now on a physical wall base: relays, buttons, and live power and energy readings (protection states so far only on the emulator) |
 | Wi-Fi setup over Bluetooth (Improv) | 🧪 Implemented; lightly tested |
 | Streamlined default HA entity list | 🧪 Checking upgrades on existing Home Assistant installs |
 
@@ -326,7 +326,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections (single-device GATT verified; concurrent links untested) |
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
-| Wall base | Alpha | Verified against emulator matching Aqara's `bracket_cli`; awaiting physical base test ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
+| Wall base | Stable | Verified on a physical wall base over the direct UART driver: relays, buttons, live power and energy readings ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from the frame's declared hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 
@@ -342,6 +342,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [web-installer.md](research/web-installer.md): WebUSB installer design spec (FEL, fastboot, byte-exact boot patching, per-OS setup)
 - [screen-policy.md](research/screen-policy.md): Investigating Aqara's stock night Do Not Disturb rule and replacing it
 - [debloat.md](research/debloat.md): Aqara package inventory, reversible de-bloating, and cloud daemon Wi-Fi watchdog
+- [aqara-egress.md](research/aqara-egress.md): Everything that sends data to Aqara, and how the frame agent blocks it
 - [bases.md](research/bases.md): Wall base variants, communication path, and kiosk driver architecture
 - [base-protocol.md](research/base-protocol.md): Wall base UART protocol specification and emulator proof against `bracket_cli`
 - [zigbee2mqtt.md](research/zigbee2mqtt.md): Running Silicon Labs `zigbeed` 8.2.2 on Aqara's RCP firmware

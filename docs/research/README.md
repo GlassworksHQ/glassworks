@@ -170,7 +170,9 @@ The UI went through five mockups before *option E*, the one that shipped.
 - **Aqara's cloud.** Disabling Aqara's apps didn't stop it phoning home. A native daemon,
   `ha_master`, kept the cloud link up. A watchdog in Aqara's system manager also forced a Wi-Fi
   reassociation whenever that link dropped. The kiosk stops the daemon at start, and the panel
-  then holds no internet connections. → [debloat.md](../../frames/aqara-s1-plus/research/debloat.md)
+  then holds no internet connections. Later, Aqara's settings app turned out to queue analytics for Aqara too, so the
+  frame agent now keeps all of Aqara's software off the internet and refuses Aqara's domains to everyone.
+  → [debloat.md](../../frames/aqara-s1-plus/research/debloat.md) · [aqara-egress.md](../../frames/aqara-s1-plus/research/aqara-egress.md)
 - **Voice.** microWakeWord runs on the panel with LiteRT (TensorFlow Lite). The ESPHome native API makes the panel an
   Assist satellite, and the *Ambient Stage* overlay shows the conversation.
 
@@ -224,6 +226,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [vitro-device-parity.md](vitro-device-parity.md) | Vitro parity on an emulator, GeckoView against Vitro: the host harness's heavier text is its own (+10.7% there, −2.7% on the device), and the real differences it had accepted as drift (an ellipsis cut elsewhere, a lost icon circle) |
 | [vitro-island-census.md](vitro-island-census.md) | Which dashboard cards still need a web island in Vitro: counts from our dashboards and a sample of 60 community ones, the top cards left, and whether to add native paths or spike a JS island engine (#798) |
 | [vitro-island-better-thermostat.md](vitro-island-better-thermostat.md) | Why Better Thermostat's card drew blank islands on the tablet: an old card type HA shows as an error, an island `hass.states` that never changed for cards comparing states, HA's `action-handler` missing, and the climate card's dial that only HA's frontend has (#885) |
+| [vitro-ha-2026-12.md](vitro-ha-2026-12.md) | What HA 2026.12's frontend changed in the cards, rows, graphs and dialogs Vitro draws natively, what Vitro follows (for the HA release the panel talks to), what it routes to HA's frontend, and the parity harness's move to the 2026.12 frontend |
 | [android-ca-roots.md](android-ca-roots.md) | Which CA roots Android 6 and 7.0 lack for GitHub's download hosts (ISRG Root X1), checked against AOSP's stores, and the bundled root that fixes the wake word download and updates there (#456) |
 | [gecko-turn.md](gecko-turn.md) | Gecko won't use a TURN server at a loopback IP or a relayed candidate on loopback (Chrome does): why the S1 never connected to Clarity's WebRTC camera, and the fix (#202) |
 | [ha-esphome-actions-events.md](ha-esphome-actions-events.md) | What a notification can carry over ESPHome each way: why `notify` takes one JSON `data` argument, and why a tapped button goes to HA as a bus event, not an event entity (#118) |
@@ -239,6 +242,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [s1-boot-writer.md](s1-boot-writer.md) | Putting the frame loader into a 0.4.3 S1's own boot image over the air (#139 route 2): one copy of the FEL patch on host and panel (byte-identical, verified), why Magisk's `boot_patch.sh` runs with `BOOTMODE=true` on a live panel, the guards, the restore, and what the off-device tests cover |
 | [ci-emulator-api34.md](ci-emulator-api34.md) | Why `conformance (API 34)` died mid-test: qemu segfaults under `swiftshader_indirect`, and the permission dialog paused MainActivity. Core dumps, the dead ends (memory, rotation) and the pass rates before and after |
 | [lineageos-frame-updates.md](lineageos-frame-updates.md) | A frame on official LineageOS: finding its OS updates from LineageOS's own server, showing and installing them from Home Assistant (device owner), and keeping our boot animation through `addon.d`. Read from LineageOS 22.2 source, untested |
+| [art-start-path.md](art-start-path.md) | Why the S1 interpreted the app and verified 136 of its classes again at every cold start: Kotlin's interface-default bridges and newer APIs that Android 10's verifier soft-fails, the baseline profile of the start path, and how each install path gets it compiled (ProfileInstaller, a `.dm`, root), verified on an API 29 emulator |
 | [gecko-hidden-tab-memory.md](gecko-hidden-tab-memory.md) | Why the S1's page process grew to 1.4 GB behind another app: GeckoView hides a backgrounded page itself, but a page reopened in the background stayed shown (fixed); the page still grows while hidden, and the panel plan to find where (read from the S1's log, GeckoView 159/144 and HA's frontend, #829) |
 
 ### Aqara S1 Plus ([`frames/aqara-s1-plus/`](../../frames/aqara-s1-plus/README.md#research-notes))
@@ -253,6 +257,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [web-installer.md](../../frames/aqara-s1-plus/research/web-installer.md) | The WebUSB installer's design spec: FEL port, fastboot, byte-exact boot patch, per-OS setup |
 | [screen-policy.md](../../frames/aqara-s1-plus/research/screen-policy.md) | Why the panel turned its screen off (Aqara's DND night rule) and what replaced it |
 | [debloat.md](../../frames/aqara-s1-plus/research/debloat.md) | Aqara's packages, the reversible de-bloat, and the cloud daemon and its Wi-Fi watchdog |
+| [aqara-egress.md](../../frames/aqara-s1-plus/research/aqara-egress.md) | Everything on the S1 that sends data to Aqara (SensorsData in LumiSettings, the gateway daemons), and the frame agent's block |
 | [bases.md](../../frames/aqara-s1-plus/research/bases.md) | Which wall bases exist, how the panel talks to them, the kiosk's driver |
 | [base-protocol.md](../../frames/aqara-s1-plus/research/base-protocol.md) | The wall base UART protocol, with the emulator proof against Aqara's own tool |
 | [zigbee2mqtt.md](../../frames/aqara-s1-plus/research/zigbee2mqtt.md) | Zigbee2MQTT on the stock radio: Silicon Labs' zigbeed 8.2.2 on Aqara's RCP, panel tests, licences |

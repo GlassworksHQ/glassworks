@@ -12,7 +12,7 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /**
- * A state shown where HA's card draws a timestamp with `hui-timestamp-display` (frontend 20261028.5): HA's
+ * A state shown where HA's card draws a timestamp with `hui-timestamp-display` (frontend 20261125.1): HA's
  * `state-display` (the tile, view badges, heading entities), the sensor and simple entity rows and the glance card.
  * The display writes a timestamp state relative to now ("In 3 hours", "5 minutes ago") and redraws it each second, so
  * a text shown here does too, while its view is on screen. It is Vitro's one ticker for text that changes on its own:

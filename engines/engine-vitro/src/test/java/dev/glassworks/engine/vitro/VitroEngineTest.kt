@@ -1141,11 +1141,13 @@ class VitroEngineTest {
         val html = WebIslandCardView.buildIslandHtml(cardContext(), islandCard())
 
         assertTrue(html.startsWith("<!DOCTYPE html>"))
-        // The resolved theme as CSS variables, so a web card matches the native ones.
+        // The theme as CSS variables, declared as HA's page declares them (its own, then the theme's), so a web card
+        // matches the native ones: the island's browser resolves them as HA's does.
         assertTrue(html.contains(":root {"))
-        assertTrue(html.contains("--primary-color: #009ac7;"))
-        assertTrue(html.contains("--primary-background-color: #111111;"))
+        assertTrue(html.contains("--primary-color: var(--ha-color-primary-40);"))
+        assertTrue(html.contains("--primary-background-color: #111;"))
         assertTrue(html.contains("--rgb-primary-color: 0, 154, 199;"))
+        assertTrue(html.contains("--mdc-theme-primary: var(--primary-color);"))
         // hass.callWS goes over the loopback WebSocket bridge, and states are watched through a proxy.
         assertTrue(html.contains("callWS(msg)"))
         assertTrue(html.contains("sendBridge({ type: 'callWs', id, msg: msg || {} }, id)"))

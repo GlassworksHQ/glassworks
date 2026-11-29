@@ -9,6 +9,8 @@ import { denyPattern, scrubStates, scrubText } from '../lib/scrub.mjs';
 
 test('parseArgs takes known options with values', () => {
   assert.deepEqual(parseArgs(['capture', '--frames', 's1,tablet', '--root', '/tmp/x']), { cmd: 'capture', frames: 's1,tablet', root: '/tmp/x' });
+  // The HA release the fake serves (frontend_pin.py), for the cases that keep an older HA's references.
+  assert.deepEqual(parseArgs(['capture', '--ha', '2026.11']), { cmd: 'capture', ha: '2026.11' });
 });
 
 test('parseArgs rejects unknown options, missing operands, repeats and strays', () => {
