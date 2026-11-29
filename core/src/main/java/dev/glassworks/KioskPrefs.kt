@@ -145,6 +145,23 @@ class KioskPrefs(
         get() = sp.getBoolean("dock_seen", false)
         set(v) = sp.edit().putBoolean("dock_seen", v).apply()
 
+    /**
+     * The corner hint (settings/CornerHint) waits to show: setup finished on a screen that takes a tap, and the hint
+     * hasn't been dismissed. [armCornerHint] sets it, [cornerHintDone] clears it for good.
+     */
+    val cornerHintArmed: Boolean
+        get() = sp.getBoolean(KEY_CORNER_HINT, false)
+
+    /** Setup finished: the corner hint shows, unless it was dismissed before (a second setup on the same install). */
+    fun armCornerHint() {
+        if (!sp.getBoolean(KEY_CORNER_HINT_DONE, false)) sp.edit().putBoolean(KEY_CORNER_HINT, true).apply()
+    }
+
+    /** Got it, or the corner gesture opened the settings menu: the hint goes and never shows again on this install. */
+    fun cornerHintDone() {
+        sp.edit().remove(KEY_CORNER_HINT).putBoolean(KEY_CORNER_HINT_DONE, true).apply()
+    }
+
     /** "Skip" on the setup screen's Add-to-Home-Assistant step. */
     var haSetupSkipped: Boolean
         get() = sp.getBoolean("setup_ha_skipped", false)
@@ -542,6 +559,8 @@ class KioskPrefs(
         const val KEY_UPDATE_CHANNEL = "update_channel"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_WIFI_SEEN = "wifi_seen"
+        private const val KEY_CORNER_HINT = "corner_hint_armed"
+        private const val KEY_CORNER_HINT_DONE = "corner_hint_done"
         private const val KEY_ZOOM = "zoom"
         private const val KEY_SECURE_HOSTS = "secure_hosts"
         private const val KEY_REMOTE_DEBUG = "remote_debug"

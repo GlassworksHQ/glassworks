@@ -623,7 +623,11 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
    (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
 6. **Done**: the lit stack on its own, "You're all set." and "Opening your dashboard…". The dashboard
-   loads (unless it's already showing), then the screen fades out.
+   loads (unless it's already showing), then the screen fades out. On a touchscreen, the dashboard then shows a
+   one-time hint beside the top-left corner (`settings/CornerHint`): a ring over the corner and "Settings are in
+   this corner. Tap it five times, quickly, to open them." with **Got it**. Only Got it takes a tap, so the corner
+   still counts taps under it. Got it or the gesture itself ends it for good (`corner_hint_done`); it waits while
+   setup, the loading screen or the menu covers the dashboard. A screen without touch never shows it.
 
 **When it shows** (`SetupState.decide`). Only strong evidence counts, so it never covers a panel
 that already works (the desk panel: Wi-Fi, ESPHome connection from HA, a saved URL, a cookie

@@ -44,6 +44,7 @@ import dev.glassworks.frame.Orientation
 import dev.glassworks.frame.openSystemSettings
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.settings.CornerHint
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
@@ -218,6 +219,7 @@ open class MainActivity : Activity() {
     private val setupTick = object : Runnable {
         override fun run() {
             refreshSetup()
+            syncCornerHint()
             setupOverlay.tick() // the panes' steps follow their state
             if (resumed) requestRuntimePermissions() // a pane turned on since (from Home Assistant) asks once
             refreshOffline()
@@ -228,9 +230,12 @@ open class MainActivity : Activity() {
 
     private val presenceSensor by lazy { glassworks.presence.ownSensor(this) }
 
-    // Hidden settings gesture: 5 taps in the top-left corner within 3 s.
+    // Hidden settings gesture: 5 taps in the top-left corner within 3 s (SettingsMenu.CORNER_*).
     private var cornerTaps = 0
     private var firstCornerTapAt = 0L
+
+    /** Teaches that gesture once, after setup, on a screen that takes a tap. It joins the window when first shown. */
+    private val cornerHint by lazy { CornerHint(this).apply { onDismiss = ::cornerHintDone } }
 
     private val retryLoad = Runnable {
         Log.i(TAG, "Retrying dashboard load")
@@ -544,6 +549,7 @@ open class MainActivity : Activity() {
             setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
         } else if (setupOverlay.isShowing && setupOverlay.model?.step != SetupFlow.DONE) {
             Log.i(TAG, "Setup complete; loading the dashboard")
+            if (touchScreen) prefs.armCornerHint() // shows once Done has faded and the dashboard is drawn
             glassworks.settleDeviceSteps(this)
             glassworks.setupHotspot?.cancel() // setup is over: its hotspot too (#197)
             hotspotAsked = false
@@ -1067,15 +1073,16 @@ open class MainActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             glassworks.screen.userActivity()
-            val corner = 80 * resources.displayMetrics.density
+            val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
                 val now = SystemClock.uptimeMillis()
-                if (cornerTaps == 0 || now - firstCornerTapAt > 3000) {
+                if (cornerTaps == 0 || now - firstCornerTapAt > SettingsMenu.CORNER_WINDOW_MS) {
                     cornerTaps = 0
                     firstCornerTapAt = now
                 }
-                if (++cornerTaps >= 5) {
+                if (++cornerTaps >= SettingsMenu.CORNER_TAPS) {
                     cornerTaps = 0
+                    cornerHintDone() // the gesture is known now, whether or not the hint ever showed
                     showSettings()
                 }
             } else {
@@ -1083,6 +1090,33 @@ open class MainActivity : Activity() {
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    /**
+     * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it
+     * steps aside while something does and comes back after. Every setup tick, so it follows those within 2 s.
+     */
+    private fun syncCornerHint() {
+        val armed = touchScreen && prefs.cornerHintArmed
+        if (!armed && !cornerHintAdded) return
+        val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
+            threadJoinOverlay.isShowing || glassworks.screen.testDashboard != null
+        val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
+        if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
+        if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
+        cornerHint.show(due)
+    }
+
+    private var cornerHintAdded = false
+
+    /**
+     * Got it, or the gesture opened the menu: the hint goes for good. The menu opened another way (the notification)
+     * only covers it for a while: the corner is still to be learned.
+     */
+    private fun cornerHintDone() {
+        if (!touchScreen) return
+        prefs.cornerHintDone()
+        if (cornerHintAdded) cornerHint.show(false)
     }
 
     /** While the settings menu is open: its live views follow what they show (the radio's status, ...). */

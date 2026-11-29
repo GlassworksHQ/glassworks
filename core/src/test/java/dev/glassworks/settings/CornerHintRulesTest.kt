@@ -1,0 +1,49 @@
+package dev.glassworks.settings
+
+import android.content.Context
+import dev.glassworks.KioskPrefs
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** When the hint that teaches the settings gesture shows (CornerHint): once, after setup, on a screen that takes a tap. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CornerHintRulesTest {
+    private val app = RuntimeEnvironment.getApplication()
+
+    @Before fun clean() {
+        app.getSharedPreferences("kiosk", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test fun onlyATouchscreenWithTheHintArmedAndNothingOverTheDashboard() {
+        assertTrue(CornerHint.due(touch = true, armed = true, covered = false))
+        assertFalse("no touchscreen (the Mirror): nobody can tap the corner", CornerHint.due(touch = false, armed = true, covered = false))
+        assertFalse("not armed: setup hasn't finished, or it was dismissed", CornerHint.due(touch = true, armed = false, covered = false))
+        assertFalse("setup, the loading screen or the menu is up: later", CornerHint.due(touch = true, armed = true, covered = true))
+    }
+
+    @Test fun armedBySetupUntilDoneAndNeverAgain() {
+        val p = KioskPrefs(app)
+        assertFalse("a fresh install, or a panel set up before the hint: nothing", p.cornerHintArmed)
+        p.armCornerHint()
+        assertTrue("setup finished", KioskPrefs(app).cornerHintArmed)
+        p.cornerHintDone()
+        assertFalse("Got it", KioskPrefs(app).cornerHintArmed)
+        p.armCornerHint()
+        assertFalse("setup again on the same install: they know the corner already", KioskPrefs(app).cornerHintArmed)
+    }
+
+    @Test fun theGestureBeforeTheHintMeansItNeverShows() {
+        val p = KioskPrefs(app)
+        p.cornerHintDone() // five taps in the corner during setup
+        p.armCornerHint()
+        assertFalse(p.cornerHintArmed)
+    }
+
+}
