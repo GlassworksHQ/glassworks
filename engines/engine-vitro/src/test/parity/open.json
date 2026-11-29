@@ -2236,53 +2236,53 @@
  },
  "s1/s-mushroom-select-fill_container-true": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0403,
+  "issue": "#1083",
+  "pixel": 0.0553,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.0% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 5.5% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-icon_color-empty": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0403,
+  "issue": "#1083",
+  "pixel": 0.0553,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.0% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 5.5% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-icon_color-red": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0403,
+  "issue": "#1083",
+  "pixel": 0.0553,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.0% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28)"
+  "region": 0.31,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 5.5% > 2.0%; a 16 px region differs in color: Δ0.31 > 0.10 at 28,52; region Δ0.31 > open.json 0.17; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-icon_type-entity-picture": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0403,
+  "issue": "#1083",
+  "pixel": 0.0553,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.0% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 5.5% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-icon_type-none": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0342,
+  "issue": "#1083",
+  "pixel": 0.044,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.14,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 40,84)"
+  "region": 0.2,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 92,24; region Δ0.20 > open.json 0.14; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-layout-horizontal": {
   "owner": "#799",
@@ -2296,13 +2296,13 @@
  },
  "s1/s-mushroom-select-layout-vertical": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.038,
+  "issue": "#1083",
+  "pixel": 0.0389,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.25,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 124,24)"
+  "region": 0.29,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 3.9% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 124,64; region Δ0.29 > open.json 0.25; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few)"
  },
  "s1/s-mushroom-select-name-empty": {
   "owner": "#799",
@@ -2316,93 +2316,93 @@
  },
  "s1/s-mushroom-select-name-empty-list": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0154,
+  "issue": "#1083",
+  "pixel": 0.0219,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 28,28)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-primary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0329,
+  "issue": "#1083",
+  "pixel": 0.0424,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
-  "region": 0.21,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.3% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 1 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.21; worse than open.json records for it (open (#799): is)"
  },
  "s1/s-mushroom-select-primary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0329,
+  "issue": "#1083",
+  "pixel": 0.0424,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
-  "region": 0.21,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.3% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 132,24; 1 HA text(s) not found in Vitro's views)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 1 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.21; worse than open.json records for it (open (#799): is)"
  },
  "s1/s-mushroom-select-primary_info-none": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0154,
+  "issue": "#1083",
+  "pixel": 0.0219,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 28,28)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-primary_info-state": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0204,
+  "issue": "#1083",
+  "pixel": 0.0266,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.0% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 2.7% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few )"
  },
  "s1/s-mushroom-select-secondary_info-last-changed": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0504,
+  "issue": "#1083",
+  "pixel": 0.0611,
   "bounds": 0,
   "font": 0,
   "missingText": 2,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28; 2 HA text(s) not found in Vitro's views)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 6.1% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 2 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): is)"
  },
  "s1/s-mushroom-select-secondary_info-last-updated": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0504,
+  "issue": "#1083",
+  "pixel": 0.0611,
   "bounds": 0,
   "font": 0,
   "missingText": 2,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28; 2 HA text(s) not found in Vitro's views)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 6.1% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 2 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): is)"
  },
  "s1/s-mushroom-select-secondary_info-name": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0572,
+  "issue": "#1083",
+  "pixel": 0.0672,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 5.7% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28; 1 HA text(s) not found in Vitro's views)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 6.7% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 1 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): is)"
  },
  "s1/s-mushroom-select-secondary_info-none": {
   "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0356,
+  "issue": "#1083",
+  "pixel": 0.0526,
   "bounds": 0,
   "font": 0,
   "missingText": 1,
-  "region": 0.17,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 28,28; 1 HA text(s) not found in Vitro's views)"
+  "region": 0.3,
+  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 5.3% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 1 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.17; worse than open.json records for it (open (#799): is)"
  },
  "s1/s-mushroom-template-area-empty": {
   "owner": "#799",
@@ -4556,26 +4556,6 @@
   "region": 0.56,
   "reason": "an island card with card_mod in the dark theme shades its icon differently (its place, height and its neighbour's stretch match HA's)"
  },
- "s1/x-layout-card-island-cardmod-glass": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.025,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.61,
-  "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.5% > 2.0%; a 16 px region differs in color: Δ0.61 > 0.10 at 500,72)"
- },
- "s1/x-layout-card-island-plain-glass": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.023,
-  "bounds": 2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.6,
-  "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.3% > 2.0%; a 16 px region differs in color: Δ0.60 > 0.10 at 500,72)"
- },
  "s1/x-sections-island-cardmod-dark": {
   "owner": "#1030",
   "issue": "#1042",
@@ -4586,16 +4566,6 @@
   "region": 0.34,
   "reason": "an island card's card_mod (`ha-card { background: none; border: none; }`) doesn't reach the island's own ha-card in a sections grid, so it keeps its background and border; its place and height match HA's since its slot is HA's (layout: grid, the slot's two rows)"
  },
- "s1/x-sections-island-cardmod-glass": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.028,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.4,
-  "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.40 > 0.10 at 228,76)"
- },
  "s1/x-sections-island-cardmod-light": {
   "owner": "#1030",
   "issue": "#1042",
@@ -4605,16 +4575,6 @@
   "missingText": 0,
   "region": 0.38,
   "reason": "an island card's card_mod (`ha-card { background: none; border: none; }`) doesn't reach the island's own ha-card in a sections grid, so it keeps its background and border; its place and height match HA's since its slot is HA's (layout: grid, the slot's two rows)"
- },
- "s1/x-sections-island-plain-glass": {
-  "owner": "#799",
-  "issue": "#1042",
-  "pixel": 0.0272,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.38,
-  "reason": "island cards sit higher and taller than HA's (glass theme) (found by the generated cases: pixels 2.7% > 2.0%; a 16 px region differs in color: Δ0.38 > 0.10 at 228,76)"
  },
  "s1/x-stack-in-card-island-plain-light": {
   "owner": "#799",
