@@ -200,8 +200,9 @@ them. With the patch, a computer B that asks in the moment between Android sendi
 takes the slot, and the answer meant for A. Stock Android 10 has the same gap, only wider: the slot stays with the
 first computer that asked, so a B that connects before A and stays connected gets A's answer with no timing at all.
 The agent narrows the window from its side. Every new question replaces the one it publishes, and an Allow for a
-fingerprint that isn't the one asking any more is refused (`changed`), so B would have to land inside the
-`service call` itself, a few hundred milliseconds that it can't see coming. Closing it would mean binding the answer
+fingerprint that isn't the one asking any more is refused (`changed`). So B has to ask after the last question
+the agent saw and before adbd reads the `OK`: the follower's lag in reading the system log, plus the `service call`
+itself. That's a window of well under a second, and B can't see it coming. Closing it would mean binding the answer
 to a connection inside adbd, a larger patch than these 2 bytes. Only
 `adbd` loads `libadbd.so` (every ELF in the image's `/system/bin` and `/system/lib` was checked for it). The module
 carries it as `system/lib/libadbd.so` (0644 root:root, `system_lib_file`), made the same way as adbd: the live file's
@@ -360,6 +361,27 @@ pinned at `983ceebe`, `trial.sh` as in attempt 9). After the review fixes every 
 checked builder, and the "once" record keeps a line per computer, in milliseconds. The container runs Debian's tools,
 so this run checked them on the panel's mksh and toybox, with a check after every request that METIS's own lines were
 still there.
+Commands (METIS, root through `su -c`; fingerprints shortened, key lines and hashes not shown):
+```
+$ su -c 'cp -p /data/misc/adb/adb_keys /data/local/tmp/gw20i-adb_keys.0'     # step 0: the copy for a restore
+$ su -c 'cut -d" " -f1-2 /data/glassworks-pub/adb-asking'                  # step 3: the app's copy of the question
+1795945957 A9:C1:…:D2:BD
+$ su -c 'cut -d" " -f1-2 /data/s1kiosk/radio/adb-asking'                   # the agent's own record
+1795945957.080 A9:C1:…:D2:BD
+$ su -c 'echo "t1 allow A9:C1:…:D2:BD" > /data/data/sh.edm.s1kiosk/files/adb/request; chown <app uid> …'   # what Manage writes
+$ su -c 'cat /data/glassworks-pub/adb-result'
+t1 ok allowed
+$ su -c 'wc -l < /data/misc/adb/adb_keys; head -n 3 /data/misc/adb/adb_keys | sha256sum'   # after every request
+4
+<H1>
+$ su -c 'cut -d" " -f1-2 /data/s1kiosk/radio/adb-once'                     # step 4, after two Allow once answers
+1795946105.210 B6:EC:…:B3:E8
+1795946155.376 A7:7E:…:31:28
+$ su -c 'sha256sum /data/misc/adb/adb_keys; stat -c "%u:%g %a" /data/misc/adb/adb_keys; ls /data/misc/adb/'   # step 5
+<H1>
+1000:2000 640
+adb_keys  adb_temp_keys.xml
+```
 - **The key list kept every line it should.** The installer's key put back at the agent's start made 3 lines (H1).
   Allow (K1) added one line, and the first 3 still hashed to H1. Two Allow once answers (K2, K3) left the file as it
   was. Remove (K1) brought it back to H1 byte for byte, with its final newline. The owner, mode and label
