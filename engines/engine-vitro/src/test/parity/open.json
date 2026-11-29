@@ -443,12 +443,12 @@
  "s1/s-bubble-card_type-cover": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0188,
+  "pixel": 0.0224,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
-  "region": 0.12,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.12 > 0.10 at 428,28)"
+  "region": 0.19,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: a 16 px region differs in color: Δ0.12 > 0.10 at 428,28)"
  },
  "s1/s-bubble-card_type-empty": {
   "owner": "#799",
@@ -464,21 +464,21 @@
   "owner": "#799",
   "issue": "#1077",
   "pixel": 0,
-  "bounds": 53.2,
+  "bounds": 54.5,
   "font": 0,
   "missingText": 0,
   "region": 0.0,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: bounds Δ53.2 px > 2.0)"
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: bounds Δ53.2 px > 2.0)"
  },
  "s1/s-bubble-card_type-media-player": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0185,
+  "pixel": 0.0221,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
-  "region": 0.16,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 472,28)"
+  "region": 0.19,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 472,28)"
  },
  "s1/s-bubble-card_type-select": {
   "owner": "#799",
@@ -493,12 +493,12 @@
  "s1/s-bubble-card_type-separator": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0443,
+  "pixel": 0.053,
   "bounds": 7.2,
   "font": 0,
   "missingText": 0,
-  "region": 0.25,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 152,20; bounds Δ7.2 px > 2.0)"
+  "region": 0.28,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 152,20; bounds Δ7.2 px > 2.0)"
  },
  "s1/s-bubble-card_type-unset": {
   "owner": "#799",
@@ -1399,22 +1399,22 @@
  "s1/s-mushroom-chips-alignment-empty": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.028,
+  "pixel": 0.0287,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
-  "region": 0.34,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
+  "region": 0.36,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
  },
  "s1/s-mushroom-chips-alignment-lounge": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.028,
+  "pixel": 0.0287,
   "bounds": 2,
   "font": 0,
   "missingText": 0,
-  "region": 0.34,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
+  "region": 0.36,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.34 > 0.10 at 80,20)"
  },
  "s1/s-mushroom-climate-entity-unset": {
   "owner": "#799",
@@ -1430,12 +1430,12 @@
  "s1/s-mushroom-climate-fill_container-true": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0362,
+  "pixel": 0.0602,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%)"
+  "region": 0.13,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%)"
  },
  "s1/s-mushroom-climate-icon-mdi-lamp": {
   "owner": "#799",
@@ -1450,22 +1450,22 @@
  "s1/s-mushroom-climate-icon_type-entity-picture": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0362,
+  "pixel": 0.0602,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%)"
+  "region": 0.13,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%)"
  },
  "s1/s-mushroom-climate-icon_type-none": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0362,
+  "pixel": 0.0602,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.12,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 140,20)"
+  "region": 0.14,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 140,20)"
  },
  "s1/s-mushroom-climate-layout-vertical": {
   "owner": "#799",
@@ -1510,52 +1510,52 @@
  "s1/s-mushroom-climate-primary_info-state": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0235,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.06,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.4% > 2.0%)"
- },
- "s1/s-mushroom-climate-secondary_info-last-changed": {
-  "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0382,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-mushroom-climate-secondary_info-last-updated": {
-  "owner": "#799",
-  "issue": "#1077",
-  "pixel": 0.0382,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.11,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-mushroom-climate-secondary_info-name": {
-  "owner": "#799",
-  "issue": "#1077",
   "pixel": 0.0447,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 4.5% > 2.0%)"
+  "region": 0.1,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.4% > 2.0%)"
+ },
+ "s1/s-mushroom-climate-secondary_info-last-changed": {
+  "owner": "#799",
+  "issue": "#1077",
+  "pixel": 0.0558,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 1,
+  "region": 0.13,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+ },
+ "s1/s-mushroom-climate-secondary_info-last-updated": {
+  "owner": "#799",
+  "issue": "#1077",
+  "pixel": 0.0558,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 1,
+  "region": 0.13,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 124,40; 1 HA text(s) not found in Vitro's views)"
+ },
+ "s1/s-mushroom-climate-secondary_info-name": {
+  "owner": "#799",
+  "issue": "#1077",
+  "pixel": 0.067,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.13,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.5% > 2.0%)"
  },
  "s1/s-mushroom-climate-secondary_info-none": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0263,
+  "pixel": 0.043,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.09,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.6% > 2.0%)"
+  "region": 0.13,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 2.6% > 2.0%)"
  },
  "s1/s-mushroom-cover-entity-unset": {
   "owner": "#799",
@@ -1631,12 +1631,12 @@
  "s1/s-mushroom-cover-primary_info-state": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0341,
+  "pixel": 0.0465,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.1,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 124,20)"
+  "region": 0.14,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 124,20)"
  },
  "s1/s-mushroom-cover-secondary_info-last-changed": {
   "owner": "#799",
@@ -2720,12 +2720,12 @@
  "s1/s-mushroom-vacuum-icon_type-none": {
   "owner": "#799",
   "issue": "#1077",
-  "pixel": 0.0362,
+  "pixel": 0.049,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.1,
-  "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 136,20)"
+  "region": 0.13,
+  "reason": "island-drawn card: text and icon sit a few px off HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.10 > 0.10 at 136,20)"
  },
  "s1/s-mushroom-vacuum-layout-default": {
   "owner": "#799",

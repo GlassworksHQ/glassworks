@@ -469,6 +469,62 @@
   "region": 0.47,
   "reason": "Mushroom's person card with use_entity_picture: HA draws the person's picture in the icon circle with the home badge; Vitro draws the plain account icon (the picture isn't loaded) (2026-11-25, fake HA)"
  },
+ "s1/s-bubble-card_type-climate": {
+  "pixel": 0.0202,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.19,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-entity-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-icon_color-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-picture-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-picture-local-vitro-harness-fixtures-images-albu": {
+  "pixel": 0.0089,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-mushroom-cover-name-empty-list": {
+  "pixel": 0.0214,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.1,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-mushroom-cover-primary_info-none": {
+  "pixel": 0.0214,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.1,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
  "s1/tile-light": {
   "pixel": 0.022,
   "bounds": 0,
