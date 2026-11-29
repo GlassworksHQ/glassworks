@@ -608,10 +608,28 @@ jobs:
     permissions:
       contents: read
       issues: write
+    env:
+      # The app's ID isn't a secret, but it's kept beside its key; here only to tell whether the app is set up.
+      REPORT_APP_ID: ${{ secrets.REPORT_APP_ID }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # The glassworks-reports app's token uploads the HA | Vitro | diff strips, which this job's GITHUB_TOKEN can't:
+      # attachments need write access to the repository. It's scoped to this repository, to issues and contents, and
+      # revoked when the job ends. Without the app's secrets (or if the token can't be had) the reporter files with
+      # GITHUB_TOKEN and names each strip by its file in the run's report artifact.
+      - name: The reports app's token
+        id: app-token
+        if: ${{ env.REPORT_APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.REPORT_APP_ID }}
+          private-key: ${{ secrets.REPORT_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-contents: write
       # Every parity report this run uploaded, each artifact in its own folder; none when the jobs were skipped.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
@@ -620,7 +638,7 @@ jobs:
           path: ${{ runner.temp }}/parity-reports
       - name: File the parity issues
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REPORTS: ${{ runner.temp }}/parity-reports
         run: |
