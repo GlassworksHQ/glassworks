@@ -471,10 +471,15 @@ this way is in [adb-keys.md](../research/adb-keys.md).
 
 - `allow` takes only the computer asking now, by its fingerprint, so the app can never name a key of its own. The
   agent answers Android with `IAdbManager.allowDebugging(true, key)` (`service call adb 1 i32 1 s16 <key>`, as root),
-  which lets the computer in at once, and then makes sure the key is in `adb_keys`.
+  which answers the waiting computer, and then makes sure the key is in `adb_keys`. On the S1's patched adbd the
+  waiting computer may get in only when it connects again ([adb-keys.md](../research/adb-keys.md#open-questions)).
 - `once` is the same with `allowDebugging(false, key)`, Android's plain "Allow": the computer gets in for this
   connection only, nothing is written, and it asks again the next time it connects. The agent keeps the question it
   answered in `$DIR/adb-once` (root 0600), so reading the same log line again doesn't show it as asking.
+- After `allow` or `once`, Android's own "Allow USB debugging?" dialog (`UsbDebuggingActivity`) would stay on the
+  screen. The agent presses Back (`input keyevent 4`) only while `dumpsys window windows` shows that dialog as
+  `mCurrentFocus`, up to 3 times, so Back never reaches the kiosk. Android already has its answer, so closing the
+  dialog doesn't change who gets in.
 - `remove` takes a key out of `adb_keys`, keeping the file's owner, mode and label. A computer that is connected stays
   connected until it disconnects. The installer's key (Kiln's, or the command-line installer's computer) can be
   removed too. Its fingerprint then goes to `$DIR/adb-revoked` (root 0600), so it stays out.

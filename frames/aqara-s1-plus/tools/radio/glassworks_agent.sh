@@ -1914,18 +1914,32 @@ adb_request() { # one request from the app, if there is one
   esac
   adb_list force
 }
+ADB_DIALOG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity
+adb_dialog_close() { # Android's "Allow USB debugging?" stays up after Manage answered it: Back, only while it has the focus
+  # Android has its answer by now, so closing the dialog changes nothing about who gets in. Back goes only to the
+  # dialog: the focus is read first, so it never reaches the kiosk. A few tries, then the log says so.
+  dt_=0
+  while [ $dt_ -lt ${GWA_ADB_DIALOG_TRIES:-3} ]; do
+    df_=$(timeout 5 dumpsys window windows 2>/dev/null | grep -m1 'mCurrentFocus=') || df_=""
+    case "$df_" in *"$ADB_DIALOG}"*) ;; *) return 0 ;; esac
+    timeout 5 input keyevent 4 >/dev/null 2>&1
+    sleep ${GWA_ADB_SETTLE:-2}
+    dt_=$((dt_ + 1))
+  done
+  say "adb: Android's dialog is still open"
+}
 adb_allow() { # id fingerprint [once]
   if ! read -r at_ af_ ak_ < "$ADB_ASK" 2>/dev/null; then adb_answer "$1" error "none-asking"; return 0; fi
   case "$at_" in ''|*[!0-9]*) adb_answer "$1" error "none-asking"; return 0 ;; esac
   [ $(( $(date +%s) - at_ )) -le "$ADB_TTL" ] || { adb_answer "$1" error "none-asking"; return 0; }
   [ "$af_" = "$2" ] || { adb_answer "$1" error "changed"; return 0; }
   adb_revoked "$2" && adb_revoke "$2" drop   # allowed again: the installer's key may come back again
-  if adb_has "$2"; then rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; return 0; fi
+  if adb_has "$2"; then rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_close; return 0; fi
   if [ "$3" = once ]; then   # Android's plain "Allow": this connection only, and no line in adb_keys
     timeout 10 service call adb 1 i32 0 s16 "$ak_" >/dev/null 2>&1 || { adb_answer "$1" error "Android's allowDebugging call failed"; return 0; }
     ( umask 077; printf '%s %s\n' "$at_" "$2" > "$ADB_ONCE" )
     rm -f "$ADB_ASK"; : | adb_put adb-asking
-    adb_answer "$1" ok "once"; return 0
+    adb_answer "$1" ok "once"; adb_dialog_close; return 0
   fi
   # Android's own "Always allow": it answers adbd now (if the computer still waits) and writes the key the first time
   # it sees one. Root holds every permission, MANAGE_DEBUGGING too. Its refusal (another computer asked) is silent.
@@ -1937,7 +1951,7 @@ adb_allow() { # id fingerprint [once]
   fi
   if ! adb_has "$2"; then adb_answer "$1" error "the key isn't in the adb key list after writing it"; return 0; fi
   rm -f "$ADB_ASK"; : | adb_put adb-asking
-  adb_answer "$1" ok "allowed"
+  adb_answer "$1" ok "allowed"; adb_dialog_close
 }
 adb_remove() { # id fingerprint
   adb_has "$2" || { adb_answer "$1" error "not-listed"; return 0; }

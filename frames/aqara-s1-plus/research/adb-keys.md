@@ -274,7 +274,8 @@ On a panel with a frame bundle that has this agent (writes `adb_keys` and one gl
    shows `0`.
 2. Plug in a computer whose key isn't listed. `adb devices` shows it as `unauthorized`, and Manage's Security page
    shows its fingerprint.
-3. Allow it on the page. The computer gets in within a few seconds, and its key is in `adb_keys`.
+3. Allow it on the page. Its key is in `adb_keys`, and Android's dialog on the panel closes. If `adb devices` still
+   shows it as `unauthorized`, unplug it and plug it in again: it gets in.
 4. Remove it on the page. It can't get in the next time it connects.
 
 Undo: `settings delete global adb_allowed_connection_time` (`tools/install.sh --undo` runs it). Remove takes a key
@@ -284,7 +285,8 @@ out of `adb_keys`.
 
 - **Does Allow let a waiting computer in live?** In attempt 7 it took a reconnect, possibly because an earlier
   asking connection had closed first. Try one computer that stays plugged in, and allow it from Manage.
-- **Android's dialog stays on the screen** after Manage answers. Should the agent close it?
+- **Android's dialog stays on the screen** after Manage answers. The agent now presses Back while the dialog has the
+  focus (after attempt 7). **untested** on the panel: run 20f.
 - **USB:** is it the same as TCP? Plug in a computer with a fresh key over USB. The expected answer is yes.
 - **Stock firmware:** stock ships with adb off (`persist.sys.usb.config=none`), so only panels where adb is on are open.
   Glassworks' first boot turns it on.

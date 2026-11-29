@@ -1376,6 +1376,23 @@ now=$(date +%s)
   echo "$((now - 5)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K2"
   echo "$((now - 4)).100  4242  4243 D AdbDebuggingManager: Received public key: $K4"
   echo "$((now - 3)).100  $SSP   900 D AdbDebuggingManager: Received public key: not-a-key me@laptop"; } > /t/logcat.out
+# Android's "Allow USB debugging?": dumpsys window prints /t/focus as the focused window; Back (input keyevent 4,
+# logged in /t/input.calls) closes the dialog, unless /t/dialog-stays.
+DLG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity; KIOSK=sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity
+w "$T/bin/dumpsys" <<'EOF2'
+#!/bin/sh
+[ "$1 $2" = "window windows" ] || exit 1
+echo "WINDOW MANAGER WINDOWS (dumpsys window windows)"
+echo "  mCurrentFocus=Window{4d2a1c u0 $(cat /t/focus 2>/dev/null)}"
+EOF2
+w "$T/bin/input" <<'EOF2'
+#!/bin/sh
+echo "$*" >> /t/input.calls
+[ "$*" = "keyevent 4" ] && [ ! -e /t/dialog-stays ] && echo sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity > /t/focus
+exit 0
+EOF2
+echo "$KIOSK" > /t/focus; rm -f /t/input.calls /t/dialog-stays
+presses() { grep -c 'keyevent 4' /t/input.calls 2>/dev/null || echo 0; }
 adbrun() { LOOPS=${1:-3} helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0; }
 adbreq() { # content [age-seconds]
   mkdir -p "$APP/files/adb"; printf '%s\n' "$1" > "$APP/files/adb/request"; chown -R 10050:10050 "$APP/files/adb"
@@ -1402,11 +1419,12 @@ adbreq "r1 allow $F4"; adbrun
 check "allow names a computer other than the one asking: refused" test "$(result)" = "r1 error changed"
 check "...the request taken" test ! -e "$APP/files/adb/request"
 check "...nothing asked of Android, nothing written" test ! -e /t/adb-calls -a "$(grep -c . "$AK")" = 2
-echo "$AK" > /t/adb-android-writes; adbreq "r2 allow $F2"; adbrun
+echo "$DLG" > /t/focus; echo "$AK" > /t/adb-android-writes; adbreq "r2 allow $F2"; adbrun
 check "allow the computer asking: Android answers it (allowDebugging, always)" test "$(cat /t/adb-calls)" = "$K2"
 check "...ok" test "$(result)" = "r2 ok allowed"
 check "...its key in adb_keys once (Android wrote it)" test "$(grep -cxF "$K2" "$AK")" = 1
 check "...on the list" grep -qxF "added $F2 $K2" "$AP/adb-keys"
+check "...and Android's dialog closed: one Back, while it had the focus" test "$(presses)/$(cat /t/focus)" = "1/$KIOSK"
 cp "$AK" "$AK.one"; echo "$K2" >> "$AK"; touch -d '@1' "$AK"; adbrun 1
 check "a key twice in adb_keys (Android wrote it again): listed once" test "$(grep -c " $F2 " "$AP/adb-keys")" = 1
 cat "$AK.one" > "$AK"; rm -f "$AK.one"
@@ -1416,16 +1434,20 @@ echo "$((now - 2)).100  $SSP   900 D AdbDebuggingManager: Received public key: $
 check "a new computer asks" test "$(asking)" = "$F5"
 adbreq "r3 allow $F5"; adbrun
 check "allowed where Android writes nothing (it knew the key): the agent writes it" test "$(result)/$(grep -cxF "$K5" "$AK")" = "r3 ok allowed/1"
+check "...no dialog in focus (the kiosk is): no Back" test "$(presses)" = 1
 check "...adb_keys keeps its owner and mode" test "$(stat -c %u:%g:%a "$AK")" = 1000:2000:640
 check "...and the keys it had" sh -c "grep -qxF '$K1' '$AK' && grep -qxF '$K2' '$AK' && grep -qxF '$K3' '$AK'"
 echo "$(($(date +%s) - 1)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K4" >> /t/logcat.out; adbrun
-adbreq "r3b once $F4"; adbrun
+echo "$DLG" > /t/focus; adbreq "r3b once $F4"; adbrun
 check "once: Android answers it for this connection only (allowDebugging, not always)" test "$(cat /t/adb-once-calls 2>/dev/null)" = "$K4"
 check "...ok once, nothing written, no longer asking" test "$(result)/$(grep -cxF "$K4" "$AK")/$(asking)" = "r3b ok once/0/"
+check "...Android's dialog closed" test "$(presses)/$(cat /t/focus)" = "2/$KIOSK"
 echo "$(date +%s).200  $SSP   900 D AdbDebuggingManager: Received public key: $K4" >> /t/logcat.out; sleep 1; adbrun
 check "...and when it connects again (a new log line), it asks again" test "$(asking)" = "$F4"
-adbreq "r3c once $F4"; adbrun
+echo "$DLG" > /t/focus; touch /t/dialog-stays; adbreq "r3c once $F4"; adbrun
 check "...once again: answered, nothing written" test "$(result)/$(grep -cxF "$K4" "$AK")/$(asking)" = "r3c ok once/0/"
+check "...a dialog that stays open: three Backs, then the log says so" sh -c "test \$(grep -c 'keyevent 4' /t/input.calls) = 5 && grep -q \"Android's dialog is still open\" /t/log"
+rm -f /t/dialog-stays; echo "$KIOSK" > /t/focus
 adbreq "r4 allow $F5" 200; adbrun 1
 check "a request over 2 minutes old: ignored" has "$(result)" "r4 error too old ("
 adbreq "r5 allow $F3"; adbrun 1
@@ -1454,6 +1476,7 @@ grep -vxF "$K1" "$AK" > "$AK.t"; cat "$AK.t" > "$AK"; rm -f "$AK.t"; adbrun 1
 check "...so it comes back the next time Android drops it" test "$(grep -cxF "$K1" "$AK")" = 1
 pkill -x system_server 2>/dev/null; mv "$T/boot-adb-keys.bak" "$TB/glassworks_adb_keys"
 rm -rf "$AP" "$T/adb" "$APP/files/adb" /t/logcat.out /t/logcat.args /t/adb-calls /t/adb-once-calls "$T/bin/logcat" /data/s1kiosk/radio/adb-once "$T/settings.global.adb_allowed_connection_time"
+rm -f "$T/bin/dumpsys" "$T/bin/input" /t/focus /t/input.calls /t/dialog-stays
 
 # ------------------------------------------------------------------------- setup hotspot portal
 # #197: while hostapd runs and the kiosk (uid 10050) has its DNS (udp:8053) and redirect (tcp:8098)

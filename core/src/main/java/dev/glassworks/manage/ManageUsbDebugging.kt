@@ -101,8 +101,9 @@ class ManageUsbDebugging(
 
     /** What the last allow or remove did, as the page says it. */
     enum class Result(val key: String, val ok: Boolean, val text: String) {
-        ONCE("once", true, "Allowed for this connection, and Android didn't refuse it. If the computer is still plugged in, it gets in within a few seconds."),
-        FROM_NOW_ON("allowed", true, "Allowed, and Android didn't refuse it. If the computer is still plugged in, it gets in within a few seconds, and each time it connects."),
+        // Some adbd builds let the waiting computer in only when it connects again (the S1's, after an earlier computer asked).
+        ONCE("once", true, "Allowed for this connection, and Android didn't refuse it. If adb still says unauthorized after a few seconds, plug the computer in again and allow it with Let it in each time it connects turned on."),
+        FROM_NOW_ON("allowed", true, "Allowed, and Android didn't refuse it. It gets in each time it connects. If adb still says unauthorized after a few seconds, unplug the computer and plug it in again."),
         REMOVED("removed", true, "Removed. That computer can't get in the next time it connects."),
         CHANGED("changed", false, "Another computer asked since this page showed. Check its fingerprint, then allow it again."),
         NONE("none", false, "No computer is asking now. Plug it in again, then reload this page."),
