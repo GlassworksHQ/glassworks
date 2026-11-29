@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -316,6 +317,11 @@ class TileSourcePortTest {
         assertEquals(0.1f / 14f, name.letterSpacing, 1e-6f)
         assertEquals(0.4f / 12f, state.letterSpacing, 1e-6f)
         for (t in listOf(name, state)) assertTrue(t.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG != 0)
+        // Back to `normal`: the paint is no longer linear, so a re-rendered view measures as a fresh one does.
+        name.setCssLetterSpacing(0f)
+        assertEquals(0, name.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG)
+        val paint = android.graphics.Paint().apply { setCssLetterSpacing(0.01f); setCssLetterSpacing(0f) }
+        assertEquals(0, paint.flags and android.graphics.Paint.LINEAR_TEXT_FLAG)
     }
 
     @Test

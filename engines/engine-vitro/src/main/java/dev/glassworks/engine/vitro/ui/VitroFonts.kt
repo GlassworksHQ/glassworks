@@ -237,11 +237,12 @@ class VitroFontContext(base: Context, val fontFamily: String) : ContextWrapper(b
  */
 fun TextView.setCssLetterSpacing(em: Float) {
     letterSpacing = em
-    if (em != 0f) paintFlags = paintFlags or Paint.LINEAR_TEXT_FLAG
+    // Set and cleared from the spacing alone, so a view re-rendered to `normal` measures as a fresh one does.
+    paintFlags = if (em != 0f) paintFlags or Paint.LINEAR_TEXT_FLAG else paintFlags and Paint.LINEAR_TEXT_FLAG.inv()
 }
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
 fun Paint.setCssLetterSpacing(em: Float) {
     letterSpacing = em
-    if (em != 0f) flags = flags or Paint.LINEAR_TEXT_FLAG
+    flags = if (em != 0f) flags or Paint.LINEAR_TEXT_FLAG else flags and Paint.LINEAR_TEXT_FLAG.inv()
 }
