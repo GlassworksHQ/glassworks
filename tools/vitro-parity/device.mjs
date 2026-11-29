@@ -365,7 +365,15 @@ async function main() {
   };
   await reverse();
 
-  await shell('logcat -c').catch(() => {});
+  // Each app start's log, read and cleared when it ends (the clock is set back to the fake's instant before every
+  // screen, so timestamps can't tell one start's lines from another's): what a crash or a hang left, its stack
+  // included, can't scroll out of a ring buffer filled by later screens.
+  const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
+    'AndroidRuntime:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+  /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
+  const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
+  const launchLogs = [];
+  await shell('logcat -b all -c').catch(() => {});
   const t0 = Date.now();
   let launches = 0;
   let lost = null;
@@ -399,6 +407,10 @@ async function main() {
       const code = await new Promise((ok) => child.on('exit', ok));
       clearInterval(watchdog);
       const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
+      // This start's log, before a system restart below can lose it; then cleared for the next start.
+      const launchLog = await withTimeout(shell(LAUNCH_LOG), 20000).catch(() => '');
+      launchLogs.push(`--------- app start ${launches}${current ? ` (stopped in ${current.id})` : ''}\n${launchLog}`);
+      await withTimeout(shell('logcat -b all -c'), 15000).catch(() => {});
       // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
       // restarted adbd forgets its reverse ports), and only then draw the next screen.
       if (code !== 0) {
@@ -413,10 +425,23 @@ async function main() {
       if (current) {
         const b = current;
         const why = stopped || !crashed ? 'timeout' : 'crash';
-        const tail = (await withTimeout(shell('logcat -d -t 400 *:E'), 20000).catch(() => '')).split('\n').filter((l) => /FATAL|AndroidRuntime|VitroDeviceParity|Exception/.test(l)).slice(-30).join('\n');
+        const tail = launchLog.split('\n').filter((l) => CRASH_LINE.test(l)).slice(-60).join('\n');
+        b.attempts = (b.attempts || 0) + 1;
+        const dir = join(out, b.id);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, `${why}-logcat-${b.attempts}.txt`), launchLog);
         if (b.cases.length === 1) {
-          failures[b.cases[0]] = { why, batch: b.id, log: tail.slice(0, 4000) };
-          console.warn(`  ${b.cases[0]}: ${why} on its own: failed`);
+          // A card alone is drawn once more after a fresh app start (the loop starts one for every screen): a crash
+          // that follows the emulator's state after an earlier screen's crash, not the card, goes away. Twice, it
+          // fails, with the last lines of its log.
+          if (tail) console.warn(`  ${b.id} ${why}, its log:\n${tail.split('\n').slice(-25).map((l) => `    ${l}`).join('\n')}`);
+          if (b.attempts < 2) {
+            queue.unshift(b);
+            console.warn(`  ${b.cases[0]}: ${why} on its own: drawing it once more after a fresh app start`);
+          } else {
+            failures[b.cases[0]] = { why, batch: b.id, attempts: b.attempts, log: tail.slice(-4000) };
+            console.warn(`  ${b.cases[0]}: ${why} on its own, twice: failed`);
+          }
         } else {
           // Its cards stay the current screen's until the redraw is queued: if that fails, they're failures, not lost.
           try {
@@ -446,10 +471,10 @@ async function main() {
     server.close();
     try { fake.child.kill(); } catch {}
   }
-  // What the app, Gecko and the page logged: the first place to look when a screen isn't ready.
+  // What the app, Gecko and the page logged, app start by app start, with what Android said about a crash (the
+  // stack, a native fault, a kill): the first place to look when a screen isn't ready or a card fails.
   try {
-    const lc = await withTimeout(shell('logcat -d -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W AndroidRuntime:E *:S'), 20000);
-    writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), lc.split('\n').slice(-4000).join('\n'));
+    writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), launchLogs.join('\n').split('\n').slice(-20000).join('\n'));
   } catch (e) { console.warn(`  logcat: ${e.message}`); }
   const summary = {
     frame: frame.id, shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
