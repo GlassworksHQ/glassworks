@@ -139,7 +139,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // around 42 px controls.
         val column = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            if (horizontal) setPadding(ctx.px(10f), ctx.px(10f), ctx.px(10f), ctx.px(10f))
+            // Beside the controls (horizontal): the state item's 10 px above and below. Its sides are the state item's
+            // own padding and the actions' end padding (below), as in Mushroom.
+            if (horizontal) setPadding(0, ctx.px(10f), 0, ctx.px(10f))
             // Beside the controls (horizontal), the badge's overflow lands in this padding instead.
             clipChildren = false
             clipToPadding = false
@@ -175,8 +177,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
                 }, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply { marginEnd = ctx.px(10f) })
             }
             addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            // The state item keeps its own 10 px end padding inside its half (HA: a 129 px info box in a 400 px card).
-            if (horizontal) setPadding(0, 0, ctx.px(10f), 0)
+            // mushroom-state-item's container keeps its 10 px (`--spacing`) on both sides inside its half (HA: a 129 px
+            // info box in a 400 px card).
+            if (horizontal) setPadding(ctx.px(10f), 0, ctx.px(10f), 0)
         }
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -187,7 +190,11 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             clipToPadding = false
             addView(stateItem, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             // The state item's own 10 px end padding is the gap: a slider starts right after it (mushroom-light-horizontal).
-            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            // mushroom-card's `.container.horizontal > *` are `flex: 1` (a 0 basis) and the actions keep their 10 px end
+            // padding (`--control-spacing`) in a border box, so the halves split what that padding leaves: the state
+            // item is (width - 10) / 2 wide and the slider starts 5 px left of the middle. A margin, which the weights
+            // share out after, is that padding here.
+            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(10f) })
         }
         if (hideName) primary.visibility = GONE
         if (hideState) secondary.visibility = GONE
@@ -669,7 +676,9 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val cleaning = s?.state == "cleaning"
         startPauseIcon.setIcon(if (cleaning) "mdi:pause" else "mdi:play", ctx.theme.primaryTextColor)
         startPause?.contentDescription = if (cleaning) "Pause" else "Start"
-        controls.visibility = if (s == null || s.isUnavailable) GONE else VISIBLE
+        // Mushroom's `isCommandsControlVisible`: no `commands`, no actions block at all. Shown empty, its 12 px bottom
+        // padding took the height the state item centers in, and cut the state line ("Docked") at the card's edge.
+        controls.visibility = if (commands.isEmpty() || s == null || s.isUnavailable) GONE else VISIBLE
     }
 
     private companion object {
