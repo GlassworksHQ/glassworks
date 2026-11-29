@@ -369,7 +369,7 @@ async function main() {
   // screen, so timestamps can't tell one start's lines from another's): what a crash or a hang left, its stack
   // included, can't scroll out of a ring buffer filled by later screens.
   const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
-    'AndroidRuntime:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+    'AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
   /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
   const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
   const launchLogs = [];
@@ -430,6 +430,10 @@ async function main() {
         const dir = join(out, b.id);
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, `${why}-logcat-${b.attempts}.txt`), launchLog);
+        // What `am instrument` said: a test that threw (FAILURES!!!) has its stack here, not in the app's log.
+        writeFileSync(join(dir, `${why}-instrument-${b.attempts}.txt`), log);
+        const stack = log.split('\n').filter((l) => /^(INSTRUMENTATION_STATUS: stack=|\s+at |Caused by|[\w.]+(Exception|Error)\b|shortMsg|longMsg)/.test(l)).slice(0, 25);
+        if (stack.length) console.warn(`  ${b.id} ${why}, what the test runner said:\n${stack.map((l) => `    ${l}`).join('\n')}`);
         if (b.cases.length === 1) {
           // A card alone is drawn once more after a fresh app start (the loop starts one for every screen): a crash
           // that follows the emulator's state after an earlier screen's crash, not the card, goes away. Twice, it
@@ -439,7 +443,7 @@ async function main() {
             queue.unshift(b);
             console.warn(`  ${b.cases[0]}: ${why} on its own: drawing it once more after a fresh app start`);
           } else {
-            failures[b.cases[0]] = { why, batch: b.id, attempts: b.attempts, log: tail.slice(-4000) };
+            failures[b.cases[0]] = { why, batch: b.id, attempts: b.attempts, log: [stack.join('\n'), tail].filter(Boolean).join('\n').slice(-4000) };
             console.warn(`  ${b.cases[0]}: ${why} on its own, twice: failed`);
           }
         } else {
