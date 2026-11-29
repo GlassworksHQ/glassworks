@@ -195,6 +195,22 @@ class MushroomTemplateSourceTest {
     }
 
     @Test
+    fun aNameIsNotThePrimaryLine() {
+        // Mushroom 5.3.0's template card reads `primary` alone: `name` draws nothing, so the card is icon-only.
+        val c = TileCardView(ctx(), card("""{"type": "custom:mushroom-template-card", "name": "Hall", "icon": "mdi:door"}"""))
+        assertFalse(all(c).filterIsInstance<android.widget.TextView>().any { it.text?.toString() == "Hall" })
+    }
+
+    @Test
+    fun aJsonNullIsNoContentForTheGrid() {
+        fun rows(json: String) = dev.glassworks.engine.vitro.ui.HaGridSize.defaults(card(json)).rows
+        // A YAML `primary:` with no value is a JSON null: no line, so no vertical extra row and no content row.
+        assertEquals(1, rows("""{"type": "custom:mushroom-template-card", "vertical": true, "icon": "mdi:sofa", "primary": null}"""))
+        assertEquals(null, rows("""{"type": "custom:mushroom-template-card", "primary": null}"""))
+        assertEquals(2, rows("""{"type": "custom:mushroom-template-card", "vertical": true, "icon": "mdi:sofa", "primary": "Sofa"}"""))
+    }
+
+    @Test
     fun theWeatherChipSaysUnknownForAMissingTemperature() {
         val chip = JSONObject("""{"type": "weather", "show_conditions": true, "show_temperature": true}""")
         assertEquals("Unavailable \u2E31 Unknown", weatherChipLabel(chip, EntityState("weather.home", "unavailable", emptyMap())))

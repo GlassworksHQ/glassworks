@@ -365,7 +365,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
                 "custom:mushroom-template-card" -> {
                     // template-card.ts getGridOptions: a row with any content, and a vertical card one more when it has
                     // a primary line (or a secondary and no icon); `multiline_secondary` leaves the rows to the content.
-                    fun has(k: String) = raw.optString(k).isNotBlank()
+                    // A JSON null is no content (org.json's optString would say "null"), as the card itself reads it.
+                    fun has(k: String) = !raw.isNull(k) && raw.optString(k).isNotBlank()
                     val hasContent = has("icon") || has("picture") || has("primary") || has("secondary")
                     // migrateTemplateCardConfig: `layout` sets `vertical` only when `vertical` isn't set.
                     val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
