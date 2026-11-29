@@ -73,8 +73,8 @@ async function waitForSystem() {
   const t0 = Date.now();
   while (Date.now() - t0 < 240000) {
     try {
-      const booted = (await shell('getprop sys.boot_completed')).trim() === '1';
-      if (booted && /package:/.test(await shell('pm path android'))) return;
+      const booted = (await withTimeout(shell('getprop sys.boot_completed'), 15000)).trim() === '1';
+      if (booted && /package:/.test(await withTimeout(shell('pm path android'), 15000))) return;
     } catch { /* adbd restarting */ }
     await new Promise((r) => setTimeout(r, 3000));
   }
@@ -85,13 +85,40 @@ async function waitForSystem() {
 async function waitOrReboot() {
   try {
     await waitForSystem();
+    return;
   } catch (e) {
     console.warn(`  ${e.message}: rebooting the emulator`);
-    await adb('reboot').catch(() => {});
-    await new Promise((r) => setTimeout(r, 10000));
-    await adb('wait-for-device');
-    await waitForSystem();
   }
+  try {
+    // A bounded wait: a wedged emulator never answers `wait-for-device`.
+    await withTimeout(adb('reboot'), 30000).catch(() => {});
+    await new Promise((r) => setTimeout(r, 10000));
+    await withTimeout(adb('wait-for-device'), 120000);
+    await waitForSystem();
+    return;
+  } catch (e) {
+    if (!process.env.EMULATOR_CMD) throw e;
+    console.warn(`  ${e.message}: starting the emulator again`);
+  }
+  await restartEmulator();
+}
+
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms / 1000} s`)), ms))]);
+
+/**
+ * The last way back from an emulator whose GPU emulation wedged (its screen grabber stuck, `adb reboot` unanswered):
+ * stop its process and start the same AVD again with EMULATOR_CMD (CI passes the emulator runner's own command). The
+ * AVD keeps its data, so the app stays installed.
+ */
+async function restartEmulator() {
+  await withTimeout(adb('emu', 'kill'), 20000).catch(() => {});
+  await run('pkill', ['-9', '-f', 'qemu-system']).catch(() => {});
+  await new Promise((r) => setTimeout(r, 5000));
+  const child = spawn('sh', ['-c', process.env.EMULATOR_CMD], { stdio: 'ignore', detached: true });
+  child.unref();
+  await withTimeout(adb('wait-for-device'), 300000);
+  await waitForSystem();
+  console.warn('  the emulator is back');
 }
 
 /** A case id glob (`m-tile-*`) as a RegExp. */
@@ -153,7 +180,7 @@ async function main() {
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
   // time zone, animations and automatic time off, the screen's size and density.
   const prepare = async () => {
-    await adb('wait-for-device');
+    await withTimeout(adb('wait-for-device'), 120000).catch(() => {});
     await waitOrReboot();
     // After the boot: a reboot starts adbd as the shell user again.
     await adb('root').catch(() => {});
@@ -201,11 +228,15 @@ async function main() {
   const queue = [...mine];
   /** Cases whose own screen Vitro handed to HA's frontend on the device. */
   const frontend = {};
-  /** Draws [b] again as two screens, in front of the queue: a crash, a hang or a frontend card ends up alone. */
+  /**
+   * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
+   * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
+   */
   const splitAgain = async (b, why) => {
-    const parts = halves(b.cases).map((ids, k) => {
+    const groups = why === 'frontend' ? halves(b.cases) : b.cases.map((id) => [id]);
+    const parts = groups.map((ids, k) => {
       const cs = ids.map((id) => byId.get(id));
-      const id = `${b.id}${'ab'[k]}`;
+      const id = why === 'frontend' ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs) };
     });
     for (const p of parts) views.set(p.id, p);
@@ -322,6 +353,7 @@ async function main() {
   await shell('logcat -c').catch(() => {});
   const t0 = Date.now();
   let launches = 0;
+  let lost = null;
   try {
     while (queue.length || current) {
       launches++;
@@ -334,6 +366,8 @@ async function main() {
       let stopped = false;
       const watchdog = setInterval(() => {
         // Each engine has the screen's budget (`--timeout`) inside the app; past both plus a minute, it's stuck.
+        // Stopped and still running a minute later: the device doesn't answer, so the instrumentation never ends.
+        if (stopped && Date.now() - currentStart > 2 * timeoutMs + 120000) { try { child.kill('SIGKILL'); } catch {} }
         if (current && !stopped && Date.now() - currentStart > 2 * timeoutMs + 60000) {
           stopped = true;
           // What the stuck screen shows and what the app logged, before it's stopped: the first place to look.
@@ -353,7 +387,7 @@ async function main() {
       // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
       // restarted adbd forgets its reverse ports), and only then draw the next screen.
       if (code !== 0) {
-        const up = await shell('pm path android').then((o) => /package:/.test(o)).catch(() => false);
+        const up = await withTimeout(shell('pm path android'), 15000).then((o) => /package:/.test(o)).catch(() => false);
         if (!up || /Can't connect to activity manager|device offline|not found/.test(log)) {
           console.warn("  the emulator's system restarted: waiting for it, then setting it up again");
           await prepare();
@@ -377,18 +411,24 @@ async function main() {
       }
       if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
     }
+  } catch (e) {
+    // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
+    console.error(`device parity: ${e.message}`);
+    for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
+    current = null;
+    queue.length = 0;
+    lost = e;
   } finally {
-    await adb('reverse', '--remove', `tcp:${controlPort}`).catch(() => {});
-    await adb('reverse', '--remove', `tcp:${fakePort}`).catch(() => {});
-    await shell(`am force-stop ${PKG}`).catch(() => {});
-    await shell('wm size reset').catch(() => {});
-    await shell('wm density reset').catch(() => {});
+    for (const cleanup of [() => adb('reverse', '--remove', `tcp:${controlPort}`), () => adb('reverse', '--remove', `tcp:${fakePort}`),
+      () => shell(`am force-stop ${PKG}`), () => shell('wm size reset'), () => shell('wm density reset')]) {
+      await withTimeout(cleanup(), 15000).catch(() => {});
+    }
     server.close();
     try { fake.child.kill(); } catch {}
   }
   // What the app, Gecko and the page logged: the first place to look when a screen isn't ready.
   try {
-    const lc = await shell('logcat -d -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W AndroidRuntime:E *:S');
+    const lc = await withTimeout(shell('logcat -d -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W AndroidRuntime:E *:S'), 20000);
     writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), lc.split('\n').slice(-4000).join('\n'));
   } catch (e) { console.warn(`  logcat: ${e.message}`); }
   const summary = {

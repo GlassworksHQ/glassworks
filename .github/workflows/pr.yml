@@ -805,9 +805,12 @@ jobs:
           disk-size: 4096M
           ram-size: 4096M
           # The S1's width at its density, and a tall screen so a batch of cards fits one screenshot (device.mjs sets
-          # the same with wm size/density); the fake HA's time zone.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago
-          script: node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --frames s1 --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
+          # the same with wm size/density); the fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
+          # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
+          # even `adb reboot` unanswered) on three shards of #1064's first full runs.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago
+          # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
+          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --frames s1 --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
