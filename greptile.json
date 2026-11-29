@@ -1,0 +1,3 @@
+{
+  "ignorePatterns": "engines/engine-vitro/src/test/parity/refs/**\nengines/engine-vitro/src/test/parity/corpus/**\nengines/engine-vitro/src/test/parity/assets/**\nengines/engine-vitro/src/test/parity/fixtures/**\nengines/engine-vitro/src/test/parity/branches.json\nengines/engine-vitro/src/test/parity/layout.json\ntools/vitro-parity/hacore-*.json\nframes/*/clarity/report.json\ncore/src/main/assets/setup/**\npackages/frame-card/src/panes.generated.ts\nkiln/packages/bootpatch/src/wasm/bootpatch.wasm\nbranding/glass-tile/outputs.json\nbranding/lululemon-mirror/outputs.json\n**/package-lock.json\n**/Cargo.lock\n**/src/test/resources/**\n**/*.png\n**/*.webp\n**/*.jpg\n**/*.bmp\n**/*.zip\n**/*.gz\n**/*.wasm\n**/*.ttf\n**/*.otf\n**/*.woff2\n**/*.wav"
+}
