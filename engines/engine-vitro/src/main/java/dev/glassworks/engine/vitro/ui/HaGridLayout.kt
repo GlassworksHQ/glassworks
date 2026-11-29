@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -452,7 +453,9 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
         }
 
         /** The minimum size a card type reports from `getGridOptions()`: entity and sensor 6 x 2, the graphs 6 wide. */
-        fun minimums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize = when (card.type) {
+        fun minimums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize =
+            // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): its minimums.
+            if (HaConfigErrors.of(card) != null) HaGridSize(6, 1) else when (card.type) {
             // hui-tile-card's getGridOptions: `min_columns` 6 (12 with inline features, 3 when vertical) and `min_rows`
             // its own rows, so a smaller `grid_options` is clamped up to them.
             // A tile without an entity is HA's error card (setConfig threw): hui-error-card's minimums.
@@ -523,6 +526,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
         /** What each card type reports from `getGridOptions()` (HA 2026.11, Mushroom 5). */
         fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize {
             val raw = card.raw
+            // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): 6 columns, 1 row.
+            if (HaConfigErrors.of(card) != null) return HaGridSize(6, 1)
             return when (card.type) {
                 "clock" -> {
                     val size = raw.optString("clock_size", "small")

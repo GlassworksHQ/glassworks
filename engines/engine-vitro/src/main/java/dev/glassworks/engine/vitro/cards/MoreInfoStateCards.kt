@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /**
  * The state row of HA's default More Info view (`ha-more-info-info`'s `state-card-content`, frontend 20261125.1) for
@@ -334,7 +335,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
-            letterSpacing = 0.25f / 14f
+            setCssLetterSpacing(0.25f / 14f)
         }
         private val arrow = MdiIconView(ctx.context)
         private var options: List<Pair<String, String>> = emptyList()
