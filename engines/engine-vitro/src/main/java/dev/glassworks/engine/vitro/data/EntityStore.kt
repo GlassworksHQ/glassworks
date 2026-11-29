@@ -53,6 +53,8 @@ data class EntityState(
             "media_player" -> state != "standby" && state != "off" && !isUnavailable
             "person", "device_tracker" -> state == "home"
             "vacuum" -> state !in setOf("idle", "docked", "paused", "off") && !isUnavailable
+            // HA 2026.12's timer list: its state is the number of timers running.
+            "timer_list" -> state != "0" && !isUnavailable && state != "off"
             else -> state == "on" || state == "active" || state == "open"
         }
 
@@ -131,7 +133,7 @@ data class EntityState(
     }
 
     /**
-     * HA's `computeStateDisplay` for a date or a time (frontend 20261028.5): a `date`, `input_datetime` or `time`
+     * HA's `computeStateDisplay` for a date or a time (frontend 20261125.1): a `date`, `input_datetime` or `time`
      * state in the panel's own zone, and a timestamp state ([isTimestampState]) with `formatDateTime`. Text that
      * isn't a date stays as it is, as HA's `try` around the formatter leaves it. Null for any other state.
      */
@@ -233,7 +235,7 @@ data class EntityState(
  */
 private val NUMBER_DOMAINS = setOf("number", "input_number", "counter")
 
-/** HA's TIMESTAMP_STATE_DOMAINS (frontend 20261028.5): domains whose state is the time of their last event. */
+/** HA's TIMESTAMP_STATE_DOMAINS (frontend 20261125.1): domains whose state is the time of their last event. */
 private val TIMESTAMP_DOMAINS = setOf(
     "ai_task", "button", "conversation", "event", "image", "infrared", "input_button", "notify", "radio_frequency",
     "scene", "stt", "tag", "tts", "wake_word", "datetime",

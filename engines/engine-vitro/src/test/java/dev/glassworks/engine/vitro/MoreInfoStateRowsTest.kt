@@ -40,7 +40,7 @@ import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowPopupMenu
 
 /**
- * The state rows of HA's default More Info view that Vitro's sheet draws ([MoreInfoStateCard], frontend 20261028.5):
+ * The state rows of HA's default More Info view that Vitro's sheet draws ([MoreInfoStateCard], frontend 20261125.1):
  * a select's menu, a button's Press, an alert's toggle, an event's last event, the display row when unavailable; and
  * a logbook card entry's tap, which hands off to HA's own dialog. The parity cases `more-info-select`,
  * `more-info-input-select`, `more-info-button`, `more-info-input-button`, `more-info-alert-*` and `more-info-event`

@@ -1,0 +1,35 @@
+{
+ "title": "Tile: an open gate without a position (HA 2026.12: gate icons, its open button stays enabled, blue)",
+ "expect": {
+  "cover.side_gate": "open"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "cover.side_gate",
+  "features": [
+   {
+    "type": "cover-open-close"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "cover.side_gate": {
+    "state": "open",
+    "last_changed": "-48m",
+    "attributes": {
+     "device_class": "gate",
+     "friendly_name": "Side Gate",
+     "supported_features": 11
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.side_gate",
+    "pl": "template",
+    "en": "Side Gate"
+   }
+  ]
+ }
+}

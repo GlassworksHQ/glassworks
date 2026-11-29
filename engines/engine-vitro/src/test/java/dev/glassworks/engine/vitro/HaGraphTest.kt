@@ -196,10 +196,14 @@ class HaGraphTest {
             HaTimelineChart.Segment("off", "Off", 100.0, 130.0),
             HaTimelineChart.Segment("on", "On", 130.0, 400.0),
         )
-        // 200 ms frames: the first frame is mostly "on", so the short "off" disappears into it.
-        val out = HaTimelineChart.downSample(segs, 200.0)
+        // HA 2026.11: 200 ms frames, the first frame is mostly "on", so the short "off" disappears into it.
+        val out = HaTimelineChart.downSample(segs, 200.0, keepRuns = false)
         assertEquals(listOf("on"), out.map { it.state })
         assertEquals(400.0, out.single().end, 0.0)
+        // HA 2026.12: the run's last frame touches the long "on" after it, so it takes the other state ("off"): the
+        // run doesn't disappear into its neighbour.
+        val kept = HaTimelineChart.downSample(segs, 200.0)
+        assertEquals(listOf("off" to (0.0 to 130.0), "on" to (130.0 to 400.0)), kept.map { it.state to (it.start to it.end) })
     }
 
     @Test

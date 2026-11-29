@@ -1256,7 +1256,7 @@ ha-card.vitro-fallback { padding: 12px 16px; }
 </style>
 <script>
 // Minimal HA custom-element shims for GeckoView Micro-Islands (zero HA SPA).
-// ha-card as HA's is (frontend 20261028.5, ha-card.ts): its look in its own shadow root (:host), so it holds wherever
+// ha-card as HA's is (frontend 20261125.1, ha-card.ts): its look in its own shadow root (:host), so it holds wherever
 // the card puts it, in the card's shadow root too, where a rule in this page never reaches (it used to have no
 // background, corners or border there). HA's core tokens aren't in this page: their values are the fallbacks.
 if (!customElements.get('ha-card')) {
@@ -1855,7 +1855,7 @@ function askRegistries() {
 // True once the registries came: before that, names are HA's own "without context" ones (the friendly name).
 let registriesIn = false;
 
-// HA's formatEntityName (common/entity/compute_entity_name_display.ts, frontend 20261028.5): an entity's name made of
+// HA's formatEntityName (common/entity/compute_entity_name_display.ts, frontend 20261125.1): an entity's name made of
 // its own name, its device's, its parent device's, its area's and its floor's, from the registries, as a card's `name`
 // config asks (a string, one item or a list of { type } / { type: 'text', text } items). Mushroom 5.3 names every
 // entity with it on HA 2026.4 and later.
@@ -2106,7 +2106,7 @@ function vitroStateLabel(stateObj, state) {
     vitroLocalize('component.' + domain + '.entity_component._.state.' + state);
 }
 
-// HA's computeStateDisplay and computeStateToParts (common/entity/compute_state_display.ts, frontend 20261028.5):
+// HA's computeStateDisplay and computeStateToParts (common/entity/compute_state_display.ts, frontend 20261125.1):
 // numbers in the user's format with the registry's display precision and the translated unit, money in its
 // currency, dates, times and timestamps in the user's language and time zone, then HA's translated state, then the
 // state as it is. A duration in minutes, hours or days reads as one ("1h 30m"), through format-duration.js.

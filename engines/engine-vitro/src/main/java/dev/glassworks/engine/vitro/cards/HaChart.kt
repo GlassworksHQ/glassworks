@@ -32,7 +32,7 @@ import kotlin.math.round
 import kotlin.math.sqrt
 
 /**
- * What Home Assistant's charts get from ECharts 6.1.0 (the version frontend 20261028.4 bundles), ported for the
+ * What Home Assistant's charts get from ECharts 6.1.0 (the version frontend 20261125.1 bundles, as 20261028.x did), ported for the
  * history and statistics graphs: the nice value scale (`util/number.ts` `nice`, `coord/axisNiceTicks.ts`), the
  * calendar-aligned time ticks (`scale/Time.ts`), label overlap hiding (`label/labelLayoutHelper.ts`), step lines
  * (`chart/line/helper.ts`) and the smoothed polyline (`chart/line/poly.ts`). Plus HA's own axis rules

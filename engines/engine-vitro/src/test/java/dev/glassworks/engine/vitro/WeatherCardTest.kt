@@ -120,17 +120,33 @@ class WeatherCardTest {
     }
 
     @Test
-    fun extremaKeepHasFalsyChecks() {
+    fun extremaBefore202612KeepHasFalsyChecks() {
         val now = System.currentTimeMillis()
         fun day(n: Int, t: Double?, low: Double?) = ForecastDay(iso(n, now), "sunny", t, low, null, null)
+        fun extrema(vararg days: ForecastDay) = WeatherCardView.extrema(days.toList(), now, since202612 = false)
         // Today's entries only, up to the first that isn't today.
-        assertEquals(15.0 to 3.0, WeatherCardView.extrema(listOf(day(0, 12.0, 3.0), day(0, 15.0, 5.0), day(1, 30.0, -9.0)), now))
+        assertEquals(15.0 to 3.0, extrema(day(0, 12.0, 3.0), day(0, 15.0, 5.0), day(1, 30.0, -9.0)))
         // No templow: the temperature is the low.
-        assertEquals(12.0 to 7.0, WeatherCardView.extrema(listOf(day(0, 12.0, null), day(0, 7.0, null)), now))
-        // A 0 °C high or low is "none" in HA's JavaScript (`!tempHigh`), so it never shows.
-        assertEquals(null to 4.0, WeatherCardView.extrema(listOf(day(0, 0.0, 4.0)), now))
+        assertEquals(12.0 to 7.0, extrema(day(0, 12.0, null), day(0, 7.0, null)))
+        // A 0 °C high or low is "none" in HA 2026.11's JavaScript (`!tempHigh`), so it never shows.
+        assertEquals(null to 4.0, extrema(day(0, 0.0, 4.0)))
         // A forecast that starts tomorrow has no extrema at all.
-        assertEquals(null to null, WeatherCardView.extrema(listOf(day(1, 12.0, 3.0)), now))
+        assertEquals(null to null, extrema(day(1, 12.0, 3.0)))
+    }
+
+    @Test
+    fun extremaFrom202612CountZeroAndSkipMissingTemperatures() {
+        val now = System.currentTimeMillis()
+        fun day(n: Int, t: Double?, low: Double?) = ForecastDay(iso(n, now), "sunny", t, low, null, null)
+        fun extrema(vararg days: ForecastDay) = WeatherCardView.extrema(days.toList(), now)
+        assertEquals(15.0 to 3.0, extrema(day(0, 12.0, 3.0), day(0, 15.0, 5.0), day(1, 30.0, -9.0)))
+        assertEquals(12.0 to 7.0, extrema(day(0, 12.0, null), day(0, 7.0, null)))
+        // HA 2026.12's getWeatherExtrema: a 0 °C high (or low) is a value.
+        assertEquals(0.0 to 4.0, extrema(day(0, 0.0, 4.0)))
+        assertEquals(2.0 to 0.0, extrema(day(0, 2.0, 0.0)))
+        // An hour without a temperature is skipped, not taken as the high.
+        assertEquals(5.0 to -1.0, extrema(day(0, null, null), day(0, 5.0, -1.0)))
+        assertEquals(null to null, extrema(day(1, 12.0, 3.0)))
     }
 
     @Test
