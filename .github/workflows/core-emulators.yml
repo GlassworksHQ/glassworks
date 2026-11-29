@@ -80,6 +80,12 @@ permissions:
 # doing, below) asks Maven Central about every file it has, about 1,200 requests for libs-api23's lint, and Central
 # answers part of such a burst with 429 (docs/ci.md, Caches). The -D options reach the build's own JVM, with or
 # without a daemon.
+# A new push to main cancels main's older push run (only the newest commit's result counts; its runners go to the
+# newer one). The nightly run, a manual run and a rerun each have a group of their own and always finish.
+concurrency:
+  group: emulators-${{ github.event_name == 'push' && github.ref || github.run_id }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
 
