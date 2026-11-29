@@ -50,26 +50,6 @@
   "region": 0.28,
   "reason": "island-drawn Bubble Card separator: a different size than HA's (measures: the larger of macOS and CI's Linux Chromium; found by the generated cases: pixels 4.4% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 152,20; bounds Δ7.2 px > 2.0)"
  },
- "s1/s-button-show_icon-false": {
-  "owner": "#799",
-  "issue": "#1045",
-  "pixel": 0.1036,
-  "bounds": 127,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
- "s1/s-entity-button-show_icon-false": {
-  "owner": "#799",
-  "issue": "#1045",
-  "pixel": 0.1036,
-  "bounds": 127,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
  "s1/s-gauge-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -260,26 +240,6 @@
   "missingText": 1,
   "region": 0.14,
   "reason": "Mushroom select card with `layout: horizontal` draws an empty select (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 272,28; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-mushroom-select-primary_info-last-changed": {
-  "owner": "#799",
-  "issue": "#1083",
-  "pixel": 0.0424,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.3,
-  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 1 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.21; worse than open.json records for it (open (#799): is)"
- },
- "s1/s-mushroom-select-primary_info-last-updated": {
-  "owner": "#799",
-  "issue": "#1083",
-  "pixel": 0.0424,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.3,
-  "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 28,52; 1 HA text(s) not found in Vitro's views; region Δ0.30 > open.json 0.21; worse than open.json records for it (open (#799): is)"
  },
  "s1/s-mushroom-select-secondary_info-last-changed": {
   "owner": "#799",
@@ -487,16 +447,6 @@
   "missingText": 1,
   "region": 0.05,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.5% > 2.0%; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-mushroom-alarm-control-panel-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0748,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.31,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 7.5% > 2.0%; a 16 px region differs in color: Δ0.31 > 0.10 at 40,16; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-mushroom-select-available-to-unavailable": {
   "owner": "#799",

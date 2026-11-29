@@ -8,14 +8,6 @@
   "region": 0.61,
   "reason": "Vitro's bar-card isn't bar-card 3.2.0's look: HA draws a 20 px title row, square-ended 50 px bars with the name and value inside and a tinted unfilled part, and a white drop icon; Vitro draws rounded 40 px bars, the icon in the severity color, a smaller title, so the card is ~45 px shorter (2026-11-25, fake HA)"
  },
- "mirror/bubble-card-button": {
-  "pixel": 0.4672,
-  "bounds": 4,
-  "font": 1,
-  "missingText": 0,
-  "region": 0.44,
-  "reason": "Bubble Card 3.4.3's slider button: HA fills the whole pill as the slider (65% grey-beige fill, name inside, no state line); Vitro draws a plain button with the name and '65%' on two lines and no fill (2026-11-25, fake HA)"
- },
  "mirror/calendar-month-bars": {
   "pixel": 0.0431,
   "bounds": 0,
@@ -88,14 +80,6 @@
   "region": 0.61,
   "reason": "Vitro's bar-card isn't bar-card 3.2.0's look: HA draws a 20 px title row, square-ended 50 px bars with the name and value inside and a tinted unfilled part, and a white drop icon; Vitro draws rounded 40 px bars, the icon in the severity color, a smaller title, so the card is ~45 px shorter (2026-11-25, fake HA)"
  },
- "s1/bubble-card-button": {
-  "pixel": 0.4672,
-  "bounds": 4,
-  "font": 1,
-  "missingText": 0,
-  "region": 0.44,
-  "reason": "Bubble Card 3.4.3's slider button: HA fills the whole pill as the slider (65% grey-beige fill, name inside, no state line); Vitro draws a plain button with the name and '65%' on two lines and no fill (2026-11-25, fake HA)"
- },
  "s1/calendar-month-bars": {
   "pixel": 0.0987,
   "bounds": 0,
@@ -167,14 +151,6 @@
   "missingText": 0,
   "region": 0.61,
   "reason": "Vitro's bar-card isn't bar-card 3.2.0's look: HA draws a 20 px title row, square-ended 50 px bars with the name and value inside and a tinted unfilled part, and a white drop icon; Vitro draws rounded 40 px bars, the icon in the severity color, a smaller title, so the card is ~45 px shorter (2026-11-25, fake HA)"
- },
- "tablet/bubble-card-button": {
-  "pixel": 0.4798,
-  "bounds": 4,
-  "font": 1,
-  "missingText": 0,
-  "region": 0.45,
-  "reason": "Bubble Card 3.4.3's slider button: HA fills the whole pill as the slider (65% grey-beige fill, name inside, no state line); Vitro draws a plain button with the name and '65%' on two lines and no fill (2026-11-25, fake HA)"
  },
  "tablet/calendar-month-bars": {
   "pixel": 0.0926,
