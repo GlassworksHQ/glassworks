@@ -877,8 +877,7 @@
   "calendar.family": {
    "s": "unavailable",
    "a": {
-    "friendly_name": "Family",
-    "restored": true
+    "friendly_name": "Family"
    },
    "lc": 1794499620,
    "lu": 1794499620

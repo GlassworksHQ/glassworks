@@ -54,9 +54,9 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "assumed_state": true,
      "friendly_name": "Office Blind",
-     "supported_features": 11,
-     "restored": true
+     "supported_features": 11
     }
    },
    "cover.patio": {

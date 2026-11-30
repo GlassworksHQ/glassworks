@@ -102,6 +102,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
   app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
   it optimizes its apps.
+- **The S1 prepares the app's code after each update.** About a minute after an update installs, the panel compiles
+  the code the app runs at start, in the background and at low priority, so the update itself isn't slower. After
+  that, the dashboard comes up sooner on every start: on the panel, a big dashboard drew in about 1.8 s instead of
+  about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
 - **Mushroom's select and template cards draw natively in Vitro in every layout.** With Vitro on, a view with one of
@@ -109,6 +113,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   horizontal layout too, and draws the vertical layout, its other info lines (last changed, last updated, none), the
   entity's picture and its icon color. The template card draws its badge text, Home Assistant's card features under
   it or beside it, and templates that use `user`, `area` or `config`.
+- **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
+  Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
+  restarted. It now reconnects every time.
 - **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
   shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
   A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
@@ -129,6 +136,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
   glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
   back. Before, it kept showing the entity's last state.
+- **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
+  didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
+  warning, as it already did when an entity went away later.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

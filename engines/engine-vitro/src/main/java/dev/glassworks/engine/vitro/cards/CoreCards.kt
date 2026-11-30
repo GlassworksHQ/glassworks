@@ -803,7 +803,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                     val shown = supported && (features and b.bit) != 0
                     b.view.visibility = if (shown) VISIBLE else GONE
                     if (!shown || s == null) continue
-                    (b.view.layoutParams as LinearLayout.LayoutParams).marginStart = if (first) 0 else ctx.px(12f)
+                    // Set through setLayoutParams: a start margin changed in place isn't resolved into the left margin
+                    // LinearLayout reads, so a stop button that appears on an update would sit flush with open.
+                    b.view.layoutParams = (b.view.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (first) 0 else ctx.px(12f) }
                     first = false
                     val enabled = when (b.bit) {
                         COVER_OPEN -> CoverState.canOpen(s, HaRelease.is202612(ctx.haConfig()))
@@ -4250,15 +4252,16 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (s == null && ctx.store.isMissing(eid)) {
                 icon.visibility = VISIBLE
                 state.visibility = VISIBLE
-                (state.layoutParams as LayoutParams).marginStart = ctx.px(3f)
+                state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = ctx.px(3f) }
                 icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: 0xFFF44336.toInt())
                 ctx.showRelativeOr(state, null, "-", ticking)
                 return
             }
             icon.visibility = if (showIcon) VISIBLE else GONE
             state.visibility = if (showState) VISIBLE else GONE
-            // flex `gap: 3px` between the two, only when both show.
-            (state.layoutParams as LayoutParams).marginStart = if (showIcon && showState) ctx.px(3f) else 0
+            // flex `gap: 3px` between the two, only when both show. Set through setLayoutParams, which resolves a start
+            // margin into the left one: changed in place, an update (the entity found again) would keep the old gap.
+            state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = if (showIcon && showState) ctx.px(3f) else 0 }
             icon.setIcon(MdiIcons.resolveIconName(explicitIcon, s), s?.let(::iconColor) ?: ctx.theme.secondaryTextColor)
             if (s == null) { ctx.showRelativeOr(state, null, "…", ticking); return }
             val name = configuredName ?: s.displayName

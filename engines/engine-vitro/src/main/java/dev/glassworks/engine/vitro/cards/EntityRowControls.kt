@@ -223,10 +223,11 @@ internal object EntityRowControls {
             run.text = row.actionName ?: HaText.ui("ui.card.script.run")
             run.contentDescription = "${run.text} ${name()}".trim()
             setEnabled(ctx, run, s != null && s.state != "unavailable" && canRun(s), brandText(ctx))
-            // The last visible button reaches past the row's content.
-            (cancel.layoutParams as LinearLayout.LayoutParams).marginEnd =
-                if (showRun) 0 else -(6.83f * ctx.dp).roundToInt()
-            cancel.requestLayout()
+            // The last visible button reaches past the row's content. Set through setLayoutParams, which resolves an end
+            // margin into the right one (changed in place, an update would keep the margin of the first bind).
+            cancel.layoutParams = (cancel.layoutParams as LinearLayout.LayoutParams).apply {
+                marginEnd = if (showRun) 0 else -(6.83f * ctx.dp).roundToInt()
+            }
         })
     }
 

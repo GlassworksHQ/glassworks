@@ -41,8 +41,7 @@
     "last_changed": "-1m",
     "attributes": {
      "supported_features": 63,
-     "friendly_name": "House Alarm",
-     "restored": true
+     "friendly_name": "House Alarm"
     }
    }
   },

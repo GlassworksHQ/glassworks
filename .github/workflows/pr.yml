@@ -4,7 +4,8 @@
 # is in docs/ci.md), and the nightly run runs them all.
 #
 #   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
-#            Vitro parity harness; engine-vitro, Vitro's other tests; others, every other module)
+#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro,
+#            Vitro's other tests; others, every other module)
 #   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
 #            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
 #            aioesphomeapi client
@@ -188,8 +189,11 @@ jobs:
             tasks: ':kiosk:test'
           - shard: engine-vitro-parity
             tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest -PvitroParitySkip=s-*,x-*,t-*'
+          # Every transition case drawn through its change and drawn fresh, both ways (about 9 minutes): a shard of its own.
+          - shard: engine-vitro-transitions
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.TransitionConsistencyTest'
           - shard: engine-vitro
-            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest'
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest'
           - shard: others
             tasks: 'test -x :kiosk:test -x :engine-vitro:testDebugUnitTest'
     steps:

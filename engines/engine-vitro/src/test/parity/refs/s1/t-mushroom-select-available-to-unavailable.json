@@ -55,27 +55,18 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Eco",
-   "x": 32,
-   "y": 79,
-   "w": 23.89,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
   }
  ],
  "states": {
   "select.select_option": {
    "s": "unavailable",
    "a": {
-    "friendly_name": "Heat Pump Mode",
-    "restored": true
+    "options": [
+     "Comfort",
+     "Eco",
+     "Away"
+    ],
+    "friendly_name": "Heat Pump Mode"
    },
    "lc": 1794499620,
    "lu": 1794499620
