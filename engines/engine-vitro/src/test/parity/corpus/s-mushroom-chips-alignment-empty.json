@@ -14,8 +14,6 @@
   "light.light_on_dimmed": "on",
   "switch.switch_on": "on"
  },
- "route": "island",
- "islands": true,
  "card": {
   "type": "custom:mushroom-chips-card",
   "chips": [

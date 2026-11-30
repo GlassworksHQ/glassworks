@@ -20,11 +20,13 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Heights Chrome lays out at fractional CSS px and snaps to device pixels by their edges, where Vitro rounded each
@@ -66,14 +68,47 @@ class SubpixelHeightsTest {
 
     @Test @Config(qualifiers = "hdpi")
     fun aChipIsItsCssHeightAt15x() {
-        // --chip-height 36 and a 1 px border on each side, content-box: 38 CSS px, 57 device px at 1.5x (2 + 54 + 1),
-        // as Chromium draws it. Each border rounded on its own made 56.
-        assertEquals(57, chipHeight())
+        // --chip-height 36 and a 1 px border on each side, content-box. GeckoView, the engine panels run HA's frontend
+        // in, snaps each border down to one device pixel before layout: 54 + 1 + 1 = 56 px (37.33 CSS px), as the
+        // device run measures it. Chromium keeps the 1 px in layout (57 px), which Vitro drew before.
+        assertEquals(56, chipHeight())
     }
 
     @Test @Config(qualifiers = "xhdpi")
     fun aChipIsItsCssHeightAt2x() {
         assertEquals(76, chipHeight())
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aShrunkChipKeepsTheColumnWidthWhenAndroidServesItsMeasurementFromTheCache() {
+        // A chip wider than the column shrinks to it. When a neighbor asks for layout, Android serves the long chip's
+        // measurements from its cache without calling onMeasure; the row must still lay it out at the column's width.
+        val chips = MushroomChipsCardView(
+            context(),
+            card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "content": "A very long chip label that cannot fit a narrow column"}, {"type": "action", "icon": "mdi:play"}]}"""),
+        )
+        val width = (150 * activity.resources.displayMetrics.density).toInt()
+        chips.measureAt(width)
+        val long = chips.getChildAt(0)
+        val first = long.right - long.left
+        assertTrue("the long chip fits the column: $first <= $width", first <= width)
+        chips.getChildAt(1).requestLayout()
+        chips.measureAt(width)
+        assertEquals("the same width after a cached measurement", first, long.right - long.left)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aChipLabelFoldsItsNewlinesIntoSpacesAsHaDoes() {
+        // Mushroom's chip label is a plain span with white-space: normal: "Temperature\nHumidity" reads on one line.
+        val chips = MushroomChipsCardView(
+            context(),
+            card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "content": "Temperature\n  Humidity"}]}"""),
+        )
+        chips.measureAt((430 * activity.resources.displayMetrics.density).toInt())
+        val label = generateSequence(listOf<View>(chips)) { level -> level.flatMap { v -> (v as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty() }.ifEmpty { null } }
+            .flatten().filterIsInstance<TextView>().first { it.text.isNotEmpty() }
+        assertEquals("Temperature Humidity", label.text.toString())
+        assertEquals(1, label.lineCount)
     }
 
     private fun mediaInfoHeight(): Int {

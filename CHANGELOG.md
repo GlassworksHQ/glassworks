@@ -116,6 +116,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   buttons, a brightness slider or a number's − and + buttons, no longer draws its icon, name and controls a hair higher
   than Home Assistant does. The − and + sit where Home Assistant puts them, and a percentage reads "40%" instead of
   "40 %". In a very narrow tile, the name shows its first letters instead of a lone "…".
+- **Mushroom chips in Vitro match Home Assistant's size and border.** With Vitro on, chips are as tall and wide as
+  Home Assistant draws them on the panel, their border has the same shade, and a long chip in a narrow column wraps
+  its text instead of running past the card.
 - **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
   than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
   narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.

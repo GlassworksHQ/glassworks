@@ -1688,7 +1688,7 @@
         "subtitle_tap_action": "@action"
       }
     },
-    "custom:mushroom-chips-card": {"keys": {"alignment": {"values": ["start", "end", "center", "justify"]}, "chips": {"list": "@mushroomChip"}}},
+    "custom:mushroom-chips-card": {"keys": {"alignment": "any", "chips": {"list": "@mushroomChip"}}},
     "custom:mushroom-climate-card": {
       "keys": {
         "entity": {"entity": ["climate"]},
