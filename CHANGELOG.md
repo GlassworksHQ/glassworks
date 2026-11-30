@@ -9,6 +9,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Find the settings after setup.** When setup finishes, a short hint next to the top-left corner shows that
+  tapping it five times opens the panel's settings. It goes away when you tap **Got it** or use the corner, and
+  doesn't come back.
 - **USB debugging now checks which computer is connecting.** The S1's adb used to let any computer in, whatever its
   key. From the panel's next restart after this update, only allowed computers get in. Kiln, or the computer that
   installed Glassworks, stays allowed. Any other computer can be let in on the panel's screen or from the Manage page.

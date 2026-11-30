@@ -133,6 +133,7 @@ class PrefsPinTest {
         kiosk.markVitroStartDrawn()
         kiosk.recordVitroStrikes(1)
         kiosk.recordVitroStrikes(0)
+        kiosk.checkCornerHint(setUpBefore = true) // the settings corner's hint, once per install (GlassworksRuntime)
         PanePrefs.PANE_FILES.keys.forEach(panes::paneFile)
         kiosk.remoteDebugging(BuildConfig.DEBUG) // the default the runtime passes (GlassworksRuntime.build)
         // #691: a custom theme's palettes, saved and cleared
@@ -267,6 +268,7 @@ class PrefsPinTest {
             "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
             "CameraPrefs.setUse", "CameraPrefs.setSignIn", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
+            "KioskPrefs.checkCornerHint",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",
             "KioskPrefs.setHaColors",
