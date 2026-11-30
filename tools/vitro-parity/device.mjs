@@ -339,6 +339,12 @@ async function main() {
         await setClock(nowEpoch);
         return send(res, 200, {});
       }
+      if (req.method === 'POST' && u.pathname === '/clock') {
+        // Right before each engine's capture (DeviceParityRun): the clock back to the fake's instant, so a clock card, a
+        // relative time or a graph's time axis reads the same minute on both sides however long each page took to settle.
+        await setClock(nowEpoch);
+        return send(res, 200, {});
+      }
       if (req.method === 'POST' && u.pathname === '/png') {
         // Each engine's screenshot, raw, before its result (the test posts it apart to keep its heap small).
         const batch = u.searchParams.get('batch') || '';

@@ -209,7 +209,11 @@ class DeviceParityRun {
             var pairDump: JSONObject? = null
             var prevRects: List<Int>? = null
             if (ready) {
-                SystemClock.sleep(800)
+                // The clock back to the fake's instant just before the capture: each side then shows the same minute (a
+                // clock card, "3 minutes ago", a graph's last hour), whatever its page took to settle. The pages redraw
+                // their time within a second.
+                runCatching { http("POST", "$control/clock", ByteArray(0)) }
+                SystemClock.sleep(1500)
                 val need = if (engine == "web") 2 else 1
                 val gap = if (engine == "web") 1000L else 400L
                 var same = 0
