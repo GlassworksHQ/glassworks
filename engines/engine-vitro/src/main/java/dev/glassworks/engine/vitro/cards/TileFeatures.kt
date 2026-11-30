@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import kotlin.math.floor
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * HA's cover helpers (`data/cover.ts`, `common/entity/cover_icon.ts`). [modern] is HA 2026.12's frontend (20261125.1):
@@ -163,7 +164,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
                 TextView(ctx.context).apply {
                     this.text = text
                     textSize = ctx.scaledSp(14f)
-                    typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+                    cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     maxLines = 2

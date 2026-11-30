@@ -100,6 +100,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
   card at that card's size. A Bubble Card for an entity that doesn't exist no longer shows a house icon.
+- **Vitro's history and statistics graphs match Home Assistant's more closely.** With Vitro on, a statistics graph
+  labels the days around a month change as Home Assistant does, a graph's grid lines sit where Home Assistant puts
+  them, and `stat_types: []` asks Home Assistant for the same data its own card does. A history or statistics graph
+  with no entities now shows Home Assistant's "Configuration error" card instead of an empty graph.
+- **Vitro sets text the way Home Assistant does on the panel.** With Vitro on, text at sizes that fall between
+  pixels on the panel's screen, such as Bubble Card's names and the button card's state, no longer draws heavier
+  and narrower than in Home Assistant, and the value in a select dropdown is as dim as Home Assistant shows it.
 - **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
   and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
   is unavailable, as Home Assistant's do. Before, a tap could still send the command.

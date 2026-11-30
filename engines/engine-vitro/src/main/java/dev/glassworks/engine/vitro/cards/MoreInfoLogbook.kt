@@ -33,6 +33,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * HA's `ha-more-info-logbook` (frontend 20261125.1), the Activity section of a More Info dialog: the "Activity"
@@ -400,7 +401,7 @@ internal class MoreInfoLogbookView(
             // .initials (9 px at the cause's size; `.long`, three letters, `--ha-font-size-s`).
             val size = if (initials.length > 2) 12f else 9f
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
-            typeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
             setTextColor(ThemeResolver.parseColor(theme.vars["text-light-primary-color"]) ?: TEXT_LIGHT_PRIMARY)
             background = GradientDrawable().apply {
                 cornerRadius = radius

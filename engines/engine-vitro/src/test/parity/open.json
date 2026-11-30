@@ -230,16 +230,6 @@
   "region": 0.01,
   "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
- "s1/s-date-no_background-true": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.0313,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
  "s1/s-date-time_zone-empty": {
   "owner": "#799",
   "issue": "#1043",
@@ -372,26 +362,6 @@
   "region": 0.02,
   "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
  },
- "s1/s-history-graph-entities-empty-list": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0705,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 7.1% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-history-graph-entities-unset": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0705,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 7.1% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/s-history-graph-expand_legend-false": {
   "owner": "#799",
   "issue": "#1038",
@@ -432,16 +402,6 @@
   "region": 0.02,
   "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
  },
- "s1/s-history-graph-hours_to_show-6": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0337,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 416,236)"
- },
  "s1/s-history-graph-label_position-side": {
   "owner": "#799",
   "issue": "#1038",
@@ -461,16 +421,6 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-max_y_axis-2": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0383,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.25,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 3.8% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 40,28)"
  },
  "s1/s-history-graph-show_names-false": {
   "owner": "#799",
@@ -501,16 +451,6 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-title-pressure": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.021,
-  "bounds": 0.2,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.03,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.1% > 2.0%)"
  },
  "s1/s-humidifier-name-empty": {
   "owner": "#799",
@@ -904,276 +844,6 @@
   "region": 0.13,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 148,32)"
  },
- "s1/s-statistics-graph-base": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-chart_type-line": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-energy_date_selection-false": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-entities-empty-list": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-statistics-graph-entities-unset": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0522,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.25,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.25 > 0.10 at 80,28; bounds Δ254.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/s-statistics-graph-expand_legend-false": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-expand_legend-true": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-fit_y_data-false": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-fit_y_data-true": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-hide_legend-false": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-hide_legend-true": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0088,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-logarithmic_scale-false": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-max_y_axis-2": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0149,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 312,244)"
- },
- "s1/s-statistics-graph-min_y_axis-2": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0078,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-period-5minute": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0122,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-period-auto": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-period-day": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0077,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 324,244)"
- },
- "s1/s-statistics-graph-period-hour": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-period-week": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0078,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.19,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.19 > 0.10 at 416,244)"
- },
- "s1/s-statistics-graph-stat_types-change": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0065,
-  "bounds": 185,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.1,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: bounds Δ185.0 px > 2.0)"
- },
- "s1/s-statistics-graph-stat_types-max": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0083,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-stat_types-mean": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0083,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-stat_types-min": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0083,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-stat_types-state": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0065,
-  "bounds": 185,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.1,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: bounds Δ185.0 px > 2.0)"
- },
- "s1/s-statistics-graph-stat_types-sum": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0065,
-  "bounds": 185,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.1,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: bounds Δ185.0 px > 2.0)"
- },
- "s1/s-statistics-graph-unit-empty": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/s-statistics-graph-unit-kwh": {
-  "owner": "#799",
-  "issue": "#1037",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "statistics graph's time axis labels a month change on another day than HA (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
  "s1/s-thermostat-name-empty": {
   "owner": "#799",
   "issue": "#1036",
@@ -1214,16 +884,6 @@
   "region": 0.14,
   "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 64,40)"
  },
- "s1/t-alarm-panel-state-disarmed-to-disarmed-no-code": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.022,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.05,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 2.2% > 2.0%)"
- },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -1235,39 +895,6 @@
   "slotDelta": -1,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
  },
- "s1/t-conditional-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0775,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 2,
-  "region": 0.51,
-  "slotDelta": -1,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.51 > 0.10 at 28,28; bounds Δ∞ px > 2.0; 2 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/t-conditional-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0775,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 2,
-  "region": 0.51,
-  "slotDelta": -1,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.51 > 0.10 at 28,28; bounds Δ∞ px > 2.0; 2 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/t-conditional-state-on-to-off": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.0775,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 2,
-  "region": 0.51,
-  "slotDelta": -1,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.51 > 0.10 at 28,28; bounds Δ∞ px > 2.0; 2 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
  "s1/t-entity-available-to-unavailable": {
   "owner": "#799",
   "issue": "#1073",
@@ -1277,26 +904,6 @@
   "missingText": 0,
   "region": 0.05,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.9% > 2.0%)"
- },
- "s1/t-entity-state-temperature-to-power": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.0227,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 2.3% > 2.0%)"
- },
- "s1/t-gauge-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0307,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 3.1% > 2.0%)"
  },
  "s1/t-history-graph-added-to-removed": {
   "owner": "#799",
@@ -1338,16 +945,6 @@
   "region": 0.14,
   "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 32,236)"
  },
- "s1/t-mushroom-alarm-control-panel-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0748,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.31,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 7.5% > 2.0%; a 16 px region differs in color: Δ0.31 > 0.10 at 40,16; 1 HA text(s) not found in Vitro's views)"
- },
  "s1/t-mushroom-chips-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -1388,56 +985,6 @@
   "region": 0.21,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 36,36)"
  },
- "s1/t-row-conditional-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0412,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.39,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.1% > 2.0%; a 16 px region differs in color: Δ0.39 > 0.10 at 472,36; bounds Δ40.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-conditional-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0412,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.39,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 4.1% > 2.0%; a 16 px region differs in color: Δ0.39 > 0.10 at 472,36; bounds Δ40.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-conditional-removed-to-added": {
-  "owner": "#799",
-  "issue": "#1074",
-  "pixel": 0.0466,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.36,
-  "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.36 > 0.10 at 36,34; bounds Δ40.0 px > 2.0)"
- },
- "s1/t-row-conditional-state-on-to-off": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.0412,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.39,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 4.1% > 2.0%; a 16 px region differs in color: Δ0.39 > 0.10 at 472,36; bounds Δ40.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-conditional-unavailable-to-available": {
-  "owner": "#799",
-  "issue": "#1074",
-  "pixel": 0.0466,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.36,
-  "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.36 > 0.10 at 36,34; bounds Δ40.0 px > 2.0)"
- },
  "s1/t-statistic-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -1447,26 +994,6 @@
   "missingText": 1,
   "region": 0.2,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 216,28; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-statistics-graph-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
- },
- "s1/t-statistics-graph-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0104,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: a 16 px region differs in color: Δ0.17 > 0.10 at 308,244)"
  },
  "s1/t-thermostat-removed-to-added": {
   "owner": "#799",

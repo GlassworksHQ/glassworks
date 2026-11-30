@@ -112,7 +112,7 @@ internal fun errorCardContent(
             val size = ctx.scaledSp(14f)
             textSize = size
             setTextColor(ctx.theme.primaryTextColor)
-            typeface = VitroFonts.typeface(ctx.context, BOLD, size)
+            cssTypeface = VitroFonts.typeface(ctx.context, BOLD, size)
             includeFontPadding = false
             text = title
             maxLines = 1

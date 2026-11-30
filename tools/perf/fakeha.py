@@ -305,8 +305,12 @@ class Hub:
             if attributes:
                 diff["+"]["a"] = attributes
             conns = list(self.conns)
+            hook = getattr(D, "states_changed", None)
+            after = {e: dict(v) for e, v in self.states.items()} if hook else None
         for c in conns:
             c.entities_changed({entity_id: diff})
+        if hook:        # a home that answers more of HA on a change (the parity harness's subscribe_condition)
+            hook(conns, after)
 
 
 def compressed(state):
