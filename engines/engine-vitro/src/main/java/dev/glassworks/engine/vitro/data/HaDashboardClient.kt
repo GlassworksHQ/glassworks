@@ -779,7 +779,9 @@ class HaDashboardClient(
 
     /** A new connection: every held subscription goes out on it. */
     private fun resendHeld() {
-        for (h in held.toList()) sendHeld(h)
+        // Copied through toArray, not toList(): a card may stop its subscription on another thread meanwhile, and toList()
+        // of a one-element set throws when that element goes between its size and next() (#1132).
+        for (h in ArrayList(held)) sendHeld(h)
     }
 
     /** How many held subscriptions are live (tests). */
@@ -1030,11 +1032,13 @@ class HaDashboardClient(
                     handleIncoming(JSONObject(raw))
                 }
             } catch (e: Exception) {
-                if (!closed.get()) listener.onDisconnected(e.message ?: e.javaClass.simpleName)
+                if (!closed.get()) contained("disconnect") { listener.onDisconnected(e.message ?: e.javaClass.simpleName) }
             } finally {
                 watchdog?.interrupt()
                 runCatching { ws?.close() }
-                failOutstanding()
+                // A throw while a connection ends is reported, never the reader's end: a reader that dies here never
+                // reconnects, and the panel stays offline until the app restarts (#1132).
+                contained("connection end") { failOutstanding() }
             }
             if (closed.get()) break
             try {
@@ -1062,7 +1066,10 @@ class HaDashboardClient(
                 authenticated = false
                 socket = null
                 entitySubs = null
-                orphaned = pending.keys.toList()
+                // Copied through toArray: the writer (a failed send) and the pong check remove from `pending` without
+                // this lock, and toList() of a one-entry key set reads its size, then next(), which throws when that
+                // entry went in between (#1132).
+                orphaned = ArrayList(pending.keys)
                 subscriptions.clear()
             }
         }

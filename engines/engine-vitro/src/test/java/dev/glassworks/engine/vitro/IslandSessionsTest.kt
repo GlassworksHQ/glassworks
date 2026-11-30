@@ -147,7 +147,7 @@ class IslandSessionsTest {
 
         // HA restarts or Wi-Fi blips: the client reconnects and fetches the same config.
         server.dropConnection()
-        awaitMain("refetched after reconnect") { readyCount() >= 2 }
+        server.awaitReconnect("refetched after reconnect", tick = { idle() }) { readyCount() >= 2 }
         idle()
         assertSame("the same config builds nothing", card, islandCards(p).single())
 
@@ -585,7 +585,7 @@ class IslandSessionsTest {
             // Counted before the drop: the reconnect's read can't land before the baseline.
             val reads = indexReads.get()
             server.dropConnection()
-            awaitMain("reconnected, strings read again") { readyCount() >= 2 && indexReads.get() > reads }
+            server.awaitReconnect("reconnected, strings read again", tick = { idle() }) { readyCount() >= 2 && indexReads.get() > reads }
             Thread.sleep(200)
             idle()
             assertEquals("unchanged strings build nothing", rebuilds, view.localeRebuilds)
@@ -635,8 +635,8 @@ class IslandSessionsTest {
 
         token = "refreshed-token"
         server.dropConnection()
-        awaitMain("the token reaches the island") { sent.any { it.optString("type") == "auth" } }
-        awaitMain("refetched after reconnect") { readyCount() >= 2 }
+        server.awaitReconnect("the token reaches the island", tick = { idle() }) { sent.any { it.optString("type") == "auth" } }
+        server.awaitReconnect("refetched after reconnect", tick = { idle() }) { readyCount() >= 2 }
         assertEquals("refreshed-token", sent.first { it.optString("type") == "auth" }.getString("token"))
         assertEquals("the same page", 1, islandPages().size)
     }
