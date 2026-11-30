@@ -623,11 +623,6 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
-     * Runs the case until it has settled, then lays [view] out at [w] x [h] again: the window's own pass, which runs
-     * with the looper, sizes it to the activity's content area (the panel less Robolectric's system bars), and drawn
-     * at that height the page's bottom would stay black. The kiosk has no system bars.
-     */
-    /**
      * HA's answer to `frontend/get_icons` from [icons] (a reference's `display.icons`): `entity_component` gives every
      * domain's icons the capture kept, `entity` the integration's (`{resources: {<integration>: …}}`).
      */
@@ -641,6 +636,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         return JSONObject().put("resources", resources)
     }
 
+    /**
+     * Runs the case until it has settled, then lays [view] out at [w] x [h] again: the window's own pass, which runs
+     * with the looper, sizes it to the activity's content area (the panel less Robolectric's system bars), and drawn
+     * at that height the page's bottom would stay black. The kiosk has no system bars.
+     */
     private fun settle(view: View, ref: ParityReference?, w: Int, h: Int) {
         repeat(8) { step(view) }
         // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
