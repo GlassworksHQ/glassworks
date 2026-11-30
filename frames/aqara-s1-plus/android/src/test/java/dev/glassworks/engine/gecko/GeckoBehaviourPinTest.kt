@@ -84,7 +84,7 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("GeckoView", "LoadingOverlay", "SetupOverlay", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("GeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "SetupOverlay", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         assertEquals(-1, views[0].layoutParams.width)
@@ -327,13 +327,19 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `page start shows the connecting screen with the host`() = harness().use { h ->
+        h.progress.onPageStart(h.session, dash)
+        assertEquals(listOf("Glassworks", "Connecting to Home Assistant · 192.0.2.10"), h.loadingTexts())
         h.send(h.connect(dash), org.json.JSONObject("""{"type":"ready","why":"frontend"}"""), replies = 0)
         h.advance(1_000)
         assertFalse(h.loading.isShowing)
+        // A new session's empty page is no page change: neither the screen nor the bar.
         h.progress.onPageStart(h.session, "about:blank")
+        h.advance(1_000)
         assertFalse(h.loading.isShowing)
+        assertFalse(h.loadingBar.isShowing)
+        // A page change once a page is on screen keeps it (LoadingBarTest): the connecting screen is for the first load.
         h.progress.onPageStart(h.session, dash)
-        assertEquals(listOf("Glassworks", "Connecting to Home Assistant · 192.0.2.10"), h.loadingTexts())
+        assertFalse(h.loading.isShowing)
     }
 
     @Test

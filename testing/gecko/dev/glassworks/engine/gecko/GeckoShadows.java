@@ -36,6 +36,14 @@ public final class GeckoShadows {
     public static final List<String> permissionsSet = new ArrayList<>();
     /** Reads of {@link #savedPermissions} fail while this is above 0, one read each. */
     public static int permissionReadsFailing;
+    /**
+     * What {@link GeckoView#capturePixels()} answers: {@code "picture"} (a small bitmap), {@code "fail"} (an
+     * exception) or {@code "never"} (a result that never completes).
+     */
+    public static String capture = "picture";
+    /** The pictures asked for, and each one given ({@code "picture"}), in order. */
+    public static int captures;
+    public static final List<android.graphics.Bitmap> captured = new ArrayList<>();
 
     private static GeckoRuntime runtime;
 
@@ -47,6 +55,9 @@ public final class GeckoShadows {
         savedPermissions.clear();
         permissionsSet.clear();
         permissionReadsFailing = 0;
+        capture = "picture";
+        captures = 0;
+        captured.clear();
         runtime = null;
         setStatic(GeckoRuntime.class, "sRuntime", null);
     }
@@ -194,6 +205,19 @@ public final class GeckoShadows {
 
         @Implementation
         protected GeckoSession getSession() { return session; }
+
+        @Implementation
+        protected GeckoResult<android.graphics.Bitmap> capturePixels() {
+            captures++;
+            switch (capture) {
+                case "fail": return GeckoResult.fromException(new IllegalStateException("no compositor in the test"));
+                case "never": return new GeckoResult<>();
+                default:
+                    android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(16, 8, android.graphics.Bitmap.Config.ARGB_8888);
+                    captured.add(b);
+                    return GeckoResult.fromValue(b);
+            }
+        }
 
         @Implementation
         protected void coverUntilFirstPaint(int color) {
