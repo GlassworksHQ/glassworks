@@ -253,6 +253,16 @@ data class ActionConfig(
             }
         }
 
+        /**
+         * [raw]'s [key] as a double tap HA binds (`hasAction`): any config but `action: none`, one without an `action`
+         * too, which runs nothing but still makes a tap wait for a second one. Null with none.
+         */
+        fun doubleTap(raw: JSONObject?, key: String = "double_tap_action"): ActionConfig? {
+            val o = raw?.optJSONObject(key) ?: return null
+            if (o.opt("action") == "none") return null
+            return parse(o, "none")
+        }
+
         fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
             val action = raw.optString("action", defaultAction).ifEmpty { defaultAction }
@@ -280,6 +290,8 @@ data class EntityRowConfig(
     val secondaryInfo: String? = null,
     val tapAction: ActionConfig? = null,
     val holdAction: ActionConfig? = null,
+    /** HA's `double_tap_action` on the row, or null with none ([ActionConfig.doubleTap]). */
+    val doubleTapAction: ActionConfig? = null,
     /**
      * `entity` for an entity row; HA's special rows by their `type` otherwise: `divider`, `section`, `button` (also
      * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `buttons` and `conditional`; and
@@ -386,6 +398,7 @@ data class EntityRowConfig(
                         entity = entity.orEmpty(), name = name, icon = icon, rowType = "button", raw = item,
                         tapAction = ActionConfig.parse(item.optJSONObject("tap_action"), ActionConfig.defaultTap(entity)),
                         holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
+                        doubleTapAction = ActionConfig.doubleTap(item),
                     )
                 }
                 // hui-text-row: both are required (`!config.name`: an empty name too), and without either HA draws its
@@ -439,6 +452,7 @@ data class EntityRowConfig(
                         actionName = item.str("action_name"),
                         tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
                         holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
+                        doubleTapAction = ActionConfig.doubleTap(item),
                         raw = if (type.isEmpty()) null else item,
                     )
                 }

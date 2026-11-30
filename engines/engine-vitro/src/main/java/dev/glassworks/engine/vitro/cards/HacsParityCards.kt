@@ -354,6 +354,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         isClickable = true
         setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
         bindHoldAction(cardHoldAction(config.raw, eid), eid)
+        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         config.raw.optJSONObject("icon_tap_action")?.let { ActionConfig.parse(it) }?.let { iconTap ->
             shape.isClickable = true
@@ -382,9 +383,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** True while the card draws Mushroom's `renderNotFound` ([renderNotFound]). */
     private var notFound = false
 
-    // `mushroom-state-item disabled`: nothing acts while the entity is missing, a tap or hold TalkBack sends included.
-    override fun performClick(): Boolean = if (notFound) false else super.performClick()
-    override fun performLongClick(): Boolean = if (notFound) false else super.performLongClick()
+    // `mushroom-state-item disabled`: nothing acts while the entity is missing, a tap, hold or double tap TalkBack or
+    // a touch's handler sends included.
+    override val actionsBlocked: Boolean get() = notFound || super.actionsBlocked
 
     /**
      * The card's and its icon's tap and hold as the card set them up (its own defaults included, such as the

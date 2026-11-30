@@ -2213,6 +2213,7 @@ class VitroView(
         val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
         pill.setOnClickListener { ctx.performAction(tap, eid) }
         pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
+        pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
         fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { render(store[eid]) } }
         var unsub: (() -> Unit)? = subscribe()
         pill.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {

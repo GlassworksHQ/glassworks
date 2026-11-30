@@ -56,6 +56,8 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -620,17 +622,22 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // toggle / press for the domains that have one. Otherwise a tap on it is a tap on the card.
         val iconDefault = if (entityId?.substringBefore('.') in ICON_TOGGLE_DOMAINS || entityId?.substringBefore('.') in PRESS_DOMAINS) "toggle" else "none"
         val iconTapAction = ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), iconDefault)
-        // hasTileIconAction: icon_hold_action and icon_double_tap_action are only ever `none` here (native-options.json).
-        iconInteractive = iconTapAction.action != "none"
+        // The tile icon's own hold and double tap (getTileIconActionConfig); a Mushroom card drawn here has neither.
+        val iconHoldAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("icon_hold_action"), "none") else ActionConfig("none")
+        val iconDoubleTap = if (isTile) ActionConfig.doubleTap(config.raw, "icon_double_tap_action") else null
+        // hasTileIconAction: any of the icon's three.
+        iconInteractive = iconTapAction.action != "none" || iconHoldAction.action != "none" || iconDoubleTap != null
         iconToggles = iconTapAction.action == "toggle"
         // getTileActionDefaults gives the tile no hold action (a Mushroom card drawn here keeps Vitro's more-info). With
         // none, HA's action handler takes a long press as a tap, as a click without a long-click listener does here.
         val holdAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none") else holdActionFor(config.raw, entityId)
-        // hasTileCardAction: with no tap or hold action, ha-tile-container has no button role and its ripple is off.
-        val cardInteractive = !isTile || tapAction.action != "none" || holdAction.action != "none"
+        val doubleTap = ActionConfig.doubleTap(config.raw)
+        // hasTileCardAction: with no tap, hold or double tap, ha-tile-container has no button role and its ripple is off.
+        val cardInteractive = !isTile || tapAction.action != "none" || holdAction.action != "none" || doubleTap != null
+        val actions = TileActions(tapAction, holdAction, doubleTap, iconTapAction, iconHoldAction, iconDoubleTap)
 
-        builtActions = { bindTileActions(cardInteractive, tapAction, holdAction, iconTapAction, entityId) }
-        bindTileActions(cardInteractive, tapAction, holdAction, iconTapAction, entityId)
+        builtActions = { bindTileActions(cardInteractive, actions, entityId) }
+        bindTileActions(cardInteractive, actions, entityId)
         if (entityId != null) {
             observe(entityId) { s ->
                 val missing = s == null && ctx.store.isMissing(entityId)
@@ -670,22 +677,35 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
     }
 
+    /** The tile's actions and its icon's, as [buildTile] read them. */
+    private class TileActions(
+        val tap: ActionConfig,
+        val hold: ActionConfig,
+        val doubleTap: ActionConfig?,
+        val iconTap: ActionConfig,
+        val iconHold: ActionConfig,
+        val iconDoubleTap: ActionConfig?,
+    )
+
     /** The card's tap and hold, and its icon's actions, as [buildTile] decided them. */
-    private fun bindTileActions(cardInteractive: Boolean, tapAction: ActionConfig, holdAction: ActionConfig, iconTapAction: ActionConfig, entityId: String?) {
+    private fun bindTileActions(cardInteractive: Boolean, actions: TileActions, entityId: String?) {
+        val tapAction = actions.tap
+        val holdAction = actions.hold
         isClickable = cardInteractive
         if (cardInteractive) {
             setOnClickListener { ctx.performAction(tapAction, entityId) }
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         }
         bindHoldAction(holdAction, entityId)
+        bindDoubleTapAction(if (cardInteractive) actions.doubleTap else null, entityId)
         if (iconInteractive) {
             iconWrap.isClickable = true
             applyHaRipple(iconWrap, 999f, ctx.theme.dark)
             // ha-tile-icon[interactive]:active { transform: scale(1.2) }, over its 180 ms ease-in-out transition: the
             // icon and its badge grow while pressed.
             if (isTile) {
-                @Suppress("ClickableViewAccessibility")
-                iconWrap.setOnTouchListener { _, ev ->
+                // Beside the icon's hold and double tap (ActionGestures holds the view's one touch listener).
+                ActionGestures.observe(iconWrap, "press") { _, ev ->
                     val frame = iconFrame
                     when (ev.actionMasked) {
                         android.view.MotionEvent.ACTION_DOWN -> frame?.animate()?.scaleX(1.2f)?.scaleY(1.2f)?.setDuration(180)?.setInterpolator(EASE_IN_OUT)?.start()
@@ -695,10 +715,19 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                     false
                 }
             }
-            iconWrap.setOnClickListener { ctx.performAction(iconTapAction, entityId) }
-            // The tile's icon has no hold action (icon_hold_action is `none`), so its long press is its tap. A Mushroom
-            // card drawn here keeps the card's hold on the icon.
-            if (!isTile) iconWrap.bindHoldAction(ctx, holdAction, entityId)
+            // hui-tile-card's _handleIconAction: an icon with only a hold or a double tap leaves its tap to the card's
+            // tap_action, run at once (the icon's own handler already waited for its double tap).
+            val iconTap = if (isTile && actions.iconTap.action == "none") tapAction else actions.iconTap
+            iconWrap.setOnClickListener { ctx.performAction(iconTap, entityId) }
+            if (isTile) {
+                // The icon's own hold and double tap; without a hold its long press is its tap.
+                iconWrap.bindHoldAction(ctx, actions.iconHold, entityId)
+                iconWrap.bindDoubleTapAction(ctx, actions.iconDoubleTap, entityId)
+            } else {
+                // A Mushroom card drawn here keeps the card's hold and double tap on the icon (its mushroom-state-item).
+                iconWrap.bindHoldAction(ctx, holdAction, entityId)
+                iconWrap.bindDoubleTapAction(ctx, actions.doubleTap, entityId)
+            }
         }
     }
 
@@ -1611,7 +1640,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val iconAction = ActionConfig.parse(raw.optJSONObject("icon_tap_action"), mushroomIconDefault(config.entity))
         // `icon_hold_action` (no default): the icon is interactive with either (`_hasIconAction`).
         val iconHold = ActionConfig.parse(raw.optJSONObject("icon_hold_action"), "none")
-        val interactiveIcon = iconAction.action != "none" || iconHold.action != "none"
+        val iconDoubleTap = ActionConfig.doubleTap(raw, "icon_double_tap_action")
+        val interactiveIcon = iconAction.action != "none" || iconHold.action != "none" || iconDoubleTap != null
         // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
         // top and bottom border, and holds its grid slot.
         minimumHeight = (2 * ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
@@ -1747,6 +1777,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             avatar.isClickable = true
             avatar.setOnClickListener { if (iconAction.action != "none") ctx.performAction(iconAction, config.entity) }
             avatar.bindHoldAction(ctx, iconHold, config.entity)
+            avatar.bindDoubleTapAction(ctx, iconDoubleTap, config.entity)
             // Named for TalkBack like the tile's icon: "Toggle AC" for Mushroom's default toggle, else the card's name.
             VitroAccess.role(avatar, A11yRole.BUTTON, name = {
                 val n = primary.text?.toString()?.takeIf { it.isNotBlank() }
@@ -1766,14 +1797,16 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         /** What a tap does, as a name ("Navigate"), for a card with no text and no entity. */
         val tapActionLabel = tapAction.action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
         val holdAction = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+        val doubleTap = ActionConfig.doubleTap(raw)
         // `_hasCardAction`: without one the background has no button role and its ripple is off.
-        val cardAction = tapAction.action != "none" || holdAction.action != "none"
+        val cardAction = tapAction.action != "none" || holdAction.action != "none" || doubleTap != null
         isClickable = cardAction
         if (cardAction) {
             setOnClickListener { ctx.performAction(tapAction, entityId) }
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         }
         bindHoldAction(holdAction, entityId)
+        bindDoubleTapAction(doubleTap, entityId)
 
         var iconName = ""
         var iconColor: Int? = null
@@ -3421,6 +3454,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
             row.setOnClickListener { ctx.performAction(tap, rowCfg.entity) }
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+            row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             switchView?.apply {
                 isClickable = true
                 setOnClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
@@ -3569,6 +3603,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
             row.setOnClickListener { ctx.performAction(tap, rowCfg.entity) }
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+            row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             switchView?.apply {
                 isClickable = true
                 setOnClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
@@ -3937,6 +3972,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     ctx.performAction(e.tapAction ?: ActionConfig("more-info"), e.entity)
                 }
                 cell.bindHoldAction(ctx, e.holdAction ?: ActionConfig("more-info"), e.entity)
+                cell.bindDoubleTapAction(ctx, e.doubleTapAction, e.entity)
                 val cellLp = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(12f) }
                 val cellRipple = cell.background
                 var warned = false
@@ -4052,6 +4088,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         isClickable = true
         setOnClickListener { ctx.performAction(tap, eid) }
         bindHoldAction(holdActionFor(config.raw, eid), eid)
+        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         if (eid != null) {
             observe(eid) { s ->
@@ -4215,6 +4252,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val configuredName = cfg.optString("name", "").ifEmpty { null }
         val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
         val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
+        val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
         val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; setCssLetterSpacing(0.1f / 14f) }
         val item = LinearLayout(ctx.context).apply {
@@ -4226,10 +4264,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             addView(state, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         // ha-heading-badge's type: a button only with an action.
-        if (tap.action != "none" || hold.action != "none") {
+        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             item.isClickable = true
             if (tap.action != "none") item.setOnClickListener { ctx.performAction(tap, eid) }
             if (hold.action != "none") item.bindHoldAction(ctx, hold, eid)
+            item.bindDoubleTapAction(ctx, doubleTap, eid)
         }
         fun iconColor(s: EntityState): Int? = when {
             colorSpec == null || colorSpec == "none" -> null
@@ -4628,6 +4667,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             isClickable = true
             setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdActionFor(config.raw, eid), eid)
+            bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
             observe(eid) { s ->
                 // hui-picture-entity-card: hui-warning instead of the picture while the entity doesn't exist.
                 if (config.type == "picture-entity" && showEntityNotFound(eid, s)) return@observe
@@ -4668,6 +4708,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                 setOnClickListener { ctx.performAction(glanceTapAction(entry, dialog), entry.entity) }
                 bindHoldAction(ctx, entry.holdAction ?: ActionConfig("more-info"), entry.entity)
+                bindDoubleTapAction(ctx, entry.doubleTapAction, entry.entity)
             }
             addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
             observe(entry.entity) { s ->
@@ -5065,6 +5106,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         val tap = ActionConfig.parse(c.optJSONObject("tap_action"), defaultTap)
         chip.setOnClickListener { ctx.performAction(tap, eid) }
         chip.bindHoldAction(ctx, ActionConfig.parse(c.optJSONObject("hold_action"), "none"), eid)
+        chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(c), eid)
         val staticColor = MushroomColors.parse(c.optString("icon_color", "").takeUnless(::isTemplate), ctx.theme)
 
         when (type) {

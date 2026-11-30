@@ -23,7 +23,6 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
@@ -53,7 +52,9 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -175,6 +176,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         isClickable = true
         setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
         bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info"), eid)
+        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
         enablePressFeedback()
         // hui-entity-card (and the sensor card, its subclass): hui-warning instead of the card while the entity doesn't exist.
         if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
@@ -325,8 +327,11 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "toggle")
         if (eid != null) {
             dial.onToggle = { ctx.performAction(tap, eid) }
-            // The same button's hold: `hold_action`, more-info unless configured.
-            dial.bindHoldAction(ctx, ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info"), eid)
+            // The same button's hold (`hold_action`, more-info unless configured) and double tap, timed by the dial as
+            // HA's action handler times them: the dial reads its own touch, for the brightness ring around it.
+            val hold = ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info")
+            dial.onHold = if (hold.action == "none") null else ({ ctx.performAction(hold, eid) })
+            dial.onDoubleTap = ActionConfig.doubleTap(config.raw)?.let { d -> { ctx.performAction(d, eid) } }
             dial.onBrightness = { pct -> setBrightness(eid, pct) }
             dial.onDragging = { pct ->
                 showDragBrightness(pct)
@@ -479,11 +484,35 @@ internal class BrightnessDialView(
      */
     private var sentFraction: Float? = null
     private var touchMode = TOUCH_NONE
-    /** Whether the press on the light button became a hold ([performLongClick]), so its release isn't also a tap. */
+    /**
+     * Whether the press on the light button is held (HA's hold time, [ActionGestures.HOLD_MS]): its release runs the
+     * hold and isn't also a tap.
+     */
     private var held = false
-    private val holdCheck = Runnable { if (touchMode == TOUCH_TOGGLE) held = performLongClick() }
+
+    /** The press on the light button moved past HA's touch slop or off the button: its release runs nothing. */
+    private var toggleCancelled = false
+    private var toggleDownX = 0f
+    private var toggleDownY = 0f
+    private val holdCheck = Runnable {
+        if (touchMode == TOUCH_TOGGLE && onHold != null) {
+            held = true
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
 
     var onToggle: (() -> Unit)? = null
+
+    /** The light button's hold, run on release as HA runs it (and by TalkBack's long press); null with none. */
+    var onHold: (() -> Unit)? = null
+        set(value) {
+            field = value
+            setOnLongClickListener(value?.let { run -> OnLongClickListener { if (enabled) run(); true } })
+            isLongClickable = value != null
+        }
+
+    /** The light button's double tap: with one, a tap waits for a second ([ActionGestures.tapped]). */
+    var onDoubleTap: (() -> Unit)? = null
     var onBrightness: ((Int) -> Unit)? = null
 
     /**
@@ -590,8 +619,11 @@ internal class BrightnessDialView(
                 if (touchMode == TOUCH_NONE) return false
                 parent?.requestDisallowInterceptTouchEvent(true)
                 held = false
-                // The light button's hold, timed as Android times a long press (its listener runs hold_action).
-                if (touchMode == TOUCH_TOGGLE) postDelayed(holdCheck, ViewConfiguration.getLongPressTimeout().toLong())
+                toggleCancelled = false
+                toggleDownX = event.x
+                toggleDownY = event.y
+                // The light button's hold, timed as HA times it (its release runs it).
+                if (touchMode == TOUCH_TOGGLE) postDelayed(holdCheck, ActionGestures.HOLD_MS)
                 if (touchMode == TOUCH_DRAG) {
                     dragFraction = fractionAt(event.x, event.y)
                     onDragging?.invoke(dragPercent())
@@ -603,8 +635,14 @@ internal class BrightnessDialView(
                 dragFraction = fractionAt(event.x, event.y)
                 onDragging?.invoke(dragPercent())
                 invalidate()
-            } else if (touchMode == TOUCH_TOGGLE && d > r * 0.6f) {
+            } else if (touchMode == TOUCH_TOGGLE &&
+                (d > r * 0.6f || hypot(event.x - toggleDownX, event.y - toggleDownY) > ActionGestures.TOUCH_SLOP_PX * resources.displayMetrics.density)
+            ) {
+                // HA's action handler on the button: a finger that moves past its slop (or off the button) is a drag,
+                // held or not, and its release runs nothing.
                 removeCallbacks(holdCheck)
+                held = false
+                toggleCancelled = true
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(holdCheck)
@@ -618,8 +656,13 @@ internal class BrightnessDialView(
                         // TalkBack reads the brightness the drag left, as it does a SeekBar's.
                         VitroAccess.valueChanged(this)
                     }
-                    // One path for a tap, a keyboard and TalkBack: performClick toggles.
-                    TOUCH_TOGGLE -> if (!held && d <= r * 0.6f) performClick()
+                    // A hold runs on release. One path for a tap, a keyboard and TalkBack: performClick toggles; with a
+                    // double tap, a touch's tap waits for a second one first.
+                    TOUCH_TOGGLE -> when {
+                        toggleCancelled -> Unit
+                        held -> if (enabled) onHold?.invoke()
+                        d <= r * 0.6f -> ActionGestures.tapped(this, onDoubleTap?.let { dt -> { if (enabled) dt() } }) { performClick() }
+                    }
                 }
                 dragFraction = null
                 touchMode = TOUCH_NONE
@@ -1936,22 +1979,12 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val tap = ActionConfig.parse(el.raw.optJSONObject("tap_action"), defaultTap)
         val hold = ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
         view.isClickable = true
-        // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap or hold acts then
-        // (double tap isn't one Vitro draws natively), and both act again once the entity is back.
+        // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap, hold or double tap
+        // acts then, and they act again once the entity is back.
         fun missing() = el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
         view.setOnClickListener { if (!missing()) ctx.performAction(tap, el.entity) }
-        if (hold.action == "none") {
-            view.setOnLongClickListener(null)
-            view.isLongClickable = false
-        } else {
-            view.setOnLongClickListener { v ->
-                if (!missing()) {
-                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    ctx.performAction(hold, el.entity)
-                }
-                true
-            }
-        }
+        view.bindHoldAction(ctx, hold, el.entity) { !missing() }
+        view.bindDoubleTapAction(ctx, ActionConfig.doubleTap(el.raw), el.entity) { !missing() }
     }
 
     private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)

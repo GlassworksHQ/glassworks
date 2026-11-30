@@ -137,6 +137,17 @@ class MushroomSelectTemplateNativeTest {
         }
 
     @Test
+    fun aDoubleTapKeepsBothCardsNative() {
+        // Double tap is native on every card (ActionGestures, DoubleTapRoutingTest): the select card's, the template
+        // card's, and the template icon's hold and double tap.
+        assertDrawnNatively(JSONObject("""{"type": "custom:mushroom-select-card", "entity": "select.mode",
+            "double_tap_action": {"action": "more-info"}}"""), "a select card with a double tap")
+        assertDrawnNatively(JSONObject("""{"type": "custom:mushroom-template-card", "entity": "light.desk", "primary": "Desk",
+            "double_tap_action": {"action": "toggle"}, "icon_hold_action": {"action": "more-info"},
+            "icon_double_tap_action": {"action": "toggle"}}"""), "a template card with double taps")
+    }
+
+    @Test
     fun everySelectCaseTheSourceBranchesOnIsNative() {
         val cases = corpusCards("custom:mushroom-select-card")
         // The sweep writes one per arm of each field select-card.ts and its base card read (branches.json).

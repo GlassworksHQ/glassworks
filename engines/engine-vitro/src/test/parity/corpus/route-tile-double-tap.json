@@ -1,6 +1,5 @@
 {
- "title": "A tile with a double-tap action, which Vitro doesn't run yet: HA's frontend draws the view",
- "route": "frontend",
+ "title": "A tile with a double-tap action: Vitro draws it natively, as HA draws it, and times the tap and the double tap as HA's action handler does",
  "card": {
   "type": "tile",
   "entity": "light.hallway_ceiling_ring",
