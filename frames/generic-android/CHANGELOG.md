@@ -12,6 +12,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Find the settings after setup.** When setup finishes on a touchscreen, a short hint next to the top-left
+  corner shows that tapping it five times opens the panel's settings. It goes away when you tap **Got it** or use the
+  corner, and doesn't come back. Screens without touch, like the lululemon Mirror, don't show it.
 - **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
 - **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
   *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
@@ -43,6 +46,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Changed
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
 - **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
   Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
   sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an

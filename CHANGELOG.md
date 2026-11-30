@@ -9,6 +9,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Find the settings after setup.** When setup finishes, a short hint next to the top-left corner shows that
+  tapping it five times opens the panel's settings. It goes away when you tap **Got it** or use the corner, and
+  doesn't come back.
 - **USB debugging now checks which computer is connecting.** The S1's adb used to let any computer in, whatever its
   key. From the panel's next restart after this update, only allowed computers get in. Kiln, or the computer that
   installed Glassworks, stays allowed. Any other computer can be let in on the panel's screen or from the Manage page.
@@ -60,6 +63,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
 
 ### Changed
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
 - **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
   Assistant's energy device class, so the Energy dashboard and long-term statistics read it
   correctly; it had been a raw, unitless number. The base's settings page still shows power only.

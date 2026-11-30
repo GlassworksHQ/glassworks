@@ -17,6 +17,11 @@ object SettingsMenu {
     /** The earlier name (`--ez settings true`), kept working. */
     const val LEGACY_EXTRA = "settings"
 
+    /** The corner gesture: [CORNER_TAPS] taps within [CORNER_WINDOW_MS], each in the top-left square [CORNER_DP] on a side. */
+    const val CORNER_DP = 80f
+    const val CORNER_TAPS = 5
+    const val CORNER_WINDOW_MS = 3_000L
+
     /** True when [boolExtra] (name -> value, null = absent) asks for the menu. */
     fun requested(boolExtra: (String) -> Boolean?): Boolean =
         boolExtra(EXTRA) == true || boolExtra(LEGACY_EXTRA) == true

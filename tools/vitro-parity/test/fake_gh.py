@@ -2,7 +2,8 @@
 """A stand-in for `gh` in test_report_issues.py: no network, no token.
 
 FAKE_GH_DIR holds `issues.json` (what `gh issue list --json …` prints) and gets `calls.jsonl`, one line per call with
-its arguments and, for --body-file, the body. `gh issue create` prints a new issue's URL, numbered from 9001.
+its arguments and, for --body-file, the body. `gh issue create` prints a new issue's URL, numbered from 9001. An issue
+without "state" is open; `--state open` keeps the open ones, `--state all` every one.
 """
 import json
 import os
@@ -32,6 +33,8 @@ if args[:2] == ["issue", "list"]:
         if "--label" in args:
             label = args[args.index("--label") + 1]
             issues = [i for i in issues if label in i.get("labels", ["area: vitro"])]
+        if "--state" in args and args[args.index("--state") + 1] == "open":
+            issues = [i for i in issues if i.get("state", "OPEN") == "OPEN"]
         if "--search" in args:
             words = args[args.index("--search") + 1].split('"')[1].lower()
             issues = [i for i in issues if words in i.get("title", "").lower()]
@@ -44,6 +47,8 @@ elif args[:2] == ["issue", "create"]:
     print(f"https://github.com/example/repo/issues/{n}")
 elif args[:2] == ["issue", "comment"]:
     print(f"https://github.com/example/repo/issues/{args[2]}#issuecomment-1")
+elif args[:2] in (["issue", "close"], ["issue", "reopen"]):
+    print(f"✓ {args[1]} issue example/repo#{args[2]}")
 else:
     print(f"fake gh: unexpected {args}", file=sys.stderr)
     sys.exit(2)

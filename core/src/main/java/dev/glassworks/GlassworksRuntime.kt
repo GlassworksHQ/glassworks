@@ -152,8 +152,8 @@ class GlassworksRuntime(
 
     /**
      * Once per install of a build with the device's own steps: a panel that was set up before never sees them, as with
-     * the radio's step. Runs with the pane definitions, which the app makes before discovery can save a Home Assistant
-     * URL in this process.
+     * the radio's step, nor the hint that teaches the settings corner. Runs with the pane definitions, which the app
+     * makes before discovery can save a Home Assistant URL in this process.
      */
     private fun migrateDeviceSteps(ctx: Context) {
         val prefs = KioskPrefs(ctx)
@@ -162,6 +162,7 @@ class GlassworksRuntime(
             if (before()) prefs.silentUpdatesAnswered = true
             prefs.deviceStepsMigrated = true
         }
+        prefs.checkCornerHint(before())
         val setup = SetupPrefs(ctx)
         if (!setup.thisDeviceMigrated) {
             if (before()) setup.thisDeviceAnswered = true
