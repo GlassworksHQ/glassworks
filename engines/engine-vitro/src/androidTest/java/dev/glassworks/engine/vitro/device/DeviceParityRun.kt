@@ -198,23 +198,30 @@ class DeviceParityRun {
             // code and draws after Vitro has laid the card out, and a blank island is as stable as a drawn one. So until
             // every island slot shows more than a flat fill, or [ISLAND_WAIT_MS] (an island that draws nothing).
             if (ready && engine == "vitro") last?.let { waitForIslands(it, density) }
-            // Then until two screenshots in a row are the same (animations stopped first on the web side).
+            // Then until the screen holds still: two screenshots in a row the same (three, a second apart, on the web),
+            // and the cards where they were. Each screenshot is taken between two dumps of where the cards are, and counts
+            // only when both agree: an island above that grows after its page draws moves every card below it, and CI
+            // once paired a screenshot with a dump of the layout after it (every card 23 px off its crop).
             var prev: Bitmap? = null
             var older: Bitmap? = null
             var stable = false
             var shot: Bitmap? = null
+            var pairDump: JSONObject? = null
+            var prevRects: List<Int>? = null
             if (ready) {
                 SystemClock.sleep(800)
-                // The web page settles over a second, not 400 ms: three captures in a row, a second apart, the same.
                 val need = if (engine == "web") 2 else 1
                 val gap = if (engine == "web") 1000L else 400L
                 var same = 0
-                for (i in 0 until 14) {
+                for (i in 0 until 16) {
                     if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
-                    if (engine == "web") dump(freeze = true)
+                    val before = dump(freeze = true)
                     val s = screenshot()
-                    if (prev != null && s.sameAs(prev)) {
-                        if (++same >= need) { stable = true; shot = s; break }
+                    val after = dump(freeze = true)
+                    val rects = after?.let { rectKey(it) }
+                    val consistent = before != null && rects != null && rectKey(before) == rects
+                    if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
+                        if (++same >= need) { stable = true; shot = s; pairDump = after; break }
                         s.recycle()
                         SystemClock.sleep(gap)
                         continue
@@ -223,10 +230,14 @@ class DeviceParityRun {
                     older?.recycle()
                     older = prev
                     prev = s
+                    // The latest screenshot goes with the dump right after it, so a screen that never settles is
+                    // still a capture of one moment (its moving cards are flagged below).
+                    pairDump = after ?: pairDump
+                    prevRects = if (consistent) rects else null
                     SystemClock.sleep(gap)
                 }
             }
-            val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             var cap: Bitmap = shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
             // A capture of one flat fill while the page holds cards is no capture (GeckoView's surface not composited
@@ -277,6 +288,12 @@ class DeviceParityRun {
             if (engine == "web") intArrayOf((o.getDouble("x") * dpr).toInt() + vx, (o.getDouble("y") * dpr).toInt() + vy, (o.getDouble("w") * dpr).toInt(), (o.getDouble("h") * dpr).toInt())
             else intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
         }
+    }
+
+    /** Where [dump]'s cards are, as one list to compare: each slot's x, y, w and h, rounded. */
+    private fun rectKey(dump: JSONObject): List<Int> {
+        val a = dump.optJSONArray("slots") ?: return emptyList()
+        return (0 until a.length()).flatMap { i -> val o = a.getJSONObject(i); listOf("x", "y", "w", "h").map { Math.round(o.optDouble(it)).toInt() } }
     }
 
     /** Whether a rect differs between two screenshots of the same size (every third pixel). */
