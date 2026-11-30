@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaCssGrid
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HaMasonry
 import android.app.Application
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -135,13 +136,47 @@ class LayoutPlacementTest {
             subscribeTemplate = { _, _ -> {} },
         )
         val lock = card("""{"type": "custom:mushroom-lock-card", "entity": "lock.a"}""")
-        val html = WebIslandCardView.buildIslandHtml(ctx, lock, grid = IslandGrid(120f))
+        val html = WebIslandCardView.buildIslandHtml(ctx, lock, grid = IslandGrid(120f, 2.0, 6))
         // hui-card's `layout = "grid"`, and a mount as tall as the slot's two rows, which the card's ha-card fills.
         assertTrue("const VITRO_LAYOUT = 'grid';" in html)
-        assertTrue("#mount { width: 100%; height: 120.0px; }" in html)
+        // hui-grid-section's variables on the slot, which cards read in their CSS (Bubble Card's separator).
+        assertTrue("#mount { width: 100%; height: 120.0px; --row-height: var(--ha-section-grid-row-height, 56px); --row-gap: var(--ha-section-grid-row-gap, 8px); --column-gap: var(--ha-section-grid-column-gap, 8px); --row-size: 2; --column-size: 6; }" in html)
         val plain = WebIslandCardView.buildIslandHtml(ctx, lock)
         assertTrue("const VITRO_LAYOUT = null;" in plain)
-        // A page built for one slot isn't handed to another build's card in another.
+        // A page built for a grid slot isn't handed to a card outside one. Between slots of other heights it is: the
+        // card that takes it tells the page its own slot's height as the page reconnects.
         assertNotEquals(WebIslandCardView.keyOf(lock, false, "sections", IslandGrid(120f)), WebIslandCardView.keyOf(lock, false, "sections", null))
+        assertEquals(WebIslandCardView.keyOf(lock, false, "sections", IslandGrid(120f)), WebIslandCardView.keyOf(lock, false, "sections", IslandGrid(56f)))
+        assertEquals("""{"type":"grid","height":43.2,"rowSize":0.8,"columns":12}""", WebIslandCardView.gridMessage(IslandGrid(43.2f, 0.8, 12)).toString())
+        assertEquals("""{"type":"grid","height":null,"rowSize":null,"columns":null}""", WebIslandCardView.gridMessage(IslandGrid(null)).toString())
+    }
+
+    @Test fun anIslandCardsOwnGridAnswerSizesItsSlotAsHuiCardDoes() {
+        // Bubble Card 3.4.3's getGridOptions (#1090, #1093): a separator is 0.8 rows, the horizontal buttons stack 1.3.
+        // HA's grid spans one row for either (`grid-row: span 0.8` isn't valid CSS) and sizes the slot by the fraction.
+        val separator = card("""{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights"}""")
+        val sep = HaGridSize.of(separator, null, JSONObject("""{"columns": 12, "rows": 0.8}"""))
+        assertEquals(HaGridSize(12, 1, 0.8), sep)
+        val stack = card("""{"type": "custom:bubble-card", "card_type": "horizontal-buttons-stack"}""")
+        assertEquals(HaGridSize(12, 1, 1.3), HaGridSize.of(stack, null, JSONObject("""{"columns": 12, "rows": 1.3}""")))
+        // Vitro's ports know neither: a Bubble card is the full width at its own height until its island answers.
+        assertEquals(HaGridSize(12, null), HaGridSize.of(separator, null, null))
+        // A card that answers nothing gets computeCardGridSize's defaults; the config's grid_options still win, key by key.
+        assertEquals(HaGridSize(12, null), HaGridSize.of(separator, null, JSONObject()))
+        val sized = card("""{"type": "custom:bubble-card", "card_type": "separator", "grid_options": {"rows": 2}}""")
+        assertEquals(HaGridSize(12, 2), HaGridSize.of(sized, null, JSONObject("""{"columns": 12, "rows": 0.8}""")))
+        // A config the card's setConfig refused is HA's error card in its place (#1090): 6 columns, one row.
+        val calendar = card("""{"type": "custom:bubble-card", "card_type": "calendar", "entity": "light.a"}""")
+        assertEquals(HaGridSize(6, 1), HaGridSize.of(calendar, null, HaGridSize.errorCardOptions()))
+        // Mushroom 5.3.0's template card with a feature (#1095): a row for its content and one per feature.
+        val template = card("""{"type": "custom:mushroom-template-card", "primary": "Lamp", "features": [{"type": "toggle"}]}""")
+        assertEquals(HaGridSize(6, 2), HaGridSize.of(template, null, JSONObject("""{"columns": 6, "rows": 2}""")))
+    }
+
+    @Test fun aPagesGridAnswerKeepsOnlyHaGridOptions() {
+        val kept = WebIslandCardView.gridOptionsOf(JSONObject("""{"columns": "full", "rows": 0.8, "min_rows": 1, "max_columns": 1e9, "min_columns": -3, "rows_extra": 4, "max_rows": "many"}"""))!!
+        assertEquals("""{"columns":"full","rows":0.8,"min_rows":1}""", kept.toString())
+        assertEquals("{}", WebIslandCardView.gridOptionsOf(JSONObject("""{"columns": "auto", "rows": "full"}""")).toString())
+        assertEquals(null, WebIslandCardView.gridOptionsOf(null))
     }
 }
