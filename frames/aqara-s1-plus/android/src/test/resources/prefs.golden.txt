@@ -20,6 +20,9 @@ kiosk|camera_sensitivity|Int|5
 kiosk|camera_stream_password|String|null
 kiosk|camera_stream_user|String|null
 kiosk|camera_use|String|null
+kiosk|corner_hint_armed|Boolean|false
+kiosk|corner_hint_checked|Boolean|false
+kiosk|corner_hint_done|Boolean|false
 kiosk|dashboards|String|""
 kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true
