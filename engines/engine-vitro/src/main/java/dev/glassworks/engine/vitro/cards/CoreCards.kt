@@ -900,7 +900,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // with its 12 px bottom padding, and the info centres above it.
         if (inlineFeatures == null && features.rootCol.childCount > 1) {
             val anyShown = (1 until features.rootCol.childCount).any { features.rootCol.getChildAt(it).visibility == VISIBLE }
-            features.rootCol.setPadding(0, 0, 0, if (anyShown) 0 else ctx.px(12f))
+            // The top inset is the template card's (`feature-only`, [buildMushroomTemplate]): kept as it is.
+            features.rootCol.setPadding(0, features.rootCol.paddingTop, 0, if (anyShown) 0 else ctx.px(12f))
         }
     }
 
@@ -2411,14 +2412,6 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     /** The views of a Mushroom template tile, for live updates and tests. */
-    /** What [buildFeatures] made: the card's column, and the features [bindFeatures] keeps current itself. */
-    private class TileFeatureViews(
-        val rootCol: LinearLayout,
-        val brightnessSlider: HaHorizontalSliderView?,
-        val selectBox: TextView?,
-        val selectArrow: MdiIconView?,
-    )
-
     internal class MushroomTemplateViews(
         val row: LinearLayout,
         val avatar: FrameLayout,
@@ -2432,6 +2425,14 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         var iconColor: Int = 0
         var badgeColor: Int = 0
     }
+
+    /** What [buildFeatures] made: the card's column, and the features [bindFeatures] keeps current itself. */
+    private class TileFeatureViews(
+        val rootCol: LinearLayout,
+        val brightnessSlider: HaHorizontalSliderView?,
+        val selectBox: TextView?,
+        val selectArrow: MdiIconView?,
+    )
 
     companion object {
         const val MUSHROOM_TEMPLATE = "custom:mushroom-template-card"

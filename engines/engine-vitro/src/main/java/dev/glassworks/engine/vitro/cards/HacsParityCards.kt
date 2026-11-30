@@ -141,9 +141,6 @@ internal data class MushroomAppearance(
     }
 }
 
-/** `utils/info.ts`'s TIMESTAMP_STATE_DOMAINS: their state is a time, drawn relative to now. */
-private val MUSHROOM_TIMESTAMP_DOMAINS = setOf("button", "input_button", "scene")
-
 /** Mushroom's color names (`utils/colors.ts` COLORS) and their `--default-<name>` (`--rgb-<name>` unless a theme sets `--mush-rgb-<name>`). */
 private val MUSHROOM_RGB_DEFAULTS = mapOf(
     "red" to Color.rgb(244, 67, 54), "pink" to Color.rgb(233, 30, 99), "purple" to Color.rgb(146, 107, 199),
@@ -545,7 +542,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 
     private fun showInfo(view: TextView, info: String, s: EntityState?) {
         val relative = when (info) {
-            "state" -> stateRelative
+            // Mushroom's `state` info: a timestamp sensor's, a button's or a scene's state relative, as its other cards draw it.
+            "state" -> dev.glassworks.engine.vitro.ui.TimestampText.MUSHROOM
             "last-changed" -> lastChangedRelative
             "last-updated" -> lastUpdatedRelative
             else -> noRelative
@@ -566,14 +564,6 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     }
     private val lastUpdatedRelative: (EntityState, Long) -> String? = { st, now ->
         HaRelativeTime.format((st.lastUpdated * 1000).toLong(), now, capitalize = true)
-    }
-    /** `computeInfoDisplay`'s "state": a timestamp state, or a button's, an input button's or a scene's, as a relative time. */
-    private val stateRelative: (EntityState, Long) -> String? = { st, now ->
-        val domain = st.entityId.substringBefore('.')
-        val timestamp = st.attributes["device_class"] == "timestamp" || domain in MUSHROOM_TIMESTAMP_DOMAINS
-        if (!timestamp || st.state == "unavailable" || st.state == "unknown") null
-        else dev.glassworks.engine.vitro.data.EntityStore.parseIsoEpochSeconds(st.state)
-            ?.let { HaRelativeTime.format((it * 1000).toLong(), now, capitalize = true) }
     }
 
     /** Shows Mushroom's badge on the shape: [icon] (white) on a [color] disc; null hides it. */

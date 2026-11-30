@@ -256,6 +256,17 @@ class MushroomSelectTemplateNativeTest {
     }
 
     @Test
+    fun aTimestampStateIsRelativeAsMushroomsOtherCardsDrawIt() {
+        // computeInfoDisplay's "state": a timestamp sensor's state as a capitalized relative time (TimestampText.MUSHROOM).
+        val st = EntityStore().apply {
+            putLocal(EntityState("sensor.next_alarm", "2026-11-12T08:28:00+00:00", mapOf("friendly_name" to "Next alarm", "device_class" to "timestamp")))
+        }
+        val card = laidOut(MushroomSelectCardView(context(st), card("""{"type": "custom:mushroom-select-card", "entity": "sensor.next_alarm", "primary_info": "state", "secondary_info": "none"}""")), 400)
+        val expected = HaRelativeTime.format(1_794_472_080_000L, now, capitalize = true)
+        assertEquals(listOf(expected), card.shownTexts())
+    }
+
+    @Test
     fun noIconAndNoInfoLeavesTheSelectAlone() {
         val none = selectCard(""", "icon_type": "none"""")
         assertFalse(none.iconView.shownIn(none))
@@ -342,6 +353,25 @@ class MushroomSelectTemplateNativeTest {
         assertFalse(card.mushroom!!.icon.shownIn(card))
         val sunny = templateCard("""{"type": "custom:mushroom-template-card", "primary": "Out", "icon": "weather-sunny"}""")
         assertNotNull(sunny.mushroom!!.icon.picture)
+    }
+
+    @Test
+    fun aFeatureOnlyCardKeepsItsTopInset() {
+        // `.container.feature-only`: no icon or text, the features with --ha-space-3 all around, also after the
+        // entity's state is drawn (bindFeatures) and after it changes.
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("brightness"), "brightness" to 128)))
+        }
+        val card = templateCard("""{"type": "custom:mushroom-template-card", "entity": "light.desk", "features": [{"type": "toggle"}]}""", st)
+        val dp = activity.resources.displayMetrics.density
+        val column = card.mushroom!!.row.parent as View
+        assertEquals(12f, column.paddingTop / dp, 0.5f)
+        st.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("brightness"))))
+        ShadowLooper.idleMainLooper()
+        assertEquals(12f, column.paddingTop / dp, 0.5f)
+        // With text the inset goes.
+        val withText = templateCard("""{"type": "custom:mushroom-template-card", "entity": "light.desk", "primary": "Desk", "features": [{"type": "toggle"}]}""", st)
+        assertEquals(0, (withText.mushroom!!.row.parent as View).paddingTop)
     }
 
     @Test
