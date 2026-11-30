@@ -62,11 +62,10 @@ class TransitionConsistencyTest {
         for (c in listOf("t-logbook-added-to-removed", "t-logbook-removed-to-added")) for (d in listOf("forward", "backward")) {
             put("$c $d", "HA's logbook keeps the dots of the entity as it was when the entries came")
         }
-        // The history graph is being reworked in #1145: its legend keeps the old value after the entity goes
-        // unavailable, and a graph built for a removed entity waits on history the reference has no call for.
+        // A history graph built while its entity is missing asks for history the reference recorded no answer to (HA's
+        // page drew it with the entity there), so it waits on "Loading state history…": a gap in this test's inputs.
         for (d in listOf("forward", "backward")) {
-            put("t-history-graph-available-to-unavailable $d", "#1145: the legend's value isn't updated")
-            put("t-history-graph-added-to-removed $d", "#1145: a graph built without its entity waits for history")
+            put("t-history-graph-added-to-removed $d", "a graph built without its entity waits for history the reference has no answer to")
         }
     }
 

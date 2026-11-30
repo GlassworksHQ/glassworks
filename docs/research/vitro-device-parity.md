@@ -125,8 +125,9 @@ The device run now skips `t-*` cases with a reason, so it no longer files the ca
 transition bugs. Drawing the change itself needs the fake to push it between the two screenshots
 (`POST /vitro-parity/transition`, as the host capture does), which is left to the device run's rework.
 `TransitionConsistencyTest` covers the update path off-device: of 602 comparisons (every native `t-*` case both
-ways), the update matched a fresh bind in all but 13. One was a bug (a start margin changed in place, below); the
-others follow HA's own quirks or wait on the graph rework (#1145).
+ways), the update matched a fresh bind in all but 13. One was a bug (a start margin changed in place, below), two
+were the history graph's legend, which #1145 has since fixed, and the rest follow HA's own quirks or are a gap in the
+test's inputs (a history graph built without its entity has no recorded history to load).
 
 - **A start margin changed in place isn't applied** (verified). `MarginLayoutParams.marginStart` set on params
   already resolved stays unresolved until `setLayoutParams`, so `LinearLayout` keeps the old `leftMargin`. A tile's
