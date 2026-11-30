@@ -5,8 +5,8 @@ evidence: verified
 
 # ART and the start path: why the S1 interpreted and re-verified the app at every cold start
 
-**Status (2026-11-29): the app side verified on the S1 (run 26); the root side's compile after an update is written and
-tested off-device, S1 run owed.** The app's classes now verify when Android installs it (136 classes verified again at
+**Status (2026-11-30): the app side verified on the S1 (run 26); the compile job's code verified on the S1 by hand; the
+update service running it in its foreground is tested off-device, S1 run owed.** The app's classes now verify when Android installs it (136 classes verified again at
 every start before, 0 on the start path now), and the release APK ships a baseline profile of the start path that
 ProfileInstaller hands to Android. On the S1, a compiled start path brings the heavy dashboard's first full frame to
 1.76–1.80 s, but nothing compiles it in the field, so the root update service now compiles it after every update
@@ -319,22 +319,28 @@ be turned off.
 (`dexopt.cpp`, untested on the S1): installd lowers dex2oat's priority only for the background optimizer's own job,
 not for a compile asked over the shell, so niceing `cmd` would do nothing. The service instead finds the kiosk's
 dex2oat (its `comm` starts with `dex2oat` and its command line names the APK's path, `/data/app/sh.edm.s1kiosk-…`)
-every second while the compile runs, and moves each of its threads into the `background` cpuset and schedtune groups,
-at nice 19 and the lowest best-effort I/O level. Android 10's `background` cpuset is usually one or two little cores,
-so the compile may take longer than 54.5 s, but the UI, Gecko and voice keep the rest. The panel run measures both.
+every second while the compile runs, and sets each of its threads to nice 19 and the lowest best-effort I/O level
+(`renice -n 19`, `ionice -c 2 -n 7`). It also moves them into the `background` cpuset and schedtune groups where the
+kernel has them, but **the S1's kernel has neither** (verified 2026-11-30): `/dev/cpuset` and `/dev/stune` are empty
+directories, and `/dev/cpuctl` holds only the root group. The service checks for each group's `tasks` file and skips a
+group that isn't there, so on the S1 only the nice and I/O levels apply; both were checked on every dex2oat thread of
+the compiles below. The cgroup code stays for kernels that mount them. With every core available at nice 19, the
+compile took 67–71 s, a little longer than the 54.5 s at full priority.
 
 #### Voice and camera sessions
 
 The root side can't tell a voice session from the panel's always-on wake word: both hold the microphone. A camera
 on the dashboard is a video stream the app decodes, which looks the same to root as any other playback. So the service
 doesn't try to detect them. It waits a minute after the update (the kiosk's first start, the dashboard's first load),
-and the compile runs in the background groups. The panel run checks a voice command and a camera during a compile.
+and the compile runs at nice 19. Verified 2026-11-30: four WebRTC cameras held 15 fps with no dropped frames through
+two compiles ([below](#the-job-on-the-s1-2026-11-30)).
 
 #### Memory
 
 dex2oat needs memory for the whole start path (38,000 methods). The service checks `MemAvailable` before it starts,
 and waits while it's under 300 MB, checking every minute, ten times, then gives up for this update (`skipped: low
-memory`). 300 MB is a first guess; the panel run records `MemAvailable` before and during a compile.
+memory`). 300 MB is a first guess with plenty of room: on 2026-11-30 `MemAvailable` never went under 1.2 GB during
+a compile (verified).
 
 #### A restart in the middle
 
@@ -344,18 +350,61 @@ one. ART checks an oat file before it uses it and falls back to the APK's dex co
 as it did right after the update, uncompiled, and works. The job doesn't resume after a restart; the next update
 compiles again. The panel run checks a restart in the middle of a compile.
 
+### The job on the S1 (2026-11-30)
+
+The first version of the service started the compile as a detached job and exited, on the belief that init leaves a
+oneshot service's process group alone when the service exits. The S1 (Android 10, the frame-loader image, METIS, the
+root session) showed otherwise. 3.3 s after the update's `ok`, `dmesg` had (pids left out):
+
+```
+init: Service 'glassworks_update' (pid …) exited with status 0
+init: Sending signal 9 to service 'glassworks_update' (pid …) process group...
+init: Killed 2 additional processes from a oneshot process group for service 'glassworks_update'. This is new behavior, previously child processes would not be killed in this case.
+```
+
+So Android 10's init kills a oneshot service's whole process group when it exits (verified 2026-11-30). The job died
+before its first line: no `compile:` line was logged, and `sys.glassworks.compile.status` stayed as the update before
+had left it. After an update with the compile off, it still read `ok … versionCode 901` from an earlier compile.
+
+Run by hand from an adb root shell, the job's own code worked (verified 2026-11-30):
+
+| | Result |
+|---|---|
+| Statuses | `waiting` → ProfileInstaller `result=1` → `running` → `ok: speed-profile, versionCode 901, 71 s, odex 16 MB` |
+| A second build | compiled in 67 s |
+| Cold start, heavy dashboard, first full frame | 1.87–1.89 s compiled; 2.28–2.45 s uncompiled |
+| JIT CPU in the first 4 s | about 0.63 s compiled; about 2.0 s uncompiled |
+| `MemAvailable` during the compiles | never under 1.2 GB |
+| Four WebRTC cameras during both compiles | 15 fps, no dropped frames |
+| dex2oat's threads | nice 19 and best-effort I/O level 7 on every thread; no cpuset or schedtune to move them to |
+| The off switch | works |
+
+`pm install`'s own dex2oat (no profile, so a quick verify) still runs at normal priority for about 28 s of the
+43 s update. That's unchanged.
+
+Three ways out were weighed. The loader's spare slots (`glassworks_svc1`, `svc2`) are long-running slots: the loader
+restarts a bundle script whenever it exits and marks the slot bad after quick exits, so a finished job would run
+again, and changing that needs a new boot image. Escaping init's kill through `/acct` cgroups is a hack, untested under
+`u:r:su:s0`. The one left is to run the compile in the update service's foreground, after the `ok`. The service then
+lasts until the compile ends, and while it runs init ignores a new `ctl.start glassworks_update`. The app sets
+`sys.glassworks.update.status` to `requested` before its `ctl.start`, so the compile watches for that every second,
+and when it sees it, it stops (its `cmd` too) and runs the update script again from the top for the new update.
+
+**The service path is untested on the S1** until the next panel run; the numbers above are the job's code run by hand.
+
 ### What the service does
 
 After an update's `ok: sh.edm.s1kiosk <old> -> <new>`, and after its usual check that the kiosk is running, the update
-service starts a detached job and exits. init doesn't kill a oneshot service's process group when the service exits
-(only a restartable one's), so the job outlives it. The job:
+service compiles in its own foreground, so it lasts up to about 13 minutes after the update. The app needs only the
+`ok`: it never waits for the service to stop. While the update installs, the service clears
+`sys.glassworks.compile.status`, so it never shows an earlier update's result. Then:
 
-1. stops if `persist.glassworks.compile_after_update` is `off`;
-2. waits 60 s;
-3. checks again: off; replaced by a newer update (the installed versionCode isn't the one it was started for, so the
-   newer update's job compiles); PackageManager not answering (a framework restart); another update running
-   (`sys.glassworks.update.status` is `running…`); memory under 300 MB. It waits a minute and checks again, ten times
-   at most, then gives up;
+1. it stops if `persist.glassworks.compile_after_update` is `off`;
+2. it waits 60 s;
+3. it checks again: off; installed over outside the service (an `adb install`; the installed versionCode isn't this
+   update's, `skipped: versionCode <n> was replaced by <m> …`); PackageManager not answering (a framework restart);
+   another update running (`sys.glassworks.update.status` is `running…`, the script run by hand); memory under 300 MB.
+   It waits a minute and checks again, ten times at most, then gives up;
 4. sends ProfileInstaller's `INSTALL_PROFILE` broadcast to `sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver`,
    which writes the APK's baseline profile synchronously, and logs its result code;
 5. gives up if there is no profile at all (`/data/misc/profiles/cur/0/sh.edm.s1kiosk/primary.prof` and the
@@ -363,14 +412,25 @@ service starts a detached job and exits. init doesn't kill a oneshot service's p
 6. runs `cmd package compile -m speed-profile -f sh.edm.s1kiosk`, moving dex2oat to the background groups as above;
 7. reports `ok` with the time it took and the odex's size, or `error` with `cmd`'s last line.
 
+Every second of its waits and of the compile, it reads `sys.glassworks.update.status`. `requested` means the app
+staged a newer update and its `ctl.start` found the service still running. The job then stops: it kills `cmd` if a
+compile is running (installd's dex2oat may still finish; the new update compiles again anyway), reports `skipped: a
+newer update was requested`, logs why, and runs the update script again from the top in the same process, with the
+loader's environment. init still sees the same service, and the new update installs and compiles as usual. The
+script checks once more before it exits, for a request that came after the job's last check or while the compile was
+off.
+
 Its status is `sys.glassworks.compile.status`, listed on the Manage page's diagnostics under "Root side":
 
 | Status | Meaning |
 |---|---|
 | `off: persist.glassworks.compile_after_update` | Turned off |
 | `waiting: versionCode <n>, the kiosk's first start` | The minute after the update |
+| (empty) | An update is installing |
 | `waiting: low memory, <n> MB available` / `waiting: another update is running` / `waiting: PackageManager isn't answering` | Waiting for a quiet moment |
 | `skipped: low memory, <n> MB available` / `skipped: another update is running` | Gave up for this update |
+| `skipped: a newer update was requested` | Stopped for the next update, whose own compile follows |
+| `skipped: versionCode <n> was replaced by <m> during the wait` (or `before compiling`, `while compiling`) | Something else installed over this update |
 | `skipped: no profile (ProfileInstaller result=<n>)` | Nothing to compile from |
 | `running: speed-profile, versionCode <n>, <m> MB available` | dex2oat is running |
 | `ok: speed-profile, versionCode <n>, <s> s, odex <m> MB` | Compiled |
@@ -379,7 +439,8 @@ Its status is `sys.glassworks.compile.status`, listed on the Manage page's diagn
 Every step is logged under `glassworks_update` (`logcat -s glassworks_update`).
 
 **Turning it off:** `setprop persist.glassworks.compile_after_update off` (any other value, or none, is on). It
-survives restarts, and a job still waiting stops at its next check. A compile already running finishes. To put the
+survives restarts, and a job still waiting stops at its next check. A compile already running finishes. Verified on
+2026-11-30 with the job's code run by hand. To put the
 app's code back as installed: `cmd package compile --reset sh.edm.s1kiosk` (untested on the S1).
 
 **How it ships:** the update service is the loader's `update` slot, so this comes with the frame bundle
@@ -390,15 +451,21 @@ boot image or the `.rc` changes. The diagnostics line comes with the app.
 
 `frames/aqara-s1-plus/tools/radio/test/run.sh` (mksh in a 32-bit ARM container, 2026-11-29) runs the job against
 mocks of `am`, `cmd` (with a fake dex2oat child that names the APK's path), `pm path`, `renice`, `ionice`, a fake
-`/proc/meminfo` and fake cgroup files. The cases: the update's `ok` is set before the compile starts; the broadcast,
-then one forced `speed-profile` compile; dex2oat in both background groups and niced; off before and during the wait;
-low memory throughout (skipped) and freed during the waits (compiles); replaced by a newer update; PackageManager away
-for a check (waits, then compiles); another update running; no profile; a failing compile; every status within a property's 91 bytes.
+`/proc/meminfo` and fake cgroup files. The cases (2026-11-30): the update's `ok` is set and logged before the job's
+first line, and the script returns only once the compile is done; the compile status is cleared while an update
+installs; the broadcast, then one forced `speed-profile` compile; dex2oat in both background groups and niced, and
+niced alone with no groups (as on the S1); off before and during the wait; low memory throughout (skipped) and freed
+during the waits (compiles); installed over during the wait and while compiling; a newer update requested during the
+wait, while compiling (cmd stopped) and just after the `ok` with the compile off: each is installed by the same
+service, whose new job compiles it; PackageManager away for a check (waits, then compiles); another update running; no
+profile; a failing compile; every status within a property's 91 bytes. The mocks can't show what init does: the
+panel run does.
 
 ### The S1 run the compile needs
 
 Rule 5: the root side's changes need a real panel before merge. The plan is in the PR; in short, install the branch's
 `update.sh` as a developer override (`/data/glassworks/dev/override` and `dev/update.sh`), update the kiosk through
-the service, and check that the compile runs after the update's `ok`, that the update isn't slower, that the heavy
-dashboard's cold start reaches about 1.8 s after it, that the off switch works, and what a restart mid-compile, a
-voice command and a camera during a compile do.
+the service, and check that the compile logs from the service itself, lives as long as the service and ends `ok`; that
+an update requested during the compile's wait runs the script again and installs, with its own compile taking over;
+and that the off switch works. The compile's effect on the cold start, memory and cameras was measured on 2026-11-30
+([above](#the-job-on-the-s1-2026-11-30)).

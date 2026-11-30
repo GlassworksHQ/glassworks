@@ -20,15 +20,22 @@
 #      it waits for PackageManager and applies the same checks: the update counts only if they pass.
 # Status for the app: sys.glassworks.update.status = "<running|ok|error>: <detail>".
 #
-# After an update that went in, a detached job compiles the kiosk's start path ahead of time
+# After an update that went in, this script compiles the kiosk's start path ahead of time
 # (docs/research/art-start-path.md): pm install on Android 10 compiles nothing without a profile, and
 # the background optimizer that would wants an idle device, which a wall panel rarely is. It never
 # delays the status above: it starts after it, waits GWU_COMPILE_DELAY (60 s) for the kiosk's first
 # start, has ProfileInstaller write the APK's baseline profile, then runs
-# `cmd package compile -m speed-profile -f` with installd's dex2oat moved to the background cgroups
-# and niced. It takes no input; it waits (then gives up) while memory is low or another update runs.
+# `cmd package compile -m speed-profile -f` with installd's dex2oat niced (and in the background
+# cgroups where the kernel has them; the S1's has none). It takes no input; it waits (then gives up)
+# while memory is low or another update runs.
+# It runs in the foreground, so the service lasts until it ends (up to about 13 min): init kills a
+# oneshot service's whole process group when the service exits (Android 10's init, verified on the S1),
+# so a job left behind would die with it. While the service runs, init ignores the app's next
+# `ctl.start`; so the compile checks every second for the "requested" the app sets first, stops (its
+# `cmd` too) and runs this script again from the top for the new update.
 # Off: setprop persist.glassworks.compile_after_update off (anything else, unset too, is on).
-# Status: sys.glassworks.compile.status = "<off|waiting|running|skipped|ok|error>: <detail>".
+# Status: sys.glassworks.compile.status = "<off|waiting|running|skipped|ok|error>: <detail>", empty while
+# an update installs.
 PKG=sh.edm.s1kiosk
 ACTIVITY=$PKG/.MainActivity
 DATA=/data/data/$PKG
@@ -52,6 +59,7 @@ COMPILE_MIN_MB=${GWU_COMPILE_MIN_MB:-300} # MemAvailable needed to start dex2oat
 MEMINFO=${GWU_MEMINFO:-/proc/meminfo}
 CGROUPS=${GWU_CGROUPS:-/dev/cpuset/background /dev/stune/background}
 PROFILES=/data/misc/profiles
+SELF=$0                                   # this script, to run again for a newer update (as the loader ran it)
 
 say() { log -t glassworks_update "$*" 2>/dev/null; }
 # A property value holds at most 91 bytes (setprop refuses more), so the status is cut; the log has it all.
@@ -73,12 +81,27 @@ snapshot() { pm list packages --show-versioncode 2>/dev/null | grep -v "^package
 num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; return 0; }
 uptime_s() { read -r u_ x_ < /proc/uptime; echo "${u_%%.*}"; }   # monotonic, unlike date
 
-# --- 5. the compile after an update (runs detached; see the header) ------------------------------
+# --- 5. the compile after an update (in the foreground; see the header) --------------------------
 cstatus() { setprop "$COMPILE_STATUS" "$(printf %s "$1" | cut -c 1-91)"; say "compile: $1"; }
+# The app set "requested" for a newer update. Its ctl.start found this service still running, so init
+# ignored it: nothing else will take the update.
+requested() { case "$(getprop sys.glassworks.update.status)" in requested*) return 0 ;; esac; return 1; }
+# Run this script again from the top for it: the same process, so init still tracks the service, with
+# the loader's GW_* environment. Never returns.
+again() { # <when>
+  say "a newer update was requested $1; running the update service again for it"
+  [ -r "$SELF" ] || { status "error: cannot run $SELF again for the newer update"; exit 1; }
+  exec /system/bin/sh "$SELF"
+}
+newer() { cstatus "skipped: a newer update was requested"; again "$1"; } # <when>, from the compile
+# <s>: sleeps a second at a time and stops early for a newer update (status 1).
+nap() { n_=0; while [ "$n_" -lt "$1" ]; do requested && return 1; sleep 1; n_=$((n_ + 1)); done; ! requested; }
 mem_mb() { m_=$(sed -n 's/^MemAvailable: *\([0-9]*\) kB.*/\1/p' "$MEMINFO" 2>/dev/null | head -n 1); num "$m_" && echo $((m_ / 1024)); }
 # installd forks dex2oat itself, so cmd's own priority doesn't reach it: move each of its threads (dex2oat
 # names the APK's path, so the kiosk's) to the background cgroups, at nice 19 and the lowest best-effort
-# I/O level, once per thread ($seen). Builtins only for the scan, as it runs every second.
+# I/O level, once per thread ($seen). Builtins only for the scan, as it runs every second. The S1's kernel
+# mounts neither cgroup (empty /dev/cpuset and /dev/stune, verified 2026-11-30): the tasks check skips them
+# there, and only the nice and I/O levels apply. Kept for kernels that have them.
 bg_dex2oat() {
   for d_ in /proc/[0-9]*; do
     c_=""; read -r c_ < "$d_/comm" 2>/dev/null
@@ -94,10 +117,11 @@ bg_dex2oat() {
     done
   done
 }
-# Another update replaced $v_ since the last check: its own job compiles and owns the status from here.
+# Something else installed over $v_ since the last check (an adb install, the script run by hand): its
+# code isn't this update's, so this job stops.
 replaced() {
   vc_=$(field "$(pkg_line)" versionCode)
-  [ -n "$vc_" ] && [ "$vc_" != "$v_" ] && say "compile: versionCode $v_ was replaced by $vc_ $1; its job owns the status"
+  [ -n "$vc_" ] && [ "$vc_" != "$v_" ] && cstatus "skipped: versionCode $v_ was replaced by $vc_ $1"
 }
 odex_mb() { # the compiled code's size, for the status
   a_=$(pm path "$PKG" 2>/dev/null | sed -n 's/^package://p' | head -n 1)
@@ -107,13 +131,11 @@ compile_after_update() { # <versionCode> the update installed
   v_=$1
   [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
   cstatus "waiting: versionCode $v_, the kiosk's first start"
-  sleep "$COMPILE_DELAY"
+  nap "$COMPILE_DELAY" || newer "during the compile's wait"
   i_=0
   while :; do
     [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
-    # Another update replaced this one: its own job compiles (and owns the status).
-    vc_=$(field "$(pkg_line)" versionCode)
-    [ -z "$vc_" ] || [ "$vc_" = "$v_" ] || { say "compile: versionCode $v_ was replaced by $vc_; its job does nothing"; return; }
+    replaced "during the wait" && return   # (sets vc_: empty while PackageManager is away)
     m_=$(mem_mb)
     if [ -z "$vc_" ]; then why_="PackageManager isn't answering"   # a framework restart (#248)
     else
@@ -125,7 +147,7 @@ compile_after_update() { # <versionCode> the update installed
     i_=$((i_ + 1))
     [ "$i_" -ge "$COMPILE_TRIES" ] && { cstatus "skipped: $why_"; return; }
     cstatus "waiting: $why_"
-    sleep "$COMPILE_RETRY"
+    nap "$COMPILE_RETRY" || newer "during the compile's wait"
   done
   # The baseline profile in the APK, written where Android reads it, as ProfileInstaller does at a first
   # start (which an install that restarts the kiosk midway can lose). Its receiver writes synchronously.
@@ -135,11 +157,19 @@ compile_after_update() { # <versionCode> the update installed
   [ -s "$PROFILES/cur/0/$PKG/primary.prof" ] || [ -s "$PROFILES/ref/$PKG/primary.prof" ] ||
     { cstatus "skipped: no profile (ProfileInstaller result=${r_:-none})"; return; }
   replaced "before compiling" && return
+  requested && newer "before compiling"
   cstatus "running: speed-profile, versionCode $v_, ${m_:-?} MB available"
   t0_=$(uptime_s); o_=$STAGE_DIR/compile-$$.out; seen=" "
   cmd package compile -m speed-profile -f "$PKG" > "$o_" 2>&1 &
   p_=$!
-  while kill -0 "$p_" 2>/dev/null; do bg_dex2oat; sleep 1; done
+  while kill -0 "$p_" 2>/dev/null; do
+    bg_dex2oat
+    if requested; then # installd's dex2oat may still finish; the newer update compiles again anyway
+      kill -9 "$p_" 2>/dev/null; wait "$p_" 2>/dev/null; rm -f "$o_"
+      newer "while compiling (cmd stopped after $(( $(uptime_s) - t0_ )) s)"
+    fi
+    sleep 1
+  done
   wait "$p_"
   out_=$(cat "$o_" 2>/dev/null); rm -f "$o_"
   t_=$(( $(uptime_s) - t0_ ))
@@ -194,6 +224,7 @@ fi
 snapshot "$STAGE_DIR/before.txt"
 
 status "running: installing ($size bytes, from versionCode $before)"
+setprop "$COMPILE_STATUS" ""   # the last update's compile; this update's job sets its own after the ok
 framework=$(pidof system_server)
 # The APK goes in on stdin (-S): pm never opens a path, so nothing depends on who may read $STAGE.
 out=$(pm install -r -S "$size" < "$STAGE" 2>&1)
@@ -236,7 +267,8 @@ status "ok: $PKG $before -> $after"
 sleep 3
 pidof "$PKG" >/dev/null 2>&1 || am start -n "$ACTIVITY" >/dev/null 2>&1
 
-# 5. compile the start path, detached, after the status above. init doesn't kill a oneshot service's
-# process group when the service exits (only a restartable one's), so the job outlives this script.
-( compile_after_update "$after" ) </dev/null >/dev/null 2>&1 &
+# 5. compile the start path, after the status above, in the foreground: init kills this service's
+# process group when it exits, so a detached job wouldn't outlive it (see the header).
+compile_after_update "$after"
+requested && again "after the compile"   # asked for after the job's last check, or with the compile off
 exit 0

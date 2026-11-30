@@ -59,7 +59,8 @@ case "$1" in
         [ -f /t/pm-down-after ] && cp /t/pm-down-after /t/pm-down
         echo "Exception occurred while executing: android.os.DeadObjectException"; exit 1 ;;
     esac
-    echo 30300 > /t/pm-version; echo Success; exit 0 ;;
+    # /t/pm-next: the versionCode this install brings (default 30300), for a second update after a first.
+    v=30300; [ -f /t/pm-next ] && read -r v < /t/pm-next; echo "$v" > /t/pm-version; echo Success; exit 0 ;;
 esac
 if [ -s /t/pm-down ] && [ "$(cat /t/pm-down)" -gt 0 ]; then
   echo $(( $(cat /t/pm-down) - 1 )) > /t/pm-down; echo "pm list" >> /t/pm-down.log
@@ -1146,35 +1147,53 @@ rm -f "$T/pm-down-after" "$T/pm-down" "$T/pm-down.log"
 check "a test wait (not 300 s) is logged" grep -q "RESTART_WAIT is 10s (GWU_RESTART_WAIT), not 300" "$T/log"
 check "framework restarted, package not committed: an error that says so" has "$(upd restart-noup)" "error: framework restarted mid-install, not updated; pm install: Exc"
 check "...cut to what a property holds" test "$(prop sys.glassworks.update.status | wc -c)" -le 91
+check "compile off: the update reports it, and nothing compiles" has "$(upd none)" "ok: sh.edm.s1kiosk 30200 -> 30300"
+check "...said so, nothing compiled" test "$(prop sys.glassworks.compile.status)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log"
 rm -f "$T/pm-mode"; pkill -x system_server
-check "compile off: the update reports it, and nothing compiles" test "$(prop sys.glassworks.compile.status)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log"
 
-# The compile after an update (art-start-path.md): detached, after the update's ok.
+# A refused install leaves no compile status from the update before (a stale "ok" read as this update's).
+printf 'ok: speed-profile, versionCode 30200, 70 s' > "$T/props/sys.glassworks.compile.status"
+check "a new update clears the last update's compile status" has "$(upd fail)" "error: pm install:"
+check "...to empty" test -z "$(prop sys.glassworks.compile.status)" -a -e "$T/props/sys.glassworks.compile.status"
+rm -f "$T/pm-mode"
+
+# The compile after an update (art-start-path.md): in the update service's foreground, after its ok.
 mkdir -p "$T/cg/cpuset" "$T/cg/stune"; : > "$T/cg/cpuset/tasks"; : > "$T/cg/stune/tasks"
 printf 'MemTotal:        2000000 kB\nMemAvailable:     800000 kB\n' > "$T/meminfo"
-cwait() { # wait for every detached update job to end (at most 40 s)
-  i=0; while pgrep -f glassworks_update.sh >/dev/null && [ $i -lt 400 ]; do sleep 0.1; i=$((i + 1)); done
-}
-cupd() { # env...: stage, run the update with the compile's test knobs; returns when the update's script does
+stage() { rm -f "$APP/files/update/pending.apk"; printf 'PK-apk' > "$APP/files/update/pending.apk"; chown 10050 "$APP/files/update/pending.apk"; }
+cprep() { # what the case before left, cleared before the service starts (a background case polls these)
   pkill -x system_server; (system_server 2000 >/dev/null 2>&1 &); sleep 0.2
-  rm -f "$APP/files/update/pending.apk"; printf 'PK-apk' > "$APP/files/update/pending.apk"; chown 10050 "$APP/files/update/pending.apk"
-  echo 30200 > "$T/pm-version"; rm -f "$T/pm-mode" "$T/cmd.log" "$T/am.log" "$T/nice.log" "$T/dex2oat.pid" "$T/dex2oat.tids" "$T/props/sys.glassworks.compile.status"
+  stage; : > "$T/log"; : > "$T/setprop.log"
+  echo 30200 > "$T/pm-version"; rm -f "$T/pm-mode" "$T/pm-next" "$T/cmd.log" "$T/am.log" "$T/nice.log" "$T/dex2oat.pid" "$T/dex2oat.tids"
+  rm -f "$T/props/sys.glassworks.compile.status" "$T/props/sys.glassworks.update.status"
   rm -rf /data/misc/profiles/cur/0/sh.edm.s1kiosk /data/app/sh.edm.s1kiosk-abc==
   : > "$T/cg/cpuset/tasks"; : > "$T/cg/stune/tasks"
-  env GWU_COMPILE_DELAY=0 GWU_COMPILE_RETRY=0 GWU_COMPILE_TRIES=3 GWU_MEMINFO="$T/meminfo" GWU_CGROUPS="$T/cg/cpuset $T/cg/stune" "$@" \
-    timeout 60 /system/bin/sh "$TB/glassworks_update.sh" >/dev/null 2>&1
 }
+crun() { # env...: run the update with the compile's test knobs; returns when the service's script does
+  env GWU_COMPILE_DELAY=0 GWU_COMPILE_RETRY=0 GWU_COMPILE_TRIES=3 GWU_MEMINFO="$T/meminfo" GWU_CGROUPS="$T/cg/cpuset $T/cg/stune" "$@" \
+    timeout 90 /system/bin/sh "$TB/glassworks_update.sh" >/dev/null 2>&1
+}
+cupd() { cprep; crun "$@"; }
+cbg() { cprep; crun "$@" & CP=$!; }   # the same, in the background ($CP), for a case that acts while it runs
+cend() { wait "$CP"; pkill -x dex2oat; }   # (a dex2oat whose cmd was stopped may still run, as installd's would)
+until_() { i=0; until "$@" || [ $i -ge 600 ]; do sleep 0.1; i=$((i + 1)); done; }   # 60 s at most
 cstat() { prop sys.glassworks.compile.status; }
-rm -f "$T/props/persist.glassworks.compile_after_update"; echo 8 > "$T/dex2oat-secs"
-cupd
-check "compile: the update's ok comes first, not after the compile" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30200 -> 30300"
+is_ok() { case "$(prop sys.glassworks.update.status)" in ok*) return 0 ;; esac; return 1; }
+in_stat() { case "$(cstat)" in *"$1"*) return 0 ;; esac; return 1; }
+request() { # <versionCode>: the app asks for the next update while the service still runs (init ignores its ctl.start)
+  echo "$1" > "$T/pm-next"; stage; printf requested > "$T/props/sys.glassworks.update.status"
+}
+rm -f "$T/props/persist.glassworks.compile_after_update"; echo 3 > "$T/dex2oat-secs"
+cbg
+until_ is_ok
+check "compile: the update's ok comes first, while the service still runs" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30200 -> 30300"
 c=$(cstat)
-check "...the compile not done when the update's script returns" test "${c%%:*}" != ok -a ! -e "$T/cmd.log" -o "${c%%:*}" = running
-cwait
+check "...the compile not done when the ok is set" test "${c%%:*}" != ok
+check "...the service's script still running for it" kill -0 "$CP"
+cend
 check "...the update's ok logged before the compile's first line" \
   test "$(grep -n "ok: sh.edm.s1kiosk 30200 -> 30300" "$T/log" | tail -n 1 | cut -d: -f1)" -lt "$(grep -n "compile: waiting: versionCode 30300" "$T/log" | tail -n 1 | cut -d: -f1)"
-cwait
-check "...then the compile is done" has "$(cstat)" "ok: speed-profile, versionCode 30300, "
+check "...the script returns only once the compile is done" has "$(cstat)" "ok: speed-profile, versionCode 30300, "
 check "...with the odex size" has "$(cstat)" ", odex 3 MB"
 check "...after ProfileInstaller's broadcast to its receiver" has "$(cat "$T/am.log" 2>/dev/null)" "broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver"
 check "...its result logged" grep -q "compile: ProfileInstaller result=1" "$T/log"
@@ -1185,50 +1204,73 @@ check "...dex2oat's threads moved to the background cgroups" test -s "$T/dex2oat
 check "...each thread niced once, CPU and I/O" test "$(cat "$T/nice.log")" = "$(while read -r t; do echo "renice -n 19 -p $t"; echo "ionice -c 2 -n 7 -p $t"; done < "$T/dex2oat.tids")"
 check "...the test knobs logged" grep -q "compile test knobs: delay 0 retry 0 tries 3" "$T/log"
 check "...no compile output left behind" test -z "$(ls /data/glassworks/update/ | grep compile)"
+check "...the compile status cleared while the update installed, then set" \
+  test "$(grep '^sys.glassworks.compile.status=' "$T/setprop.log" | head -n 2 | tr '\n' '|')" = "sys.glassworks.compile.status=|sys.glassworks.compile.status=waiting: versionCode 30300, the kiosk's first start|"
+cupd GWU_CGROUPS="$T/cg/none-cpuset $T/cg/none-stune"
+check "no cpuset or schedtune groups (the S1's kernel): still compiles, niced" sh -c 'case "$1" in "ok: speed-profile"*) test -s "$2" ;; *) exit 1 ;; esac' - "$(cstat)" "$T/nice.log"
 echo 1 > "$T/dex2oat-secs"
 printf off > "$T/props/persist.glassworks.compile_after_update"
-cupd; cwait
+cupd
 check "compile off (persist.glassworks.compile_after_update=off): said, no broadcast, no compile" \
   test "$(cstat)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log" -a ! -e "$T/am.log"
 printf on > "$T/props/persist.glassworks.compile_after_update"
-cupd; cwait
+cupd
 check "...anything else is on" has "$(cstat)" "ok: speed-profile"
 rm -f "$T/props/persist.glassworks.compile_after_update"
-cupd GWU_COMPILE_DELAY=3; printf off > "$T/props/persist.glassworks.compile_after_update"; cwait
+cbg GWU_COMPILE_DELAY=3; until_ in_stat "waiting: versionCode"; printf off > "$T/props/persist.glassworks.compile_after_update"; cend
 check "turned off during the wait: nothing compiles" test "$(cstat)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log"
 rm -f "$T/props/persist.glassworks.compile_after_update"
 printf 'MemTotal:        2000000 kB\nMemAvailable:     100000 kB\n' > "$T/meminfo"
-cupd; cwait
+cupd
 check "low memory through every check: skipped, says how much" test "$(cstat)" = "skipped: low memory, 97 MB available" -a ! -e "$T/cmd.log"
 check "...after the waits" grep -q "compile: waiting: low memory, 97 MB available" "$T/log"
-cupd GWU_COMPILE_RETRY=2; printf 'MemAvailable:     800000 kB\n' > "$T/meminfo"; cwait
+cbg GWU_COMPILE_RETRY=2; until_ in_stat "waiting: low memory"; printf 'MemAvailable:     800000 kB\n' > "$T/meminfo"; cend
 check "memory freed during the waits: compiles" has "$(cstat)" "ok: speed-profile"
-cupd GWU_COMPILE_DELAY=3; echo 30400 > "$T/pm-version"; cwait
-check "replaced by a newer update during the wait: this job does nothing" test ! -e "$T/cmd.log" -a "$(cstat)" = "waiting: versionCode 30300, the kiosk's first start"
-check "...and logs why" grep -q "compile: versionCode 30300 was replaced by 30400" "$T/log"
-echo 3 > "$T/dex2oat-secs"; cupd
-i=0; while [ ! -e "$T/cmd.log" ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i + 1)); done
-echo 30400 > "$T/pm-version"; cwait
-check "replaced by a newer update while compiling: no result written over the newer job's status" \
-  has "$(cstat)" "running: speed-profile, versionCode 30300"
-check "...and logs why" grep -q "compile: versionCode 30300 was replaced by 30400 while compiling" "$T/log"
+cbg GWU_COMPILE_DELAY=3; until_ in_stat "waiting: versionCode"; echo 30400 > "$T/pm-version"; cend
+check "installed over outside the service during the wait (adb): this job stops, says so" \
+  test ! -e "$T/cmd.log" -a "$(cstat)" = "skipped: versionCode 30300 was replaced by 30400 during the wait"
+echo 4 > "$T/dex2oat-secs"; cbg
+until_ in_stat "running: speed-profile"; echo 30400 > "$T/pm-version"; cend
+check "...while compiling: skipped, no ok for code that isn't this update's" \
+  test "$(cstat)" = "skipped: versionCode 30300 was replaced by 30400 while compiling"
+# A newer update the app asks for while the service compiles: init ignores its ctl.start, so the job
+# takes it: it runs the update script again from the top, which installs it and compiles that one.
 echo 1 > "$T/dex2oat-secs"
-cupd GWU_COMPILE_DELAY=2; echo 1 > "$T/pm-down"; cwait
+cbg GWU_COMPILE_DELAY=4; until_ in_stat "waiting: versionCode 30300"; request 30400; cend
+check "an update requested during the compile's wait: installed by the same service" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30300 -> 30400"
+check "...the wait stopped and said why" grep -q "a newer update was requested during the compile's wait; running the update service again" "$T/log"
+check "...no compile for the replaced update, one for the new" test "$(cat "$T/cmd.log" 2>/dev/null)" = "package compile -m speed-profile -f sh.edm.s1kiosk"
+check "...the new update's job owns the status" has "$(cstat)" "ok: speed-profile, versionCode 30400"
+check "...the status went skipped, cleared, then the new job's" \
+  test "$(grep '^sys.glassworks.compile.status=' "$T/setprop.log" | sed -n '3,5p' | tr '\n' '|')" = "sys.glassworks.compile.status=skipped: a newer update was requested|sys.glassworks.compile.status=|sys.glassworks.compile.status=waiting: versionCode 30400, the kiosk's first start|"
+echo 6 > "$T/dex2oat-secs"
+cbg; until_ test -s "$T/dex2oat.pid"; request 30400; echo 1 > "$T/dex2oat-secs"; cend
+check "an update requested while compiling: installed by the same service" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30300 -> 30400"
+check "...cmd stopped, said why" grep -q "a newer update was requested while compiling (cmd stopped after " "$T/log"
+check "...the new update compiled again" test "$(grep -c '^package compile -m speed-profile -f sh.edm.s1kiosk$' "$T/cmd.log")" = 2
+check "...its job owns the status" has "$(cstat)" "ok: speed-profile, versionCode 30400"
+check "...the replaced update reported no result" test -z "$(grep 'compile.status=ok: speed-profile, versionCode 30300' "$T/setprop.log")"
+printf off > "$T/props/persist.glassworks.compile_after_update"
+cbg; until_ is_ok; request 30400; cend
+check "compile off, an update requested just after the ok: not lost, installed" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30300 -> 30400"
+check "...said why" grep -q "a newer update was requested after the compile; running the update service again" "$T/log"
+rm -f "$T/props/persist.glassworks.compile_after_update"
+cbg GWU_COMPILE_DELAY=2; until_ in_stat "waiting: versionCode"; echo 1 > "$T/pm-down"; cend
 check "PackageManager away for a check (a framework restart): waits, then compiles" has "$(cstat)" "ok: speed-profile, versionCode 30300"
 check "...said while it waited" grep -q "compile: waiting: PackageManager isn't answering" "$T/log"
 rm -f "$T/pm-down" "$T/pm-down.log"
-cupd GWU_COMPILE_DELAY=2; printf 'running: installing' > "$T/props/sys.glassworks.update.status"; cwait
-check "another update running through every check: skipped" test "$(cstat)" = "skipped: another update is running" -a ! -e "$T/cmd.log"
+cbg GWU_COMPILE_DELAY=2; until_ in_stat "waiting: versionCode"; printf 'running: installing' > "$T/props/sys.glassworks.update.status"; cend
+check "another update running through every check (the script run by hand): skipped" test "$(cstat)" = "skipped: another update is running" -a ! -e "$T/cmd.log"
 touch "$T/am-noprofile"; echo 6 > "$T/am-result"
-cupd; cwait
+cupd
 check "no profile after ProfileInstaller: skipped, with its result" test "$(cstat)" = "skipped: no profile (ProfileInstaller result=6)" -a ! -e "$T/cmd.log"
 rm -f "$T/am-noprofile" "$T/am-result"
 echo fail > "$T/cmd-mode"
-cupd; cwait
+cupd
 check "compile fails: an error with cmd's reason" has "$(cstat)" "error: after "
 check "...cmd's last line" has "$(cstat)" "Failure: package sh.edm.s1kiosk could not be"
 check "...cut to what a property holds" test "$(cstat | wc -c)" -le 91
-rm -f "$T/cmd-mode" "$T/dex2oat-secs"; pkill -x system_server
+rm -f "$T/cmd-mode" "$T/dex2oat-secs" "$T/pm-next"; pkill -x system_server
 printf off > "$T/props/persist.glassworks.compile_after_update"
 
 # ------------------------------------------------------------------ Magisk's setup (boot image)

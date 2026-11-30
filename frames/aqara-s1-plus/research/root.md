@@ -161,10 +161,13 @@ panel's adb serial. The scripts keep `ANDROID_SERIAL` for adb only.
     property the app displays.
 - **Afterwards:** the old process is gone. The kiosk is HOME and restarts on `MY_PACKAGE_REPLACED`;
   the service also runs `am start` of MainActivity if it isn't running after 3 s.
-- **Then, compiled** (frame-loader images, `glassworks_update` from the frame bundle): a detached job waits a
-  minute, has ProfileInstaller write the APK's baseline profile, and runs `cmd package compile -m speed-profile -f
-  sh.edm.s1kiosk` with dex2oat in the background cgroups, after the update's `ok`. It takes no input; it waits while
-  memory is low or another update runs. Status: `sys.glassworks.compile.status`. Off:
+- **Then, compiled** (frame-loader images, `glassworks_update` from the frame bundle): after the update's `ok`, the
+  service waits a minute, has ProfileInstaller write the APK's baseline profile, and runs `cmd package compile -m
+  speed-profile -f sh.edm.s1kiosk` with dex2oat niced. It does this in its own foreground, because Android 10's init
+  kills a oneshot service's whole process group when it exits (verified on the S1, 2026-11-30), so the service runs
+  until the compile ends. A newer update the app requests meanwhile (its `ctl.start` is ignored while the service
+  runs) stops the compile, and the service runs its script again for it. It takes no input; it waits while memory is
+  low or another update runs. Status: `sys.glassworks.compile.status`. Off:
   `setprop persist.glassworks.compile_after_update off`. Why and how:
   [art-start-path.md](../../../docs/research/art-start-path.md#the-compile-after-an-update).
 - **No service** (boot images from before it): the app falls back to a PackageInstaller session
