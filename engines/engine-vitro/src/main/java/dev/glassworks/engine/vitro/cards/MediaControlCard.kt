@@ -438,7 +438,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         }
     }
 
-    private fun borderInsetPx(): Int = (ctx.theme.cardBorderWidthDp * ctx.dp).toInt()
+    private fun borderInsetPx(): Int = CardSurface.borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
 
     /**
      * `ha-slider` with its thumb hidden: an 8 px rounded track, filled in the foreground color. With a [duration]

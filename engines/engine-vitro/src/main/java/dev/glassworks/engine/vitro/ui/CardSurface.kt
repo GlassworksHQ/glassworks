@@ -816,15 +816,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private var cssPadding: IntArray? = null
     private var borderInsetPx = 0
 
-    /** The border's exact width in device px (1.5 for a 1 px border at density 1.5), which [setPadding] splits. */
-    private var borderInsetF = 0f
-
-    /** The drawn border's exact width in device px, as [drawnBorderPx] is the drawn one. */
-    private var drawnBorderF = 0f
-
     /** The border the card drew before card_mod first restyled the surface ([setBorderInset] derives the inset). */
     private var baseBorderWidth = 0
-    private var baseBorderWidthF = 0f
 
     /**
      * Whether the card's surface asks to clip its content to its rounded outline (a fill or a border). The view clips
@@ -1158,19 +1151,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
         cssPadding = intArrayOf(left, top, right, bottom)
-        // A fractional border puts the content at a fractional offset, whose edges Chrome snaps to device pixels:
-        // the leading ones round out (1.5 -> 2), the trailing ones in (1), together both borders' width.
-        val lead = Math.round(borderInsetF)
-        val trail = Math.round(2 * borderInsetF) - lead
-        super.setPadding(left + lead, top + lead, right + trail, bottom + trail)
+        // The border is whole device px ([borderPx], GeckoView's), the same before the content as after it.
+        val b = borderInsetPx
+        super.setPadding(left + b, top + b, right + b, bottom + b)
     }
-
-    /**
-     * Where the browser's content box starts against this card's, device px: a 1 px border at density 1.5 puts it
-     * 1.5 px in, where [setPadding] starts it at 2, so -0.5. Chrome snaps boxes and text there, but composites a
-     * canvas (a chart's) where it falls, half a pixel off the grid.
-     */
-    val contentSubpixel: Float get() = borderInsetF - Math.round(borderInsetF)
 
     /** Fills the card with [color] from a cascade that knows its content, keeping its radius and border. */
     protected fun fillFromCascade(color: Int) {
@@ -1192,22 +1176,18 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     protected var drawnBorderPx = 0
         private set
 
-    /** The border width the content sits inside (0 when the card draws no border): [width] drawn, [exact] unrounded. */
-    private fun setBorderInset(width: Int, exact: Float = width.toFloat()) {
+    /** The border width the content sits inside (0 when the card draws no border), device px ([borderPx]). */
+    private fun setBorderInset(width: Int) {
         drawnBorderPx = width
-        drawnBorderF = exact
         val px = if (contentInsideBorder) width else 0
-        val f = if (contentInsideBorder) exact else 0f
-        if (px == borderInsetPx && f == borderInsetF) return
+        if (px == borderInsetPx) return
         borderInsetPx = px
-        borderInsetF = f
         val p = cssPadding ?: intArrayOf(0, 0, 0, 0)
         setPadding(p[0], p[1], p[2], p[3])
     }
 
     fun applyTheme(theme: ResolvedTheme) {
-        val strokePx = (theme.cardBorderWidthDp * ctx.dp).toInt()
-        val strokeF = theme.cardBorderWidthDp * ctx.dp
+        val strokePx = borderPx(theme.cardBorderWidthDp, ctx.dp)
         val hasSurface = Color.alpha(theme.cardBackgroundColor) > 0 || strokePx > 0
         if (hasSurface) {
             background = GradientDrawable().apply {
@@ -1216,7 +1196,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 if (strokePx > 0) setStroke(strokePx, theme.cardBorderColor)
             }
             outlineClip = true
-            setBorderInset(strokePx, strokeF)
+            setBorderInset(strokePx)
         } else {
             background = null
             outlineClip = false
@@ -1265,8 +1245,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * `ha-card`) stays without one.
      */
     private fun applySeamlessSurface(mod: CardModStyle) {
-        val strokePx = if (surfaceDropped) 0 else ((mod.borderWidthDp ?: ctx.theme.cardBorderWidthDp) * ctx.dp).toInt()
-        val strokeF = if (surfaceDropped) 0f else (mod.borderWidthDp ?: ctx.theme.cardBorderWidthDp) * ctx.dp
+        val strokePx = if (surfaceDropped) 0 else borderPx(mod.borderWidthDp ?: ctx.theme.cardBorderWidthDp, ctx.dp)
         val strokeColor = mod.borderColor ?: ctx.theme.cardBorderColor
         outlineClip = false
         background = if (strokePx > 0 && Color.alpha(strokeColor) > 0) {
@@ -1277,7 +1256,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         } else {
             null
         }
-        setBorderInset(strokePx, strokeF)
+        setBorderInset(strokePx)
     }
 
     /** The card's own `card_mod` as last applied (re-rendered live for templated styles). Empty when none. */
@@ -1333,8 +1312,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         activeCardMod = mod
         activeCardCss = css
         val radiusPx = (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * ctx.dp
-        val strokePx = ((mod.borderWidthDp ?: theme.cardBorderWidthDp) * ctx.dp).toInt()
-        val strokeF = (mod.borderWidthDp ?: theme.cardBorderWidthDp) * ctx.dp
+        val strokePx = borderPx(mod.borderWidthDp ?: theme.cardBorderWidthDp, ctx.dp)
         val strokeColor = mod.borderColor ?: theme.cardBorderColor
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
             mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null
@@ -1351,14 +1329,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             baseClip = outlineClip
             // The drawn width, not the inset: a card laid out from its outer edge has a border but no inset.
             baseBorderWidth = drawnBorderPx
-            baseBorderWidthF = drawnBorderF
             restyled = true
         } else if (!restyle && restyled) {
             // A template that no longer styles the surface: back to the card's own, border inset included (the
             // content sits inside the theme border again).
             background = baseBackground
             outlineClip = baseClip
-            setBorderInset(baseBorderWidth, baseBorderWidthF)
+            setBorderInset(baseBorderWidth)
             restyled = false
         }
         if (restyle && !seamless) {
@@ -1391,7 +1368,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 }
                 outlineClip = true
             }
-            if (!invisibleSurface) setBorderInset(strokePx, strokeF)
+            if (!invisibleSurface) setBorderInset(strokePx)
         }
         val pad = if (cardModSurfaceOnly) null else mod.paddingInsets ?: mod.paddingDp?.let { dev.glassworks.engine.vitro.theme.EdgeInsetsDp(it, it, it, it) }
         if (pad != null) {
@@ -1606,6 +1583,20 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
         /** hui-error-card's height: 16 px padding above and below a 24 px icon. */
         const val ERROR_CARD_MIN_DP = 56f
+
+        /**
+         * A CSS border [width] (CSS px) in device px at [density], as GeckoView, the engine HA runs in on a panel, lays
+         * it out: floored to whole device px before layout, and never under 1 px while there is a border
+         * (`NS_ROUND_BORDER_TO_PIXELS`, in app units: 60 per CSS px, `60 / density` per device px). A 1 px border at
+         * 1.5 is 1 device px on both sides, so the content starts 1 px in and the card is 2 px taller than it. Chrome
+         * keeps it at 1.5 instead and snaps the content's edges (2 px before it, 1 after).
+         */
+        fun borderPx(width: Float, density: Float): Int {
+            val au = Math.round(width * 60f)
+            if (au <= 0) return 0
+            val perPx = Math.round(60f / density).coerceAtLeast(1)
+            return (au / perPx).coerceAtLeast(1)
+        }
         private val ENTITY_WORD = Regex("""\bentity\b""")
 
         /** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
@@ -1635,14 +1626,17 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
  * HA's `hui-warning` for a card whose entity doesn't exist: hui-error-card as a warning, "Entity not found" for an
  * administrator and the icon alone for anyone else ([errorCardContent]). The card is `height: 100%` of its slot with
  * its 56 px header at the top (a block box), so a slot taller than the header (a tile with features, a card a sections
- * grid sizes) shows the header at the top and the wash below it. The wash is opaque over the card's background, as it
- * covers the card's border.
+ * grid sizes) shows the header at the top and the wash below it. The card's background fills it, covering the card's
+ * border, with the wash over it.
  */
 internal fun entityNotFoundWarning(ctx: VitroCardContext): View {
     val header = errorCardContent(ctx, HaErrorSeverity.WARNING, HaText.ui("ui.card.common.entity_not_found"), over = ctx.theme.cardBackgroundColor)
     return FrameLayout(ctx.context).apply {
+        // The fill and the wash (`ha-card::after`, over the title and the icon) cover the whole slot, not the header.
         background = header.background
         header.background = null
+        foreground = header.foreground
+        header.foreground = null
         // TalkBack reads the warning once, as the card: the title to an administrator, the generic name to anyone else.
         contentDescription = header.contentDescription
         header.contentDescription = null
