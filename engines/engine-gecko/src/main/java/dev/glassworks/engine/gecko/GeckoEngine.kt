@@ -181,7 +181,7 @@ class GeckoEngine(
             // can't show what lies under it, and fills what the page leaves transparent with its clear color, white.
             // A TextureView is drawn with the views, so the page's transparent parts show the view's own background.
             // Only for such a page: an opaque one keeps the SurfaceView, which costs the app's drawing nothing.
-            if (Color.alpha(background) < 0xFF) setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+            if (Color.alpha(this@GeckoPage.background) < 0xFF) setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
         }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
