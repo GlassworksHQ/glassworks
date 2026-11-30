@@ -204,6 +204,24 @@ private fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int =
         includeFontPadding = false
     }
 
+/**
+ * A box that centres its children as a browser snaps a centred box: at half a px, down and right (`(63 - 24) / 2` is
+ * 19.5, which GeckoView draws at 20), where Android's gravity floors it to 19.
+ */
+internal class CssCenterBox(context: android.content.Context) : FrameLayout(context) {
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val w = right - left - paddingLeft - paddingRight
+        val h = bottom - top - paddingTop - paddingBottom
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val x = paddingLeft + Math.floorDiv(w - c.measuredWidth + 1, 2)
+            val y = paddingTop + Math.floorDiv(h - c.measuredHeight + 1, 2)
+            c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+        }
+    }
+}
+
 /** [textView] as a [CutNameText]: a one-line text GeckoView cuts at its box when no letter fits before its ellipsis. */
 private fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView =
     CutNameText(ctx.context).apply {
@@ -387,8 +405,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     internal fun isIconView(v: View): Boolean = v === iconWrap
     // ha-tile-info's spans (`overflow: hidden; text-overflow: ellipsis`): cut at their box, not ellipsized, where not even
     // the first letter fits before the ellipsis, as GeckoView draws them ([CutNameText]).
-    private val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    private val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    // A vertical tile's centred lines keep Android's ellipsis: their box is the tile's width, never too narrow for a letter.
+    private val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+    private val titleView = if (verticalInfo) textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+        else cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    private val stateView = if (verticalInfo) textView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+        else cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -1473,7 +1495,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                             stepOf(st) % 1.0 == 0.0 && v % 1.0 == 0.0 -> HaDisplay.formatValue(v, 0)
                             else -> HaDisplay.formatValue(v)
                         }
-                        return st?.unit?.let { "$n $it" } ?: n
+                        // `${blankBeforeUnit(unit, locale)}${unit}`: none before "°", and before "%" only where the
+                        // language puts one ("40%", "40 %" in German).
+                        return st?.unit?.let { "$n${HaFormat.blankBeforeUnit(it)}$it" } ?: n
                     }
                     fun setValue(v: Double) {
                         ctx.callService(domain, "set_value", data().put("value", if (v % 1.0 == 0.0) v.toLong() else v), null)
@@ -1520,13 +1544,14 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                             setValue(next)
                         }
                         val stepIcons = ArrayList<Pair<MdiIconView, String>>()
-                        fun stepButton(iconName: String, sign: Int, label: String) = LinearLayout(ctx.context).apply {
-                            gravity = Gravity.CENTER
+                        // The glyph centred in the button as GeckoView snaps it, half a px down and right rounded up
+                        // (19.5 -> 20 in the 63 px button at density 1.5; Android's gravity floors it).
+                        fun stepButton(iconName: String, sign: Int, label: String) = CssCenterBox(ctx.context).apply {
                             isClickable = true
                             applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                             contentDescription = label
                             addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) }.also { stepIcons += it to iconName },
-                                LinearLayout.LayoutParams(ctx.px(16f), ctx.px(16f)))
+                                LayoutParams(ctx.px(16f), ctx.px(16f)))
                             setOnClickListener { step(sign) }
                         }
                         // ha-control-number-buttons: 35 px buttons with 16 px glyphs on the feature fill.

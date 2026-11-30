@@ -456,22 +456,6 @@
   "missingText": 0,
   "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.55% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's slot, layout and height match HA's"
  },
- "s1/x-sections-tile-cardmod-dark": {
-  "pixel": 0.0221,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.03,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
- },
- "s1/x-sections-tile-cardmod-light": {
-  "pixel": 0.0227,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "sub-pixel text: the same texts, sizes and places, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; only antialiasing differs in the light theme (2026-11-29, fake HA)"
- },
  "s1/x-stack-in-card-island-cardmod-light": {
   "pixel": 0.024,
   "bounds": 2.0,
