@@ -19,9 +19,9 @@
 //     batch is identical (an entity in the same state, a device with the same name); otherwise the next batch.
 //   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
 //     with more than its budget to HA's frontend.
-//   - A whole view (`view_config`), a More Info case, a case with its own stylesheets and one HA's frontend draws
-//     (route frontend) are never packed: a view is its own screen, drawn as written at the canvas's width, and the
-//     others aren't run on the device yet.
+//   - A whole view (`view_config`), a More Info case, a case with its own stylesheets, one HA's frontend draws
+//     (route frontend) and a transition (`t-*`) are never packed: a view is its own screen, drawn as written at the
+//     canvas's width, and the others aren't run on the device yet.
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -120,6 +120,10 @@ export function skipReason(c) {
   if (c.resources) return 'a case with its own stylesheets: the device run serves no fixture resources';
   if (c.route === 'frontend') return "HA's frontend draws it with Vitro on too: nothing to compare";
   if (c.compare === 'route') return 'compared by route only';
+  // The device run draws a case's fixture, which for a transition is the states before its change: it pushes no
+  // change, so it would compare the card before the change under the transition's name (#1114). The static cases
+  // compare those states, and the host harness compares the change itself.
+  if (c.transition) return 'a transition case: the device run draws no state change yet';
   return null;
 }
 

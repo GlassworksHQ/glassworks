@@ -238,7 +238,7 @@
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 40,84; 1 HA text(s) not found in Vitro's views)"
+  "reason": "HA's ha-control-select-menu keeps the old option's label (\"Eco\") after the entity goes unavailable, while HA's own card built unavailable shows none (m-mushroom-select-select-unavailable matches). Vitro's update draws what its fresh bind draws (TransitionConsistencyTest): an HA quirk that waits on the maintainer's call (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 40,84; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-statistic-added-to-removed": {
   "owner": "#799",

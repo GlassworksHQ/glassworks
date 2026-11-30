@@ -215,6 +215,48 @@ The narrowest width finds the most: at 150 px HA's own layout often runs a name 
 A screen now holds about 32 cards where the S1's held 11, so four widths cost about twice the drawing time for five
 times the cards. Two screens that crashed were redrawn card by card, the run's slowest stretch.
 
+## Transition cases on the device (2026-11-29)
+
+The device run's transition families (#1114, #1163: "a card whose entity appears"; #1124, #1125, #1138–#1140,
+#1152, #1164, #1169) looked like Vitro failing to redraw after an update. They weren't measuring an update at all.
+
+- **What the run drew** (read: `lib/batches.mjs`, `device.mjs`, 2026-11-29). A batch's fixture is its cases'
+  `fixture` blocks merged, and nothing in the driver or `DeviceParityRun` reads a case's `transition`. So each `t-*`
+  card was drawn once, in its states *before* the change, by both engines. The numbers show it: `-added-to-removed`
+  and `-available-to-unavailable` score exactly the same (thermostat SSIM 0.64 in both, humidifier 0.66) because both
+  draw the entity as it was, available, and the thermostat's strip shows "Heating 21.0" on both sides. The logbook
+  cases score the same in all four directions. The host harness is the only run that applies the change.
+- **What the "appears" family really found** (verified on the run's artifacts, run 46302877502). With the entity
+  missing, GeckoView draws HA's "Entity not found"; Vitro's crop was empty, without even the card's background. Its
+  view dump still had the warning's text, laid out where it should be. The static case `tile-missing-entity` failed
+  the same way (SSIM 0.01), so it wasn't about transitions. Across the run's screens, every card that shows the
+  warning through `CardSurface.showEntityNotFound` (tile, button, entity, gauge, thermostat, humidifier, light, media
+  control, alarm panel, picture entity, to-do list, weather) was blank. Cards with their own warning (entities rows,
+  glance, Mushroom) drew.
+- **Why** (read: API 34's `View.sizeChange` bytecode in Robolectric's android-all jar; verified with Robolectric's
+  hardware renderer). `sizeChange` calls `onSizeChanged`, then `rebuildOutline()`, while the background drawable
+  still has empty bounds, so the outline is empty. `View.draw` → `drawBackground` normally sets the bounds and builds
+  the outline again. `CardSurface.draw` skips `super.draw` while the warning shows, so a card that shows it from its
+  first frame keeps the empty outline, and with `clipToOutline` on, HWUI skips the node as having nothing to draw.
+  Robolectric's software draw has no such skip, which is why the host harness showed the warning.
+  `EntityNotFoundGpuTest` captures the window through `robolectric.pixelCopyRenderMode=hardware`: before the fix,
+  99.5–99.6% of each card's pixels differed from its software draw; after it, they match.
+- **After the fix** (verified 2026-11-29, `s1leak_api29`, API 29): `tile-missing-entity` SSIM 0.01 → 0.99 (match),
+  `tile-missing-entity-user` match.
+
+The device run now skips `t-*` cases with a reason, so it no longer files the cards' states before a change as
+transition bugs. Drawing the change itself needs the fake to push it between the two screenshots
+(`POST /vitro-parity/transition`, as the host capture does), which is left to the device run's rework.
+`TransitionConsistencyTest` covers the update path off-device: of 602 comparisons (every native `t-*` case both
+ways), the update matched a fresh bind in all but 13. One was a bug (a start margin changed in place, below), two
+were the history graph's legend, which #1145 has since fixed, and the rest follow HA's own quirks or are a gap in the
+test's inputs (a history graph built without its entity has no recorded history to load).
+
+- **A start margin changed in place isn't applied** (verified). `MarginLayoutParams.marginStart` set on params
+  already resolved stays unresolved until `setLayoutParams`, so `LinearLayout` keeps the old `leftMargin`. A tile's
+  stop button that appeared on an update sat flush with the open button. The heading badge's gap and the script
+  row's cancel button had the same pattern.
+
 ## Open questions
 
 - More Info cases, cases with their own stylesheets and `route: frontend` cases aren't drawn on the device yet, so

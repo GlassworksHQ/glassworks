@@ -148,11 +148,12 @@ test("the card Vitro's log names for HA's frontend is split out at once", () => 
   assert.deepEqual(culprits(reason, [auto]), []);
 });
 
-test('More Info, stylesheet and frontend cases are not drawn on the device', () => {
+test('More Info, stylesheet, frontend and transition cases are not drawn on the device', () => {
   assert.match(skipReason({ more_info: 'light.x' }), /More Info/);
   assert.match(skipReason({ resources: [] }), /stylesheets/);
   assert.match(skipReason({ route: 'frontend' }), /frontend/);
   assert.equal(skipReason({ route: 'island' }), null);
+  assert.match(skipReason({ transition: { states: { 'light.x': null } } }), /transition/);
 });
 
 test('a failed batch splits in halves until the culprit is alone, and shards interleave', () => {

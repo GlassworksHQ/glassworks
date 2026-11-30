@@ -874,8 +874,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val named = titleView.text.isNotEmpty()
         if ((titleView.visibility == VISIBLE) != named) {
             titleView.visibility = if (named) VISIBLE else GONE
-            (chip.layoutParams as LinearLayout.LayoutParams).marginStart = if (named) ctx.px(8f) else 0
-            chip.requestLayout()
+            // Through setLayoutParams: a start margin changed in place isn't resolved into the left margin LinearLayout reads.
+            chip.layoutParams = (chip.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (named) ctx.px(8f) else 0 }
         }
         val state = s?.state ?: "unknown"
         chipLabel.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it != state } ?: stateLabel(state)
@@ -2432,6 +2432,10 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val unavailable = e.state == "unavailable"
         val color = when {
             unavailable -> Color.TRANSPARENT
+            // `_renderNode` reads the glyph HA made with the entity's state object when it processed the entry: for an
+            // entity HA doesn't have, there is none, and no dot is drawn (the rail keeps its gap). Like HA, the rows
+            // keep the dots they were drawn with when the entity appears or goes later (t-logbook-removed-to-added).
+            e.entityId != null && ctx.store[e.entityId] == null && ctx.store.isMissing(e.entityId) -> Color.TRANSPARENT
             e.entityId != null && e.state != null -> HaTimelineChart.stateColor(ctx, e.entityId, e.state).takeIf { it != Color.TRANSPARENT }
                 ?: ctx.theme.secondaryTextColor
             category(e) == "automation" -> ThemeResolver.parseColor(ctx.theme.vars["light-blue-color"]) ?: 0xFF03A9F4.toInt()

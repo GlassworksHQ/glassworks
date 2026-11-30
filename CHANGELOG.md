@@ -63,6 +63,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
 
 ### Changed
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
 - **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
   Assistant's energy device class, so the Energy dashboard and long-term statistics read it
   correctly; it had been a raw, unitless number. The base's settings page still shows power only.
@@ -119,6 +124,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
   glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
   back. Before, it kept showing the entity's last state.
+- **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
+  didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
+  warning, as it already did when an entity went away later.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
