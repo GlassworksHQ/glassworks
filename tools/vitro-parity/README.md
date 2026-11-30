@@ -446,6 +446,15 @@ The branch grows with every run that files something and is never rewritten. Pru
 
 **Linking the device run's known list.** `--write-device-known` gives every check in `device-known.json` that has no issue yet (`device.sh --update-known` leaves a new difference that way) the issue of its card's family: the one `--apply` filed, or the one the family links to. A card's other failing checks ride with its family's check: they are the same cause seen through other gates. Run it after a full device run whose report the list was updated from.
 
+**Closing and reopening.** A run with `--apply` also closes what it shows fixed, as completed, with a comment that links the run and says what passes now:
+
+- **A device issue the reporter filed** closes once every case it records draws as a match in a complete device run. Complete means every shard's manifest (`run-<i>-of-<n>.json`, which `device.mjs` writes when a shard ends) is there with its report beside it, no manifest lists a card that failed on the device (a crash, a hang or a lost emulator), and no report has a card it couldn't compare. A case that isn't in the run at all, still differs, or was skipped keeps the issue open, and so does a missing shard, so a pull request's dry run of one shard never closes anything.
+- **A "Vitro parity" issue** closes once `open.json` pointed at it in its git history and no entry does any more, as when its fix drops the entries. A drift in `baseline.json` that names the issue keeps it open. This needs the whole history, so `vitro-parity-issues` checks out with `fetch-depth: 0`; in a shallow checkout no host issue closes.
+
+Nothing closes that a family of this run still links to, that `open.json` points at, or that the reporter wrote on from a newer run (run IDs only grow, so a rerun of an older run can't close an issue a newer one filed). If more than 30 would close (`--max-close`), none does and the run prints a warning: that many fixes at once more likely means a broken run. An issue someone filed by hand is never closed unless `open.json` was what tracked it.
+
+When a closed issue the reporter filed has a family that fails again, the reporter reopens it with a comment listing the failing cases instead of filing a duplicate. It reads the closed ones with `--state all`; an open issue for the same family wins over a closed one, and one closed as not planned or as a duplicate stays closed and isn't filed again. The dry run prints what it would close and reopen, and why it kept others open, under "Closing and reopening".
+
 **Splitting a catch-all issue.** `--split '#1077'` ignores `open.json`'s links to that issue, so its cases group into their own families: the family with most of them keeps the issue (the reporter adds its marker in a comment that lists where the others went), the others are filed new, and `--write-open-json` points their entries at the new issues, leaving each entry's measures as they are. Run it as a dry run first.
 
 ## Privacy

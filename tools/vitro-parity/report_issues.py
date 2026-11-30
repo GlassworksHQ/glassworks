@@ -33,6 +33,13 @@ at every width.
 --split '#1077' treats open.json's links to that issue as not there, so its cases group into their own families: the
 family with most of them keeps the issue (the reporter adds its marker in a comment) and the rest are filed new; with
 --write-open-json the entries move to the new issues (their measures stay as they are).
+
+It closes what a run shows fixed, as completed with a comment that links the run: an issue the reporter filed for a
+device family once every case it recorded draws as a match in a complete device run (every shard's manifest and report
+there, none with a card that failed or couldn't be compared), and a "Vitro parity" issue open.json pointed at in its
+git history but no longer does (nor baseline.json names it). Nothing closes that this run's families still link to, or
+when more than --max-close would (a broken run). A closed reporter-filed issue whose family fails again is reopened
+with a comment instead of filed twice; one closed as not planned or a duplicate is left alone.
 """
 import argparse
 import base64
@@ -51,7 +58,9 @@ PARITY = os.path.join(REPO_ROOT, "engines", "engine-vitro", "src", "test", "pari
 
 MARKER = "vitro-parity-family"
 STATE = "vitro-parity-state"
+CLOSED = "vitro-parity-closed"  # in the reporter's closing comment: not a hand-written mention
 MARKER_RE = re.compile(r"<!--\s*" + MARKER + r":\s*(.+?)\s*-->")
+CLOSED_RE = re.compile(r"<!--\s*" + CLOSED + r"\b")
 STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 
 # The host harness's thresholds (Threshold in ParityModel.kt), structure only, and how much worse a known case may get
@@ -432,12 +441,13 @@ def title(fam):
 
 # ---------------------------------------------------------------------------------------------------------------- links
 
-def read_open_json(path):
+def read_open_json(path, failed=None):
+    """open.json's entries; {} when it can't be read (or [failed] when given: closing needs to tell the two apart)."""
     try:
         with open(path, encoding="utf-8") as fh:
             return {k: v for k, v in json.load(fh).items() if not k.startswith("_") and isinstance(v, dict)}
-    except (OSError, ValueError):
-        return {}
+    except (OSError, ValueError, AttributeError):
+        return {} if failed is None else failed
 
 
 def device_entries(known, findings):
@@ -487,8 +497,12 @@ def merge_records(a, b):
 
 
 class Issue:
-    def __init__(self, number, title="", body="", comments=(), is_open=True):
+    def __init__(self, number, title="", body="", comments=(), is_open=True, bot=False, state_reason=""):
         self.number, self.title, self.body, self.is_open = number, title, body, is_open
+        self.state_reason = (state_reason or "").upper()
+        # Filed by the reporter: a bot (the job's token or the reports app) wrote it, and its body opens with the
+        # marker. A hand-filed issue the reporter commented on carries the marker in a comment only.
+        self.filed_by_reporter = bool(bot) and bool(re.match(r"\s*<!--\s*" + MARKER + r":", body or ""))
         self.comments = list(comments)
         texts = [body] + [c.get("body", "") for c in self.comments]
         self.keys = {m for t in texts for m in MARKER_RE.findall(t)}
@@ -508,6 +522,10 @@ class Issue:
                         v = {} if v is None else {key_check(key): v}
                     cases[c] = merge_records(cases.get(c), v)
                     self.records[c] = merge_records(self.records.get(c), v)
+        # The newest run the reporter's own texts on it link (a run ID only grows): a run older than that one (a rerun,
+        # a run that waited) neither closes nor reopens it from its older reports.
+        self.latest_run = max((int(n) for t in texts if MARKER_RE.search(t) or STATE_RE.search(t) or CLOSED_RE.search(t)
+                               for n in re.findall(r"/actions/runs/(\d+)", t)), default=0)
         # A hand-filed parity issue names its cases in backticks; the reporter's issues carry a state instead. Which
         # run found it: the device run's issues say so ("device parity run", or "(device)" in the title).
         self.source = "device" if re.search(r"device parity run|\(device\)", title + "\n" + body, re.I) else "host"
@@ -516,8 +534,8 @@ class Issue:
         self.mentions = set()
         if title.lower().startswith("vitro parity"):
             for t in texts:
-                if MARKER_RE.search(t) or STATE_RE.search(t):
-                    continue  # the reporter's own, a record-only comment too
+                if MARKER_RE.search(t) or STATE_RE.search(t) or CLOSED_RE.search(t):
+                    continue  # the reporter's own, a record-only or closing comment too
                 for tok in re.findall(r"`([a-z0-9][a-z0-9_./-]*)`", t):
                     self.mentions.add(tok.split("/", 1)[1] if tok.count("/") == 1 else tok)
 
@@ -525,6 +543,16 @@ class Issue:
     def record(self, case):
         """Everything the reporter recorded for a case on this issue, under any family key, or None."""
         return self.records.get(case)
+
+    @property
+    def reopenable(self):
+        """A closed issue the reporter filed and nobody closed as not planned or a duplicate: a family of it that
+        fails again reopens it."""
+        return not self.is_open and self.filed_by_reporter and self.state_reason not in ("NOT_PLANNED", "DUPLICATE")
+
+    def recorded_cases(self):
+        """The cases the blocks that link a family here recorded, any band: what a closing run has to see pass."""
+        return sorted({c for cases in self.state.values() for c in cases})
 
 
 def key_check(key):
@@ -536,8 +564,9 @@ def link(fam, open_entries, issues, split):
     """The issue a family belongs to, and how it was found (marker, open.json or mention), or (None, None).
 
     The reporter's own issue for the family's key comes first; otherwise the issue most of its cases link to in
-    open.json; otherwise the hand-filed parity issue that names most of them."""
-    for i in sorted(issues.values(), key=lambda i: i.number):
+    open.json; otherwise the hand-filed parity issue that names most of them. A closed issue (one the reporter filed:
+    the only closed ones [issues] holds) links by its marker or recorded cases alone, after every open one."""
+    for i in sorted(issues.values(), key=lambda i: (not i.is_open, i.number)):
         if fam.key in i.keys and i.number not in split:
             return i.number, "marker"
     # A case the reporter filed before whose measure moved to another band of the same check: still that issue's.
@@ -550,7 +579,7 @@ def link(fam, open_entries, issues, split):
         if hits:
             votes[i.number] = [hits, 0]
     if votes:
-        return max(votes, key=lambda n: (votes[n][0], -n)), "marker"
+        return max(votes, key=lambda n: (issues[n].is_open, votes[n][0], -n)), "marker"
     votes = {}
     # open.json links host cases, device-known.json device cases (device_entries): each family votes with its own.
     for f in fam.findings:
@@ -560,7 +589,7 @@ def link(fam, open_entries, issues, split):
     if votes:
         return max(votes, key=lambda n: (votes[n][0], -n)), "open.json"
     for i in sorted(issues.values(), key=lambda i: i.number):
-        if i.number in split or i.source != fam.source:
+        if i.number in split or i.source != fam.source or not i.is_open:
             continue
         hits = sum(1 for f in fam.findings if mentioned(f, i))
         if hits * 2 >= len(fam.findings):  # a hand-filed issue that names at least half of the family
@@ -606,7 +635,8 @@ def known(issue_no, fam, open_entries, issues):
 
 class Action:
     def __init__(self, kind, fam, issue=None, how=None, new=(), worse=()):
-        self.kind, self.fam, self.issue, self.how = kind, fam, issue, how  # kind: file, comment, adopt, tracked, capped
+        # kind: file, comment, adopt, reopen, tracked, capped
+        self.kind, self.fam, self.issue, self.how = kind, fam, issue, how
         self.new = list(new)        # cases the linked issue doesn't know: commented there
         self.worse = list(worse)    # (finding, issue): known cases worse than recorded, commented on their own issue
         self.filed = None           # the number --apply got for a filed issue
@@ -621,7 +651,8 @@ def tracked(f, open_entries, issues, split):
     n = issue_number((open_entries.get(f.key) or {}).get("issue"))
     if n is not None and n not in split:
         return n
-    return next((i.number for i in sorted(issues.values(), key=lambda i: i.number) if i.number not in split and mentioned(f, i)), None)
+    return next((i.number for i in sorted(issues.values(), key=lambda i: i.number)
+                 if i.is_open and i.number not in split and mentioned(f, i)), None)
 
 
 def worse_than(f, rec):
@@ -636,7 +667,16 @@ def worse_than(f, rec):
     return "slotDelta" in rec and f.slot_delta != 0 and f.slot_delta != rec["slotDelta"]
 
 
-def plan(fams, open_entries, issues, split=(), max_new=10):
+def run_id_of(run_id, run_url):
+    """This run's ID, from --run-id (GITHUB_RUN_ID) or the run URL, or None."""
+    for s in (run_id, run_url):
+        m = re.search(r"(?:^|/actions/runs/)(\d+)(?:/|$)", str(s or ""))
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
     split = set(split)
     actions = []
     for fam in fams:
@@ -649,6 +689,17 @@ def plan(fams, open_entries, issues, split=(), max_new=10):
             if not a.new:
                 a.kind, a.issue, a.how = "tracked", a.elsewhere[0], "mention"
             actions.append(a)
+            continue
+        i = issues.get(n)
+        if i is not None and not i.is_open:
+            # The reporter closed (or someone closed) its issue, and the family fails again: reopened with every case
+            # that fails now, never filed twice. Closed as not planned or a duplicate, it's left closed.
+            if i.reopenable and (this_run or 0) > i.latest_run:
+                actions.append(Action("reopen", fam, n, how, new=fam.sorted()))
+            elif i.reopenable:
+                actions.append(Action("tracked", fam, n, "closed by a newer run" if this_run else "closed; no run ID to reopen it"))
+            else:
+                actions.append(Action("tracked", fam, n, f"closed as {i.state_reason.lower().replace('_', ' ')}"))
             continue
         k = known(n, fam, open_entries, issues)
         new, worse = [], []
@@ -682,6 +733,212 @@ def plan(fams, open_entries, issues, split=(), max_new=10):
     for a in filing[max_new:]:
         a.kind = "capped"
     return actions
+
+
+# -------------------------------------------------------------------------------------------------------------- closing
+
+MANIFEST_RE = re.compile(r"^run-(\d+)-of-(\d+)\.json$")
+NO_DEVICE_RUN = "no device report for this frame in the run"
+
+# The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
+# device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
+DEVICE_RUN = "device"
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view)$")
+
+
+def run_of(prefix):
+    """The run a case key's first part belongs to: the device run for a width (`w324`, `view`), else that frame."""
+    return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
+
+
+class DeviceRun:
+    """What the device run's reports and shard manifests say: each case's status in its shard's report, and for each
+    frame whether the run is complete (None) or why not."""
+
+    def __init__(self):
+        self.status = {}    # frame/case -> 'match', 'open', 'regression' or 'error'
+        self.complete = {}  # frame -> None (complete) or why it isn't
+
+
+def device_run(paths):
+    """Reads the device run's reports and the manifests device.mjs writes for each shard (run-<i>-of-<n>.json, at the
+    end of a shard, also when its emulator was lost: then its `failures` list the cards it never drew). A frame's run is
+    complete when every shard 0…n-1 has one manifest and one report beside it (the nearest one in the folders: in CI
+    each shard's artifact holds both), no manifest lists a failed card and no report a card it couldn't compare."""
+    run = DeviceRun()
+    reports = []
+    for path in report_files(paths):
+        with open(path, encoding="utf-8") as fh:
+            rep = json.load(fh)
+        if "cards" not in rep:
+            continue
+        frame = DEVICE_RUN if rep.get("source") == "device" else rep.get("frame") or os.path.basename(os.path.dirname(path))
+        reports.append((os.path.dirname(os.path.abspath(path)), frame, rep))
+        for r in rep.get("results", []):
+            k = f"{r.get('width') or r.get('frame', frame)}/{r['case']}"
+            s = r.get("status")
+            # A case in two reports (two runs' outputs mixed) counts as a match only when both say so.
+            run.status[k] = s if run.status.get(k, "match") == "match" else run.status[k]
+    manifests, broken = [], []
+    for p in paths:
+        for m in sorted(glob.glob(os.path.join(p, "**", "run-*-of-*.json"), recursive=True)):
+            mm = MANIFEST_RE.match(os.path.basename(m))
+            if not mm:
+                continue
+            try:
+                with open(m, encoding="utf-8") as fh:
+                    o = json.load(fh)
+            except (OSError, ValueError):
+                broken.append(os.path.basename(os.path.dirname(m)))
+                continue
+            manifests.append((os.path.dirname(os.path.abspath(m)),
+                              DEVICE_RUN if "widths" in o else o.get("frame") or os.path.basename(os.path.dirname(m)),
+                              int(mm.group(1)), int(mm.group(2)), o))
+    for frame in sorted({f for _, f, _ in reports} | {m[1] for m in manifests} | set(broken)):
+        mine = [m for m in manifests if m[1] == frame]
+        reps = [r for r in reports if r[1] == frame]
+        run.complete[frame] = _incomplete(mine, reps, frame in broken)
+    return run
+
+
+def _incomplete(manifests, reports, broken):
+    """Why one frame's device run isn't complete, or None."""
+    if broken:
+        return "a shard's manifest can't be read"
+    if not manifests:
+        return "no shard manifest (run-<i>-of-<n>.json) beside its reports"
+    counts = {m[3] for m in manifests}
+    if len(counts) != 1:
+        return "manifests of different shard counts (" + ", ".join(str(n) for n in sorted(counts)) + ")"
+    n = counts.pop()
+    seen = [m[2] for m in manifests]
+    twice = sorted({i for i in seen if seen.count(i) > 1})
+    if twice:
+        return "shard " + ", ".join(map(str, twice)) + f" of {n} twice (two runs' outputs)"
+    missing = sorted(set(range(n)) - set(seen))
+    if missing:
+        return f"{n - len(missing)} of {n} shards: shard " + ", ".join(map(str, missing)) + " missing"
+    # Each report goes with the manifest nearest it (the longest shared folder), and each manifest with one report.
+    paired = {}
+    for d, _, _ in reports:
+        depth = {m[2]: len(os.path.commonpath([d, m[0]])) for m in manifests}
+        best = max(depth.values())
+        near = [i for i, v in depth.items() if v == best]
+        if len(near) != 1:
+            return "a report that can't be told apart from another shard's"
+        paired.setdefault(near[0], []).append(d)
+    if any(len(v) > 1 for v in paired.values()):
+        return "two reports beside one shard's manifest"
+    for _, _, i, _, o in sorted(manifests, key=lambda m: m[2]):
+        if i not in paired:
+            return f"shard {i} of {n} has no report (its comparison didn't finish)"
+        if o.get("failures"):
+            return f"shard {i} of {n}: {len(o['failures'])} card(s) failed on the device (a crash, a hang or a lost emulator)"
+    for d, _, rep in reports:
+        errors = [r for r in rep.get("results", []) if r.get("status") == "error"]
+        if errors:
+            return f"{len(errors)} card(s) couldn't be compared (" + ", ".join(r["case"] for r in errors[:3]) + ")"
+    return None
+
+
+def open_json_history(corpus_dir):
+    """Every issue an open.json entry pointed at in its git history (the lines its commits added or removed), or
+    (None, why) when the history isn't there: not a git checkout, or a shallow one (CI's default checkout)."""
+    path = os.path.join(corpus_dir, "open.json")
+
+    def git(*args):
+        return subprocess.run(["git", "-C", corpus_dir, *args], capture_output=True, text=True)
+
+    p = git("rev-parse", "--is-shallow-repository")
+    if p.returncode != 0:
+        return None, "not a git checkout"
+    if p.stdout.strip() != "false":
+        return None, "a shallow checkout"
+    p = git("log", "--follow", "-p", "--unified=0", "--format=%H", "HEAD", "--", os.path.basename(path))
+    if p.returncode != 0:
+        return None, f"git log failed: {p.stderr.strip()[:120]}"
+    out = set()
+    for line in p.stdout.splitlines():
+        if line[:1] in "+-" and not line.startswith(("+++", "---")):
+            out.update(int(n) for n in re.findall(r'"issue"\s*:\s*"?#?(\d+)', line))
+    return out, None
+
+
+def baseline_refs(corpus_dir):
+    """The issues baseline.json names (in a drift's reason): a known drift still tracked there."""
+    try:
+        with open(os.path.join(corpus_dir, "baseline.json"), encoding="utf-8") as fh:
+            return {int(n) for n in re.findall(r"#(\d+)\b", fh.read())}
+    except OSError:
+        return set()
+
+
+class Close:
+    def __init__(self, number, kind, cases=()):
+        self.number, self.kind, self.cases = number, kind, list(cases)  # kind: device or host
+
+
+def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_close=30, this_run=None):
+    """The issues this run shows fixed, and notes on what kept others open: (closes, notes, capped).
+
+    A device family's issue (filed by the reporter, every family on it a device one) closes when the run is complete
+    for each frame its recorded cases are on and every one of them draws as a match there. A host issue closes when
+    open.json pointed at it once (its git history) and no entry, and no drift in baseline.json, does any more. Neither
+    closes an issue a family of this run still links to, or open.json points at, or one the reporter wrote on from a
+    newer run than this one ([this_run]: a device issue needs it). More than [max_close]: none closes."""
+    touched = set()
+    for a in actions:
+        if a.issue is not None:
+            touched.add(a.issue)
+        touched.update(n for _, n in a.worse if n is not None)
+        touched.update(a.elsewhere)
+    pointed = None if open_entries is None else {issue_number(e.get("issue")) for e in open_entries.values()} - {None}
+    closes, notes, held = [], [], {}
+    device_issue = lambda i: i.filed_by_reporter and i.keys and all(k.startswith("device · ") for k in i.keys)
+    for i in sorted(issues.values(), key=lambda i: i.number):
+        if not (i.is_open and device_issue(i)) or i.number in touched:
+            continue
+        if pointed is None:
+            held["open.json can't be read"] = held.get("open.json can't be read", 0) + 1
+            continue
+        cases = i.recorded_cases()
+        if not cases or i.number in pointed:
+            continue
+        frames = sorted({run_of(c.split("/", 1)[0]) for c in cases})
+        why = next(((f, run.complete.get(f, NO_DEVICE_RUN)) for f in frames if run.complete.get(f, NO_DEVICE_RUN)), None)
+        if why:
+            k = f"the device run on {why[0]} isn't complete: {why[1]}"
+            held[k] = held.get(k, 0) + 1
+            continue
+        if not all(run.status.get(c) == "match" for c in cases):
+            continue
+        if this_run is None or this_run <= i.latest_run:
+            k = "no run ID (--run-id or GITHUB_RUN_ID)" if this_run is None else "the reporter wrote on it from a newer run"
+            held[k] = held.get(k, 0) + 1
+            continue
+        closes.append(Close(i.number, "device", cases))
+    for why, n in sorted(held.items()):
+        notes.append(f"{n} device issue(s) whose cases pass left open: {why}." if why.startswith(("no run", "the reporter"))
+                     else f"{n} device issue(s) not checked for closing: {why}.")
+    if pointed is None:
+        notes.append("open.json can't be read, so no host issue closes.")
+    elif history[0] is None:
+        notes.append(f"open.json's history isn't in this checkout ({history[1]}), so no host issue closes.")
+    else:
+        for n in sorted(history[0] - pointed - set(baseline)):
+            i = issues.get(n)
+            if i is None or not i.is_open or n in touched or device_issue(i):
+                continue
+            if this_run is not None and this_run <= i.latest_run:
+                continue
+            if i.filed_by_reporter or i.title.lower().startswith("vitro parity"):
+                closes.append(Close(n, "host"))
+    capped = len(closes) > max_close
+    if capped:
+        notes.append(f"**{len(closes)} issues would close, more than {max_close} a run: none closes.** A run that "
+                     "shows this many fixed at once is more likely broken; check it, then close them by hand or raise "
+                     "--max-close.")
+    return closes, notes, capped
 
 
 # -------------------------------------------------------------------------------------------------------------- writing
@@ -802,11 +1059,13 @@ def issue_body(a, run_url, limit, n_strips):
 
 
 def comments(actions):
-    """What each issue gets this run: {issue: [(action, kind, findings)]}, kind 'adopt', 'new' or 'worse'."""
+    """What each issue gets this run: {issue: [(action, kind, findings)]}, kind 'adopt', 'reopen', 'new' or 'worse'."""
     out = {}
     for a in actions:
         if a.kind == "adopt":
             out.setdefault(a.issue, []).append((a, "adopt", a.fam.sorted()))
+        if a.kind == "reopen":
+            out.setdefault(a.issue, []).append((a, "reopen", a.new))
         if a.kind == "comment":
             if a.new:
                 out.setdefault(a.issue, []).append((a, "new", a.new))
@@ -835,8 +1094,13 @@ def comment_body(parts, run_url, limit, n_strips, number=None):
                 lines += ["", "The other causes are filed on their own: " + ", ".join(
                     f"#{x.filed}" if x.filed else f"“{title(x.fam)}”" for x in a.split_into) + "."]
         else:
-            what = f"{len(fs)} new case(s)" if kind == "new" else f"{len(fs)} case(s) worse than recorded"
-            lines += [f"Family `{fam.key}` in {found}: {what}.", ""] + case_table(fs, limit)
+            if kind == "reopen":
+                lines += [f"Reopened by `tools/vitro-parity/report_issues.py`: family `{fam.key}` fails again in {found}, "
+                          f"{len(fs)} case(s). {spread(fam, fs)}", ""]
+            else:
+                what = f"{len(fs)} new case(s)" if kind == "new" else f"{len(fs)} case(s) worse than recorded"
+                lines += [f"Family `{fam.key}` in {found}: {what}.", ""]
+            lines += case_table(fs, limit)
             for path, alt in strips(fs, n_strips):
                 lines.append(f"\n![{alt}]({path})")
                 att.append((path, alt))
@@ -844,7 +1108,46 @@ def comment_body(parts, run_url, limit, n_strips, number=None):
     return "\n".join(lines), att
 
 
-def markdown(actions, seen, apply, limit=20, n_strips=3, run_url=None, details=30):
+def close_body(c, issue, run_url, limit):
+    found = f"[this run]({run_url})" if run_url else "this parity run"
+    if c.kind == "device":
+        lines = [f"All {len(c.cases)} case(s) this family records pass in {found}: each draws as a match in a complete "
+                 "device parity run (every shard there, none cut short); closing. A later run reopens this if one fails "
+                 "again.", ""]
+        lines += [f"- `{k}`" for k in c.cases[:limit]]
+        if len(c.cases) > limit:
+            lines.append(f"- and {len(c.cases) - limit} more")
+    else:
+        again = ("A later run reopens this if one of its families fails again." if issue and issue.filed_by_reporter else
+                 "If one of its cases fails again, point its open.json entry here and reopen it.")
+        lines = ["No entry in `engines/engine-vitro/src/test/parity/open.json` points at this issue any more (its fix "
+                 f"dropped them), as of {found}; closing. {again}"]
+    return "\n".join(lines + ["", f"<!-- {CLOSED}: {run_url or ''} -->"]) + "\n"
+
+
+def closing_markdown(closes, notes, capped, actions, apply):
+    reopen = [a for a in actions if a.kind == "reopen"]
+    if not (closes or notes or reopen):
+        return []
+    lines = ["", "### Closing and reopening", ""]
+    verb = ("closed" if apply else "would close") if not capped else "would close (over the cap: none does)"
+    if closes:
+        lines += [f"{len(closes)} issue(s) {verb}:", "", "| Issue | Why | Cases |", "|---|---|---|"]
+        for c in closes:
+            why = "every recorded case matches in a complete device run" if c.kind == "device" else "open.json no longer points at it"
+            cases = ", ".join(f"`{k}`" for k in c.cases[:5]) + (f" and {len(c.cases) - 5} more" if len(c.cases) > 5 else "")
+            lines.append(f"| #{c.number} | {why} | {cases} |")
+        lines.append("")
+    else:
+        lines += ["Nothing to close.", ""]
+    if reopen:
+        lines += [f"{len(reopen)} issue(s) {'reopened' if apply else 'to reopen'}: " +
+                  ", ".join(f"#{a.issue} (`{a.fam.key}`, {len(a.new)} case(s))" for a in reopen) + ".", ""]
+    lines += [f"> {n}" for n in notes]
+    return lines
+
+
+def markdown(actions, seen, apply, limit=20, n_strips=3, run_url=None, details=30, closing=None):
     count = {}
     for a in actions:
         count[a.kind] = count.get(a.kind, 0) + 1
@@ -852,12 +1155,14 @@ def markdown(actions, seen, apply, limit=20, n_strips=3, run_url=None, details=3
     lines = [f"## Vitro parity issues{mode}", "",
              f"Read {seen['reports']} report(s): {seen['host']} host and {seen['device']} device case(s). "
              f"{sum(len(a.fam.findings) for a in actions)} differing case(s) in {len(actions)} families: "
-             f"{count.get('file', 0)} to file, {count.get('comment', 0) + count.get('adopt', 0)} to comment on, "
+             f"{count.get('file', 0)} to file, {count.get('comment', 0) + count.get('adopt', 0)} to comment on, " +
+             (f"{count['reopen']} to reopen, " if count.get("reopen") else "") +
              f"{count.get('tracked', 0)} already tracked" +
              (f", {count['capped']} left for a later run (at most this many new issues a run)" if count.get("capped") else "") + ".", ""]
+    tail = closing_markdown(*closing, actions, apply) if closing else []
     if not actions:
-        return "\n".join(lines + ["Nothing differs."]) + "\n"
-    order = {"file": 0, "adopt": 1, "comment": 2, "capped": 3, "tracked": 4}
+        return "\n".join(lines + ["Nothing differs."] + tail) + "\n"
+    order = {"file": 0, "adopt": 1, "reopen": 2, "comment": 3, "capped": 4, "tracked": 5}
     lines += ["| Action | Family | Cases | Title or issue |", "|---|---|---|---|"]
     for a in sorted(actions, key=lambda a: (order[a.kind], -(len(a.new) if a.kind in ("file", "capped") else len(a.fam.findings)), a.fam.key)):
         n = len(a.new) if a.kind in ("file", "capped") else len(a.fam.findings)
@@ -866,6 +1171,8 @@ def markdown(actions, seen, apply, limit=20, n_strips=3, run_url=None, details=3
             act = "file" if a.kind == "file" else "later"
         elif a.kind == "adopt":
             what, act = f"#{a.issue} keeps it (split)", "comment"
+        elif a.kind == "reopen":
+            what, act = f"#{a.issue} ({a.how}): closed, fails again", "reopen"
         elif a.kind == "comment":
             parts = []
             if a.new:
@@ -885,7 +1192,7 @@ def markdown(actions, seen, apply, limit=20, n_strips=3, run_url=None, details=3
         body, att = issue_body(a, run_url, limit, n_strips)
         lines += ["", f"<details><summary>file: {title(a.fam)}</summary>", "", "```markdown", body.rstrip(), "```", "",
                   "Strips: " +(", ".join(f"`{os.path.basename(p)}`" for p, _ in att) or "none"), "", "</details>"]
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + tail) + "\n"
 
 
 # --------------------------------------------------------------------------------------------------------------- github
@@ -1015,13 +1322,21 @@ class Gh:
         return p.stdout
 
     def issues(self, label):
-        """The open issues the reporter matches against: every one with [label], and every one titled "Vitro parity"
-        whatever its labels (a hand-filed one may have none)."""
-        fields = ["--repo", self.repo, "--state", "open", "--limit", "1000", "--json", "number,title,body,comments"]
-        out = json.loads(self.run("issue", "list", "--label", label, *fields))
-        out += [i for i in json.loads(self.run("issue", "list", "--search", '"Vitro parity" in:title', *fields))
+        """The issues the reporter matches against: every open one with [label], every open one titled "Vitro parity"
+        whatever its labels (a hand-filed one may have none), and every closed one the reporter filed (to reopen
+        instead of filing again)."""
+        fields = ["--repo", self.repo, "--limit", "1000", "--json", "number,title,body,comments,state,stateReason,author"]
+        out = json.loads(self.run("issue", "list", "--label", label, "--state", "open", *fields))
+        out += [i for i in json.loads(self.run("issue", "list", "--search", '"Vitro parity" in:title', "--state", "all", *fields))
                 if i.get("title", "").lower().startswith("vitro parity")]
-        return {i["number"]: Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or []) for i in out}
+        issues = {}
+        for i in out:
+            issue = Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or [],
+                          is_open=(i.get("state") or "OPEN").upper() == "OPEN", bot=(i.get("author") or {}).get("is_bot", False),
+                          state_reason=i.get("stateReason") or "")
+            if issue.is_open or issue.filed_by_reporter:
+                issues[issue.number] = issue
+        return issues
 
     def _with_body(self, args, body):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
@@ -1042,6 +1357,14 @@ class Gh:
     def comment(self, number, body):
         self._with_body(["issue", "comment", str(number), "--repo", self.repo], body)
 
+    def close(self, number, body):
+        """Closes an issue as completed, after a comment that says why."""
+        self.comment(number, body)
+        self.run("issue", "close", str(number), "--repo", self.repo, "--reason", "completed")
+
+    def reopen(self, number):
+        self.run("issue", "reopen", str(number), "--repo", self.repo)
+
 
 def apply_actions(gh, actions, labels, run_url, limit, n_strips, log, store=None):
     # Every strip this run's issues and comments show goes up first, in one push; a comment's strips don't depend on
@@ -1056,8 +1379,17 @@ def apply_actions(gh, actions, labels, run_url, limit, n_strips, log, store=None
             log(f"filed #{a.filed}: {title(a.fam)}")
     for n, parts in sorted(comments(actions).items()):
         body, att = comment_body(parts, run_url, limit, n_strips, n)
+        if any(kind == "reopen" for _, kind, _ in parts):
+            gh.reopen(n)
+            log(f"reopened #{n}")
         gh.comment(n, place_strips(body, att, urls))
         log(f"commented on #{n}: {', '.join(a.fam.key for a, _, _ in parts)}")
+
+
+def apply_closes(gh, closes, issues, run_url, limit, log):
+    for c in closes:
+        gh.close(c.number, close_body(c, issues.get(c.number), run_url, limit))
+        log(f"closed #{c.number} ({c.kind})")
 
 
 def relink_open_json(path, actions, split):
@@ -1152,6 +1484,8 @@ def main(argv=None):
     ap.add_argument("--write-device-known", action="store_true",
                     help="give device-known.json's checks without an issue their family's (filed with --apply, or linked)")
     ap.add_argument("--no-issues", action="store_true", help="don't read GitHub (plan from open.json alone)")
+    ap.add_argument("--max-close", type=int, default=30,
+                    help="issues a run closes at most (default 30); past it none closes, as a broken run would look")
     a = ap.parse_args(argv)
     labels = a.label or ["area: vitro", "bug"]
     split = {issue_number(s) for s in a.split if issue_number(s)}
@@ -1161,7 +1495,8 @@ def main(argv=None):
     if not seen["reports"]:
         print("## Vitro parity issues\n\nNo parity report to read (the harness failed before comparing).")
         return 0
-    open_entries = read_open_json(os.path.join(a.corpus, "open.json"))
+    open_read = read_open_json(os.path.join(a.corpus, "open.json"), failed=False)
+    open_entries = dict(open_read or {})
     device_known = read_open_json(os.path.join(a.corpus, "device-known.json"))
     open_entries.update(device_entries(device_known, findings))
     fams = families(findings, a.corpus, lambda f: (lambda n: n if n in split else None)(
@@ -1176,16 +1511,26 @@ def main(argv=None):
                 log(f"report_issues.py: can't read the open issues, so nothing is filed: {e}")
                 return 1
             note = f"\n> The open issues couldn't be read ({str(e)[:160]}), so markers and mentions weren't checked.\n"
-    actions = plan(fams, open_entries, issues, split, a.max_new if not split else max(a.max_new, len(fams)))
+    this_run = run_id_of(a.run_id, a.run_url)
+    actions = plan(fams, open_entries, issues, split, a.max_new if not split else max(a.max_new, len(fams)), this_run)
+    closing = None
+    if not a.no_issues and not note:
+        closing = plan_closes(actions, issues, None if open_read is False else open_entries, device_run(a.reports),
+                              open_json_history(a.corpus), baseline_refs(a.corpus), a.max_close, this_run)
+        if closing[2]:
+            log(f"report_issues.py: warning: {len(closing[0])} issues would close, more than --max-close "
+                f"{a.max_close}: none closes")
     if a.apply:
         apply_actions(gh, actions, labels, a.run_url, a.max_cases, a.strips, log, strip_store(a, log))
+        if closing and not closing[2]:
+            apply_closes(gh, closing[0], issues, a.run_url, a.max_cases, log)
         if a.write_open_json and split:
             n = relink_open_json(os.path.join(a.corpus, "open.json"), actions, split)
             log(f"relinked {n} open.json entries")
     if a.write_device_known:
         n = link_device_known(os.path.join(a.corpus, "device-known.json"), actions)
         log(f"linked {n} device-known.json check(s) to their family's issue")
-    print(markdown(actions, seen, a.apply, a.max_cases, a.strips, a.run_url) + note, end="")
+    print(markdown(actions, seen, a.apply, a.max_cases, a.strips, a.run_url, closing=closing) + note, end="")
     return 0
 
 

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -104,7 +105,10 @@ class Fixture:
 
     def run(self, *args):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        # Hermetic: on CI the job's own GITHUB_RUN_ID (and the like) would stand in for a test's --run-url.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k != "STRIPS_TOKEN"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = R.main([*args, "--corpus", self.corpus, "--gh", FAKE_GH, "--repo", "example/repo"])
         return code, out.getvalue()
 
@@ -680,6 +684,255 @@ exec git "$@"
         self.assertIsNone(R.strip_store(argparse.Namespace(strips_branch=None), log.append))
 
 
+RUN = "https://github.com/example/repo/actions/runs/{}"
+TILE_SHAPE = "device · native · tile · shape · clear"
+
+
+def reporter_issue(number, key, cases, run=100, state="OPEN", reason="", bot=True, comments=()):
+    """An issue as the reporter files it: by a bot, its body opening with the family's marker and ending with its state."""
+    st = json.dumps({"key": key, "cases": {c: {"shape": 0.4} for c in cases}}, ensure_ascii=False, separators=(",", ":"))
+    body = (f"<!-- vitro-parity-family: {key} -->\nFound by the device parity run, in [this run]({RUN.format(run)}).\n\n"
+            + "".join(f"| `{c}` | |\n" for c in cases) + f"\n<!-- vitro-parity-state: {st} -->\n")
+    return {"number": number, "title": "Vitro parity (device): Tile card draws a shape clearly unlike HA's", "body": body,
+            "comments": list(comments), "state": state, "stateReason": reason,
+            "author": {"login": "app/glassworks-reports" if bot else "someone", "is_bot": bot}}
+
+
+class CloseTest(unittest.TestCase):
+    """Closing what a complete run shows fixed, reopening what fails again, and never anyone else's issue."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def fixture(self, issues, open_json=None):
+        self.fx = Fixture(self.tmp.name, open_json, issues)
+        return self.fx
+
+    def shards(self, by_shard, n=None, failures=None, name="run", errors=()):
+        """The device run as CI's artifacts hold it: vitro-parity-<i>/ with the shard's manifest (build/…) and report
+        (engines/…), every card keyed by its width. [by_shard]: shard -> {case: 'match' or a device_card(...)}; a shard
+        not in it is missing."""
+        n = n or len(by_shard)
+        root = os.path.join(self.fx.d, name)
+        for i, cases in by_shard.items():
+            art = os.path.join(root, f"vitro-parity-{i}")
+            man = os.path.join(art, "build", "vitro-parity-device")
+            rd = os.path.join(art, "engines", "engine-vitro", "build", "reports", "vitro-parity-device")
+            os.makedirs(man)
+            os.makedirs(os.path.join(rd, "img", "w320"))
+            write(os.path.join(man, f"run-{i}-of-{n}.json"), json.dumps(
+                {"canvas": {}, "widths": [320], "shard": f"{i}/{n}", "skipped": {}, "frontend": {}, "screenMs": {"b000": 1},
+                 "failures": (failures or {}).get(i, {})}))
+            results, cards = [], []
+            for case, c in cases.items():
+                if c == "match":
+                    c = device_card(case, status="match")
+                status = "error" if case in errors else c.pop("status", "regression")
+                write(os.path.join(rd, "img", "w320", case + ".png"), b"png")
+                results.append({"width": c["width"], "case": case, "status": status, "reasons": [], "image": f"img/w320/{case}.png"})
+                cards.append(c)
+            write(os.path.join(rd, "report.json"), json.dumps({"source": "device", "results": results, "cards": cards, "skipped": {}}))
+        return root
+
+    def run_(self, rd, *args, run_id=200):
+        return self.fx.run(rd, "--run-url", RUN.format(run_id), *args)
+
+    def closed(self):
+        return [c["args"][2] for c in self.fx.calls("close")]
+
+    def test_a_complete_run_where_every_recorded_case_matches_closes_it(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-b"])])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match", "glance-a": "match"}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), ["1300"])
+        [close] = self.fx.calls("close")
+        self.assertIn("--reason", close["args"])
+        self.assertEqual(close["args"][close["args"].index("--reason") + 1], "completed")
+        [c] = self.fx.calls("comment")
+        self.assertEqual(c["args"][2], "1300")
+        self.assertIn(f"All 2 case(s) this family records pass in [this run]({RUN.format(200)})", c["body"])
+        self.assertIn("A later run reopens this if one fails again.", c["body"])
+        self.assertIn("- `w320/tile-a`", c["body"])
+        self.assertIn("<!-- vitro-parity-closed:", c["body"])
+        self.assertIn("| #1300 | every recorded case matches in a complete device run |", md)
+        # The comment comes before the close, so the issue says why it closed.
+        calls = [x["args"][:2] for x in self.fx.calls() if x["args"][:2] != ["issue", "list"]]
+        self.assertEqual(calls, [["issue", "comment"], ["issue", "close"]])
+
+    def test_a_missing_shard_closes_nothing(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
+        rd = self.shards({0: {"tile-a": "match"}}, n=2)  # shard 1 of 2 never uploaded
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("the device run on device isn't complete: 1 of 2 shards: shard 1 missing", md)
+
+    def test_a_shard_cut_short_or_a_report_without_its_manifest_closes_nothing(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}},
+                         failures={1: {"glance-a": {"why": "the emulator was lost (gone)", "batch": "s1-b001"}}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("shard 1 of 2: 1 card(s) failed on the device", md)
+        # A card one shard couldn't compare: the report is partial.
+        self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory()
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}}, errors=("tile-b",))
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("1 card(s) couldn't be compared (tile-b)", md)
+        # The report alone (a PR's shard dry run reads only engines/…): no manifest, nothing closes.
+        _, md = self.run_(os.path.join(rd, "vitro-parity-0", "engines"), "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("no shard manifest", md)
+
+    def test_a_case_that_did_not_run_or_still_differs_keeps_it_open(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-c"]),
+                      reporter_issue(1301, "device · native · glance · shape · clear", ["w320/glance-a"])])
+        # tile-c isn't in the run at all; glance-a is "open" (open.json lists it, and it still differs).
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": dict(device_card("glance-a", ssim=0.95), status="open")}})
+        self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+
+    def test_a_family_that_still_fails_or_open_json_points_at_stays_open(self):
+        # 1300's family fails in this run (a new case: a comment), 1301 is what open.json links its case to.
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"]),
+                      reporter_issue(1301, "device · native · glance · shape · clear", ["w320/glance-a"])],
+                     {"w320/glance-a": entry("#1301")})
+        rd = self.shards({0: {"tile-a": "match", "tile-b": device_card("tile-b", ssim=-0.1)}, 1: {"glance-a": "match"}})
+        self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertEqual([c["args"][2] for c in self.fx.calls("comment")], ["1300"])
+
+    def test_more_than_the_cap_closes_none(self):
+        keys = [f"device · native · tile · shape · {b}" for b in ("slight", "clear", "far")]
+        self.fixture([reporter_issue(1300 + k, key, [c]) for k, (key, c) in enumerate(zip(keys, ["w320/tile-a", "w320/tile-b", "w320/tile-c"]))])
+        rd = self.shards({0: {"tile-a": "match", "tile-b": "match"}, 1: {"tile-c": "match"}})
+        _, md = self.run_(rd, "--apply", "--max-close", "2")
+        self.assertEqual(self.closed(), [])
+        self.assertEqual(self.fx.calls("comment"), [])
+        self.assertIn("3 issues would close, more than 2 a run: none closes.", md)
+        self.assertIn("3 issue(s) would close (over the cap: none does)", md)
+        _, md = self.run_(rd, "--apply", "--max-close", "3")
+        self.assertEqual(sorted(self.closed()), ["1300", "1301", "1302"])
+
+    def test_others_issues_are_never_closed(self):
+        hand = reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], bot=False)           # a person wrote it
+        quoted = reporter_issue(1301, TILE_SHAPE, ["w320/tile-a"])
+        quoted["body"] = "Seen in CI.\n\n" + quoted["body"]                       # a bot, but not the reporter's body
+        commented = {"number": 1302, "title": "Vitro parity (device): tiles", "body": "By hand: `tile-a`.",
+                     "comments": [{"body": reporter_issue(0, TILE_SHAPE, ["w320/tile-a"])["body"]}], "author": {"login": "app/x", "is_bot": True}}
+        self.fixture([hand, quoted, commented])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}})
+        self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+
+    def test_an_older_run_neither_closes_nor_reopens_what_a_newer_one_wrote(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], run=300)])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}})
+        _, md = self.run_(rd, "--apply", run_id=200)
+        self.assertEqual(self.closed(), [])
+        self.assertIn("left open: the reporter wrote on it from a newer run", md)
+        self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory()
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], run=300, state="CLOSED", reason="COMPLETED")])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
+        _, md = self.run_(rd, "--apply", run_id=200)
+        self.assertEqual(self.fx.calls("reopen"), [])
+        self.assertEqual(self.fx.calls("create"), [])
+        self.assertIn("closed by a newer run", md)
+
+    def test_a_closed_family_that_fails_again_is_reopened_not_filed_twice(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], state="CLOSED", reason="COMPLETED")])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.fx.calls("create"), [])
+        self.assertEqual([c["args"][2] for c in self.fx.calls("reopen")], ["1300"])
+        [c] = self.fx.calls("comment")
+        self.assertEqual(c["args"][2], "1300")
+        self.assertIn(f"family `{TILE_SHAPE}` fails again in [this run]({RUN.format(200)}), 1 case(s)", c["body"])
+        self.assertIn(f"<!-- vitro-parity-family: {TILE_SHAPE} -->", c["body"])
+        self.assertIn("| reopen | `device · native · tile · shape · clear` | 1 | #1300 (marker): closed, fails again |", md)
+        calls = [x["args"][:2] for x in self.fx.calls() if x["args"][:2] != ["issue", "list"]]
+        self.assertEqual(calls, [["issue", "reopen"], ["issue", "comment"]])
+        # The closed issue is read with --state all; open issues only from the label.
+        lists = [x["args"] for x in self.fx.calls("list")]
+        self.assertEqual(sorted(a[a.index("--state") + 1] for a in lists), ["all", "open"])
+
+    def test_an_open_duplicate_wins_over_the_closed_issue(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], state="CLOSED", reason="COMPLETED"),
+                      reporter_issue(1310, TILE_SHAPE, ["w320/tile-a"])])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.fx.calls("reopen"), [])
+        self.assertEqual([c["args"][2] for c in self.fx.calls("comment")], ["1310"])
+
+    def test_closed_as_not_planned_stays_closed_and_is_not_filed_again(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], state="CLOSED", reason="NOT_PLANNED")])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.fx.calls("reopen") + self.fx.calls("create") + self.fx.calls("comment"), [])
+        self.assertIn("#1300 (closed as not planned)", md)
+
+    def test_a_closed_hand_filed_issue_is_ignored(self):
+        hand = {"number": 1300, "title": "Vitro parity (device): tiles", "body": "Device parity run: `tile-a`.", "comments": [],
+                "state": "CLOSED", "stateReason": "COMPLETED", "author": {"login": "someone", "is_bot": False}}
+        self.fixture([hand])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.fx.calls("reopen"), [])
+        self.assertEqual(len(self.fx.calls("create")), 1)  # a mention on a closed issue links nothing
+
+    def test_the_dry_run_prints_what_it_would_close_and_reopen(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"]),
+                      reporter_issue(1301, "device · native · glance · shape · clear", ["w320/glance-a"], state="CLOSED", reason="COMPLETED")])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": device_card("glance-a", ssim=-0.1)}})
+        _, md = self.run_(rd)
+        self.assertIn("### Closing and reopening", md)
+        self.assertIn("1 issue(s) would close:", md)
+        self.assertIn("| #1300 | every recorded case matches in a complete device run | `w320/tile-a` |", md)
+        self.assertIn("1 issue(s) to reopen: #1301 (`device · native · glance · shape · clear`, 1 case(s)).", md)
+        self.assertIn("1 to reopen", md)
+        self.assertEqual([c["args"][:2] for c in self.fx.calls()], [["issue", "list"]] * 2)  # it only reads
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.fx.corpus, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       check=True, capture_output=True)
+
+    def test_a_host_issue_open_json_no_longer_points_at_closes(self):
+        hand = lambda n, title="Vitro parity: tile rows": {"number": n, "title": title, "body": "By hand.", "comments": [],
+                                                           "author": {"login": "someone", "is_bot": False}}
+        self.fixture([hand(1400), hand(1401), hand(1402, "Vitro: something else"), hand(1403), hand(1404)],
+                     {"w320/tile-a": entry("#1400"), "w320/tile-b": entry("#1401"), "w320/tile-c": entry("#1402"),
+                      "w320/glance-a": entry("#1403")})
+        write(os.path.join(self.fx.corpus, "baseline.json"), json.dumps({"w320/glance-a": {"reason": "drift, see #1403"}}))
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "open")
+        # The fixes drop 1400's, 1402's and 1403's entries (1403's drift is in baseline.json); 1401's stays.
+        write(self.fx.open_json, json.dumps({"_comment": "x", "w320/tile-b": entry("#1401")}, indent=1) + "\n")
+        self.git("commit", "-qam", "fixed")
+        rd = self.fx.host_report([host("tile-a", status="match")])
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), ["1400"])  # 1401 still pointed at, 1402 isn't a parity issue, 1403 in baseline, 1404 never pointed at
+        [c] = self.fx.calls("comment")
+        self.assertIn("No entry in `engines/engine-vitro/src/test/parity/open.json` points at this issue any more", c["body"])
+        self.assertIn(f"as of [this run]({RUN.format(200)}); closing", c["body"])
+        self.assertIn("| #1400 | open.json no longer points at it |", md)
+
+    def test_host_issues_need_open_json_and_its_history(self):
+        hand = {"number": 1400, "title": "Vitro parity: tile rows", "body": "By hand.", "comments": []}
+        self.fixture([hand])
+        rd = self.fx.host_report([host("tile-a", status="match")])
+        _, md = self.run_(rd, "--apply")  # the fixture's corpus isn't a git checkout
+        self.assertEqual(self.closed(), [])
+        self.assertIn("open.json's history isn't in this checkout (not a git checkout), so no host issue closes.", md)
+        write(self.fx.open_json, "{ broken")
+        _, md = self.run_(rd, "--apply")
+        self.assertIn("open.json can't be read, so no host issue closes.", md)
+
+
 class SplitTest(unittest.TestCase):
     def test_a_catch_all_keeps_its_largest_family_and_the_rest_move(self):
         with tempfile.TemporaryDirectory() as d:
@@ -732,6 +985,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("git push", job)
         self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated, vitro-parity\]")
         self.assertIn("    concurrency:\n      group: vitro-parity-issues\n      cancel-in-progress: false\n", job)
+        # Host issues close from open.json's history: the checkout has to hold it.
+        self.assertIn("          persist-credentials: false\n          fetch-depth: 0\n", job)
         for name, body in jobs.items():
             if name != "vitro-parity-issues":
                 self.assertNotIn("--apply", body, name)
