@@ -185,6 +185,10 @@ export async function pageProbe(opts, topLevelViewCards) {
         const over = on.some(([c]) => c.r && c.r.right > ell.right + 0.5) || line === cutLine;
         if (!over) continue;
         const limit = ell.right - ell.width + 0.5;
+        // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
+        // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
+        // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
+        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && c.r.right <= limit)) continue;
         for (const [c, i] of on) if (keep[i] && c.r && c.r.right > limit) keep[i] = false;
         ellipsized = true;
         chars[on[on.length - 1][1]].ellipsisAfter = true;
