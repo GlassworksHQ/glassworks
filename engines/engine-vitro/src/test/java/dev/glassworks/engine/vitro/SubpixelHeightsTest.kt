@@ -66,9 +66,10 @@ class SubpixelHeightsTest {
 
     @Test @Config(qualifiers = "hdpi")
     fun aChipIsItsCssHeightAt15x() {
-        // --chip-height 36 and a 1 px border on each side, content-box: 38 CSS px, 57 device px at 1.5x (2 + 54 + 1),
-        // as Chromium draws it. Each border rounded on its own made 56.
-        assertEquals(57, chipHeight())
+        // --chip-height 36 and a 1 px border on each side, content-box. GeckoView, the engine panels run HA's frontend
+        // in, snaps each border down to one device pixel before layout: 54 + 1 + 1 = 56 px (37.33 CSS px), as the
+        // device run measures it. Chromium keeps the 1 px in layout (57 px), which Vitro drew before.
+        assertEquals(56, chipHeight())
     }
 
     @Test @Config(qualifiers = "xhdpi")
