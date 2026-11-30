@@ -61,9 +61,12 @@
   "vacuum.vacuum_docked": {
    "s": "unavailable",
    "a": {
+    "fan_speed_list": [
+     "silent",
+     "standard"
+    ],
     "supported_features": 14204,
-    "friendly_name": "Ground Floor Robot",
-    "restored": true
+    "friendly_name": "Ground Floor Robot"
    },
    "lc": 1794499620,
    "lu": 1794499620

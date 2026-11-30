@@ -43,9 +43,12 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
      "unit_of_measurement": "%",
-     "friendly_name": "Aquarium Light Level",
-     "restored": true
+     "friendly_name": "Aquarium Light Level"
     }
    }
   },

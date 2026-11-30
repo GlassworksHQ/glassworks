@@ -61,10 +61,10 @@
   "sensor.sensor_temperature": {
    "s": "unavailable",
    "a": {
+    "state_class": "measurement",
     "unit_of_measurement": "°C",
     "device_class": "temperature",
-    "friendly_name": "Living Room Temperature",
-    "restored": true
+    "friendly_name": "Living Room Temperature"
    },
    "lc": 1794499620,
    "lu": 1794499620

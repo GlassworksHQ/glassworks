@@ -32,10 +32,10 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "state_class": "measurement",
      "unit_of_measurement": "°C",
      "device_class": "temperature",
-     "friendly_name": "Living Room Temperature",
-     "restored": true
+     "friendly_name": "Living Room Temperature"
     }
    }
   },

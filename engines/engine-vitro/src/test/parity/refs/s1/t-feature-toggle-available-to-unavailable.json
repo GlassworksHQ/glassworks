@@ -61,8 +61,7 @@
   "switch.switch_on": {
    "s": "unavailable",
    "a": {
-    "friendly_name": "Patio Heater",
-    "restored": true
+    "friendly_name": "Patio Heater"
    },
    "lc": 1794499620,
    "lu": 1794499620

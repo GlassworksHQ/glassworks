@@ -48,9 +48,14 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "temperature_unit": "°C",
+     "pressure_unit": "hPa",
+     "wind_speed_unit": "km/h",
+     "visibility_unit": "km",
+     "precipitation_unit": "mm",
      "supported_features": 1,
-     "friendly_name": "Home",
-     "restored": true
+     "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute.",
+     "friendly_name": "Home"
     }
    }
   },

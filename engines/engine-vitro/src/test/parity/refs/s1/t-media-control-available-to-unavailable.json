@@ -40,7 +40,7 @@
    "h": 16,
    "size": 14,
    "weight": 400,
-   "color": "rgb(255, 255, 255)",
+   "color": "rgb(245, 201, 116)",
    "transform": "none"
   }
  ],
@@ -48,10 +48,10 @@
   "media_player.media_player_playing": {
    "s": "unavailable",
    "a": {
+    "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
     "device_class": "speaker",
     "supported_features": 152511,
-    "friendly_name": "Den Speaker",
-    "restored": true
+    "friendly_name": "Den Speaker"
    },
    "lc": 1794499620,
    "lu": 1794499620
