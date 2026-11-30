@@ -4198,9 +4198,9 @@ internal class GlanceGrid(
 
 /**
  * One of hui-glance-card's `.entity div` lines: 14 px, centered on one line, `overflow: hidden; text-overflow:
- * ellipsis`. Where not even its first character fits before the "…", GeckoView drops the marker: the line is
- * start-aligned, as CSS aligns a line that overflows, and clipped at the div's box, so its first letters show cut
- * ("Liv" and "21" in a 150 px card's five columns).
+ * ellipsis`. Where not even its first character fits before the "…" ([EntityRowView.squeezes]), GeckoView drops the
+ * marker: the line is start-aligned, as CSS aligns a line that overflows, and clipped at the div's box, so its first
+ * letters show cut ("Liv" and "21" in a 150 px card's five columns).
  */
 internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
     private var squeezed = false
@@ -4223,7 +4223,7 @@ internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
     }
 
     private fun check(width: Int) {
-        val on = squeezes(text, paint, width - compoundPaddingLeft - compoundPaddingRight, layoutDirection == LAYOUT_DIRECTION_RTL)
+        val on = EntityRowView.squeezes(text, paint, width - compoundPaddingLeft - compoundPaddingRight, layoutDirection == LAYOUT_DIRECTION_RTL)
         if (on != squeezed) squeeze(on)
     }
 
@@ -4236,21 +4236,6 @@ internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         // A fixed-size line isn't measured again for new text.
         if (width > 0) check(width)
-    }
-
-    companion object {
-        /**
-         * Whether [text] laid out [width] px wide is drawn cut instead of ellipsized: it doesn't fit, and neither do
-         * its first character and the "…". A right-to-left line keeps its ellipsis: its unbounded line would start
-         * at the far end of its box.
-         */
-        fun squeezes(text: CharSequence, paint: Paint, width: Int, rtl: Boolean): Boolean {
-            if (text.isEmpty() || rtl) return false
-            if (width <= 0) return true
-            if (paint.measureText(text, 0, text.length) <= width) return false
-            val first = Character.charCount(Character.codePointAt(text, 0)).coerceAtMost(text.length)
-            return paint.measureText(text, 0, first) + paint.measureText("\u2026") > width
-        }
     }
 }
 
