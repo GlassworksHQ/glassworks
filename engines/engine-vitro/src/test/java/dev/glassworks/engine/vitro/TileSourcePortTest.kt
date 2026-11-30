@@ -8,6 +8,9 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -17,6 +20,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.CSS_TEXT_FLAGS
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -317,11 +321,46 @@ class TileSourcePortTest {
         assertEquals(0.1f / 14f, name.letterSpacing, 1e-6f)
         assertEquals(0.4f / 12f, state.letterSpacing, 1e-6f)
         for (t in listOf(name, state)) assertTrue(t.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG != 0)
-        // Back to `normal`: the paint is no longer linear, so a re-rendered view measures as a fresh one does.
+        // Back to `normal`: still linear, as all of Vitro's text is (CSS_TEXT_FLAGS), so it measures as a fresh view does.
         name.setCssLetterSpacing(0f)
-        assertEquals(0, name.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG)
+        assertEquals(CSS_TEXT_FLAGS, name.paintFlags and CSS_TEXT_FLAGS)
         val paint = android.graphics.Paint().apply { setCssLetterSpacing(0.01f); setCssLetterSpacing(0f) }
-        assertEquals(0, paint.flags and android.graphics.Paint.LINEAR_TEXT_FLAG)
+        assertEquals(CSS_TEXT_FLAGS, paint.flags and CSS_TEXT_FLAGS)
+        assertEquals(android.graphics.Paint.HINTING_OFF, paint.hinting)
+    }
+
+    @Test
+    fun everyTextIsSetAsABrowserSetsIt() {
+        // GeckoView on the panel draws HA's text unhinted, scaled to the exact size and placed by subpixel. Android's
+        // default (hinted, whole pixels) drew the S1's in-between sizes (13 px is 19.5 px there) up to 10% heavier.
+        put("light.hallway", "on", mapOf("brightness" to 120, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness"))
+        put("select.mode", "eco", mapOf("options" to listOf("eco", "comfort")))
+        val cards = listOf(
+            TileCardView(ctx(), card("""{"type": "tile", "entity": "light.hallway"}""")),
+            TileCardView(ctx(), card("""{"type": "tile", "entity": "select.mode", "features": [{"type": "select-options"}]}""")),
+            GlanceCardView(ctx(), card("""{"type": "glance", "title": "Rooms", "entities": ["light.hallway", "select.mode"]}""")),
+            ButtonCardView(ctx(), card("""{"type": "button", "entity": "light.hallway", "show_state": true}""")),
+        )
+        for (c in cards) {
+            val texts = all(c).filterIsInstance<android.widget.TextView>()
+            assertTrue("${c.javaClass.simpleName} has text", texts.isNotEmpty())
+            for (t in texts) {
+                assertEquals("${c.javaClass.simpleName}: “${t.text}”", CSS_TEXT_FLAGS, t.paintFlags and CSS_TEXT_FLAGS)
+                assertEquals("${c.javaClass.simpleName}: “${t.text}”", android.graphics.Paint.HINTING_OFF, t.paint.hinting)
+            }
+        }
+    }
+
+    @Test
+    fun theSelectFeaturesFillDrawsOverItsValue() {
+        // ha-control-select-menu's fill is `.select-anchor:before`, a positioned pseudo-element: HA paints it over the
+        // value (225 reads 194 on the dark theme), so Vitro draws it after the value, not as the row's background.
+        put("select.mode", "eco", mapOf("options" to listOf("eco", "comfort")))
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "select.mode", "features": [{"type": "select-options"}]}"""))
+        val box = all(tile).filterIsInstance<HaSelectMenuBox>().single()
+        assertEquals(null, box.background)
+        val value = all(box).filterIsInstance<android.widget.TextView>().single()
+        assertEquals(0.25f / 14f, value.letterSpacing, 1e-6f)
     }
 
     @Test

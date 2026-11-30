@@ -264,8 +264,6 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
     "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
-    # the harness can't compare a graph whose data Vitro asks for differently: an error, never an open case
-    "s-statistics-graph-stat_types-empty-list": "Vitro asks HA's recorder for other statistic types than HA's page does (#1037)",
     # drawn for real in their islands since the sweep's island arms are: HA draws nothing to crop for them
     "s-chip-entity-entity-empty": "Mushroom's entity chip with an empty entity draws nothing",
     "s-chip-weather-entity-empty": "Mushroom's weather chip with an empty entity draws nothing",

@@ -25,6 +25,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.max
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * A plain entities-card row, `hui-generic-entity-row` with a toggle or its state at the end, as one view: it draws the
@@ -149,6 +150,20 @@ internal class EntityRowView(
     internal var textSets = 0
         private set
 
+    /**
+     * What TalkBack reads for the row when its drawn name is empty (`name: ""`): the entity's own name, so the row
+     * still has one. A change needs [commit], as a new name does.
+     */
+    var spokenName: CharSequence = ""
+        set(v) {
+            if (TextUtils.equals(field, v)) return
+            field = v
+            textSets++
+        }
+
+    /** The row's name for TalkBack and its toggle's label: the drawn one, else [spokenName]. */
+    val accessibleName: CharSequence get() = name.text.ifEmpty { spokenName }
+
     /** Sets the name; returns whether it changed (the row then needs [commit]). */
     fun setName(text: CharSequence): Boolean = name.set(text).also { if (it) textSets++ }
 
@@ -180,7 +195,7 @@ internal class EntityRowView(
     /** What TalkBack reads: the name, then the state for a row that shows one. */
     private fun describe(): CharSequence {
         val st = state?.text
-        return if (st.isNullOrEmpty()) name.text else "${name.text}, $st"
+        return if (st.isNullOrEmpty()) accessibleName else "$accessibleName, $st"
     }
 
     private val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
@@ -437,7 +452,7 @@ internal class EntityRowView(
             density = dm.density
             val sp = ctx.scaledSp(14f)
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
-            typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             color = ctx.theme.primaryTextColor
         }
     }

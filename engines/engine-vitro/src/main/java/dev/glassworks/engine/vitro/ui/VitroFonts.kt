@@ -227,22 +227,66 @@ object VitroFonts {
 class VitroFontContext(base: Context, val fontFamily: String) : ContextWrapper(base)
 
 /**
+ * The paint flags every Vitro text draws with, so it's set as HA's page sets it in GeckoView on the panel: glyphs
+ * scaled to the exact size and placed at their exact (unhinted, fractional) positions, with no hinting.
+ *
+ * Android's default is the opposite: hinted glyphs at whole-pixel positions, and text sizes in whole pixels for the
+ * hinter. That's invisible at whole-pixel sizes but not at the S1's density of 1.5, where many CSS sizes land between
+ * pixels: Bubble Card's 13 px name is 19.5 px, the button card's 12.6 px state 18.9 px. Hinted, they drew up to 10%
+ * heavier and 4% narrower than HA's on the same Roboto files, and every glyph's stems fell on other pixels than
+ * HA's. Gecko on Android never hints and positions glyphs by subpixel, and that's what these flags ask Skia for.
+ * Minikin's linear metrics also keep CSS `letter-spacing` fractional ([setCssLetterSpacing]).
+ */
+const val CSS_TEXT_FLAGS = Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG
+
+/** Text on [this] drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting). Idempotent. */
+fun TextView.setCssText() {
+    // The hinting first: setPaintFlags lays the text out again only when the flags change.
+    if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
+    if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
+}
+
+/** [TextView.setCssText] for text drawn or measured straight on a canvas. */
+fun Paint.setCssText() {
+    hinting = Paint.HINTING_OFF
+    flags = flags or CSS_TEXT_FLAGS
+}
+
+/**
+ * The typeface of Vitro's text, set as [TextView.setTypeface] sets it, with the text drawn as a browser draws it
+ * ([setCssText]). Every text Vitro shows takes its face through this, so none is left hinted.
+ */
+var TextView.cssTypeface: Typeface?
+    get() = typeface
+    set(value) {
+        setCssText()
+        typeface = value
+    }
+
+/** [TextView.cssTypeface] for a paint that draws or measures text on a canvas. */
+var Paint.cssTypeface: Typeface?
+    get() = typeface
+    set(value) {
+        setCssText()
+        typeface = value
+    }
+
+/**
  * CSS `letter-spacing`, as a fraction of the font size ([em]), kept fractional as a browser keeps it.
  *
  * Minikin on Android 10 (the S1's) rounds letter spacing to a whole pixel unless the paint is linear
  * ([Paint.LINEAR_TEXT_FLAG]): HA's `letter-spacing: 0.1px` on a 14 px name (0.15 px on the S1) becomes 0, and
  * `0.4px` on a 12 px state line (0.6 px) becomes 1. The name then measures narrower than HA's and its ellipsis falls a
- * character later, while the state line measures wider and cuts a character earlier. A linear paint keeps the spacing
- * as given, and lays glyphs out on their unhinted advances, as browsers do, instead of whole-pixel hinted ones.
+ * character later, while the state line measures wider and cuts a character earlier. Vitro's text is linear whatever
+ * its spacing ([CSS_TEXT_FLAGS]), which keeps the spacing as given.
  */
 fun TextView.setCssLetterSpacing(em: Float) {
+    setCssText()
     letterSpacing = em
-    // Set and cleared from the spacing alone, so a view re-rendered to `normal` measures as a fresh one does.
-    paintFlags = if (em != 0f) paintFlags or Paint.LINEAR_TEXT_FLAG else paintFlags and Paint.LINEAR_TEXT_FLAG.inv()
 }
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
 fun Paint.setCssLetterSpacing(em: Float) {
+    setCssText()
     letterSpacing = em
-    flags = if (em != 0f) flags or Paint.LINEAR_TEXT_FLAG else flags and Paint.LINEAR_TEXT_FLAG.inv()
 }

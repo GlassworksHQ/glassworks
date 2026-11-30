@@ -200,7 +200,7 @@ class VitroView(
         textSize = 14f
         setTextColor(0xFFA1A1AA.toInt())
         gravity = Gravity.CENTER
-        typeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
+        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
     }
 
     /** One top-bar tab and the dashboard view it opens. */
@@ -1307,7 +1307,7 @@ class VitroView(
                 text = content.text
                 visibility = if (content.text == null) GONE else VISIBLE
                 textSize = 13f
-                typeface = VitroFonts.typeface(context, Inter.MEDIUM, 13f)
+                cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 13f)
                 includeFontPadding = false
             }
             row.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -2042,7 +2042,7 @@ class VitroView(
             text = "←  ${view.title}"
             textSize = 18f
             setTextColor(ctx.theme.primaryTextColor)
-            typeface = VitroFonts.typeface(context, Inter.MEDIUM, 18f)
+            cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 18f)
         })
         return backRow
     }
@@ -2182,7 +2182,7 @@ class VitroView(
         if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })
         fun line(sp: Float, weight: Int, color: Int) = TextView(context).apply {
             textSize = sp
-            typeface = VitroFonts.typeface(context, weight, sp)
+            cssTypeface = VitroFonts.typeface(context, weight, sp)
             setTextColor(color)
             includeFontPadding = false
             maxLines = 1
@@ -2293,7 +2293,7 @@ class VitroView(
                 text = title
                 textSize = 15f
                 setTextColor(ctx.theme.primaryTextColor)
-                typeface = VitroFonts.typeface(context, Inter.MEDIUM, 15f)
+                cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 15f)
                 setPadding(px(4f), 0, px(4f), 0)
             }, HaGridLayout.LayoutParams(columns))
         }
@@ -2862,7 +2862,7 @@ class VitroView(
             "custom:layout-card" -> LayoutCardView(ctx, card, childBuilder)
             "custom:button-card" -> CustomButtonCardView(ctx, card)
             // Mushroom's empty card draws nothing outside the editor; it only holds its grid slot.
-            "custom:mushroom-empty-card" -> View(context)
+            "custom:mushroom-empty-card" -> EmptyCardView(context)
             "custom:swipe-card" -> SwipeCardView(ctx, card, childBuilder)
             "custom:weather-card" -> LegacyWeatherCardView(ctx, card)
             // Tier 3: Arbitrary unrecognized custom cards -> stripped Micro-Web Island
@@ -2899,10 +2899,11 @@ class VitroView(
      * [built] inside a [ContainedCard] when it's a card without [CardSurface]'s own guards (a heading, Mushroom's chips
      * and title, a stack or another container): a throw in its measure, layout, draw or touch shows HA's error card in
      * its slot, wherever the card sits. A [CardSurface] guards itself; a conditional's card was contained when it was
-     * built; a plain [View] (an empty slot) runs no card code.
+     * built; a plain [View] (an empty slot) and an [EmptyCardView] run no card code.
      */
     private fun contain(card: CardConfig, built: View, ctx: VitroCardContext): View = when {
-        built is CardSurface || built is ContainedCard || card.type == "conditional" || built.javaClass == View::class.java -> built
+        built is CardSurface || built is ContainedCard || card.type == "conditional" || built.javaClass == View::class.java ||
+            built is EmptyCardView -> built
         else -> ContainedCard(ctx, card.type, built) { errorCard(card, ctx) }
     }
 
@@ -3226,8 +3227,9 @@ class VitroView(
         /** A badge's text: `name · state` when the name shows, else the formatted state (`21.5 °C`, `Closed`). */
         fun badgeText(badge: CardConfig, s: EntityState?): String {
             val raw = badge.raw
-            val name = badge.name(s) ?: s?.displayName ?: badge.entity.orEmpty()
-            val showName = raw.optBoolean("show_name", badge.name(s) != null)
+            val configured = badge.name(s)?.ifEmpty { null }
+            val name = configured ?: s?.displayName ?: badge.entity.orEmpty()
+            val showName = raw.optBoolean("show_name", configured != null)
             val showState = raw.optBoolean("show_state", true)
             val state = s?.formattedState() ?: "…"
             return when {
@@ -3243,9 +3245,10 @@ class VitroView(
          */
         fun badgeLines(badge: CardConfig, s: EntityState?): Pair<String?, String?> {
             val raw = badge.raw
-            val showName = raw.optBoolean("show_name", badge.name(s) != null)
+            val configured = badge.name(s)?.ifEmpty { null }
+            val showName = raw.optBoolean("show_name", configured != null)
             val showState = raw.optBoolean("show_state", true)
-            val name = if (showName) badge.name(s) ?: s?.displayName ?: badge.entity.orEmpty() else null
+            val name = if (showName) configured ?: s?.displayName ?: badge.entity.orEmpty() else null
             // `show_state: false` hides the state even when no name shows (an icon-only badge).
             val state = if (showState) s?.formattedState() ?: "…" else null
             return name to state

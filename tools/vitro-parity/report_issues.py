@@ -4,7 +4,9 @@
 What it touches: reads parity report folders (report.json and img/, the host harness's and the device run's, the same
 ones summary.py reads) and the corpus (open.json, corpus/<case>.json). It prints Markdown (for a job summary) and
 writes nothing else. With --apply it also files issues and comments through `gh` (GH_TOKEN with `issues: write`),
-and with --write-open-json it relinks open.json entries to the issues it filed. No device, no HA.
+and with --write-open-json it relinks open.json entries to the issues it filed. With --apply and --strips-branch it
+pushes the HA | Vitro | diff strips those issues and comments show to that branch, one commit under <run id>/, with
+plain git (STRIPS_TOKEN, `contents: write`); it never creates the branch and never force-pushes. No device, no HA.
 
     python3 tools/vitro-parity/report_issues.py <report dir>...            # dry run: what it would file or comment
     python3 tools/vitro-parity/report_issues.py <report dir>... --apply    # files them (CI: pushes to main, nightly)
@@ -27,6 +29,7 @@ family with most of them keeps the issue (the reporter adds its marker in a comm
 --write-open-json the entries move to the new issues (their measures stay as they are).
 """
 import argparse
+import base64
 import glob
 import shlex
 import json
@@ -849,25 +852,129 @@ def markdown(actions, seen, apply, limit=20, n_strips=3, run_url=None, details=3
         shown += 1
         body, att = issue_body(a, run_url, limit, n_strips)
         lines += ["", f"<details><summary>file: {title(a.fam)}</summary>", "", "```markdown", body.rstrip(), "```", "",
-                  "Attachments: " + (", ".join(f"`{os.path.basename(p)}`" for p, _ in att) or "none"), "", "</details>"]
+                  "Strips: " +(", ".join(f"`{os.path.basename(p)}`" for p, _ in att) or "none"), "", "</details>"]
     return "\n".join(lines) + "\n"
 
 
 # --------------------------------------------------------------------------------------------------------------- github
 
+# The strips an issue or comment shows sit on an images-only branch and are embedded by a raw URL pinned to the commit
+# that added them, so a later push can't change an issue's images. A strip measures 10–250 KB (the device run,
+# 2026-11-29), so none is re-encoded: one over STRIP_MAX_BYTES, or past STRIPS_PER_RUN in a run, stays in the run's
+# report artifact, named by its file there.
+STRIP_MAX_BYTES = 1024 * 1024
+STRIPS_PER_RUN = 60
+
+
+class StripStore:
+    """Pushes strips to [branch] on [remote] under <run id>/, in one commit on the branch's tip, and answers each
+    strip's URL. It never creates the branch: when the branch can't be fetched it pushes nothing. A push that loses a
+    race with another run fetches the new tip, rebuilds the same commit on it and tries again. Plumbing only (read-tree,
+    hash-object, commit-tree), so the branch's older runs are never checked out."""
+
+    def __init__(self, remote, branch, run_id, raw_base, token=None, git="git", tries=4, log=lambda m: None):
+        self.remote, self.branch, self.run_id, self.raw_base = remote, branch, str(run_id), raw_base.rstrip("/")
+        self.token, self.git, self.tries, self.log = token, git, tries, log
+
+    def _env(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_TERMINAL_PROMPT="0", GIT_AUTHOR_NAME="glassworks-reports[bot]", GIT_COMMITTER_NAME="glassworks-reports[bot]",
+                   GIT_AUTHOR_EMAIL="glassworks-reports[bot]@users.noreply.github.com",
+                   GIT_COMMITTER_EMAIL="glassworks-reports[bot]@users.noreply.github.com")
+        if self.token:
+            # As actions/checkout authenticates: a header in the config that git reads from the environment, so the
+            # token is never in a URL, an argument or the remote's config.
+            basic = base64.b64encode(f"x-access-token:{self.token}".encode()).decode()
+            env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+                       GIT_CONFIG_VALUE_0=f"AUTHORIZATION: basic {basic}")
+        return env
+
+    def _git(self, cwd, *args, ok=False):
+        p = subprocess.run([self.git, *args], cwd=cwd, env=self._env(), capture_output=True, text=True)
+        err = p.stderr.strip()
+        if self.token:
+            err = err.replace(self.token, "***")
+        if p.returncode != 0 and not ok:
+            raise RuntimeError(f"git {args[0]} failed: {err[:300]}")
+        return p.stdout.strip() if p.returncode == 0 else None, err
+
+    @staticmethod
+    def names(paths):
+        """A file name under <run id>/ for each strip: its own, or with -2, -3… when two reports share one."""
+        out, used = {}, set()
+        for p in paths:
+            stem, ext = os.path.splitext(os.path.basename(p))
+            name, n = stem + ext, 1
+            while name in used:
+                n += 1
+                name = f"{stem}-{n}{ext}"
+            used.add(name)
+            out[p] = name
+        return out
+
+    def pick(self, paths):
+        """The strips worth pushing: each once, a file that exists and isn't over STRIP_MAX_BYTES, STRIPS_PER_RUN at most."""
+        out = []
+        for p in dict.fromkeys(paths):
+            if not p or not os.path.isfile(p):
+                continue
+            if os.path.getsize(p) > STRIP_MAX_BYTES:
+                self.log(f"strip {os.path.basename(p)} is over {STRIP_MAX_BYTES // 1024} KB: it stays in the report artifact")
+                continue
+            if len(out) >= STRIPS_PER_RUN:
+                self.log(f"more than {STRIPS_PER_RUN} strips: the rest stay in the report artifact")
+                break
+            out.append(p)
+        return out
+
+    def publish(self, paths):
+        """{path: URL} for every strip it pushed; {} when it pushed none (the issues then name them in the artifact)."""
+        paths = self.pick(paths)
+        if not paths:
+            return {}
+        names = self.names(paths)
+        ref = f"refs/heads/{self.branch}"
+        with tempfile.TemporaryDirectory(prefix="parity-strips-") as d:
+            try:
+                self._git(d, "init", "-q")
+                blobs = {p: self._git(d, "hash-object", "-w", "--", os.path.abspath(p))[0] for p in paths}
+                for attempt in range(1, self.tries + 1):
+                    fetched, err = self._git(d, "fetch", "-q", "--depth=1", "--no-tags", self.remote, ref, ok=True)
+                    if fetched is None:
+                        self.log(f"can't fetch {self.branch} (it's never created here): {err[:200]}")
+                        return {}
+                    tip = self._git(d, "rev-parse", "--verify", "FETCH_HEAD^{commit}")[0]
+                    self._git(d, "read-tree", tip)
+                    for p in paths:
+                        self._git(d, "update-index", "--add", "--cacheinfo", f"100644,{blobs[p]},{self.run_id}/{names[p]}")
+                    tree = self._git(d, "write-tree")[0]
+                    commit = self._git(d, "commit-tree", tree, "-p", tip, "-m",
+                                       f"Vitro parity strips of run {self.run_id} ({len(paths)})")[0]
+                    out, err = self._git(d, "push", "-q", "--no-verify", self.remote, f"{commit}:{ref}", ok=True)
+                    if out is not None:
+                        self.log(f"pushed {len(paths)} strip(s) to {self.branch} at {commit[:12]}")
+                        return {p: f"{self.raw_base}/{commit}/{self.run_id}/{names[p]}" for p in paths}
+                    if not re.search(r"rejected|non-fast-forward|fetch first|cannot lock ref|failed to update ref", err):
+                        self.log(f"can't push to {self.branch}: {err[:200]}")
+                        return {}
+                    self.log(f"{self.branch} moved under this push (try {attempt} of {self.tries}): fetching it again")
+                self.log(f"gave up pushing to {self.branch} after {self.tries} tries")
+            except (RuntimeError, OSError) as e:
+                self.log(f"can't push the strips: {e}")
+        return {}
+
+
+def place_strips(body, attach, urls):
+    """The body with each strip embedded by its pushed URL, or named by its file in the run's report artifact."""
+    for p, alt in attach:
+        new = f"![{alt}]({urls[p]})" if p in urls else f"{alt}: `{os.path.basename(p)}` in the run's report artifact"
+        body = body.replace(f"![{alt}]({p})", new)
+    return body
+
+
 class Gh:
     def __init__(self, exe, repo):
         self.exe, self.repo = exe, repo
-        self._attach = None
-
-    def attaches(self):
-        """Whether this gh uploads attachments (`--attach`, gh 2.101+)."""
-        if self._attach is None:
-            try:
-                self._attach = "--attach" in self.run("issue", "create", "--help")
-            except RuntimeError:
-                self._attach = False
-        return self._attach
 
     def run(self, *args):
         p = subprocess.run([*shlex.split(self.exe), *args], capture_output=True, text=True)
@@ -884,54 +991,40 @@ class Gh:
                 if i.get("title", "").lower().startswith("vitro parity")]
         return {i["number"]: Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or []) for i in out}
 
-    @staticmethod
-    def _unattached(body, attach):
-        """The body with each strip named by its file in the run's report artifact instead of uploaded."""
-        for p, alt in attach:
-            body = body.replace(f"![{alt}]({p})", f"{alt}: `{os.path.basename(p)}` in the run's report artifact")
-        return body
-
-    def _with_body(self, args, body, attach):
-        if attach and not self.attaches():
-            # An older gh: the strips stay in the run's report artifact, named by their path in it.
-            body, attach = self._unattached(body, attach), []
+    def _with_body(self, args, body):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
             fh.write(body)
         try:
-            extra = [x for p, alt in attach for x in ("--attach", f"{p}#{alt}")]
-            try:
-                return self.run(*args, "--body-file", fh.name, *extra)
-            except RuntimeError as e:
-                # A workflow's GITHUB_TOKEN can file issues but not upload attachments (they need write access to the
-                # repository). gh fails before it creates anything, so file again without them, and stop trying.
-                if not extra or "attaching files requires" not in str(e):
-                    raise
-                self._attach = False
+            return self.run(*args, "--body-file", fh.name)
         finally:
             os.unlink(fh.name)
-        return self._with_body(args, body, attach)
 
-    def create(self, title_, body, labels, attach):
+    def create(self, title_, body, labels):
         out = self._with_body(["issue", "create", "--repo", self.repo, "--title", title_] +
-                              [x for l in labels for x in ("--label", l)], body, attach)
+                              [x for l in labels for x in ("--label", l)], body)
         m = re.search(r"/issues/(\d+)", out)
         if not m:
             raise RuntimeError(f"gh issue create printed no issue URL: {out.strip()[:200]}")
         return int(m.group(1))
 
-    def comment(self, number, body, attach):
-        self._with_body(["issue", "comment", str(number), "--repo", self.repo], body, attach)
+    def comment(self, number, body):
+        self._with_body(["issue", "comment", str(number), "--repo", self.repo], body)
 
 
-def apply_actions(gh, actions, labels, run_url, limit, n_strips, log):
+def apply_actions(gh, actions, labels, run_url, limit, n_strips, log, store=None):
+    # Every strip this run's issues and comments show goes up first, in one push; a comment's strips don't depend on
+    # the issue numbers filed below.
+    att = [p for a in actions if a.kind == "file" for p, _ in issue_body(a, run_url, limit, n_strips)[1]]
+    att += [p for parts in comments(actions).values() for p, _ in comment_body(parts, run_url, limit, n_strips)[1]]
+    urls = store.publish(att) if store and att else {}
     for a in actions:
         if a.kind == "file":
             body, att = issue_body(a, run_url, limit, n_strips)
-            a.filed = gh.create(title(a.fam), body, labels, att)
+            a.filed = gh.create(title(a.fam), place_strips(body, att, urls), labels)
             log(f"filed #{a.filed}: {title(a.fam)}")
     for n, parts in sorted(comments(actions).items()):
         body, att = comment_body(parts, run_url, limit, n_strips, n)
-        gh.comment(n, body, att[:50])
+        gh.comment(n, place_strips(body, att, urls))
         log(f"commented on #{n}: {', '.join(a.fam.key for a, _, _ in parts)}")
 
 
@@ -960,6 +1053,21 @@ def relink_open_json(path, actions, split):
     return moved
 
 
+def strip_store(a, log):
+    """Where --apply pushes the strips, or None: no --strips-branch, no run id, or no STRIPS_TOKEN for GitHub."""
+    if not a.strips_branch:
+        return None
+    if not a.run_id:
+        log("no run id (--run-id or GITHUB_RUN_ID): the strips stay in the report artifact")
+        return None
+    remote = a.strips_remote or f"https://github.com/{a.repo}.git"
+    token = os.environ.get("STRIPS_TOKEN") or None
+    if remote.startswith("https://") and not token:
+        log("no STRIPS_TOKEN: the strips stay in the report artifact")
+        return None
+    return StripStore(remote, a.strips_branch, a.run_id, f"https://raw.githubusercontent.com/{a.repo}", token, log=log)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("reports", nargs="+", help="report folders (report.json, img/), or folders above them")
@@ -970,7 +1078,11 @@ def main(argv=None):
     ap.add_argument("--label", action="append", help="labels for a new issue (default: 'area: vitro' and 'bug')")
     ap.add_argument("--max-new", type=int, default=10, help="new issues a run files at most (default 10); the rest wait")
     ap.add_argument("--max-cases", type=int, default=20, help="cases an issue lists (default 20), then 'and N more'")
-    ap.add_argument("--strips", type=int, default=3, help="strips attached to an issue or comment (default 3)")
+    ap.add_argument("--strips", type=int, default=3, help="strips shown in an issue or comment (default 3)")
+    ap.add_argument("--strips-branch", default=None, metavar="BRANCH",
+                    help="with --apply: push the strips to this existing branch and embed them by URL (CI: parity-strips)")
+    ap.add_argument("--strips-remote", default=None, help="where the branch is (default: https://github.com/<repo>.git)")
+    ap.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID"), help="the folder the strips go in (default: $GITHUB_RUN_ID)")
     ap.add_argument("--run-url", default=None, help="the run that found them, linked from the issue")
     ap.add_argument("--split", action="append", default=[], metavar="ISSUE",
                     help="regroup the cases open.json links to this catch-all issue (see above)")
@@ -1000,7 +1112,7 @@ def main(argv=None):
             note = f"\n> The open issues couldn't be read ({str(e)[:160]}), so markers and mentions weren't checked.\n"
     actions = plan(fams, open_entries, issues, split, a.max_new if not split else max(a.max_new, len(fams)))
     if a.apply:
-        apply_actions(gh, actions, labels, a.run_url, a.max_cases, a.strips, log)
+        apply_actions(gh, actions, labels, a.run_url, a.max_cases, a.strips, log, strip_store(a, log))
         if a.write_open_json and split:
             n = relink_open_json(os.path.join(a.corpus, "open.json"), actions, split)
             log(f"relinked {n} open.json entries")

@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * HA's special `entities` rows that carry no state of their own (`special-rows/hui-*-row.ts`, frontend 20261028.8):
@@ -71,7 +72,7 @@ internal object SpecialRows {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
-            typeface = VitroFonts.typeface(ctx.context, weight, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -202,7 +203,8 @@ internal object SpecialRows {
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val url = row.raw?.optString("url", "").orEmpty()
         layout.setOnClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
-        VitroAccess.role(layout, A11yRole.BUTTON, label = row.name)
+        // An empty name (`name: ""`) draws no text; the link is still named, by its address.
+        VitroAccess.role(layout, A11yRole.BUTTON, label = row.name?.ifEmpty { null } ?: url)
         return layout
     }
 

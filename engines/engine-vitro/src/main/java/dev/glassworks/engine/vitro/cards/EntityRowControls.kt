@@ -41,6 +41,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * The entities-card rows whose control isn't a switch, as HA's frontend (20261028.5) draws them inside
@@ -73,7 +74,8 @@ internal object EntityRowControls {
 
     /**
      * The control for [row]'s domain, or null when it isn't one of [DOMAINS]. [name] is the row's name as HA's
-     * `formatEntityName` gives it (the dropdown's label, TalkBack's labels); [rowContentWidth] the row's width inside
+     * `formatEntityName` gives it, or the entity's name when `name: ""` hides it (TalkBack's labels, and the dropdown's
+     * label unless the name is hidden); [rowContentWidth] the row's width inside
      * its padding, which `hui-generic-entity-row`'s flex layout shares between the name and a slider.
      */
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control? =
@@ -136,7 +138,7 @@ internal object EntityRowControls {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
-            typeface = VitroFonts.typeface(ctx.context, weight, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -338,7 +340,8 @@ internal object EntityRowControls {
         }
         return Control(field, hideName = true, rowHeightDp = 56f, update = { s ->
             current = s
-            field.label.text = name()
+            // The field's visible label is the drawn name: `name: ""` or `name: []` leaves it empty. name() is the spoken one.
+            field.label.text = if (row.nameFor(s) == "") "" else name()
             val opts = options(s)
             field.value.text = when {
                 s == null -> ""
@@ -738,7 +741,7 @@ internal object EntityRowControls {
             setPadding(0, 0, 0, 0)
             val sp = ctx.scaledSp(14f)
             textSize = sp
-            typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             includeFontPadding = false
             setTextColor(ctx.theme.primaryTextColor)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
