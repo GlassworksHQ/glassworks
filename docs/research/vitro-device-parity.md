@@ -205,6 +205,20 @@ as their duplicates. Until then, the list's 3,776 checks read `"pending"`.
 The narrowest width finds the most: at 150 px HA's own layout often runs a name into its value (an entities row's
 "Frid3.4 °C") where Vitro cuts it with an ellipsis. That is a real difference, and the reason the width is in the set.
 
+### A gate CI and a desk agree on (2026-11-30)
+
+The first CI run of this design (46351740914) flagged cards the local run hadn't, mostly in two screens of shard 0 and
+a few others. Read from its artifacts (verified 2026-11-30):
+
+| What CI showed | Why | Now |
+|---|---|---|
+| A whole screen's web capture near black (mean luma 17), its cards laid out in the page | GeckoView's surface not composited when two identical (black) screenshots said "stable" | A flat capture while the page holds cards is taken again, then the screen is drawn once more, then it's an error |
+| A dark batch drawn light by HA, dark by Vitro | Every screen opens a new tab on the same origin: HA read the previous screen's `selectedTheme` before the extension wrote this one's | The extension sends HA's `settheme` until HA's state has the screen's mode; the web side waits for it |
+| Islands blank at 20 s ("2 of 4 drawn after 20,878 ms") | CI's emulator draws islands slower | 40 s, and a card whose island never drew is unsettled, not judged |
+| A Bubble Card's name at another point of its scroll | An animation | A card that changed between the last two screenshots is unsettled |
+| A "°" 55% heavier | A single glyph's ink is a few pixels' noise | Runs under 6 CSS px of ink aren't weighed |
+| The same card failing other checks than locally (`s-media-control-base`: shape here, ink, shape, region and size there) | Which checks a differing card trips moves near the gates | A listed card is known whatever it fails; an unlisted one fails only past a gate by 1.3× |
+
 ### Time
 
 | | Cards | Screens | One emulator | A CI shard |

@@ -464,10 +464,11 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /**
          * Rewrites the list from [cards]: each card's failing checks, with the issue the list had for that check on that
          * card, else at another width of the same case, else none yet (the gate fails until report_issues.py links it).
-         * Cards that matched lose their entry; cards this run didn't draw keep theirs.
+         * Cards that matched lose their entry; cards this run didn't draw, or drew unsettled, keep theirs.
          */
         fun write(cards: List<Card>) {
-            val drawn = cards.filter { it.error == null }.associateBy { it.key }
+            // An unsettled capture says nothing either way: such a card keeps its entry as it was.
+            val drawn = cards.filter { it.error == null && it.unsettled == null }.associateBy { it.key }
             val out = TreeMap<String, Map<String, String>>()
             for (k in keys) if (k !in drawn) out[k] = entry(k)
             for ((k, c) in drawn) {
