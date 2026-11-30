@@ -413,11 +413,13 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val description = raw.optString("description", "").ifEmpty { null }
         setLines(label, description)
         paintIcon(raw.optString("icon", "").ifEmpty { null } ?: defaultIcon(), color, withDisc = false)
-        if (tap.action != "none" || hold.action != "none" || raw.optJSONObject("double_tap_action")?.optString("action", "none").let { it != null && it != "none" }) {
+        val doubleTap = ActionConfig.doubleTap(raw)
+        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
             setOnClickListener { ctx.performAction(tap, null) }
             bindHoldAction(hold, null)
+            bindDoubleTapAction(doubleTap, null)
             VitroAccess.role(this, A11yRole.BUTTON)
             contentDescription = label
         }
@@ -460,11 +462,13 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
         val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "more-info")
         val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
-        if (tap.action != "none" || hold.action != "none") {
+        val doubleTap = ActionConfig.doubleTap(raw)
+        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
             setOnClickListener { ctx.performAction(tap, entityId) }
             bindHoldAction(hold, entityId)
+            bindDoubleTapAction(doubleTap, entityId)
             VitroAccess.role(this, A11yRole.BUTTON)
         }
         observe(entityId, ::render)

@@ -77,12 +77,6 @@
       "why": "Vitro doesn't run this action on this card",
       "cases": {"none": {"keys": {"action": "any"}}}
     },
-    "doubleTap": {
-      "by": "action",
-      "default": "none",
-      "why": "Vitro has no double tap yet",
-      "cases": {"none": {"keys": {"action": "any"}}}
-    },
     "confirmation": {"anyOf": [{"values": [true, false, "true", "false"]}, {"keys": {"text": "any"}}]},
     "visibility": {"list": "@condition"},
     "conditions": {"list": "@condition"},
@@ -151,7 +145,7 @@
         "action_name": "text",
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap",
+        "double_tap_action": "@action",
         "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
         "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
       }
@@ -172,7 +166,7 @@
             "action_name": "text",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "call-service": {
@@ -188,7 +182,7 @@
             "service_data": "any",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "perform-action": {
@@ -204,7 +198,7 @@
             "service_data": "any",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "text": {"keys": {"type": "any", "name": "text", "text": "text", "icon": "@icon"}},
@@ -234,7 +228,7 @@
             "show_icon": {"values": [true, false]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         }
       ]
@@ -262,7 +256,7 @@
             "color": {"values": ["state"]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         }
       ]
@@ -293,7 +287,7 @@
             "state_color": {"values": [true], "why": "Vitro always colors an active entity's icon"},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "true": {
@@ -307,7 +301,7 @@
             "state_color": {"values": [true], "why": "Vitro always colors an active entity's icon"},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         }
       }
@@ -410,7 +404,7 @@
             "state_content": {"list": "@stateContent"},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         }
       }
@@ -510,7 +504,7 @@
             "suffix": "text",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         }
       ]
@@ -529,7 +523,7 @@
             "style": "@elementStyle",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "state-label": {
@@ -543,7 +537,7 @@
             "style": "@elementStyle",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "icon": {
@@ -554,7 +548,7 @@
             "style": "@elementStyle",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "state-badge": {"gap": "HA draws a label badge with the name under it; Vitro draws the circle only"},
@@ -581,7 +575,7 @@
             "display_type": {"values": ["standard"]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap",
+            "double_tap_action": "@action",
             "visibility": "@visibility"
           }
         },
@@ -599,7 +593,7 @@
             "display_type": {"values": ["standard"]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap",
+            "double_tap_action": "@action",
             "visibility": "@visibility"
           }
         },
@@ -616,7 +610,7 @@
             "display_type": {"values": ["standard"]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap",
+            "double_tap_action": "@action",
             "visibility": "@visibility"
           }
         }
@@ -708,9 +702,9 @@
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap",
+        "double_tap_action": "@action",
         "button_action": {
-          "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@doubleTap"}
+          "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
         "modules": "any"
       }
@@ -777,7 +771,7 @@
             "use_entity_picture": {"values": [false]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "template": {
@@ -789,7 +783,7 @@
             "icon_color": "@mushroomTemplateRgbColor",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "weather": {
@@ -800,7 +794,7 @@
             "show_temperature": {"values": [true, false]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "action": {
@@ -810,7 +804,7 @@
             "icon_color": "@mushroomRgbColor",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "spacer": {"keys": {"type": "any"}},
@@ -845,7 +839,7 @@
         "collapsible_controls": {"values": [true, false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "mushroomLightCardVertical": {
@@ -869,7 +863,7 @@
         "collapsible_controls": {"values": [true, false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "mushroomFanCard": {
@@ -892,7 +886,7 @@
         "collapsible_controls": {"values": [true, false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "mushroomFanCardVertical": {
@@ -915,7 +909,7 @@
         "collapsible_controls": {"values": [true, false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "mushroomCoverCard": {
@@ -937,7 +931,7 @@
         "collapsible_controls": {"values": [true, false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "mushroomCoverCardVertical": {
@@ -959,7 +953,7 @@
         "collapsible_controls": {"values": [true, false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "autoEntitiesValue": {
@@ -1204,9 +1198,9 @@
         "tap_action": "@action",
         "hold_action": "@action",
         "icon_tap_action": "@action",
-        "double_tap_action": "@doubleTap",
-        "icon_hold_action": "@noAction",
-        "icon_double_tap_action": "@doubleTap"
+        "double_tap_action": "@action",
+        "icon_hold_action": "@action",
+        "icon_double_tap_action": "@action"
       }
     },
     "entities": {
@@ -1264,7 +1258,7 @@
         "state_color": {"values": [false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "entity": {
@@ -1276,7 +1270,7 @@
         "footer": "@graphFooter",
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "history-graph": {
@@ -1336,7 +1330,7 @@
         "segments": {"list": {"keys": {"from": {"range": [null, null]}, "color": "@cssHexColor", "label": "text"}}},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "thermostat": {
@@ -1371,7 +1365,7 @@
             "round_temperature": {"values": [false]},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@doubleTap"
+            "double_tap_action": "@action"
           }
         },
         "true": {
@@ -1390,7 +1384,7 @@
                 "round_temperature": {"values": [false]},
                 "tap_action": "@action",
                 "hold_action": "@action",
-                "double_tap_action": "@doubleTap"
+                "double_tap_action": "@action"
               }
             }
           }
@@ -1404,7 +1398,7 @@
         "icon": "@icon",
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "alarm-panel": {
@@ -1456,7 +1450,7 @@
         "entity_ids": "any",
         "tap_action": "@noAction",
         "hold_action": "@noAction",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@noAction"
       }
     },
     "todo-list": "@todoOptions",
@@ -1502,7 +1496,7 @@
         "image": "@imageUrl",
         "tap_action": "@unboundAction",
         "hold_action": "@unboundAction",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@unboundAction"
       }
     },
     "picture-entity": {
@@ -1520,7 +1514,7 @@
         "show_entity_picture": {"values": [false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "picture-glance": {
@@ -1538,7 +1532,7 @@
         "force_dialog": "@bool",
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "picture-elements": {"keys": {"image": "@imageUrl", "aspect_ratio": "@aspectRatio", "elements": {"list": "@pictureElement"}}},
@@ -1573,7 +1567,7 @@
         "vertical": "@bool",
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "alert": {
@@ -1588,7 +1582,7 @@
         "vertical": "@bool",
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "iframe": {
@@ -1637,7 +1631,7 @@
         "fill_container": {"values": [false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "custom:mushroom-person-card": {"gap": "Vitro draws no home/away badge and other colors than Mushroom's person card"},
@@ -1673,10 +1667,10 @@
         "fill_container": {"values": [true, false], "why": "Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it"},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap",
+        "double_tap_action": "@action",
         "icon_tap_action": "@action",
-        "icon_hold_action": "@noAction",
-        "icon_double_tap_action": "@doubleTap"
+        "icon_hold_action": "@action",
+        "icon_double_tap_action": "@action"
       }
     },
     "custom:mushroom-title-card": {
@@ -1707,7 +1701,7 @@
         "collapsible_controls": {"values": [true, false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "custom:mushroom-media-player-card": {"gap": "Vitro's controls and layout don't match Mushroom's media player card"},
@@ -1728,7 +1722,7 @@
         "states": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass"]}},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "custom:mushroom-vacuum-card": {
@@ -1751,7 +1745,7 @@
         },
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "custom:mushroom-humidifier-card": {"gap": "Vitro's state text, slider and taps don't match Mushroom's humidifier card"},
@@ -1772,7 +1766,7 @@
         "display_mode": {"values": ["slider"]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "custom:mushroom-select-card": {
@@ -1790,7 +1784,7 @@
         "fill_container": {"values": [false]},
         "tap_action": "@action",
         "hold_action": "@action",
-        "double_tap_action": "@doubleTap"
+        "double_tap_action": "@action"
       }
     },
     "custom:mushroom-empty-card": {"keys": {}},

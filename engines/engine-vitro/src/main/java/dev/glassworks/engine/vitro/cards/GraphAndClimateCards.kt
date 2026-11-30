@@ -164,6 +164,7 @@ class SensorGraphCardView(ctx: VitroCardContext, private val config: CardConfig)
             isClickable = true
             setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), primaryId) }
             bindHoldAction(holdFor(config.raw, primaryId), primaryId)
+            bindDoubleTapAction(ActionConfig.doubleTap(config.raw), primaryId)
         }
     }
 
@@ -458,6 +459,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             isClickable = true
             setOnClickListener { ctx.performAction(ActionConfig.parse(raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdFor(raw, eid), eid)
+            bindDoubleTapAction(ActionConfig.doubleTap(raw), eid)
             // hui-gauge-card: hui-warning instead of the gauge while the entity doesn't exist.
             observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         }
@@ -1287,6 +1289,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             isClickable = true
             setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
             bindHoldAction(holdFor(config.raw, eid), eid)
+            bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
             observe(eid) { s ->
                 // hui-weather-forecast-card: hui-warning instead of the card while the entity doesn't exist.
                 if (showEntityNotFound(eid, s)) return@observe
@@ -1772,6 +1775,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             enablePressFeedback()
             setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdFor(config.raw, eid), eid)
+            bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
             observe(eid) { s -> bindPrimary(eid, s) }
         }
         secondaryEntity?.let { sid ->

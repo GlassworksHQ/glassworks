@@ -61,6 +61,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
   drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
+- **Cards with a double-tap action now work in Vitro.** A card, row, badge or chip with a double-tap action used to
+  fall back to Home Assistant's page. Vitro now draws it natively, and times taps and holds the way Home Assistant
+  does: with a double-tap action set, a single tap waits a quarter of a second for a second one, and a hold runs when
+  you let go after half a second.
 
 ### Changed
 - **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're

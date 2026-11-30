@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -119,7 +120,8 @@ internal object SpecialRows {
     /**
      * `hui-button-row`: the entity's icon (or the row's), the name, and at the end HA's small filled button
      * (`ha-button size="s"`: 32 px, 12 px in, a 14 px medium label) with `action_name`, else "Run". Only the button
-     * acts: its tap runs `tap_action` (toggle for HA's toggle domains, else more-info), a hold `hold_action`.
+     * acts: its tap runs `tap_action` (toggle for HA's toggle domains, else more-info), a hold `hold_action`, a double
+     * tap `double_tap_action`.
      */
     private fun buttonRow(ctx: VitroCardContext, row: EntityRowConfig, observe: (String, (EntityState?) -> Unit) -> Unit): View {
         val layout = rowLayout(ctx)
@@ -145,6 +147,7 @@ internal object SpecialRows {
         val tap = row.tapAction ?: ActionConfig("more-info")
         button.setOnClickListener { ctx.performAction(tap, entity) }
         button.bindHoldAction(ctx, row.holdAction ?: ActionConfig("more-info"), entity)
+        button.bindDoubleTapAction(ctx, row.doubleTapAction, entity)
         var iconBox: Boolean? = null
         fun render(s: EntityState?) {
             // hui-button-row names an entity-less row by its `name`; with an entity, HA's entity name.
@@ -263,6 +266,7 @@ internal object SpecialRows {
         val hold = ActionConfig.parse(conf.optJSONObject("hold_action"), "more-info")
         chip.setOnClickListener { ctx.performAction(tap, entity) }
         chip.bindHoldAction(ctx, hold, entity)
+        chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(conf), entity)
         VitroAccess.role(chip, A11yRole.BUTTON)
         val nameSpec = conf.opt("name")
         val showName = conf.opt("show_name")

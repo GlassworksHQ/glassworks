@@ -944,18 +944,6 @@
           }
         }
       },
-      "doubleTap": {
-        "by": "action",
-        "default": "none",
-        "why": "Vitro has no double tap yet",
-        "cases": {
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          }
-        }
-      },
       "confirmation": {
         "anyOf": [
           {
@@ -1107,7 +1095,7 @@
           "action_name": "text",
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap",
+          "double_tap_action": "@action",
           "state_color": {
             "values": [
               true
@@ -1146,7 +1134,7 @@
               "action_name": "text",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "call-service": {
@@ -1166,7 +1154,7 @@
               "service_data": "any",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "perform-action": {
@@ -1186,7 +1174,7 @@
               "service_data": "any",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "text": {
@@ -1266,7 +1254,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           }
         ]
@@ -1344,7 +1332,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           }
         ]
@@ -1430,7 +1418,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "true": {
@@ -1459,7 +1447,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           }
         }
@@ -1700,7 +1688,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           }
         }
@@ -1921,7 +1909,7 @@
               "suffix": "text",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           }
         ]
@@ -1949,7 +1937,7 @@
               "style": "@elementStyle",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "state-label": {
@@ -1967,7 +1955,7 @@
               "style": "@elementStyle",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "icon": {
@@ -1978,7 +1966,7 @@
               "style": "@elementStyle",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "state-badge": {
@@ -2027,7 +2015,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap",
+              "double_tap_action": "@action",
               "visibility": "@visibility"
             }
           },
@@ -2063,7 +2051,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap",
+              "double_tap_action": "@action",
               "visibility": "@visibility"
             }
           },
@@ -2094,7 +2082,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap",
+              "double_tap_action": "@action",
               "visibility": "@visibility"
             }
           }
@@ -2290,12 +2278,12 @@
           "grid_options": "@bubbleGridOptions",
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap",
+          "double_tap_action": "@action",
           "button_action": {
             "keys": {
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "modules": "any"
@@ -2438,7 +2426,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "template": {
@@ -2454,7 +2442,7 @@
               "icon_color": "@mushroomTemplateRgbColor",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "weather": {
@@ -2479,7 +2467,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "action": {
@@ -2489,7 +2477,7 @@
               "icon_color": "@mushroomRgbColor",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "spacer": {
@@ -2602,7 +2590,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "mushroomLightCardVertical": {
@@ -2681,7 +2669,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "mushroomFanCard": {
@@ -2759,7 +2747,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "mushroomFanCardVertical": {
@@ -2836,7 +2824,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "mushroomCoverCard": {
@@ -2911,7 +2899,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "mushroomCoverCardVertical": {
@@ -2983,7 +2971,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "autoEntitiesValue": {
@@ -3562,9 +3550,9 @@
           "tap_action": "@action",
           "hold_action": "@action",
           "icon_tap_action": "@action",
-          "double_tap_action": "@doubleTap",
-          "icon_hold_action": "@noAction",
-          "icon_double_tap_action": "@doubleTap"
+          "double_tap_action": "@action",
+          "icon_hold_action": "@action",
+          "icon_double_tap_action": "@action"
         }
       },
       "entities": {
@@ -3727,7 +3715,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "entity": {
@@ -3747,7 +3735,7 @@
           "footer": "@graphFooter",
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "history-graph": {
@@ -3988,7 +3976,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "thermostat": {
@@ -4058,7 +4046,7 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@doubleTap"
+              "double_tap_action": "@action"
             }
           },
           "true": {
@@ -4093,7 +4081,7 @@
                   },
                   "tap_action": "@action",
                   "hold_action": "@action",
-                  "double_tap_action": "@doubleTap"
+                  "double_tap_action": "@action"
                 }
               }
             }
@@ -4112,7 +4100,7 @@
           "icon": "@icon",
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "alarm-panel": {
@@ -4241,7 +4229,7 @@
           "entity_ids": "any",
           "tap_action": "@noAction",
           "hold_action": "@noAction",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@noAction"
         }
       },
       "todo-list": "@todoOptions",
@@ -4371,7 +4359,7 @@
           "image": "@imageUrl",
           "tap_action": "@unboundAction",
           "hold_action": "@unboundAction",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@unboundAction"
         }
       },
       "picture-entity": {
@@ -4411,7 +4399,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "picture-glance": {
@@ -4454,7 +4442,7 @@
           "force_dialog": "@bool",
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "picture-elements": {
@@ -4543,7 +4531,7 @@
           "vertical": "@bool",
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "alert": {
@@ -4578,7 +4566,7 @@
           "vertical": "@bool",
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "iframe": {
@@ -4705,7 +4693,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "custom:mushroom-person-card": {
@@ -4781,10 +4769,10 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap",
+          "double_tap_action": "@action",
           "icon_tap_action": "@action",
-          "icon_hold_action": "@noAction",
-          "icon_double_tap_action": "@doubleTap"
+          "icon_hold_action": "@action",
+          "icon_double_tap_action": "@action"
         }
       },
       "custom:mushroom-title-card": {
@@ -4898,7 +4886,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "custom:mushroom-media-player-card": {
@@ -4973,7 +4961,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "custom:mushroom-vacuum-card": {
@@ -5049,7 +5037,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "custom:mushroom-humidifier-card": {
@@ -5117,7 +5105,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "custom:mushroom-select-card": {
@@ -5176,7 +5164,7 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@doubleTap"
+          "double_tap_action": "@action"
         }
       },
       "custom:mushroom-empty-card": {
