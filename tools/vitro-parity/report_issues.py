@@ -87,6 +87,11 @@ GENERIC_TRANSITIONS = ("added-to-removed", "removed-to-added", "available-to-una
 TYPESETTING = ("weight", "width")
 ALL_CARDS = "all-cards"
 
+# The device run's families are one per card type (maintainer, 2026-11-30): `device · <route> · <subject>`, every check
+# its cards fail at every width in one issue, so 2,500 differing cards file about a hundred issues, not three hundred.
+# A card that fails on text weight or width alone stays in its typesetting family (one cause across card types).
+CARD = "card"
+
 # Categorical checks rank first (a missing card or text is the cause, whatever the pixels say), in this order.
 CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
@@ -353,13 +358,16 @@ def families(findings, corpus_dir=PARITY, part=lambda f: None):
     for f in findings:
         subj, rt = subject(corpus_dir, f.case), route(corpus_dir, f.case)
         f.card = subj
-        if f.primary in TYPESETTING:
+        if f.primary in TYPESETTING and (f.source == "host" or set(f.checks) <= set(TYPESETTING)):
             subj, rt = ALL_CARDS, "all"
-        b = band(f.source, f.primary, f.badness)
-        k = family_key(f.source, subj, rt, f.primary, b)
+        if f.source == "device" and subj != ALL_CARDS:
+            k, check, b = " · ".join((f.source, rt, subj)), CARD, ""
+        else:
+            check, b = f.primary, band(f.source, f.primary, f.badness)
+            k = family_key(f.source, subj, rt, check, b)
         g = (k, part(f))
         if g not in out:
-            out[g] = Family(k, f.source, subj, rt, f.primary, b)
+            out[g] = Family(k, f.source, subj, rt, check, b)
             out[g].part = g[1]
         out[g].findings.append(f)
     return sorted(out.values(), key=lambda fam: (-len(fam.findings), fam.key, fam.part or 0))
@@ -416,6 +424,8 @@ def title(fam):
     name = card_name(fam.subject)
     if fam.route == "island":
         name += " in an island"
+    if fam.check == CARD:
+        return f"Vitro parity{where}: {name} differs from HA's"
     how = {"slight": "slightly", "clear": "clearly", "far": "far"}.get(fam.band, "")
     what = {
         "cards": "draws a different number of cards than HA",
@@ -600,7 +610,10 @@ def link(fam, open_entries, issues, split):
 
 
 def same_check(key, fam):
-    """Whether a family key names the same source, route, subject and check as [fam] (any band)."""
+    """Whether a family key names the same source, route, subject and check as [fam] (any band). A card type's family
+    is its own key only: an older issue for one check of the card type is folded into it ([plan_duplicates])."""
+    if fam.check == CARD:
+        return key == fam.key
     return key.split(" · ")[:4] == fam.key.split(" · ")[:4]
 
 
@@ -991,6 +1004,16 @@ def threshold(source, check):
 
 def spread(fam, fs=None):
     fs = fs or fam.sorted()
+    if fam.check == CARD:
+        # A card type's family: which checks fail, in how many of its cards, and at which widths.
+        checks, widths = {}, {}
+        for f in fs:
+            widths[f.frame] = widths.get(f.frame, 0) + 1
+            for c in f.checks:
+                checks[c] = checks.get(c, 0) + 1
+        w = ", ".join(f"{k} in {n}" for k, n in sorted(widths.items(), key=lambda x: (x[0] == "view", int(x[0][1:]) if x[0][1:].isdigit() else 0)))
+        return ("Failing in " + ", ".join(f"{CHECK_WORDS.get(c, c)} {n}" for c, n in sorted(checks.items(), key=lambda x: (-x[1], x[0])))
+                + f" of {len(fs)} card(s); by width: {w}.")
     vals = [f.badness for f in fs]
     others = {}
     for f in fs:
@@ -1386,6 +1409,41 @@ def apply_actions(gh, actions, labels, run_url, limit, n_strips, log, store=None
         log(f"commented on #{n}: {', '.join(a.fam.key for a, _, _ in parts)}")
 
 
+def plan_duplicates(actions, issues):
+    """The older device issues each card type's issue takes over: [(old issue, action)]. An open issue the reporter filed
+    for one check of a card type (`device · <route> · <subject> · <check> · <band>`) is a duplicate of that card type's
+    issue (one per card type since 2026-11-30); its cases are in the card type's issue and device-known.json points there."""
+    out = []
+    for a in actions:
+        if a.fam.source != "device" or a.fam.check != CARD or a.kind == "capped":
+            continue
+        src, rt, subj = a.fam.key.split(" · ")
+        for i in sorted(issues.values(), key=lambda i: i.number):
+            if not i.is_open or not i.filed_by_reporter or not i.keys or i.number == a.issue:
+                continue
+            if all(len(k.split(" · ")) == 5 and k.split(" · ")[:3] == [src, rt, subj] for k in i.keys):
+                out.append((i, a))
+    return out
+
+
+def duplicate_body(old, target, a):
+    return (f"Folded into #{target}, the device run's issue for {card_name(a.fam.subject)}"
+            f"{' in an island' if a.fam.route == 'island' else ''}: the run now files one issue per card type, with every "
+            f"check its cards fail at every width ({', '.join(f'`{k}`' for k in sorted(old.keys))} is one of them). "
+            "`device-known.json` points this card type's differences there.\n\n"
+            "Filed by `tools/vitro-parity/report_issues.py`.")
+
+
+def apply_duplicates(gh, dups, log):
+    for old, a in dups:
+        target = a.filed if a.kind == "file" else a.issue
+        if not target:
+            continue
+        gh.comment(old.number, duplicate_body(old, target, a))
+        gh.run("issue", "close", str(old.number), "--repo", gh.repo, "--duplicate-of", str(target))
+        log(f"closed #{old.number} as a duplicate of #{target}")
+
+
 def apply_closes(gh, closes, issues, run_url, limit, log):
     for c in closes:
         gh.close(c.number, close_body(c, issues.get(c.number), run_url, limit))
@@ -1520,8 +1578,10 @@ def main(argv=None):
         if closing[2]:
             log(f"report_issues.py: warning: {len(closing[0])} issues would close, more than --max-close "
                 f"{a.max_close}: none closes")
+    dups = plan_duplicates(actions, issues)
     if a.apply:
         apply_actions(gh, actions, labels, a.run_url, a.max_cases, a.strips, log, strip_store(a, log))
+        apply_duplicates(gh, dups, log)
         if closing and not closing[2]:
             apply_closes(gh, closing[0], issues, a.run_url, a.max_cases, log)
         if a.write_open_json and split:
@@ -1530,7 +1590,11 @@ def main(argv=None):
     if a.write_device_known:
         n = link_device_known(os.path.join(a.corpus, "device-known.json"), actions)
         log(f"linked {n} device-known.json check(s) to their family's issue")
-    print(markdown(actions, seen, a.apply, a.max_cases, a.strips, a.run_url, closing=closing) + note, end="")
+    md = markdown(actions, seen, a.apply, a.max_cases, a.strips, a.run_url, closing=closing)
+    if dups:
+        md += ("\n### Folded into a card type's issue\n\n" + ("Closed" if a.apply else "Would close") + " as duplicates: "
+               + ", ".join(f"#{o.number} → {('#' + str(x.issue)) if x.issue else 'the new issue for `' + x.fam.key + '`'}" for o, x in dups) + ".\n")
+    print(md + note, end="")
     return 0
 
 
