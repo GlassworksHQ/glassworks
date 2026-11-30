@@ -390,7 +390,26 @@ lasts until the compile ends, and while it runs init ignores a new `ctl.start gl
 `sys.glassworks.update.status` to `requested` before its `ctl.start`, so the compile watches for that every second,
 and when it sees it, it stops (its `cmd` too) and runs the update script again from the top for the new update.
 
-**The service path is untested on the S1** until the next panel run; the numbers above are the job's code run by hand.
+**The service path, verified on the S1 (2026-11-30, run 2, script 4701e54ff):** three release-signed test builds,
+0.9.2 → 0.9.3 → 0.9.4, through `ctl.start glassworks_update`, with Vitro's heavy dashboard and its four WebRTC cameras
+on screen.
+
+| Step | What happened (device monotonic seconds) |
+|---|---|
+| 0.9.2 → 0.9.3 | `ok` 45.8 s after `ctl.start` (41.8 s of install); the service itself logged `compile: waiting: versionCode 903` 3.7 s later |
+| A newer update during the wait | 0.9.4 requested 41.5 s into 903's wait: init logged `Received control message 'start'` and ignored it; the job logged `skipped: a newer update was requested` 0.4 s later and ran the script again from the top |
+| 0.9.3 → 0.9.4 | `ok` 46.5 s after the request; 903 was never compiled |
+| 904's compile | `waiting` → ProfileInstaller `result=1` (65.7 s after the `ok`) → `running` (1,333 MB available) → `ok: speed-profile, versionCode 904, 73 s, odex 16 MB` |
+| The service's exit | 0.08 s after the job's `ok`, the only exit in `dmesg`, with no `Sending signal 9` and no `Killed … oneshot process group` line at any point |
+
+- `init.svc.glassworks_update` read `running` in every one-second sample from the start to the exit, re-exec included.
+- `sys.glassworks.compile.status` was empty during both installs, so the reset at the install's start works.
+- dex2oat ran at nice 19 and best-effort I/O 7 on every thread from the job's first one-second pass on. The very first sample still had nice 10, before that pass ran.
+- `MemAvailable` never went below 1,243 MB.
+- The cameras held 14.98 fps mean (14.70 min) with 0 of 4,316 frames dropped during the compile.
+- dexopt afterwards: `speed-profile`, reason `unknown`; `base.odex` 17,041,908 bytes, `base.art` 2,031,616.
+- Three compiled cold starts of the heavy dashboard on 0.9.4: first full frame 1,995 / 2,001 / 1,979 ms (JIT CPU 640 / 0 / 617 ms in the first 4 s). That's about 0.1 s slower than run 1's hand-compiled 1.87–1.89 s, with the same method and profile; the cause isn't known.
+- Not run on the panel: the off switch through the service (it rests on run 1's hand check and the shell tests) and a voice reply during a compile (it needs someone speaking).
 
 ### What the service does
 
