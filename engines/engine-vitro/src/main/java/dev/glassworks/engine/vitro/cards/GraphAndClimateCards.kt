@@ -1216,6 +1216,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         clipChildren = false
+        clipToPadding = false
     }
 
     /**
@@ -1226,6 +1227,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.TOP
         clipChildren = false
+        clipToPadding = false
     }
     private val nameState = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val name = label(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -1236,6 +1238,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.END
         clipChildren = false
+        clipToPadding = false
     }
     private lateinit var metricRow: View
 
@@ -1549,9 +1552,12 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             width = if (stacked) WRAP_CONTENT else 0
             weight = if (stacked) 0f else 1f
         }
+        // Stacked, `.info` is as wide as its widest child, which a MATCH_PARENT child of an unbounded LinearLayout
+        // doesn't count toward: `.name-state` wraps its state there and sits at the start, where its text would.
         nameState.layoutParams = (nameState.layoutParams as LinearLayout.LayoutParams).apply {
-            width = if (column) MATCH_PARENT else 0
+            width = if (stacked) WRAP_CONTENT else if (column) MATCH_PARENT else 0
             weight = if (column) 0f else 1f
+            gravity = if (stacked) Gravity.START else Gravity.NO_GRAVITY
         }
         tempAttribute.layoutParams = (tempAttribute.layoutParams as LinearLayout.LayoutParams).apply {
             marginStart = if (column) 0 else ctx.px(12f)
@@ -1586,7 +1592,10 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             set(value) { if (field != value) { field = value; requestLayout() } }
 
         init {
+            // The unit may hang a fraction of a pixel past the margin that holds it: neither its bounds nor its (empty)
+            // padding box cut it.
             clipChildren = false
+            clipToPadding = false
             addView(number, number.layoutParams ?: LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(unit, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
