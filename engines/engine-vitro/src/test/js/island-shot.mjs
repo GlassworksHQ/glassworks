@@ -5,8 +5,8 @@
 //   node island-shot.mjs <job.json>      job: {"islands": [{"name", "url", "width", "density", "dark", "png", "now"?}],
 //                                              "roboto"?: <HA's static/fonts/roboto folder>}
 //
-// Waits until the card has drawn and stopped changing (two equal shots in a row), then shoots the page as tall as its
-// content. Prints one JSON line per island. Touches: a throwaway headless Chromium (Playwright's, from
+// Waits until the card has drawn, the page has settled it (and sent its sizes, which the panel resizes the island's
+// slot by) and it stopped changing (two equal shots in a row), then shoots the page as tall as its content. Prints one JSON line per island. Touches: a throwaway headless Chromium (Playwright's, from
 // tools/vitro-parity/node_modules); it loads only the loopback addresses the job names, and writes only the PNGs.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -16,6 +16,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 
 const { launch } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'browser.mjs')).href);
 const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const WAIT_MS = Number(process.env.ISLAND_SHOT_WAIT_MS || 15000);
+// How long after the card drew its frontend watch has decided on an undefined HA element: its 2.5 s grace, its 0.4 s
+// debounce, and room for the report to reach the bridge (VITRO_FRONTEND_LIMITS in frontend-watch.js).
+const FRONTEND_VERDICT_MS = 4000;
+// After the page settled the card: its size answers reach the panel's bridge, the slot is resized and the page told.
+const SETTLE_ROUND_TRIP_MS = 300;
 
 // HA's Roboto, which capture.mjs adds to HA's page and an island page draws in by default (Android's system sans on a
 // panel): faces added from bytes, ready before anything draws, as capture.mjs adds them.
@@ -76,6 +81,13 @@ try {
         await ctx.close();
         continue;
       }
+      const drewAt = Date.now();
+      // The page has settled the card (its first render, or a second: `cardSettled` in the island page), which is
+      // when it sends what the panel lays the card out by (getCardSize, getGridOptions). The panel resizes the
+      // island's slot by those, and tells the page: shoot after the round trip, as the panel shows the card.
+      const settled = await page.waitForFunction(() => typeof cardSettled !== 'undefined' && cardSettled === true, null, { timeout: WAIT_MS, polling: 50 })
+        .then(() => true, () => false);
+      if (settled) await page.waitForTimeout(SETTLE_ROUND_TRIP_MS);
       let last = null;
       const until = Date.now() + WAIT_MS;
       for (;;) {
@@ -91,6 +103,18 @@ try {
         if (last && shot.equals(last)) { writeFileSync(s.png, shot); break; }
         last = shot;
         if (Date.now() > until) { writeFileSync(s.png, shot); errors.push('still changing after the wait'); break; }
+      }
+      // The page's frontend watch (frontend-watch.js) reports an HA element the card draws with that the page doesn't
+      // have once it has stayed undefined for its grace (2.5 s), and Vitro then opens the card's view in HA's frontend
+      // on a panel. While the card holds one, wait for that report to go over the bridge, so the harness hears it.
+      const undefinedTags = await page.evaluate(() => {
+        const card = document.getElementById('mount').firstElementChild;
+        if (!card || typeof vitroFrontendScan !== 'function') return 0;
+        return vitroFrontendScan(card, (t) => !!customElements.get(t), 5000).tags.size;
+      }).catch(() => 0);
+      if (undefinedTags) {
+        const waitMs = FRONTEND_VERDICT_MS - (Date.now() - drewAt);
+        if (waitMs > 0) await page.waitForTimeout(waitMs);
       }
       // The text the card shows (open shadow roots included): Vitro's text check finds HA's texts in it, as the island
       // draws them on the panel and no TextView of Vitro's holds them.

@@ -74,6 +74,11 @@ class VitroRender(
     val islandTexts: Map<View, String> = emptyMap(),
     /** Service calls Vitro made when its card's controls were tapped where HA's card disables them all. */
     val disabledTaps: List<String> = emptyList(),
+    /**
+     * HA's elements an island's card draws with that an island page doesn't have, which the page reported
+     * (`needsFrontend`, frontend-watch.js): on a panel, Vitro opens the card's view in HA's frontend instead.
+     */
+    val needsFrontend: List<String> = emptyList(),
 ) {
     /**
      * The texts slot [i] draws on a canvas (a thermostat dial, a gauge), from the content description those views set
@@ -420,6 +425,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val ws = ParityWs(ref?.ws)
         val main = android.os.Handler(Looper.getMainLooper())
         val serviceCalls = CopyOnWriteArrayList<String>()
+        val needsFrontend = CopyOnWriteArrayList<String>()
         FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures")).use { http ->
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
             // and Vitro's own island server and bridge serve its islands, which Chromium draws (ParityIslands).
@@ -441,6 +447,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
                     haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", "Harness") },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
+                    // An island whose card draws with HA's elements the page lacks: on a panel its view goes to HA's frontend.
+                    needsFrontend = { card, tags, _ -> needsFrontend += "${card.type}: ${tags.joinToString()}" },
                     navigate = {},
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
@@ -453,6 +461,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                                 serviceCalls += "${msg.optString("domain")}.${msg.optString("service")} ${msg.optJSONObject("service_data") ?: ""}".trim()
                                 main.post { done(true, JSONObject(), null) }
                             }
+                            // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
+                            // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
+                            // integrations (the reference's display icons), as HA answers the card on a panel.
+                            islands && msg.optString("type") == "frontend/get_icons" ->
+                                main.post { done(true, iconsAnswer(msg, ref?.json?.optJSONObject("display")?.optJSONObject("icons")), null) }
                             // An island card's own command HA's page never made for it (Bubble Card's module list): HA's
                             // "unknown command", not a graph call that differs.
                             islands && ws.find(msg) == null -> main.post { done(false, null, JSONObject().put("code", "unknown_command").put("message", "Unknown command.")) }
@@ -581,7 +594,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 serviceCalls.toList()
             }.orEmpty()
-            return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps)
+            return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps, needsFrontend.distinct())
         }
     }
 
@@ -614,6 +627,20 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * with the looper, sizes it to the activity's content area (the panel less Robolectric's system bars), and drawn
      * at that height the page's bottom would stay black. The kiosk has no system bars.
      */
+    /**
+     * HA's answer to `frontend/get_icons` from [icons] (a reference's `display.icons`): `entity_component` gives every
+     * domain's icons the capture kept, `entity` the integration's (`{resources: {<integration>: …}}`).
+     */
+    private fun iconsAnswer(msg: JSONObject, icons: JSONObject?): JSONObject {
+        val resources = when (msg.optString("category")) {
+            "entity_component" -> icons?.optJSONObject("entity_component") ?: JSONObject()
+            "entity" -> msg.optString("integration").takeIf { it.isNotEmpty() }
+                ?.let { JSONObject().put(it, icons?.optJSONObject("entity")?.optJSONObject(it) ?: JSONObject()) } ?: JSONObject()
+            else -> JSONObject()
+        }
+        return JSONObject().put("resources", resources)
+    }
+
     private fun settle(view: View, ref: ParityReference?, w: Int, h: Int) {
         repeat(8) { step(view) }
         // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a

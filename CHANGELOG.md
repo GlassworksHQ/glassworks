@@ -96,6 +96,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   it optimizes its apps.
 
 ### Fixed
+- **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
+  a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
+  separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
+  card at that card's size. A Bubble Card for an entity that doesn't exist no longer shows a house icon.
 - **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
   and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
   is unavailable, as Home Assistant's do. Before, a tap could still send the command.

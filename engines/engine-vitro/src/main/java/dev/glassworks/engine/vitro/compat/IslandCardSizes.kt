@@ -106,6 +106,26 @@ object IslandCardSizes {
         return changed
     }
 
+    /**
+     * What islands' cards answered to `getGridOptions()` this session, by config (as JSON text): the options a sections
+     * grid sizes a card by (hui-card's `getElementGridOptions`), which Vitro can't port for every custom card. Kept in
+     * memory only: a card's first build of a session sizes its slot by Vitro's ports
+     * ([dev.glassworks.engine.vitro.ui.HaGridSize]), and its island's answer resizes the slot in place.
+     */
+    private val gridAnswers = ConcurrentHashMap<String, String>()
+
+    /** What the card with config [raw] answered to `getGridOptions()` in its island this session, or null. */
+    fun gridOptions(raw: JSONObject): JSONObject? {
+        if (gridAnswers.isEmpty() || !isCustom(raw)) return null
+        return gridAnswers[raw.toString()]?.let { runCatching { JSONObject(it) }.getOrNull() }
+    }
+
+    /** Records [options] as the card with config [raw]'s `getGridOptions()`. True when it differs from the last one. */
+    fun recordGrid(raw: JSONObject, options: JSONObject): Boolean {
+        if (!isCustom(raw)) return false
+        return gridAnswers.put(raw.toString(), options.toString()) != options.toString()
+    }
+
     private fun isCustom(raw: JSONObject) = raw.optString("type").startsWith("custom:")
 
     /**
@@ -149,6 +169,7 @@ object IslandCardSizes {
         }
         sizes.clear()
         unknown.clear()
+        gridAnswers.clear()
     }
 
     /** Waits for the reads and writes queued so far (tests). */

@@ -18,9 +18,11 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import org.json.JSONObject
@@ -160,6 +162,30 @@ class WebIslandCardView(
     private val senders = CopyOnWriteArraySet<(JSONObject) -> Unit>()
 
     /**
+     * The card's slot in a sections grid as it is now ([IslandGrid]: its height in CSS px, what the page's `#mount` is
+     * and the card's own `height: 100%` fills, and its row and column size). The slot follows what the card answers
+     * to `getGridOptions()` ([onGridOptions]), and [setGridSlot] tells the page. Null outside a grid.
+     */
+    @Volatile private var gridNow: IslandGrid? = grid
+
+    /**
+     * What the card answered to `getGridOptions()` in its page (hui-card's `getElementGridOptions`), or HA's error
+     * card's options once the card's `setConfig` refused its config; null until either. Main thread.
+     */
+    internal var gridOptions: JSONObject? = null
+        private set
+
+    /**
+     * Hears each new [gridOptions] (main thread): the sections grid sizes the card's slot by it, as HA's grid section
+     * asks hui-card on each render. Null outside a grid.
+     */
+    internal var onGridOptions: ((JSONObject) -> Unit)? = null
+        set(value) {
+            field = value
+            gridOptions?.let { value?.invoke(it) }
+        }
+
+    /**
      * Orders a connection's snapshot before any patch for it. Declared before `init`: the bridge may connect while
      * the constructor still runs (init registers the slot and loads the page).
      */
@@ -227,7 +253,7 @@ class WebIslandCardView(
             lateinit var idRef: String
             val handler = object : VitroIslandServer.SlotHandler {
                 override val html: String
-                    get() = buildIslandHtml(ctx, config, fillViewport, slotId = idRef, base = server.capPath, inherited = inheritedVars, grid = grid)
+                    get() = buildIslandHtml(ctx, config, fillViewport, slotId = idRef, base = server.capPath, inherited = inheritedVars, grid = gridNow)
 
                 override fun onConnected(send: (JSONObject) -> Unit) {
                     // The snapshot goes first: no patch for this socket can be queued before it (the observer
@@ -237,6 +263,9 @@ class WebIslandCardView(
                     synchronized(seedLock) {
                         send(themeMessage())
                         send(authMessage(currentToken(), currentUser()))
+                        // The slot as it is now: a page handed over from a slot of another height, or one the card's
+                        // grid answer resized while this socket was down, takes it before the card draws.
+                        gridNow?.let { send(gridMessage(it)) }
                         // Where the connection is now: a page kept across a hand-over may still think it's down.
                         val up = ctx.haConnected()
                         sentConnected[send] = up
@@ -494,6 +523,13 @@ class WebIslandCardView(
                 // stays for it. Anything else (a setConfig that threw) is that error card for good.
                 if (msg.optBoolean("waiting", false)) ctx.main.post { showWaitingError(message) }
                 else ctx.main.post { fail("island", IslandCardError(message)) }
+                // HA's error card stands in its place, at the error card's size in a sections grid.
+                ctx.main.post { gridAnswered(HaGridSize.errorCardOptions()) }
+            }
+            // hui-card's getElementGridOptions, which HA's grid section sizes the card's slot by: as the card answered.
+            "gridOptions" -> {
+                val options = gridOptionsOf(msg.optJSONObject("options")) ?: return
+                ctx.main.post { if (failure == null && waitingError == null) gridAnswered(options) }
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
             "cardDefined" -> ctx.main.post { scriptArrived() }
@@ -724,6 +760,24 @@ class WebIslandCardView(
         val h = error.height.takeIf { it > 0 }
         removeView(error)
         if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, h) }
+    }
+
+    /** Records the card's grid answer [options] ([gridOptions]) and passes it on, when it changed. Main thread. */
+    private fun gridAnswered(options: JSONObject) {
+        if (grid == null || gridOptions?.toString() == options.toString()) return
+        gridOptions = options
+        IslandCardSizes.recordGrid(config.raw, options)
+        onGridOptions?.invoke(options)
+    }
+
+    /**
+     * The card's slot in the grid is now [slot] (its height in CSS px, null: as tall as the card; its row and column
+     * size): the page's `#mount` takes it, which the card fills, and the page reports the card's new height. Main thread.
+     */
+    internal fun setGridSlot(slot: IslandGrid) {
+        if (grid == null || slot == gridNow) return
+        gridNow = slot
+        synchronized(seedLock) { senders.forEach { it(gridMessage(slot)) } }
     }
 
     /** Whether HA's error card stands in for the card while its script is late ([showWaitingError]). */
@@ -988,6 +1042,47 @@ class WebIslandCardView(
         /** The bridge message with Home Assistant's config (`hass.config`). */
         internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
 
+        /**
+         * What hui-grid-section gives a card's slot in CSS (`hui-grid-section.ts`): its row height and gaps (on the
+         * section, inherited), and `--row-size` and `--column-size` when HA sets them. Cards read them (Bubble Card).
+         */
+        internal fun gridSlotCss(slot: IslandGrid): String = buildString {
+            append(" --row-height: var(--ha-section-grid-row-height, 56px); --row-gap: var(--ha-section-grid-row-gap, 8px);")
+            append(" --column-gap: var(--ha-section-grid-column-gap, 8px);")
+            slot.rowSize?.let { append(" --row-size: ${cssNumber(it)};") }
+            slot.columns?.let { append(" --column-size: $it;") }
+        }
+
+        private fun cssNumber(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
+
+        /**
+         * The card's slot in a sections grid ([IslandGrid]): its height in CSS px (null: as tall as the card), and
+         * hui-grid-section's `--row-size` and `--column-size` on it (null: unset).
+         */
+        internal fun gridMessage(slot: IslandGrid): JSONObject =
+            // To a hundredth of a CSS px: a Float's 43.2 is 43.20000076… as a Double.
+            JSONObject().put("type", "grid").put("height", slot.heightCss?.let { Math.round(it * 100.0) / 100.0 } ?: JSONObject.NULL)
+                .put("rowSize", slot.rowSize ?: JSONObject.NULL).put("columns", slot.columns ?: JSONObject.NULL)
+
+        /**
+         * A page's `getGridOptions()` answer, kept to HA's `LovelaceGridOptions`: each key a finite number of at most
+         * [MAX_GRID_VALUE], or `"full"` (columns) or `"auto"` (rows). Null when it isn't an object.
+         */
+        internal fun gridOptionsOf(raw: JSONObject?): JSONObject? {
+            raw ?: return null
+            val out = JSONObject()
+            for (k in HaGridSize.GRID_KEYS) {
+                when (val v = raw.opt(k)) {
+                    is Number -> v.toDouble().takeIf { it.isFinite() && it >= 0 && it <= MAX_GRID_VALUE }?.let { out.put(k, if (it == Math.floor(it)) it.toInt() else it) }
+                    is String -> if ((k == "columns" && v == "full") || (k == "rows" && v == "auto")) out.put(k, v)
+                }
+            }
+            return out
+        }
+
+        /** The largest grid value a page's answer may give ([gridOptionsOf]): far past any grid's 48 columns or a screen of rows. */
+        private const val MAX_GRID_VALUE = 1000.0
+
         /** The bridge message that says whether the connection to Home Assistant is up (`hass.connected`). */
         internal fun connMessage(up: Boolean, epoch: Long = 0L): JSONObject =
             JSONObject().put("type", "conn").put("connected", up).put("epoch", epoch)
@@ -1051,10 +1146,11 @@ class WebIslandCardView(
          * own, plus what it reads from HA's page in a view of [viewType]) and whether it fills the view. A rebuild that
          * only changed the theme, or other cards, hands the island over ([handOff]) instead of opening a new page. A
          * Bubble card's page built for a sections view is never handed to a masonry one (Greptile on #799), nor a page
-         * built for one grid slot ([IslandGrid]) to another.
+         * built for a grid slot ([IslandGrid]: hui-card's `layout = "grid"`) to a card outside one. The slot's height
+         * isn't part of it: the card that takes the page tells it its own ([gridMessage]) as the page reconnects.
          */
         fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?, grid: IslandGrid? = null): String =
-            (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid${it.heightCss ?: ""}:" } ?: "") + islandConfig(config.raw, viewType)
+            (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid:" } ?: "") + islandConfig(config.raw, viewType)
 
         /**
          * The card's own `card_mod` style that its island page applies itself, as card-mod puts a plain style in the
@@ -1323,7 +1419,7 @@ $themeCss</style>
 /* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
    smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
 html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
-#mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""} }
+#mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""}${grid?.let { gridSlotCss(it) } ?: ""} }
 ha-card.vitro-fallback { padding: 12px 16px; }
 .vitro-title { font-size: 1.15em; font-weight: 500; padding-bottom: 8px; }
 .vitro-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
@@ -1428,17 +1524,22 @@ if (!customElements.get('ha-icon')) {
       this.style.justifyContent = 'center';
       this.style.width = 'var(--mdc-icon-size, 24px)';
       this.style.height = 'var(--mdc-icon-size, 24px)';
-      const name = (this.getAttribute('icon') || 'mdi:home').replace(/^mdi:/, '');
+      // HA's ha-icon draws nothing without an icon (Bubble Card's button for an entity that doesn't exist leaves its
+      // icon empty): never a stand-in house.
+      const name = (this.getAttribute('icon') || '').replace(/^mdi:/, '');
+      if (!name) { this.textContent = ''; return; }
       const cached = iconCache.get(name);
       if (cached) { this.innerHTML = cached; return; }
       fetch('/__vitro/icon/' + encodeURIComponent(name))
         .then((r) => r.ok ? r.text() : '')
         .then((svg) => {
           if (svg) {
-            const styled = svg.replace('<svg ', '<svg style="width:100%;height:100%" ');
+            // Filled as HA's ha-svg-icon fills it: `--icon-primary-color` when set (Bubble Card sets it on its buttons
+            // row, over the play button's own color), else the text color.
+            const styled = svg.replace('<svg ', '<svg style="width:100%;height:100%;fill:var(--icon-primary-color,currentColor)" ');
             iconCache.set(name, styled);
             // Only while this element still asks for that icon: a later one may already be drawn.
-            if ((this.getAttribute('icon') || 'mdi:home').replace(/^mdi:/, '') === name) this.innerHTML = styled;
+            if ((this.getAttribute('icon') || '').replace(/^mdi:/, '') === name) this.innerHTML = styled;
           }
         })
         .catch(() => {});
@@ -1549,7 +1650,7 @@ class VitroIconButton extends HTMLElement {
       const ns = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(ns, 'svg');
       svg.setAttribute('viewBox', '0 0 24 24');
-      svg.style.cssText = 'width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:currentColor';
+      svg.style.cssText = 'width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:var(--icon-primary-color,currentColor)';
       const p = document.createElementNS(ns, 'path');
       p.setAttribute('d', path);
       svg.appendChild(p);
@@ -1687,7 +1788,7 @@ vitroDefine('ha-svg-icon', class extends HTMLElement {
       this.textContent = '';
       svg = document.createElementNS(ns, 'svg');
       svg.setAttribute('viewBox', '0 0 24 24');
-      svg.style.cssText = 'width:100%;height:100%;fill:currentColor';
+      svg.style.cssText = 'width:100%;height:100%;fill:var(--icon-primary-color,currentColor)';
       svg.appendChild(document.createElementNS(ns, 'path'));
       this.appendChild(svg);
     }
@@ -2857,6 +2958,16 @@ function connectBridge() {
           vitroThemeListeners.forEach((cb) => setTimeout(() => cb(event), 0));
         }
         vitroThemeSeen = true;
+      } else if (m.type === 'grid') {
+        // The card's slot in the sections grid (hui-grid-section's fit-rows height), which the card fills: it follows
+        // what the card answered to getGridOptions. Null: the row is as tall as the card.
+        const mount = document.getElementById('mount');
+        const h = Number(m.height);
+        if (mount) {
+          mount.style.height = m.height !== null && Number.isFinite(h) && h >= 0 ? h + 'px' : 'auto';
+          vitroSlotVar(mount, '--row-size', m.rowSize);
+          vitroSlotVar(mount, '--column-size', m.columns);
+        }
       } else if (m.type === 'config' && m.config && typeof m.config === 'object') {
         // HA's config as the panel has it now (a page made before it arrived had none): hass.config follows it.
         haConfig = m.config;
@@ -2969,6 +3080,8 @@ function feedCard() {
   threwThisUpdate = false;
   cardEl.hass = makeHass();
   vitroStackRefresh();
+  // HA's grid section asks the card again each time it draws (a new hass included): its answer may follow the state.
+  if (cardSettled) vitroReportGrid(cardEl);
 }
 function vitroOnCardThrow(err) {
   if (brokenSent || !cardEl) return;
@@ -3320,12 +3433,46 @@ function settleCard(el) {
   const first = el && el.updateComplete && typeof el.updateComplete.then === 'function' ? el.updateComplete : sleep(CARD_SETTLE_MS);
   Promise.race([Promise.resolve(first).catch(() => {}), sleep(CARD_SETTLE_MS)]).then(() => {
     cardSettled = true;
+    vitroReportGrid(el);
     if (resizeNow) resizeNow();
     vitroCardSize(el).then((size) => {
       const n = Number(size);
       sendBridge({ type: 'cardSize', size: Number.isFinite(n) && n >= 0 ? n : 1 });
     });
   });
+}
+// hui-grid-section's `--row-size` and `--column-size` on the card's slot, set only when HA sets them (a number).
+function vitroSlotVar(el, name, v) {
+  const n = Number(v);
+  if (v !== null && v !== undefined && Number.isFinite(n)) el.style.setProperty(name, String(n));
+  else el.style.removeProperty(name);
+}
+// hui-card's getElementGridOptions, which HA's grid section sizes the card's slot by: the card's getGridOptions()
+// (`|| {}`: some return undefined), else its old getLayoutOptions() migrated (columns and their bounds x 3), else
+// none. Only in a sections grid, the one layout that asks; sent when it changes.
+let vitroGridSent = null;
+function vitroGridOptions(el) {
+  try {
+    if (typeof el.getGridOptions === 'function') return el.getGridOptions() || {};
+    if (typeof el.getLayoutOptions === 'function') {
+      const o = el.getLayoutOptions() || {};
+      const x3 = (v) => (typeof v === 'number' ? v * 3 : v);
+      const out = { columns: x3(o.grid_columns), max_columns: x3(o.grid_max_columns), min_columns: x3(o.grid_min_columns),
+        rows: o.grid_rows, max_rows: o.grid_max_rows, min_rows: o.grid_min_rows };
+      for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+      return out;
+    }
+  } catch (e) {}
+  return {};
+}
+function vitroReportGrid(el) {
+  if (VITRO_LAYOUT !== 'grid' || !el || el !== cardEl) return;
+  const options = vitroGridOptions(el);
+  let text;
+  try { text = JSON.stringify(options); } catch (e) { return; }
+  if (text === vitroGridSent) return;
+  vitroGridSent = text;
+  sendBridge({ type: 'gridOptions', options });
 }
 // HA's computeCardSize, the weight its masonry view places a card by: the card's getCardSize(), 1 when it throws, has
 // none, or takes more than 500 ms.
@@ -3351,4 +3498,13 @@ boot();
  * and a card with a fixed number of rows sits in a slot [heightCss] CSS px tall (`.card.fit-rows`), which the card's
  * own `height: 100%` fills (Mushroom's `ha-card`, centered in it). Null [heightCss]: the row is as tall as the card.
  */
-data class IslandGrid(val heightCss: Float?)
+data class IslandGrid(
+    val heightCss: Float?,
+    /**
+     * hui-grid-section's `--row-size` and `--column-size` on the card's slot (the rows and columns HA sized it by; null
+     * when HA sets none: `auto` rows, `full` columns), which cards read in their own CSS (Bubble Card's separator is
+     * `--row-size` rows of `--row-height` tall).
+     */
+    val rowSize: Double? = null,
+    val columns: Int? = null,
+)
