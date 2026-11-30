@@ -31,8 +31,7 @@
     "last_changed": "-1m",
     "attributes": {
      "device_class": "door",
-     "friendly_name": "Back Door",
-     "restored": true
+     "friendly_name": "Back Door"
     }
    }
   },

@@ -124,9 +124,9 @@
   "sensor.printer_black_ink": {
    "s": "unavailable",
    "a": {
+    "state_class": "measurement",
     "unit_of_measurement": "%",
-    "friendly_name": "Office Printer Black ink",
-    "restored": true
+    "friendly_name": "Office Printer Black ink"
    },
    "lc": 1794499620,
    "lu": 1794499620

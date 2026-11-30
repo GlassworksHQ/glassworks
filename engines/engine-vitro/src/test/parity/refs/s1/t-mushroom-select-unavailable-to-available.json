@@ -129,8 +129,12 @@
   "select.select_option": {
    "s": "unavailable",
    "a": {
-    "friendly_name": "Heat Pump Mode",
-    "restored": true
+    "options": [
+     "Comfort",
+     "Eco",
+     "Away"
+    ],
+    "friendly_name": "Heat Pump Mode"
    },
    "lc": 1794499620,
    "lu": 1794499620

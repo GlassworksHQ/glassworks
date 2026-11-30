@@ -43,9 +43,12 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "icon": "mdi:led-strip-variant",
      "friendly_name": "Bedroom Strip Accent",
-     "supported_features": 40,
-     "restored": true
+     "supported_features": 40
     }
    }
   },

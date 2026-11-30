@@ -13,10 +13,10 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "state_class": "measurement",
      "unit_of_measurement": "hPa",
      "device_class": "atmospheric_pressure",
-     "friendly_name": "Living Room Sensor Pressure",
-     "restored": true
+     "friendly_name": "Living Room Sensor Pressure"
     }
    }
   },

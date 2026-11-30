@@ -39,8 +39,12 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
-     "friendly_name": "Heat Pump Mode",
-     "restored": true
+     "options": [
+      "Comfort",
+      "Eco",
+      "Away"
+     ],
+     "friendly_name": "Heat Pump Mode"
     }
    }
   },

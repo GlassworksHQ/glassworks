@@ -37,9 +37,9 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "state_class": "measurement",
      "unit_of_measurement": "%",
-     "friendly_name": "Office Printer Black ink",
-     "restored": true
+     "friendly_name": "Office Printer Black ink"
     }
    }
   },
