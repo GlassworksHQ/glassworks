@@ -375,4 +375,86 @@ class LoadingBarTest {
         assertFalse(h.pageHold.isShowing)
         assertTrue(h.loading.isShowing)
     }
+
+    // ---- second review: a fresh picture each change, and the page's own frame
+
+    /**
+     * Robolectric runs a view's animation frames as soon as the looper idles, so a fade is over before the next line.
+     * Paused, frames (and the messages a pending layout pass holds back) run only as the clock moves: a 16 ms step runs
+     * the page's ready and leaves its 150 ms fade under way when the test acts.
+     */
+    private fun pausedFrames() = org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+
+    @org.junit.After fun framesRunAgain() = org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+
+    private fun GeckoPinHarness.heldBitmap() = (pageHold.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+
+    @Test
+    fun `a page change while the last picture fades out holds a fresh picture, never the older one`() = harness().use { h ->
+        h.shown()
+        pausedFrames()
+        h.progress.onPageStart(h.session, other)
+        h.idle()
+        val first = GeckoShadows.captured.single()
+        assertEquals(first, h.heldBitmap())
+        // The new page is ready: its picture starts to fade out.
+        h.ready(other)
+        h.advance(16)
+        assertTrue("its fade has begun, the picture still up", h.pageHold.isShowing)
+        // Another change now (an intent's open or reload): a new picture, of the page that was just ready.
+        h.progress.onPageStart(h.session, dash)
+        h.advance(16)
+        assertEquals("a fresh picture", 2, GeckoShadows.captures)
+        val second = GeckoShadows.captured[1]
+        assertEquals(second, h.heldBitmap())
+        assertTrue("the older picture is gone", first.isRecycled)
+        assertFalse(second.isRecycled)
+        assertTrue(h.pageHold.isShowing)
+        assertEquals(1f, h.pageHold.alpha)
+        h.advance(1_000)
+        assertTrue("held until this change's page is ready", h.pageHold.isShowing)
+        framesRunAgain() // this fade runs to its end
+        h.ready(dash)
+        h.advance(1_000)
+        assertFalse(h.pageHold.isShowing)
+        assertTrue(second.isRecycled)
+    }
+
+    @Test
+    fun `a page change while the last picture fades out gets the connecting screen if no fresh picture comes`() = harness().use { h ->
+        h.shown()
+        pausedFrames()
+        h.progress.onPageStart(h.session, other)
+        h.idle()
+        val first = GeckoShadows.captured.single()
+        h.ready(other)
+        h.advance(16)
+        assertTrue("its fade has begun, the picture still up", h.pageHold.isShowing)
+        GeckoShadows.capture = "fail"
+        h.progress.onPageStart(h.session, dash)
+        h.advance(16)
+        assertTrue("the older picture is never shown again", first.isRecycled)
+        assertFalse(h.pageHold.isShowing)
+        assertTrue(h.loading.isShowing)
+    }
+
+    @Test
+    fun `the held picture sits where the page does, in a notification's half-screen view`() = harness().use { h ->
+        val host = MainActivity::class.java.getDeclaredField("overlayHost").apply { isAccessible = true }.get(h.activity) as dev.glassworks.OverlayHost
+        val pageView = h.rootChildren().first()
+        val area = android.graphics.Rect(240, 90, 1200, 630)
+        host.placePage(area)
+        fun frame(v: android.view.View) = (v.layoutParams as android.widget.FrameLayout.LayoutParams).let { listOf(it.leftMargin, it.topMargin, it.width, it.height) }
+        assertEquals(listOf(240, 90, 960, 540), frame(pageView))
+        assertEquals("the same frame as the page", frame(pageView), frame(h.pageHold))
+        h.shown()
+        h.progress.onPageStart(h.session, other)
+        h.idle()
+        assertTrue(h.pageHold.isShowing)
+        assertEquals(frame(pageView), frame(h.pageHold))
+        // Full screen again with the page.
+        host.placePage(null)
+        assertEquals(listOf(0, 0, -1, -1), frame(h.pageHold))
+        assertEquals(frame(pageView), frame(h.pageHold))
+    }
 }

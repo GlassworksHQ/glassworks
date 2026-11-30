@@ -437,7 +437,11 @@ open class MainActivity : Activity() {
     private val overlayHost = object : OverlayHost {
         override val activity get() = this@MainActivity
         override fun openInPage(url: String?) = if (url != null) this@MainActivity.openInPage(url) else backToDashboard()
-        override fun placePage(area: android.graphics.Rect?) { page?.view?.let { dev.glassworks.engine.PageCapture.place(it, area) } }
+        override fun placePage(area: android.graphics.Rect?) {
+            page?.view?.let { dev.glassworks.engine.PageCapture.place(it, area) }
+            // The held picture is the page's own size and sits where the page does (a notification's half-screen view).
+            dev.glassworks.engine.PageCapture.place(pageHold, area)
+        }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
         override fun post(block: () -> Unit) { handler.post(block) }
@@ -750,6 +754,8 @@ open class MainActivity : Activity() {
     private var holdAsked = 0
     /** A picture of the page is asked for and hasn't come yet. */
     private var holdWaiting = false
+    /** A page change is holding (or asking for) a picture: from [holdPage] until the change ends ([dropHold]). */
+    private var holdActive = false
     /** The page change the picture is for, for the connecting screen if it doesn't come. */
     private var holdUrl = ""
 
@@ -767,8 +773,11 @@ open class MainActivity : Activity() {
      */
     private fun holdPage(url: String) {
         val p = page ?: return
-        if (pageHold.isShowing) { pageHold.keep(); return } // a redirect, or a change while the last one fades out
-        if (holdWaiting) return
+        // A redirect of the change under way keeps its picture: a second one would be of the new document.
+        if (holdActive) return
+        // A change while the last one's picture fades out: that picture is of the page before the one now ready.
+        pageHold.hide(fade = false)
+        holdActive = true
         val asked = ++holdAsked
         holdWaiting = true
         holdUrl = url
@@ -792,6 +801,7 @@ open class MainActivity : Activity() {
     private fun dropHold(fade: Boolean) {
         holdAsked++
         holdWaiting = false
+        holdActive = false
         handler.removeCallbacks(holdTimeout)
         pageHold.hide(fade)
     }

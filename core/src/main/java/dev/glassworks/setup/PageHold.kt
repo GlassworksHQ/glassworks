@@ -12,8 +12,9 @@ import android.widget.ImageView
  * [LoadingBar]. MainActivity takes it with [dev.glassworks.engine.Page.capture] when the page change starts and drops
  * it when the new page says it's ready, or when the connecting screen takes over.
  *
- * It holds one bitmap at the screen's size (about 4 MB on the S1) and recycles it when it goes. Touches on it go
- * nowhere: the page they would land on is gone, and the new one isn't drawn yet.
+ * It sits where the page view does, at its size: MainActivity places both, and a notification's half-screen view moves
+ * the page into its opening. It holds one bitmap at the page's size (about 4 MB full screen on the S1) and recycles it
+ * when it goes. Touches on it go nowhere: the page they would land on is gone, and the new one isn't drawn yet.
  */
 class PageHold(context: Context) : ImageView(context) {
 
@@ -36,14 +37,6 @@ class PageHold(context: Context) : ImageView(context) {
         picture = b
         setImageBitmap(b)
         old?.takeIf { it !== b }?.recycle()
-        alpha = 1f
-        visibility = View.VISIBLE
-    }
-
-    /** A page change came while the picture fades out: it stays, as it was. */
-    fun keep() {
-        if (picture == null) return
-        animate().cancel()
         alpha = 1f
         visibility = View.VISIBLE
     }
