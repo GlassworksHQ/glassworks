@@ -100,6 +100,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
   card at that card's size. A Bubble Card for an entity that doesn't exist no longer shows a house icon.
+- **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
+  shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
+  A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
+  power button, or a bulb for a light) instead of the entity's, a picture glance card shows only its title, an empty
+  heading and Mushroom's empty card keep their place in a sections view, and a vertical alert card is only as tall as
+  what it shows.
 - **Vitro's history and statistics graphs match Home Assistant's more closely.** With Vitro on, a statistics graph
   labels the days around a month change as Home Assistant does, a graph's grid lines sit where Home Assistant puts
   them, and `stat_types: []` asks Home Assistant for the same data its own card does. A history or statistics graph

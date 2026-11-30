@@ -63,6 +63,21 @@ class PrTypes(unittest.TestCase):
         for f in ('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt', 'kiln/apps/kiln/src/wizard/Flow.tsx', 'docs/esphome.md'):
             self.assertNotIn('vitro_parity', running(f), f)
 
+    def test_device_parity_skips_what_cant_change_a_drawn_pixel(self):
+        for f in ('engines/engine-vitro/README.md', 'tools/vitro-parity/README.md',
+                  'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/HaDashboardClientTest.kt',
+                  'engines/engine-gecko/src/test/java/dev/glassworks/engine/gecko/GeckoEngineTest.kt',
+                  'engines/conformance/src/androidTest/java/dev/glassworks/engine/ContractTest.kt',
+                  'tools/vitro-parity/test/test_report_issues.py'):
+            self.assertNotIn('vitro_parity', running(f), f)
+        # What the device run builds or reads under src/test still runs it.
+        for f in ('engines/engine-vitro/src/test/parity/open.json', 'engines/engine-vitro/src/test/ha-frontend/x.js',
+                  'engines/engine-vitro/src/androidTest/java/dev/glassworks/engine/vitro/DeviceParityTest.kt'):
+            self.assertIn('vitro_parity', running(f), f)
+        # A test with a drawing change beside it still runs it.
+        self.assertIn('vitro_parity', running('engines/engine-vitro/src/test/java/a/BTest.kt',
+                                               'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/CoreCards.kt'))
+
     def test_a_library_runs_its_own_checks(self):
         self.assertEqual(running('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt'),
                          {'app', 'app_apk', 'esphome', 'libs_api23', 'api23', 'libs_publish', 'wake_word', 'size', 'size_generic'})

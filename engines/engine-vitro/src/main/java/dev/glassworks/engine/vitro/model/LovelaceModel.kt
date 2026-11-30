@@ -341,8 +341,14 @@ data class EntityRowConfig(
 
         private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
 
+        /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
+        private fun JSONObject.emptyName(): Boolean = opt("name") == ""
+
         private fun parseObject(item: JSONObject): EntityRowConfig? {
-            val spec = item.opt("name").takeIf(HaEntityName::isStructured) ?: return parseRow(item, item.str("name"))
+            // A plain `name` as it is, `""` included: HA's rows draw an empty one as no name (`formatEntityName`, a
+            // weblink's `{name: url, ...config}`), and the rows that need one refuse it.
+            val spec = item.opt("name").takeIf(HaEntityName::isStructured)
+                ?: return parseRow(item, if (item.has("name") && !item.isNull("name")) item.optString("name") else null)
             // HA's name-picker form: its text parts stand in for the name until the row draws it with its entity.
             // A row that resolves the name per entity (call-service, perform-action, button) keeps an empty
             // placeholder, so a name made only of entity parts doesn't drop it; text and weblink rows keep null.
@@ -363,7 +369,7 @@ data class EntityRowConfig(
                 // hui-call-service-row: a button row whose tap runs its `action` (or `service`) with its data.
                 // hui-call-service-row: its setConfig throws without a name or an action, and HA draws its error card.
                 "call-service", "perform-action" -> {
-                    if (name == null) return errorRow("No name specified", item)
+                    if (name == null || item.emptyName()) return errorRow("No name specified", item)
                     val service = item.str("action") ?: item.str("service") ?: return errorRow("No action specified", item)
                     val tap = JSONObject().put("action", "perform-action").put("perform_action", service)
                     (item.optJSONObject("data") ?: item.optJSONObject("service_data"))?.let { tap.put("data", it) }
@@ -375,15 +381,16 @@ data class EntityRowConfig(
                 }
                 "button" -> {
                     val entity = item.str("entity")
-                    if (name == null && entity == null) return null
+                    if ((name == null || item.emptyName()) && entity == null) return null
                     EntityRowConfig(
                         entity = entity.orEmpty(), name = name, icon = icon, rowType = "button", raw = item,
                         tapAction = ActionConfig.parse(item.optJSONObject("tap_action"), ActionConfig.defaultTap(entity)),
                         holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
                     )
                 }
-                // hui-text-row: both are required, and without either HA draws its error card as the row.
-                "text" -> if (name == null || item.str("text") == null) errorRow("Name and text required", item)
+                // hui-text-row: both are required (`!config.name`: an empty name too), and without either HA draws its
+                // error card as the row.
+                "text" -> if (name == null || item.emptyName() || item.str("text") == null) errorRow("Name and text required", item)
                     else EntityRowConfig(entity = "", name = name, icon = icon, rowType = "text", raw = item)
                 "weblink" -> {
                     // hui-weblink-row's setConfig throws without a url, and HA draws its error card as the row.
@@ -869,18 +876,16 @@ data class CardConfig(
     val icon: String? get() = raw.optString("icon", "").ifEmpty { null }
 
     /**
-     * The card's `name` for its [entity], whose state is [s]: text as it is (an empty one counts as none), HA's
-     * name-picker form (`{type: device}`, `[{type: area}, {type: entity}]`) as HA joins it ([HaEntityName]). Null when
-     * the card sets no name, so the card draws its default. Read it when drawing: the registries it names may land
-     * after the dashboard does.
+     * The card's `name` for its [entity], whose state is [s], as HA's `formatEntityName` gives it: text as it is, HA's
+     * name-picker form (`{type: device}`, `[{type: area}, {type: entity}]`) as HA joins it ([HaEntityName]). An empty
+     * one (`name: ""`, `name: []`) is `""`, which HA draws as no name at all; a card whose HA source falls back on an
+     * empty name (`name || …`) does so itself. Null when the card sets no name, so the card draws its default. Read
+     * it when drawing: the registries it names may land after the dashboard does.
      */
     fun name(s: EntityState?): String? = nameFor(entity, s)
 
     /** [name] for [entityId] (a card whose name isn't about its `entity`, or one that names another), state [s]. */
-    fun nameFor(entityId: String?, s: EntityState?): String? = when (val v = raw.opt("name")) {
-        is String -> v.ifEmpty { null }
-        else -> HaEntityName.format(v, entityId, s?.friendlyName)
-    }
+    fun nameFor(entityId: String?, s: EntityState?): String? = HaEntityName.format(raw.opt("name"), entityId, s?.friendlyName)
 
     private val compatHolder = lazy { CardCompat.check(this) }
 

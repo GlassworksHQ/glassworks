@@ -1335,9 +1335,12 @@ object HaTimelineChart {
 class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val entities = config.entities().filter { it.isEntity }
     private val entityIds = entities.map { it.entity }
-    /** The configured names, read when drawn: a name-picker `name` follows the registries and states. */
+    /**
+     * The configured names, read when drawn: a name-picker `name` follows the registries and states. An empty one is
+     * left out, as HA's charts take `names[id] || states.name`.
+     */
     private val names: Map<String, String>
-        get() = entities.mapNotNull { e -> e.nameFor(ctx.store[e.entity])?.let { e.entity to it } }.toMap()
+        get() = entities.mapNotNull { e -> e.nameFor(ctx.store[e.entity])?.takeIf { it.isNotEmpty() }?.let { e.entity to it } }.toMap()
     private val colors: Map<String, Int> = entities.mapNotNull { e ->
         (config.raw.optJSONArray("entities")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("entity") == e.entity } })
             ?.optString("color")?.takeIf { it.isNotEmpty() }?.let { c -> dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(c) }?.let { e.entity to it }
@@ -2013,6 +2016,19 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         if (w != oldw && lastInput != null) post { prepare() }
     }
 
+    /**
+     * hui-statistics-graph-card's `_computeNames`: an entity HA has a state for is `formatEntityName(stateObj, name)`,
+     * else its id (an empty name too); any other statistic its plain `name`, its metadata name, or its id.
+     */
+    private fun seriesName(id: String, meta: JSONObject?): String {
+        val s = ctx.store[id]
+        val row = config.entities().firstOrNull { it.entity == id }
+        if (s != null) return (row?.nameFor(s) ?: s.displayName).ifEmpty { id }
+        return row?.takeIf { it.nameSpec == null }?.name?.ifEmpty { null }
+            ?: meta?.takeIf { !it.isNull("name") }?.optString("name", "")?.ifEmpty { null }
+            ?: id
+    }
+
     /** What the chart needs from the card and the entities now, read on the main thread for [prepare]. */
     private fun render(result: JSONObject, metadata: Map<String, JSONObject>, cardUnit: String?) {
         val unit = cardUnit ?: ids.mapNotNull { displayUnit(it, metadata[it]) }.distinct().singleOrNull()
@@ -2021,7 +2037,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             result = result,
             statTypes = statTypes,
             hideLegend = hideLegend,
-            names = ids.associateWith { id -> config.entities().firstOrNull { it.entity == id }?.nameFor(ctx.store[id]) ?: ctx.store[id]?.displayName ?: id },
+            names = ids.associateWith { id -> seriesName(id, metadata[id]) },
             current = ids.associateWith { id -> ctx.store[id]?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } },
             statUnits = ids.associateWith { id -> displayUnit(id, metadata[id]) },
             unit = unit,

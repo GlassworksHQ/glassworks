@@ -3,8 +3,6 @@
 
 FAKE_GH_DIR holds `issues.json` (what `gh issue list --json …` prints) and gets `calls.jsonl`, one line per call with
 its arguments and, for --body-file, the body. `gh issue create` prints a new issue's URL, numbered from 9001.
-`--help` says whether it has --attach (FAKE_GH_ATTACH=0: it hasn't, as an older gh). FAKE_GH_ATTACH=refused: it has
---attach, but an upload fails as it does with a workflow's GITHUB_TOKEN ("attaching files requires write access").
 """
 import json
 import os
@@ -12,19 +10,10 @@ import sys
 
 d = os.environ["FAKE_GH_DIR"]
 args = sys.argv[1:]
-if "--help" in args:
-    # `gh issue create --help`: whether this gh has --attach (FAKE_GH_ATTACH=0: an older gh). Not logged as a call.
-    print("      --attach file          Attach an image or video file" if os.environ.get("FAKE_GH_ATTACH", "1") != "0" else "")
-    sys.exit(0)
 call = {"args": args}
 if "--body-file" in args:
     with open(args[args.index("--body-file") + 1], encoding="utf-8") as fh:
         call["body"] = fh.read()
-if "--attach" in args and os.environ.get("FAKE_GH_ATTACH") == "refused":
-    # gh fails before it creates anything: the call isn't logged.
-    print(f"could not upload {args[args.index('--attach') + 1].split('#')[0]}: attaching files requires write access to the repository",
-          file=sys.stderr)
-    sys.exit(1)
 with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as fh:
     fh.write(json.dumps(call) + "\n")
 

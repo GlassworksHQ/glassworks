@@ -144,7 +144,8 @@ class SensorGraphCardView(ctx: VitroCardContext, private val config: CardConfig)
             observe(primaryId) { s ->
                 // Resolved for the entity the graph names and its state: an entity on no registry entry is its
                 // friendly name, as in HA.
-                titleView.text = config.nameFor(primaryId, s) ?: config.title ?: s?.friendlyName ?: primaryId
+                // mini-graph-card's renderName: `config.name || computeName(0)`, so an empty name falls back too.
+                titleView.text = config.nameFor(primaryId, s)?.ifEmpty { null } ?: config.title ?: s?.friendlyName ?: primaryId
                 valueView.text = s?.formattedState() ?: "…"
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.primaryColor)
             }
@@ -258,7 +259,7 @@ class SensorGraphCardView(ctx: VitroCardContext, private val config: CardConfig)
             item.addView(name)
             // mini-graph-card's computeName: the series' own `name`, else its friendly name, else its id.
             val row = config.entities().firstOrNull { it.isEntity && it.entity == id }
-            observe(id) { s -> name.text = row?.nameFor(s) ?: s?.friendlyName ?: id }
+            observe(id) { s -> name.text = row?.nameFor(s)?.ifEmpty { null } ?: s?.friendlyName ?: id }
             legend.addView(item)
         }
     }
@@ -465,7 +466,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // A fixed grid height: the gauge also fits the height the name leaves (`100cqh * 100 / 55`).
         dial.maxHeightPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - ctx.px(12f) * 2 - ctx.px(28f)).coerceAtLeast(0)
+            val nameH = (nameView.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(28f)
+            (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - ctx.px(12f) * 2 - nameH).coerceAtLeast(0)
         } else {
             Int.MAX_VALUE
         }
@@ -498,6 +500,11 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
     private fun render(s: EntityState?) {
         nameView.text = config.name(s) ?: s?.displayName ?: config.entity
+        // `p.title` with an empty name (`name: ""`) has no line box: 0 px, and the gauge takes the room.
+        (nameView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
+            if (lp.height != h) { lp.height = h; nameView.requestLayout() }
+        }
         val attribute = raw.optString("attribute", "").ifEmpty { null }
         val eid = config.entity.orEmpty()
         val rawValue = if (attribute != null) s?.attributes?.get(attribute) else s?.state
@@ -839,6 +846,23 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private val dialFrame = FrameLayout(ctx.context)
     private var showModes = false
 
+    /** The title row (`p.title`, 8 px above and below a 32 px line); [setTitle] sizes it. */
+    private val header = FrameLayout(ctx.context)
+
+    /**
+     * Shows [name] in the title row. HA's `p.title` with an empty name (`name: ""`) has no line box, only its 8 + 8 px
+     * of padding, so the dial's container below takes the 32 px back.
+     */
+    private fun setTitle(name: String) {
+        titleView.text = name
+        val rowPx = if (name.isEmpty()) ctx.px(16f) else ctx.px(48f)
+        val lp = header.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (lp.height != rowPx) {
+            lp.height = rowPx
+            header.requestLayout()
+        }
+    }
+
     /**
      * hui-thermostat-card's `.container` (flex: 1, at least as tall as it is wide, as wide as what it holds) holding the
      * state control (8 px of padding, a 320 px dial at most, as wide as the container's height, shrunk to the card's
@@ -852,7 +876,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             val fixed = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
             val bar = if (showModes) ctx.px(66f) else 0
             val containerH = if (fixed) {
-                (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - ctx.px(48f) - bar).coerceAtLeast(0)
+                val titleRow = (header.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(48f)
+                (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - titleRow - bar).coerceAtLeast(0)
             } else {
                 minOf(w, ctx.px(336f))
             }
@@ -884,8 +909,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         }
         val eid = config.entity
 
-        // Header: the name centred, a ⋮ button for more-info pinned to the right.
-        val header = FrameLayout(ctx.context)
+        // Header: the name centred; the ⋮ button for more-info sits over the card's top-right corner (`.more-info`:
+        // `position: absolute; top: 0; right: 0`), whatever the title row's height.
         header.addView(titleView, LayoutParams(MATCH_PARENT, ctx.px(48f)).apply {
             leftMargin = ctx.px(40f); rightMargin = ctx.px(40f)
         })
@@ -897,7 +922,6 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
             setOnClickListener { eid?.let { ctx.performAction(ActionConfig("more-info"), it) } }
         }
-        header.addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = -ctx.px(11f) })
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(48f)))
 
         // Dial, with the outlined − and + in the opening at its bottom.
@@ -938,6 +962,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         if (showModes) col.addView(modeBar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(46f)).apply { topMargin = ctx.px(8f) })
         this.steppers = steppers
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // Where it sat in the title row: the column's 12 px padding, 11 px out of it.
+        addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.TOP).apply { rightMargin = ctx.px(12f) - ctx.px(11f) })
 
         if (eid != null) {
             bindHoldAction(holdFor(config.raw, eid), eid)
@@ -976,7 +1002,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             observe(eid) { s ->
                 // hui-thermostat-card and hui-humidifier-card: hui-warning instead of the card while the entity doesn't exist.
                 if (showEntityNotFound(eid, s)) return@observe
-                titleView.text = config.name(s) ?: s?.displayName ?: eid
+                setTitle(config.name(s) ?: s?.displayName ?: eid)
                 if (humid) {
                     bindHumidifier(s)
                     return@observe
