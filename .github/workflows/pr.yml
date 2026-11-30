@@ -634,10 +634,13 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      # The glassworks-reports app's token uploads the HA | Vitro | diff strips, which this job's GITHUB_TOKEN can't:
-      # attachments need write access to the repository. It's scoped to this repository, to issues and contents, and
-      # revoked when the job ends. Without the app's secrets (or if the token can't be had) the reporter files with
-      # GITHUB_TOKEN and names each strip by its file in the run's report artifact.
+      # The glassworks-reports app's token pushes the HA | Vitro | diff strips the issues show to the images-only
+      # parity-strips branch (one commit under <run id>/, never a force-push, never a new branch), which this job's
+      # GITHUB_TOKEN can't: it has contents: read. The issues embed them by a raw URL pinned to that commit. gh's
+      # --attach is no use here: gh checks a user's write access, and neither token has a user. The token is scoped to
+      # this repository, to issues and contents, and revoked when the job ends. Without the app's secrets (or if the
+      # token can't be had, or the push fails) the reporter files with GITHUB_TOKEN and names each strip by its file
+      # in the run's report artifact.
       - name: The reports app's token
         id: app-token
         if: ${{ env.REPORT_APP_ID != '' }}
@@ -658,11 +661,14 @@ jobs:
       - name: File the parity issues
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          # Empty without the app: the strips then stay in the report artifact.
+          STRIPS_TOKEN: ${{ steps.app-token.outputs.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REPORTS: ${{ runner.temp }}/parity-reports
         run: |
           mkdir -p "$REPORTS"
-          python3 tools/vitro-parity/report_issues.py "$REPORTS" --apply --run-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/vitro-parity/report_issues.py "$REPORTS" --apply --run-url "$RUN_URL" \
+            --strips-branch parity-strips --run-id "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
 
   libs-publish:
     needs: changes

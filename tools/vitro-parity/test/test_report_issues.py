@@ -2,11 +2,13 @@
 
 The parity issue reporter (report_issues.py): families, dedupe against open.json and the reporter's markers, the dry
 run's output and what --apply asks gh for. gh is test/fake_gh.py: no network."""
+import argparse
 import contextlib
 import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -421,10 +423,10 @@ class OutputTest(unittest.TestCase):
         self.assertIn("| and 1 more | |", md)
         self.assertIn("[this run](https://example.invalid/run/1)", md)
         self.assertIn("pixels 3.0% > 2.0%", md)
-        self.assertIn("Attachments: `tile-a.png`, `tile-b.png`, `tile-c.png`", md)
+        self.assertIn("Strips: `tile-a.png`, `tile-b.png`, `tile-c.png`", md)
         self.assertEqual([c["args"][:2] for c in self.fx.calls()], [["issue", "list"]] * 2)  # a dry run only reads
 
-    def test_apply_files_with_labels_strips_and_a_state(self):
+    def test_apply_files_with_labels_and_a_state(self):
         rd = self.fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.035)])
         code, md = self.fx.run(rd, "--apply")
         self.assertEqual(code, 0)
@@ -432,42 +434,17 @@ class OutputTest(unittest.TestCase):
         a = c["args"]
         self.assertEqual(a[a.index("--title") + 1], "Vitro parity: Tile card looks slightly different from HA's")
         self.assertEqual([a[i + 1] for i, x in enumerate(a) if x == "--label"], ["area: vitro", "bug"])
-        attach = [a[i + 1] for i, x in enumerate(a) if x == "--attach"]
-        self.assertEqual(len(attach), 2)
-        path = attach[0].split("#")[0]
-        self.assertTrue(path.endswith("img/committed/s1/tile-b.png"))
-        self.assertIn(f"]({path})", c["body"])  # gh swaps the reference for the uploaded asset
+        self.assertNotIn("--attach", a)
         st = json.loads(R.STATE_RE.search(c["body"]).group(1))
         self.assertEqual(st, {"key": "host · native · tile · pixels · slight", "cases": {"s1/tile-a": {"pixels": 0.03}, "s1/tile-b": {"pixels": 0.035}}})
         self.assertIn("filed #9001", md)
 
-    def test_an_older_gh_files_without_strips(self):
+    def test_without_a_strips_branch_the_strips_are_named_in_the_artifact(self):
         rd = self.fx.host_report([host("tile-a", pixel=0.03)])
-        os.environ["FAKE_GH_ATTACH"] = "0"
-        try:
-            self.fx.run(rd, "--apply")
-        finally:
-            del os.environ["FAKE_GH_ATTACH"]
+        self.fx.run(rd, "--apply")
         [c] = self.fx.calls("create")
-        self.assertNotIn("--attach", c["args"])
-        self.assertIn("`tile-a.png` in the run's report artifact", c["body"])
-        self.assertNotIn("](/", c["body"])
-
-    def test_a_token_that_cant_upload_files_without_strips(self):
-        # CI's GITHUB_TOKEN (issues: write) can't upload attachments: the first create fails before filing anything,
-        # and the run files every issue without strips instead of stopping.
-        rd = self.fx.host_report([host("tile-a", pixel=0.03), host("glance-a", region=0.5)])
-        os.environ["FAKE_GH_ATTACH"] = "refused"
-        try:
-            code, _ = self.fx.run(rd, "--apply")
-        finally:
-            del os.environ["FAKE_GH_ATTACH"]
-        self.assertEqual(code, 0)
-        creates = self.fx.calls("create")
-        self.assertEqual(len(creates), 2)
-        for c in creates:
-            self.assertNotIn("--attach", c["args"])
-            self.assertIn("in the run's report artifact", c["body"])
+        self.assertIn("HA, Vitro and the diff: s1/tile-a: `tile-a.png` in the run's report artifact", c["body"])
+        self.assertNotIn("](", c["body"].split("Parity cases")[1].split("Filed by")[0])
 
     def test_no_report(self):
         code, md = self.fx.run(os.path.join(self.tmp.name, "nothing"))
@@ -482,6 +459,171 @@ class OutputTest(unittest.TestCase):
         code, _ = self.fx.run(rd, "--apply")
         self.assertEqual(code, 1)
         self.assertEqual(self.fx.calls("create"), [])
+
+
+def git(cwd, *args):
+    p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+                       env={**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+                            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"})
+    if p.returncode:
+        raise AssertionError(f"git {args}: {p.stderr}")
+    return p.stdout.strip()
+
+
+def strips_origin(d, branch=True):
+    """A local bare repo standing in for GitHub: main, and the images-only branch with its README (as the
+    maintainer made it), unless [branch] is False."""
+    origin = os.path.join(d, "origin.git")
+    os.makedirs(origin)
+    git(origin, "init", "-q", "--bare")
+    work = os.path.join(d, "seed")
+    os.makedirs(work)
+    git(work, "init", "-q")
+    write(os.path.join(work, "README.md"), "code\n")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "main")
+    git(work, "push", "-q", origin, "HEAD:refs/heads/main")
+    if branch:
+        git(work, "checkout", "-q", "--orphan", "strips")
+        write(os.path.join(work, "README.md"), "Images only.\n")
+        git(work, "add", ".")
+        git(work, "commit", "-q", "-m", "strips")
+        git(work, "push", "-q", origin, "HEAD:refs/heads/parity-strips")
+    return origin
+
+
+def refs(origin):
+    return dict(reversed(l.split()) for l in git(origin, "for-each-ref", "--format=%(objectname) %(refname)").splitlines())
+
+
+class StripsBranchTest(unittest.TestCase):
+    """--strips-branch: the strips go to the images-only branch in one commit and the issues embed them by a URL pinned
+    to that commit. The branch is a local bare repo: no network."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fx = Fixture(self.tmp.name)
+        self.origin = strips_origin(self.tmp.name)
+        self.before = refs(self.origin)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_strips(self, rd, *args):
+        return self.fx.run(rd, "--strips-branch", "parity-strips", "--strips-remote", self.origin, "--run-id", "4630", *args)
+
+    def test_the_issue_embeds_the_strips_by_a_url_pinned_to_the_commit(self):
+        rd = self.fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.035), host("glance-a", region=0.5)])
+        code, _ = self.run_strips(rd, "--apply")
+        self.assertEqual(code, 0)
+        tip = refs(self.origin)["refs/heads/parity-strips"]
+        self.assertEqual(git(self.origin, "rev-parse", tip + "^"), self.before["refs/heads/parity-strips"])  # one commit, on the tip
+        self.assertEqual(refs(self.origin)["refs/heads/main"], self.before["refs/heads/main"])
+        self.assertEqual(sorted(git(self.origin, "ls-tree", "-r", "--name-only", tip).splitlines()),
+                         ["4630/glance-a.png", "4630/tile-a.png", "4630/tile-b.png", "README.md"])
+        bodies = {c["args"][c["args"].index("--title") + 1]: c["body"] for c in self.fx.calls("create")}
+        tile = next(b for t, b in bodies.items() if "Tile" in t)
+        self.assertIn(f"![HA, Vitro and the diff: s1/tile-b](https://raw.githubusercontent.com/example/repo/{tip}/4630/tile-b.png)", tile)
+        self.assertIn(f"](https://raw.githubusercontent.com/example/repo/{tip}/4630/tile-a.png)", tile)
+        self.assertNotIn("report artifact", tile)
+        self.assertNotIn(self.tmp.name, "".join(bodies.values()))  # no local path reaches an issue
+
+    def test_only_the_strips_the_issues_show_are_pushed(self):
+        rd = self.fx.host_report([host(c, pixel=0.03) for c in ("tile-a", "tile-b", "tile-c")])
+        self.run_strips(rd, "--apply", "--strips", "1")
+        tip = refs(self.origin)["refs/heads/parity-strips"]
+        self.assertEqual(git(self.origin, "ls-tree", "-r", "--name-only", tip, "4630"), "4630/tile-a.png")
+
+    def test_a_comment_embeds_its_strips_too(self):
+        fx = Fixture(os.path.join(self.tmp.name, "c"), {"s1/tile-b": entry("#1001", pixel=0.03)})
+        rd = fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.03, status="open")])
+        fx.run(rd, "--apply", "--strips-branch", "parity-strips", "--strips-remote", self.origin, "--run-id", "4630")
+        [k] = fx.calls("comment")
+        tip = refs(self.origin)["refs/heads/parity-strips"]
+        self.assertIn(f"](https://raw.githubusercontent.com/example/repo/{tip}/4630/tile-a.png)", k["body"])
+
+    def test_a_dry_run_pushes_nothing(self):
+        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        code, md = self.run_strips(rd)
+        self.assertEqual(code, 0)
+        self.assertIn("(dry run)", md)
+        self.assertEqual(refs(self.origin), self.before)
+        self.assertEqual(self.fx.calls("create"), [])
+
+    def test_a_missing_branch_is_never_created_and_the_issue_still_files(self):
+        os.makedirs(os.path.join(self.tmp.name, "nobranch"))
+        origin = strips_origin(os.path.join(self.tmp.name, "nobranch"), branch=False)
+        before = refs(origin)
+        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        code, _ = self.fx.run(rd, "--apply", "--strips-branch", "parity-strips", "--strips-remote", origin, "--run-id", "4630")
+        self.assertEqual(code, 0)
+        self.assertEqual(refs(origin), before)
+        [c] = self.fx.calls("create")
+        self.assertIn("`tile-a.png` in the run's report artifact", c["body"])
+        self.assertNotIn("raw.githubusercontent.com", c["body"])
+
+    def test_a_refused_push_files_with_the_artifact_names(self):
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        write(hook, "#!/bin/sh\necho 'protected branch' >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        code, _ = self.run_strips(rd, "--apply")
+        self.assertEqual(code, 0)
+        self.assertEqual(refs(self.origin), self.before)
+        [c] = self.fx.calls("create")
+        self.assertIn("`tile-a.png` in the run's report artifact", c["body"])
+
+    def test_a_push_that_loses_a_race_rebuilds_on_the_new_tip(self):
+        # Another run pushes between this run's fetch and its push: the push is refused as not a fast-forward, and the
+        # store fetches the new tip and pushes the same files on top of it, keeping the other run's.
+        other = os.path.join(self.tmp.name, "other")
+        git(self.tmp.name, "clone", "-q", "-b", "parity-strips", self.origin, other)
+        os.makedirs(os.path.join(other, "4629"))
+        write(os.path.join(other, "4629", "x.png"), b"png")
+        git(other, "add", ".")
+        git(other, "commit", "-q", "-m", "other run")
+        wrapper = os.path.join(self.tmp.name, "git-race")
+        write(wrapper, f"""#!/bin/sh
+if [ "$1" = push ] && [ ! -e {other}/.raced ]; then
+  touch {other}/.raced
+  git -C {other} push -q origin HEAD:refs/heads/parity-strips
+fi
+echo "$@" >> {self.tmp.name}/git-args
+exec git "$@"
+""")
+        os.chmod(wrapper, 0o755)
+        img = os.path.join(self.tmp.name, "a.png")
+        write(img, b"png")
+        log = []
+        store = R.StripStore(self.origin, "parity-strips", "4630", "https://raw.githubusercontent.com/example/repo",
+                             token="t0ken-not-real", git=wrapper, log=log.append)
+        urls = store.publish([img])
+        tip = refs(self.origin)["refs/heads/parity-strips"]
+        self.assertEqual(urls, {img: f"https://raw.githubusercontent.com/example/repo/{tip}/4630/a.png"})
+        self.assertEqual(sorted(git(self.origin, "ls-tree", "-r", "--name-only", tip).splitlines()),
+                         ["4629/x.png", "4630/a.png", "README.md"])
+        self.assertTrue(any("moved under this push" in m for m in log), log)
+        self.assertNotIn("t0ken-not-real", read(os.path.join(self.tmp.name, "git-args")))  # never in an argument
+        self.assertNotIn("t0ken-not-real", "\n".join(log))
+
+    def test_big_strips_stay_in_the_artifact_and_names_never_collide(self):
+        big, small = os.path.join(self.tmp.name, "big.png"), os.path.join(self.tmp.name, "small.png")
+        write(big, b"x" * (R.STRIP_MAX_BYTES + 1))
+        write(small, b"png")
+        log = []
+        store = R.StripStore(self.origin, "parity-strips", "1", "https://raw.example.invalid", log=log.append)
+        self.assertEqual(store.pick([big, small, small, None]), [small])
+        self.assertEqual(R.StripStore.names(["h/s1/img/a.png", "d/s1/img/a.png", "b.png"]),
+                         {"h/s1/img/a.png": "a.png", "d/s1/img/a.png": "a-2.png", "b.png": "b.png"})
+
+    def test_github_without_a_token_pushes_nothing(self):
+        os.environ.pop("STRIPS_TOKEN", None)
+        log = []
+        a = argparse.Namespace(strips_branch="parity-strips", run_id="1", strips_remote=None, repo="example/repo")
+        self.assertIsNone(R.strip_store(a, log.append))
+        self.assertIn("no STRIPS_TOKEN", log[0])
+        self.assertIsNone(R.strip_store(argparse.Namespace(strips_branch=None), log.append))
 
 
 class SplitTest(unittest.TestCase):
@@ -529,6 +671,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("  push:\n    branches: [main, exp/vitro]\n", yml)
         self.assertNotIn("pull_request", job)
         self.assertIn("report_issues.py \"$REPORTS\" --apply", job)
+        # The strips go to the images-only branch with the app's token alone; the job's own token stays read-only.
+        self.assertIn("--strips-branch parity-strips --run-id \"$GITHUB_RUN_ID\"", job)
+        self.assertIn("STRIPS_TOKEN: ${{ steps.app-token.outputs.token }}\n", job)
+        self.assertIn("    permissions:\n      contents: read\n      issues: write\n", job)
+        self.assertNotIn("git push", job)
         self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated, vitro-parity\]")
         self.assertIn("    concurrency:\n      group: vitro-parity-issues\n      cancel-in-progress: false\n", job)
         for name, body in jobs.items():
