@@ -179,28 +179,33 @@ glyphs get a weight gate that fits their size (±24/12/8%), where #1156 found id
 
 ### The run the known list comes from
 
-On exp/vitro after #1101, #1145 and #1156, with the calibrated gates (verified 2026-11-29, `/tmp/gw-vp-full2`): 194
-screens in 92 minutes on one emulator, 0 cards failed to draw. `t-*` transitions are left out below: the device run
-draws their state before the change on both sides, so their results say nothing (#1187 skips them).
+On this branch merged with exp/vitro after #1185, #1187, #1200, #1214 and #1215, with the calibrated gates and every
+readiness fix below (verified 2026-11-30, `/tmp/gw-vp-final`): 151 screens in 97 minutes on one emulator, 0 screens
+failed. `t-*` transitions are skipped (#1187): the device run draws their state before the change on both sides, so
+their results say nothing. Four cards that errored were drawn again and matched; two cases fixed by #1214 and #1215
+(`s-mushroom-fan-entity-unset`, `route-tile-double-tap`) were drawn again after the merge.
 
 | | Cards |
 |---|---:|
-| Drawn (6,197 with transitions) | 5,009 |
-| Differing | 1,571 (631 cases) |
-| Differing only at the 150 px width | 223 cases, one card each |
-| Text only (text, weight, width) | 505, of which 54 only cut at another character |
-| Look only (ink, shape, region, size, card count) | 686 |
-| A shape under SSIM 0.2 (another shape, or a card drawn blank) | 535 |
+| Drawn | 5,123 (1,396 cases) |
+| Differing (in the known list) | 1,476 (601 cases): 1,107 past a gate by the clear margin, 369 nearer it |
+| Unsettled (moved, an island that never drew, a live camera): not judged | 101 |
+| Differing only at the 150 px width | 213 cases |
+| Text only (text, weight, width) | 487, of which 56 only cut at another character |
+| Look only (ink, shape, region, size, card count) | 653 |
+| Both | 336 |
+| A shape under SSIM 0.2 (another shape, or a card drawn blank) | 496 |
 
-By check: ink 797, shape 596, region 574, weight 435, size 399, text cut 232, text missing 208, other characters
-167, extra text 147, width 97, line count 79, card count 45. By width: 592 at 150, 312 at 324, 360 at 498, 294 at 672,
-13 whole views.
+By check: ink 780, shape 557, region 530, weight 397, size 378, text cut 233, text missing 191, other characters
+165, extra text 127, line count 79, width 63, card count 8. By width: 558 at 150, 299 at 324, 334 at 498, 275 at 672,
+10 whole views.
 
-The ten card types with the most differing cards: Entities 192, Statistics graph 108, Mushroom chips 101, History
-graph 88, Tile 80, Weather forecast 80, Calendar 56, Bubble Card (button) 56, Mushroom in an island 50, Alarm panel
-49. One issue per card type (maintainer, 2026-11-30) makes 93 families: 6 of text weight or width across card types,
-already filed, and 87 card types whose issue CI's reporter files after the merge, closing 43 older per-check issues
-as their duplicates. Until then, the list's 3,776 checks read `"pending"`.
+The ten card types with the most differing cards (not counting cards that differ only in text weight or width):
+Entities 132, Mushroom chips 101, Statistics graph 100, History graph 80, Weather forecast 76, Tile 65, Mushroom in an
+island 48, Calendar 48, Glance 41, Logbook 32. One issue per card type (maintainer, 2026-11-30) makes 90 families:
+5 of text weight or width across card types, already filed (#1109, #1110, #1116, #1121, #1128; 320 cards), and 85
+card types (1,051 native cards, 105 in islands) whose issue CI's reporter files after the merge, closing 97 older
+per-check issues as their duplicates. Until then, the list's 3,508 checks read `"pending"`.
 
 The narrowest width finds the most: at 150 px HA's own layout often runs a name into its value (an entities row's
 "Frid3.4 °C") where Vitro cuts it with an ellipsis. That is a real difference, and the reason the width is in the set.
@@ -219,6 +224,8 @@ a few others. Read from its artifacts (verified 2026-11-30):
 | HA's page half drawn: no icons, no graph lines, no forecast, cards still empty (shard 1 of run 46360459892: 42 cards on one screen; locally shard 0's `m-light-*` and `s-date-*`) | HA loads icons, charts and some cards in lazy chunks and holds still meanwhile: two equal captures 400 ms apart called it stable | The probe counts icons not drawn, Lit updates queued, undefined elements and charts not drawn; the web side waits for each to reach 0 (or hold 3 s), at least 5 s, then three equal captures a second apart. Shards 0 and 1 locally: 0 regressions, twice the same counts |
 | Vitro's cards 23 px off their crops, under an island still sizing itself (shard 10 of run 46374659283: the Glass tiles, the Mushroom chips) | The dump of where the cards are was read after the stable screenshots, and an island that grew in between moved every card below it | Each screenshot is taken between two dumps, and counts only when both agree with each other and with the last round's; the report pairs the screenshot with that dump |
 | `clock` and `clock-date` texts, and a quiet sensor graph's ink, differing at some widths only (run 46393481695) | The clock was set to the fake's instant when each engine started a screen; HA's page now settles for up to a minute, so one side read 10:09 and the other 10:08, and a graph's time axis moved with it | The clock goes back to the fake's instant right before each engine's capture |
+| Mushroom fan and sensor cards' captures one flat color on the web side, called blank and failed as an error | A blank capture was any flat one, but a card HA draws as nothing leaves HA's own background, which is flat too | Blank is only the pure black or white the page opened with |
+| A live camera card's picture different on each side | Two streams never show the same frame | A `camera_view: live` card is unsettled, not judged |
 | A "°" 55% heavier | A single glyph's ink is a few pixels' noise | Runs under 6 CSS px of ink aren't weighed |
 | The same card failing other checks than locally (`s-media-control-base`: shape here, ink, shape, region and size there) | Which checks a differing card trips moves near the gates | A listed card is known whatever it fails; an unlisted one fails only past a gate by 1.3× |
 
@@ -227,10 +234,10 @@ a few others. Read from its artifacts (verified 2026-11-30):
 | | Cards | Screens | One emulator | A CI shard |
 |---|---:|---:|---:|---|
 | The S1's width (before) | 1,185 compared | 157 | about 40 min of drawing | 10–14 min a job, 12 shards (measured on CI) |
-| Four widths (after) | 6,197 | 194 | 92 min (this Mac, under other sessions' load) | about 16 screens, 8 min of drawing, 12 shards (estimate) |
+| Four widths (after) | 5,123 compared | 151 | 97 min (this Mac, under other sessions' load) | about 13 screens, 12 shards (CI measures it) |
 
-A screen now holds about 32 cards where the S1's held 11, so four widths cost about twice the drawing time for five
-times the cards. Two screens that crashed were redrawn card by card, the run's slowest stretch.
+A screen now holds about 34 cards where the S1's held 8, so four widths cost a little over twice the drawing time
+for four times the cards. The readiness waits above (HA's page settling, three equal captures) are most of the rest. Two screens that crashed were redrawn card by card, the run's slowest stretch.
 
 ## Transition cases on the device (2026-11-29)
 
