@@ -178,6 +178,12 @@ class DeviceParityRun {
                 // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
                 // screen before, until the extension's settheme lands (null: HA isn't up yet, or an older probe).
                 if (engine == "web" && last.has("dark") && !last.isNull("dark") && last.optBoolean("dark") != dark) continue
+                // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
+                // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
+                if (engine == "web" && waited < timeoutMs / 2 && listOf("iconsPending", "updating", "undefinedElements", "chartsPending").any { last.optInt(it) > 0 }) continue
+                // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
+                // history) has no flag to wait on.
+                if (engine == "web" && waited < WEB_SETTLE_MS) continue
                 if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) { ready = true; break }
                 // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                 // for the driver to find the card that does it, rather than after the whole budget.
@@ -194,15 +200,25 @@ class DeviceParityRun {
             var shot: Bitmap? = null
             if (ready) {
                 SystemClock.sleep(800)
-                for (i in 0 until 12) {
+                // The web page settles over a second, not 400 ms: three captures in a row, a second apart, the same.
+                val need = if (engine == "web") 2 else 1
+                val gap = if (engine == "web") 1000L else 400L
+                var same = 0
+                for (i in 0 until 14) {
                     if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
                     if (engine == "web") dump(freeze = true)
                     val s = screenshot()
-                    if (prev != null && s.sameAs(prev)) { stable = true; shot = s; break }
+                    if (prev != null && s.sameAs(prev)) {
+                        if (++same >= need) { stable = true; shot = s; break }
+                        s.recycle()
+                        SystemClock.sleep(gap)
+                        continue
+                    }
+                    same = 0
                     older?.recycle()
                     older = prev
                     prev = s
-                    SystemClock.sleep(400)
+                    SystemClock.sleep(gap)
                 }
             }
             val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
@@ -320,6 +336,9 @@ class DeviceParityRun {
 
     private companion object {
         const val TAG = "VitroDeviceParity"
+
+        /** The least a web screen waits before it can be captured, whatever its flags say. */
+        const val WEB_SETTLE_MS = 5_000L
 
         /** How long a screen waits for its islands to draw ([waitForIslands]): CI's took over 20 s on a full screen. */
         const val ISLAND_WAIT_MS = 40_000L
