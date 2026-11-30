@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's entities cards look more like Home Assistant's.** With Vitro on, on/off switches use Home Assistant's
+  colors, with a lighter dot on a darker track. In a narrow card, a name with no room left shows its first letters
+  instead of a lone "…", and a long state runs to the card's edge instead of being cut short. A button you can't
+  press, such as an unavailable lock's, is dimmed.
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
