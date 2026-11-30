@@ -179,6 +179,12 @@ A case's `fixture` holds the states before and its `transition.states` the chang
 python3 tools/vitro-parity/transitions.py       # write them (--check, --list, --routes FILE as for sweep.py)
 ```
 
+A comparison with HA mixes two questions: whether Vitro updates the card fully, and whether it draws that state as HA does. `TransitionConsistencyTest` answers the first alone. For every transition case it draws Vitro's card through the change and Vitro's card built straight into the new states, and the two must be the same picture; the same holds backwards, from the states after to the states before. An update path that forgets something a fresh bind sets (a color, a disabled control, a warning) fails it whatever HA draws:
+
+```sh
+./gradlew :engine-vitro:testDebugUnitTest --tests '*TransitionConsistencyTest*'   # strips in build/reports/vitro-transition-consistency
+```
+
 ### The route key
 
 Since the strict compat rule, a card Vitro draws claims only the options it draws exactly as HA does, and anything else falls back. A case's `route` says where that rule sends the case's card, as a panel would with every community card's script a Lovelace resource:
@@ -366,7 +372,7 @@ What the first slice found, with numbers, is in [vitro-device-parity.md](../../d
 
 ### What it doesn't draw yet
 
-More Info cases, cases with their own stylesheets and cases HA's frontend draws with Vitro on (`route: frontend`) are listed as not run. The emulator draws with SwiftShader, not a panel's GPU: text is rasterized on the CPU by Skia either way, so the text gates hold, but a GPU's blending can still differ by a level here and there.
+More Info cases, cases with their own stylesheets, cases HA's frontend draws with Vitro on (`route: frontend`) and transitions (`t-*`) are listed as not run. The device run draws each case's fixture once and pushes no state change, so a transition would compare only the card before its change, under the transition's name; the host harness compares the change itself, and `TransitionConsistencyTest` checks that every update draws what a card built in the new state draws. The emulator draws with SwiftShader, not a panel's GPU: text is rasterized on the CPU by Skia either way, so the text gates hold, but a GPU's blending can still differ by a level here and there.
 
 ## Filing issues
 

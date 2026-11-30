@@ -2419,6 +2419,10 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val unavailable = e.state == "unavailable"
         val color = when {
             unavailable -> Color.TRANSPARENT
+            // `_renderNode` reads the glyph HA made with the entity's state object when it processed the entry: for an
+            // entity HA doesn't have, there is none, and no dot is drawn (the rail keeps its gap). Like HA, the rows
+            // keep the dots they were drawn with when the entity appears or goes later (t-logbook-removed-to-added).
+            e.entityId != null && ctx.store[e.entityId] == null && ctx.store.isMissing(e.entityId) -> Color.TRANSPARENT
             e.entityId != null && e.state != null -> HaTimelineChart.stateColor(ctx, e.entityId, e.state).takeIf { it != Color.TRANSPARENT }
                 ?: ctx.theme.secondaryTextColor
             category(e) == "automation" -> ThemeResolver.parseColor(ctx.theme.vars["light-blue-color"]) ?: 0xFF03A9F4.toInt()

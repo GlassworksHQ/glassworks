@@ -1656,17 +1656,7 @@
   "font": 0,
   "missingText": 0,
   "region": 0.79,
-  "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 6.3% > 2.0%; a 16 px region differs in color: Δ0.79 > 0.10 at 132,96)"
- },
- "s1/t-logbook-removed-to-added": {
-  "owner": "#799",
-  "issue": "#1074",
-  "pixel": 0.007,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 32,236)"
+  "reason": "HA sizes the dial while the card is the 56 px warning, and after the entity appears the dial overflows the card; Vitro draws HA's fresh render of the end state, and its update draws what its fresh bind draws (TransitionConsistencyTest): an HA quirk that waits on the maintainer's call (found by the generated cases: pixels 6.3% > 2.0%; a 16 px region differs in color: Δ0.79 > 0.10 at 132,96)"
  },
  "s1/t-mushroom-alarm-control-panel-added-to-removed": {
   "owner": "#799",
@@ -1696,7 +1686,7 @@
   "font": 0,
   "missingText": 1,
   "region": 0.11,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 40,84; 1 HA text(s) not found in Vitro's views)"
+  "reason": "HA's ha-control-select-menu keeps the old option's label (\"Eco\") after the entity goes unavailable, while HA's own card built unavailable shows none (m-mushroom-select-select-unavailable matches). Vitro's update draws what its fresh bind draws (TransitionConsistencyTest): an HA quirk that waits on the maintainer's call (found by the generated cases: a 16 px region differs in color: Δ0.11 > 0.10 at 40,84; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-picture-glance-added-to-removed": {
   "owner": "#799",
@@ -1806,7 +1796,7 @@
   "font": 0,
   "missingText": 0,
   "region": 0.72,
-  "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 9.6% > 2.0%; a 16 px region differs in color: Δ0.72 > 0.10 at 320,56)"
+  "reason": "HA sizes the dial while the card is the 56 px warning, and after the entity appears the dial overflows the card; Vitro draws HA's fresh render of the end state, and its update draws what its fresh bind draws (TransitionConsistencyTest): an HA quirk that waits on the maintainer's call (found by the generated cases: pixels 9.6% > 2.0%; a 16 px region differs in color: Δ0.72 > 0.10 at 320,56)"
  },
  "tablet/d-masonry-home": {
   "owner": "#799",
