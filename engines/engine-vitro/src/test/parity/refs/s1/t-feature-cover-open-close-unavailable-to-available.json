@@ -165,8 +165,7 @@
    "a": {
     "device_class": "blind",
     "supported_features": 15,
-    "friendly_name": "Office Blind",
-    "restored": true
+    "friendly_name": "Office Blind"
    },
    "lc": 1794499620,
    "lu": 1794499620

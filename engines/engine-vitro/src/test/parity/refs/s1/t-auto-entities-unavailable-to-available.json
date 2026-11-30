@@ -182,9 +182,9 @@
   "cover.office_blind": {
    "s": "unavailable",
    "a": {
+    "assumed_state": true,
     "friendly_name": "Office Blind",
-    "supported_features": 11,
-    "restored": true
+    "supported_features": 11
    },
    "lc": 1794499620,
    "lu": 1794499620

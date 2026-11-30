@@ -437,7 +437,9 @@ class EntityStore {
                 if (prev != entity) changed += id
             }
             if (snapshotScope != null) {
-                val scope = if (snapshotScope.isEmpty()) states.keys.toList() else snapshotScope
+                // Copied through toArray: toList() of a one-entry key set throws when that entry goes between its size
+                // and next() (#1132).
+                val scope = if (snapshotScope.isEmpty()) ArrayList(states.keys) else snapshotScope
                 for (id in scope) {
                     if (!added.has(id) && states.remove(id) != null) changed += id
                 }

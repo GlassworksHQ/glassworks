@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "656c2fd6478f244f6ce6615fd66c7891994165d8b51981f3452e9dfeeb1d5173",
+  "native-options.json": "b96df9a6d6ef06008bd15c1f0a3e864296e3995a11fd8c5e72d13c06b8856bea",
   "cards.json": "8d8198ea8ab8d9dda42dbeacc3b3c5301c03f7819e6d1238cf3f679eb217c4aa"
  },
  "targets": {
@@ -8614,7 +8614,7 @@
     },
     "icon_color": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/cards/select-card/select-card.ts:95",
       "src/cards/select-card/select-card.ts:98",
@@ -8902,7 +8902,7 @@
    "fields": {
     "area": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/cards/template-card/template-card.ts:193",
       "src/cards/template-card/template-card.ts:263"
@@ -9001,7 +9001,7 @@
     },
     "badge_text": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/cards/template-card/template-card.ts:422",
       "src/cards/template-card/template-card.ts:538",
@@ -9157,7 +9157,7 @@
     },
     "features": {
      "kind": "array",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/cards/template-card/template-card.ts:308",
       "src/cards/template-card/template-card.ts:389"
@@ -9186,7 +9186,7 @@
     },
     "features_position": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/cards/template-card/template-card.ts:372"
      ],

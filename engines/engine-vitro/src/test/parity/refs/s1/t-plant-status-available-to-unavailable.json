@@ -48,8 +48,7 @@
   "plant.window_fern": {
    "s": "unavailable",
    "a": {
-    "friendly_name": "Window Fern",
-    "restored": true
+    "friendly_name": "Window Fern"
    },
    "lc": 1794499620,
    "lu": 1794499620

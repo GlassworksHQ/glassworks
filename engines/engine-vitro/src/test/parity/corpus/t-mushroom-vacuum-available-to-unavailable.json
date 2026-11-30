@@ -13,9 +13,12 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "fan_speed_list": [
+      "silent",
+      "standard"
+     ],
      "supported_features": 14204,
-     "friendly_name": "Ground Floor Robot",
-     "restored": true
+     "friendly_name": "Ground Floor Robot"
     }
    }
   },

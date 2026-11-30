@@ -13,8 +13,7 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
-     "friendly_name": "Family",
-     "restored": true
+     "friendly_name": "Family"
     }
    }
   },

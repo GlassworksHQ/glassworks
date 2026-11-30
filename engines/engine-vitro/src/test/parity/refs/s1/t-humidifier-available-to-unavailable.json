@@ -61,10 +61,15 @@
   "humidifier.humidifier_on": {
    "s": "unavailable",
    "a": {
+    "min_humidity": 30,
+    "max_humidity": 80,
+    "available_modes": [
+     "normal",
+     "eco"
+    ],
     "device_class": "humidifier",
     "supported_features": 1,
-    "friendly_name": "Nursery Humidifier",
-    "restored": true
+    "friendly_name": "Nursery Humidifier"
    },
    "lc": 1794499620,
    "lu": 1794499620
