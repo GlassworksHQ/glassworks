@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's tile cards line up with Home Assistant's.** With Vitro on, a tile with a feature under it, such as cover
+  buttons, a brightness slider or a number's − and + buttons, no longer draws its icon, name and controls a hair higher
+  than Home Assistant does. The − and + sit where Home Assistant puts them, and a percentage reads "40%" instead of
+  "40 %". In a very narrow tile, the name shows its first letters instead of a lone "…".
 - **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
   than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
   narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.
