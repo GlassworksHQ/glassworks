@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's cards line up with Home Assistant's to the pixel.** With Vitro on, a card's contents no longer sit one
+  pixel lower and further right than in Home Assistant, and cards are no longer a pixel taller on panels that scale
+  the screen by 1.5, such as the S1. The "Configuration error" and "Entity not found" cards now tint their text with
+  the card's color, as Home Assistant does, so the text no longer looks bolder.
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
