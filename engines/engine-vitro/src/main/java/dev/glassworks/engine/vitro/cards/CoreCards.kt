@@ -67,6 +67,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -3389,7 +3390,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
                 // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
                 // Without a title the `.name` div is empty, with no line box: the header is as tall as its toggle.
-                if (title != null) minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                if (title != null) {
+                    minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                    // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
+                    // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
+                    // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
+                    // bottom padding gives the pixel back, so the header keeps its height.
+                    val line = ceil(28.8f * ctx.dp).toInt()
+                    setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
+                }
             }
             header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()

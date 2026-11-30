@@ -1210,7 +1210,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     /** A section header's height: the h2's 11.6 px margins around its 21 px line (22.4 px from HA 2026.12). */
-    private fun headerPx(): Int = ((if (modern) 45.64f else 44.2f) * ctx.dp).roundToInt()
+    private fun headerPx(): Int = (headerCss() * ctx.dp).roundToInt()
+
+    private fun headerCss(): Float = if (modern) 45.64f else 44.2f
 
     /**
      * A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu, which
@@ -1405,6 +1407,56 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val px = if (h.getChildAt(1).visibility == VISIBLE) maxOf(ctx.px(48f), headerPx()) else headerPx()
             (h.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; h.layoutParams = it }
         }
+        snapList()
+    }
+
+    /** The rows [renderItems] put in each box, CSS px each ([rowHeightCss]), for [snapList]. */
+    private var activeRowsCss = FloatArray(0)
+    private var doneRowsCss = FloatArray(0)
+
+    /**
+     * GeckoView lays the list out at fractional offsets and snaps each box's edges to device px, so a box is
+     * `round(bottom) - round(top)` tall: 81.6 px rows (122.4 device px at 1.5) come out 122 and 123 in turn, not 122
+     * each, which put the last rows up to 3 device px above HA's. Gives each header, row and the divider its snapped
+     * height (and the divider its margins) from one fractional cursor down the card. A box with another line in it
+     * ("+ 2 more", "No unchecked items") ends the walk: the boxes after it keep their own rounded heights.
+     */
+    private fun snapList() {
+        val d = ctx.dp
+        // The title's 28.8 px line box and 20 + 24 px around it, the add row's 16 + 56 + 8, the list's top padding.
+        var y = ((if (titleView.visibility == VISIBLE) 72.8f else 0f) +
+            (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) 8f else 16f)) * d
+        fun box(v: View, hPx: Float) {
+            val px = Math.round(y + hPx) - Math.round(y)
+            y += hPx
+            (v.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; v.layoutParams = it }
+        }
+        fun header(h: android.view.ViewGroup) {
+            if (h.visibility != VISIBLE) return
+            box(h, if (h.getChildAt(1).visibility == VISIBLE) maxOf(48f, headerCss()) * d else headerCss() * d)
+        }
+        fun rows(b: LinearLayout, css: FloatArray): Boolean {
+            if (b.visibility != VISIBLE) return true
+            if (b.childCount != css.size) return false
+            for (i in css.indices) box(b.getChildAt(i), css[i] * d)
+            return true
+        }
+        header(activeHeader)
+        if (!rows(activeBox, activeRowsCss) || completedDivider.visibility != VISIBLE) return
+        val lp = completedDivider.layoutParams as LinearLayout.LayoutParams
+        val above = Math.round(y)
+        y += 10f * d
+        val top = Math.round(y)
+        val h = Math.round(y + d) - top
+        y += d
+        val below = Math.round(y + 10f * d) - Math.round(y)
+        y += 10f * d
+        if (lp.topMargin != top - above || lp.height != h || lp.bottomMargin != below) {
+            lp.topMargin = top - above; lp.height = h; lp.bottomMargin = below
+            completedDivider.layoutParams = lp
+        }
+        header(completedHeader)
+        rows(completedBox, doneRowsCss)
     }
 
     private fun renderItems() {
@@ -1414,6 +1466,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val done = items.filter { it.completed }
         val shown = if (maxItems > 0) active.take(maxItems) else active
         shown.forEach { activeBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
+        activeRowsCss = FloatArray(shown.size) { rowHeightCss(shown[it]) }
         val hidden = active.size - shown.size
         if (hidden > 0) {
             activeBox.addView(extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
@@ -1435,6 +1488,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (showCompleted) {
             done.forEach { completedBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
         }
+        doneRowsCss = FloatArray(done.size) { rowHeightCss(done[it]) }
+        snapList()
     }
 
     /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
@@ -1504,12 +1559,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     /** A line of [sizePx] text: 21 px before HA 2026.12; from it, the row's 1.6 line height (22.4 and 19.2 px). */
     private fun linePx(sizePx: Float): Int = if (modern) (sizePx * 1.6f * ctx.dp).roundToInt() else ctx.px(21f)
 
-    private fun rowHeight(item: TodoItem): Int {
+    private fun rowHeight(item: TodoItem): Int =
+        if (modern) (rowHeightCss(item) * ctx.dp).roundToInt() else ctx.px(rowHeightCss(item))
+
+    /** A row's height in CSS px. */
+    private fun rowHeightCss(item: TodoItem): Float {
         val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
-        if (!modern) return if (isMultiline(item)) ctx.px(16f + 21f * (1 + extra)) else ctx.px(40f)
+        if (!modern) return if (isMultiline(item)) 16f + 21f * (1 + extra) else 40f
         // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
         val lines = 14f * 1.6f + extra * 12f * 1.6f
-        return ((24f + lines + (if (isMultiline(item)) 16f else 0f)) * ctx.dp).roundToInt()
+        return 24f + lines + (if (isMultiline(item)) 16f else 0f)
     }
 
     /**
