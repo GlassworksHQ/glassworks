@@ -5128,6 +5128,16 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             clipToPadding = false
         }
 
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // align-items: center puts the 27 px icon 13.5 px down the 54 px row, and GeckoView draws it from the
+            // pixel that rounds to (14); LinearLayout's centering floors it (13), a pixel high. The label's line box
+            // already sits where HA's text does.
+            if (icon.visibility == GONE) return
+            val top = paddingTop + Math.round((height - paddingTop - paddingBottom - icon.measuredHeight) / 2f)
+            icon.offsetTopAndBottom(top - icon.top)
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             stroke?.setBounds(0, 0, width, height)
