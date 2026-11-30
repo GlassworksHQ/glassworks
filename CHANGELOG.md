@@ -108,6 +108,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
+  a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
+  separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
+  card at that card's size. A Bubble Card for an entity that doesn't exist no longer shows a house icon.
 - **Mushroom's select and template cards draw natively in Vitro in every layout.** With Vitro on, a view with one of
   these cards no longer opens in Home Assistant's web page. The select card now shows its current option in the
   horizontal layout too, and draws the vertical layout, its other info lines (last changed, last updated, none), the
