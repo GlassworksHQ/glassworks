@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The glance card's height and lines as GeckoView draws them at 1.5x (the device parity run's web dump, frontend
@@ -35,6 +36,7 @@ import org.robolectric.annotation.Config
  * two-line title.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: a title that wraps, a name too wide for its column
 @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
 class GlanceCardTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -98,13 +100,13 @@ class GlanceCardTest {
 
     @Test
     fun aSqueezedItemShowsItsFirstLettersCutAsGeckoViewDoes() {
-        val five = """["sensor.living_temp", "light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen"]"""
-        val narrow = texts(glance(entities = five, cssWidth = 150)).first { it.text.toString() == "Living Room Temperature" }
-        // A 15 px column: no letter fits before the "…", so the name is cut at its box, from its start.
+        val six = """["sensor.living_temp", "light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
+        val narrow = texts(glance(entities = six, cssWidth = 150)).first { it.text.toString() == "Living Room Temperature" }
+        // An 11 px column: no letter fits before the "…", so the name is cut at its box, from its start.
         assertNull(narrow.ellipsize)
         assertTrue(narrow.paint.measureText(narrow.text.toString()) > narrow.width)
         // Where a letter and the "…" fit, it keeps its ellipsis.
-        val wide = texts(glance(entities = five, cssWidth = 672)).first { it.text.toString() == "Living Room Temperature" }
+        val wide = texts(glance(entities = six, cssWidth = 672)).first { it.text.toString() == "Living Room Temperature" }
         assertEquals(TextUtils.TruncateAt.END, wide.ellipsize)
         assertFalse(wide.paint.measureText("L…") > wide.width)
     }

@@ -4176,7 +4176,14 @@ internal class GlanceGrid(
             val end = stateEnd + 12f * dp
             fun px(f: Float) = Math.round(f)
             for (c in rowCells) {
-                if (c.warned) continue
+                if (c.warned) {
+                    // A warning lays itself out (8 px all round, centered in its row): the same lines however it came
+                    // to warn, so an entity that goes missing draws what a card built without it draws.
+                    (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(line)
+                    (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(line)
+                    (c.icon?.layoutParams as? LinearLayout.LayoutParams)?.height = px(24f * dp)
+                    continue
+                }
                 (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(nameEnd) - px(y)
                 (c.icon?.layoutParams as? LinearLayout.LayoutParams)?.let {
                     it.topMargin = px(iconTop) - px(nameEnd)
