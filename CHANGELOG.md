@@ -96,6 +96,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   it optimizes its apps.
 
 ### Fixed
+- **Vitro's history and statistics graphs match Home Assistant's more closely.** With Vitro on, a statistics graph
+  labels the days around a month change as Home Assistant does, a graph's grid lines sit where Home Assistant puts
+  them, and `stat_types: []` asks Home Assistant for the same data its own card does. A history or statistics graph
+  with no entities now shows Home Assistant's "Configuration error" card instead of an empty graph.
 - **Vitro sets text the way Home Assistant does on the panel.** With Vitro on, text at sizes that fall between
   pixels on the panel's screen, such as Bubble Card's names and the button card's state, no longer draws heavier
   and narrower than in Home Assistant, and the value in a select dropdown is as dim as Home Assistant shows it.
