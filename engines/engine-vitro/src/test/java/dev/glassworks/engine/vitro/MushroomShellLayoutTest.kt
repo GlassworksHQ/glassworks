@@ -12,7 +12,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
+import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
+import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -156,6 +159,103 @@ class MushroomShellLayoutTest {
         assertEquals(1 to 56f, rowsAndHeight())
         put("light.pendant", "on", dims)
         assertEquals(2 to 120f, rowsAndHeight())
+    }
+
+    private fun topIn(root: View, v: View): Int {
+        var y = 0
+        var cur: View? = v
+        while (cur != null && cur !== root) { y += cur.top; cur = cur.parent as? View }
+        return y
+    }
+
+    /** Lays [v] out [w] x [h] px, as a sections grid slot does. */
+    private fun place(v: View, w: Int, h: Int) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+    }
+
+    /**
+     * mushroom-card's `margin: calc(-1 * var(--ha-card-border-width, 1px))` takes the variable (1.5 px at density 1.5),
+     * while GeckoView floors the card's border to 1 px: the card's content runs from -0.5 to 0.5 px past the far edges
+     * and snaps half up, to 0 and one px past the card. In a 120 px select card the state item is 100 px tall, so the
+     * 54 px icon sits 23 px down (22.5 snapped) and the 63 px select at 100; the info is a px wider (device run:
+     * s-mushroom-select-icon_type-none, and "Heat Pump …" where GeckoView keeps the space before its ellipsis).
+     */
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theCardsContentSnapsWhereGeckoViewSnapsIt() {
+        put("select.heat_pump_mode", "Eco", mapOf("options" to listOf("Eco", "Comfort"), "friendly_name" to "Heat Pump Mode"))
+        val card = MushroomSelectCardView(ctx(), card("""{"type": "custom:mushroom-select-card", "entity": "select.heat_pump_mode"}"""))
+        place(card, 486, 180)
+        val shape = card.iconView
+        var container: View = shape
+        while (container.parent !== card) container = container.parent as View
+        assertEquals(listOf(0, 0, 487, 181), listOf(container.left, container.top, container.right, container.bottom))
+        assertEquals(23, topIn(card, shape))
+        // The info: 487 - 15 - 54 - 15 - 15.
+        val name = all(card).filterIsInstance<TextView>().first { it.text.toString() == "Heat Pump Mode" }
+        assertEquals(84, leftIn(card, name))
+        assertEquals(388, name.width)
+    }
+
+    /**
+     * mushroom-button-group spaces the buttons Mushroom renders: an armed alarm draws only Disarm, so it starts at the
+     * actions' 12 px padding, with no gap left by the arm buttons it hides (device run: every armed alarm card).
+     */
+    @Test
+    fun anArmedAlarmsDisarmButtonKeepsNoGapForTheHiddenArmButtons() {
+        put("alarm_control_panel.house", "armed_away")
+        val card = MushroomAlarmControlPanelCardView(ctx(), card("""{"type": "custom:mushroom-alarm-control-panel-card", "entity": "alarm_control_panel.house", "states": ["armed_home", "armed_away"]}"""))
+        val w = (324 * density()).toInt()
+        place(card, w, (120 * density()).toInt())
+        val disarm = all(card).first { it.contentDescription == "Disarm" }
+        assertEquals(12f, leftIn(card, disarm) / density(), 1f)
+        assertEquals(324f - 24f, disarm.width / density(), 1.5f)
+        // Disarmed, the arm buttons share the row with a 10 px gap between them.
+        put("alarm_control_panel.house", "disarmed")
+        place(card, w, (120 * density()).toInt())
+        val home = all(card).first { it.contentDescription == "Arm home" }
+        val away = all(card).first { it.contentDescription == "Arm away" }
+        assertEquals(12f, leftIn(card, home) / density(), 1f)
+        assertEquals(10f, (leftIn(card, away) - leftIn(card, home) - home.width) / density(), 1f)
+    }
+
+    /** mushroom-light-brightness-control's slider runs from 1 (`min=1`): 5 % fills 4/99 of the track, 50 % 49/99. */
+    @Test
+    fun theBrightnessSliderStartsAtOne() {
+        fun fill(brightness: Int): Float {
+            put("light.pendant", "on", mapOf("supported_color_modes" to listOf("brightness"), "brightness" to brightness))
+            val card = MushroomLightCardView(ctx(), card("""{"type": "custom:mushroom-light-card", "entity": "light.pendant", "show_brightness_control": true}"""))
+            layout(card, (324 * density()).toInt())
+            return all(card).filterIsInstance<HaHorizontalSliderView>().single().value
+        }
+        assertEquals(4f / 99f, fill(13), 1e-4f)
+        assertEquals(49f / 99f, fill(128), 1e-4f)
+        assertEquals(1f, fill(255), 1e-4f)
+    }
+
+    /**
+     * A heat/cool range at 150 px: Mushroom's two input numbers are `width: 0; flex: 1 1 126px`, so they halve the row
+     * and each cuts what it can't hold; nothing scrolls (device run: m-mushroom-climate-climate-heat-cool, whose 24.0
+     * Vitro had scrolled out of the card).
+     */
+    @Test
+    fun aNarrowRangeHalvesTheRow() {
+        put("climate.hall", "heat_cool", mapOf(
+            "hvac_modes" to listOf("heat_cool"), "target_temp_low" to 19.0, "target_temp_high" to 24.0,
+            "supported_features" to 2, "min_temp" to 7, "max_temp" to 35, "current_temperature" to 21.3,
+        ))
+        val card = MushroomClimateCardView(ctx(), card("""{"type": "custom:mushroom-climate-card", "entity": "climate.hall", "show_temperature_control": true}"""))
+        place(card, (150 * density()).toInt(), (120 * density()).toInt())
+        val low = all(card).filterIsInstance<TextView>().first { it.text.toString() == "19.0" }
+        val high = all(card).filterIsInstance<TextView>().first { it.text.toString() == "24.0" }
+        val lowBox = low.parent as View
+        val highBox = high.parent as View
+        assertEquals(lowBox.width, highBox.width)
+        assertTrue("the upper value is drawn in the card", leftIn(card, high) + high.width <= card.width)
+        // Each value centered on its input.
+        assertEquals(lowBox.width / 2f, low.left + low.width / 2f, 1f)
+        assertEquals(null, low.ellipsize)
     }
 
     private fun drawAll(v: View) {
