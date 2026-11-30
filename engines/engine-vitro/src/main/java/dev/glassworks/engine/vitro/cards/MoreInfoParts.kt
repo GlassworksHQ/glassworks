@@ -178,11 +178,22 @@ internal class HaControlButton(private val ctx: VitroCardContext, icon: String, 
 }
 
 /**
- * `ha-control-select-menu` (no arrow): a 48 px row with `--ha-border-radius-lg` corners on `--disabled-color` at 20 %,
- * padded 6 × 10 px, its 20 px icon, then the label (12 px) over the selected option's label (14 px), 10 px apart. A tap
- * lists the options ([PopupMenu], as HA's dropdown lists them), the selected one checked; picking one calls [onPick].
+ * `ha-control-select-menu`'s `.select-anchor::before`: `--control-select-menu-background-color` (the disabled color) at
+ * `--control-select-menu-background-opacity` (20 %), in `--control-select-menu-border-radius` (`--ha-border-radius-lg`).
  */
-internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) : LinearLayout(ctx.context) {
+internal fun selectMenuFill(ctx: VitroCardContext): GradientDrawable = GradientDrawable().apply {
+    cornerRadius = 12f * ctx.dp
+    setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
+}
+
+/**
+ * `ha-control-select-menu` (no arrow): a 48 px row with `--ha-border-radius-lg` corners on `--disabled-color` at 20 %,
+ * padded 6 × 10 px, its 20 px icon, then the label (12 px) over the selected option's label (14 px), 10 px apart. The
+ * fill draws over the icon and the text, as HA's `.select-anchor::before` does ([HaSelectMenuBox]). A tap lists the
+ * options ([PopupMenu], as HA's dropdown lists them), the selected one checked; picking one calls [onPick].
+ */
+internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) :
+    HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val iconView = MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }
     private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
         maxLines = 1
@@ -203,10 +214,6 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(10f), ctx.px(6f), ctx.px(10f), ctx.px(6f))
-        background = GradientDrawable().apply {
-            cornerRadius = 12f * ctx.dp
-            setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
-        }
         addView(iconView, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) })
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL

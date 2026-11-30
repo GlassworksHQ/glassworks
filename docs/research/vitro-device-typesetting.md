@@ -99,7 +99,11 @@ The changes:
   `cssTypeface`, which every TextView and text paint now takes its face through. `setCssLetterSpacing` no longer
   clears the linear flag when the spacing is 0.
 - `HaSelectMenuBox` (`cards/CoreCards.kt`): the select feature's and Mushroom select card's row draws its fill over
-  the value and the arrow, and the value gets `.select-anchor`'s 0.25 px letter spacing.
+  the value and the arrow, and the value gets `.select-anchor`'s 0.25 px letter spacing. Follow-up (#1183,
+  2026-11-30): More Info's two `ha-control-select-menu`s, the vacuum's fan speed (`HaControlSelectMenu`) and a
+  select's or input_select's row (`MoreInfoStateCard`'s `SelectMenu`), still drew the fill as a background; they now
+  extend `HaSelectMenuBox` too. **Verified** by `MoreInfoSelectFillTest` (native graphics, dark theme): the value's
+  brightest pixel read 225 before and 194 after, HA's measured maximum.
 - `lib/devicepage.mjs`: a cut run's box takes in its ellipsis.
 - `lib/inter.mjs`, `device.mjs`, the parity extension: HA's page in GeckoView gets the pinned Inter, as the host
   capture's pages do.

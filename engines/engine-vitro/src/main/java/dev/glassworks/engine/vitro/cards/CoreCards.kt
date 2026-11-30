@@ -124,13 +124,14 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
 }
 
 /**
- * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card): a row whose fill is
- * `.select-anchor:before`, `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned
- * pseudo-element, and the value and the arrow aren't positioned, so HA paints the fill over them, not under: the
- * value reads dimmer than its `--primary-text-color` (225 to 194 on HA's dark theme). [fill] draws the same way here,
- * over the children; the ripple (the foreground) still draws over both.
+ * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card, and More Info's
+ * [HaControlSelectMenu] and select row): a row whose fill is `.select-anchor:before`,
+ * `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned pseudo-element, and the
+ * icon, the value and the arrow aren't positioned, so HA paints the fill over them, not under: the value reads dimmer
+ * than its `--primary-text-color` (225 to 194 on HA's dark theme). [fill] draws the same way here, over the children;
+ * the ripple (the foreground) still draws over both.
  */
-internal class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
+internal open class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         fill.setBounds(0, 0, width, height)
