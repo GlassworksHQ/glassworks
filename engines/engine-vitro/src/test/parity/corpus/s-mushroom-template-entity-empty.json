@@ -13,8 +13,6 @@
  "expect": {
   "light.light_on_dimmed": "on"
  },
- "route": "island",
- "islands": true,
  "card": {
   "type": "custom:mushroom-template-card",
   "entity": "",

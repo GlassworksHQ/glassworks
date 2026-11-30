@@ -94,6 +94,104 @@ private fun iconOr(name: String, fallback: String): String = if (MdiIcons.has(na
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
+ * Mushroom 5.3.0's `computeAppearance` (`utils/appearance.ts`): `layout ?? (vertical ? "vertical" : "default")`,
+ * `fill_container ?? false`, and the two infos and the icon type `||` their defaults (`hide_name`, `hide_state`,
+ * `hide_icon`, `use_entity_picture` / `use_media_artwork`). A JSON null is nullish, as in JavaScript.
+ */
+internal data class MushroomAppearance(
+    val layout: String,
+    val fillContainer: Boolean,
+    val primaryInfo: String,
+    val secondaryInfo: String,
+    val iconType: String,
+) {
+    /** `mushroom-card`'s `no-info`: neither info line. */
+    val noInfo: Boolean get() = primaryInfo == "none" && secondaryInfo == "none"
+
+    /** `mushroom-card`'s `no-content`: no info and no icon, so the state item isn't drawn at all. */
+    val noContent: Boolean get() = noInfo && iconType == "none"
+
+    /** The infos as Mushroom draws them by default: the name over the state. */
+    val defaultInfos: Boolean get() = primaryInfo == "name" && secondaryInfo == "state"
+
+    companion object {
+        /** JavaScript truthiness of a config value: null, false, 0 and "" are false. */
+        private fun truthy(v: Any?): Boolean = when (v) {
+            null, JSONObject.NULL, false -> false
+            is String -> v.isNotEmpty()
+            is Number -> v.toDouble() != 0.0 && !v.toDouble().isNaN()
+            else -> true
+        }
+
+        fun of(raw: JSONObject): MushroomAppearance {
+            fun nullish(k: String) = !raw.has(k) || raw.isNull(k)
+            fun text(k: String): String? = raw.opt(k)?.takeIf { truthy(it) }?.toString()
+            return MushroomAppearance(
+                layout = if (nullish("layout")) (if (truthy(raw.opt("vertical"))) "vertical" else "default") else raw.opt("layout").toString(),
+                fillContainer = !nullish("fill_container") && truthy(raw.opt("fill_container")),
+                primaryInfo = text("primary_info") ?: if (truthy(raw.opt("hide_name"))) "none" else "name",
+                secondaryInfo = text("secondary_info") ?: if (truthy(raw.opt("hide_state"))) "none" else "state",
+                iconType = text("icon_type") ?: when {
+                    truthy(raw.opt("hide_icon")) -> "none"
+                    truthy(raw.opt("use_entity_picture")) || truthy(raw.opt("use_media_artwork")) -> "entity-picture"
+                    else -> "icon"
+                },
+            )
+        }
+    }
+}
+
+/** Mushroom's color names (`utils/colors.ts` COLORS) and their `--default-<name>` (`--rgb-<name>` unless a theme sets `--mush-rgb-<name>`). */
+private val MUSHROOM_RGB_DEFAULTS = mapOf(
+    "red" to Color.rgb(244, 67, 54), "pink" to Color.rgb(233, 30, 99), "purple" to Color.rgb(146, 107, 199),
+    "deep-purple" to Color.rgb(110, 65, 171), "indigo" to Color.rgb(63, 81, 181), "blue" to Color.rgb(33, 150, 243),
+    "light-blue" to Color.rgb(3, 169, 244), "cyan" to Color.rgb(0, 188, 212), "teal" to Color.rgb(0, 150, 136),
+    "green" to Color.rgb(76, 175, 80), "light-green" to Color.rgb(139, 195, 74), "lime" to Color.rgb(205, 220, 57),
+    "yellow" to Color.rgb(255, 235, 59), "amber" to Color.rgb(255, 193, 7), "orange" to Color.rgb(255, 152, 0),
+    "deep-orange" to Color.rgb(255, 111, 34), "brown" to Color.rgb(121, 85, 72), "light-grey" to Color.rgb(189, 189, 189),
+    "grey" to Color.rgb(158, 158, 158), "dark-grey" to Color.rgb(96, 96, 96), "blue-grey" to Color.rgb(96, 125, 139),
+    "black" to Color.rgb(0, 0, 0), "white" to Color.rgb(255, 255, 255),
+)
+
+/**
+ * The color Mushroom's `computeRgbColor` (`utils/colors.ts`) gives [value], as `rgb(<it>)`: `primary` and `accent` the
+ * theme's, one of its names `--rgb-<name>` (a theme's `--mush-rgb-<name>` first), a `#hex` its channels, and three
+ * channels (`255, 0, 0`) as they are. Anything else makes `rgb(...)` invalid CSS, which the browser drops: null, and
+ * the caller draws what an invalid custom property leaves (the inherited text color, no fill).
+ */
+internal fun mushroomRgbColor(ctx: VitroCardContext, value: String): Int? {
+    val v = value.trim()
+    when (v) {
+        "primary" -> return ctx.theme.primaryColor
+        "accent" -> return ctx.theme.accentColor
+        "disabled" -> return mushroomDisabledColor(ctx)
+    }
+    MUSHROOM_RGB_DEFAULTS[v]?.let { return mushroomRgbVar(ctx, "mush-rgb-$v", it) }
+    if (v.startsWith("#")) {
+        val hex = v.substring(1)
+        if (!hex.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return null
+        val full = when (hex.length) {
+            3, 4 -> hex.take(3).map { "$it$it" }.joinToString("")
+            6, 8 -> hex.take(6)
+            else -> return null
+        }
+        return (0xFF000000.toInt() or full.toInt(16))
+    }
+    val parts = v.split(',').map { it.trim().toIntOrNull() }
+    if (parts.size == 3 && parts.all { it != null && it in 0..255 }) return Color.rgb(parts[0]!!, parts[1]!!, parts[2]!!)
+    return null
+}
+
+/** `--mush-rgb-<name>` from the card scope or the theme when it's three channels, else [default]. */
+private fun mushroomRgbVar(ctx: VitroCardContext, name: String, default: Int): Int {
+    for (raw in listOf(ctx.cardVars[name], ctx.theme.vars[name])) {
+        val parts = raw?.split(',')?.map { it.trim().toIntOrNull() }
+        if (parts != null && parts.size == 3 && parts.all { it != null && it in 0..255 }) return Color.rgb(parts[0]!!, parts[1]!!, parts[2]!!)
+    }
+    return default
+}
+
+/**
  * The Mushroom card shell every control card shares, at Mushroom's sizes: `--spacing` (10 px) around a 36 px
  * (`--icon-size`) tinted shape, the primary (14 px / 500 on a 20 px line) and secondary (12 px on 16 px, also in
  * the primary text color) lines, and a row of 42 px (`--control-height`) rounded buttons under them. With
@@ -128,15 +226,26 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** mushroom-badge-icon: a 16 px disc with a white 12 px icon on the shape's top right ([setBadge]). */
     protected val badge = FrameLayout(ctx.context).apply { visibility = GONE }
     private val badgeIcon = MdiIconView(ctx.context).also { badge.addView(it, FrameLayout.LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER)) }
+    /** Mushroom's `computeAppearance` of the config: the layout, the two infos and the icon type. */
+    internal val appearance = MushroomAppearance.of(config.raw)
     /** `layout: horizontal`: the controls share the info's row. */
-    protected val horizontal = config.raw.optString("layout") == "horizontal"
-    /** `--control-height`: 42 px, or the icon's 36 px beside the info. */
-    private val controlHeight = if (horizontal) 36f else 42f
+    protected val horizontal = appearance.layout == "horizontal"
+    /** `layout: vertical` (or `vertical: true`): the state item stacks the icon over centered info. */
+    protected val vertical = appearance.layout == "vertical"
+    /**
+     * `--control-height`: 42 px, or the icon's 36 px beside the info, and in a card with no content (`no-content`, no
+     * icon and no info), whose actions alone fill it with `--spacing` all around.
+     */
+    private val controlHeight = if (horizontal || appearance.noContent) 36f else 42f
     /** The control rows, stacked under the header. */
     protected val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val hideName = config.raw.optBoolean("hide_name", false)
-    private val hideState = config.raw.optBoolean("hide_state", false)
+    private val hideName = appearance.primaryInfo == "none"
+    private val hideState = appearance.secondaryInfo == "none"
     private var pictureUrl: String? = null
+    /** The state text the card last gave [setSecondary], for an info other than the default ([applyInfos]). */
+    private var stateText: String = ""
+    /** The state the card last drew ([renderShell]). */
+    private var shownState: EntityState? = null
 
     init {
         // Beside the info (horizontal), the card is one padded row. Under it, as mushroom-card lays it out: the state
@@ -159,18 +268,25 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // 20 / 16 px lines at Mushroom's sizes, growing when card_mod sets a larger font.
             primary.minHeight = ctx.px(20f)
             secondary.minHeight = ctx.px(16f)
+            // `.container.vertical .info { text-align: center }`.
+            if (vertical) {
+                primary.gravity = Gravity.CENTER
+                secondary.gravity = Gravity.CENTER
+            }
             addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         // mushroom-state-item: the shape and the info. With `layout: horizontal` it and the actions are flex: 1
-        // halves of the row, so a long title truncates at the middle as in HA.
+        // halves of the row, so a long title truncates at the middle as in HA. `layout: vertical` stacks the shape
+        // over the info (`.container.vertical { flex-direction: column }`), both centered, `--spacing` apart.
         val stateItem = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             clipChildren = false
             // Its own end padding (horizontal) mustn't cut the badge either.
             clipToPadding = false
-            gravity = Gravity.CENTER_VERTICAL
-            if (!config.raw.optBoolean("hide_icon", false)) {
+            gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            // `icon_type: none`: mushroom-state-item draws no icon box.
+            if (appearance.iconType != "none") {
                 // The shape, and Mushroom's badge on its top right (16 px, 3 px past the shape's edge).
                 addView(FrameLayout(ctx.context).apply {
                     clipChildren = false
@@ -179,9 +295,15 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
                     addView(badge, FrameLayout.LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.TOP or Gravity.END).apply {
                         topMargin = -ctx.px(3f); rightMargin = -ctx.px(3f)
                     })
-                }, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply { marginEnd = ctx.px(10f) })
+                }, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply {
+                    // The gap to the info, which a card with no info doesn't have.
+                    if (!appearance.noInfo) { if (vertical) bottomMargin = ctx.px(10f) else marginEnd = ctx.px(10f) }
+                })
             }
-            addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            // Neither info line: mushroom-state-item draws no info box.
+            if (!appearance.noInfo) {
+                addView(texts, if (vertical) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT) else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }
             // mushroom-state-item's container keeps its 10 px (`--spacing`) on both sides inside its half (HA: a 129 px
             // info box in a 400 px card).
             if (horizontal) setPadding(ctx.px(10f), 0, ctx.px(10f), 0)
@@ -193,7 +315,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // as the card's padding holds it in Mushroom, not cut at the state item's edge.
             clipChildren = false
             clipToPadding = false
-            addView(stateItem, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            // `.container.horizontal.no-info > mushroom-state-item { flex: none }`: the icon alone, the actions take the rest.
+            addView(stateItem, if (horizontal && appearance.noInfo) LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             // The state item's own 10 px end padding is the gap: a slider starts right after it (mushroom-light-horizontal).
             // mushroom-card's `.container.horizontal > *` are `flex: 1` (a 0 basis) and the actions keep their 10 px end
             // padding (`--control-spacing`) in a border box, so the halves split what that padding leaves: the state
@@ -205,6 +329,11 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         if (hideState) secondary.visibility = GONE
         if (horizontal) {
             column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        } else if (appearance.noContent) {
+            // `.container.no-content`: the state item isn't drawn, and the actions sit `--spacing` in on every side.
+            controls.setPadding(ctx.px(10f), ctx.px(10f), ctx.px(10f), ctx.px(10f))
+            column.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         } else {
             header.setPadding(ctx.px(10f), ctx.px(10f), ctx.px(10f), ctx.px(10f))
@@ -320,10 +449,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             return
         }
         renderNotFound(false)
+        shownState = s
         primary.text = config.name(s) ?: s?.displayName ?: eid ?: ""
         // mushroom-state-info's `<span class="primary">` with no text (`name: ""`) is an empty block: no line, so the
         // state sits alone beside the shape, as with `hide_name`.
         primary.visibility = if (hideName || primary.text.isEmpty()) GONE else VISIBLE
+        // A card without the default infos ([applyInfos]) puts its state where they say, once [render] has given it.
         // Each render draws the badge afresh, as Mushroom's template does: none unless the card sets one (the climate
         // card's action), so a "?" from an unavailable state goes when the entity comes back.
         setBadge(null, 0)
@@ -350,6 +481,16 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             }
             setColor(CardSurface.withAlpha(tint, if (active) 0.2f else 0.08f))
         }
+    }
+
+    /**
+     * The shape's colors set inline (`--icon-color: rgb(c)`, `--shape-color: rgba(c, 0.2)`), as a card's `icon_color`
+     * does over the shape's own state colors. Null is a color CSS can't read: the icon takes the card's text color
+     * and the shape no fill.
+     */
+    protected fun setShapeColor(color: Int?) {
+        shapeIcon.tintColor = color ?: ctx.theme.primaryTextColor
+        (shape.background as? GradientDrawable)?.setColor(if (color == null) Color.TRANSPARENT else CardSurface.withAlpha(color, 0.2f))
     }
 
     /** Shows [url] (an `entity_picture`) in the shape instead of the icon, or the icon again when null. */
@@ -379,7 +520,50 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     }
 
     protected fun setSecondary(text: String) {
-        secondary.text = text
+        stateText = text
+        if (appearance.defaultInfos) secondary.text = text else applyInfos()
+    }
+
+    /** The name [renderShell] drew: the card's `name`, else the entity's. */
+    private fun nameText(s: EntityState?): String = config.name(s) ?: s?.displayName ?: eid ?: ""
+
+    /**
+     * Mushroom's `renderStateInfo` with `primary_info` and `secondary_info` other than name over state
+     * (`utils/info.ts` computeInfoDisplay): each line is the name, the state (a timestamp state, or a button's or a
+     * scene's, as a relative time), `last-changed` or `last-updated` as a capitalized relative time (kept current as
+     * `ha-relative-time` does), or nothing (`none`). The primary span is always there, an empty one taking no line;
+     * the secondary only with text.
+     */
+    private fun applyInfos() {
+        val s = shownState
+        showInfo(primary, appearance.primaryInfo, s)
+        showInfo(secondary, appearance.secondaryInfo, s)
+    }
+
+    private fun showInfo(view: TextView, info: String, s: EntityState?) {
+        val relative = when (info) {
+            // Mushroom's `state` info: a timestamp sensor's, a button's or a scene's state relative, as its other cards draw it.
+            "state" -> dev.glassworks.engine.vitro.ui.TimestampText.MUSHROOM
+            "last-changed" -> lastChangedRelative
+            "last-updated" -> lastUpdatedRelative
+            else -> noRelative
+        }
+        val otherwise = when (info) {
+            "name" -> nameText(s)
+            "state" -> stateText
+            else -> ""
+        }
+        dev.glassworks.engine.vitro.ui.TimestampText.show(view, s, otherwise, ctx.now, { ctx.store[it] }, ctx.main, relative)
+        view.visibility = if (info == "none" || view.text.isNullOrEmpty()) GONE else VISIBLE
+    }
+
+    // One instance each, so a line's ticker carries on from one state to the next (TimestampText.show).
+    private val noRelative: (EntityState, Long) -> String? = { _, _ -> null }
+    private val lastChangedRelative: (EntityState, Long) -> String? = { st, now ->
+        HaRelativeTime.format((st.lastChanged * 1000).toLong(), now, capitalize = true)
+    }
+    private val lastUpdatedRelative: (EntityState, Long) -> String? = { st, now ->
+        HaRelativeTime.format((st.lastUpdated * 1000).toLong(), now, capitalize = true)
     }
 
     /** Shows Mushroom's badge on the shape: [icon] (white) on a [color] disc; null hides it. */
@@ -1522,10 +1706,19 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Native `custom:mushroom-select-card` for `select` and `input_select`: the current option in a dropdown pill;
- * picking another calls `select_option` on the entity's own domain.
+ * Native `custom:mushroom-select-card` for `select` and `input_select`, after Mushroom 5.3.0's `select-card.ts`: the
+ * current option in a dropdown pill (`ha-control-select-menu`); picking another calls `select_option` on the entity's
+ * own domain. Every option the card reads is drawn: the layouts (default, `horizontal` with the dropdown taking the
+ * row's other half, `vertical`), the infos and the icon type ([MushroomAppearance]), `icon_color` (the shape, as
+ * `computeRgbColor` gives it) and `fill_container`, which only fills a slot taller than the card, as Vitro's cards do.
  */
 class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
+    /**
+     * `icon_color`, when it's set (`if (iconColor)`): its `computeRgbColor`, or null for a value `rgb(...)` can't
+     * read, which leaves the icon the card's text color on no fill (an invalid custom property).
+     */
+    private val iconColorSet = config.raw.opt("icon_color").let { it is String && it.isNotEmpty() }
+    private val iconColor: Int? = if (iconColorSet) mushroomRgbColor(ctx, config.raw.optString("icon_color")) else null
     // ha-control-select-menu: --control-select-menu-background-color (the disabled color) at 20%, the value 14 px
     // regular 20 px in, a 20 px arrow 10 px from the end, both in the text color.
     // The fill draws over the value and the arrow, as HA's `.select-anchor:before` does ([HaSelectMenuBox]).
@@ -1549,9 +1742,14 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         dropdown.addView(MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) },
             LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
         dropdown.setOnClickListener { showMenu() }
-        addCell(controlRow(), dropdown)
+        // mushroom-select-option-control is `flex: 1`: beside the info (horizontal) it takes the row, not a button's square.
+        addCell(controlRow(), dropdown, fill = true)
         start()
     }
+
+    /** `formatEntityState(entity, option)`: the option's label as HA translates it, else the option itself. */
+    private fun optionLabel(s: EntityState, option: String): String =
+        HaDisplay.stateLabel(s.copy(state = option)) ?: option
 
     /** The entity's `options`. */
     fun options(): List<String> =
@@ -1567,9 +1765,10 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private fun showMenu() {
         val opts = options()
         if (opts.isEmpty()) return
+        val s = eid?.let { ctx.store[it] }
         runCatching {
             PopupMenu(ctx.context, dropdown).apply {
-                opts.forEachIndexed { i, o -> menu.add(0, i, i, o) }
+                opts.forEachIndexed { i, o -> menu.add(0, i, i, s?.let { optionLabel(it, o) } ?: o) }
                 setOnMenuItemClickListener { item -> choose(opts[item.itemId]); true }
             }.show()
         }
@@ -1577,12 +1776,22 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     override fun render(s: EntityState?) {
         // `--rgb-state-entity`: Mushroom's blue. The state shows under the name as well as in the dropdown.
-        setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:format-list-bulleted", BLUE, s != null && !s.isUnavailable)
+        val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:format-list-bulleted"
+        setShape(icon, BLUE, s != null && !s.isUnavailable)
+        // `icon_color` styles mushroom-shape-icon inline, over its own `disabled` look: the icon in the color, its disc
+        // at 20 %. A color `rgb(...)` can't read drops both: the icon inherits the text color, and the disc is clear.
+        if (iconColorSet) setShapeColor(iconColor)
+        // `icon_type: entity-picture`: the entity's picture (`entity_picture_local`, else `entity_picture`) in a
+        // mushroom-shape-avatar instead of the icon, when it has one.
+        if (appearance.iconType == "entity-picture") {
+            setShapePicture(s?.let { (it.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: (it.attributes["entity_picture"] as? String)?.ifEmpty { null } })
+        }
         // renderStateInfo: HA's formatEntityState ("Unavailable", an option's label).
         setSecondary(s?.formattedState() ?: "…")
         // mushroom-select-option-control is always drawn (hasControls is true); an option that isn't in the list
         // (unavailable, unknown) leaves the box empty.
-        current.text = s?.state?.takeIf { st -> (s.attributes["options"] as? List<*>)?.any { it?.toString() == st } == true }.orEmpty()
+        current.text = s?.state?.takeIf { st -> (s.attributes["options"] as? List<*>)?.any { it?.toString() == st } == true }
+            ?.let { optionLabel(s, it) }.orEmpty()
         controls.visibility = if (s == null) GONE else VISIBLE
     }
 

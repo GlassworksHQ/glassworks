@@ -108,6 +108,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Mushroom's select and template cards draw natively in Vitro in every layout.** With Vitro on, a view with one of
+  these cards no longer opens in Home Assistant's web page. The select card now shows its current option in the
+  horizontal layout too, and draws the vertical layout, its other info lines (last changed, last updated, none), the
+  entity's picture and its icon color. The template card draws its badge text, Home Assistant's card features under
+  it or beside it, and templates that use `user`, `area` or `config`.
 - **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
   Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
   restarted. It now reconnects every time.
