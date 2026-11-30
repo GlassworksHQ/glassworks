@@ -16,6 +16,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Calendar
@@ -220,6 +221,20 @@ object ECharts {
         val doubled = floor(position * 2 + 0.5)
         val w = floor(lineWidth + 0.5)
         return (if ((doubled + w) % 2.0 == 0.0) doubled / 2 else (doubled + 1) / 2).toFloat()
+    }
+
+    /**
+     * How much the browser stretches an ECharts canvas along one side of [cssSize] CSS px at [dpr]. zrender sizes the
+     * canvas' bitmap `cssSize * dpr` (`dom.height = height * dpr`), which the canvas truncates to whole pixels, and
+     * draws into it at `dpr`; the browser then scales that bitmap over the box's `cssSize * dpr` device pixels. A
+     * 233 px tall history graph at 1.5x is a 349-row bitmap shown 349.5 rows tall, so everything ECharts draws sits
+     * lower in proportion to its height, half a device pixel at the bottom. 1 where the size is whole pixels.
+     */
+    fun canvasStretch(cssSize: Float, dpr: Float): Float {
+        val box = cssSize.toDouble() * dpr
+        // Within a thousandth of a pixel is whole: a Float size times the density may land a hair under it.
+        val bitmap = floor(box + 1e-3)
+        return if (bitmap <= 0.0) 1f else (box / bitmap).toFloat()
     }
 
     /** `turnPointsIntoStep(…, 'end')`: each point holds until the next one's x, where the line steps. */
@@ -513,7 +528,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // HA's chart is a canvas composited where its box falls, a fraction of a pixel off the grid at 1.5x.
         val shift = cardSurface()?.contentSubpixel ?: 0f
         if (shift != 0f) canvas.translate(shift, shift)
-        canvas.scale(density, density)
+        // The bitmap HA's canvas draws into is whole pixels, stretched over the chart's box (#1038).
+        canvas.scale(density * ECharts.canvasStretch(width / density, density), density * ECharts.canvasStretch(hCss, density))
         for (item in s.order) when (item) {
             is ChartScene.Fill -> {
                 paint.style = Paint.Style.FILL
@@ -553,7 +569,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     }
 
     private fun drawText(canvas: Canvas, t: ChartScene.Text) {
-        textPaint.typeface = VitroFonts.system(if (t.bold) 700 else 400)
+        textPaint.cssTypeface = VitroFonts.system(if (t.bold) 700 else 400)
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
@@ -577,11 +593,22 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         fun measure(text: String, size: Float = 12f, bold: Boolean = false): Float =
             ceil(width(text, size, bold).toDouble()).toFloat()
 
-        /** The width of [text] in its chart font as ECharts lays it out, unrounded (CSS px). */
+        /**
+         * The size text is measured at: Roboto's em (2048 units), where each glyph's advance is a whole number of
+         * font units, so a whole-pixel advance is the exact one.
+         */
+        private const val MEASURE_SIZE = 2048f
+
+        /**
+         * The width of [text] in its chart font as ECharts lays it out, unrounded (CSS px): what the browser's canvas
+         * `measureText` gives, Roboto's linear advances. Measured at 12 px, Android's advances come out in whole
+         * pixels ("1,020" is 30 px where HA's canvas measures 29.31), which moved the history graph's grid a CSS
+         * pixel right of HA's (#1038). Measured at the font's em and scaled, they're exact.
+         */
         fun width(text: String, size: Float = 12f, bold: Boolean = false): Float {
-            measurePaint.typeface = VitroFonts.system(if (bold) 700 else 400)
-            measurePaint.textSize = size
-            return measurePaint.measureText(text)
+            measurePaint.cssTypeface = VitroFonts.system(if (bold) 700 else 400)
+            measurePaint.textSize = MEASURE_SIZE
+            return measurePaint.measureText(text) * size / MEASURE_SIZE
         }
     }
 }
