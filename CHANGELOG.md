@@ -102,6 +102,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
   app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
   it optimizes its apps.
+- **The S1 prepares the app's code after each update.** About a minute after an update installs, the panel compiles
+  the code the app runs at start, in the background and at low priority, so the update itself isn't slower. After
+  that, the dashboard comes up sooner on every start: on the panel, a big dashboard drew in about 1.8 s instead of
+  about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
 - **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
