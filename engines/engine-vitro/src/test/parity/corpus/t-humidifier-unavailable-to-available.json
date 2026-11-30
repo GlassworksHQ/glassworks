@@ -41,10 +41,15 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "available_modes": [
+      "normal",
+      "eco"
+     ],
      "device_class": "humidifier",
      "supported_features": 1,
-     "friendly_name": "Nursery Humidifier",
-     "restored": true
+     "friendly_name": "Nursery Humidifier"
     }
    }
   },

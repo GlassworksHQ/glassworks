@@ -4,7 +4,8 @@
 # is in docs/ci.md), and the nightly run runs them all.
 #
 #   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
-#            Vitro parity harness; engine-vitro, Vitro's other tests; others, every other module)
+#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro,
+#            Vitro's other tests; others, every other module)
 #   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
 #            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
 #            aioesphomeapi client
@@ -188,8 +189,11 @@ jobs:
             tasks: ':kiosk:test'
           - shard: engine-vitro-parity
             tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest -PvitroParitySkip=s-*,x-*,t-*'
+          # Every transition case drawn through its change and drawn fresh, both ways (about 9 minutes): a shard of its own.
+          - shard: engine-vitro-transitions
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.TransitionConsistencyTest'
           - shard: engine-vitro
-            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest'
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest'
           - shard: others
             tasks: 'test -x :kiosk:test -x :engine-vitro:testDebugUnitTest'
     steps:
@@ -631,9 +635,12 @@ jobs:
       # The app's ID isn't a secret, but it's kept beside its key; here only to tell whether the app is set up.
       REPORT_APP_ID: ${{ secrets.REPORT_APP_ID }}
     steps:
+      # The whole history: the reporter closes a "Vitro parity" issue that open.json pointed at in an earlier commit and
+      # no longer does (tools/vitro-parity/report_issues.py), and a shallow checkout has no earlier commit to read.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
       # The glassworks-reports app's token pushes the HA | Vitro | diff strips the issues show to the images-only
       # parity-strips branch (one commit under <run id>/, never a force-push, never a new branch), which this job's
       # GITHUB_TOKEN can't: it has contents: read. The issues embed them by a raw URL pinned to that commit. gh's

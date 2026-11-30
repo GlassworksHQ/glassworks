@@ -311,8 +311,7 @@
    "s": "unavailable",
    "a": {
     "supported_features": 63,
-    "friendly_name": "House Alarm",
-    "restored": true
+    "friendly_name": "House Alarm"
    },
    "lc": 1794499620,
    "lu": 1794499620

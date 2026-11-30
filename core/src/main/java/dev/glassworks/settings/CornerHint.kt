@@ -1,0 +1,156 @@
+package dev.glassworks.settings
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Glass.Companion.MU
+import dev.glassworks.ui.Glass.Companion.TX
+import dev.glassworks.ui.Inter
+
+/**
+ * Teaches the settings gesture once. After setup finishes on a screen that takes a tap, a ring pulses over the
+ * top-left corner ([SettingsMenu.CORNER_DP]) and a card beside it says that tapping there five times opens settings.
+ * It stays until Got it, or until the gesture opens the menu, and then never comes back ([due]).
+ *
+ * A frame without touch (the Mirror) never shows it, since nobody can tap there. Only Got it takes a touch: the rest
+ * goes through to the dashboard, taps in the corner included, so the gesture works with the hint up. Main thread only.
+ */
+class CornerHint(context: Context) : FrameLayout(context) {
+    private val g = Glass(context)
+    private fun px(v: Float) = g.px(v)
+
+    /** Got it was tapped. */
+    var onDismiss: (() -> Unit)? = null
+
+    private val ring = Ring(context)
+
+    private val gotIt = g.text(15f, Glass.BG, Inter.MEDIUM).apply {
+        text = "Got it"
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }
+        setPadding(px(18f), px(10f), px(18f), px(10f))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onDismiss?.invoke() }
+    }
+
+    private val card = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        // Opaque night glass, as the notifications' cards: it reads the same on a light dashboard and a dark one.
+        background = GradientDrawable().apply {
+            cornerRadius = 20 * g.dp
+            setColor(CARD)
+            setStroke(px(1f).coerceAtLeast(1), Color.argb(30, 255, 255, 255))
+        }
+        elevation = 8 * g.dp
+        setPadding(px(20f), px(18f), px(20f), px(18f))
+        addView(g.text(17f, TX, Inter.MEDIUM).apply { text = TITLE })
+        addView(g.text(14.5f, MU).apply { text = DETAIL; setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6f) })
+        addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
+    }
+
+    init {
+        // Above the dashboard and the panes' layers (16 dp at most), under the setup screen (20 dp) and the menu (24 dp).
+        elevation = 19 * g.dp
+        val corner = px(SettingsMenu.CORNER_DP)
+        addView(ring, LayoutParams(corner, corner, Gravity.LEFT or Gravity.TOP))
+        // Beside the corner, never on it, so it hides nothing the gesture needs. Physical left, as the gesture is.
+        addView(card, LayoutParams(-2, -2, Gravity.LEFT or Gravity.TOP).apply {
+            leftMargin = corner + px(4f)
+            topMargin = px(16f)
+            rightMargin = px(16f)
+        })
+        visibility = View.GONE
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // A long line wraps at a comfortable width on a wide screen, and within the screen on a phone.
+        (card.layoutParams as LayoutParams).width =
+            if (MeasureSpec.getSize(widthMeasureSpec) - px(SettingsMenu.CORNER_DP) - px(20f) > px(CARD_MAX_DP)) px(CARD_MAX_DP) else -1
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    val isShowing: Boolean get() = visibility == View.VISIBLE
+
+    /** Shows it (the ring pulses a few times, then rests), or hides it. */
+    fun show(on: Boolean) {
+        if (on == isShowing) return
+        visibility = if (on) View.VISIBLE else View.GONE
+        if (on) ring.pulse() else ring.stop()
+    }
+
+    /** The ring over the corner: sky to violet, the brand's "lit", with a few pulses that grow out of it. */
+    private class Ring(context: Context) : View(context) {
+        private val dp = resources.displayMetrics.density
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dp }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * dp }
+        private var phase = -1f
+        private var anim: ValueAnimator? = null
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            val shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), Glass.SKY, Glass.VIOLET, Shader.TileMode.CLAMP)
+            stroke.shader = shader
+            wave.shader = shader
+            fill.color = Color.argb(46, Color.red(Glass.SKY), Color.green(Glass.SKY), Color.blue(Glass.SKY))
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = RING_DP * dp
+            canvas.drawCircle(cx, cy, r, fill)
+            canvas.drawCircle(cx, cy, r, stroke)
+            if (phase >= 0f) {
+                wave.alpha = (255 * (1f - phase)).toInt()
+                canvas.drawCircle(cx, cy, r + (minOf(cx, cy) - r) * phase, wave)
+            }
+        }
+
+        /** A few pulses, then the ring rests: nothing keeps drawing on the dashboard. */
+        fun pulse() {
+            stop()
+            anim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1_400
+                repeatCount = PULSES - 1
+                addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) { phase = -1f; invalidate() }
+                })
+                start()
+            }
+        }
+
+        fun stop() {
+            anim?.cancel()
+            anim = null
+            phase = -1f
+        }
+    }
+
+    companion object {
+        const val TITLE = "Settings are in this corner"
+        const val DETAIL = "Tap it five times, quickly, to open them."
+        private const val CARD_MAX_DP = 320f
+        private const val RING_DP = 22f
+        private const val PULSES = 4
+        private val CARD = Color.parseColor("#16171c")
+
+        /**
+         * Whether the hint shows now. [touch]: the screen takes a tap. [armed]: setup finished and the hint hasn't been
+         * dismissed (KioskPrefs.cornerHintArmed). [covered]: something sits over the dashboard (setup, the loading
+         * screen, the menu, a test's dashboard), so it waits until that is gone.
+         */
+        fun due(touch: Boolean, armed: Boolean, covered: Boolean): Boolean = touch && armed && !covered
+    }
+}

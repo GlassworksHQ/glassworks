@@ -35,6 +35,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import frontend_pin  # noqa: E402
 import matrix  # noqa: E402
 import sweep  # noqa: E402
 
@@ -66,9 +67,26 @@ def matrix_variant(eid):
     return None
 
 
-def unavailable(st):
-    attrs = {k: v for k, v in (st.get("attributes") or {}).items() if k in ("friendly_name", "supported_features", "device_class", "unit_of_measurement")}
-    return {"state": "unavailable", "last_changed": "-1m", "attributes": dict(attrs, restored=True)}
+def kept_when_unavailable(release=frontend_pin.DEFAULT):
+    """HA core's `unavailable` table (hacore.py) for a release the harness pins: the attributes every entity keeps
+    when it isn't available, and each domain's capability attributes. The default release's, whatever
+    GW_VITRO_PARITY_HA selects, so the generated cases are the same on every run."""
+    with open(os.path.join(HERE, f"hacore-{frontend_pin.RELEASES[release][2]}.json"), encoding="utf-8") as fh:
+        return json.load(fh)["unavailable"]
+
+
+KEPT = kept_when_unavailable()
+
+
+def unavailable(eid, st):
+    """[eid]'s state [st] as HA writes it when the entity stops being available while HA runs: Entity's
+    __async_calculate_state keeps the capability attributes of its domain (a select's options, a climate's hvac_modes
+    and temperature range, a light's color modes) and the attributes every entity writes (its name, icon, picture,
+    device class, unit, supported features), and drops the state attributes (a light's brightness, a climate's
+    current temperature). No `restored`: that is the entity registry's state for an entity that isn't loaded."""
+    keep = set(KEPT["shared"]) | set(KEPT["domains"].get(eid.split(".", 1)[0], ()))
+    attrs = {k: v for k, v in (st.get("attributes") or {}).items() if k in keep}
+    return {"state": "unavailable", "last_changed": "-1m", "attributes": attrs}
 
 
 def transition_cases():
@@ -112,7 +130,7 @@ def transition_cases():
                 del case["expect"]
             out[f"{PREFIX}{slug}-{name}"] = case
 
-        down = unavailable(st)
+        down = unavailable(eid, st)
         # An entity with a history series starts where its series is at now (one timeline: fakehome.py sync): it only
         # changes away from it.
         series = eid in (fx0.get("history") or {})

@@ -1103,12 +1103,25 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         return super.invalidateChildInParent(location, dirty)
     }
 
-    /** The error card's draw: the card's surface (its background), then its views, without the card's [onDraw]. */
+    /**
+     * The error card's draw: the card's surface (its background), then its views, without the card's [onDraw].
+     *
+     * The background's bounds are set as View.drawBackground sets them, outline included. The outline Android builds
+     * when the card gets its size reads the background's bounds, which are still empty then, and only View.draw puts
+     * them right and builds it again. A card that shows HA's warning from its first frame (an entity that's missing
+     * when the view opens) never runs it: its outline stayed empty, and with clipToOutline on, hardware drawing skips
+     * a view with an empty outline as one that draws nothing. The card was blank on every panel (#1114), while
+     * Robolectric, which draws in software, showed the warning.
+     */
     private fun drawErrorCard(canvas: Canvas) {
         val saved = canvas.saveCount
         try {
             background?.let { bg ->
-                bg.setBounds(0, 0, width, height)
+                val b = bg.bounds
+                if (b.left != 0 || b.top != 0 || b.right != width || b.bottom != height) {
+                    bg.setBounds(0, 0, width, height)
+                    invalidateOutline()
+                }
                 bg.draw(canvas)
             }
             dispatchDraw(canvas)

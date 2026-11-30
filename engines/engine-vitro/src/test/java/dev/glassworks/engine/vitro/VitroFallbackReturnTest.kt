@@ -158,6 +158,45 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$base/history"), fp.loads.toList())
     }
 
+    // ---- Through a page change (the core's held picture, #1159) ----
+
+    private fun capture(page: Page): android.graphics.Bitmap? {
+        var got: android.graphics.Bitmap? = null
+        var answered = false
+        page.capture { got = it; answered = true }
+        idle()
+        assertTrue("capture answers", answered)
+        return got
+    }
+
+    /**
+     * The native dashboard stays drawn through a page change, so the core holds no picture of it. The web fallback is a
+     * browser: the core holds one, but only of a page it has painted, never of the empty session it was just given.
+     */
+    @Test fun theNativeViewKeepsThePageThroughALoadAndTheFallbackOnlyOnceItHasPainted() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        assertTrue("native: the page stays by itself", page.keepsPageThroughLoad)
+        page.load(wall)
+        idle()
+        assertTrue("a view switch too", page.keepsPageThroughLoad)
+
+        page.load("$base/energy")
+        idle()
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+        assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
+        fp.picture = android.graphics.Bitmap.createBitmap(4, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        assertEquals("nothing painted in its new session yet: no picture", null, capture(page))
+        fb.fallbackOpen().host.onFirstPaint()
+        assertEquals("painted: its picture", fp.picture, capture(page))
+
+        // Back on the native view, it keeps the page itself again.
+        page.load(living)
+        awaitMain("native again") { vitroView(page).visibility == View.VISIBLE }
+        assertTrue(page.keepsPageThroughLoad)
+    }
+
     // ---- Paths the app is asked to open ----
 
     /**
@@ -884,7 +923,7 @@ class VitroFallbackReturnTest {
         val fp = fb.fallbackPage()
         server.configError = null
         server.dropConnection()
-        awaitMain("native again") { host.messages("ready").isNotEmpty() }
+        server.awaitReconnect("native again", tick = { idle() }) { host.messages("ready").isNotEmpty() }
         assertNative(page, fp)
     }
 
@@ -901,7 +940,9 @@ class VitroFallbackReturnTest {
         server.configError = null
         val connections = server.connectUrls.size
         server.dropConnection()
-        awaitMain("reconnected") { server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections }
+        server.awaitReconnect("reconnected", tick = { idle() }) {
+            server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections
+        }
         repeat(10) { Thread.sleep(20); idle() }
         assertFallback(page, fp)
         assertTrue("no ready: the energy page stays", host.messages("ready").isEmpty())
@@ -921,7 +962,9 @@ class VitroFallbackReturnTest {
         server.configError = null
         val connections = server.connectUrls.size
         server.dropConnection()
-        awaitMain("reconnected") { server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections }
+        server.awaitReconnect("reconnected", tick = { idle() }) {
+            server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections
+        }
         repeat(10) { Thread.sleep(20); idle() }
         assertFallback(page, fp)
         assertEquals("the editor's page isn't loaded again", loads, fp.loads.size)

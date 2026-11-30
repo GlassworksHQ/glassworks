@@ -114,8 +114,7 @@
    "s": "unavailable",
    "a": {
     "device_class": "door",
-    "friendly_name": "Back Door",
-    "restored": true
+    "friendly_name": "Back Door"
    },
    "lc": 1794499620,
    "lu": 1794499620

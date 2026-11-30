@@ -40,9 +40,15 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
      "supported_features": 385,
-     "friendly_name": "Hallway Thermostat",
-     "restored": true
+     "friendly_name": "Hallway Thermostat"
     }
    }
   },

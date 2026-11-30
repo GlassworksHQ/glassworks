@@ -56,8 +56,7 @@
     "state": "unavailable",
     "last_changed": "-1m",
     "attributes": {
-     "friendly_name": "Patio Heater",
-     "restored": true
+     "friendly_name": "Patio Heater"
     }
    }
   },

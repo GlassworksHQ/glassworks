@@ -9,6 +9,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Find the settings after setup.** When setup finishes, a short hint next to the top-left corner shows that
+  tapping it five times opens the panel's settings. It goes away when you tap **Got it** or use the corner, and
+  doesn't come back.
 - **USB debugging now checks which computer is connecting.** The S1's adb used to let any computer in, whatever its
   key. From the panel's next restart after this update, only allowed computers get in. Kiln, or the computer that
   installed Glassworks, stays allowed. Any other computer can be let in on the panel's screen or from the Manage page.
@@ -60,6 +63,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
 
 ### Changed
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
 - **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
   Assistant's energy device class, so the Energy dashboard and long-term statistics read it
   correctly; it had been a raw, unitless number. The base's settings page still shows power only.
@@ -94,12 +102,19 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
   app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
   it optimizes its apps.
+- **The S1 prepares the app's code after each update.** About a minute after an update installs, the panel compiles
+  the code the app runs at start, in the background and at low priority, so the update itself isn't slower. After
+  that, the dashboard comes up sooner on every start: on the panel, a big dashboard drew in about 1.8 s instead of
+  about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
   card at that card's size. A Bubble Card for an entity that doesn't exist no longer shows a house icon.
+- **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
+  Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
+  restarted. It now reconnects every time.
 - **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
   shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
   A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
@@ -120,6 +135,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
   glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
   back. Before, it kept showing the entity's last state.
+- **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
+  didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
+  warning, as it already did when an entity went away later.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

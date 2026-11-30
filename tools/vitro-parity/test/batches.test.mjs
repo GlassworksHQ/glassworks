@@ -78,11 +78,12 @@ test('each card gets a section of its own, at its case width', () => {
   assert.equal(planBatches([view, { ...view, id: 'd-y' }], { heightOf: () => 10, budget: 1000 }).length, 2);
 });
 
-test('More Info, stylesheet and frontend cases are not drawn on the device', () => {
+test('More Info, stylesheet, frontend and transition cases are not drawn on the device', () => {
   assert.match(skipReason({ more_info: 'light.x' }), /More Info/);
   assert.match(skipReason({ resources: [] }), /stylesheets/);
   assert.match(skipReason({ route: 'frontend' }), /frontend/);
   assert.equal(skipReason({ route: 'island' }), null);
+  assert.match(skipReason({ transition: { states: { 'light.x': null } } }), /transition/);
 });
 
 test('a failed batch splits in halves until the culprit is alone, and shards interleave', () => {

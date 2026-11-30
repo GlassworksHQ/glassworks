@@ -61,9 +61,11 @@
   "light.light_on_dimmed": {
    "s": "unavailable",
    "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
     "supported_features": 40,
-    "friendly_name": "Kitchen Pendant",
-    "restored": true
+    "friendly_name": "Kitchen Pendant"
    },
    "lc": 1794499620,
    "lu": 1794499620

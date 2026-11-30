@@ -160,7 +160,7 @@ class BubbleModulesTest {
         awaitCondition("the first connection's file probe") { calls.get() == 1 }
         server.dropConnection()
         // The replaced connection's answer is stale once the next connection asks (its generation moved on).
-        awaitCondition("the second connection's probe") { server.commands(BubbleModules.TOOLS_COMMAND).size == 2 &&
+        server.awaitReconnect("the second connection's probe") { server.commands(BubbleModules.TOOLS_COMMAND).size == 2 &&
             server.commands("subscribe_entities").count { it.optJSONArray("entity_ids")?.toString() == """["${BubbleModules.SENSOR}"]""" } == 2 }
         release.countDown()
         // The probes run one at a time on one executor, each with its answer: once the second has answered, the first's

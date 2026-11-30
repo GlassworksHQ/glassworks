@@ -456,9 +456,12 @@
   "light.bedroom_accent": {
    "s": "unavailable",
    "a": {
+    "supported_color_modes": [
+     "xy"
+    ],
+    "icon": "mdi:led-strip-variant",
     "friendly_name": "Bedroom Strip Accent",
-    "supported_features": 40,
-    "restored": true
+    "supported_features": 40
    },
    "lc": 1794499620,
    "lu": 1794499620
