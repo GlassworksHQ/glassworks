@@ -882,14 +882,21 @@ async function awaitMediaMeasure(page) {
   }
 }
 
-async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false) {
+async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {
   const t0 = Date.now();
   let info;
   let errorSince = 0;
+  let goneSince = 0;
   while (Date.now() - t0 < timeoutMs) {
     info = await page.evaluate(SLOTS_JS);
     // After an in-app navigation the last view's card can linger for a moment: wait for this case's card.
     if (info.slots.length && (!expectType || info.slots[0].type === expectType)) break;
+    // [goneOk]: after a transition HA may hide the card (a conditional card whose condition core now says fails):
+    // no card at all, once that has lasted 2 s, is HA's drawing of the change.
+    if (goneOk && !info.slots.length) {
+      goneSince ||= Date.now();
+      if (Date.now() - goneSince > 2000) { expectType = null; break; }
+    } else goneSince = 0;
     // A generated case whose config HA refuses (a branch sweep's arm that leaves out a required field): HA's error
     // card is HA's drawing of it, once it has stayed for 5 s (a custom card's script still loading shows it briefly).
     if (errorCardOk && info.slots[0]?.type === 'hui-error-card') {
@@ -1134,12 +1141,15 @@ async function capture() {
           mkdirSync(outDir, { recursive: true });
           let info, stable, clip, slots, png, texts, templates, ids, drawnStates, drawn, display, drawnGraphs, loadedAtShot, mode;
           let statesBefore = null;
+          // A transition case's card as it was drawn before the change: where the capture crops if HA then hides it.
+          let clipBefore = null;
           // The PNG, its texts and the states saved with them must be one instant: an entity that changes while
           // they're taken makes the pair disagree, so the capture starts over (three tries).
           for (let attempt = 1; ; attempt++) {
             // A window an earlier attempt (or a failed case) grew goes back to the panel's size first.
             await restoreWindow(page);
-            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c)));
+            // A retry after the change meets the page as the change left it: a card HA hid stays hidden.
+            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore)));
             // A transition case (`transition`: a change pushed after the first render): the card drew its first states; the fake HA now
             // changes them (an entity going unavailable, coming back, removed, added, a control's state) and the
             // page draws again. The states before are kept, so Vitro draws the same change.
@@ -1147,9 +1157,10 @@ async function capture() {
               const before = referencedEntities(config, states);
               for (const id of Object.keys(c.transition.states)) before.add(id);
               statesBefore = snapshotStates(states, before);
+              if (c.card && info.slots.length) clipBefore = clipFor(info.slots[0], info);
               await fakePost('/vitro-parity/transition', { states: c.transition.states });
               await page.waitForTimeout(300);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), true));
             }
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
@@ -1188,9 +1199,16 @@ async function capture() {
               await setTouch(page, false);
               ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
             }
-            if (!info.slots.length && c.card) throw new Error('no card on the page');
-            if (!info.slots.length) log(`${frame.id}/${c.id}: HA shows no card (all hidden?): comparing the whole page`);
-            if (c.more_info) {
+            const hidden = !info.slots.length && c.card && statesBefore && clipBefore;
+            if (!info.slots.length && c.card && !hidden) throw new Error('no card on the page');
+            if (!info.slots.length && !c.card) log(`${frame.id}/${c.id}: HA shows no card (all hidden?): comparing the whole page`);
+            if (hidden) {
+              // HA hid the card after the change: no card slot, and the crop is where the card was, so Vitro must
+              // leave that place empty too.
+              log(`${frame.id}/${c.id}: HA hides the card after the change: comparing where it was`);
+              slots = [];
+              clip = clipBefore;
+            } else if (c.more_info) {
               // The one slot is the dialog's surface; the crop around it stays inside the window.
               const d = await page.evaluate(DIALOG_JS);
               if (!d) throw new Error('the More Info dialog closed during the capture');

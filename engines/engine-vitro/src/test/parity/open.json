@@ -1535,39 +1535,6 @@
   "slotDelta": -1,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
  },
- "s1/t-conditional-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0775,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 2,
-  "region": 0.51,
-  "slotDelta": -1,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.51 > 0.10 at 28,28; bounds Δ∞ px > 2.0; 2 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/t-conditional-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0775,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 2,
-  "region": 0.51,
-  "slotDelta": -1,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.51 > 0.10 at 28,28; bounds Δ∞ px > 2.0; 2 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/t-conditional-state-on-to-off": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.0775,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 2,
-  "region": 0.51,
-  "slotDelta": -1,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 7.7% > 2.0%; a 16 px region differs in color: Δ0.51 > 0.10 at 28,28; bounds Δ∞ px > 2.0; 2 HA text(s) not found in Vitro's views; HA shows 1 card slot(s), Vitro 0)"
- },
  "s1/t-entity-available-to-unavailable": {
   "owner": "#799",
   "issue": "#1073",
@@ -1657,56 +1624,6 @@
   "missingText": 0,
   "region": 0.21,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 36,36)"
- },
- "s1/t-row-conditional-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0412,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.39,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 4.1% > 2.0%; a 16 px region differs in color: Δ0.39 > 0.10 at 472,36; bounds Δ40.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-conditional-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0412,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.39,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 4.1% > 2.0%; a 16 px region differs in color: Δ0.39 > 0.10 at 472,36; bounds Δ40.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-conditional-removed-to-added": {
-  "owner": "#799",
-  "issue": "#1074",
-  "pixel": 0.0466,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.36,
-  "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.36 > 0.10 at 36,34; bounds Δ40.0 px > 2.0)"
- },
- "s1/t-row-conditional-state-on-to-off": {
-  "owner": "#799",
-  "issue": "#1075",
-  "pixel": 0.0412,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.39,
-  "reason": "the card differs from HA's after its entity's state changes (found by the generated cases: pixels 4.1% > 2.0%; a 16 px region differs in color: Δ0.39 > 0.10 at 472,36; bounds Δ40.0 px > 2.0; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-row-conditional-unavailable-to-available": {
-  "owner": "#799",
-  "issue": "#1074",
-  "pixel": 0.0466,
-  "bounds": 40,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.36,
-  "reason": "the card differs from HA's after its entity appears or comes back (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.36 > 0.10 at 36,34; bounds Δ40.0 px > 2.0)"
  },
  "s1/t-statistic-added-to-removed": {
   "owner": "#799",
