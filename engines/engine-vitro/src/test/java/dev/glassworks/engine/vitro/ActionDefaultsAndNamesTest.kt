@@ -229,6 +229,47 @@ class ActionDefaultsAndNamesTest {
     }
 
     @Test
+    fun aHeldLightButtonSlidOffBeforeTheReleaseRunsNothing() {
+        // hui-light-card's button has HA's action handler alone: past its 10 px slop a press is a drag, held or not.
+        val card = LightCardView(ctx(), card("""{"type": "light", "entity": "light.porch"}"""))
+        activity.setContentView(card)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dial = all(card).filterIsInstance<BrightnessDialView>().single()
+        val cx = dial.width / 2f
+        val cy = dial.height / 2f
+        fun touch(action: Int, x: Float = cx, y: Float = cy) = android.view.MotionEvent.obtain(
+            0L, android.os.SystemClock.uptimeMillis(), action, x, y, 0,
+        ).also { dial.onTouchEvent(it); it.recycle() }
+        fun hold() = org.robolectric.shadows.ShadowLooper.idleMainLooper(
+            dev.glassworks.engine.vitro.ui.ActionGestures.HOLD_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS,
+        )
+        val density = activity.resources.displayMetrics.density
+        // Held, then slid off the dial and let go there: no hold, no toggle.
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        hold()
+        touch(android.view.MotionEvent.ACTION_MOVE, cx, -50f)
+        touch(android.view.MotionEvent.ACTION_UP, cx, -50f)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(moreInfo.toString(), moreInfo.isEmpty())
+        assertTrue(calls.toString(), calls.isEmpty())
+        // Held, then moved 11 px while still on the button: past the slop, nothing either.
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        hold()
+        touch(android.view.MotionEvent.ACTION_MOVE, cx + 11f * density, cy)
+        touch(android.view.MotionEvent.ACTION_UP, cx + 11f * density, cy)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(moreInfo.toString(), moreInfo.isEmpty())
+        assertTrue(calls.toString(), calls.isEmpty())
+        // Inside the slop, the hold still runs.
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        hold()
+        touch(android.view.MotionEvent.ACTION_MOVE, cx + 5f * density, cy)
+        touch(android.view.MotionEvent.ACTION_UP, cx + 5f * density, cy)
+        assertEquals(listOf("light.porch"), moreInfo)
+        assertTrue(calls.toString(), calls.isEmpty())
+    }
+
+    @Test
     fun theLightCardsCenterButtonRunsItsDoubleTapAndWaitsForItWithATap() {
         val card = LightCardView(ctx(), card("""{"type": "light", "entity": "light.porch", "double_tap_action": {"action": "more-info"}}"""))
         activity.setContentView(card)

@@ -341,6 +341,53 @@ class ActionGesturesTest {
     }
 
     @Test
+    fun aHeldPressThatSlidesOffTheCardRunsNothing() {
+        // HA's action handler: past the slop the press is a drag, held or not (cancel() before touchend). A real card:
+        // a tile with a hold, held 500 ms, then slid off and let go there.
+        store.putLocal(EntityState("light.porch", "on", mapOf("friendly_name" to "Porch")))
+        val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type": "tile", "entity": "light.porch", "hold_action": {"action": "more-info"}, "double_tap_action": {"action": "toggle"}}""",
+        )))
+        activity.setContentView(tile, ViewGroup.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT))
+        looper.idle()
+        touch(tile, MotionEvent.ACTION_DOWN, 250f, 20f)
+        after(ActionGestures.HOLD_MS + 50)
+        touch(tile, MotionEvent.ACTION_MOVE, 250f, 400f)
+        touch(tile, MotionEvent.ACTION_UP, 250f, 400f)
+        looper.idle()
+        after(1000)
+        assertEquals(emptyList<String>(), moreInfo)
+        assertEquals(emptyList<String>(), calls)
+        // Held and let go where it went down: the hold.
+        touch(tile, MotionEvent.ACTION_DOWN, 250f, 20f)
+        after(ActionGestures.HOLD_MS + 50)
+        touch(tile, MotionEvent.ACTION_UP, 250f, 20f)
+        looper.idle()
+        assertEquals(listOf("light.porch"), moreInfo)
+    }
+
+    @Test
+    fun bubbleCardKeepsAHoldInsideItsDeadZoneAndDropsItPast() {
+        // tap-actions.js: a hold survives a finger that moves up to 15 px (holdReleaseDeadZone), not past it.
+        val v = target(hold = true, style = ActionGestures.Style.BUBBLE)
+        ActionGestures.style(v, ActionGestures.Style.BUBBLE)
+        touch(v, MotionEvent.ACTION_DOWN)
+        after(ActionGestures.HOLD_MS + 50)
+        touch(v, MotionEvent.ACTION_MOVE, 50f, 62f)
+        touch(v, MotionEvent.ACTION_UP, 50f, 62f)
+        looper.idle()
+        assertEquals(listOf("hold"), events)
+        events.clear()
+        touch(v, MotionEvent.ACTION_DOWN)
+        after(ActionGestures.HOLD_MS + 50)
+        touch(v, MotionEvent.ACTION_MOVE, 50f, 70f)
+        touch(v, MotionEvent.ACTION_UP, 50f, 70f)
+        looper.idle()
+        after(1000)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
     fun withNoDoubleTapNoHandlerIsBound() {
         val v = target()
         v.bindDoubleTapAction(ctx(), null, null)

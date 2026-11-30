@@ -489,6 +489,11 @@ internal class BrightnessDialView(
      * hold and isn't also a tap.
      */
     private var held = false
+
+    /** The press on the light button moved past HA's touch slop or off the button: its release runs nothing. */
+    private var toggleCancelled = false
+    private var toggleDownX = 0f
+    private var toggleDownY = 0f
     private val holdCheck = Runnable {
         if (touchMode == TOUCH_TOGGLE && onHold != null) {
             held = true
@@ -614,6 +619,9 @@ internal class BrightnessDialView(
                 if (touchMode == TOUCH_NONE) return false
                 parent?.requestDisallowInterceptTouchEvent(true)
                 held = false
+                toggleCancelled = false
+                toggleDownX = event.x
+                toggleDownY = event.y
                 // The light button's hold, timed as HA times it (its release runs it).
                 if (touchMode == TOUCH_TOGGLE) postDelayed(holdCheck, ActionGestures.HOLD_MS)
                 if (touchMode == TOUCH_DRAG) {
@@ -627,8 +635,14 @@ internal class BrightnessDialView(
                 dragFraction = fractionAt(event.x, event.y)
                 onDragging?.invoke(dragPercent())
                 invalidate()
-            } else if (touchMode == TOUCH_TOGGLE && d > r * 0.6f) {
+            } else if (touchMode == TOUCH_TOGGLE &&
+                (d > r * 0.6f || hypot(event.x - toggleDownX, event.y - toggleDownY) > ActionGestures.TOUCH_SLOP_PX * resources.displayMetrics.density)
+            ) {
+                // HA's action handler on the button: a finger that moves past its slop (or off the button) is a drag,
+                // held or not, and its release runs nothing.
                 removeCallbacks(holdCheck)
+                held = false
+                toggleCancelled = true
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(holdCheck)
@@ -645,6 +659,7 @@ internal class BrightnessDialView(
                     // A hold runs on release. One path for a tap, a keyboard and TalkBack: performClick toggles; with a
                     // double tap, a touch's tap waits for a second one first.
                     TOUCH_TOGGLE -> when {
+                        toggleCancelled -> Unit
                         held -> if (enabled) onHold?.invoke()
                         d <= r * 0.6f -> ActionGestures.tapped(this, onDoubleTap?.let { dt -> { if (enabled) dt() } }) { performClick() }
                     }
