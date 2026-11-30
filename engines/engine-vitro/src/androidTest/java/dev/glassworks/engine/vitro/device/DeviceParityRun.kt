@@ -244,15 +244,19 @@ class DeviceParityRun {
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             var cap: Bitmap = shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
-            // A capture of one flat fill while the page holds cards is no capture (GeckoView's surface not composited
-            // yet: CI caught a whole screen black once): taken again for up to 10 s, and said so if it stays blank.
-            var blank = slotRects.isNotEmpty() && flat(cap, 0, 0, cap.width, cap.height)
+            // A capture of one flat fill in the color the page was opened with (pure black, or white for a light
+            // screen: a surface not composited yet, as CI caught once) while the page holds cards is no capture: taken
+            // again for up to 10 s, and said so if it stays blank. One flat fill of HA's own background is a drawn page
+            // whose cards draw nothing (a Mushroom card with no entity), on both sides alike.
+            fun blankOf(b: Bitmap) = slotRects.isNotEmpty() && b.getPixel(0, 0).let { it == Color.BLACK || it == Color.WHITE } &&
+                flat(b, 0, 0, b.width, b.height)
+            var blank = blankOf(cap)
             val tb = SystemClock.elapsedRealtime()
             while (blank && SystemClock.elapsedRealtime() - tb < 10_000) {
                 SystemClock.sleep(1000)
                 if (cap !== prev) cap.recycle()
                 cap = screenshot()
-                blank = flat(cap, 0, 0, cap.width, cap.height)
+                blank = blankOf(cap)
             }
             // Cards still changing between the last two screenshots (an animation, an island still drawing), and islands
             // still one flat fill: the report doesn't judge them (DeviceParityReportTest), as their capture is a moment.
