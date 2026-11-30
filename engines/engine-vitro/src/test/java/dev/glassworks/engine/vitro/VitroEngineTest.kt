@@ -1516,7 +1516,10 @@ class VitroEngineTest {
         val html = WebIslandCardView.buildIslandHtml(cardContext(), islandCard())
         assertTrue(html.contains("function vitroWatchFrontend(card, env) {"))
         assertTrue(html.contains("const VITRO_FRONTEND_TAG = /^(?:ha|hui|state|more-info)-"))
-        assertTrue(html.contains("vitroWatchFrontend(cardEl, { report: (tags, cards) => sendBridge({ type: 'needsFrontend', tags, cards }) });"))
+        // The report goes over the bridge, and the page says so on `window.__vitroIsland` (the parity harness's shot
+        // waits for it there).
+        assertTrue(html.contains("vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; sendBridge({ type: 'needsFrontend', tags, cards }); } });"))
+        assertTrue(html.contains("const vitroIslandState = window.__vitroIsland = {"))
         assertTrue("the watch is defined before the card's scripts run", html.indexOf("function vitroWatchFrontend") < html.indexOf("<div id=\"mount\">"))
         assertFalse("nothing in it ends the script element", WebIslandCardView.FRONTEND_WATCH_JS.contains("</script", ignoreCase = true))
 
