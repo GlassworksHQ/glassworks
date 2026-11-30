@@ -149,10 +149,11 @@ tasks.withType<Test>().configureEach {
                 .withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
-    // The device parity comparison lists the cards it couldn't compare in its failure: CI's log shows the whole message.
-    if (project.findProperty("vitroDeviceParity") != null) {
-        testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    }
+    // A failure's whole message reaches CI's log, which keeps no test reports: the device parity comparison lists the
+    // cards it couldn't compare there, and a timed-out wait says what happened instead (HaDashboardClientTest's
+    // reconnect waits print the connections' timeline and the client's threads, #1132). Gradle's default prints only
+    // the exception's class and line.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     // Native graphics renders every case at three panel sizes: give it room.
     maxHeapSize = "2g"
 }

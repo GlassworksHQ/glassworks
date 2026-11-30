@@ -43,7 +43,8 @@ class HaDashboardClientTest {
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
 
 
-    private class RecordingListener : HaDashboardClient.Listener {
+    /** Records what the client tells its listener; [mark] puts connects and drops on the server's timeline too. */
+    private class RecordingListener(private val mark: (String) -> Unit) : HaDashboardClient.Listener {
         val connected = CopyOnWriteArrayList<String>()
         val authRequired = AtomicInteger(0)
         val dashboards = CopyOnWriteArrayList<List<DashboardSummary>>()
@@ -56,7 +57,10 @@ class HaDashboardClientTest {
         val users = CopyOnWriteArrayList<JSONObject>()
         val refused = CopyOnWriteArrayList<String?>()
 
-        override fun onConnected(haVersion: String) { connected += haVersion }
+        override fun onConnected(haVersion: String) {
+            connected += haVersion
+            mark("client connected (${connected.size})")
+        }
         override fun onAuthRequired() { authRequired.incrementAndGet() }
         override fun onDashboards(dashboards: List<DashboardSummary>) { this.dashboards += dashboards }
         override fun onResources(resources: List<LovelaceResource>) { this.resources += resources }
@@ -67,6 +71,7 @@ class HaDashboardClientTest {
         @Volatile var duringDisconnect: (() -> Unit)? = null
         override fun onDisconnected(reason: String) {
             disconnected += reason
+            mark("client disconnected: $reason")
             duringDisconnect?.also { duringDisconnect = null }?.invoke()
         }
         override fun onUserTheme(themeName: String?, dark: Boolean?) { userThemes += themeName to dark }
@@ -78,7 +83,7 @@ class HaDashboardClientTest {
 
     private val server = FakeHaServer()
     private val store = EntityStore()
-    private val listener = RecordingListener()
+    private val listener = RecordingListener(server::mark)
     private val clients = CopyOnWriteArrayList<HaDashboardClient>()
     private val tokenCalls = CopyOnWriteArrayList<Boolean>()
 
@@ -157,18 +162,21 @@ class HaDashboardClientTest {
     }
 
     /**
-     * Waits for the client's [n]th connection. A timeout says what the client did instead: how far it got, why each
-     * connection ended, and where its reader thread is (a reader that died or hangs never reconnects).
+     * Waits for the client's [n]th connection, and for [cond] ([what]) once it is made: what that connection should
+     * have sent or delivered by then. Every reconnect wait in this class goes through here. A timeout says what the
+     * client did instead: the server's timeline (each connect, `auth_ok`, drop and close, with its time), why each
+     * connection ended, whether [cond] held, and where the client's threads are (a reader that died, hangs or still
+     * sleeps in its backoff never reconnects).
      */
-    private fun awaitConnection(n: Int, timeoutMs: Long = 15_000) {
+    private fun awaitConnection(n: Int, what: String = "", timeoutMs: Long = 15_000, cond: () -> Boolean = { true }) {
+        val label = if (what.isEmpty()) "connection $n" else "connection $n, $what"
         try {
-            awaitCondition("connection $n", timeoutMs = timeoutMs) { listener.connected.size == n }
+            awaitCondition(label, timeoutMs = timeoutMs) { listener.connected.size == n && cond() }
         } catch (e: AssertionError) {
-            val reader = Thread.getAllStackTraces().entries.filter { it.key.name == "vitro-ha-ws" }
-                .joinToString("\n") { (t, stack) -> "${t.state}\n    " + stack.joinToString("\n    ") }
             throw AssertionError(
-                "${e.message}: ${listener.connected.size} connected, ${server.connectUrls.size} attempts, " +
-                    "dropped: ${listener.disconnected}, reader: ${reader.ifEmpty { "none" }}",
+                "${e.message}: ${listener.connected.size} connected, " +
+                    (if (what.isEmpty()) "" else "$what: ${runCatching(cond).getOrElse { it.toString() }}, ") +
+                    "dropped: ${listener.disconnected}, server: ${server.describe()}, threads:\n${haClientThreads()}",
                 e,
             )
         }
@@ -865,7 +873,9 @@ class HaDashboardClientTest {
         c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door"), first = setOf("sensor.kitchen_temp"), additive = true)
         awaitCondition("the added id") { server.commands("subscribe_entities").size == 3 }
         server.dropConnection()
-        awaitCondition("reconnected", timeoutMs = 15_000) { server.sockets.size == 2 && server.sockets[1].received.count { it.optString("type") == "subscribe_entities" } == 2 }
+        awaitConnection(2, "both parts on it") {
+            server.sockets.size == 2 && server.sockets[1].received.count { it.optString("type") == "subscribe_entities" } == 2
+        }
         readerBarrier(c)
         val again = server.sockets[1].received.filter { it.optString("type") == "subscribe_entities" }
         assertEquals("the view on screen first", setOf("sensor.kitchen_temp"), ids(again[0]))
@@ -1373,7 +1383,7 @@ class HaDashboardClientTest {
         readerBarrier(c)
         assertEquals(1, server.commands("lovelace/config").size)
         server.dropConnection()
-        awaitCondition("reconnected") { server.connectUrls.size == 2 && server.commands("subscribe_entities").size == 2 }
+        awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
         // Only the first connection's startup request: nothing for the fallback page's "dashboard".
         assertEquals(1, server.commands("lovelace/config").size)
         // Reclaiming the dashboard shown before fetches it, since refetches were skipped meanwhile.
@@ -1487,7 +1497,7 @@ class HaDashboardClientTest {
         server.dropConnection() // EOF, no error
         awaitCondition("disconnect reported") { listener.disconnected.isNotEmpty() }
         assertEquals("Closed by Home Assistant", listener.disconnected[0])
-        awaitCondition("reconnected") { server.connectUrls.size == 2 }
+        awaitConnection(2)
     }
 
     @Test
@@ -1632,7 +1642,7 @@ class HaDashboardClientTest {
         assertTrue(listener.disconnected[0], listener.disconnected[0].contains("Connection refused"))
         // After the 1 s backoff it connects once the server is back.
         server.refuseConnections = false
-        awaitCondition("reconnect", timeoutMs = 15_000) { listener.connected.isNotEmpty() }
+        awaitConnection(1)
     }
 
     // ---- Registries for web islands ----
@@ -1795,7 +1805,7 @@ class HaDashboardClientTest {
         awaitCondition("the display data") { HaDisplay.deviceName("dev-1") == "Ball Lamp" }
         server.deviceRegistry = JSONArray("""[{"id": "dev-1", "name": "Ceiling Lamp"}]""")
         server.dropConnection()
-        awaitCondition("the second snapshot", timeoutMs = 15_000) { atSnapshot.size == 2 }
+        awaitConnection(2, "the second snapshot") { atSnapshot.size == 2 }
         assertEquals("the same Home Assistant's names stay while the snapshot draws", "Ball Lamp", atSnapshot[1])
         // Then the new connection's answer replaces them.
         awaitCondition("the new name") { HaDisplay.deviceName("dev-1") == "Ceiling Lamp" }
@@ -1859,7 +1869,7 @@ class HaDashboardClientTest {
         awaitCondition("the registries") { sets.size == 1 }
         server.floorRegistry = null // an older Home Assistant: no floors, the others still go out
         server.dropConnection()
-        awaitCondition("the registries again", timeoutMs = 15_000) { sets.size == 2 }
+        awaitConnection(2, "the registries again") { sets.size == 2 }
         assertEquals(0, sets[1].getJSONObject("floors").length())
         assertEquals("Ball Lamp", sets[1].getJSONObject("devices").getJSONObject("dev-1").getString("name"))
         assertNotNull(server.eventSubscriptionId("entity_registry_updated"))
@@ -1872,7 +1882,7 @@ class HaDashboardClientTest {
         connected(dashboardPath = "wall-test")
         awaitCondition("entities") { store.size() == 4 }
         server.dropConnection()
-        awaitCondition("second connection", timeoutMs = 15_000) { listener.connected.size == 2 && server.commands("subscribe_entities").size == 2 }
+        awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
         assertEquals(2, server.connectUrls.size)
         assertEquals(2, server.commands("auth").size)
         awaitCondition("second config") { listener.configs.size == 2 }
@@ -1929,7 +1939,7 @@ class HaDashboardClientTest {
         assertNotNull(todos.poll(10, TimeUnit.SECONDS))
 
         server.dropConnection()
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 }
+        awaitConnection(2)
         // The new connection carries all three again, each under a new id, with the same request.
         awaitCondition("resubscribed") {
             server.sockets.last().received.map { it.optString("type") }
@@ -1968,17 +1978,14 @@ class HaDashboardClientTest {
         Thread.sleep(200)
         assertTrue(errors.isEmpty())
         server.refuseConnections = false
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 }
         // The held template goes out at the end of the new connection's start-up (resendHeld), after onConnected: wait
         // for it on the wire, on the connection it went out on, before reading what it rendered.
+        awaitConnection(2, "the held template sent") { server.sockets.last().received.any { it.optString("type") == "render_template" } }
         val socket = server.sockets.last()
         fun sent() = socket.received.count { it.optString("type") == "render_template" }
-        awaitCondition("the held template sent", timeoutMs = 15_000) { sent() > 0 }
         assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
         // Once: nothing else on this connection (the start-up's last steps, the todo list going out) sends it again.
-        awaitCondition("the held todo list sent", timeoutMs = 15_000) {
-            socket.received.any { it.optString("type") == "todo/item/subscribe" }
-        }
+        awaitConnection(2, "the held todo list sent") { socket.received.any { it.optString("type") == "todo/item/subscribe" } }
         Thread.sleep(200)
         assertEquals(1, sent())
         assertNull("rendered once", rendered.poll(200, TimeUnit.MILLISECONDS))
@@ -1993,16 +2000,29 @@ class HaDashboardClientTest {
         val rendered = LinkedBlockingQueue<String>()
         listener.duringDisconnect = { c.subscribeTemplate("{{ 1 + 1 }}") { rendered.put(it) } }
         server.dropConnection()
-        awaitConnection(2)
+        awaitConnection(2, "the held template sent") { server.sockets.last().received.any { it.optString("type") == "render_template" } }
         val socket = server.sockets.last()
         fun sent() = socket.received.count { it.optString("type") == "render_template" }
-        awaitCondition("the held template sent", timeoutMs = 15_000) { sent() > 0 }
         assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
         Thread.sleep(200)
         assertEquals("sent once on the new connection", 1, sent())
         assertEquals("and nowhere else", 1, server.commands("render_template").size)
         assertNull("rendered once", rendered.poll(200, TimeUnit.MILLISECONDS))
         assertEquals(1, c.heldCount())
+    }
+
+    @Test
+    fun aThrowWhileTheConnectionEndsIsReportedAndTheClientStillReconnects() {
+        // #1132: a throw as a connection ended (failOutstanding's copy of the pending requests, racing a failed send)
+        // left the reader's loop and ended its thread, so the client never connected again. Whatever throws there is
+        // reported, and the reader goes on to reconnect.
+        val contained = CopyOnWriteArrayList<String>()
+        VitroFailures.listener = { where, _, _ -> contained += where }
+        connected()
+        listener.duringDisconnect = { throw IllegalStateException("a bug while the connection ends") }
+        server.dropConnection()
+        awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
+        assertEquals(listOf("socket disconnect"), contained.toList())
     }
 
     @Test
@@ -2014,7 +2034,7 @@ class HaDashboardClientTest {
         val stop = c.subscribeTemplate("{{ 1 + 1 }}") {}
         stop()
         server.refuseConnections = false
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 && server.commands("subscribe_entities").size == 2 }
+        awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
         Thread.sleep(200)
         assertTrue(server.commands("render_template").isEmpty())
         assertEquals(0, c.heldCount())
@@ -2028,7 +2048,7 @@ class HaDashboardClientTest {
         awaitCondition("refused") { errors.size == 1 }
         assertEquals("unknown_command", errors.single()?.optString("code"))
         server.dropConnection()
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 && server.commands("subscribe_entities").size == 2 }
+        awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
         Thread.sleep(200)
         assertEquals(1, server.commands("acme/unknown_subscribe").size)
         assertEquals(1, errors.size)
@@ -2047,7 +2067,7 @@ class HaDashboardClientTest {
         server.pushEvent(server.lastId("render_template")!!, JSONObject().put("result", "more"))
         assertEquals("more" to false, events.poll(10, TimeUnit.SECONDS))
         server.dropConnection()
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 }
+        awaitConnection(2)
         assertEquals("the new connection's first event starts the stream over", "21.5 °C" to true, events.poll(10, TimeUnit.SECONDS))
         assertEquals(2, built.get())
         assertEquals("window 2", server.sockets.last().received.single { it.optString("type") == "render_template" }.getString("template"))
@@ -2060,7 +2080,7 @@ class HaDashboardClientTest {
         c.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", "todo.once"), {}, {}, resubscribe = false)
         awaitCondition("sent") { server.commands("todo/item/subscribe").size == 1 }
         server.dropConnection()
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 && server.commands("subscribe_entities").size == 2 }
+        awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
         Thread.sleep(200)
         assertEquals(1, server.commands("todo/item/subscribe").size)
     }

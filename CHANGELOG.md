@@ -108,6 +108,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
+  Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
+  restarted. It now reconnects every time.
 - **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
   shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
   A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
