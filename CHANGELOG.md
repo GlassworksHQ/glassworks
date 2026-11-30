@@ -116,6 +116,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   pixel lower and further right than in Home Assistant, and cards are no longer a pixel taller on panels that scale
   the screen by 1.5, such as the S1. The "Configuration error" and "Entity not found" cards now tint their text with
   the card's color, as Home Assistant does, so the text no longer looks bolder.
+- **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
+  than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
+  narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.
+- **Vitro's entities cards look more like Home Assistant's.** With Vitro on, on/off switches use Home Assistant's
+  colors, with a lighter dot on a darker track. In a narrow card, a name with no room left shows its first letters
+  instead of a lone "…", and a long state runs to the card's edge instead of being cut short. A button you can't
+  press, such as an unavailable lock's, is dimmed.
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error

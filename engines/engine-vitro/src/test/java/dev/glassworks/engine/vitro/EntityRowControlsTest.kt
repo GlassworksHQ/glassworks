@@ -411,6 +411,9 @@ class EntityRowControlsTest {
         presses.forEach { it.performClick() }
         assertEquals(listOf("scene.turn_on", "button.press", "input_button.press"), calls())
         assertFalse("an unavailable entity's button is disabled", presses.last().isEnabled)
+        // Web Awesome's `:host([disabled]) { opacity: 0.5 }`, which HA's `.button.disabled { opacity: 1 }` doesn't undo.
+        assertEquals("…and drawn at half opacity", 0.5f, presses.last().alpha, 0f)
+        assertEquals("an enabled one is opaque", 1f, presses.first().alpha, 0f)
         assertTrue("a button never opens the row's more-info", moreInfo.isEmpty())
     }
 
