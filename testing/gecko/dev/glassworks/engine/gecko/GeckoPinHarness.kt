@@ -89,6 +89,10 @@ class GeckoPinHarness(
     val loadingBar: dev.glassworks.setup.LoadingBar
         get() = rootChildren().filterIsInstance<dev.glassworks.setup.LoadingBar>().single()
 
+    /** The old page's picture, held over the page through a page change. */
+    val pageHold: dev.glassworks.setup.PageHold
+        get() = rootChildren().filterIsInstance<dev.glassworks.setup.PageHold>().single()
+
     /** The loading screen's title and detail, once its cross-fade has run. */
     fun loadingTexts(): List<String> {
         advance(1_000)

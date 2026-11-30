@@ -320,7 +320,10 @@ class VitroEngine(
         private val fallbackHost = object : PageHost {
             override fun onPageStart(url: String) { if (fallbackInFront()) host.onPageStart(url) }
             override fun onPageStop(success: Boolean) { if (fallbackInFront()) host.onPageStop(success) }
-            override fun onFirstPaint() { if (fallbackInFront()) host.onFirstPaint() }
+            override fun onFirstPaint() {
+                fallbackPainted = true
+                if (fallbackInFront()) host.onFirstPaint()
+            }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
                 if (url != null) fallbackLocation = url
@@ -414,6 +417,12 @@ class VitroEngine(
 
         /** False until the fallback page shows a page: then the next one starts it over, without that page's history. */
         private var fallbackFresh = true
+
+        /**
+         * The fallback has painted a page since [openInFallback] last gave it a fresh session: until then a capture of it
+         * would be an empty page, and [capture] answers null instead (the core then shows its connecting screen).
+         */
+        private var fallbackPainted = false
 
         private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
 
@@ -1242,10 +1251,14 @@ class VitroEngine(
             fallbackPage?.post(message)
         }
 
+        // The native dashboard stays drawn through a page change (a view switch, another dashboard loading): only the
+        // web fallback, a browser, paints a new document's first screen before it's ready.
+        override val keepsPageThroughLoad: Boolean get() = !fallbackInFront()
+
         override fun capture(done: (Bitmap?) -> Unit) {
             val activeFallback = fallbackPage
             if (activeFallback != null && activeFallback.view.visibility == View.VISIBLE) {
-                activeFallback.capture(done)
+                if (fallbackPainted) activeFallback.capture(done) else main.post { done(null) }
                 return
             }
             main.post {
@@ -1385,6 +1398,7 @@ class VitroEngine(
             // Each page Vitro sends the fallback starts with no history: Back goes through this page's own, then Vitro's.
             if (!fallbackFresh) fp.restart()
             fallbackFresh = false
+            fallbackPainted = false
             fp.load(url)
         }
 

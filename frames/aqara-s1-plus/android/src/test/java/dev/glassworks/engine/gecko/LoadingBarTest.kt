@@ -193,6 +193,7 @@ class LoadingBarTest {
         val bar = h.loadingBar
         val kids = h.rootChildren()
         assertEquals("over the page and the connecting screen", kids.indexOfFirst { it is dev.glassworks.setup.LoadingOverlay } + 1, kids.indexOf(bar))
+        assertEquals("the held picture right over the page", 1, kids.indexOf(h.pageHold))
         assertEquals(android.view.Gravity.TOP, (bar.layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
         assertEquals(-1, bar.layoutParams.width)
         assertEquals((3 * h.activity.resources.displayMetrics.density).toInt(), bar.layoutParams.height)
@@ -204,5 +205,174 @@ class LoadingBarTest {
         val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 100f, 1f, 0)
         assertFalse("a touch on the bar goes to the page", bar.dispatchTouchEvent(down))
         down.recycle()
+    }
+
+    // ---- the sweep follows the window (review: an activity that goes leaves no animator running)
+
+    @Test
+    fun `the sweep stops when the bar leaves its window and starts again when it comes back up`() = harness().use { h ->
+        h.shown()
+        h.progress.onPageStart(h.session, other)
+        h.advance(delay)
+        val bar = h.loadingBar
+        assertTrue(bar.isShowing)
+        assertTrue(bar.sweeping)
+        val root = bar.parent as android.view.ViewGroup
+        val at = root.indexOfChild(bar)
+        val lp = bar.layoutParams
+        root.removeView(bar)
+        assertFalse("detached: no sweep", bar.sweeping)
+        root.addView(bar, at, lp)
+        assertTrue("back while still up: sweeping again", bar.sweeping)
+        h.ready(other)
+        h.advance(1_000)
+        assertFalse(bar.sweeping)
+        root.removeView(bar)
+        root.addView(bar, at, lp)
+        assertFalse("back while hidden: no sweep", bar.sweeping)
+    }
+
+    @Test
+    fun `a recreated activity leaves the old bar's sweep stopped`() = harness().use { h ->
+        h.shown()
+        h.progress.onPageStart(h.session, other)
+        h.advance(delay)
+        val old = h.loadingBar
+        assertTrue(old.sweeping)
+        h.controller.recreate()
+        h.idle()
+        assertFalse("the old activity's bar has no animator running", old.sweeping)
+    }
+
+    // ---- the fallback and the sign-in page (review)
+
+    @Test
+    fun `the fallback on Home Assistant's sign-in page doesn't make it a page to keep`() = harness().use { h ->
+        val authUrl = "$base/auth/authorize?client_id=x"
+        h.progress.onPageStart(h.session, authUrl)
+        h.navigation.onLocationChange(h.session, authUrl, mutableListOf(), false)
+        h.progress.onPageStop(h.session, true)
+        h.advance(MainActivity.READY_FALLBACK_MS)
+        assertFalse("the fallback showed the sign-in page", h.loading.isShowing)
+        h.progress.onPageStart(h.session, dash)
+        assertTrue("the dashboard after it gets the connecting screen", h.loading.isShowing)
+        h.advance(delay * 4)
+        assertFalse(h.loadingBar.isShowing)
+        assertFalse(h.pageHold.isShowing)
+    }
+
+    @Test
+    fun `the fallback on a dashboard makes it a page to keep`() = harness().use { h ->
+        h.progress.onPageStart(h.session, dash)
+        h.navigation.onLocationChange(h.session, dash, mutableListOf(), false)
+        h.progress.onPageStop(h.session, true)
+        h.advance(MainActivity.READY_FALLBACK_MS)
+        assertFalse(h.loading.isShowing)
+        h.progress.onPageStart(h.session, other)
+        h.advance(delay)
+        assertFalse(h.loading.isShowing)
+        assertTrue(h.loadingBar.isShowing)
+    }
+
+    // ---- a browser's page change holds a picture of the old page (review)
+
+    @Test
+    fun `a browser's page change holds a picture of the old page until the new one is ready`() = harness().use { h ->
+        h.shown()
+        assertEquals(0, GeckoShadows.captures)
+        h.progress.onPageStart(h.session, other)
+        h.idle()
+        assertEquals("one picture, at the page change", 1, GeckoShadows.captures)
+        val picture = GeckoShadows.captured.single()
+        assertTrue("the old page held on screen", h.pageHold.isShowing)
+        assertFalse(h.loading.isShowing)
+        // The new document paints its launch screen under the picture; the bar comes as before.
+        h.content.onFirstContentfulPaint(h.session)
+        h.advance(delay)
+        assertTrue(h.pageHold.isShowing)
+        assertTrue(h.loadingBar.isShowing)
+        // A redirect of the same change takes no second picture (it would be of the new document).
+        h.progress.onPageStart(h.session, "$other?external_auth=1")
+        h.idle()
+        assertEquals(1, GeckoShadows.captures)
+        h.progress.onPageStop(h.session, true)
+        h.advance(1_000)
+        assertTrue("the document loaded, the frontend isn't drawn yet", h.pageHold.isShowing)
+        h.ready(other)
+        h.advance(1_000)
+        assertFalse("ready: the picture fades into the new page", h.pageHold.isShowing)
+        assertFalse(h.loadingBar.isShowing)
+        assertTrue("the picture's memory goes with it", picture.isRecycled)
+        assertTrue(h.logs("Glassworks").any { it.startsWith("Page held on screen") })
+    }
+
+    @Test
+    fun `no picture of the page means the connecting screen for that change, never a blank page`() = harness().use { h ->
+        h.shown()
+        GeckoShadows.capture = "fail"
+        h.progress.onPageStart(h.session, other)
+        h.idle()
+        assertFalse(h.pageHold.isShowing)
+        assertTrue(h.loading.isShowing)
+        assertEquals(listOf("Glassworks", "Connecting to Home Assistant · 192.0.2.10"), h.loadingTexts())
+        h.advance(delay * 4)
+        assertFalse(h.loadingBar.isShowing)
+        assertTrue(h.logs("Glassworks").any { it.startsWith("No picture of the page: connecting screen") })
+    }
+
+    @Test
+    fun `a picture that takes too long means the connecting screen, and comes to nothing when it's late`() = harness().use { h ->
+        h.shown()
+        GeckoShadows.capture = "never"
+        h.progress.onPageStart(h.session, other)
+        h.advance(MainActivity.HOLD_CAPTURE_MS - 1)
+        assertFalse("the old page is still in the browser's view meanwhile", h.loading.isShowing)
+        h.advance(1)
+        assertTrue(h.loading.isShowing)
+        assertFalse(h.pageHold.isShowing)
+        assertTrue(h.logs("Glassworks").any { it.startsWith("No picture of the page within 100 ms") })
+        // The page is ready: the screen goes as on any first load, and the next change holds a picture again.
+        h.ready(other)
+        h.advance(1_000)
+        assertFalse(h.loading.isShowing)
+        GeckoShadows.capture = "picture"
+        h.progress.onPageStart(h.session, dash)
+        h.idle()
+        assertTrue(h.pageHold.isShowing)
+        assertFalse(h.loading.isShowing)
+    }
+
+    @Test
+    fun `a failed page change drops the picture for the unreachable screen`() = harness().use { h ->
+        h.shown()
+        h.progress.onPageStart(h.session, other)
+        h.idle()
+        val picture = GeckoShadows.captured.single()
+        assertTrue(h.pageHold.isShowing)
+        h.progress.onPageStop(h.session, false)
+        assertFalse(h.pageHold.isShowing)
+        assertTrue(picture.isRecycled)
+        assertTrue(h.loading.state is dev.glassworks.setup.LoadingOverlay.State.Unreachable)
+    }
+
+    @Test
+    fun `the held picture goes with the 15 s fallback too`() = harness().use { h ->
+        h.shown()
+        h.progress.onPageStart(h.session, other)
+        h.progress.onPageStop(h.session, true)
+        h.idle()
+        assertTrue(h.pageHold.isShowing)
+        h.advance(MainActivity.READY_FALLBACK_MS + 1_000)
+        assertFalse(h.pageHold.isShowing)
+        assertFalse(h.loading.isShowing)
+    }
+
+    @Test
+    fun `the first load takes no picture`() = harness().use { h ->
+        h.progress.onPageStart(h.session, dash)
+        h.idle()
+        assertEquals(0, GeckoShadows.captures)
+        assertFalse(h.pageHold.isShowing)
+        assertTrue(h.loading.isShowing)
     }
 }

@@ -51,6 +51,7 @@ import dev.glassworks.settings.SettingsMenu
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.holdingPanes
 import dev.glassworks.setup.PaneStepFacts
@@ -76,6 +77,8 @@ open class MainActivity : Activity() {
     private lateinit var loadingOverlay: LoadingOverlay
     /** The top edge's loading bar, for a page change over a page already shown ([LoadingBar]). */
     private lateinit var loadingBar: LoadingBar
+    /** The old page's picture, held through a browser engine's page change ([PageHold]). */
+    private lateinit var pageHold: PageHold
     private lateinit var settingsOverlay: KioskSettingsOverlay
     /** The panes' layers over the dashboard, bottom first ([AppParts.overlays]). */
     private var overlays: List<PaneOverlay> = emptyList()
@@ -285,6 +288,7 @@ open class MainActivity : Activity() {
         }
         loadingOverlay = LoadingOverlay(this, glassworks.frame.bootRest).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
+        pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
         setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this)).apply {
             onUsePanel = ::onUsePanelLogin
@@ -305,7 +309,8 @@ open class MainActivity : Activity() {
         wifiStatus = ImprovWifiStatus(this)
         root = android.widget.FrameLayout(this)
         setContentView(root.apply {
-            // startSession adds the page at index 0, under everything.
+            // startSession adds the page at index 0, under everything. The old page's picture goes right over it.
+            addView(pageHold, android.widget.FrameLayout.LayoutParams(-1, -1))
             addView(loadingOverlay, android.widget.FrameLayout.LayoutParams(-1, -1)) // under the setup screen
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
@@ -701,7 +706,8 @@ open class MainActivity : Activity() {
             if (frontendLoading && waited < LAUNCH_FALLBACK_MS) handler.postDelayed(this, LAUNCH_FALLBACK_MS - waited)
             else {
                 page?.post(JSONObject().put("type", "revealLaunch"))
-                pageShown = true
+                // Home Assistant's sign-in page is no page to keep, as in onPageReady.
+                pageShown = !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase)
                 hideConnecting(if (frontendLoading) "fallback 45 s, the frontend still loading" else "fallback 15 s, no word from the page")
             }
         }
@@ -717,6 +723,7 @@ open class MainActivity : Activity() {
     private fun hideConnecting(reason: String) {
         glassworks.afterFirstFrame.reached("connecting screen hidden: $reason")
         hideLoadingBar(reason)
+        dropHold(fade = true)
         if (!loadingOverlay.isShowing) return
         val since = if (pageStartedAt > 0) " (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)" else ""
         Log.i(TAG, "Connecting screen hidden: $reason$since")
@@ -736,6 +743,57 @@ open class MainActivity : Activity() {
         pageShown = false
         hideLoadingBar(null)
         loadingOverlay.show(s)
+        dropHold(fade = false) // under the screen now
+    }
+
+    /** Which picture request is current: an answer to an older one is dropped. */
+    private var holdAsked = 0
+    /** A picture of the page is asked for and hasn't come yet. */
+    private var holdWaiting = false
+    /** The page change the picture is for, for the connecting screen if it doesn't come. */
+    private var holdUrl = ""
+
+    /** No picture in time: this page change gets the connecting screen, never a blank page. */
+    private val holdTimeout = Runnable {
+        if (!holdWaiting) return@Runnable
+        Log.i(TAG, "No picture of the page within $HOLD_CAPTURE_MS ms: connecting screen for this page change")
+        showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(holdUrl)))
+    }
+
+    /**
+     * A browser engine's page change over a page on screen: the old page stays in view until the new document paints
+     * its first screen, so a picture of it taken now ([dev.glassworks.engine.Page.capture]) holds it on screen until the
+     * new page is ready. No picture within [HOLD_CAPTURE_MS] (or none at all) means the connecting screen instead.
+     */
+    private fun holdPage(url: String) {
+        val p = page ?: return
+        if (pageHold.isShowing) { pageHold.keep(); return } // a redirect, or a change while the last one fades out
+        if (holdWaiting) return
+        val asked = ++holdAsked
+        holdWaiting = true
+        holdUrl = url
+        val since = SystemClock.uptimeMillis()
+        handler.postDelayed(holdTimeout, HOLD_CAPTURE_MS)
+        dev.glassworks.engine.PageCapture.capture(p) { b ->
+            if (asked != holdAsked || !holdWaiting || isDestroyed) { b?.recycle(); return@capture }
+            holdWaiting = false
+            handler.removeCallbacks(holdTimeout)
+            if (b == null) {
+                Log.i(TAG, "No picture of the page: connecting screen for this page change")
+                showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(holdUrl)))
+            } else {
+                Log.i(TAG, "Page held on screen (picture in ${SystemClock.uptimeMillis() - since} ms)")
+                pageHold.show(b)
+            }
+        }
+    }
+
+    /** The held picture goes (and any request for one is forgotten): faded into the ready page, or at once. */
+    private fun dropHold(fade: Boolean) {
+        holdAsked++
+        holdWaiting = false
+        handler.removeCallbacks(holdTimeout)
+        pageHold.hide(fade)
     }
 
     /** [showLoadingBar] is waiting its [LOADING_BAR_DELAY_MS]. */
@@ -1363,6 +1421,7 @@ open class MainActivity : Activity() {
             Log.e(TAG, "Content process ${if (killed) "killed" else "crashed"}; restarting session")
             handler.post {
                 pageShown = false // a new session: the page is gone
+                dropHold(fade = false)
                 page?.restart()
                 loadDashboard()
             }
@@ -1424,8 +1483,10 @@ open class MainActivity : Activity() {
             if (url.startsWith("http") && !(authRedirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, prefs.haBase))) {
                 if (pageShown && !loadingOverlay.isShowing) {
                     // A page change over a page on screen: keep it, as a browser does, with the bar if it takes a moment.
+                    // A browser's next document paints its own first screen before it's ready: hold a picture of this one.
+                    if (page?.keepsPageThroughLoad == false) holdPage(url)
                     // A burst of starts keeps the first one's delay, and a bar already up stays up.
-                    if (!loadingBar.isShowing && !loadingBarDue) {
+                    if (!loadingOverlay.isShowing && !loadingBar.isShowing && !loadingBarDue) {
                         loadingBarDue = true
                         handler.postDelayed(showLoadingBar, LOADING_BAR_DELAY_MS)
                     }
@@ -1701,6 +1762,8 @@ open class MainActivity : Activity() {
          * at once (Vitro's switch to another view of the dashboard on screen) shows nothing at all. Public for tests.
          */
         const val LOADING_BAR_DELAY_MS = 180L
+        /** How long a browser engine's picture of the page may take before a page change gets the connecting screen. Public for tests. */
+        const val HOLD_CAPTURE_MS = 100L
         private const val SETUP_TICK_MS = 2_000L
         private const val SETTINGS_TICK_MS = 2_000L
         /** The [dev.glassworks.screen.ScreenPolicy.stayOn] reason while setup or the connecting screen is up (#449). */

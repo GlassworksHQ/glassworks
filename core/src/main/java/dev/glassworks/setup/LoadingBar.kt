@@ -58,20 +58,7 @@ class LoadingBar(context: Context) : FrameLayout(context) {
         animate().cancel()
         visibility = View.VISIBLE
         animate().alpha(1f).setDuration(FADE_IN_MS).start()
-        if (sweep == null) {
-            sweep = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = SWEEP_MS
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator()
-                addUpdateListener {
-                    val w = width.toFloat()
-                    val lw = light.width.toFloat()
-                    // From just off the left edge to just off the right one.
-                    light.translationX = -lw + (w + lw) * (it.animatedValue as Float)
-                }
-                start()
-            }
-        }
+        startSweep()
     }
 
     /** Fades out, then stops the sweep: nothing runs while it's hidden. */
@@ -82,16 +69,50 @@ class LoadingBar(context: Context) : FrameLayout(context) {
         animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
             if (!isShowing) {
                 visibility = View.GONE
-                sweep?.cancel()
-                sweep = null
+                stopSweep()
             }
         }.start()
+    }
+
+    /** The sweep is running (tests). */
+    val sweeping get() = sweep != null
+
+    /** The sweep runs only while the bar is up and in a window: an activity that goes leaves no animator running. */
+    private fun startSweep() {
+        if (sweep != null || !isShowing || !isAttachedToWindow) return
+        sweep = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = SWEEP_MS
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                val w = width.toFloat()
+                val lw = light.width.toFloat()
+                // From just off the left edge to just off the right one.
+                light.translationX = -lw + (w + lw) * (it.animatedValue as Float)
+            }
+            start()
+        }
+    }
+
+    private fun stopSweep() {
+        sweep?.cancel()
+        sweep = null
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startSweep() // back in a window while still up
+    }
+
+    override fun onDetachedFromWindow() {
+        stopSweep()
+        super.onDetachedFromWindow()
     }
 
     /** For the mock-ups: the light held at [p] of its sweep (0 off the left edge, 1 off the right). */
     fun previewAt(p: Float) {
         isShowing = true
-        sweep?.cancel(); sweep = null
+        stopSweep()
         animate().cancel()
         visibility = View.VISIBLE
         alpha = 1f

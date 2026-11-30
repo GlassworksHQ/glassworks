@@ -503,6 +503,10 @@ class RecordingPage(activity: Activity) : Page {
     override fun goBack() { backs++ }
     override fun restart() { restarts++ }
     override fun post(message: JSONObject) { posted += message }
+
+    /** What [capture] answers (null: no picture). */
+    var picture: android.graphics.Bitmap? = null
+    override fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(picture)
 }
 
 /**
