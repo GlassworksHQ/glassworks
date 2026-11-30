@@ -413,6 +413,86 @@ ID = re.compile(r"\b([a-z_]+\.[a-z0-9_]+)\b")
 DOMAINS = set(H._domains())
 
 
+class Conditions(unittest.TestCase):
+    """subscribe_condition as core answers it (websocket_api/commands.py, handle_subscribe_condition): checked on the
+    served states, and checked again on each change, with an event only when the answer changes. The frontend shows a
+    conditional card or row as core last said, so a transition case's reference depends on it."""
+
+    class Hub:
+        def __init__(self):
+            import threading
+            self.lock, self.states, self.conns = threading.Lock(), {}, set()
+
+    class Conn(Conn):
+        def __init__(self, hub):
+            super().__init__()
+            self.hub, self.entity_subs, self.event_subs, self.webrtc = hub, [], {}, {}
+            hub.conns.add(self)
+
+    def setUp(self):
+        H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "user": {"id": "parity-user", "name": "Parity"}})
+        self.hub = self.Hub()
+        H.set_case("t", {"states": {"light.lamp": {"state": "on", "attributes": {"brightness": 200}},
+                                    "sensor.temp": {"state": "21.5"}}}, self.hub)
+        self.c = self.Conn(self.hub)
+
+    def subscribe(self, mid, cond):
+        H.HANDLERS["subscribe_condition"](self.c, {"id": mid, "type": "subscribe_condition", "condition": cond})
+
+    def conditions(self):
+        """The condition events sent so far, as (subscription id, event)."""
+        return [(o["id"], o["event"]) for o in self.c.out if o["type"] == "event" and o["id"] in (1, 2)]
+
+    def test_subscribe_answers_then_sends_the_check_on_the_served_states(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.assertEqual(self.c.out, [{"id": 1, "type": "result", "success": True, "result": None},
+                                      {"id": 1, "type": "event", "event": {"result": True}}])
+
+    def test_subscribe_checks_the_states_after_a_transition_not_the_fixtures(self):
+        H.transition({"light.lamp": {"state": "off"}}, self.hub)
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.assertEqual(self.conditions(), [(1, {"result": False})])
+
+    def test_a_transition_that_flips_the_condition_sends_the_new_answer(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.subscribe(2, {"condition": "numeric_state", "entity_id": "sensor.temp", "above": 20})
+        self.c.entity_subs.append(9)
+        H.transition({"light.lamp": {"state": "off"}, "sensor.temp": {"state": "unavailable"}}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": True}),
+                                             (1, {"result": False}), (2, {"result": False})])
+        # as core: the state event first, then the condition's new answer
+        kinds = [o["id"] for o in self.c.out if o["type"] == "event"]
+        self.assertEqual(kinds[-3:], [9, 1, 2])
+
+    def test_a_transition_that_keeps_the_answer_sends_nothing(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.subscribe(2, {"condition": "numeric_state", "entity_id": "sensor.temp", "below": 30})
+        H.transition({"light.lamp": {"state": "on", "attributes": {"brightness": 50}}, "sensor.temp": {"state": "25"}}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": True})])
+
+    def test_a_removed_entity_fails_its_condition(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        H.transition({"light.lamp": None}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (1, {"result": False})])
+
+    def test_an_unsubscribed_condition_is_not_checked_again(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        H.HANDLERS["unsubscribe_events"](self.c, {"id": 3, "type": "unsubscribe_events", "subscription": 1})
+        self.assertEqual(self.c.out[-1], {"id": 3, "type": "result", "success": True, "result": None})
+        H.transition({"light.lamp": {"state": "off"}}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True})])
+
+    def test_a_service_call_that_changes_a_state_checks_again(self):
+        import fakeha
+        fakeha.D = H
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        hub = fakeha.Hub.__new__(fakeha.Hub)
+        hub.lock, hub.states, hub.conns = self.hub.lock, self.hub.states, self.hub.conns
+        self.c.entities_changed = lambda changes: None
+        hub.set_state("light.lamp", "off")
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (1, {"result": False})])
+
+
 class Corpus(unittest.TestCase):
     """The committed corpus: each case's fixture serves what its card shows, and is made up."""
 

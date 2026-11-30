@@ -187,7 +187,8 @@ def states():
 def transition(changes, hub):
     """A transition case's change (its `transition.states`): each entity id to its new state as a fixture writes
     one, or None to remove it. Applied to the served states and pushed to every subscribe_entities subscriber as HA
-    does: a changed or added entity in full (`a`), a removed one by id (`r`)."""
+    does: a changed or added entity in full (`a`), a removed one by id (`r`); then each open subscribe_condition is
+    checked again and told when its answer changed."""
     import fakeha
     added, removed = {}, []
     with hub.lock:
@@ -203,6 +204,7 @@ def transition(changes, hub):
                                "context_id": "01JTRANS" + hashlib.sha1(eid.encode()).hexdigest()[:18].upper()}
             added[eid] = fakeha.compressed(hub.states[eid])
         conns = list(hub.conns)
+        after = {e: dict(s) for e, s in hub.states.items()}
     event = {}
     if added:
         event["a"] = added
@@ -214,6 +216,8 @@ def transition(changes, hub):
                 c.event(mid, event)
             except OSError:
                 pass
+    # Core re-checks every subscribed condition on the change (handle_subscribe_condition), after the state event.
+    recheck_conditions(conns, after)
     return {"added": sorted(added), "removed": removed}
 
 
@@ -913,14 +917,15 @@ def _calendar(c, m):
     _sub(c, m, {"events": out})
 
 
-def check_condition(cond):
-    """HA's condition check on the fixture's states (helpers/condition.py): state, numeric_state, template, and, or, not."""
-    sts = states()
+def check_condition(cond, sts=None):
+    """HA's condition check (helpers/condition.py): state, numeric_state, template, and, or, not. On the states given
+    (the served ones, after a transition), else the fixture's."""
+    sts = states() if sts is None else sts
     if isinstance(cond, list):
-        return all(check_condition(c) for c in cond)
+        return all(check_condition(c, sts) for c in cond)
     kind = cond.get("condition")
     if kind in ("and", "or", "not"):
-        results = [check_condition(c) for c in cond.get("conditions") or []]
+        results = [check_condition(c, sts) for c in cond.get("conditions") or []]
         return all(results) if kind == "and" else any(results) if kind == "or" else not any(results)
     if kind == "template":
         return render_template(cond.get("value_template", "")) in (True, "True", "true")
@@ -946,12 +951,57 @@ def check_condition(cond):
     return (all if cond.get("match", "all") == "all" else any)(one(e) for e in ids)
 
 
-def _subscribe_condition(c, m):
+def _served(c):
+    """The states the home serves now (the hub's, which a transition changes), else the fixture's (a test's Conn)."""
+    hub = getattr(c, "hub", None)
+    if hub is None:
+        return states()
+    with hub.lock:
+        return {e: dict(s) for e, s in hub.states.items()}
+
+
+def _evaluate_condition(cond, sts):
     try:
-        out = {"result": check_condition(m["condition"])}
+        return {"result": check_condition(cond, sts)}
     except Exception as e:  # noqa: BLE001 - HA sends a condition it can't check as an error event
-        out = {"error": str(e)}
+        return {"error": str(e)}
+
+
+def _subscribe_condition(c, m):
+    """As core's handle_subscribe_condition (websocket_api/commands.py): the result, then the condition's first check
+    on the served states as an event, and a new event each time a state change changes what it says. The frontend
+    (since 2026.10) shows a conditional card or row as core last said, so a check sent once would never hide it."""
+    if not hasattr(c, "condition_subs"):
+        c.condition_subs = {}
+    out = _evaluate_condition(m["condition"], _served(c))
+    c.condition_subs[m["id"]] = {"condition": m["condition"], "last": out}
     _sub(c, m, out)
+
+
+def recheck_conditions(conns, sts):
+    """Every open subscribe_condition checked again on the states after a change, and an event for each one whose
+    answer changed (core's evaluate_condition skips one that says the same)."""
+    for c in conns:
+        for mid, sub in list(getattr(c, "condition_subs", {}).items()):
+            out = _evaluate_condition(sub["condition"], sts)
+            if out == sub["last"]:
+                continue
+            sub["last"] = out
+            try:
+                c.event(mid, out)
+            except OSError:
+                pass
+
+
+# fakeha's Hub.set_state (a service call that flips a light) calls this after its state event, as transition() does.
+states_changed = recheck_conditions
+
+
+def _unsubscribe(c, m):
+    """unsubscribe_events: Clarity's (entities, events, WebRTC), and the home's condition subscriptions."""
+    import fakeha
+    getattr(c, "condition_subs", {}).pop(m.get("subscription"), None)
+    fakeha.HANDLERS["unsubscribe_events"](c, m)
 
 
 def _const(fn):
@@ -986,6 +1036,7 @@ HANDLERS = {
     "frontend/get_icons": lambda c, m: c.result(m["id"], {"resources": icons(m.get("category"), m.get("integration"))}),
     "render_template": _render_template,
     "subscribe_condition": _subscribe_condition,
+    "unsubscribe_events": _unsubscribe,
     # The logbook asks which automation runs it has traces for: none in a made-up home.
     "trace/contexts": _const(lambda: {}),
     # Bubble Card asks for its optional companion integration's modules: not installed, so HA's unknown-command error.
