@@ -68,8 +68,14 @@ internal object SpecialRows {
         addView(HaErrorCardView(ctx, row.name.orEmpty()), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
-    private fun text(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-        TextView(ctx.context).apply {
+    private fun text(
+        ctx: VitroCardContext,
+        cssPx: Float,
+        color: Int,
+        weight: Int = Inter.REGULAR,
+        view: TextView = TextView(ctx.context),
+    ): TextView =
+        view.apply {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
@@ -126,8 +132,11 @@ internal object SpecialRows {
     private fun buttonRow(ctx: VitroCardContext, row: EntityRowConfig, observe: (String, (EntityState?) -> Unit) -> Unit): View {
         val layout = rowLayout(ctx)
         val icon = addIcon(ctx, layout)
-        val name = text(ctx, 14f, ctx.theme.primaryTextColor)
-        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
+        // `.flex div`: cut at its own box, without a lone ellipsis, as GeckoView draws it ([CutNameText]). `.flex`
+        // spaces the name and the button with `justify-content: space-between` and no margin, so the name's box
+        // runs to the button's edge.
+        val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context))
+        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val label = row.raw?.optString("action_name", "")?.ifEmpty { null } ?: haUi("ui.card.service.run", "Run")
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
@@ -353,5 +362,22 @@ internal object SpecialRows {
                 lineH = maxOf(lineH, c.measuredHeight)
             }
         }
+    }
+}
+
+/**
+ * A row's one-line name that GeckoView cuts at its own box (`overflow: hidden; text-overflow: ellipsis`): ellipsized,
+ * but drawn without the ellipsis, cut, when the box is too narrow for its first letter and the ellipsis
+ * ([EntityRowView.squeezes]): GeckoView drops a marker that would leave no character before it.
+ */
+internal class CutNameText(context: android.content.Context) : TextView(context) {
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val box = right - left - totalPaddingLeft - totalPaddingRight
+        val cut = EntityRowView.squeezes(text, paint, box, layoutDirection == LAYOUT_DIRECTION_RTL)
+        // Each change asks for one more layout; the next pass finds it already set.
+        val want = if (cut) null else TextUtils.TruncateAt.END
+        if (ellipsize != want) ellipsize = want
+        setHorizontallyScrolling(cut)
     }
 }

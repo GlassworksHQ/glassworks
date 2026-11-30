@@ -3166,9 +3166,19 @@ internal class HaColorTempBarView(
 }
 
 /**
- * Crisp Canvas toggle matching HA 2026's outlined `ha-switch`: a 46x26 dp pill with a 1.5 dp outline and a
- * 16.4 dp round thumb. On: 18% primary fill, primary outline and thumb. Off: faint grey fill, 40% grey outline,
- * and a mid-grey thumb (#757575 light, #9e9e9e dark).
+ * `ha-switch` as `ha-entity-toggle` sizes it (frontend 20261028.5, the webawesome switch): a 38 x 20 track with a
+ * 1 px border and a 14 px thumb, `(38 - 20) / 2` px either side of center. Its colors are `ha-switch.ts`'s, each
+ * `--ha-switch-*` variable first, then the `--ha-color-*` token it falls back to (a theme can set either), then HA's own
+ * value for the mode:
+ *
+ * | Part | Off | On |
+ * |---|---|---|
+ * | Track | `fill-disabled-quiet-resting` (neutral 95 light, 10 dark) | `fill-primary-normal-resting` (primary 90, 10) |
+ * | Border | `border-neutral-normal` (neutral 60, 50) | `border-primary-loud` (primary 40) |
+ * | Thumb | `on-neutral-normal` (neutral 40, 60) | `on-primary-normal` (primary 40, 60) |
+ *
+ * The thumb casts `--ha-box-shadow-s`. Before, the switch drew `--primary-color` for the thumb and border and an 18 %
+ * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
  */
 internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -3235,13 +3245,12 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val theme = ctx.theme
+        val dark = ctx.theme.dark
         val p = progress
-        val offTrack = if (theme.dark) OFF_TRACK_DARK else CardSurface.withAlpha(theme.secondaryTextColor, 0.08f)
-        val offBorder = if (theme.dark) OFF_BORDER_DARK else CardSurface.withAlpha(theme.secondaryTextColor, 0.40f)
-        fill.color = HaMotion.lerpColor(offTrack, CardSurface.withAlpha(theme.primaryColor, 0.18f), p)
-        stroke.color = HaMotion.lerpColor(offBorder, theme.primaryColor, p)
-        thumb.color = HaMotion.lerpColor(if (theme.dark) OFF_THUMB_DARK else OFF_THUMB_LIGHT, theme.primaryColor, p)
+        val c = colors()
+        fill.color = HaMotion.lerpColor(c.offTrack, c.onTrack, p)
+        stroke.color = HaMotion.lerpColor(c.offBorder, c.onBorder, p)
+        thumb.color = HaMotion.lerpColor(c.offThumb, c.onThumb, p)
         val half = stroke.strokeWidth / 2f
         rect.set(half, half, w - half, h - half)
         val radius = rect.height() / 2f
@@ -3249,14 +3258,77 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         canvas.drawRoundRect(rect, radius, radius, stroke)
         val thumbR = ctx.dp * 7f
         val cx = HaMotion.lerp(h / 2f, w - h / 2f, p)
-        canvas.drawCircle(cx, h / 2f, thumbR, thumb)
+        val cy = h / 2f
+        // `--ha-box-shadow-s`: `0 1px 2px` and `0 1px 3px` of black (0.4 and 0.5 dark, 0.08 and 0.12 light) under the
+        // thumb. CSS blurs each with a Gaussian of half its length; a radial fade over the same span draws it on every
+        // canvas (a blur mask filter isn't drawn by Android 8's hardware canvas).
+        for ((i, layer) in (if (dark) SHADOW_DARK else SHADOW_LIGHT).withIndex()) {
+            val (blur, alpha) = layer
+            val sigma = blur / 2f * ctx.dp
+            val outer = thumbR + 2f * sigma
+            val key = cx * 31f + cy * 7f + (if (dark) 0.5f else 0f)
+            if (shadowKeys[i] != key) {
+                shadowKeys[i] = key
+                val color = android.graphics.Color.argb((alpha * 255).roundToInt(), 0, 0, 0)
+                shadows[i].shader = android.graphics.RadialGradient(
+                    cx, cy + ctx.dp, outer,
+                    intArrayOf(color, color, android.graphics.Color.TRANSPARENT),
+                    floatArrayOf(0f, ((thumbR - sigma) / outer).coerceIn(0f, 1f), 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
+        }
+        canvas.drawCircle(cx, cy, thumbR, thumb)
+    }
+
+    private val shadows = Array(2) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
+    private val shadowKeys = FloatArray(2) { Float.NaN }
+
+    private class Colors(
+        val offTrack: Int, val offBorder: Int, val offThumb: Int,
+        val onTrack: Int, val onBorder: Int, val onThumb: Int,
+    )
+
+    private var colorsFor: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null
+    private var colorsCache: Colors? = null
+
+    /** The six colors for the card's theme, read once per theme. */
+    private fun colors(): Colors {
+        val theme = ctx.theme
+        colorsCache?.takeIf { colorsFor === theme }?.let { return it }
+        val dark = theme.dark
+        fun pick(switchVar: String, token: String, light: Int, darkColor: Int): Int =
+            varColor(switchVar) ?: varColor(token) ?: if (dark) darkColor else light
+        return Colors(
+            offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting", NEUTRAL_95, NEUTRAL_10),
+            offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal", NEUTRAL_60, NEUTRAL_50),
+            offThumb = pick("ha-switch-thumb-background-color", "ha-color-on-neutral-normal", NEUTRAL_40, NEUTRAL_60),
+            onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting", PRIMARY_90, PRIMARY_10),
+            onBorder = pick("ha-switch-checked-border-color", "ha-color-border-primary-loud", PRIMARY_40, PRIMARY_40),
+            onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal", PRIMARY_40, PRIMARY_60),
+        ).also { colorsCache = it; colorsFor = theme }
+    }
+
+    private fun varColor(name: String): Int? {
+        val vars = ctx.theme.vars
+        val raw = vars[name] ?: return null
+        return ThemeResolver.parseColor(ThemeResolver.resolveValue(raw, vars, 0))
     }
 
     private companion object {
-        private const val OFF_TRACK_DARK = 0xFF202020.toInt()
-        private const val OFF_BORDER_DARK = 0xFF7A7A7A.toInt()
-        const val OFF_THUMB_LIGHT = 0xFF757575.toInt()
-        const val OFF_THUMB_DARK = 0xFF9E9E9E.toInt()
+        // HA's core color tokens (`color/core.globals.ts`).
+        const val NEUTRAL_10 = 0xFF202020.toInt()
+        const val NEUTRAL_40 = 0xFF5E5E5E.toInt()
+        const val NEUTRAL_50 = 0xFF7A7A7A.toInt()
+        const val NEUTRAL_60 = 0xFF989898.toInt()
+        const val NEUTRAL_95 = 0xFFF3F3F3.toInt()
+        const val PRIMARY_10 = 0xFF002E3E.toInt()
+        const val PRIMARY_40 = 0xFF009AC7.toInt()
+        const val PRIMARY_60 = 0xFF37C8FD.toInt()
+        const val PRIMARY_90 = 0xFFDFF3FC.toInt()
+        val SHADOW_DARK = listOf(2f to 0.4f, 3f to 0.5f)
+        val SHADOW_LIGHT = listOf(2f to 0.08f, 3f to 0.12f)
         const val SLIDE_MS = 180L
         const val DISABLED_OPACITY = 0.3f
     }
@@ -3563,8 +3635,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             } else if (secondaryView != null) {
                 // HA's name and `.secondary` lines as its page lays them out (the locale-* and entities-secondary-info
                 // cases measure them), placed at fractional positions so no density rounds a row off.
-                val labels = TwoLineLabels(ctx, nameView, secondaryView)
-                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
+                // The labels take `.info`'s 8 px end padding into their box: a squeezed name is drawn across it.
+                val labels = TwoLineLabels(ctx, nameView, secondaryView, ctx.px(8f))
+                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             } else {
                 row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.name = nameView
@@ -3829,9 +3902,17 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
 /**
  * `hui-generic-entity-row`'s `.info` with a `.secondary` line, as HA's page lays it out: a 44.78 px box with the name's
  * 16 px line 3 px down and the secondary's 6.39 px under it (line boxes that grow with the theme's text size). Each
- * line is centered where HA's is, at fractional positions.
+ * line is centered where HA's is, at fractional positions. The box includes `.info`'s [endPad] (its 8 px end padding):
+ * the lines are laid out inside it, but a line too narrow for its first letter and the ellipsis is drawn without one,
+ * cut, as GeckoView draws it ([EntityRowView.squeezes]): the name across the padding (`.info` clips there), the
+ * secondary line at its own box (`.info > *` clips it).
  */
-private class TwoLineLabels(private val ctx: VitroCardContext, private val first: TextView, private val second: TextView) : ViewGroup(ctx.context) {
+private class TwoLineLabels(
+    private val ctx: VitroCardContext,
+    private val first: TextView,
+    private val second: TextView,
+    private val endPad: Int,
+) : ViewGroup(ctx.context) {
     init {
         addView(first)
         addView(second)
@@ -3841,17 +3922,26 @@ private class TwoLineLabels(private val ctx: VitroCardContext, private val first
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val child = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+        val content = (w - endPad).coerceAtLeast(0)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        first.measure(child, unspecified)
-        second.measure(child, unspecified)
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        for ((v, shown) in listOf(first to w, second to content)) {
+            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
+            // Only a change is set: each asks for a layout again.
+            val ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
+            if (v.ellipsize != ellipsize) v.ellipsize = ellipsize
+            v.setHorizontallyScrolling(squeezed)
+            v.measure(MeasureSpec.makeMeasureSpec(if (squeezed) shown else content, MeasureSpec.EXACTLY), unspecified)
+        }
         setMeasuredDimension(w, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         fun place(v: View, centerCss: Float) {
             val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
-            v.layout(0, top, r - l, top + v.measuredHeight)
+            // From the start edge: the end padding is on the left of a right-to-left row.
+            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) (r - l) - v.measuredWidth else 0
+            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         place(first, 3f + line / 2f)
         place(second, 3f + line + 6.39f + line / 2f)
@@ -3860,9 +3950,9 @@ private class TwoLineLabels(private val ctx: VitroCardContext, private val first
 
 /**
  * An entities-card row as hui-generic-entity-row lays it out. Its `.info` (`flex: 1 1 30%`) shrinks down to its
- * padding when the controls need the room, and the controls run on past the row. Chrome still draws the name's first
- * letter (an ellipsis keeps one character), so it shows in the 8 px end padding, cut, where Vitro's ellipsis would
- * leave nothing: a squeezed [name] is drawn whole across [endPadPx], clipped.
+ * padding when the controls need the room, and the controls run on past the row: nothing is clipped to the row's
+ * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
+ * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
 private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context) {
     var name: TextView? = null
@@ -3876,6 +3966,7 @@ private class EntityRowLayout(context: android.content.Context, private val endP
 
     init {
         local = LocalRelayout(this)
+        clipToPadding = false
     }
 
     /**
@@ -3900,13 +3991,15 @@ private class EntityRowLayout(context: android.content.Context, private val endP
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         val n = name ?: return
-        val squeezed = n.width == 0 && n.text.isNotEmpty()
+        val boxWidth = n.width
+        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
         // Each change asks for one more layout; the next pass finds it already set.
         n.ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
         n.setHorizontallyScrolling(squeezed)
         if (squeezed) {
-            n.measure(MeasureSpec.makeMeasureSpec(endPadPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(n.height, MeasureSpec.EXACTLY))
-            n.layout(n.left, n.top, n.left + endPadPx, n.bottom)
+            val shown = boxWidth + endPadPx
+            n.measure(MeasureSpec.makeMeasureSpec(shown, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(n.height, MeasureSpec.EXACTLY))
+            n.layout(n.left, n.top, n.left + shown, n.bottom)
         }
     }
 }
@@ -4860,7 +4953,8 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
  * and spacer chips. Template chips render `content`, `icon` and `icon_color` live through `render_template`;
  * `conditional` chips (`conditions` + `chip`) show and hide with the entities they reference. Like Mushroom, a
  * chip's own `visibility` and `card_mod` are ignored. The card is Mushroom's bare `ha-card` around a wrapping flex
- * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle].
+ * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
+ * makes `alignment` a class (`align-<value>`) that only end, center and justify style, so any other value is start.
  */
 class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context) {
     private val subscriptions = ArrayList<() -> Unit>()
@@ -4890,14 +4984,15 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     private val style = ChipStyle.resolve(ctx, ownVars(ctx, config))
     private val alignment = config.raw.optString("alignment")
-    /**
-     * A chip length in device px, rounded: Chrome lays chips out in fractional px, and truncating each part (a 9 px
-     * padding is 13.5 px at 1.5x) made every chip about a pixel narrower than HA's, adding up along the row.
-     * Borders still truncate, as Chrome snaps them down.
-     */
+    /** A chip length in device px, rounded. */
     private fun chipPx(v: Float): Int = Math.round(v * ctx.dp)
 
-    private val spacingPx = chipPx(style.spacing)
+    /**
+     * `gap: --chip-spacing` in fractional device px. GeckoView lays the row out at fractional px and snaps each chip's
+     * edges to device pixels, so chips sit at their exact offsets ([onLayout]); rounding each piece made every chip
+     * a pixel or two wider than HA's, adding up along a row until it wrapped earlier.
+     */
+    private val spacingF = style.spacing * ctx.dp
     private val spacers = HashSet<View>()
 
     /**
@@ -4968,17 +5063,24 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         conditions.filterTo(timedConditions) { it.dependsOnTime() }
     }
 
+    /** A child's flex main size in fractional device px: a chip's exact width ([ChipView.exactWidth]), a spacer's 0. */
+    private fun widthOf(v: View): Float = when {
+        v in spacers -> 0f
+        v is ChipView -> v.exactWidth
+        else -> v.measuredWidth.toFloat()
+    }
+
     /** The visible children split into flex lines, as `flex-wrap: wrap` breaks them for [innerWidth]. */
-    private fun lines(innerWidth: Int): List<List<View>> {
+    private fun lines(innerWidth: Float): List<List<View>> {
         val out = ArrayList<List<View>>()
         var line = ArrayList<View>()
-        var used = 0
+        var used = 0f
         for (i in 0 until childCount) {
             val v = getChildAt(i)
             if (v.visibility == GONE) continue
-            val w = if (v in spacers) 0 else v.measuredWidth
-            val need = if (line.isEmpty()) w else used + spacingPx + w
-            if (line.isNotEmpty() && need > innerWidth) {
+            val w = widthOf(v)
+            val need = if (line.isEmpty()) w else used + spacingF + w
+            if (line.isNotEmpty() && need > innerWidth + FIT_SLACK) {
                 out += line; line = ArrayList(); used = w
             } else {
                 used = need
@@ -4992,51 +5094,68 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val unbounded = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
-        val inner = if (unbounded) Int.MAX_VALUE else (width - paddingLeft - paddingRight).coerceAtLeast(0)
+        val innerPx = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+        val inner = if (unbounded) Float.MAX_VALUE else innerPx.toFloat()
         val childSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         for (i in 0 until childCount) {
             val v = getChildAt(i)
             if (v.visibility == GONE) continue
-            if (v in spacers) v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1, MeasureSpec.EXACTLY))
-            else v.measure(childSpec, childSpec)
+            if (v in spacers) {
+                v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1, MeasureSpec.EXACTLY))
+                continue
+            }
+            if (v !is ChipView) {
+                v.measure(childSpec, childSpec)
+                continue
+            }
+            // flex-shrink: 1: a chip wider than the whole row shrinks to it and its label wraps (Mushroom's chip has no
+            // `white-space: nowrap`), as HA draws a long weather chip in a narrow column. The row sets the width it
+            // lays the chip out at, so a measurement Android serves from its cache can't leave a stale one behind.
+            val natural = v.naturalWidth()
+            val over = !unbounded && natural > inner + FIT_SLACK
+            v.wraps = over
+            v.exactWidth = if (over) innerPx.toFloat() else natural
+            v.measure(if (over) MeasureSpec.makeMeasureSpec(innerPx, MeasureSpec.AT_MOST) else childSpec, childSpec)
         }
         val ls = lines(inner)
-        var h = 0
-        var maxW = 0
+        var h = 0f
+        var maxW = 0f
         ls.forEachIndexed { i, line ->
-            if (i > 0) h += spacingPx
+            if (i > 0) h += spacingF
             h += line.maxOf { if (it in spacers) 0 else it.measuredHeight }
-            maxW = maxOf(maxW, line.sumOf { if (it in spacers) 0 else it.measuredWidth } + spacingPx * (line.size - 1))
+            maxW = maxOf(maxW, line.fold(0f) { sum, v -> sum + widthOf(v) } + spacingF * (line.size - 1))
         }
-        val w = if (unbounded) maxW + paddingLeft + paddingRight else width
-        setMeasuredDimension(w, resolveSize(h + paddingTop + paddingBottom, heightMeasureSpec))
+        val w = if (unbounded) Math.round(maxW) + paddingLeft + paddingRight else width
+        setMeasuredDimension(w, resolveSize(Math.round(h) + paddingTop + paddingBottom, heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val inner = (r - l - paddingLeft - paddingRight).coerceAtLeast(0)
+        val inner = (r - l - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        var y = paddingTop
+        var y = paddingTop.toFloat()
         for (line in lines(inner)) {
             val lineH = line.maxOf { if (it in spacers) 0 else it.measuredHeight }
-            val content = line.sumOf { if (it in spacers) 0 else it.measuredWidth } + spacingPx * (line.size - 1)
-            val free = (inner - content).coerceAtLeast(0)
+            val content = line.fold(0f) { sum, v -> sum + widthOf(v) } + spacingF * (line.size - 1)
+            val free = (inner - content).coerceAtLeast(0f)
             val nSpacers = line.count { it in spacers }
             // Spacer chips grow (flex-grow: 1) and take the free space; otherwise `justify-content` places the line.
             var x = when {
-                nSpacers > 0 -> 0
+                nSpacers > 0 -> 0f
                 alignment == "end" -> free
-                alignment == "center" -> free / 2
-                else -> 0
+                alignment == "center" -> free / 2f
+                else -> 0f
             }
-            val between = if (nSpacers == 0 && alignment == "justify" && line.size > 1) free / (line.size - 1) else 0
+            val between = if (nSpacers == 0 && alignment == "justify" && line.size > 1) free / (line.size - 1) else 0f
+            val top = Math.round(y)
             for (v in line) {
-                val w = if (v in spacers) free / nSpacers else v.measuredWidth
+                val w = if (v in spacers) free / nSpacers else widthOf(v)
+                // Both edges snapped to the device pixel they fall on, as GeckoView snaps a box laid out at fractions.
+                val start = if (rtl) paddingLeft + inner - x - w else paddingLeft + x
                 // align-items: flex-start: chips sit at the top of the line.
-                val left = if (rtl) paddingLeft + inner - x - w else paddingLeft + x
-                v.layout(left, y, left + w, y + if (v in spacers) 1 else v.measuredHeight)
-                x += w + spacingPx + between
+                v.layout(Math.round(start), top, Math.round(start + w), top + if (v in spacers) 1 else v.measuredHeight)
+                x += w + spacingF + between
             }
-            y += lineH + spacingPx
+            y += lineH + spacingF
         }
     }
 
@@ -5046,38 +5165,127 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             ?: c.optString("name", "").ifEmpty { null }
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
+    /**
+     * One chip: Mushroom's `ha-card` in `mushroom-chip`, laid out as GeckoView, the web engine panels run, lays it out
+     * (the device run measures it). `box-sizing: content-box` puts the border outside `--chip-height`, and GeckoView
+     * snaps a border's width down to whole device pixels before layout: at 1.5x a 1 px border is 1 device px on each
+     * side, so the chip is 54 + 2 = 56 px (37.33 CSS px). Its width is the sum of its parts at fractional px (borders,
+     * `--chip-padding`, the icon, the 0.15em gap and the label's advance), and [MushroomChipsCardView.onLayout] snaps
+     * its edges. Chromium keeps the 1 px in layout (38 CSS px, 57 device px), which is what Vitro drew before.
+     *
+     * The background fills the whole border box under the border (CSS's `background-clip: border-box`), and the
+     * border is drawn over it: a stroke inset by half its width over a fill inset the same way left the border's
+     * pixels half over the page, a darker ring than HA's.
+     */
+    private inner class ChipView(val border: Int, radiusPx: Float) : LinearLayout(ctx.context) {
+        val icon = MdiIconView(ctx.context)
+        val label = TextView(ctx.context)
+
+        /** The chip's width in fractional device px, as the row lays it out (after any shrink). Set by the row. */
+        var exactWidth = 0f
+
+        /**
+         * The chip's content width in fractional device px: borders, `--chip-padding`, the icon, the 0.15em gap and the
+         * label's advance, at least `min-width`. Worked out from the chip's state alone, never from a measurement.
+         */
+        fun naturalWidth(): Float {
+            val dp = ctx.dp
+            val hasIcon = icon.visibility != GONE
+            val hasLabel = label.visibility != GONE
+            val gap = if (hasIcon && hasLabel) style.height * 0.15f * dp else 0f
+            val text = if (hasLabel) android.text.Layout.getDesiredWidth(label.text, label.paint) else 0f
+            return maxOf(
+                2 * border + 2 * style.paddingX * dp + (if (hasIcon) style.iconSize * dp else 0f) + gap + text,
+                minimumWidth.toFloat(),
+            )
+        }
+
+        /**
+         * True while the row shrinks this chip ([MushroomChipsCardView.onMeasure]), so its label may wrap: `line-height:
+         * 1` puts its lines a font size apart. A label on one line keeps its own box, which HA centers the same way.
+         * Set by the row, not in [onMeasure], which measures a shrinking chip twice a pass.
+         */
+        var wraps = false
+            set(value) {
+                if (field == value) return
+                field = value
+                val fm = label.paint.fontMetricsInt
+                label.setLineSpacing(if (value) label.textSize - (fm.descent - fm.ascent) else 0f, 1f)
+            }
+
+        private val outerHeight = chipPx(style.height) + 2 * border
+        private val stroke: GradientDrawable? = if (border > 0) {
+            GradientDrawable().apply {
+                cornerRadius = radiusPx
+                setColor(Color.TRANSPARENT)
+                setStroke(border, style.borderColor)
+            }
+        } else {
+            null
+        }
+
+        init {
+            orientation = HORIZONTAL
+            // The chip's flex row starts its content at the left (`.content` is no wider than what it holds), which
+            // also puts a chip narrower than its min-width's content at the start, as HA does.
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            background = GradientDrawable().apply {
+                cornerRadius = radiusPx
+                setColor(style.background)
+            }
+            setWillNotDraw(stroke == null)
+            // min-width: var(--chip-height), content-box.
+            minimumHeight = outerHeight
+            minimumWidth = outerHeight
+            setPadding(chipPx(style.paddingX) + border, border, chipPx(style.paddingX) + border, border)
+            // The label's advance can pass the rounded padding by a pixel: the chip's own width is the exact one.
+            clipToPadding = false
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // align-items: center puts the 27 px icon 13.5 px down the 54 px row, and GeckoView draws it from the
+            // pixel that rounds to (14); LinearLayout's centering floors it (13), a pixel high. The label's line box
+            // already sits where HA's text does.
+            if (icon.visibility == GONE) return
+            val top = paddingTop + Math.round((height - paddingTop - paddingBottom - icon.measuredHeight) / 2f)
+            icon.offsetTopAndBottom(top - icon.top)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            stroke?.setBounds(0, 0, width, height)
+            stroke?.draw(canvas)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val natural = naturalWidth()
+            val size = MeasureSpec.getSize(widthMeasureSpec)
+            val shrink = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && natural > size
+            val width = if (shrink) size.toFloat() else natural
+            val inner = if (shrink) MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            super.onMeasure(inner, MeasureSpec.makeMeasureSpec(outerHeight, MeasureSpec.EXACTLY))
+            // height: var(--chip-height): a label of more lines than fit overflows it, as HA's does.
+            setMeasuredDimension(Math.round(width), outerHeight)
+        }
+    }
+
     private fun buildChip(c: JSONObject): LinearLayout {
         val type = c.optString("type", "entity")
         val st = style
-        val border = if (st.borderWidth > 0f) ctx.px(st.borderWidth).coerceAtLeast(1) else 0
+        // GeckoView snaps a border width down to whole device pixels, never under one ([ChipView]).
+        val border = if (st.borderWidth > 0f) (st.borderWidth * ctx.dp).toInt().coerceAtLeast(1) else 0
         val radiusPx = ctx.dp * st.radius
-        val chip = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = radiusPx
-                setColor(st.background)
-                if (border > 0) setStroke(border, st.borderColor)
-            }
-            // box-sizing: content-box: the border sits outside --chip-height. Chrome lays the chip out at fractional
-            // CSS px and snaps its edges to device pixels, so at 1.5x a 1 px border is 2 px before the content and 1
-            // after it, and the chip is 57 px (38 CSS px), not 54 + 1 + 1 (#1048).
-            val lead = if (border > 0) chipPx(st.borderWidth).coerceAtLeast(1) else 0
-            val outer = chipPx(st.height + 2 * (if (border > 0) st.borderWidth else 0f)).coerceAtLeast(chipPx(st.height) + 2 * border)
-            val trail = if (border > 0) (outer - chipPx(st.height) - lead).coerceAtLeast(1) else 0
-            minimumHeight = outer
-            minimumWidth = outer
-            setPadding(chipPx(st.paddingX) + lead, lead, chipPx(st.paddingX) + trail, trail)
+        val chip = ChipView(border, radiusPx).apply {
             isClickable = true
             applyHaRipple(this, radiusPx, ctx.theme.dark)
         }
-        val icon = MdiIconView(ctx.context)
-        val label = TextView(ctx.context).apply {
+        val icon = chip.icon
+        val label = chip.label.apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, st.fontSize * ctx.dp * ctx.theme.fontScale)
             setTextColor(st.textColor)
             cssTypeface = MdFonts.typeface(ctx.context, st.fontWeight, false, null, st.fontSize)
             includeFontPadding = false
-            maxLines = 1
         }
         val iconSize = chipPx(st.iconSize)
         // ::slotted(*:not(:last-child)) { margin-right: 0.15em }: the gap after the icon when a label follows.
@@ -5090,7 +5298,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             iconLp.marginEnd = if (label.visibility == VISIBLE && icon.visibility != GONE) chipPx(st.height * 0.15f) else 0
             icon.layoutParams = iconLp
         }
-        fun setLabel(text: String) {
+        fun setLabel(raw: String) {
+            // white-space: normal: HA's span folds runs of spaces, tabs and newlines into one space (a template's
+            // "Temperature\nHumidity" reads on one line), and only a chip the row shrinks wraps. No-break spaces stay.
+            val text = raw.replace(CSS_WHITESPACE, " ").trim(' ')
             label.text = text
             label.visibility = if (text.isEmpty()) GONE else VISIBLE
             // A chip with an icon alone is named for TalkBack after its entity, or what it does.
@@ -5218,6 +5429,12 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private companion object {
         /** How often a time- or user-gated chip re-checks; the user arrives after the first render. */
         const val TIMED_CHECK_MS = 15_000L
+
+        /** How far past the row a run of chips may reach and still fit: GeckoView's layout unit, 1/60 CSS px. */
+        const val FIT_SLACK = 0.02f
+
+        /** CSS's white space, which `white-space: normal` collapses: space, tab, line feed, carriage return, form feed. */
+        val CSS_WHITESPACE = Regex("[ \t\n\r\u000C]+")
     }
 }
 
