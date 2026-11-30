@@ -143,6 +143,78 @@ is a web page of its own that loads its card's code and draws later, and a blank
 so two identical screenshots captured it empty. The run now waits, after Vitro is ready, until every island slot
 shows more than a flat fill (up to 20 s).
 
+Three more things made the first full runs slow or wrong, each fixed in the driver:
+
+- **The test app ran out of heap.** The result carried its screenshot as base64 inside the JSON it posted, a few
+  times the PNG's size in strings; on the local `google_apis` image (a 48 MB growth limit) that threw
+  `OutOfMemoryError` in `JSONStringer` on the tall canvas. The screenshot now goes up raw in a request of its own, and
+  the driver raises the image's growth limit to its heap, as CI's `default` image has it.
+- **Screens with too many islands went to HA's frontend.** Vitro hands a view with more island pages than its budget
+  (12 on a device with 2 GiB or more, `IslandBudget.LARGE`) to HA's frontend, and the driver then split the screen in
+  halves until each card was alone: 58 such cascades in one run, about two thirds of its screens. A screen now holds 12
+  island pages at most, and an island card is drawn at 150 and 498 only (an island runs the card's own code, so its
+  width behaviour is the card's).
+- **One card sent its whole screen to HA's frontend.** Vitro logs why (``Vitro doesn't draw a row
+  `custom:auto-entities` matched…``); the driver reads that line and gives the cards it names a screen of their own at
+  once, instead of halving.
+
+## What the full run found (2026-11-29)
+
+### Calibrating the gates
+
+The first full run on the new layout (6,193 cards) failed 3,860 on gates set from the 60-card S1 slice. Most of them
+were the two engines rasterizing the same icon: Gecko draws HA's icons from SVG, Android from its vector paths, and a
+narrow card's icon is a large share of its ink. The run's own distributions set the device gates (verified 2026-11-29,
+on `/tmp/gw-vp-full`'s report):
+
+| Gate | Before | After | Why |
+|---|---|---|---|
+| Shape (worst square's SSIM) | ≥ 0.80 | ≥ 0.50 | Two groups: another shape under 0.2 (910 cards), the same shape antialiased 0.6 and up; 131 between 0.2 and 0.5 |
+| Ink share | ≤ 5% | ≤ 15% | Icon edges alone reach about 15% of a narrow card's ink (a lamp, a fan, the date card's digits, checked by eye) |
+| Region color | none | Δ ≤ 0.10 | A 16 px square's mean color: blind to antialiasing, not to an icon in the wrong color, which a larger ink share would hide |
+
+Text weight and width keep their gates: below their breaks (about ±12% weight, 6–10% width) sat Vitro's own
+typesetting, which #1156 then fixed (width failures went from 756 cards to 118 on the next run). Runs of one to three
+glyphs get a weight gate that fits their size (±24/12/8%), where #1156 found identical crops failing ±6%.
+
+### The run the known list comes from
+
+On exp/vitro after #1101, #1145 and #1156, with the calibrated gates (verified 2026-11-29, `/tmp/gw-vp-full2`): 194
+screens in 92 minutes on one emulator, 0 cards failed to draw. `t-*` transitions are left out below: the device run
+draws their state before the change on both sides, so their results say nothing (#1187 skips them).
+
+| | Cards |
+|---|---:|
+| Drawn (6,197 with transitions) | 5,009 |
+| Differing | 1,571 (631 cases) |
+| Differing only at the 150 px width | 223 cases, one card each |
+| Text only (text, weight, width) | 505, of which 54 only cut at another character |
+| Look only (ink, shape, region, size, card count) | 686 |
+| A shape under SSIM 0.2 (another shape, or a card drawn blank) | 535 |
+
+By check: ink 797, shape 596, region 574, weight 435, size 399, text cut 232, text missing 208, other characters
+167, extra text 147, width 97, line count 79, card count 45. By width: 592 at 150, 312 at 324, 360 at 498, 294 at 672,
+13 whole views.
+
+The ten card types with the most differing cards: Entities 192, Statistics graph 108, Mushroom chips 101, History
+graph 88, Tile 80, Weather forecast 80, Calendar 56, Bubble Card (button) 56, Mushroom in an island 50, Alarm panel
+49. One issue per card type (maintainer, 2026-11-30) makes 93 families: 6 of text weight or width across card types,
+already filed, and 87 card types whose issue CI's reporter files after the merge, closing 43 older per-check issues
+as their duplicates. Until then, the list's 3,776 checks read `"pending"`.
+
+The narrowest width finds the most: at 150 px HA's own layout often runs a name into its value (an entities row's
+"Frid3.4 °C") where Vitro cuts it with an ellipsis. That is a real difference, and the reason the width is in the set.
+
+### Time
+
+| | Cards | Screens | One emulator | A CI shard |
+|---|---:|---:|---:|---|
+| The S1's width (before) | 1,185 compared | 157 | about 40 min of drawing | 10–14 min a job, 12 shards (measured on CI) |
+| Four widths (after) | 6,197 | 194 | 92 min (this Mac, under other sessions' load) | about 16 screens, 8 min of drawing, 12 shards (estimate) |
+
+A screen now holds about 32 cards where the S1's held 11, so four widths cost about twice the drawing time for five
+times the cards. Two screens that crashed were redrawn card by card, the run's slowest stretch.
+
 ## Open questions
 
 - More Info cases, cases with their own stylesheets and `route: frontend` cases aren't drawn on the device yet, so
