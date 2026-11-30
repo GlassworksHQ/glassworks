@@ -80,6 +80,15 @@ object HaConfigErrors {
                 processConfigEntities(e)
             }
             "entity", "gauge", "weather-forecast" -> entityCard()
+            // hui-history-graph-card and hui-statistics-graph-card (whose entities may be external statistic ids).
+            "history-graph", "statistics-graph" -> {
+                val e = raw.opt("entities")
+                when {
+                    e !is JSONArray -> "Entities need to be an array"
+                    e.length() == 0 -> "You must include at least one entity"
+                    else -> processConfigEntities(e, checkEntityId = type == "history-graph")
+                }
+            }
             "entity-filter" -> entityFilterError(raw)
             "humidifier" -> inDomain("humidifier", message = "Specify an entity from within the humidifier domain")
             "light" -> inDomain("light", message = "Specify an entity from within the light domain")
@@ -143,8 +152,8 @@ object HaConfigErrors {
         }
     }
 
-    /** `processConfigEntities` with its entity id check: what it throws for the first entry it refuses. */
-    fun processConfigEntities(entities: JSONArray): String? {
+    /** `processConfigEntities` (with its entity id check unless [checkEntityId] is off): what it throws for the first entry it refuses. */
+    fun processConfigEntities(entities: JSONArray, checkEntityId: Boolean = true): String? {
         for (i in 0 until entities.length()) {
             val id = when (val e = entities.opt(i)) {
                 is JSONObject -> {
@@ -156,7 +165,7 @@ object HaConfigErrors {
                 is String -> e
                 else -> return "Invalid entity ID at position $i"
             }
-            if (id !is String || !isValidEntityId(id)) return "Invalid entity ID at position $i: $id"
+            if (checkEntityId && (id !is String || !isValidEntityId(id))) return "Invalid entity ID at position $i: $id"
         }
         return null
     }

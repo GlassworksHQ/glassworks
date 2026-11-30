@@ -187,7 +187,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             messageView.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
                 setTextColor(onNeutralLoud(t))
-                typeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
+                cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
                 includeFontPadding = false
                 setLineSpacing(0f, 1f)
                 ellipsize = null
@@ -214,7 +214,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
                     text = a.text
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
                     setTextColor(ThemeResolver.parseColor(t.vars["ha-color-on-primary-normal"]) ?: if (t.dark) PRIMARY_60 else PRIMARY_40)
-                    typeface = VitroFonts.typeface(context, Inter.MEDIUM, 14f)
+                    cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 14f)
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     maxLines = 1

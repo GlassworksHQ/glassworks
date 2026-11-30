@@ -76,8 +76,8 @@ object ECharts {
     fun roundTo(x: Double, p: Int): Double =
         if (!x.isFinite()) x else BigDecimal(x).setScale(p.coerceIn(0, 20), RoundingMode.HALF_UP).toDouble()
 
-    /** A value axis: its extent and the values of its ticks. */
-    class ValueScale(val min: Double, val max: Double, val ticks: List<Double>)
+    /** A value axis: its extent and the values of its ticks, and whether a bound past the data turned it over. */
+    class ValueScale(val min: Double, val max: Double, val ticks: List<Double>, val inverse: Boolean = false)
 
     /**
      * An interval scale over data [dataMin]..[dataMax] widened by [boundaryGap] of the span on each side unless
@@ -87,7 +87,10 @@ object ECharts {
         val span = (dataMax - dataMin).takeIf { it != 0.0 } ?: abs(dataMin)
         var lo = fixMin ?: (dataMin - boundaryGap * span)
         var hi = fixMax ?: (dataMax + boundaryGap * span)
-        if (lo > hi) { val t = lo; lo = hi; hi = t }
+        // A bound past the data (`max` under it, `min` over it): ECharts swaps the ends, keeps which one is fixed as
+        // it was, and turns the axis over (scaleRawExtentInfo's `needToggleAxisInverse`).
+        val inverse = lo > hi
+        if (inverse) { val t = lo; lo = hi; hi = t }
         if (lo == hi) {
             // intervalScaleEnsureValidExtent
             if (lo != 0.0) {
@@ -112,7 +115,7 @@ object ECharts {
             t = next
         }
         if (ticks.last() < hi) ticks += hi
-        return ValueScale(lo, hi, ticks)
+        return ValueScale(lo, hi, ticks, inverse)
     }
 
     /** One time-axis tick: its value, level (higher wins overlaps) and whether it's an extent end (no label). */
@@ -205,6 +208,18 @@ object ECharts {
         if (level <= 4) cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
         return cal.timeInMillis
+    }
+
+    /**
+     * zrender's `subPixelOptimize(position, lineWidth, true)`: a [lineWidth] line's center moved to where its edges
+     * fall on whole pixels (in CSS px, the chart's own units). ECharts does it for split lines, axis ticks and axis
+     * lines that run straight along an axis, never for a series' line.
+     */
+    fun subPixel(position: Double, lineWidth: Float): Float {
+        if (lineWidth == 0f) return position.toFloat()
+        val doubled = floor(position * 2 + 0.5)
+        val w = floor(lineWidth + 0.5)
+        return (if ((doubled + w) % 2.0 == 0.0) doubled / 2 else (doubled + 1) / 2).toFloat()
     }
 
     /** `turnPointsIntoStep(…, 'end')`: each point holds until the next one's x, where the line steps. */
