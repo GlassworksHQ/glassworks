@@ -98,6 +98,54 @@ class HaChartAxisTest {
     }
 
     @Test
+    fun aHistoryStepLineLandsWhereHasCanvasDrawsIt() {
+        // A pressure that reads 1013, 1014 at 10:50, 1013 again at 11:40, on the history graph's chart (466 x 233 CSS px,
+        // the y axis fixed at 1012 to 1020 and 50 px wide). HA's page puts that grid at y 18.278, 194.47 tall (read
+        // from its ECharts instance on the parity home), and draws it into a 699 x 349 px canvas at 1.5x.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val t0 = 1_794_499_200_000L // 2026-11-12 10:00 CST
+        val t1 = t0 + 50 * 60_000L
+        val t2 = t0 + 100 * 60_000L
+        val tEnd = t0 + 230 * 60_000L
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
+            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { tEnd },
+        )
+        val line = ChartLine(
+            doubleArrayOf(t0.toDouble(), t1.toDouble(), t2.toDouble(), tEnd.toDouble()),
+            doubleArrayOf(1013.0, 1014.0, 1013.0, 1013.0), Color.BLUE, 1.5f, step = true,
+        )
+        val spec = LineChartSpec(listOf(line), t0, tEnd, "hPa", 233f, false, 1012.0, 1020.0, paddingYAxis = 50f)
+        val path = HaLineChart.scene(spec, 466f, ctx).strokes.single { it.color == Color.BLUE }.path
+        val raw = path.approximate(0.1f)
+        val pts = ArrayList<Pair<Float, Float>>()
+        for (i in raw.indices step 3) {
+            val p = raw[i + 1] to raw[i + 2]
+            if (pts.lastOrNull() != p) pts += p
+        }
+        // step: "end": each value holds until the next sample's own time, then the line turns there.
+        assertEquals(pts.toString(), 6, pts.size)
+        val ys = pts.map { it.second.toDouble() }
+        val y1013 = 18.278 + 7.0 / 8 * 194.47
+        val y1014 = 18.278 + 6.0 / 8 * 194.47
+        listOf(y1013, y1013, y1014, y1014, y1013, y1013).forEachIndexed { i, y -> assertEquals("y of corner $i", y, ys[i], 0.01) }
+        val xs = pts.map { it.first.toDouble() }
+        assertEquals(xs[1], xs[2], 1e-3)
+        assertEquals(xs[3], xs[4], 1e-3)
+        val perMs = (xs[5] - xs[0]) / (tEnd - t0)
+        assertEquals(xs[0] + (t1 - t0) * perMs, xs[1], 1e-3)
+        assertEquals(xs[0] + (t2 - t0) * perMs, xs[3], 1e-3)
+        // The canvas bitmap is 233 * 1.5 = 349.5 rows truncated to 349, shown 349.5 rows tall: 1013 lands on device row
+        // 283.06, not 282.66, as in HA's screenshot. The width, 699 px, is whole: no stretch.
+        assertEquals(349.5f / 349f, ECharts.canvasStretch(233f, 1.5f), 1e-6f)
+        assertEquals(1f, ECharts.canvasStretch(466f, 1.5f), 0f)
+        assertEquals(1f, ECharts.canvasStretch(699f / 1.5f, 1.5f), 0f)
+        assertEquals(283.06, y1013 * 1.5 * ECharts.canvasStretch(233f, 1.5f), 0.01)
+    }
+
+    @Test
     fun aBoundPastTheDataTurnsTheAxisOver() {
         // max_y_axis: 2 under pressures of 1013 to 1019 (ECharts 6.1.0: extent [0, 1012.88], ticks every 200, the axis
         // inverse); min_y_axis: 2000 over them ([1019.12, 2000]).
