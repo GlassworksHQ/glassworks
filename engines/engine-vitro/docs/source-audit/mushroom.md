@@ -7,7 +7,8 @@ Vitro draws the template card and the entity, person, and control-less light, fa
 
 This first pass covers what every Mushroom card shares (`utils/base-card.ts`), the template card in full, the entity
 card, and the arms behind the open parity bugs of the other cards. The light, fan, cover, climate, media player, lock,
-alarm, vacuum, humidifier, number, select, title and chips cards each need a full table of their own. They're listed
+alarm, vacuum, humidifier, number, title and chips cards each need a full table of their own (the select card has
+[its own](#select-card-and-the-template-cards-routed-arms-cardsselect-card-utilsappearancets-utilsinfots)). They're listed
 under [Not audited yet](#not-audited-yet) with what's already known.
 
 How to read the tables: see [the index](README.md#how-to-read-a-table). Before: `exp/vitro` at 6911a7004. After: this
@@ -83,6 +84,34 @@ branch.
 | C1 | `getWeatherStateSVG(state)` for a state with no picture | An empty 17 × 17 `<svg>` that keeps its box | The icon box kept, drawn empty | wrong (a cloud glyph) | match | `m-mushroom-chip-weather-unavailable` |
 | C2 | `show_temperature` without a `temperature` attribute | `formatEntityAttributeValue`: "Unknown" | `weatherChipLabel` | missing (no text) | match | same |
 
+## Select card, and the template card's routed arms (`cards/select-card/`, `utils/appearance.ts`, `utils/info.ts`)
+
+Both cards draw with HA's own elements (`ha-control-select-menu`; `ha-tile-icon`, `ha-tile-info`, `hui-card-features`),
+which an island page doesn't have, so an island sent the whole view to HA's frontend. This pass ports every arm the
+sweep found in their source, so both stay native. Before: `exp/vitro` at 75a5e23e8. After: this branch.
+
+| # | Arm | Mushroom | Vitro | Before | After | Checked by |
+|---|---|---|---|---|---|---|
+| S1 | `layout: horizontal`: the select is `flex: 1` beside the info | The dropdown takes the row's other half | `MushroomSelectCardView` adds the dropdown as a filling cell (`addCell(fill = true)`) | wrong (a 36 px square: the option didn't show, #1054) | match | `s-mushroom-select-layout-horizontal`, `MushroomSelectTemplateNativeTest.horizontalDropdownTakesTheRowsOtherHalf` |
+| S2 | `layout: vertical` (or `vertical: true`): `.container.vertical` | The shape over the info, centered, `--spacing` apart | `MushroomShellCardView` (`MushroomAppearance`) | routed | match | `s-mushroom-select-layout-vertical`, `verticalStacksTheIconOverCenteredInfo` |
+| S3 | `computeAppearance`: `primary_info`, `secondary_info` (`name`, `state`, `last-changed`, `last-updated`, `none`) | `computeInfoDisplay`; a relative time capitalized and kept current; an empty primary takes no line, a secondary shows only with text | `MushroomShellCardView.applyInfos` (`TimestampText` ticks the relative times) | routed (name over state only) | match | `s-mushroom-select-primary_info-*`, `s-mushroom-select-secondary_info-*`, `infosShowWhatTheConfigAsksFor` |
+| S4 | `icon_type: none`, and `no-info` / `no-content` (`shared/card.ts`) | No icon box; no info box; with neither, the actions alone, `--spacing` all round at 36 px | `MushroomShellCardView` init | routed | match | `s-mushroom-select-icon_type-none`, `noIconAndNoInfoLeavesTheSelectAlone` |
+| S5 | `icon_type: entity-picture` | `entity_picture_local`, else `entity_picture`, in a round avatar; the icon without one | `MushroomSelectCardView.render` (`setShapePicture`) | routed | match | `s-mushroom-select-icon_type-entity-picture` |
+| S6 | `icon_color` (`computeRgbColor`) | A Mushroom color name (a theme's `--mush-rgb-*` first), `#hex` or three channels; anything else is invalid CSS: the icon in the text color, no disc | `mushroomRgbColor`, `setShapeColor` | routed | match | `s-mushroom-select-icon_color-*`, `iconColorTintsTheShape`, `rgbColorsReadAsComputeRgbColor` |
+| S7 | `fill_container` | `ha-card { height: 100% }`: fills a slot taller than the card | Vitro's grid and stack cells already fill | routed | match | `s-mushroom-select-fill_container-true` |
+| S8 | `name` as HA's name picker writes it (`[]`, parts) | `formatEntityName` | `HaEntityName` | routed | match | `s-mushroom-select-name-empty-list` |
+| S9 | The option's label (`formatEntityState(entity, option)`) | Translated in the box and the menu | `optionLabel` | wrong (the raw option) | match | `m-mushroom-select-*` |
+| M1b | No `entity`, or `entity: ""` | `nothing` in a slot the grid still sizes | `EmptyCardView`, which the grid keeps (a bare `View` is where a pinned card was) | wrong (no slot, #1035) | match | `s-mushroom-*-entity-unset`, `s-mushroom-*-entity-empty` |
+| T9b | `weather-<name>` outside the 14 | `ha-icon` with no `prefix:` draws nothing | `refreshAvatar` hides the glyph for a name with no prefix | routed | match | `native-options-cases.json`, `aBareIconNameDrawsNothing` |
+| T11 | `badge_text` | Bold 0.8rem text in the badge, in the icon's place; no badge without `ha-tile-icon` | `refreshBadge` | routed | match | `s-mushroom-template-badge_text-*`, `badgeTextTakesTheBadgesPlace` |
+| T14 | `features`, `features_position` | HA's `hui-card-features` under the content (the content takes the height they leave), or the first beside it; `--feature-color` is the card's color, else `--state-inactive-color`; grid rows as `getGridOptions` | `TileCardView.buildFeatures` / `bindFeatures`, shared with the tile; `featureColor`; `HaGridSize.defaults` | routed | match for the tile's claimed features (`@tileFeature`); any other feature type still falls back | `s-mushroom-template-features*`, `featuresSitUnderTheContentInTheCardsColor` |
+| T14c | `area`, `entity_id` | Template variables and the features' context; `entity_id` only adds listeners | `withTemplateCardVariables` | routed | match | `s-mushroom-template-area-*` |
+| T15 | Templates with `user`, `config` or `area` | Mushroom's variables | `{% set %}` lines before the template, only for the names it uses (`config` through `from_json`, migrated as `migrateTemplateCardConfig` and `setConfig` leave it) | routed | match; an `area` the card doesn't set stays undefined (T18's strict error isn't passed through) | `templatesGetMushroomsVariables` |
+| T20 | `icon_hold_action` | Part of `_hasIconAction` | `avatar.bindHoldAction` | routed (only `none`) | match | `native-options.json` |
+
+Still routed: a double tap on either card (Vitro has none yet, `@doubleTap`), and a template card feature outside the
+tile's claimed set.
+
 ## Cards with controls: where the parts sit (`shared/card.ts`, `shared/state-item.ts`, `utils/base-card.ts`)
 
 The arms behind the parity bugs of the light, fan, vacuum and climate cards. Before: `exp/vitro` at 651256853.
@@ -113,7 +142,7 @@ What differed was the page's, not Mushroom's.
 |---|---|---|
 | Light, fan | Their layout arms are L1 to L4 above | — |
 | Person, lock, media player, humidifier | Routed to their island when Mushroom is a resource (`baseline.json` says how they differ) | — |
-| Cover, climate, alarm, vacuum, number, select, title, chips (other than the weather chip), empty | Match the state matrix; the vacuum's and climate's layout arms are L2 and L5 above | — |
+| Cover, climate, alarm, vacuum, number, title, chips (other than the weather chip), empty | Match the state matrix; the vacuum's and climate's layout arms are L2 and L5 above | — |
 
 ## Totals for what this pass audited
 
