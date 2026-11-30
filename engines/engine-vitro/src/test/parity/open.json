@@ -220,106 +220,6 @@
   "region": 0.2,
   "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
  },
- "s1/s-history-graph-base": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-expand_legend-false": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-expand_legend-true": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-fit_y_data-false": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-fit_y_data-true": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-label_position-side": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-logarithmic_scale-false": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-show_names-false": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0232,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.3% > 2.0%)"
- },
- "s1/s-history-graph-show_names-true": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
- "s1/s-history-graph-title-empty": {
-  "owner": "#799",
-  "issue": "#1038",
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
- },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -340,26 +240,6 @@
   "missingText": 0,
   "region": 0.05,
   "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.9% > 2.0%)"
- },
- "s1/t-history-graph-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0291,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.3,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.30 > 0.10 at 252,272)"
- },
- "s1/t-history-graph-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.0255,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.05,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.5% > 2.0%; 1 HA text(s) not found in Vitro's views)"
  },
  "s1/t-humidifier-removed-to-added": {
   "owner": "#799",

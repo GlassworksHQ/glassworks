@@ -61,20 +61,6 @@
   "region": 0.03,
   "reason": "sub-pixel text: the title and legend texts are the same, up to 1.9 px apart since Vitro lays the letter-spaced header out on linear advances (2026-11-29, fake HA)"
  },
- "mirror/history-graph-rows": {
-  "pixel": 0.0216,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "at 1.5x only (the tablet matches since #822's Roboto in the page): the fixture's step series has a change every few pixels, and their vertical edges land half a device pixel apart in HA's canvas and Vitro's, 2.1% against the 2.0% slack; axis, ticks, legend and colors match (2026-11-25, fake HA, after #822)"
- },
- "mirror/history-graph-two": {
-  "pixel": 0.0217,
-  "bounds": 0.2,
-  "font": 0,
-  "missingText": 0,
-  "reason": "at 1.5x only (the tablet matches since #822's Roboto in the page): the fixture's step series has a change every few pixels, and their vertical edges land half a device pixel apart in HA's canvas and Vitro's, 2.1% against the 2.0% slack; axis, ticks, legend and colors match (2026-11-25, fake HA, after #822)"
- },
  "mirror/logbook-user": {
   "pixel": 0.0071,
   "bounds": 0,
@@ -228,20 +214,6 @@
   "font": 0,
   "missingText": 0,
   "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
- },
- "s1/history-graph-rows": {
-  "pixel": 0.0209,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "at 1.5x only (the tablet matches since #822's Roboto in the page): the fixture's step series has a change every few pixels, and their vertical edges land half a device pixel apart in HA's canvas and Vitro's, 2.1% against the 2.0% slack; axis, ticks, legend and colors match (2026-11-25, fake HA, after #822)"
- },
- "s1/history-graph-two": {
-  "pixel": 0.021,
-  "bounds": 0.2,
-  "font": 0,
-  "missingText": 0,
-  "reason": "at 1.5x only (the tablet matches since #822's Roboto in the page): the fixture's step series has a change every few pixels, and their vertical edges land half a device pixel apart in HA's canvas and Vitro's, 2.1% against the 2.0% slack; axis, ticks, legend and colors match (2026-11-25, fake HA, after #822)"
  },
  "s1/layout-card": {
   "pixel": 0.0239,
