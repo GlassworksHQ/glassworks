@@ -5,8 +5,9 @@ evidence: verified
 
 # ART and the start path: why the S1 interpreted and re-verified the app at every cold start
 
-**Status (2026-11-30): the app side verified on the S1 (run 26); the compile job's code verified on the S1 by hand; the
-update service running it in its foreground is tested off-device, S1 run owed.** The app's classes now verify when Android installs it (136 classes verified again at
+**Status (2026-11-30): the app side verified on the S1 (run 26); the compile after an update verified on the S1 through
+the update service (run 2), a newer update during its wait included. Still untested on the panel: the off switch
+through the service, and a voice reply during a compile.** The app's classes now verify when Android installs it (136 classes verified again at
 every start before, 0 on the start path now), and the release APK ships a baseline profile of the start path that
 ProfileInstaller hands to Android. On the S1, a compiled start path brings the heavy dashboard's first full frame to
 1.76–1.80 s, but nothing compiles it in the field, so the root update service now compiles it after every update
@@ -195,7 +196,7 @@ How a panel gets the compiled code:
 | Install path | Profile at install | Compiled when | In this change |
 |---|---|---|---|
 | S1 in-app update (root `pm install`) | no | about a minute after the update, by the update service ([below](#the-compile-after-an-update)); without the new frame bundle, the background optimizer once ProfileInstaller wrote the profile | yes |
-| `adb install -r` (test builds, the CLI) | no | the same | yes |
+| `adb install -r` (test builds, the CLI) | no | not by the root side (the update service compiles only what it installed itself); the background optimizer, once ProfileInstaller has written the profile at the first start | the baseline profile; no root compile |
 | `adb install-multiple -r app.apk app.dm` | yes | at install | `tools/perf/apk-dm.sh` |
 | Root: `cmd package compile -m speed-profile -f sh.edm.s1kiosk` after an update | – | about a minute after the update | the update service, from the frame bundle ([below](#the-compile-after-an-update)) |
 | Root update service with a `.dm` (`pm install-create`/`install-write`/`install-commit`) | yes | at install | not done: [why](#why-not-a-dm) |
@@ -448,7 +449,7 @@ Its status is `sys.glassworks.compile.status`, listed on the Manage page's diagn
 | (empty) | An update is installing |
 | `waiting: low memory, <n> MB available` / `waiting: another update is running` / `waiting: PackageManager isn't answering` | Waiting for a quiet moment |
 | `skipped: low memory, <n> MB available` / `skipped: another update is running` | Gave up for this update |
-| `skipped: a newer update was requested` | Stopped for the next update, whose own compile follows |
+| `skipped: a newer update was requested` | Stopped for the next update, whose own compile follows (if that update is refused before it installs, this stays until the next one: #1201) |
 | `skipped: versionCode <n> was replaced by <m> during the wait` (or `before compiling`, `while compiling`) | Something else installed over this update |
 | `skipped: no profile (ProfileInstaller result=<n>)` | Nothing to compile from |
 | `running: speed-profile, versionCode <n>, <m> MB available` | dex2oat is running |
@@ -480,11 +481,20 @@ service, whose new job compiles it; PackageManager away for a check (waits, then
 profile; a failing compile; every status within a property's 91 bytes. The mocks can't show what init does: the
 panel run does.
 
-### The S1 run the compile needs
+### What is still untested on the S1
 
-Rule 5: the root side's changes need a real panel before merge. The plan is in the PR; in short, install the branch's
-`update.sh` as a developer override (`/data/glassworks/dev/override` and `dev/update.sh`), update the kiosk through
-the service, and check that the compile logs from the service itself, lives as long as the service and ends `ok`; that
-an update requested during the compile's wait runs the script again and installs, with its own compile taking over;
-and that the off switch works. The compile's effect on the cold start, memory and cameras was measured on 2026-11-30
-([above](#the-job-on-the-s1-2026-11-30)).
+Run 2 (2026-11-30) took the service path through two updates on the S1: the compile logged from the service, lived as
+long as it and ended `ok`, and an update requested during its wait ran the script again, installed, and its own
+compile took over ([above](#the-job-on-the-s1-2026-11-30)). Two things were not run on the panel:
+
+- **The off switch through the service.** It rests on run 1's hand check of the job's code and the shell tests.
+- **A voice reply during a compile.** It needs someone speaking. The cameras were checked; voice wasn't.
+
+Two edges are known and left out of this change, which stays what the panel proved:
+
+- A request that lands after the script's last check, just before the service exits, finds init ignoring its
+  `ctl.start`. The app recovers it: while the status still reads `requested`, it sends the start again every 4 s
+  within its 30 s limit (`RootUpdateInstaller`).
+- A newer update that is refused before its install starts leaves the compile status at `skipped: a newer update was
+  requested` until the next update. Diagnostics only; the fix goes with the next root-side change that gets a panel
+  run (#1201).
