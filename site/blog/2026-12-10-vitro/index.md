@@ -112,12 +112,14 @@ Here is what changed on the **Aqara S1 Plus** (Allwinner A133, 2 GB RAM, Android
 | **Heavy: tap latency** | 288 ms | **72 ms** | **4× faster** |
 | **Heavy: live state change** | 739 ms | **62 ms** *(p95)* | **12× faster** |
 | **Heavy: camera frames shown** | 35% | **98.4%** | **Near-complete playback** |
-| **Heavy: camera stalls** | 26.6 s | **0.67 s** | **40× fewer stalls** |
+| **Heavy: camera stalls** | 26.6 s | **0.67 s** | **40× less stall time** |
 | **Heavy: first camera frame** | 3.7 s | **1.4 s** | **2.6× faster** |
 | **Typical: open the view** | 6.6 s | **0.24 s** | **27× faster** |
 | **Typical: scrolling** | 25.0 fps | **59.3 fps** | **2.4× smoother** |
 
-Look at that scroll number again: **57.8 fps with a 16.7 ms p95 frame time** on the 120-card, four-camera heavy benchmark. At 60 Hz, one display frame is 16.7 milliseconds. On a light switch that used to take 35.7 seconds just to open that view and stall its cameras for 26.6 seconds, Vitro now opens it in 360 milliseconds and keeps 98.4% of live camera frames flowing on time—while cutting app memory roughly 4× compared to the web engine's 954 MB footprint.
+*Note: the GeckoView baseline uses HLS cameras (the web engine's graded camera path), while Vitro uses native WebRTC cameras—so the camera rows reflect both the native engine and the WebRTC transport.*
+
+Look at that scroll number again: **57.8 fps with a 16.7 ms p95 frame time** on the 120-card, four-camera heavy benchmark. At 60 Hz, one display frame is 16.7 milliseconds. On a light switch that used to take 35.7 seconds just to open that view and stall its cameras for 26.6 seconds, Vitro now opens it in 360 milliseconds and keeps 98.4% of live camera frames shown—while cutting app memory roughly 4× compared to the web engine's 954 MB footprint.
 
 *[Add final official post-merge S1 RAM/restart numbers, Pixel Tablet comparison, and lululemon Mirror before/after numbers once the official re-grades finish.]*
 
