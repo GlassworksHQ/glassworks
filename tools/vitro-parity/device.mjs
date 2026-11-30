@@ -235,7 +235,7 @@ async function main() {
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
    */
   const splitAgain = async (b, why, named = []) => {
-    const halved = why === 'frontend' || why === 'overflow';
+    const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
     // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
     // together; without a name, halves until the card is alone.
     const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
@@ -361,7 +361,7 @@ async function main() {
         if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
         delete r.png;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
-        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.ready ? '' : ' (NOT READY)'}`);
+        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
         if (r.blank) {
           // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.
           views.get(r.batch).blank = true;
@@ -393,6 +393,18 @@ async function main() {
               await splitAgain(batch, 'overflow');
             } catch (e) {
               for (const id of batch.cases) failures[id] = { why: `its screen ran past the canvas, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
+            }
+            current = null;
+            return send(res, 200, {});
+          }
+          if (r.ready && r.framed === false && batch.cases.length > 1) {
+            // Vitro's window handed the screen no frame after its last layout (DeviceParityRun's `framed`): every crop
+            // below the card that changed would be off. Drawn again in halves until that card is alone; the screens
+            // without it capture as usual, and a lone card that still stops the frames is reported unsettled.
+            try {
+              await splitAgain(batch, 'unframed');
+            } catch (e) {
+              for (const id of batch.cases) failures[id] = { why: `Vitro drew no frame after its layout, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
             }
             current = null;
             return send(res, 200, {});

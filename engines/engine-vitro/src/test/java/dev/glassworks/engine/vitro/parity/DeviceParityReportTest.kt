@@ -277,6 +277,9 @@ class DeviceParityReportTest {
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
                     "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
                     "its island never drew".takeIf { flagged(vit, "undrawnIslands", vIdx) },
+                    // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
+                    // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
+                    "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
                     // A live camera's frame is never the same twice, on either side: its card is never judged on pixels.
                     "it shows a live camera".takeIf { ParityCaseRoute.liveCamera(corpus, id) },
                 ).joinToString("; ").ifEmpty { null }
@@ -299,6 +302,11 @@ class DeviceParityReportTest {
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
             "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
+        // Loud, not judged: a Vitro screen that drew no frame after its layout is a capture problem the gate can't see
+        // through, and hiding it as "unsettled" alone would let a card go unjudged run after run.
+        val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
+        if (unframed.isNotEmpty()) println("::warning title=Vitro device parity::${unframed.size} card-width(s) not judged: Vitro's screen " +
+            "drew no frame after its layout: " + unframed.joinToString { it.key })
         val stale = verdicts.filter { it.value.status == "match" && it.value.stale.isNotEmpty() }
         if (stale.isNotEmpty()) println("Vitro device parity: ${stale.size} card(s) no longer fail what ${knownFile.name} lists (drop them: device.sh --update-known):\n" +
             stale.entries.joinToString("\n") { "  ${it.key.key}: ${it.value.stale.joinToString()}" })

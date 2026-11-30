@@ -218,6 +218,11 @@ class DeviceParityRun {
             var shot: Bitmap? = null
             var pairDump: JSONObject? = null
             var prevRects: List<Int>? = null
+            // Whether the screenshot kept as the capture was drawn after a dump that agrees with the one after it, so
+            // each card's crop is where its dump says. A Vitro window that stops handing frames to the screen (CI: an
+            // island grew, and no frame came for 16 rounds) leaves the screen on a layout the dumps no longer describe.
+            var prevFramed = false
+            var framed = false
             if (ready) {
                 // The clock back to the fake's instant just before the capture: each side then shows the same minute (a
                 // clock card, "3 minutes ago", a graph's last hour), whatever its page took to settle. The pages redraw
@@ -236,7 +241,7 @@ class DeviceParityRun {
                     val rects = after?.let { rectKey(it) }
                     val consistent = drawn && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
-                        if (++same >= need) { stable = true; shot = s; pairDump = after; break }
+                        if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
                         s.recycle()
                         SystemClock.sleep(gap)
                         continue
@@ -248,9 +253,11 @@ class DeviceParityRun {
                     // The latest screenshot goes with the dump right after it, so a screen that never settles is
                     // still a capture of one moment (its moving cards are flagged below).
                     pairDump = after ?: pairDump
+                    prevFramed = consistent && after != null
                     prevRects = if (consistent) rects else null
                     SystemClock.sleep(gap)
                 }
+                if (!stable) framed = prevFramed
             }
             // The clock pinned once more, and the capture taken again right after it, on both sides: a screen that took
             // long to hold still (or never did: 16 rounds) was otherwise captured half a minute after the pin, and a
@@ -261,14 +268,20 @@ class DeviceParityRun {
             if (ready && pairDump != null) {
                 runCatching { http("POST", "$control/clock", ByteArray(0)) }
                 SystemClock.sleep(1500)
+                // A Vitro capture no frame ever followed: a layout pass asked of the whole window, and a longer wait for
+                // the frame it draws, before the capture is taken again on whatever layout there is then.
+                val unframed = engine == "vitro" && !framed
+                if (unframed) onMain { page.view.rootView.requestLayout(); page.view.rootView.invalidate() }
                 val before = dump(freeze = true)
-                val drawn = fresh()
+                val drawn = if (unframed) awaitFrame(page.view, UNFRAMED_WAIT_MS) else fresh()
                 val s = screenshot()
                 val after = dump(freeze = true)
                 val rects = after?.let { rectKey(it) }
-                if (drawn && before != null && rects != null && rectKey(before) == rects && rects == rectKey(pairDump!!)) {
-                    repinned = s; pairDump = after
+                val consistent = drawn && before != null && rects != null && rectKey(before) == rects
+                if (consistent && (unframed || rects == rectKey(pairDump!!))) {
+                    repinned = s; pairDump = after; framed = true
                 } else s.recycle()
+                if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
@@ -309,6 +322,7 @@ class DeviceParityRun {
                 .put("screen", JSONObject().put("w", cap.width).put("h", cap.height).put("density", density.toDouble()))
                 .put("dump", finalDump)
                 .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
+                .put("framed", !ready || framed || engine != "vitro")
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
@@ -340,14 +354,14 @@ class DeviceParityRun {
      * Waits until [view]'s window has handed the screen a frame drawn after this call (API 29+: a frame commit), up
      * to [FRAME_WAIT_MS]; false if none came, which a capture takes as not settled.
      */
-    private fun awaitFrame(view: android.view.View): Boolean {
+    private fun awaitFrame(view: android.view.View, waitMs: Long = FRAME_WAIT_MS): Boolean {
         if (Build.VERSION.SDK_INT < 29) { SystemClock.sleep(200); return true }
         val done = CountDownLatch(1)
         onMain {
             view.viewTreeObserver.registerFrameCommitCallback { done.countDown() }
             view.invalidate()
         }
-        val ok = done.await(FRAME_WAIT_MS, TimeUnit.MILLISECONDS)
+        val ok = done.await(waitMs, TimeUnit.MILLISECONDS)
         // The frame is with SurfaceFlinger: one more vsync and it's on the screen a screenshot reads.
         if (ok) SystemClock.sleep(100)
         return ok
@@ -423,5 +437,8 @@ class DeviceParityRun {
 
         /** How long a Vitro screenshot waits for a fresh frame (awaitFrame) before the round counts as not settled. */
         const val FRAME_WAIT_MS = 5_000L
+
+        /** How long a Vitro capture no frame followed waits for one after a forced layout pass. */
+        const val UNFRAMED_WAIT_MS = 15_000L
     }
 }
