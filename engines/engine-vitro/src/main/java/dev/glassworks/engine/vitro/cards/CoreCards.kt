@@ -3166,9 +3166,19 @@ internal class HaColorTempBarView(
 }
 
 /**
- * Crisp Canvas toggle matching HA 2026's outlined `ha-switch`: a 46x26 dp pill with a 1.5 dp outline and a
- * 16.4 dp round thumb. On: 18% primary fill, primary outline and thumb. Off: faint grey fill, 40% grey outline,
- * and a mid-grey thumb (#757575 light, #9e9e9e dark).
+ * `ha-switch` as `ha-entity-toggle` sizes it (frontend 20261028.5, the webawesome switch): a 38 x 20 track with a
+ * 1 px border and a 14 px thumb, `(38 - 20) / 2` px either side of center. Its colors are `ha-switch.ts`'s, each
+ * `--ha-switch-*` variable first, then the `--ha-color-*` token it falls back to (a theme can set either), then HA's own
+ * value for the mode:
+ *
+ * | Part | Off | On |
+ * |---|---|---|
+ * | Track | `fill-disabled-quiet-resting` (neutral 95 light, 10 dark) | `fill-primary-normal-resting` (primary 90, 10) |
+ * | Border | `border-neutral-normal` (neutral 60, 50) | `border-primary-loud` (primary 40) |
+ * | Thumb | `on-neutral-normal` (neutral 40, 60) | `on-primary-normal` (primary 40, 60) |
+ *
+ * The thumb casts `--ha-box-shadow-s`. Before, the switch drew `--primary-color` for the thumb and border and an 18 %
+ * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
  */
 internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -3235,13 +3245,12 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val theme = ctx.theme
+        val dark = ctx.theme.dark
         val p = progress
-        val offTrack = if (theme.dark) OFF_TRACK_DARK else CardSurface.withAlpha(theme.secondaryTextColor, 0.08f)
-        val offBorder = if (theme.dark) OFF_BORDER_DARK else CardSurface.withAlpha(theme.secondaryTextColor, 0.40f)
-        fill.color = HaMotion.lerpColor(offTrack, CardSurface.withAlpha(theme.primaryColor, 0.18f), p)
-        stroke.color = HaMotion.lerpColor(offBorder, theme.primaryColor, p)
-        thumb.color = HaMotion.lerpColor(if (theme.dark) OFF_THUMB_DARK else OFF_THUMB_LIGHT, theme.primaryColor, p)
+        val c = colors()
+        fill.color = HaMotion.lerpColor(c.offTrack, c.onTrack, p)
+        stroke.color = HaMotion.lerpColor(c.offBorder, c.onBorder, p)
+        thumb.color = HaMotion.lerpColor(c.offThumb, c.onThumb, p)
         val half = stroke.strokeWidth / 2f
         rect.set(half, half, w - half, h - half)
         val radius = rect.height() / 2f
@@ -3249,14 +3258,77 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         canvas.drawRoundRect(rect, radius, radius, stroke)
         val thumbR = ctx.dp * 7f
         val cx = HaMotion.lerp(h / 2f, w - h / 2f, p)
-        canvas.drawCircle(cx, h / 2f, thumbR, thumb)
+        val cy = h / 2f
+        // `--ha-box-shadow-s`: `0 1px 2px` and `0 1px 3px` of black (0.4 and 0.5 dark, 0.08 and 0.12 light) under the
+        // thumb. CSS blurs each with a Gaussian of half its length; a radial fade over the same span draws it on every
+        // canvas (a blur mask filter isn't drawn by Android 8's hardware canvas).
+        for ((i, layer) in (if (dark) SHADOW_DARK else SHADOW_LIGHT).withIndex()) {
+            val (blur, alpha) = layer
+            val sigma = blur / 2f * ctx.dp
+            val outer = thumbR + 2f * sigma
+            val key = cx * 31f + cy * 7f + (if (dark) 0.5f else 0f)
+            if (shadowKeys[i] != key) {
+                shadowKeys[i] = key
+                val color = android.graphics.Color.argb((alpha * 255).roundToInt(), 0, 0, 0)
+                shadows[i].shader = android.graphics.RadialGradient(
+                    cx, cy + ctx.dp, outer,
+                    intArrayOf(color, color, android.graphics.Color.TRANSPARENT),
+                    floatArrayOf(0f, ((thumbR - sigma) / outer).coerceIn(0f, 1f), 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
+        }
+        canvas.drawCircle(cx, cy, thumbR, thumb)
+    }
+
+    private val shadows = Array(2) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
+    private val shadowKeys = FloatArray(2) { Float.NaN }
+
+    private class Colors(
+        val offTrack: Int, val offBorder: Int, val offThumb: Int,
+        val onTrack: Int, val onBorder: Int, val onThumb: Int,
+    )
+
+    private var colorsFor: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null
+    private var colorsCache: Colors? = null
+
+    /** The six colors for the card's theme, read once per theme. */
+    private fun colors(): Colors {
+        val theme = ctx.theme
+        colorsCache?.takeIf { colorsFor === theme }?.let { return it }
+        val dark = theme.dark
+        fun pick(switchVar: String, token: String, light: Int, darkColor: Int): Int =
+            varColor(switchVar) ?: varColor(token) ?: if (dark) darkColor else light
+        return Colors(
+            offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting", NEUTRAL_95, NEUTRAL_10),
+            offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal", NEUTRAL_60, NEUTRAL_50),
+            offThumb = pick("ha-switch-thumb-background-color", "ha-color-on-neutral-normal", NEUTRAL_40, NEUTRAL_60),
+            onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting", PRIMARY_90, PRIMARY_10),
+            onBorder = pick("ha-switch-checked-border-color", "ha-color-border-primary-loud", PRIMARY_40, PRIMARY_40),
+            onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal", PRIMARY_40, PRIMARY_60),
+        ).also { colorsCache = it; colorsFor = theme }
+    }
+
+    private fun varColor(name: String): Int? {
+        val vars = ctx.theme.vars
+        val raw = vars[name] ?: return null
+        return ThemeResolver.parseColor(ThemeResolver.resolveValue(raw, vars, 0))
     }
 
     private companion object {
-        private const val OFF_TRACK_DARK = 0xFF202020.toInt()
-        private const val OFF_BORDER_DARK = 0xFF7A7A7A.toInt()
-        const val OFF_THUMB_LIGHT = 0xFF757575.toInt()
-        const val OFF_THUMB_DARK = 0xFF9E9E9E.toInt()
+        // HA's core color tokens (`color/core.globals.ts`).
+        const val NEUTRAL_10 = 0xFF202020.toInt()
+        const val NEUTRAL_40 = 0xFF5E5E5E.toInt()
+        const val NEUTRAL_50 = 0xFF7A7A7A.toInt()
+        const val NEUTRAL_60 = 0xFF989898.toInt()
+        const val NEUTRAL_95 = 0xFFF3F3F3.toInt()
+        const val PRIMARY_10 = 0xFF002E3E.toInt()
+        const val PRIMARY_40 = 0xFF009AC7.toInt()
+        const val PRIMARY_60 = 0xFF37C8FD.toInt()
+        const val PRIMARY_90 = 0xFFDFF3FC.toInt()
+        val SHADOW_DARK = listOf(2f to 0.4f, 3f to 0.5f)
+        val SHADOW_LIGHT = listOf(2f to 0.08f, 3f to 0.12f)
         const val SLIDE_MS = 180L
         const val DISABLED_OPACITY = 0.3f
     }
@@ -3563,8 +3635,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             } else if (secondaryView != null) {
                 // HA's name and `.secondary` lines as its page lays them out (the locale-* and entities-secondary-info
                 // cases measure them), placed at fractional positions so no density rounds a row off.
-                val labels = TwoLineLabels(ctx, nameView, secondaryView)
-                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
+                // The labels take `.info`'s 8 px end padding into their box: a squeezed name is drawn across it.
+                val labels = TwoLineLabels(ctx, nameView, secondaryView, ctx.px(8f))
+                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             } else {
                 row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.name = nameView
@@ -3829,9 +3902,17 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
 /**
  * `hui-generic-entity-row`'s `.info` with a `.secondary` line, as HA's page lays it out: a 44.78 px box with the name's
  * 16 px line 3 px down and the secondary's 6.39 px under it (line boxes that grow with the theme's text size). Each
- * line is centered where HA's is, at fractional positions.
+ * line is centered where HA's is, at fractional positions. The box includes `.info`'s [endPad] (its 8 px end padding):
+ * the lines are laid out inside it, but a line too narrow for its first letter and the ellipsis is drawn without one,
+ * cut, as GeckoView draws it ([EntityRowView.squeezes]): the name across the padding (`.info` clips there), the
+ * secondary line at its own box (`.info > *` clips it).
  */
-private class TwoLineLabels(private val ctx: VitroCardContext, private val first: TextView, private val second: TextView) : ViewGroup(ctx.context) {
+private class TwoLineLabels(
+    private val ctx: VitroCardContext,
+    private val first: TextView,
+    private val second: TextView,
+    private val endPad: Int,
+) : ViewGroup(ctx.context) {
     init {
         addView(first)
         addView(second)
@@ -3841,17 +3922,26 @@ private class TwoLineLabels(private val ctx: VitroCardContext, private val first
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val child = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+        val content = (w - endPad).coerceAtLeast(0)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        first.measure(child, unspecified)
-        second.measure(child, unspecified)
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        for ((v, shown) in listOf(first to w, second to content)) {
+            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
+            // Only a change is set: each asks for a layout again.
+            val ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
+            if (v.ellipsize != ellipsize) v.ellipsize = ellipsize
+            v.setHorizontallyScrolling(squeezed)
+            v.measure(MeasureSpec.makeMeasureSpec(if (squeezed) shown else content, MeasureSpec.EXACTLY), unspecified)
+        }
         setMeasuredDimension(w, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         fun place(v: View, centerCss: Float) {
             val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
-            v.layout(0, top, r - l, top + v.measuredHeight)
+            // From the start edge: the end padding is on the left of a right-to-left row.
+            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) (r - l) - v.measuredWidth else 0
+            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         place(first, 3f + line / 2f)
         place(second, 3f + line + 6.39f + line / 2f)
@@ -3860,9 +3950,9 @@ private class TwoLineLabels(private val ctx: VitroCardContext, private val first
 
 /**
  * An entities-card row as hui-generic-entity-row lays it out. Its `.info` (`flex: 1 1 30%`) shrinks down to its
- * padding when the controls need the room, and the controls run on past the row. Chrome still draws the name's first
- * letter (an ellipsis keeps one character), so it shows in the 8 px end padding, cut, where Vitro's ellipsis would
- * leave nothing: a squeezed [name] is drawn whole across [endPadPx], clipped.
+ * padding when the controls need the room, and the controls run on past the row: nothing is clipped to the row's
+ * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
+ * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
 private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context) {
     var name: TextView? = null
@@ -3876,6 +3966,7 @@ private class EntityRowLayout(context: android.content.Context, private val endP
 
     init {
         local = LocalRelayout(this)
+        clipToPadding = false
     }
 
     /**
@@ -3900,13 +3991,15 @@ private class EntityRowLayout(context: android.content.Context, private val endP
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         val n = name ?: return
-        val squeezed = n.width == 0 && n.text.isNotEmpty()
+        val boxWidth = n.width
+        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
         // Each change asks for one more layout; the next pass finds it already set.
         n.ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
         n.setHorizontallyScrolling(squeezed)
         if (squeezed) {
-            n.measure(MeasureSpec.makeMeasureSpec(endPadPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(n.height, MeasureSpec.EXACTLY))
-            n.layout(n.left, n.top, n.left + endPadPx, n.bottom)
+            val shown = boxWidth + endPadPx
+            n.measure(MeasureSpec.makeMeasureSpec(shown, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(n.height, MeasureSpec.EXACTLY))
+            n.layout(n.left, n.top, n.left + shown, n.bottom)
         }
     }
 }

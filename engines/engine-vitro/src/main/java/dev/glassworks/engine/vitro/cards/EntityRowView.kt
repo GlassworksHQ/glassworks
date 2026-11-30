@@ -38,8 +38,11 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * It lays out as that LinearLayout did (`CENTER_VERTICAL`, 16 px side padding, at least 40 px tall): the 24 px icon
  * 8 px in with 24 px after it, the name taking what's left (`weight 1`) with 8 px after it, then the end as wide as it
  * wants, up to the row. Its texts are laid out as the TextViews laid theirs (one line, the name ellipsized at its end,
- * [RowText]). A name squeezed to nothing still shows its first letters in the 8 px after it, cut, as Chrome does
- * (`EntityRowLayout`). A new state that keeps the row's height lays out and draws this row alone, never the card.
+ * [RowText]). A name too narrow for its first letter and the ellipsis isn't ellipsized: it shows its first letters
+ * across its box and the 8 px after it, cut, as GeckoView draws `.info` (`text-overflow: ellipsis` drops a marker that
+ * would hide every character) and as Chrome draws a name squeezed to nothing ([squeezes]). The end isn't clipped to the
+ * row's padding: a state wider than what's left runs on past it, as HA's row overflows (`EntityRowLayout`). A new
+ * state that keeps the row's height lays out and draws this row alone, never the card.
  *
  * TalkBack reads the row as its name, and the state after it ([contentDescription]); the toggle is read on its own.
  */
@@ -77,7 +80,7 @@ internal class EntityRowView(
     private var nameHeight = 0
     private var endHeight = 0
 
-    /** The name had no room: drawn whole (no ellipsis) across the 8 px after it, clipped. */
+    /** The name had no room for a letter and the ellipsis: drawn whole (no ellipsis) across the 8 px after it, clipped. */
     private var squeezed = false
 
     /** The width [place] last laid the row out for, or -1. */
@@ -94,8 +97,9 @@ internal class EntityRowView(
 
     init {
         setWillNotDraw(false)
-        // Real padding, as the LinearLayout had: its children (the toggle) are clipped to it, and so is the text.
+        // Real padding, as the LinearLayout had. Nothing is clipped to it: HA's `.row` lets its end overflow.
         setPaddingRelative(padStart, 0, padEnd, 0)
+        clipToPadding = false
         if (switch != null) addView(switch)
     }
 
@@ -251,7 +255,7 @@ internal class EntityRowView(
         endWidth = switch?.measuredWidth ?: minOf(state!!.desiredWidth(dir), content)
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
-        squeezed = nameWidth == 0 && name.text.isNotEmpty()
+        squeezed = squeezes(name.text, name.paint, nameWidth, rtl)
         // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out.
         name.layOut(if (squeezed) VERY_WIDE else nameWidth, dir, ellipsize = !squeezed)
         state?.layOut(endWidth, dir, ellipsize = false)
@@ -277,15 +281,11 @@ internal class EntityRowView(
 
     override fun onDraw(canvas: Canvas) {
         if (placedFor != width) place(width)
-        // Inside the padding, as the LinearLayout clipped its children (clipToPadding).
-        canvas.save()
-        canvas.clipRect(paddingLeft, 0, width - paddingRight, height)
         drawIcon(canvas)
         // A squeezed name keeps its 8 px: the TextView was laid out that wide, from where the name starts.
-        val nameShown = if (squeezed) nameMarginEnd else nameWidth
+        val nameShown = if (squeezed) nameWidth + nameMarginEnd else nameWidth
         name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight)
         state?.draw(canvas, endLeft, endTop, endWidth, endHeight)
-        canvas.restore()
     }
 
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box. */
@@ -305,7 +305,7 @@ internal class EntityRowView(
      * when [ellipsize] (the name). Its line spacing takes fallback fonts' heights into account where a TextView's does
      * (Android 9 and up, and from Android 13 for the boring layout too).
      */
-    private class RowText(private val paint: TextPaint, private val alignment: Layout.Alignment, private val ellipsize: Boolean) {
+    private class RowText(val paint: TextPaint, private val alignment: Layout.Alignment, private val ellipsize: Boolean) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
          * verifier can't find them, and one inline here would have it verify RowText again at every start
@@ -439,6 +439,25 @@ internal class EntityRowView(
          * must match pixel for pixel (`EntityRowViewTest`); the rows with a control or a secondary line always are.
          */
         internal var enabled = true
+
+        /**
+         * Whether a name [text] laid out [width] px wide is drawn without its ellipsis, cut instead: when it doesn't fit
+         * and its first character and the ellipsis don't fit either. GeckoView's `text-overflow: ellipsis` drops a
+         * marker that would leave no character before it, and the line is clipped at `.info`'s padding box, 8 px past
+         * its content (device parity run: "Kitc" under the toggle, "Go" before a Run button, at 150 px). Chrome draws
+         * a name squeezed to nothing the same way. A right-to-left row keeps its ellipsis, but for that last case:
+         * its unbounded line would sit at the far end of its box.
+         */
+        internal fun squeezes(text: CharSequence, paint: android.graphics.Paint, width: Int, rtl: Boolean): Boolean {
+            if (text.isEmpty()) return false
+            if (width <= 0) return true
+            if (rtl) return false
+            val first = Character.charCount(Character.codePointAt(text, 0)).coerceAtMost(text.length)
+            if (paint.measureText(text, 0, text.length) <= width) return false
+            return paint.measureText(text, 0, first) + paint.measureText(ELLIPSIS) > width
+        }
+
+        private const val ELLIPSIS = "\u2026"
 
         /** `TextView.VERY_WIDE`: the width a horizontally scrolling TextView lays its line out at. */
         private const val VERY_WIDE = 1024 * 1024

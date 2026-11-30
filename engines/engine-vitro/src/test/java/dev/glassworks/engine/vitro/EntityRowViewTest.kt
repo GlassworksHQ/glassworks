@@ -199,6 +199,67 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun aNarrowRowDrawsAsGeckoViewDoes() {
+        // The device parity run at 150 px (225 px here): a toggle leaves the name 16 px, too little for its first
+        // letter and the ellipsis, so GeckoView draws "Kitc" cut, not "…"; a state wider than what's left runs on
+        // past the row's padding, as HA's row overflows.
+        put("light.kitchen", "on", "friendly_name" to "Kitchen Pendant")
+        put("sensor.washer", "Unavailable now", "friendly_name" to "Laundry Washer")
+        put("sensor.temp", "21.4", "friendly_name" to "Living Room", "unit_of_measurement" to "°C")
+        val json = """{"type": "entities", "entities": ["light.kitchen", "sensor.washer", "sensor.temp"]}"""
+        val width = (150 * activity.resources.displayMetrics.density).roundToInt()
+        assertSamePixels(json, widthPx = width)
+        val (card, _) = render(json, widthPx = width)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        assertTrue("the toggle row's name is cut, not ellipsized", rows[0].nameSqueezed)
+        assertFalse(rows[0].drawnTexts().first().layout.text.contains('\u2026'))
+        val state = rows[1].drawnTexts().last()
+        assertTrue("the long state runs past the row's padding", state.left + state.layout.width > rows[1].width - rows[1].paddingRight)
+        assertEquals("…and is drawn whole", "Unavailable now", state.text.toString())
+    }
+
+    @Test
+    fun anEllipsisNeedsRoomForOneLetter() {
+        val paint = EntityRowView.paint(ctx())
+        val name = "Kitchen Pendant"
+        val letter = paint.measureText("K")
+        val ellipsis = paint.measureText("\u2026")
+        assertTrue("no room at all", EntityRowView.squeezes(name, paint, 0, rtl = false))
+        assertTrue("a letter but no ellipsis", EntityRowView.squeezes(name, paint, (letter + ellipsis).toInt() - 1, rtl = false))
+        assertFalse("a letter and the ellipsis", EntityRowView.squeezes(name, paint, (letter + ellipsis).toInt() + 1, rtl = false))
+        assertFalse("the whole name fits", EntityRowView.squeezes(name, paint, paint.measureText(name).toInt() + 1, rtl = false))
+        assertFalse("an empty name", EntityRowView.squeezes("", paint, 0, rtl = false))
+        assertFalse("right to left keeps its ellipsis", EntityRowView.squeezes(name, paint, 5, rtl = true))
+    }
+
+    @Test
+    fun theSwitchHasHaSwitchColors() {
+        // ha-switch.ts over the `--ha-color-*` tokens: on, a primary-60 thumb on a primary-10 track (dark) and a
+        // primary-40 thumb on primary-90 (light); off, a neutral-60 thumb on neutral-10 (dark), neutral-40 on 95.
+        val cases = mapOf(
+            Triple(true, true, "thumb") to 0x37C8FD, Triple(true, true, "track") to 0x002E3E,
+            Triple(false, true, "thumb") to 0x009AC7, Triple(false, true, "track") to 0xDFF3FC,
+            Triple(true, false, "thumb") to 0x989898, Triple(true, false, "track") to 0x202020,
+            Triple(false, false, "thumb") to 0x5E5E5E, Triple(false, false, "track") to 0xF3F3F3,
+        )
+        for (d in listOf(true, false)) for (on in listOf(true, false)) {
+            dark = d
+            val sw = HaSwitchView(ctx())
+            sw.setOn(on)
+            idle()
+            sw.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            sw.layout(0, 0, sw.measuredWidth, sw.measuredHeight)
+            val bmp = Bitmap.createBitmap(sw.width, sw.height, Bitmap.Config.ARGB_8888)
+            sw.draw(Canvas(bmp))
+            val h = sw.height
+            val thumbX = if (on) sw.width - h / 2 else h / 2
+            val trackX = if (on) h / 2 else sw.width - h / 2
+            assertEquals("dark=$d on=$on thumb", cases.getValue(Triple(d, on, "thumb")), bmp.getPixel(thumbX, h / 2) and 0xFFFFFF)
+            assertEquals("dark=$d on=$on track", cases.getValue(Triple(d, on, "track")), bmp.getPixel(trackX, h / 2) and 0xFFFFFF)
+        }
+    }
+
+    @Test
     fun otherScriptsDrawAsTheirViewsDid() {
         put("sensor.cjk", "开", "friendly_name" to "客厅温度传感器")
         put("light.emoji", "on", "friendly_name" to "🛋️ Sofa lamp ✨")

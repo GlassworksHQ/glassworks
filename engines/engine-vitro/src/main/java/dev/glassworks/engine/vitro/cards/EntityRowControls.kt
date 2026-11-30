@@ -165,11 +165,20 @@ internal object EntityRowControls {
             if (last) marginEnd = -(6.83f * ctx.dp).roundToInt()
         }
 
+    /**
+     * A disabled `ha-button`: its label in `--ha-color-on-disabled-quiet`, and the whole button at half opacity, the
+     * Web Awesome button's `:host([disabled]) { opacity: 0.5 }` (HA's own `.button.disabled { opacity: 1 }` resets only
+     * the inner button). The device run measured it: a disabled "Press" is #5e5e5e at 50 % on the card.
+     */
     private fun setEnabled(ctx: VitroCardContext, button: TextView, enabled: Boolean, color: Int) {
         button.isEnabled = enabled
         button.isClickable = enabled
         button.setTextColor(if (enabled) color else disabledText(ctx))
+        button.alpha = if (enabled) 1f else DISABLED_BUTTON_OPACITY
     }
+
+    /** Web Awesome's disabled button opacity. */
+    private const val DISABLED_BUTTON_OPACITY = 0.5f
 
     /** One button whose [label] and [press] are the domain's; disabled while the entity is unavailable. */
     private fun singleButton(
