@@ -1476,7 +1476,8 @@ def relink_open_json(path, actions, split):
 
 
 def link_device_known(path, actions):
-    """Gives each device-known.json check without an issue ("") the issue of its card's family: the one filed (with
+    """Gives each device-known.json check without an issue ("", or "pending" from the list's first build) the issue of its
+    card's family: the one filed (with
     --apply) or linked. A card's other failing checks ride with its primary check's issue: they are its family's cause
     seen through other gates. Keeps the file's one-line-per-card layout; returns how many checks it linked."""
     try:
@@ -1494,7 +1495,7 @@ def link_device_known(path, actions):
             if not isinstance(e, dict):
                 continue
             for c in e:
-                if not e[c]:
+                if not e[c] or e[c] == "pending":
                     e[c] = f"#{n}"
                     linked += 1
     body = ",\n".join(" " + json.dumps(k) + ": {" + ", ".join(f"{json.dumps(c)}: {json.dumps(v)}" for c, v in e.items()) + "}"

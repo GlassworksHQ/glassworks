@@ -54,6 +54,11 @@ class DeviceKnownTest {
         ))
         val problems = known.problems(setOf("tile-a", "tile-b"))
         assertEquals(problems.toString(), 4, problems.size)
+        // "pending": known until CI files the card type's issue.
+        val pending = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "pending")))
+        assertTrue(pending.problems(setOf("tile-a")).isEmpty())
+        assertEquals(1, pending.pending)
+        assertEquals("open", pending.judge(card("tile-a", 150, gates(ink = 0.2))).status)
         assertTrue(problems.any { "w150/tile-b" in it && "issue" in it })
         assertTrue(problems.any { "w999" in it })
         assertTrue(problems.any { "gone" in it })

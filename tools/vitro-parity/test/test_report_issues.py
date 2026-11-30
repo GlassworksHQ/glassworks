@@ -472,7 +472,7 @@ class DedupeTest(unittest.TestCase):
 
     def test_write_device_known_links_each_check_to_its_family_issue(self):
         fx = Fixture(self.tmp.name, device_known={"w320/m-tile-dev": {"ink": "", "text-missing": ""}, "w224/tile-a": {"ink": "#1001"},
-                                                  "w320/glance-a": {"shape": ""}})
+                                                  "w320/glance-a": {"shape": "pending"}})  # the first build's, as "" from --update-known
         rd = fx.device_report([device_card("m-tile-dev", ink=0.2, problems=["not in Vitro: “On”"]), device_card("tile-a", ink=0.2, at="w224"),
                                device_card("glance-a", ssim=0.2)])
         fx.run(rd, "--apply", "--write-device-known")

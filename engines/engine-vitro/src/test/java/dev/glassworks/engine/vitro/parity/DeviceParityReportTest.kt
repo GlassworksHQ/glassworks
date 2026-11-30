@@ -261,6 +261,7 @@ class DeviceParityReportTest {
             println("Vitro device parity: rewrote ${knownFile.name} from ${cards.size} cards")
         }
         write(outDir, cards, verdicts, skipped)
+        if (known.pending > 0) println("Vitro device parity: ${known.pending} known check(s) wait for the issue CI files for their card type (\"pending\" in ${knownFile.name})")
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
             "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
@@ -402,7 +403,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 if (case !in cases) add("device-known.json lists $k: no case `$case` in the corpus")
                 for ((check, issue) in entry(k)) {
                     if (check !in CHECKS) add("device-known.json $k: `$check` isn't a check (${CHECKS.joinToString()})")
-                    if (!Regex("^#\\d+$").matches(issue)) add("device-known.json $k: `$check` needs the GitHub issue that tracks it (\"#123\"), not \"$issue\" (tools/vitro-parity/report_issues.py --write-device-known links them)")
+                    if (!Regex("^#\\d+$").matches(issue) && issue != PENDING) add("device-known.json $k: `$check` needs the GitHub issue that tracks it (\"#123\"), not \"$issue\" (tools/vitro-parity/report_issues.py --write-device-known links them)")
                 }
             }
         }
@@ -447,7 +448,17 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             file.writeText("{\n \"_comment\": " + JSONObject.quote(o.getString("_comment")) + (if (body.isEmpty()) "" else ",\n$body") + "\n}\n")
         }
 
+        /** How many checks the list holds as [PENDING], waiting for the issue CI files for their card type. */
+        val pending: Int get() = keys.sumOf { k -> entry(k).values.count { it == PENDING } }
+
         companion object {
+            /**
+             * A check whose issue CI's reporter files after this list lands (`vitro-parity-issues`, which files only from
+             * `main` and `exp/vitro`): known meanwhile, and replaced by the issue's number with `--write-device-known`.
+             * Only the list's first build writes it; `--update-known` leaves a new difference without one ("").
+             */
+            const val PENDING = "pending"
+
             const val COMMENT = "The device parity run's known differences: real Vitro bugs only, each check of each card at each width with the " +
                 "GitHub issue that tracks it. The run fails on a check that fails where this names no issue. Rewritten by " +
                 "tools/vitro-parity/device.sh --update-known (keeps every issue, drops what matches now); new differences get their " +
