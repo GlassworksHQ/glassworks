@@ -2784,8 +2784,10 @@ class VitroView(
             // The card's setConfig throws for this config: HA draws hui-error-card in its place.
             HaErrorCardView(ctx, HaConfigErrors.of(card)!!)
         } else if (card.type in MUSHROOM_ENTITY_CARDS && card.entity == null) {
-            // Mushroom's entity cards render `nothing` without an `entity` (each card's render): an empty slot.
-            View(context)
+            // Mushroom's entity cards render `nothing` without an `entity` (each card's render): an empty slot, which
+            // still holds its grid cell (the card's getGridOptions). Its own class, not a bare View: a bare View in a
+            // grid is where a pinned or deferred card was taken out.
+            EmptyCardView(context)
         } else when (card.type) {
             // Layout containers
             "vertical-stack" -> stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {

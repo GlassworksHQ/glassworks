@@ -112,6 +112,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
   card at that card's size. A Bubble Card for an entity that doesn't exist no longer shows a house icon.
+- **Mushroom's select and template cards draw natively in Vitro in every layout.** With Vitro on, a view with one of
+  these cards no longer opens in Home Assistant's web page. The select card now shows its current option in the
+  horizontal layout too, and draws the vertical layout, its other info lines (last changed, last updated, none), the
+  entity's picture and its icon color. The template card draws its badge text, Home Assistant's card features under
+  it or beside it, and templates that use `user`, `area` or `config`.
 - **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
   Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
   restarted. It now reconnects every time.
