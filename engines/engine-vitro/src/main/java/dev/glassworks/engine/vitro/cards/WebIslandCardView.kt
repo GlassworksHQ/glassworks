@@ -328,7 +328,10 @@ class WebIslandCardView(
             // parked slot's empty page).
             if (kept != null) documentRan = kept.loaded
 
-            val page = kept?.page ?: opener(url, backdrop ?: android.graphics.Color.TRANSPARENT)
+            // A full-view island paints the view's color itself (themeCss): opaque, as before. An inline one opens over
+            // its backdrop, or see-through where there is no one color to paint.
+            val under = if (fillViewport) ctx.theme.backgroundColor or 0xFF000000.toInt() else backdrop ?: android.graphics.Color.TRANSPARENT
+            val page = kept?.page ?: opener(url, under)
             if (page != null) {
                 islandPage = page
                 val h = if (fillViewport) LayoutParams.MATCH_PARENT
