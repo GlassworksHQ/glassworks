@@ -99,6 +99,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   it optimizes its apps.
 
 ### Fixed
+- **Mushroom's select and template cards draw natively in Vitro in every layout.** With Vitro on, a view with one of
+  these cards no longer opens in Home Assistant's web page. The select card now shows its current option in the
+  horizontal layout too, and draws the vertical layout, its other info lines (last changed, last updated, none), the
+  entity's picture and its icon color. The template card draws its badge text, Home Assistant's card features under
+  it or beside it, and templates that use `user`, `area` or `config`.
 - **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
   shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
   A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a

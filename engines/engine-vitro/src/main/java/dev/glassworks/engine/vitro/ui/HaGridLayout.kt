@@ -597,8 +597,24 @@ data class HaGridSize(val columns: Int?, val rows: Int?) {
                     // migrateTemplateCardConfig: `layout` sets `vertical` only when `vertical` isn't set.
                     val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
                     val extra = vertical && (has("primary") || (has("secondary") && !has("icon")))
-                    if (raw.has("multiline_secondary") && raw.optBoolean("multiline_secondary")) HaGridSize(6, null)
-                    else HaGridSize(6, ((if (hasContent) 1 else 0) + if (extra) 1 else 0).takeIf { it > 0 })
+                    // `features`: each one a row below, or, inline (never on a vertical card), the first beside the
+                    // content in a 12-column card and the rest below in up to two columns (`_featureRows`).
+                    val features = raw.optJSONArray("features")?.length() ?: 0
+                    val inline = !vertical && raw.optString("features_position") == "inline"
+                    var columns = 6
+                    var rows = if (hasContent) 1 else 0
+                    if (features > 0) {
+                        if (inline) {
+                            columns = 12
+                            val below = features - 1
+                            val perRow = minOf(below, 2).coerceAtLeast(1)
+                            rows = 1 + (below + perRow - 1) / perRow
+                        } else {
+                            rows += features
+                        }
+                    }
+                    if (raw.has("multiline_secondary") && raw.optBoolean("multiline_secondary")) HaGridSize(columns, null)
+                    else HaGridSize(columns, (rows + if (extra) 1 else 0).takeIf { it > 0 })
                 }
                 in MUSHROOM_BASE_CARDS -> mushroomGrid(card.type, raw, state).let { (cols, rows, _) -> HaGridSize(cols, rows) }
                 else -> HaGridSize(12, null)
