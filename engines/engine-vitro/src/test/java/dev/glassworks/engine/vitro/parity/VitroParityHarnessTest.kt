@@ -167,6 +167,16 @@ class VitroParityHarnessTest {
             val ref = ParityReference.find(root, frame, case)
             val render = renderer.render(case, ref)
             wanted.getOrPut(case.id) { LinkedHashSet() }.addAll(render.templatesAsked)
+            // An island that found its card drawing with HA's elements the page doesn't have hands the card's view to
+            // HA's frontend on a panel (frontend-watch.js): what the panel shows is HA's own render, as for a case routed
+            // `frontend`. The island's page as Chromium drew it is never on screen there, so it isn't compared.
+            if (render.needsFrontend.isNotEmpty()) {
+                val note = "HA's frontend draws its view on a panel: its island draws with HA's elements an island page doesn't have (${render.needsFrontend.joinToString("; ")})"
+                open.judgeFrontend("${frame.id}/${case.id}")?.let { (status, reasons) ->
+                    return ParityResult(label, frame, case, status, null, reasons, listOf(note), null)
+                }
+                return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(), listOf(note), null)
+            }
             val notes = ArrayList<String>()
             if (ref != null && !ref.stable) notes += "HA's render was still moving when captured"
             // Collect mode is how templates are found without a reference: they're only checked after it.

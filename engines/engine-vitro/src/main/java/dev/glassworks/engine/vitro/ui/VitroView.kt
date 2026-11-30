@@ -2310,11 +2310,16 @@ class VitroView(
             val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
                 card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
             val planned = HaGridSize.of(card, stateForBuild(card))
+            fun heightCss(rowSize: Double?) = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
+            // A collapsible card's island sizes itself, until it answers getGridOptions (which follows its state).
+            val islandAnswered = dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(card.raw) != null
             val islandGrid = dev.glassworks.engine.vitro.cards.IslandGrid(
-                if (collapsible) null else planned.rows?.let { r -> r * (rowHeight + rowGap) - rowGap },
+                if (collapsible && !islandAnswered) null else heightCss(planned.rowSize),
+                if (collapsible && !islandAnswered) null else planned.rowSize,
+                planned.columns,
             )
             val built = buildCard(card, ctx, fillViewport = false, layout = "grid", islandGrid = islandGrid)
-            val inIsland = collapsible && islandsIn(built).isNotEmpty()
+            val inIsland = collapsible && !islandAnswered && islandsIn(built).isNotEmpty()
             // A card that failed to build takes hui-error-card's size (its grid_options still apply), as in HA.
             val size = when {
                 built is ErrorCardView -> HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card))
@@ -2326,9 +2331,27 @@ class VitroView(
             cacheCardAsLayer(cardView, card, ctx)
             startCamerasEarly(cardView)
             val span = size.columns?.coerceAtMost(columns) ?: columns
-            val fixed = size.rows?.let { r -> px(r * (rowHeight + rowGap) - rowGap) }
+            val fixed = heightCss(size.rowSize)?.let { px(it) }
             // `grid-row: span var(--row-size, 1)`: a card with a fixed number of rows spans them.
             grid.addView(cardView, HaGridLayout.LayoutParams(span, fixed, size.rows ?: 1))
+            // An island's own card answers getGridOptions, as HA's grid section asks hui-card on each render: its slot
+            // follows the answer (Bubble Card's fraction of a row, a Mushroom template card's row per feature, HA's
+            // error card when the card's setConfig refused its config), and the page's slot height with it.
+            (islandsIn(built).singleOrNull() as? dev.glassworks.engine.vitro.cards.WebIslandCardView)
+                ?.takeIf { it.config.raw.toString() == card.raw.toString() }
+                ?.let { island ->
+                    island.onGridOptions = { options ->
+                        val next = HaGridSize.of(card, stateForBuild(card), options)
+                        val nextSpan = next.columns?.coerceAtMost(columns) ?: columns
+                        val nextCss = heightCss(next.rowSize)
+                        val lp = cardView.layoutParams as? HaGridLayout.LayoutParams
+                        val nextFixed = nextCss?.let { px(it) }
+                        if (lp == null || lp.span != nextSpan || lp.fixedHeight != nextFixed || lp.rowSpan != (next.rows ?: 1)) {
+                            cardView.layoutParams = HaGridLayout.LayoutParams(nextSpan, nextFixed, next.rows ?: 1)
+                        }
+                        island.setGridSlot(dev.glassworks.engine.vitro.cards.IslandGrid(nextCss, next.rowSize, next.columns))
+                    }
+                }
             if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, span, size.rows) { r -> px(r * (rowHeight + rowGap) - rowGap) }
         }
         return grid
