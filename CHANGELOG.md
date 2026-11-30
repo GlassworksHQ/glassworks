@@ -112,6 +112,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Mushroom chips in Vitro match Home Assistant's size and border.** With Vitro on, chips are as tall and wide as
+  Home Assistant draws them on the panel, their border has the same shade, and a long chip in a narrow column wraps
+  its text instead of running past the card.
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
