@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -99,7 +100,10 @@ class Fixture:
 
     def run(self, *args):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        # Hermetic: on CI the job's own GITHUB_RUN_ID (and the like) would stand in for a test's --run-url.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k != "STRIPS_TOKEN"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = R.main([*args, "--corpus", self.corpus, "--gh", FAKE_GH, "--repo", "example/repo"])
         return code, out.getvalue()
 
