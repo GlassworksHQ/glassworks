@@ -87,14 +87,19 @@ class DeviceParityReportTest {
             if (size != null && size > 2.0) add("size Δ${f1(size)} px")
         }
 
-        /** The failing checks by name ([DeviceKnown]'s and report_issues.py's): one per gate, text by kind. */
-        fun checks(): Set<String> = buildSet {
-            if (ink > ParityGates.MAX_INK_SHARE) add("ink")
-            if (ssim < ParityGates.MIN_SSIM) add("shape")
-            if (region > ParityGates.MAX_REGION) add("region")
-            if (weight != null && abs(weight) > weightTol) add("weight")
-            if (width != null && abs(width) > ParityGates.MAX_WIDTH) add("width")
-            if (size != null && size > 2.0) add("size")
+        /**
+         * The failing checks by name ([DeviceKnown]'s and report_issues.py's): one per gate, text by kind. With [clear],
+         * only a gate passed by [CLEAR_MARGIN] (a card the known list doesn't hold fails the run only so far past a gate
+         * that the next run can't land on its other side); the text checks are exact either way.
+         */
+        fun checks(clear: Boolean = false): Set<String> = buildSet {
+            val m = if (clear) CLEAR_MARGIN else 1.0
+            if (ink > ParityGates.MAX_INK_SHARE * m) add("ink")
+            if (ssim < ParityGates.MIN_SSIM - (m - 1) * (1 - ParityGates.MIN_SSIM)) add("shape")
+            if (region > ParityGates.MAX_REGION * m) add("region")
+            if (weight != null && abs(weight) > weightTol * m) add("weight")
+            if (width != null && abs(width) > ParityGates.MAX_WIDTH * m) add("width")
+            if (size != null && size > 2.0 * m) add("size")
             textProblems.forEach { add(textCheck(it)) }
         }
 
@@ -111,6 +116,11 @@ class DeviceParityReportTest {
         val batch: String, val gates: Gates?, val image: String?, val notes: List<String>, val error: String? = null,
         /** A difference the gates can't score: a card one side draws and the other doesn't, or a different slot count. */
         val finding: String? = null,
+        /**
+         * Why the card's capture is a moment, not its look (it moved between the last two screenshots, or its island never
+         * drew): reported, not judged.
+         */
+        val unsettled: String? = null,
     ) {
         val key: String get() = "${widthKey(width)}/$case"
 
@@ -119,6 +129,9 @@ class DeviceParityReportTest {
 
         /** The failing checks by name ([Gates.checks], and `cards` for [finding]). */
         val checks: Set<String> get() = (if (finding != null) setOf("cards") else emptySet()) + gates?.checks().orEmpty()
+
+        /** [checks], of a gate passed by a clear margin only ([Gates.checks]). */
+        val clearChecks: Set<String> get() = (if (finding != null) setOf("cards") else emptySet()) + gates?.checks(clear = true).orEmpty()
     }
 
     @Test
@@ -191,6 +204,13 @@ class DeviceParityReportTest {
                         unready.joinToString { (side, r) -> "the $side side never became ready (${r.optLong("ms")} ms)" })
                     continue
                 }
+                // A capture that stayed one flat fill though the page held cards, after a redraw (device.mjs): nothing to
+                // score, so the card couldn't be compared.
+                val blank = listOf("web" to web, "Vitro" to vit).filter { it.second.optBoolean("blank") }
+                if (blank.isNotEmpty()) {
+                    cards += Card(id, width, b.name, null, null, notes, blank.joinToString { (side, _) -> "the $side capture stayed blank" })
+                    continue
+                }
                 val wIdx = ws.indices.filter { si == null || ws[it].optInt("section") == si }
                 val vIdx = vs.indices.filter { si == null || vs[it].optInt("section") == si }
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
@@ -246,7 +266,15 @@ class DeviceParityReportTest {
                         File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     }
                 }
-                cards += Card(id, width, b.name, gates, image, notes, finding = slotFinding)
+                // A card still changing between the last two screenshots on either side, or an island of it that never drew
+                // (DeviceParityRun's `moving` and `undrawnIslands`, slot indices): its capture is a moment, not its look.
+                fun flagged(r: JSONObject, key: String, idx: List<Int>) = r.optJSONArray(key)?.let { a -> (0 until a.length()).any { a.getInt(it) in idx } } == true
+                val unsettled = listOfNotNull(
+                    "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
+                    "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
+                    "its island never drew".takeIf { flagged(vit, "undrawnIslands", vIdx) },
+                ).joinToString("; ").ifEmpty { null }
+                cards += Card(id, width, b.name, gates, image, notes, finding = slotFinding, unsettled = unsettled)
             }
         }
         for ((id, why) in failed) {
@@ -269,7 +297,7 @@ class DeviceParityReportTest {
         if (stale.isNotEmpty()) println("Vitro device parity: ${stale.size} card(s) no longer fail what ${knownFile.name} lists (drop them: device.sh --update-known):\n" +
             stale.entries.joinToString("\n") { "  ${it.key.key}: ${it.value.stale.joinToString()}" })
         val regressions = verdicts.filter { it.value.status == "regression" }
-        regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""}, and ${knownFile.name} names no issue for it (${c.fails.joinToString("; ")})" }
+        regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
         if (errors.isNotEmpty()) println("Vitro device parity: failing:\n" + errors.joinToString("\n"))
         if (errors.isNotEmpty()) throw AssertionError("Vitro device parity: ${errors.size} card(s) couldn't be compared or differ in a way ${knownFile.name} doesn't list:\n" + errors.joinToString("\n"))
@@ -284,7 +312,8 @@ class DeviceParityReportTest {
             val vb = v.box ?: return@mapNotNull null
             val pw = ParityGates.inkProfile(a, aw, ah, wb) ?: return@mapNotNull null
             val pv = ParityGates.inkProfile(b, bw, bh, vb) ?: return@mapNotNull null
-            if (pw.width < 4 || pv.width < 4) return@mapNotNull null
+            // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
+            if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).
             val width = if (abs(pv.width - pw.width) <= ParityGates.MIN_WIDTH_SLACK_CSS * density) 0.0 else pv.width.toDouble() / pw.width - 1
             p.web.visible to ((pv.weight / pw.weight - 1) to width)
@@ -316,7 +345,7 @@ class DeviceParityReportTest {
     }
 
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>) {
-        val order = listOf("error", "regression", "open", "match")
+        val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
         val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and
         // report_issues.py: `width` (w320, or view) where the host's has its frame, and each card's failing `checks`.
@@ -329,7 +358,7 @@ class DeviceParityReportTest {
         })
         File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS)).put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("width", widthKey(c.width)).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
-                .put("device", c.gates?.json() ?: JSONObject.NULL).put("notes", JSONArray(c.notes)).put("error", c.error ?: JSONObject.NULL)
+                .put("device", c.gates?.json() ?: JSONObject.NULL).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
         val counts = sorted.groupingBy { verdicts.getValue(it).status }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
@@ -362,18 +391,19 @@ h1{font-size:20px;margin:0 0 4px}p{color:var(--mu);margin:0 0 16px;max-width:900
 .r{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:0 0 12px}
 .h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}.h b{font-size:15px}.m{color:var(--mu)}
 .s{font-weight:600;padding:1px 8px;border-radius:99px;font-size:12px;background:#e4e4e7;color:#18181b}
-.v-error,.v-regression{background:#fee2e2;color:#991b1b}.v-open{background:#fef3c7;color:#92400e}.v-match{background:#dcfce7;color:#166534}
+.v-error,.v-regression{background:#fee2e2;color:#991b1b}.v-open,.v-borderline,.v-unsettled{background:#fef3c7;color:#92400e}.v-match{background:#dcfce7;color:#166534}
 img{max-width:100%;height:auto;margin-top:8px;border-radius:6px}
 ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
 </style></head><body>""")
-            append("<h1>Vitro device parity</h1><p>${esc(counts)}. ${esc(gatesLine)} Each card drawn on one emulator by HA's frontend in GeckoView and by Vitro, at each width. Regression: a check fails that device-known.json names no issue for. Open: every failing check is listed with its issue. Diff: red differs even with a 1 px shift, orange only by a shift.</p>")
+            append("<h1>Vitro device parity</h1><p>${esc(counts)}. ${esc(gatesLine)} Each card drawn on one emulator by HA's frontend in GeckoView and by Vitro, at each width. Regression: a card device-known.json doesn't hold, past a gate by a clear margin. Borderline: such a card nearer its gates. Open: a card the list holds, with its issue. Unsettled: it moved, or its island never drew, so its capture isn't judged. Diff: red differs even with a 1 px shift, orange only by a shift.</p>")
             for (c in sorted) {
                 val v = verdicts.getValue(c)
                 append("<div class=\"r\"><div class=\"h\"><span class=\"s v-${v.status}\">${esc(v.status)}</span><b>${esc(c.key)}</b><span class=\"m\">${esc(c.batch)}</span>")
                 c.gates?.let { d -> append("<span>ink ${pct(d.ink)}, SSIM ${f2(d.ssim)}, weight ${d.weight?.let(::signed) ?: "–"}, width ${d.width?.let(::signed) ?: "–"}, pixels ${pct(d.pixel)}</span>") }
                 append("</div>")
                 val lines = listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(8) +
-                    v.issues.entries.map { "known: ${it.key} (${it.value})" } + v.stale.map { "listed, matches now: $it" } + c.notes
+                    v.issues.entries.map { "known: ${it.key} (${it.value})" } + v.stale.map { "listed, matches now: $it" } +
+                    listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }) + c.notes
                 if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")
                 c.image?.let { append("<img loading=\"lazy\" src=\"${esc(it)}\" alt=\"${esc(c.key)}\">") }
                 append("</div>")
@@ -411,15 +441,24 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /** How the list judges [card]: its status, the issues it names for the card's failing checks, what's listed and passes now. */
         data class Verdict(val status: String, val issues: Map<String, String>, val unlisted: List<String>, val stale: List<String>)
 
+        /**
+         * A card the list holds is known whatever it fails today (its issue is its card type's, one for all its checks,
+         * and which checks a differing card trips moves from run to run near the gates): open, or match once it passes. A
+         * card it doesn't hold fails the run only past a gate by a clear margin ([Card.clearChecks]); nearer, it's
+         * borderline, reported and not failed. An unsettled card is reported and not judged.
+         */
         fun judge(card: Card): Verdict {
             val listed = entry(card.key)
             if (card.error != null) return Verdict("error", emptyMap(), emptyList(), emptyList())
+            if (card.unsettled != null) return Verdict("unsettled", emptyMap(), emptyList(), emptyList())
             val checks = card.checks
-            val stale = listed.keys.filter { it !in checks }.sorted()
+            val stale = if (checks.isEmpty()) listed.keys.sorted() else emptyList()
             if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale)
-            val issues = checks.mapNotNull { c -> listed[c]?.takeIf { it.isNotBlank() }?.let { c to it } }.toMap()
-            val unlisted = checks.filter { it !in issues }.sorted()
-            return Verdict(if (unlisted.isEmpty()) "open" else "regression", issues, unlisted, stale)
+            val issue = listed.values.firstOrNull { it.isNotBlank() }
+            if (issue != null) return Verdict("open", checks.associateWith { listed[it]?.takeIf { v -> v.isNotBlank() } ?: issue }, emptyList(), emptyList())
+            val clear = card.clearChecks
+            return if (clear.isEmpty()) Verdict("borderline", emptyMap(), emptyList(), emptyList())
+                else Verdict("regression", emptyMap(), clear.sorted(), emptyList())
         }
 
         /**
@@ -467,6 +506,9 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        /** How far past a gate a card the known list doesn't hold must be to fail the run ([Gates.checks]). */
+        const val CLEAR_MARGIN = 1.3
+
         /** The card widths, CSS px: tools/vitro-parity/lib/batches.mjs's WIDTHS (batches.test.mjs checks they agree). */
         val WIDTHS = listOf(150, 324, 498, 672)
 

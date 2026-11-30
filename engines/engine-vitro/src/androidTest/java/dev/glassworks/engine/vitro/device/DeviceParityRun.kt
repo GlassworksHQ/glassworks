@@ -175,6 +175,9 @@ class DeviceParityRun {
                 val waited = SystemClock.elapsedRealtime() - t0
                 // Loaded: on the web, HA has drawn its view (the probe's `loaded`); in Vitro, the page said so.
                 loaded = if (engine == "web") last.optBoolean("loaded") else host.loaded
+                // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
+                // screen before, until the extension's settheme lands (null: HA isn't up yet, or an older probe).
+                if (engine == "web" && last.has("dark") && !last.isNull("dark") && last.optBoolean("dark") != dark) continue
                 if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) { ready = true; break }
                 // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                 // for the driver to find the card that does it, rather than after the whole budget.
@@ -186,6 +189,7 @@ class DeviceParityRun {
             if (ready && engine == "vitro") last?.let { waitForIslands(it, density) }
             // Then until two screenshots in a row are the same (animations stopped first on the web side).
             var prev: Bitmap? = null
+            var older: Bitmap? = null
             var stable = false
             var shot: Bitmap? = null
             if (ready) {
@@ -195,22 +199,45 @@ class DeviceParityRun {
                     if (engine == "web") dump(freeze = true)
                     val s = screenshot()
                     if (prev != null && s.sameAs(prev)) { stable = true; shot = s; break }
-                    prev?.recycle()
+                    older?.recycle()
+                    older = prev
                     prev = s
                     SystemClock.sleep(400)
                 }
             }
             val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
-            if (shot == null) shot = prev ?: screenshot()
+            var cap: Bitmap = shot ?: prev ?: screenshot()
+            val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
+            // A capture of one flat fill while the page holds cards is no capture (GeckoView's surface not composited
+            // yet: CI caught a whole screen black once): taken again for up to 10 s, and said so if it stays blank.
+            var blank = slotRects.isNotEmpty() && flat(cap, 0, 0, cap.width, cap.height)
+            val tb = SystemClock.elapsedRealtime()
+            while (blank && SystemClock.elapsedRealtime() - tb < 10_000) {
+                SystemClock.sleep(1000)
+                if (cap !== prev) cap.recycle()
+                cap = screenshot()
+                blank = flat(cap, 0, 0, cap.width, cap.height)
+            }
+            // Cards still changing between the last two screenshots (an animation, an island still drawing), and islands
+            // still one flat fill: the report doesn't judge them (DeviceParityReportTest), as their capture is a moment.
+            val moving = if (stable || older == null || prev == null || cap !== prev) emptyList()
+                else slotRects.indices.filter { k -> val r = slotRects[k]; differs(older, prev, r[0], r[1], r[2], r[3]) }
+            val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
+                val r = slotRects[k]; val inset = (8 * density).toInt()
+                finalDump.optJSONArray("slots")?.optJSONObject(k)?.optBoolean("island") == true &&
+                    flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
+            }
+            older?.recycle()
             // The screenshot goes up as its own raw bytes: inside the result's JSON as base64 it took the PNG's size four
             // times over in strings, which outgrew a 48 MB app heap on a canvas this tall.
-            val png = ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            val png = ByteArrayOutputStream().also { cap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             http("POST", "$control/png?batch=${java.net.URLEncoder.encode(id, "UTF-8")}&engine=$engine", png, "image/png")
             val result = JSONObject()
                 .put("batch", id).put("engine", engine).put("ready", ready).put("loaded", loaded).put("stable", stable)
                 .put("ms", SystemClock.elapsedRealtime() - t0)
-                .put("screen", JSONObject().put("w", shot.width).put("h", shot.height).put("density", density.toDouble()))
+                .put("screen", JSONObject().put("w", cap.width).put("h", cap.height).put("density", density.toDouble()))
                 .put("dump", finalDump)
+                .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
@@ -219,6 +246,25 @@ class DeviceParityRun {
                 page.close()
             }
         }
+    }
+
+    /** Each slot of [dump] as a screen rect, px: Vitro's dump is in screen px, the web probe's in CSS px in the page. */
+    private fun screenSlots(dump: JSONObject, engine: String, dpr: Double): List<IntArray> {
+        val a = dump.optJSONArray("slots") ?: return emptyList()
+        val vx = dump.optInt("viewX", 0); val vy = dump.optInt("viewY", 0)
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            if (engine == "web") intArrayOf((o.getDouble("x") * dpr).toInt() + vx, (o.getDouble("y") * dpr).toInt() + vy, (o.getDouble("w") * dpr).toInt(), (o.getDouble("h") * dpr).toInt())
+            else intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
+        }
+    }
+
+    /** Whether a rect differs between two screenshots of the same size (every third pixel). */
+    private fun differs(a: Bitmap, b: Bitmap, x: Int, y: Int, w: Int, h: Int): Boolean {
+        if (a.width != b.width || a.height != b.height) return true
+        val x0 = x.coerceIn(0, a.width - 1); val y0 = y.coerceIn(0, a.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, a.width); val y1 = (y + h).coerceIn(y0 + 1, a.height)
+        for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (a.getPixel(xx, yy) != b.getPixel(xx, yy)) return true
+        return false
     }
 
     /** Waits until every island slot of [dump] (screen px) shows more than a flat fill, up to [ISLAND_WAIT_MS]. */
@@ -275,7 +321,7 @@ class DeviceParityRun {
     private companion object {
         const val TAG = "VitroDeviceParity"
 
-        /** How long a screen waits for its islands to draw ([waitForIslands]). */
-        const val ISLAND_WAIT_MS = 20_000L
+        /** How long a screen waits for its islands to draw ([waitForIslands]): CI's took over 20 s on a full screen. */
+        const val ISLAND_WAIT_MS = 40_000L
     }
 }

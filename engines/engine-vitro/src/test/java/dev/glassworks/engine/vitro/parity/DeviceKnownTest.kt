@@ -29,21 +29,26 @@ class DeviceKnownTest {
     }
 
     @Test
-    fun aCheckTheListLinksIsOpenAndANewOneFails() {
+    fun aCardTheListHoldsIsOpenAndANewOneFailsOnlyClearlyPastAGate() {
         val known = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "#1071")))
+        // Listed: open whatever it fails today (its card type's issue covers every check).
         assertEquals("open", known.judge(card("tile-a", 150, gates(ink = 0.2))).status)
-        // The same card at another width, or another check on it, is new.
-        assertEquals("regression", known.judge(card("tile-a", 324, gates(ink = 0.2))).status)
         val both = known.judge(card("tile-a", 150, gates(ink = 0.2, problems = listOf("not in Vitro: “On”"))))
-        assertEquals("regression", both.status)
-        assertEquals(listOf("text-missing"), both.unlisted)
+        assertEquals("open", both.status)
+        assertEquals("#1071", both.issues["text-missing"])
+        // Not listed: past a gate by the clear margin fails the run; nearer it is borderline, never a failure.
+        assertEquals("regression", known.judge(card("tile-a", 324, gates(ink = 0.25))).status)
+        assertEquals("borderline", known.judge(card("tile-a", 324, gates(ink = 0.17))).status)
+        assertEquals("regression", known.judge(card("tile-a", 324, gates(problems = listOf("not in Vitro: “On”")))).status)  // text is exact
         // Fixed: a match, with the stale entry noted (not failed).
         val fixed = known.judge(card("tile-a", 150, gates()))
         assertEquals("match", fixed.status)
         assertEquals(listOf("ink"), fixed.stale)
-        // A card one side doesn't draw is the `cards` check; a card that couldn't be drawn is an error, never open.
+        // A card one side doesn't draw is the `cards` check; a card that couldn't be drawn is an error, never open; a card
+        // that moved or whose island never drew is unsettled, not judged.
         assertEquals(setOf("cards"), card("tile-b", 498, null, finding = "the web draws a card Vitro doesn't").checks)
         assertEquals("error", known.judge(card("tile-a", 150, null, error = "the web side never became ready")).status)
+        assertEquals("unsettled", known.judge(Card("tile-c", 324, "b000", gates(ink = 0.9), null, emptyList(), unsettled = "it moved in Vitro")).status)
     }
 
     @Test

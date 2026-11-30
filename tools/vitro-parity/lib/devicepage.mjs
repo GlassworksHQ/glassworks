@@ -229,8 +229,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   };
   if (slots.length) walk(document.body);
+  // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
+  // the theme the page's storage held for the screen before (DeviceParityRun).
+  const hass = document.querySelector('home-assistant')?.hass;
   return {
-    loaded, slots, texts, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

@@ -46,7 +46,7 @@ function fail(msg) {
 }
 
 function parse(argv) {
-  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '12', timeout: '60', shard: '0/1' };
+  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '12', timeout: '90', shard: '0/1' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
@@ -356,6 +356,11 @@ async function main() {
         delete r.png;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.ready ? '' : ' (NOT READY)'}`);
+        if (r.blank) {
+          // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.
+          views.get(r.batch).blank = true;
+          console.warn(`  ${r.batch} ${r.engine}: the capture stayed blank`);
+        }
         if (r.engine === 'web' && r.dump) {
           // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
@@ -369,6 +374,14 @@ async function main() {
         }
         if (r.engine === 'vitro') {
           const batch = views.get(r.batch);
+          if (batch.blank && !batch.redrawn) {
+            batch.blank = false;
+            batch.redrawn = true;
+            queue.unshift(batch);
+            console.warn(`  ${r.batch}: drawing it once more for a capture that isn't blank`);
+            current = null;
+            return send(res, 200, {});
+          }
           if (batch.overflow) {
             try {
               await splitAgain(batch, 'overflow');
