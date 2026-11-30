@@ -223,6 +223,62 @@
   "region": 0.13,
   "reason": "s1 only: Vitro ends 'Reading Lamp Reading' with an ellipsis in the 2-column tile where HA's 146 CSS px run just fits; one name, the rest matches (2026-11-25, fake HA). Tiles at GeckoView's height: each tile in the grid is a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the layout is 1.3 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
+ "s1/s-layout-base": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-margin-0px-4px-0px-4px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-padding-4px-0px-4px-0px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-added-to-removed": {
+  "pixel": 0.0092,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-available-to-unavailable": {
+  "pixel": 0.016,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-removed-to-added": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-unavailable-to-available": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/locale-fr-clock": {
   "pixel": 0.0211,
   "bounds": 0,
