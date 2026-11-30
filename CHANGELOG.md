@@ -115,6 +115,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
   than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
   narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.
+- **Vitro's history and statistics graphs are laid out like Home Assistant's.** With Vitro on, a graph's legend
+  uses the row height Home Assistant picks for your screen, so on a device with a mouse or stylus the card is no
+  longer taller than in Home Assistant. In a narrow card, a long title wraps onto a second line instead of being cut,
+  each legend entry keeps its value and shortens its name, and up to three legend rows show before **More**. Axis
+  labels, tick marks and the statistics graph's unit sit where Home Assistant draws them, and the lines no longer
+  drift a pixel toward the right edge.
 - **Vitro's entities cards look more like Home Assistant's.** With Vitro on, on/off switches use Home Assistant's
   colors, with a lighter dot on a darker track. In a narrow card, a name with no room left shows its first letters
   instead of a lone "…", and a long state runs to the card's edge instead of being cut short. A button you can't

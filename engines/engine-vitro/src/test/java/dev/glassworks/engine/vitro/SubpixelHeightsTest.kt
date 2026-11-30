@@ -76,6 +76,27 @@ class SubpixelHeightsTest {
         assertEquals(76, chipHeight())
     }
 
+    private fun historyCard() = dev.glassworks.engine.vitro.cards.HistoryGraphCardView(context(),
+        card("""{"type": "history-graph", "entities": ["sensor.pressure"]}""")).also { it.measureAt((498 * activity.resources.displayMetrics.density).toInt()) }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aChartGetsGeckosContentBoxAt15x() {
+        // GeckoView draws the 1 px border as 1 device px on each side, where the card pads Chrome's 2 and 1: HA's
+        // content box, and the chart's canvas in it, starts a pixel earlier and is a pixel wider.
+        val card = historyCard()
+        assertEquals(2, card.paddingLeft)
+        assertEquals(1, card.paddingRight)
+        assertEquals(-1, card.geckoContentShift)
+        assertEquals(1, card.geckoContentExtra)
+    }
+
+    @Test @Config(qualifiers = "xhdpi")
+    fun aWholePixelBorderLeavesTheChartWhereItIsAt2x() {
+        val card = historyCard()
+        assertEquals(0, card.geckoContentShift)
+        assertEquals(0, card.geckoContentExtra)
+    }
+
     private fun mediaInfoHeight(): Int {
         val store = EntityStore()
         store.putLocal(EntityState("media_player.den", "playing", mapOf(
