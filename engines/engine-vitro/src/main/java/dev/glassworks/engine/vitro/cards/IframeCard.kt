@@ -195,7 +195,9 @@ class IframeCardView(
         if (adopted != null && kept == null) adopted.close()
         val (id, slotUrl) = if (kept != null) kept.slotId to "" else server.registerSlot(handler)
         slotId = id
-        val p = kept?.page ?: opener(slotUrl)
+        // Over the card's own fill when it is one opaque color; else see-through, so a translucent card shows the view.
+        val under = ctx.theme.cardBackgroundColor.takeIf { android.graphics.Color.alpha(it) == 0xFF } ?: android.graphics.Color.TRANSPARENT
+        val p = kept?.page ?: opener(slotUrl, under)
         if (p == null) {
             server.unregisterSlot(id)
             slotId = null

@@ -176,7 +176,13 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
-        override val view = GeckoView(activity)
+        override val view = GeckoView(activity).apply {
+            // A page over other views (a Vitro island on a gradient or a picture): GeckoView's default SurfaceView
+            // can't show what lies under it, and fills what the page leaves transparent with its clear color, white.
+            // A TextureView is drawn with the views, so the page's transparent parts show the view's own background.
+            // Only for such a page: an opaque one keeps the SurfaceView, which costs the app's drawing nothing.
+            if (Color.alpha(background) < 0xFF) setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+        }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
         override var canGoBack = false
@@ -210,6 +216,9 @@ class GeckoEngine(
             s.setActive(false)
             view.setSession(s)
             view.coverUntilFirstPaint(background)
+            // What the compositor fills before the page's own background: GeckoView's white, which a see-through page
+            // ([view]) would show where it draws nothing. It takes the page's background instead.
+            if (Color.alpha(background) < 0xFF) s.compositorController.clearColor = background
             session = s
         }
 

@@ -941,11 +941,11 @@ class VitroEngine(
                     },
                     cameraPlayers = cameraPlayersFor(haBase),
                     islandServer = islandServer,
-                    openIslandPage = { _ ->
+                    openIslandPage = { _, background ->
                         // Tier 3 islands always run through the wrapped fallback Engine (GeckoView)
                         // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
                         val islandHost = IslandHost()
-                        runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
+                        runCatching { fallback.open(activity, islandHost, background) }.getOrNull()
                             ?.also { islandHost.page = it }
                             // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
                             ?.also { if (fallbackInFront()) hideIslandSurfaces(it.view) }

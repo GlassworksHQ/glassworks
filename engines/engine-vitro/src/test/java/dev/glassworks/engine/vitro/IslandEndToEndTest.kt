@@ -175,7 +175,7 @@ class IslandEndToEndTest {
         },
         watchConfig = watchConfig,
         islandServer = server,
-        openIslandPage = { RecordingPage(activity) },
+        openIslandPage = { _, _ -> RecordingPage(activity) },
     )
 
     private fun islandUrl(card: WebIslandCardView): String =

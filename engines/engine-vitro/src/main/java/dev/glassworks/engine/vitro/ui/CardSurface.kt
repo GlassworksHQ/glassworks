@@ -73,7 +73,12 @@ class VitroCardContext(
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,
-    val openIslandPage: ((url: String) -> Page?)? = null,
+    /**
+     * Opens an island's page for [url] over [background]: the one opaque color under the island, or transparent where
+     * the view under it isn't one color (a gradient, a picture), which makes the page see-through
+     * ([dev.glassworks.engine.Engine.open]).
+     */
+    val openIslandPage: ((url: String, background: Int) -> Page?)? = null,
     /**
      * `weather/subscribe_forecast` (`daily`, `hourly` or `twice_daily`), held open as HA's weather card holds it: every
      * list the integration pushes reaches `onForecast` (any thread), across reconnects, until the returned handle is
@@ -1171,6 +1176,19 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * canvas (a chart's) where it falls, half a pixel off the grid.
      */
     val contentSubpixel: Float get() = borderInsetF - Math.round(borderInsetF)
+
+    /**
+     * The one color the card's surface fills with now, its alpha included (transparent: no fill), or null when it isn't
+     * one color (a gradient, background layers) or can't be read (a GradientDrawable's fill before Android 7). An
+     * island inside the card paints it under its own card ([dev.glassworks.engine.vitro.cards.WebIslandCardView]).
+     */
+    internal fun surfaceFill(): Int? = when (val d = background) {
+        null -> Color.TRANSPARENT
+        is android.graphics.drawable.ColorDrawable -> withAlpha(d.color, Color.alpha(d.color) * d.alpha / 255f / 255f)
+        is GradientDrawable -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || d.colors != null) null
+            else (d.color?.defaultColor ?: Color.TRANSPARENT).let { withAlpha(it, Color.alpha(it) * d.alpha / 255f / 255f) }
+        else -> null
+    }
 
     /** Fills the card with [color] from a cascade that knows its content, keeping its radius and border. */
     protected fun fillFromCascade(color: Int) {

@@ -237,6 +237,22 @@ class WebIslandCardView(
     /** The last registries the feed gave (under [seedLock]): a socket that connects later gets them after its snapshot. */
     private var registries: JSONObject? = null
 
+    /**
+     * The page is see-through: the view under the island isn't one opaque color (a gradient, a picture), so the page
+     * leaves its card's surroundings transparent and the views under the island show there, as HA's view shows round
+     * a card's `ha-card`. Decided as the page opens, from the card's theme (part of [keyOf]).
+     */
+    private val seeThrough: Boolean = seeThroughFor(ctx, fillViewport)
+
+    /**
+     * The one opaque color the page paints under its card ([backdropHere]): the view's, or a stack-in-card's own fill
+     * under the cards it holds. Null on a see-through page. Written on the main thread, read by the bridge's.
+     */
+    @Volatile private var backdrop: Int? = if (seeThrough || fillViewport) null else viewBackdrop(ctx)
+
+    /** The frame under a see-through page paints nothing ([setBackground]); its rounded outline still clips. */
+    private var frameHidden = false
+
     // An inline island sits in Vitro's vertical scroller: a vertical drag belongs to the scroller, while taps and
     // horizontal drags (sliders, carousels, charts) stay inside the island.
     private val touchSlop = ViewConfiguration.get(ctx.context).scaledTouchSlop
@@ -246,6 +262,12 @@ class WebIslandCardView(
 
     init {
         if (fillViewport) dropSurface()
+        // The page draws the card's whole ha-card, fill and border. Where the page is opaque it covers this frame; a
+        // see-through one would show the frame's fill and border under its own, twice as strong.
+        if (seeThrough) {
+            frameHidden = true
+            background?.mutate()?.alpha = 0
+        }
 
         val server = ctx.islandServer
         val opener = ctx.openIslandPage
@@ -306,7 +328,7 @@ class WebIslandCardView(
             // parked slot's empty page).
             if (kept != null) documentRan = kept.loaded
 
-            val page = kept?.page ?: opener(url)
+            val page = kept?.page ?: opener(url, backdrop ?: android.graphics.Color.TRANSPARENT)
             if (page != null) {
                 islandPage = page
                 val h = if (fillViewport) LayoutParams.MATCH_PARENT
@@ -547,7 +569,7 @@ class WebIslandCardView(
             }
             "resize" -> {
                 if (fillViewport) return
-                val pxH = islandHeightPx(msg.optInt("height", 160))
+                val pxH = islandHeightPx(msg.optDouble("height", 160.0).takeIf { it.isFinite() } ?: 160.0)
                 ctx.main.post {
                     val v = islandPage?.view ?: return@post
                     if (v.layoutParams?.height != pxH) {
@@ -686,7 +708,7 @@ class WebIslandCardView(
         slotId = null
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
-            keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
+            keyOf(config, fillViewport, ctx.viewType, grid, seeThrough), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
             islandUrl, documentRan,
         )
     }
@@ -788,6 +810,8 @@ class WebIslandCardView(
         attachedOnce = true
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
+        // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
+        updateBackdrop()
         // Into a card that already has a layer (a child made later in a card of fixed size): off it, or it's blank.
         dev.glassworks.engine.vitro.ui.VitroView.liftLayersAbove(this)
         // Back from a move (the observer was off while detached): the page catches up on what changed meanwhile.
@@ -934,12 +958,57 @@ class WebIslandCardView(
     }
 
     /**
+     * The page draws the card's whole `ha-card`, its border included, so it fills this card from its outer edge, as
+     * the card's `ha-card` fills its slot in HA. Laid out inside the frame's border, the page sat one border in, with
+     * the frame's border drawn round its own: a second outline, and the card that much taller.
+     */
+    override val contentInsideBorder: Boolean get() = false
+
+    override fun setBackground(background: android.graphics.drawable.Drawable?) {
+        if (frameHidden) background?.mutate()?.alpha = 0
+        super.setBackground(background)
+    }
+
+    /**
+     * The one opaque color under the island where it sits now (main thread): the view's ([viewBackdrop]) under the
+     * fills of the cards round the island. stack-in-card takes its cards' own backgrounds off, so HA shows the stack's
+     * `ha-card` under them, not the view. A fill that isn't one color (a gradient) leaves the view's. Null on a
+     * see-through page, where the views under it show themselves.
+     */
+    private fun backdropHere(): Int? {
+        if (seeThrough || fillViewport) return null
+        val view = viewBackdrop(ctx) ?: return null
+        val fills = ArrayList<Int>()
+        var p = parent
+        while (p is android.view.View) {
+            if (p is CardSurface) {
+                val fill = p.surfaceFill() ?: return view
+                if (android.graphics.Color.alpha(fill) > 0) fills += fill
+                if (android.graphics.Color.alpha(fill) == 0xFF) break
+            }
+            p = p.parent
+        }
+        return fills.asReversed().fold(view) { under, fill -> over(fill, under) }
+    }
+
+    /** Takes the island's backdrop where it sits now, and restyles a connected page when it changed. Main thread. */
+    private fun updateBackdrop() {
+        val now = backdropHere()
+        if (now == backdrop) return
+        backdrop = now
+        if (senders.isNotEmpty()) {
+            val msg = themeMessage()
+            senders.forEach { it(msg) }
+        }
+    }
+
+    /**
      * The bridge message that restyles the island to this card's theme, and to stack-in-card's style on its cards when
      * it is one of them (`stack`, null otherwise).
      */
     private fun themeMessage(): JSONObject = JSONObject()
         .put("type", "theme")
-        .put("css", themeCss(ctx, fillViewport, inheritedVars))
+        .put("css", themeCss(ctx, fillViewport, inheritedVars, backdrop))
         .put("dark", ctx.theme.dark)
         .put("name", ctx.theme.name)
         .put("stack", stackKeep ?: JSONObject.NULL)
@@ -990,12 +1059,16 @@ class WebIslandCardView(
      * with no surface might not). A long card (a calendar, a table) grows to [MAX_SCREENS] screens, at least
      * [MIN_CAP_CSS] CSS px: the island is one browser surface, and its memory grows with its height.
      */
-    internal fun islandHeightPx(cssHeight: Int): Int {
+    internal fun islandHeightPx(cssHeight: Double): Int {
         if (cssHeight <= 0) return 1
         val screenCss = context.resources.displayMetrics.heightPixels / ctx.dp
         val cap = maxOf(MIN_CAP_CSS.toFloat(), screenCss * MAX_SCREENS).toInt()
-        return maxOf(1, ctx.px(cssHeight.coerceAtMost(cap).toFloat()))
+        // To the nearest device pixel, as the browser places the next card under it: the page reports a fraction of a
+        // CSS px (a 171.33 px card at density 1.5 is 257 px, not the 258 of 172).
+        return maxOf(1, Math.round(cssHeight.coerceAtMost(cap.toDouble()) * ctx.dp).toInt())
     }
+
+    internal fun islandHeightPx(cssHeight: Int): Int = islandHeightPx(cssHeight.toDouble())
 
     companion object {
         /** The most `hass.connection` subscriptions one page holds on HA's connection at once. */
@@ -1147,10 +1220,12 @@ class WebIslandCardView(
          * only changed the theme, or other cards, hands the island over ([handOff]) instead of opening a new page. A
          * Bubble card's page built for a sections view is never handed to a masonry one (Greptile on #799), nor a page
          * built for a grid slot ([IslandGrid]: hui-card's `layout = "grid"`) to a card outside one. The slot's height
-         * isn't part of it: the card that takes the page tells it its own ([gridMessage]) as the page reconnects.
+         * isn't part of it: the card that takes the page tells it its own ([gridMessage]) as the page reconnects. Nor
+         * is a see-through page ([seeThroughFor]) handed to a card on a view of one color, or the other way round.
          */
-        fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?, grid: IslandGrid? = null): String =
-            (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid:" } ?: "") + islandConfig(config.raw, viewType)
+        fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?, grid: IslandGrid? = null, seeThrough: Boolean = false): String =
+            (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid:" } ?: "") + (if (seeThrough) "clear:" else "") +
+                islandConfig(config.raw, viewType)
 
         /**
          * The card's own `card_mod` style that its island page applies itself, as card-mod puts a plain style in the
@@ -1185,15 +1260,41 @@ class WebIslandCardView(
          * view, not the white GeckoView draws behind a transparent page. A theme change sends it again. `html:root`
          * outranks the page's own `html, body { background: transparent }`, which comes after this block.
          */
-        internal fun themeCss(ctx: VitroCardContext, fillViewport: Boolean, inherited: Map<String, String> = emptyMap()): String {
+        internal fun themeCss(
+            ctx: VitroCardContext,
+            fillViewport: Boolean,
+            inherited: Map<String, String> = emptyMap(),
+            backdrop: Int? = viewBackdrop(ctx),
+        ): String {
             val vars = ctx.theme.toCssRootBlock(inherited)
             if (fillViewport) return vars + "html:root { background-color: ${ctx.theme.hex(ctx.theme.backgroundColor)}; }\n"
-            // An inline island on a view of one opaque color paints that color itself: what it shows at its edges
-            // (a card's rounded corners and ends) is then drawn by the page, never left half transparent for the
-            // panel to blend. Translucent edges came out light on the panel (Bubble Card's slider ends). On a picture
-            // or a gradient it stays transparent, so the view's background shows through.
-            val solid = (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color
-            return if (solid != null && (solid ushr 24) == 0xFF) vars + "html:root { background-color: ${ctx.theme.hex(solid)}; }\n" else vars
+            // An inline island over one opaque color ([backdrop]: the view's, or a stack-in-card's fill) paints that
+            // color itself: what it shows at its edges (a card's rounded corners and ends) is then drawn by the page,
+            // never left half transparent for the panel to blend. Translucent edges came out light on the panel
+            // (Bubble Card's slider ends). On a picture or a gradient it stays transparent and opens see-through
+            // ([seeThroughFor]), so the view's background shows through.
+            return if (backdrop != null) vars + "html:root { background-color: ${ctx.theme.hex(backdrop)}; }\n" else vars
+        }
+
+        /** The view's background when it is one opaque color, which an inline island paints under its card; else null. */
+        internal fun viewBackdrop(ctx: VitroCardContext): Int? =
+            (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
+
+        /**
+         * Whether an inline island's page opens see-through ([dev.glassworks.engine.Engine.open] with a transparent
+         * background): on a view that isn't one opaque color, which the page can't paint under its card itself.
+         */
+        fun seeThroughFor(ctx: VitroCardContext, fillViewport: Boolean): Boolean = !fillViewport && viewBackdrop(ctx) == null
+
+        /** [top] drawn over the opaque [under], as the browser composites a translucent fill. */
+        internal fun over(top: Int, under: Int): Int {
+            val a = android.graphics.Color.alpha(top) / 255f
+            fun mix(t: Int, u: Int) = Math.round(t * a + u * (1 - a)).coerceIn(0, 255)
+            return android.graphics.Color.rgb(
+                mix(android.graphics.Color.red(top), android.graphics.Color.red(under)),
+                mix(android.graphics.Color.green(top), android.graphics.Color.green(under)),
+                mix(android.graphics.Color.blue(top), android.graphics.Color.blue(under)),
+            )
         }
 
         /** The bridge message that replaces an island's `hass.entities`, `devices`, `areas` and `floors`. */
@@ -3280,7 +3381,8 @@ function wireResize() {
   let lastH = -1;
   const reportSize = () => {
     timer = null;
-    const h = Math.max(0, Math.ceil(mount.getBoundingClientRect().height || 0));
+    // To a hundredth of a CSS px: the panel rounds it to its own pixels, as the browser places what comes under it.
+    const h = Math.max(0, Math.ceil((mount.getBoundingClientRect().height || 0) * 100) / 100);
     // 0 px before the card's first render is a card that hasn't drawn yet: reporting it would collapse the island
     // and flash. After it, 0 px is a card that draws nothing (a wrapper with no match), which HA gives no height.
     if ((h === 0 && !cardSettled) || h === lastH) return;

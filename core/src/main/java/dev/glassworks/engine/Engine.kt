@@ -24,7 +24,9 @@ interface Engine {
 
     /**
      * Opens an empty page in [activity]. The caller adds [Page.view] to its layout and loads a URL.
-     * The view shows [background] until the page first paints. [host] hears from the page.
+     * The view shows [background] until the page first paints. A [background] that isn't opaque makes the page
+     * see-through: what it leaves transparent shows the views under it (a Vitro island on a gradient). [host] hears
+     * from the page.
      */
     fun open(activity: Activity, host: PageHost, background: Int): Page
 
