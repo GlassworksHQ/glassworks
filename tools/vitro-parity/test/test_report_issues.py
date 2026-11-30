@@ -169,7 +169,7 @@ class FamilyTest(unittest.TestCase):
 
     def test_device_gates(self):
         rd = self.fx.device_report([device_card("m-tile-dev", width=0.05), device_card("m-tile-dev2", width=0.04),
-                                    device_card("glance-a", ink=0.12, ssim=0.7, problems=["not in Vitro: “On”"])])
+                                    device_card("glance-a", ink=0.25, ssim=0.2, problems=["not in Vitro: “On”"])])
         fs, seen = R.load([rd], self.fx.corpus)
         self.assertEqual(seen["device"], 3)
         fams = {f.key: sorted(f.cases) for f in R.families(fs, self.fx.corpus)}
@@ -188,7 +188,7 @@ class FamilyTest(unittest.TestCase):
         # How the two engines set type, not one card: one family per check, source and band, listing the card types.
         rd = self.fx.device_report([device_card("m-tile-dev", width=0.05), device_card("glance-a", width=0.04),
                                     device_card("tile-a", weight=0.08), device_card("tile-b", width=0.12),
-                                    device_card("tile-c", ink=0.08)])
+                                    device_card("tile-c", ink=0.2)])
         fs, _ = R.load([rd], self.fx.corpus)
         fams = {f.key: f for f in R.families(fs, self.fx.corpus)}
         self.assertEqual(sorted(fams), ["device · all · all-cards · weight · slight", "device · all · all-cards · width · clear",
@@ -207,7 +207,7 @@ class FamilyTest(unittest.TestCase):
 
     def test_the_same_card_at_two_widths_is_one_family(self):
         # The device keys a case by its card width; the family is the card's, whatever widths show it.
-        rd = self.fx.device_report([device_card("tile-a", ink=0.08, at="w224"), device_card("tile-a", ink=0.08, at="w464")])
+        rd = self.fx.device_report([device_card("tile-a", ink=0.2, at="w224"), device_card("tile-a", ink=0.2, at="w464")])
         fs, _ = R.load([rd], self.fx.corpus)
         [fam] = R.families(fs, self.fx.corpus)
         self.assertEqual(sorted(fam.cases), ["w224/tile-a", "w464/tile-a"])
@@ -301,7 +301,7 @@ class DedupeTest(unittest.TestCase):
                         [{"body": reporter}])
         self.assertEqual(issue.mentions, {"m-tile-dev", "tile-a"})  # the hand-written ones, not the reporter's table
         # Another family the hand-written text names: still linked by the mention, not filed again.
-        rd = fx.device_report([device_card("m-tile-dev", ink=0.08), device_card("tile-a", ink=0.08)])
+        rd = fx.device_report([device_card("m-tile-dev", ink=0.2), device_card("tile-a", ink=0.2)])
         _, md = fx.run(rd)
         self.assertIn("#1071 (mention)", md)
         self.assertNotIn("| file |", md)
@@ -402,7 +402,7 @@ class DedupeTest(unittest.TestCase):
         fx = Fixture(self.tmp.name, issues=[{"number": 1071, "title": "Vitro parity: an unavailable tile drops its circle",
                                              "body": "Found by the device parity run (#1064). `m-tile-dev` and `m-tile-dev2`.", "comments": []},
                                             {"number": 1024, "title": "Vitro parity: sections", "body": "Host. `m-tile-dev`", "comments": []}])
-        rd = fx.device_report([device_card("m-tile-dev", ssim=0.6), device_card("m-tile-dev2", ssim=0.62)])
+        rd = fx.device_report([device_card("m-tile-dev", ssim=0.2), device_card("m-tile-dev2", ssim=0.22)])
         _, md = fx.run(rd)
         self.assertIn("#1071 (mention)", md)
         self.assertNotIn("| file |", md)
@@ -427,7 +427,7 @@ class DedupeTest(unittest.TestCase):
             {"key": key, "cases": {"s1/m-tile-dev": {"shape": 0.4}}}) + " -->"
         fx = Fixture(self.tmp.name, issues=[{"number": 1083, "title": "Vitro parity (device): Tile card draws a shape clearly unlike HA's",
                                              "body": body, "comments": []}])
-        rd = fx.device_report([device_card("m-tile-dev", ssim=0.6, at="w224"), device_card("m-tile-dev", ssim=0.6, at="w704")])
+        rd = fx.device_report([device_card("m-tile-dev", ssim=0.2, at="w224"), device_card("m-tile-dev", ssim=0.2, at="w704")])
         _, md = fx.run(rd, "--apply")
         self.assertEqual(fx.calls("create"), [])
         self.assertEqual(fx.calls("comment"), [])
@@ -441,7 +441,7 @@ class DedupeTest(unittest.TestCase):
 
     def test_write_device_known_links_each_check_to_its_family_issue(self):
         fx = Fixture(self.tmp.name, device_known={"w320/m-tile-dev": {"ink": "", "text-missing": ""}, "w224/tile-a": {"ink": "#1001"}})
-        rd = fx.device_report([device_card("m-tile-dev", ink=0.08, problems=["not in Vitro: “On”"]), device_card("tile-a", ink=0.08, at="w224")])
+        rd = fx.device_report([device_card("m-tile-dev", ink=0.2, problems=["not in Vitro: “On”"]), device_card("tile-a", ink=0.2, at="w224")])
         fx.run(rd, "--apply", "--write-device-known")
         [c] = fx.calls("create")  # the text-missing family; tile's ink family is #1001's
         known = json.loads(read(fx.device_known))
@@ -622,7 +622,7 @@ class KotlinConstantsTest(unittest.TestCase):
 
     def test_device_gates(self):
         gates = self.src("ParityGates.kt")
-        for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width")):
+        for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_REGION", "region"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", gates).group(1)), R.DEVICE_GATES[check], name)
         # device-known.json's check names are the reporter's.
         kt = self.src("DeviceParityReportTest.kt")

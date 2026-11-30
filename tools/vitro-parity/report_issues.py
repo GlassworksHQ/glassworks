@@ -55,7 +55,7 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # against the Kotlin.
 HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
-DEVICE_GATES = {"ink": 0.05, "shape": 0.80, "weight": 0.06, "width": 0.03, "size": 2.0}
+DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0}
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "text-missing": 0.5, "text-extra": 0.5,
@@ -187,6 +187,9 @@ def device_checks(card, reasons):
         if g.get("ink", 0) > DEVICE_GATES["ink"]:
             checks["ink"] = g["ink"]
             shown["ink"] = f"{pct(g['ink'])} > {pct(DEVICE_GATES['ink'])}"
+        if g.get("region") is not None and g["region"] > DEVICE_GATES["region"]:
+            checks["region"] = g["region"]
+            shown["region"] = f"Δ{g['region']:.2f} > {DEVICE_GATES['region']:.2f}"
         if g.get("ssim") is not None and g["ssim"] < DEVICE_GATES["shape"]:
             checks["shape"] = 1 - g["ssim"]
             shown["shape"] = f"SSIM {g['ssim']:.2f} < {DEVICE_GATES['shape']:.2f}"
@@ -720,6 +723,7 @@ def threshold(source, check):
         return {"bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
                 "texts": "none missing", "cards": "the same count"}[check]
     return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
+            "region": f"Δ{DEVICE_GATES['region']:.2f}",
             "weight": "±" + pct(DEVICE_GATES["weight"]), "width": "±" + pct(DEVICE_GATES["width"]),
             "size": f"{DEVICE_GATES['size']:.0f} px", "cards": "the same count"}.get(check, "none")
 

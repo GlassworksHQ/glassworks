@@ -80,6 +80,7 @@ class DeviceParityReportTest {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
             if (ssim < ParityGates.MIN_SSIM) add("shape SSIM ${f2(ssim)}")
+            if (region > ParityGates.MAX_REGION) add("region color Δ${f2(region)}")
             if (weight != null && abs(weight) > weightTol) add("weight ${signed(weight)} (“${weightText?.take(30)}”)" + if (weightTol > ParityGates.MAX_WEIGHT) ", past its ±${pct(weightTol)}" else "")
             if (width != null && abs(width) > ParityGates.MAX_WIDTH) add("width ${signed(width)} (“${widthText?.take(30)}”)")
             if (textProblems.isNotEmpty()) add("text: ${textProblems.size}")
@@ -90,6 +91,7 @@ class DeviceParityReportTest {
         fun checks(): Set<String> = buildSet {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink")
             if (ssim < ParityGates.MIN_SSIM) add("shape")
+            if (region > ParityGates.MAX_REGION) add("region")
             if (weight != null && abs(weight) > weightTol) add("weight")
             if (width != null && abs(width) > ParityGates.MAX_WIDTH) add("width")
             if (size != null && size > 2.0) add("size")
@@ -330,7 +332,7 @@ class DeviceParityReportTest {
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
         val counts = sorted.groupingBy { verdicts.getValue(it).status }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
-        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact, size ≤ 2 px. " +
+        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, region color Δ ≤ ${ParityGates.MAX_REGION}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact, size ≤ 2 px. " +
             "Widths ${WIDTHS.joinToString("/")} CSS px."
         File(dir, "report.md").writeText(buildString {
             appendLine("# Vitro device parity")
@@ -458,7 +460,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val WIDTHS = listOf(150, 324, 498, 672)
 
         /** Every check a card can fail, as device-known.json and report_issues.py name them. */
-        val CHECKS = listOf("cards", "ink", "shape", "weight", "width", "size", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 
