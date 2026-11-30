@@ -84,6 +84,9 @@ class DeviceParityReportTest {
             if (weight != null && abs(weight) > weightTol) add("weight ${signed(weight)} (“${weightText?.take(30)}”)" + if (weightTol > ParityGates.MAX_WEIGHT) ", past its ±${pct(weightTol)}" else "")
             if (width != null && abs(width) > ParityGates.MAX_WIDTH) add("width ${signed(width)} (“${widthText?.take(30)}”)")
             if (textProblems.isNotEmpty()) add("text: ${textProblems.size}")
+            // `this@Gates`: inside buildList a bare `size` is the list's own (it once read "size Δ3.0 px" for a card
+            // with three other failures).
+            val size = this@Gates.size
             if (size != null && size > 2.0) add("size Δ${f1(size)} px")
         }
 
@@ -99,6 +102,7 @@ class DeviceParityReportTest {
             if (region > ParityGates.MAX_REGION * m) add("region")
             if (weight != null && abs(weight) > weightTol * m) add("weight")
             if (width != null && abs(width) > ParityGates.MAX_WIDTH * m) add("width")
+            val size = this@Gates.size
             if (size != null && size > 2.0 * m) add("size")
             textProblems.forEach { add(textCheck(it)) }
         }

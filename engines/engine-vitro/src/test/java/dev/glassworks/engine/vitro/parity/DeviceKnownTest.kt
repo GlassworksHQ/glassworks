@@ -97,6 +97,20 @@ class DeviceKnownTest {
     }
 
     @Test
+    fun aCardsSizeGateReadsTheCardsSizeNotTheCountOfItsFailures() {
+        // Three gates failing and boxes 0.7 px apart: no size failure (a bare `size` inside buildList once read the
+        // list's own size, 3, and failed every card with three other failures as "size Δ3.0 px").
+        val g = Gates(0.0, 0.5, 0.5, 0.0, null, null, null, null, emptyList(), 0.67)
+        assertEquals(setOf("ink", "region", "shape"), g.checks())
+        assertTrue(g.failures().none { it.startsWith("size") })
+        // A box 2.7 px off fails on its own, and only by the clear margin when it must.
+        val off = Gates(0.0, 0.0, 0.0, 0.95, null, null, null, null, emptyList(), 2.7)
+        assertEquals(setOf("size"), off.checks())
+        assertEquals(setOf("size"), off.checks(clear = true))
+        assertEquals(listOf("size Δ2.7 px"), off.failures())
+    }
+
+    @Test
     fun theCommittedListIsWellFormed() {
         val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
         val cases = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()

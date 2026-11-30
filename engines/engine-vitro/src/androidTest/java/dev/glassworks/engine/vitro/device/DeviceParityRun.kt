@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.device
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.widget.FrameLayout
@@ -24,6 +25,8 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -162,6 +165,13 @@ class DeviceParityRun {
                 }
                 else -> onMain { VitroDump.dump(page.view, density) }
             }
+            // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
+            // When the render thread lags (CI's emulator, islands loading), a layout can change and the screen keep
+            // the frame before it: two equal screenshots and two equal dumps then agree with each other but not with
+            // one another (CI: every card under the islands 930 px off its crop, drawn at their placeholder height).
+            // So each Vitro screenshot waits for a frame drawn after the dump before it. The web's page draws in
+            // Gecko's own compositor, which the probe's readiness covers.
+            fun fresh(): Boolean = engine != "vitro" || awaitFrame(page.view)
 
             var last: JSONObject? = null
             var lastFlags: List<Int>? = null
@@ -220,10 +230,11 @@ class DeviceParityRun {
                 for (i in 0 until 16) {
                     if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
                     val before = dump(freeze = true)
+                    val drawn = fresh()
                     val s = screenshot()
                     val after = dump(freeze = true)
                     val rects = after?.let { rectKey(it) }
-                    val consistent = before != null && rects != null && rectKey(before) == rects
+                    val consistent = drawn && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
                         if (++same >= need) { stable = true; shot = s; pairDump = after; break }
                         s.recycle()
@@ -241,8 +252,26 @@ class DeviceParityRun {
                     SystemClock.sleep(gap)
                 }
             }
+            // The clock pinned once more, and the capture taken again right after it, on both sides: a screen that took
+            // long to hold still (or never did: 16 rounds) was otherwise captured half a minute after the pin, and a
+            // clock or a relative time had turned a minute on one side only (CI: "08" against "09", "36 minutes ago"
+            // against "35"). Both pages redraw their times within a second. Kept only if the layout is the one the
+            // capture above was paired with.
+            var repinned: Bitmap? = null
+            if (ready && pairDump != null) {
+                runCatching { http("POST", "$control/clock", ByteArray(0)) }
+                SystemClock.sleep(1500)
+                val before = dump(freeze = true)
+                val drawn = fresh()
+                val s = screenshot()
+                val after = dump(freeze = true)
+                val rects = after?.let { rectKey(it) }
+                if (drawn && before != null && rects != null && rectKey(before) == rects && rects == rectKey(pairDump!!)) {
+                    repinned = s; pairDump = after
+                } else s.recycle()
+            }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
-            var cap: Bitmap = shot ?: prev ?: screenshot()
+            var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
             // A capture of one flat fill in the color the page was opened with (pure black, or white for a light
             // screen: a surface not composited yet, as CI caught once) while the page holds cards is no capture: taken
@@ -260,7 +289,7 @@ class DeviceParityRun {
             }
             // Cards still changing between the last two screenshots (an animation, an island still drawing), and islands
             // still one flat fill: the report doesn't judge them (DeviceParityReportTest), as their capture is a moment.
-            val moving = if (stable || older == null || prev == null || cap !== prev) emptyList()
+            val moving = if (stable || older == null || prev == null) emptyList()
                 else slotRects.indices.filter { k -> val r = slotRects[k]; differs(older, prev, r[0], r[1], r[2], r[3]) }
             val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
                 val r = slotRects[k]; val inset = (8 * density).toInt()
@@ -268,6 +297,8 @@ class DeviceParityRun {
                     flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
             }
             older?.recycle()
+            if (prev != null && prev !== cap) prev.recycle()
+            if (shot != null && shot !== cap) shot.recycle()
             // The screenshot goes up as its own raw bytes: inside the result's JSON as base64 it took the PNG's size four
             // times over in strings, which outgrew a 48 MB app heap on a canvas this tall.
             val png = ByteArrayOutputStream().also { cap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -305,6 +336,23 @@ class DeviceParityRun {
     }
 
     /** Whether a rect differs between two screenshots of the same size (every third pixel). */
+    /**
+     * Waits until [view]'s window has handed the screen a frame drawn after this call (API 29+: a frame commit), up
+     * to [FRAME_WAIT_MS]; false if none came, which a capture takes as not settled.
+     */
+    private fun awaitFrame(view: android.view.View): Boolean {
+        if (Build.VERSION.SDK_INT < 29) { SystemClock.sleep(200); return true }
+        val done = CountDownLatch(1)
+        onMain {
+            view.viewTreeObserver.registerFrameCommitCallback { done.countDown() }
+            view.invalidate()
+        }
+        val ok = done.await(FRAME_WAIT_MS, TimeUnit.MILLISECONDS)
+        // The frame is with SurfaceFlinger: one more vsync and it's on the screen a screenshot reads.
+        if (ok) SystemClock.sleep(100)
+        return ok
+    }
+
     private fun differs(a: Bitmap, b: Bitmap, x: Int, y: Int, w: Int, h: Int): Boolean {
         if (a.width != b.width || a.height != b.height) return true
         val x0 = x.coerceIn(0, a.width - 1); val y0 = y.coerceIn(0, a.height - 1)
@@ -372,5 +420,8 @@ class DeviceParityRun {
 
         /** How long a screen waits for its islands to draw ([waitForIslands]): CI's took over 20 s on a full screen. */
         const val ISLAND_WAIT_MS = 40_000L
+
+        /** How long a Vitro screenshot waits for a fresh frame (awaitFrame) before the round counts as not settled. */
+        const val FRAME_WAIT_MS = 5_000L
     }
 }
