@@ -206,8 +206,19 @@ class MushroomTemplateSourceTest {
         fun rows(json: String) = dev.glassworks.engine.vitro.ui.HaGridSize.defaults(card(json)).rows
         // A YAML `primary:` with no value is a JSON null: no line, so no vertical extra row and no content row.
         assertEquals(1, rows("""{"type": "custom:mushroom-template-card", "vertical": true, "icon": "mdi:sofa", "primary": null}"""))
-        assertEquals(null, rows("""{"type": "custom:mushroom-template-card", "primary": null}"""))
+        assertEquals(0, rows("""{"type": "custom:mushroom-template-card", "primary": null}"""))
         assertEquals(2, rows("""{"type": "custom:mushroom-template-card", "vertical": true, "icon": "mdi:sofa", "primary": "Sofa"}"""))
+    }
+
+    @Test
+    fun aCardWithNothingToShowHasAZeroPxSlot() {
+        // getGridOptions answers `rows: 0`: hui-grid-section's fit-rows height `0 * (56 + 8) - 8` clamps to 0, and the
+        // invalid `span 0` leaves one auto row, so the card is a 0 px slot between the grid's gaps (device parity run:
+        // s-mushroom-template-primary-empty and -unset, no card on HA's page).
+        val size = dev.glassworks.engine.vitro.ui.HaGridSize.of(card("""{"type": "custom:mushroom-template-card", "entity": "light.a", "primary": ""}"""), element = null)
+        assertEquals(dev.glassworks.engine.vitro.ui.HaGridSize(6, 1, 0.0), size)
+        // A `min_rows` of the config's own is a bound HA clamps to.
+        assertEquals(1, dev.glassworks.engine.vitro.ui.HaGridSize.of(card("""{"type": "custom:mushroom-template-card", "primary": "", "grid_options": {"min_rows": 1}}"""), element = null).rows)
     }
 
     @Test
