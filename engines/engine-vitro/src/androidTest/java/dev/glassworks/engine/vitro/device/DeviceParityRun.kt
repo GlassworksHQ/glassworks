@@ -164,6 +164,8 @@ class DeviceParityRun {
             }
 
             var last: JSONObject? = null
+            var lastFlags: List<Int>? = null
+            var flagsSince = 0L
             var ready = false
             var loaded = false
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
@@ -180,7 +182,10 @@ class DeviceParityRun {
                 if (engine == "web" && last.has("dark") && !last.isNull("dark") && last.optBoolean("dark") != dark) continue
                 // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
                 // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
-                if (engine == "web" && waited < timeoutMs / 2 && listOf("iconsPending", "updating", "undefinedElements", "chartsPending").any { last.optInt(it) > 0 }) continue
+                // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
+                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending").map { last.optInt(it) }
+                if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
+                if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                 // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                 // history) has no flag to wait on.
                 if (engine == "web" && waited < WEB_SETTLE_MS) continue
