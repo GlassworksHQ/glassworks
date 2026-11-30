@@ -147,6 +147,14 @@
   "region": 0.47,
   "reason": "Mushroom's person card with use_entity_picture: HA draws the person's picture in the icon circle with the home badge; Vitro draws the plain account icon (the picture isn't loaded) (2026-11-25, fake HA)"
  },
+ "mirror/r-tablet-home": {
+  "pixel": 0.0219,
+  "bounds": 2.2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "chips at GeckoView's height: Vitro now draws a Mushroom chip as GeckoView does on the panel (its 1 px border rounded down to one device pixel before layout), so the chips row and the chip-topped stack are under a pixel shorter than in the Chrome-drawn reference, and the slots below it sit up to 2.2 px higher on the Mirror. The device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/bar-card": {
   "pixel": 0.4149,
   "bounds": 44.1,
@@ -275,14 +283,6 @@
   "font": 0,
   "missingText": 0,
   "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
- },
- "s1/m-mushroom-chip-row": {
-  "pixel": 0.0241,
-  "bounds": 0,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.09,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
  },
  "s1/m-tile-vertical-light-long-name": {
   "pixel": 0.0203,
