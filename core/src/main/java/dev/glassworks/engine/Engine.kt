@@ -117,6 +117,14 @@ interface Page {
     fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(null)
 
     /**
+     * Whether what the page shows stays on screen by itself from [PageHost.onPageStart] until the new page is ready,
+     * as Vitro's native dashboard does. False (the default) for a browser, whose next document paints its own first
+     * screen before it's ready: over a page already shown, the core then holds a [capture] of the old page on screen
+     * until the new one says it's ready. Read at each page start, so it may change with what is in front.
+     */
+    val keepsPageThroughLoad: Boolean get() = false
+
+    /**
      * Whether the page is shown. A page that isn't shown stops painting and runs as a background tab does, its
      * timers slowed; [active] true shows it again. Only a page in a view that is on screen should be active: an
      * engine may also follow the view's own surface (GeckoView does), so call it when the page is hidden or shown
