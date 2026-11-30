@@ -61,6 +61,14 @@
   "region": 0.03,
   "reason": "sub-pixel text: the title and legend texts are the same, up to 1.9 px apart since Vitro lays the letter-spaced header out on linear advances (2026-11-29, fake HA)"
  },
+ "mirror/history-graph-timeline": {
+  "pixel": 0.0387,
+  "bounds": 0.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's 1 px card border, not Chromium's: GeckoView, which the device run judges with, snaps a card's 1 px border to 1 device px at 1.5x, so Vitro's content now starts 1 device px in, where Chromium starts it 1.5 px in and snaps it to 2. The timeline's bars and their many vertical edges sit half a device pixel from Chromium's (the device run: ink 21.5% -> 5.5%, the bars at GeckoView's height) (2026-11-30, fake HA)"
+ },
  "mirror/logbook-user": {
   "pixel": 0.0071,
   "bounds": 0,
@@ -215,6 +223,14 @@
   "missingText": 0,
   "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
  },
+ "s1/history-graph-timeline": {
+  "pixel": 0.0385,
+  "bounds": 0.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's 1 px card border, not Chromium's: GeckoView, which the device run judges with, snaps a card's 1 px border to 1 device px at 1.5x, so Vitro's content now starts 1 device px in, where Chromium starts it 1.5 px in and snaps it to 2. The timeline's bars and their many vertical edges sit half a device pixel from Chromium's (the device run: ink 21.5% -> 5.5%, the bars at GeckoView's height) (2026-11-30, fake HA)"
+ },
  "s1/layout-card": {
   "pixel": 0.0239,
   "bounds": 0,
@@ -275,6 +291,14 @@
   "font": 0,
   "missingText": 0,
   "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
+ },
+ "s1/m-media-control-media-player-idle": {
+  "pixel": 0.0217,
+  "bounds": 1.0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's 1 px card border, not Chromium's: GeckoView, which the device run judges with, snaps a card's 1 px border to 1 device px at 1.5x, so Vitro's content now starts 1 device px in and the card is 1 device px shorter than in Chromium, which keeps 1.5 px; just past 2% here, its artwork's edges half a pixel apart (on the device run the card matches) (2026-11-30, fake HA)"
  },
  "s1/m-mushroom-chip-row": {
   "pixel": 0.0241,

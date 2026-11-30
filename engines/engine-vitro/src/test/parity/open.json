@@ -190,16 +190,6 @@
   "region": 0.01,
   "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
- "s1/s-date-title-empty": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.0389,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
  "s1/s-date-title-living-room": {
   "owner": "#799",
   "issue": "#1043",
