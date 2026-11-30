@@ -204,6 +204,16 @@ private fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int =
         includeFontPadding = false
     }
 
+/** [textView] as a [CutNameText]: a one-line text GeckoView cuts at its box when no letter fits before its ellipsis. */
+private fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView =
+    CutNameText(ctx.context).apply {
+        val scaled = ctx.scaledSp(sp)
+        textSize = scaled
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        includeFontPadding = false
+    }
+
 /** True when [s] holds Jinja2 that has to go through HA's `render_template`. */
 internal fun isTemplate(s: String?): Boolean = s != null && ("{{" in s || "{%" in s)
 
@@ -375,8 +385,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      * of the card's controls (`ha-control-*`), which HA disables then. Tests (the parity harness's disabled-control taps).
      */
     internal fun isIconView(v: View): Boolean = v === iconWrap
-    private val titleView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    private val stateView = textView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    // ha-tile-info's spans (`overflow: hidden; text-overflow: ellipsis`): cut at their box, not ellipsized, where not even
+    // the first letter fits before the ellipsis, as GeckoView draws them ([CutNameText]).
+    private val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    private val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -452,6 +464,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** The tile's primary sits in HA's 32 px fixed-info-height box ([buildTile]). */
     private var fixedInfoTitle = false
 
+    /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
+    private var tileContainer: View? = null
+
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
     private var inlineFeatures: View? = null
 
@@ -463,6 +478,21 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val m = drawnBorderPx - (ctx.theme.cardBorderWidthDp * ctx.dp).toInt()
             val lp = row.layoutParams as MarginLayoutParams
             if (lp.topMargin != m || lp.leftMargin != m) lp.setMargins(m, m, m, m)
+        }
+        tileContainer?.let { container ->
+            // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the
+            // variable, while GeckoView draws the border floored to whole device px (1.5 -> 1 at density 1.5). The
+            // container then runs half a px past each edge of the card, and GeckoView snaps its boxes' edges to the
+            // nearest px (half up): from 0 to one px past the far edge. A tile with features is a px taller inside
+            // than the card, so its info and features sit a px lower than they would from the card's edge, and the
+            // info and the features are a px wider (device parity run: tile-cover, tile-number at every width).
+            val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+            val near = kotlin.math.floor(over + 0.5f).toInt()
+            val far = -kotlin.math.floor(-over + 0.5f).toInt()
+            val lp = container.layoutParams as MarginLayoutParams
+            if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
+                lp.setMargins(near, near, far, far)
+            }
         }
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
@@ -616,6 +646,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         val rootCol = features.rootCol
         addView(rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Mushroom's cards drawn here keep their own container.
+        if (isTile) tileContainer = rootCol
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
         val tapAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
