@@ -112,6 +112,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
+  than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
+  narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error

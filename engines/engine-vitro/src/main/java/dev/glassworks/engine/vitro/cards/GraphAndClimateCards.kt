@@ -1185,8 +1185,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      */
     private var tall = false
 
-    /** HA's width class: `narrow` (and `very-narrow`, `very-very-narrow`) under 375 px. */
-    private var narrow = false
+    /**
+     * HA's width class (`_sizeController`, the card's own width): `narrow` under 375 px, `very-narrow` under 300 (the
+     * name and the line under the temperature hidden, the state over the temperature), `very-very-narrow` under 180
+     * (the icon over them, centered). Each narrower class keeps the wider ones' rules (`[class*="narrow"]`).
+     */
+    private var widthClass = WidthClass.REGULAR
+    private val narrow get() = widthClass != WidthClass.REGULAR
     private val headerIcon = WeatherIconView(ctx.context).apply { themeVars = ctx.theme.vars; fallbackColor = ctx.theme.primaryTextColor }
     private val condition = label(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val temp = label(ctx, 24f, ctx.theme.primaryTextColor).apply {
@@ -1205,6 +1210,34 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
 
     /** Fills the line under the temperature from the entity's state and [forecast] (set by the init block). */
     private var updateMetric: () -> Unit = {}
+
+    /** `.content`: the icon, then `.info`; one column of them, centered, when `very-very-narrow`. */
+    private val content = WeatherContent(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        clipChildren = false
+    }
+
+    /**
+     * `.info`: `.name-state` and `.temp-attribute` side by side, both at its top (a flex row stretches them), or the
+     * state over the temperature when `very-narrow`.
+     */
+    private val info = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.TOP
+        clipChildren = false
+    }
+    private val nameState = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val name = label(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private lateinit var nameLine: View
+
+    /** `.temp-attribute`: the temperature over the line under it ([metricRow]). */
+    private val tempAttribute = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.END
+        clipChildren = false
+    }
+    private lateinit var metricRow: View
 
     /** HA's weather-forecast card warns while its entity is unavailable; clock-weather-card (same view) doesn't. */
     private val warnsUnavailable = config.type == "weather-forecast"
@@ -1231,15 +1264,14 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             // The forecast reaches into the side padding, to the card's edges.
             clipToPadding = false
         }
-        val top = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        // `.temp span` hangs past `.temp`'s margin by a fraction of a pixel where HA's own metrics round it in (its
+        // "°C" ends at the content's edge): the column doesn't cut it, the card's own bounds do.
+        col.clipChildren = false
+        val top = content
         val icon = headerIcon
         // The state (24 px short, 28 px tall, on a 1.2 line) over the name (14 px / 16.8); the temperature the same
         // size with its unit in 24 px, 1 px down from its top, over the attribute (a 20 px icon and 14 px text); the
         // icon (48 or 64 px) 16 px before them, 12 px between the two columns.
-        val name = label(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val metric = label(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END }
         val metricIcon = MdiIconView(ctx.context)
         fun line(view: View, heightDp: Float) = FrameLayout(ctx.context).apply {
@@ -1247,29 +1279,27 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             minimumHeight = ctx.px(heightDp)
         }
         top.addView(icon, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginEnd = ctx.px(16f) })
-        top.addView(LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(condition, LinearLayout.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt()))
-            addView(line(name, 16.8f))
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        nameLine = line(name, 16.8f)
+        nameState.addView(condition, LinearLayout.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt()))
+        nameState.addView(nameLine)
+        info.addView(nameState, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         condition.gravity = Gravity.CENTER_VERTICAL
         temp.gravity = Gravity.CENTER_VERTICAL
-        val metricRow = LinearLayout(ctx.context).apply {
+        // `.attribute`: the 20 px icon (`vertical-align: middle`, which on a 14 px line puts its top at the line's)
+        // then a space, then the value; the icon makes the line 20 px tall, the text alone keeps it at 16.8.
+        metricRow = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            minimumHeight = ctx.px(20f)
-            addView(metricIcon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
+            gravity = Gravity.TOP or Gravity.END
+            addView(metricIcon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply {
+                marginEnd = metric.paint.measureText(" ").roundToInt()
+            })
             addView(metric, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        top.clipChildren = false
-        top.addView(LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
-            clipChildren = false
-            // `.temp span { position: absolute; top: 1px }` after the number, in its 24 px `margin-right`.
-            addView(tempBox, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
-            addView(metricRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(12f) })
+        // `.temp span { position: absolute; top: 1px }` after the number, in its 24 px `margin-right`.
+        tempAttribute.addView(tempBox, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+        tempAttribute.addView(metricRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+        info.addView(tempAttribute, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(12f) })
+        top.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         col.addView(top, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val showForecast = config.raw.optBoolean("show_forecast", true)
         if (showForecast) {
@@ -1300,6 +1330,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                         "ui.panel.lovelace.warning.entity_unavailable",
                         "entity" to "${config.name(s) ?: s?.displayName ?: eid} ($eid)",
                     )
+                    // The page's `--ha-line-height-normal` (1.6): `.unavailable` sets none of its own.
+                    lineBox(ctx, unavailableText, 16f, 1.6f)
                 }
                 icon.setCondition(state)
                 // HA's formatEntityState: the weather domain's own words, in the user's language.
@@ -1374,7 +1406,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         metric.text = text
         icon.visibility = if (iconName != null) VISIBLE else GONE
         iconName?.let { icon.setIcon(it, ctx.theme.secondaryTextColor) }
-        row.visibility = if (text.isEmpty()) GONE else VISIBLE
+        row.visibility = if (text.isEmpty() || widthClass >= WidthClass.VERY_NARROW) GONE else VISIBLE
     }
 
     /** [hourly] comes from the `forecast_type` asked for, as HA decides; only the legacy attribute has to guess. */
@@ -1415,23 +1447,49 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val t = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY && MeasureSpec.getSize(heightMeasureSpec) / ctx.dp >= 235f
-        val n = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getSize(widthMeasureSpec) / ctx.dp < 375f
-        if (t != tall || n != narrow) {
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) null else MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
+        val n = WidthClass.of(w)
+        if (t != tall || n != widthClass) {
             tall = t
-            narrow = n
+            widthClass = n
             applySize()
         }
+        if (unavailable) fitUnavailableWidth(widthMeasureSpec)
         if (unavailable && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
             // Sized by its content (masonry): the 100 px card, as HA's.
             super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(UNAVAILABLE_DP), MeasureSpec.EXACTLY))
             return
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // `ha-card` centers its content in a column and lets it overflow both ways when the grid gives it less height
+        // than the conditions need (a `very-very-narrow` card two rows tall). Only `.content` holds its height: a
+        // forecast below it shrinks first (its `overflow` drops its minimum height), as the column already measures.
+        if (!unavailable && (body.childCount == 1 || forecastRow.childCount == 0) && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            body.measure(MeasureSpec.makeMeasureSpec(body.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        }
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         fitSurface()
+    }
+
+    /**
+     * `.unavailable` centers its text as a flex item, which is never narrower than its longest word: a word wider than
+     * the card ("(weather.unavailable)" in 150 px) widens the text and spills past both sides, where Android would
+     * break it inside the word.
+     */
+    private fun fitUnavailableWidth(widthMeasureSpec: Int) {
+        val lp = unavailableText.layoutParams as LayoutParams
+        val inner = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
+        else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        val pad = unavailableText.paddingLeft + unavailableText.paddingRight
+        val longest = unavailableText.text.split(' ').maxOfOrNull { kotlin.math.ceil(unavailableText.paint.measureText(it)).toInt() } ?: 0
+        val width = if (longest + pad > inner) longest + pad else MATCH_PARENT
+        if (lp.width != width) {
+            lp.width = width
+            lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        }
     }
 
     private fun setUnavailable(on: Boolean) {
@@ -1468,8 +1526,40 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     }
 
     private fun applySize() {
-        val iconDp = if (tall) 64f else 48f
-        headerIcon.layoutParams = (headerIcon.layoutParams as LinearLayout.LayoutParams).apply { width = ctx.px(iconDp); height = ctx.px(iconDp) }
+        val stacked = widthClass == WidthClass.VERY_VERY_NARROW
+        val column = widthClass >= WidthClass.VERY_NARROW
+        // `.icon-image > *`: 64 px, 48 when `short` or `very-very-narrow`; 16 px before `.info`, none when stacked.
+        val iconDp = if (tall && !stacked) 64f else 48f
+        headerIcon.layoutParams = (headerIcon.layoutParams as LinearLayout.LayoutParams).apply {
+            width = ctx.px(iconDp)
+            height = ctx.px(iconDp)
+            marginEnd = if (stacked) 0 else ctx.px(16f)
+        }
+        content.stacked = stacked
+        // `very-narrow`: `.info` a column (the state over the temperature) at its start, `very-very-narrow` centered,
+        // 4 px down; `.name-state` as wide as `.info` (its text at the start), without its 12 px before the temperature.
+        info.orientation = if (column) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        info.gravity = when {
+            stacked -> Gravity.CENTER_HORIZONTAL
+            column -> Gravity.START
+            else -> Gravity.TOP
+        }
+        info.setPadding(0, if (stacked) ctx.px(4f) else 0, 0, 0)
+        info.layoutParams = (info.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (stacked) WRAP_CONTENT else 0
+            weight = if (stacked) 0f else 1f
+        }
+        nameState.layoutParams = (nameState.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (column) MATCH_PARENT else 0
+            weight = if (column) 0f else 1f
+        }
+        tempAttribute.layoutParams = (tempAttribute.layoutParams as LinearLayout.LayoutParams).apply {
+            marginStart = if (column) 0 else ctx.px(12f)
+            gravity = if (stacked) Gravity.CENTER_HORIZONTAL else if (column) Gravity.START else Gravity.NO_GRAVITY
+        }
+        // `very-narrow` hides `.name` and `.attribute`.
+        nameLine.visibility = if (column) GONE else VISIBLE
+        updateMetric()
         // `.state, .temp`: 3xl, `narrow` xl, and 24 px whenever `short` (its rule comes last).
         val big = if (!tall) 24f else if (narrow) 20f else 28f
         for (v in listOf(condition, temp)) {
@@ -1483,7 +1573,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         tempUnit.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(unit))
         lineBox(ctx, tempUnit, unit, 1.2f)
         tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
-        (forecastScroll.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (tall) 16f else 12f)
+        // `.content + .forecast`: 16 px, 8 `very-very-narrow`, 12 `short` (its rule comes last).
+        (forecastScroll.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (!tall) 12f else if (stacked) 8f else 16f)
         if (lastDays.isNotEmpty()) renderForecast(lastDays, lastUnit, lastHourly)
     }
 
@@ -1545,6 +1636,70 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 val left = Math.round(x)
                 c.layout(left, paddingTop, left + c.measuredWidth, paddingTop + c.measuredHeight)
                 x += c.measuredWidth + around
+            }
+        }
+    }
+
+    /** HA's width classes, by the card's width in CSS px (`_sizeController`). */
+    internal enum class WidthClass {
+        REGULAR, NARROW, VERY_NARROW, VERY_VERY_NARROW;
+
+        companion object {
+            fun of(widthDp: Float?): WidthClass = when {
+                widthDp == null -> REGULAR
+                widthDp < 180f -> VERY_VERY_NARROW
+                widthDp < 300f -> VERY_NARROW
+                widthDp < 375f -> NARROW
+                else -> REGULAR
+            }
+        }
+    }
+
+    /**
+     * `.content`: a row while [stacked] is off. Stacked (`very-very-narrow`: `flex-direction: column; flex-wrap: wrap`,
+     * items centered) it's one flex line as wide as the content box or its widest item, whichever is wider, starting
+     * at the content's start: each item centered in that line, so a state wider than the card ("Partly cloudy" in 150
+     * px) runs past the end, not past both sides.
+     */
+    internal class WeatherContent(context: android.content.Context) : LinearLayout(context) {
+        var stacked = false
+            set(value) { if (field != value) { field = value; requestLayout() } }
+
+        private fun spec(size: Int) = if (size >= 0) MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (!stacked) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            var w = 0
+            var h = paddingTop + paddingBottom
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c.visibility == GONE) continue
+                val lp = c.layoutParams as LayoutParams
+                c.measure(spec(lp.width), spec(lp.height))
+                w = maxOf(w, c.measuredWidth)
+                h += c.measuredHeight + lp.topMargin + lp.bottomMargin
+            }
+            val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) w + paddingLeft + paddingRight else MeasureSpec.getSize(widthMeasureSpec)
+            setMeasuredDimension(width, resolveSize(h, heightMeasureSpec))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            if (!stacked) return super.onLayout(changed, l, t, r, b)
+            val box = r - l - paddingLeft - paddingRight
+            var line = box
+            for (i in 0 until childCount) getChildAt(i).takeIf { it.visibility != GONE }?.let { line = maxOf(line, it.measuredWidth) }
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            // The line starts at the content's start edge.
+            val lineLeft = if (rtl) r - l - paddingRight - line else paddingLeft
+            var y = paddingTop
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c.visibility == GONE) continue
+                val lp = c.layoutParams as LayoutParams
+                y += lp.topMargin
+                val x = lineLeft + (line - c.measuredWidth) / 2
+                c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+                y += c.measuredHeight + lp.bottomMargin
             }
         }
     }

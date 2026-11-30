@@ -32,12 +32,12 @@
   "reason": "at 1.5x only (the tablet matches): the 112 px digits' and the date line's glyph edges (both cut the weekday at the card's edge, as HA does), 2.1% against the 2.0% slack (2026-11-25, fake HA, after #822)"
  },
  "mirror/clock-weather-card": {
-  "pixel": 0.1819,
-  "bounds": 107,
+  "pixel": 0.1811,
+  "bounds": 108.4,
   "font": 10,
   "missingText": 13,
-  "region": 0.76,
-  "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~107 px shorter (2026-11-25, fake HA)"
+  "region": 0.77,
+  "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~108 px shorter (2026-11-25, fake HA; 1.4 px more since the stand-in's line under the temperature keeps HA's 16.8 px without an icon, 2026-11-30)"
  },
  "mirror/gauge-non-numeric": {
   "pixel": 0.0241,
@@ -179,12 +179,12 @@
   "reason": "at 1.5x only (the tablet matches): the 112 px digits' and the date line's glyph edges (both cut the weekday at the card's edge, as HA does), 2.1% against the 2.0% slack (2026-11-25, fake HA, after #822)"
  },
  "s1/clock-weather-card": {
-  "pixel": 0.1818,
-  "bounds": 107,
+  "pixel": 0.1811,
+  "bounds": 108.4,
   "font": 10,
   "missingText": 13,
-  "region": 0.76,
-  "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~107 px shorter (2026-11-25, fake HA)"
+  "region": 0.77,
+  "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~108 px shorter (2026-11-25, fake HA; 1.4 px more since the stand-in's line under the temperature keeps HA's 16.8 px without an icon, 2026-11-30)"
  },
  "s1/date": {
   "pixel": 0.0375,
@@ -529,12 +529,12 @@
   "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
  },
  "tablet/clock-weather-card": {
-  "pixel": 0.1783,
-  "bounds": 107.5,
+  "pixel": 0.1772,
+  "bounds": 108.5,
   "font": 10,
   "missingText": 13,
-  "region": 0.76,
-  "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~107 px shorter (2026-11-25, fake HA)"
+  "region": 0.78,
+  "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~108 px shorter (2026-11-25, fake HA; 1.4 px more since the stand-in's line under the temperature keeps HA's 16.8 px without an icon, 2026-11-30)"
  },
  "tablet/date": {
   "pixel": 0.0252,
