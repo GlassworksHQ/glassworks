@@ -5104,12 +5104,18 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1, MeasureSpec.EXACTLY))
                 continue
             }
-            v.measure(childSpec, childSpec)
+            if (v !is ChipView) {
+                v.measure(childSpec, childSpec)
+                continue
+            }
             // flex-shrink: 1: a chip wider than the whole row shrinks to it and its label wraps (Mushroom's chip has no
-            // `white-space: nowrap`), as HA draws a long weather chip in a narrow column.
-            val over = !unbounded && widthOf(v) > inner + FIT_SLACK
-            (v as? ChipView)?.wraps = over
-            if (over) v.measure(MeasureSpec.makeMeasureSpec(innerPx, MeasureSpec.AT_MOST), childSpec)
+            // `white-space: nowrap`), as HA draws a long weather chip in a narrow column. The row sets the width it
+            // lays the chip out at, so a measurement Android serves from its cache can't leave a stale one behind.
+            val natural = v.naturalWidth()
+            val over = !unbounded && natural > inner + FIT_SLACK
+            v.wraps = over
+            v.exactWidth = if (over) innerPx.toFloat() else natural
+            v.measure(if (over) MeasureSpec.makeMeasureSpec(innerPx, MeasureSpec.AT_MOST) else childSpec, childSpec)
         }
         val ls = lines(inner)
         var h = 0f
@@ -5175,9 +5181,24 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         val icon = MdiIconView(ctx.context)
         val label = TextView(ctx.context)
 
-        /** The chip's width in fractional device px, as the row lays it out (after any shrink). */
+        /** The chip's width in fractional device px, as the row lays it out (after any shrink). Set by the row. */
         var exactWidth = 0f
-            private set
+
+        /**
+         * The chip's content width in fractional device px: borders, `--chip-padding`, the icon, the 0.15em gap and the
+         * label's advance, at least `min-width`. Worked out from the chip's state alone, never from a measurement.
+         */
+        fun naturalWidth(): Float {
+            val dp = ctx.dp
+            val hasIcon = icon.visibility != GONE
+            val hasLabel = label.visibility != GONE
+            val gap = if (hasIcon && hasLabel) style.height * 0.15f * dp else 0f
+            val text = if (hasLabel) android.text.Layout.getDesiredWidth(label.text, label.paint) else 0f
+            return maxOf(
+                2 * border + 2 * style.paddingX * dp + (if (hasIcon) style.iconSize * dp else 0f) + gap + text,
+                minimumWidth.toFloat(),
+            )
+        }
 
         /**
          * True while the row shrinks this chip ([MushroomChipsCardView.onMeasure]), so its label may wrap: `line-height:
@@ -5238,22 +5259,14 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val dp = ctx.dp
-            val hasIcon = icon.visibility != GONE
-            val hasLabel = label.visibility != GONE
-            val gap = if (hasIcon && hasLabel) style.height * 0.15f * dp else 0f
-            val text = if (hasLabel) android.text.Layout.getDesiredWidth(label.text, label.paint) else 0f
-            val natural = maxOf(
-                2 * border + 2 * style.paddingX * dp + (if (hasIcon) style.iconSize * dp else 0f) + gap + text,
-                minimumWidth.toFloat(),
-            )
+            val natural = naturalWidth()
             val size = MeasureSpec.getSize(widthMeasureSpec)
             val shrink = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && natural > size
-            exactWidth = if (shrink) size.toFloat() else natural
+            val width = if (shrink) size.toFloat() else natural
             val inner = if (shrink) MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             super.onMeasure(inner, MeasureSpec.makeMeasureSpec(outerHeight, MeasureSpec.EXACTLY))
             // height: var(--chip-height): a label of more lines than fit overflows it, as HA's does.
-            setMeasuredDimension(Math.round(exactWidth), outerHeight)
+            setMeasuredDimension(Math.round(width), outerHeight)
         }
     }
 
@@ -5285,7 +5298,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             iconLp.marginEnd = if (label.visibility == VISIBLE && icon.visibility != GONE) chipPx(st.height * 0.15f) else 0
             icon.layoutParams = iconLp
         }
-        fun setLabel(text: String) {
+        fun setLabel(raw: String) {
+            // white-space: normal: HA's span folds runs of spaces, tabs and newlines into one space (a template's
+            // "Temperature\nHumidity" reads on one line), and only a chip the row shrinks wraps. No-break spaces stay.
+            val text = raw.replace(CSS_WHITESPACE, " ").trim(' ')
             label.text = text
             label.visibility = if (text.isEmpty()) GONE else VISIBLE
             // A chip with an icon alone is named for TalkBack after its entity, or what it does.
@@ -5416,6 +5432,9 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
         /** How far past the row a run of chips may reach and still fit: GeckoView's layout unit, 1/60 CSS px. */
         const val FIT_SLACK = 0.02f
+
+        /** CSS's white space, which `white-space: normal` collapses: space, tab, line feed, carriage return, form feed. */
+        val CSS_WHITESPACE = Regex("[ \t\n\r\u000C]+")
     }
 }
 
