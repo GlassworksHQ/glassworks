@@ -273,6 +273,8 @@ class DeviceParityReportTest {
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
                     "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
                     "its island never drew".takeIf { flagged(vit, "undrawnIslands", vIdx) },
+                    // A live camera's frame is never the same twice, on either side: its card is never judged on pixels.
+                    "it shows a live camera".takeIf { ParityCaseRoute.liveCamera(corpus, id) },
                 ).joinToString("; ").ifEmpty { null }
                 cards += Card(id, width, b.name, gates, image, notes, finding = slotFinding, unsettled = unsettled)
             }
@@ -328,6 +330,10 @@ class DeviceParityReportTest {
 
     /** A corpus case's declared `route`, for the note on a case the device routes elsewhere. */
     private object ParityCaseRoute {
+        /** Whether a corpus case shows a camera's live video anywhere in its card (`camera_view: live`). */
+        fun liveCamera(corpus: File, id: String): Boolean =
+            File(corpus, "corpus/$id.json").takeIf { it.isFile }?.readText()?.let { Regex("\"camera_view\"\\s*:\\s*\"live\"").containsMatchIn(it) } == true
+
         fun declared(corpus: File, id: String): String =
             File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()).optString("route", "native") } ?: "native"
     }
