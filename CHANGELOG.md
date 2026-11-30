@@ -119,11 +119,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   colors, with a lighter dot on a darker track. In a narrow card, a name with no room left shows its first letters
   instead of a lone "…", and a long state runs to the card's edge instead of being cut short. A button you can't
   press, such as an unavailable lock's, is dimmed.
-- **Vitro's glance cards line up with Home Assistant's.** With Vitro on, a glance card is as tall as Home Assistant
-  draws it, with its names, icons and states at the same height, instead of a pixel or two lower. A long title wraps
-  onto a second line instead of being cut short, and in a narrow card a name or state with no room shows its first
-  letters instead of a lone "…". Every card's border is now as thin as Home Assistant draws it on the panel, so cards
-  sit a pixel higher and are a pixel shorter.
+- **Vitro's glance cards line up more closely with Home Assistant's.** With Vitro on, a glance card's rows of names,
+  icons and states no longer creep a pixel lower than Home Assistant's. A long title wraps onto a second line instead
+  of being cut short, and in a narrow card a name or state with no room shows its first letters instead of a lone
+  "…".
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
