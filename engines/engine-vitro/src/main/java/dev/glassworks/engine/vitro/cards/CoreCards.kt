@@ -781,9 +781,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 }
             }
         } else {
-            titleView.text = config.name(null) ?: config.title ?: "Tile"
+            titleView.text = config.name(null)?.ifEmpty { null } ?: config.title ?: "Tile"
             // No entity: the icon's action still needs a name, the tile's own or what it does.
-            if (iconInteractive) iconWrap.contentDescription = config.name(null) ?: config.title
+            if (iconInteractive) iconWrap.contentDescription = config.name(null)?.ifEmpty { null } ?: config.title
                 ?: ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), "none").action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
             stateView.visibility = GONE
             updateBadge(null, active = false)
@@ -1525,6 +1525,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // Mushroom 5's default icon action: toggle for an entity of a toggling domain, else none.
         val iconAction = ActionConfig.parse(raw.optJSONObject("icon_tap_action"), mushroomIconDefault(config.entity))
         val interactiveIcon = iconAction.action != "none"
+        // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
+        // top and bottom border, and holds its grid slot.
+        minimumHeight = (2 * ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
 
         val avatarBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -1795,6 +1798,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private fun renderState(s: EntityState?) {
         // HA's tile names an entity on a device "<device> <entity>" (the device alone for its main entity).
         titleView.setTextIfChanged(config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty())
+        // `name: ""` (or `[]`): ha-tile-info's empty primary (Mushroom's state-info `.primary`) is an element with no
+        // text and no height, so the state sits alone in the middle; a fixed info height still reserves the primary's
+        // 32 px.
+        if (config.type != MUSHROOM_TEMPLATE) titleView.visibility = if (titleView.text.isNotEmpty()) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
         val hideState = config.raw.optBoolean("hide_state", false)
         // A fixed info height keeps the empty secondary in the layout (0 px tall, its 2 px gap): see [buildTile].
         stateView.visibility = if (!hideState) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
@@ -1962,6 +1969,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun renderMushroomNotFound(entityId: String) {
         titleView.setTextIfChanged(entityId)
+        titleView.visibility = VISIBLE
         stateView.visibility = VISIBLE
         stateView.setTextIfChanged("Entity not found")
         val inset = ctx.px(6f)
@@ -2294,7 +2302,6 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             "media_player", "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer",
             "timer_list", "update", "vacuum", "valve", "water_heater", "weather",
         )
-        /** The toggle knob's icon before HA's icon data arrives. */
         /**
          * The toggle feature's knob icon: hui-toggle-card-feature's `DOMAIN_ICONS` (a siren, a light and a fan have their
          * own), `mdi:power` / `mdi:power-off` for the rest of its domains. A lock, cover or valve (not HA's feature's
@@ -2309,9 +2316,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             else -> if (on) "mdi:power" else "mdi:power-off"
         }
 
+        /** The knob's icon for a domain without HA's icon data (a lock's padlock): [toggleFeatureIcon]'s fallback. */
         fun toggleIcon(domain: String, on: Boolean): String = when (domain) {
-            "light" -> if (on) "mdi:lightbulb" else "mdi:lightbulb-off"
-            "switch" -> if (on) "mdi:toggle-switch-variant" else "mdi:toggle-switch-variant-off"
+            "siren" -> if (on) "mdi:volume-high" else "mdi:volume-off"
+            "light" -> if (on) "mdi:lightbulb-on" else "mdi:lightbulb-off"
             "fan" -> if (on) "mdi:fan" else "mdi:fan-off"
             "lock" -> if (on) "mdi:lock-open-variant" else "mdi:lock"
             else -> if (on) "mdi:power" else "mdi:power-off"
@@ -3274,10 +3282,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 val setsBefore = row.textSets
                 rendering = true
                 try {
+                    row.spokenName = s?.displayName ?: rowCfg.entity
                     row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                     if (switchView != null) {
                         // ha-entity-toggle's label: "Toggle Desk lamp".
-                        switchView.contentDescription = "Toggle ${row.nameText}"
+                        switchView.contentDescription = "Toggle ${row.accessibleName}"
                         switchView.setOn(active)
                         // ha-entity-toggle: `.disabled=${stateObj.state === UNAVAILABLE}`.
                         switchView.isEnabled = s?.state != "unavailable"
@@ -3319,7 +3328,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
             val isCover = rowCfg.entity.startsWith("cover.")
             // A slider, a dropdown or HA's plain buttons (EntityRowControls), for the domains HA draws with one.
-            val control = EntityRowControls.build(ctx, rowCfg, { nameView.text.toString() }, { row.contentWidth })
+            // The label TalkBack and the controls use: the drawn name, or the entity's when `name: ""` hides it.
+            var spokenName = rowCfg.entity
+            val control = EntityRowControls.build(ctx, rowCfg, { nameView.text.toString().ifEmpty { spokenName } }, { row.contentWidth })
             // The row's end: its control, a toggle, cover buttons or the state text. Only the one it shows is made.
             val switchView = if (control == null && isSwitchable) HaSwitchView(ctx) else null
             val valueView = if (control == null && !isSwitchable && !isCover) {
@@ -3410,11 +3421,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
                 // Only a text that changed is set: setText lays the row out again even for the same words.
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
+                spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 // ha-entity-toggle's label: "Toggle Desk lamp".
-                switchView?.contentDescription = "Toggle ${nameView.text}"
+                switchView?.contentDescription = "Toggle $spokenName"
                 // A dropdown row shows its name in the field (HA's `hide-name`): the row, which opens More Info,
                 // is named by it for TalkBack.
-                if (control?.hideName == true) row.contentDescription = nameView.text
+                if (control?.hideName == true) row.contentDescription = spokenName
                 // A relative time (last-changed, …) keeps counting each second while shown, as HA's
                 // `hui-timestamp-display` does; TimestampText sets only a text that changed.
                 if (secondaryView != null) {
@@ -3866,6 +3878,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         fun TextView.line(text: String, size: Float) {
             this.text = text
             lineBox(ctx, this, size, 1.2f)
+            // An empty span (`name: ""`) is a flex item with no line box: 0 px tall, though the name keeps its 8 px
+            // margin under the icon (`ha-state-icon + span`).
+            (layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                val h = if (text.isEmpty()) 0 else WRAP_CONTENT
+                if (lp.height != h) { lp.height = h; requestLayout() }
+            }
         }
 
         val eid = config.entity
@@ -3882,8 +3900,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 if (showEntityNotFound(eid, s)) return@observe
                 // HA's `_computeColor` with no `color` (the compat rule claims none) and `state_color` on.
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = false)))
-                label.line(config.name(s) ?: s?.displayName ?: eid, 16f)
+                val name = config.name(s) ?: s?.displayName ?: eid
+                label.line(name, 16f)
                 state.line(s?.plainState().orEmpty(), 12.6f)
+                // An empty name (`name: ""`) draws nothing, but the button keeps the entity's name for TalkBack.
+                contentDescription = if (name.isEmpty()) s?.displayName ?: eid else null
             }
         } else {
             icon.setIcon(config.icon ?: "mdi:home", ctx.theme.stateIconColor)
@@ -3937,6 +3958,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
 
     init {
         orientation = VERTICAL
+        // hui-heading-card's `ha-card { min-height: 24px }`: with no heading, icon or badges it still takes its row.
+        minimumHeight = ctx.px(24f)
         val heading = config.raw.optString("heading", config.raw.optString("title", "")).ifEmpty { config.name(null).orEmpty() }
         val subtitle = config.raw.optString("subtitle", "")
         val isSubtitle = config.raw.optString("heading_style", "title") == "subtitle"
@@ -4418,8 +4441,10 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         if (staticImage != null) {
             ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
         }
-        // HA's picture-glance labels its bar with `title`; the other picture cards use `name`.
-        fun label(s: EntityState?): String? = if (config.type == "picture-glance") config.title ?: config.name(s) else config.name(s)
+        // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
+        // the actions); the other picture cards use `name`.
+        val glance = config.type == "picture-glance"
+        fun label(s: EntityState?): String? = if (glance) config.title else config.name(s)
         label(null)?.let { caption.text = it }
         val eid = config.entity ?: config.raw.optString("camera_image", "").ifEmpty { null }
         // Bumped by every picture change: only the newest request lands, even when the URL came back to an older one.
@@ -4448,7 +4473,11 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 if (config.type == "picture-entity" && showEntityNotFound(eid, s)) return@observe
                 applyStateFilter(s)
                 // hui-picture-entity-card: HA's formatEntityState, without the tile's extras ("On", not "65%").
-                if (config.type == "picture-entity" && showName && showState) {
+                if (glance) {
+                    // The title set above, whatever the entity's name and state. Without one the card is still named
+                    // for TalkBack, after the entity it opens.
+                    contentDescription = if (config.title == null) s?.displayName ?: eid else null
+                } else if (config.type == "picture-entity" && showName && showState) {
                     caption.text = label(s) ?: s?.displayName ?: eid
                     stateCaption.text = s?.plainState().orEmpty()
                 } else {
@@ -4483,7 +4512,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
             observe(entry.entity) { s ->
                 val name = s?.friendlyName ?: entry.entity
-                target.contentDescription = entry.nameFor(s) ?: name
+                target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), white when the entity is on.
                 val tint = if (s != null && s.isActive) GLANCE_ACTIVE else GLANCE_INACTIVE
                 icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint)

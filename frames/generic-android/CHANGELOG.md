@@ -66,6 +66,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Fixed
+- **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
+  shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
+  A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
+  power button, or a bulb for a light) instead of the entity's, a picture glance card shows only its title, an empty
+  heading and Mushroom's empty card keep their place in a sections view, and a vertical alert card is only as tall as
+  what it shows.
 - **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
   and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
   is unavailable, as Home Assistant's do. Before, a tap could still send the command.

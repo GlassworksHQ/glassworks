@@ -60,46 +60,6 @@
   "region": 0.05,
   "reason": "Entity card: icons of unavailable entities are blue where HA's are grey (the value line and a light's 'On' match HA now)"
  },
- "s1/s-alarm-panel-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0288,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.66,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.66 > 0.10 at 400,36)"
- },
- "s1/s-alarm-panel-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0287,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.69,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.69 > 0.10 at 32,40)"
- },
- "s1/s-alert-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0812,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 8.1% > 2.0%; a 16 px region differs in color: Δ0.12 > 0.10 at 68,20)"
- },
- "s1/s-alert-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0649,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.11,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 6.5% > 2.0%; a 16 px region differs in color: Δ0.11 > 0.10 at 184,40)"
- },
  "s1/s-alert-pulse-true": {
   "owner": "#799",
   "issue": "#1050",
@@ -113,12 +73,12 @@
  "s1/s-alert-vertical-true": {
   "owner": "#799",
   "issue": "#1050",
-  "pixel": 0.1735,
-  "bounds": 0,
+  "pixel": 0.0062,
+  "bounds": 16.7,
   "font": 0,
   "missingText": 0,
-  "region": 0.21,
-  "reason": "alert card with `vertical: true` or `pulse: true` (found by the generated cases: pixels 17.3% > 2.0%; a 16 px region differs in color: Δ0.21 > 0.10 at 20,108)"
+  "region": 0.02,
+  "reason": "A vertical alert card now draws as HA's: its ha-card is as tall as its content at the top of the two-row cell (hui-alert-card's host is `display: block`, so `height: 100%` has nothing to fill). What's left is the slot's box: HA's hui-alert-card element still fills the 120 px cell around its 103 px card, while Vitro's card view is the card itself (bounds 16.7 px; the pixels and texts match)"
  },
  "s1/s-bubble-card_type-calendar": {
   "owner": "#799",
@@ -189,26 +149,6 @@
   "missingText": 0,
   "region": 0.32,
   "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.32 > 0.10 at 120,40)"
- },
- "s1/s-button-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0534,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.24,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.3% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 124,20)"
- },
- "s1/s-button-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0319,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.24,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 124,20)"
  },
  "s1/s-button-show_icon-false": {
   "owner": "#799",
@@ -330,26 +270,6 @@
   "region": 0.02,
   "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
- "s1/s-entity-button-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0534,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.24,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.3% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 124,20)"
- },
- "s1/s-entity-button-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0319,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.24,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.2% > 2.0%; a 16 px region differs in color: Δ0.24 > 0.10 at 124,20)"
- },
  "s1/s-entity-button-show_icon-false": {
   "owner": "#799",
   "issue": "#1045",
@@ -359,58 +279,6 @@
   "missingText": 0,
   "region": 0.2,
   "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
- "s1/s-entity-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0359,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.13,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 148,32)"
- },
- "s1/s-gauge-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0115,
-  "bounds": 28.1,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.20 > 0.10 at 192,170; bounds Δ28.1 px > 2.0)"
- },
- "s1/s-gauge-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0029,
-  "bounds": 28.1,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: bounds Δ28.1 px > 2.0)"
- },
- "s1/s-heading-heading-empty": {
-  "owner": "#799",
-  "issue": "#1049",
-  "pixel": 0,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 0,
-  "region": 0,
-  "slotDelta": -1,
-  "reason": "an empty heading and Mushroom's empty card take no space in Vitro (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/s-heading-heading-unset": {
-  "owner": "#799",
-  "issue": "#1049",
-  "pixel": 0,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 0,
-  "region": 0,
-  "slotDelta": -1,
-  "reason": "an empty heading and Mushroom's empty card take no space in Vitro (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
  },
  "s1/s-history-graph-base": {
   "owner": "#799",
@@ -512,56 +380,6 @@
   "region": 0.02,
   "reason": "history graph's step lines are drawn about a sample later than HA's (found by the generated cases: pixels 2.2% > 2.0%)"
  },
- "s1/s-humidifier-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.057,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.7,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.7% > 2.0%; a 16 px region differs in color: Δ0.70 > 0.10 at 140,88)"
- },
- "s1/s-humidifier-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0525,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.7,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.2% > 2.0%; a 16 px region differs in color: Δ0.70 > 0.10 at 140,88)"
- },
- "s1/s-light-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0071,
-  "bounds": 26.5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.21,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 288,237; bounds Δ26.5 px > 2.0)"
- },
- "s1/s-light-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.001,
-  "bounds": 26.5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: bounds Δ26.5 px > 2.0)"
- },
- "s1/s-media-control-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0203,
-  "bounds": 0.8,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 2.0% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 104,28)"
- },
  "s1/s-mushroom-alarm-control-panel-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
@@ -572,16 +390,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
- },
- "s1/s-mushroom-alarm-control-panel-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0533,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.3% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 120,20)"
  },
  "s1/s-mushroom-climate-entity-unset": {
   "owner": "#799",
@@ -594,16 +402,6 @@
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
- "s1/s-mushroom-climate-name-empty": {
-  "owner": "#799",
-  "issue": "#1039",
-  "pixel": 0.0686,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "Mushroom climate card's action badge sits off HA's (found by the generated cases: pixels 7.0% > 2.0%; a 16 px region differs in color: Δ0.18 > 0.10 at 172,20)"
- },
  "s1/s-mushroom-cover-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
@@ -614,27 +412,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
- },
- "s1/s-mushroom-cover-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0495,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 4.9% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 68,20)"
- },
- "s1/s-mushroom-empty-base": {
-  "owner": "#799",
-  "issue": "#1049",
-  "pixel": 0,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 0,
-  "region": 0,
-  "slotDelta": -1,
-  "reason": "an empty heading and Mushroom's empty card take no space in Vitro (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
  },
  "s1/s-mushroom-entity-entity-unset": {
   "owner": "#799",
@@ -647,16 +424,6 @@
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
- "s1/s-mushroom-entity-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0416,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 144,20)"
- },
  "s1/s-mushroom-fan-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
@@ -667,16 +434,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
- },
- "s1/s-mushroom-fan-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0526,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 5.3% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 136,20)"
  },
  "s1/s-mushroom-light-entity-unset": {
   "owner": "#799",
@@ -689,16 +446,6 @@
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
  },
- "s1/s-mushroom-light-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0459,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 144,20)"
- },
  "s1/s-mushroom-number-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
@@ -709,16 +456,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
- },
- "s1/s-mushroom-number-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.029,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 140,24)"
  },
  "s1/s-mushroom-select-entity-unset": {
   "owner": "#799",
@@ -800,16 +537,6 @@
   "missingText": 0,
   "region": 0.29,
   "reason": "since #1067, a Mushroom select card Vitro sends to an island draws as a stand-in (a bookmark icon, no select) (found by the generated cases: pixels 3.9% > 2.0%; a 16 px region differs in color: Δ0.29 > 0.10 at 124,64; region Δ0.29 > open.json 0.25; worse than open.json records for it (open (#799): island-drawn card: text and icon sit a few)"
- },
- "s1/s-mushroom-select-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0287,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 2.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 140,24)"
  },
  "s1/s-mushroom-select-name-empty-list": {
   "owner": "#799",
@@ -1021,28 +748,6 @@
   "region": 0.18,
   "reason": "island-drawn card: text and icon sit a few px off HA's (found by the generated cases: pixels 2.8% > 2.0%; a 16 px region differs in color: Δ0.18 > 0.10 at 108,28)"
  },
- "s1/s-mushroom-template-primary-empty": {
-  "owner": "#799",
-  "issue": "#1049",
-  "pixel": 0.1043,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "slotDelta": -1,
-  "reason": "a Mushroom template card with nothing to show (no primary, no icon) takes a grid cell in HA's sections view; since #1033 Vitro draws no card for it"
- },
- "s1/s-mushroom-template-primary-unset": {
-  "owner": "#799",
-  "issue": "#1049",
-  "pixel": 0.1043,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "slotDelta": -1,
-  "reason": "a Mushroom template card with nothing to show (no primary, no icon) takes a grid cell in HA's sections view; since #1033 Vitro draws no card for it"
- },
  "s1/s-mushroom-vacuum-entity-unset": {
   "owner": "#799",
   "issue": "#1035",
@@ -1053,166 +758,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a config HA refuses (no entity) draws HA's \"Configuration error\" card; since #1033 Vitro draws no card at all for this Mushroom card"
- },
- "s1/s-mushroom-vacuum-name-empty": {
-  "owner": "#799",
-  "issue": "#1040",
-  "pixel": 0.0573,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.19,
-  "reason": "Mushroom vacuum card cuts its state line (found by the generated cases: pixels 5.7% > 2.0%; a 16 px region differs in color: Δ0.19 > 0.10 at 152,20)"
- },
- "s1/s-picture-entity-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0044,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.13,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.13 > 0.10 at 28,476)"
- },
- "s1/s-picture-glance-entity-switch-switch-on": {
-  "owner": "#799",
-  "issue": "#1055",
-  "pixel": 0.0032,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.18,
-  "reason": "picture-glance shows its entity's name where HA shows none (found by the generated cases: a 16 px region differs in color: Δ0.18 > 0.10 at 40,476)"
- },
- "s1/s-plant-status-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0469,
-  "bounds": 38.9,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.27,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 4.7% > 2.0%; a 16 px region differs in color: Δ0.27 > 0.10 at 28,40; bounds Δ38.9 px > 2.0)"
- },
- "s1/s-plant-status-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0342,
-  "bounds": 38.9,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.17,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.4% > 2.0%; a 16 px region differs in color: Δ0.17 > 0.10 at 308,128; bounds Δ38.9 px > 2.0)"
- },
- "s1/s-row-button-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0134,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 160,36)"
- },
- "s1/s-row-entity-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.021,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 2.1% > 2.0%; a 16 px region differs in color: Δ0.16 > 0.10 at 160,36)"
- },
- "s1/s-row-entity-sensor-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.02,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.16,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.16 > 0.10 at 180,40)"
- },
- "s1/s-row-weblink-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0064,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.1,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.10 > 0.10 at 108,40)"
- },
- "s1/s-shortcut-description-lights-and-blinds": {
-  "owner": "#799",
-  "issue": "#1052",
-  "pixel": 0.05,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "shortcut card with `description` (found by the generated cases: pixels 5.0% > 2.0%; a 16 px region differs in color: Δ0.14 > 0.10 at 80,40)"
- },
- "s1/s-statistic-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0361,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.13,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 148,32)"
- },
- "s1/s-statistic-name-unset": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0361,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.13,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 3.6% > 2.0%; a 16 px region differs in color: Δ0.13 > 0.10 at 148,32)"
- },
- "s1/s-thermostat-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0992,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.76,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 9.9% > 2.0%; a 16 px region differs in color: Δ0.76 > 0.10 at 316,48)"
- },
- "s1/s-thermostat-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0971,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.76,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 9.7% > 2.0%; a 16 px region differs in color: Δ0.76 > 0.10 at 316,48)"
- },
- "s1/s-tile-name-empty": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0459,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: pixels 4.6% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 144,20)"
- },
- "s1/s-tile-name-empty-list": {
-  "owner": "#799",
-  "issue": "#1036",
-  "pixel": 0.0137,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.14,
-  "reason": "`name: \"\"` or `name: []` hides the name in HA but not in Vitro (found by the generated cases: a 16 px region differs in color: Δ0.14 > 0.10 at 64,40)"
  },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
