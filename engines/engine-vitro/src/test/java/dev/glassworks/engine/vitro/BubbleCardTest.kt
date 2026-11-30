@@ -103,6 +103,9 @@ class BubbleCardTest {
                 "tap_action": {"action": "navigate", "navigation_path": "/home/scenes"}}""",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "use_accent_color": true,
                 "button_action": {"tap_action": {"action": "more-info"}, "hold_action": {"action": "toggle"}}}""",
+            // A double tap, on the icon or the button, timed as Bubble's own handler times it.
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "double_tap_action": {"action": "toggle"},
+                "button_action": {"double_tap_action": {"action": "more-info"}}}""",
         )) assertEquals(json, CardRoute.NATIVE, route(json).route)
 
         for ((json, why) in listOf(
@@ -112,7 +115,6 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-2-rows"}""" to "card_layout",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""" to "name",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "state_content": ["state"]}""" to "state_content",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "double_tap_action": {"action": "toggle"}}""" to "double_tap_action",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"icon": "mdi:cog"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "climate.hall"}""" to "entity",

@@ -797,12 +797,10 @@ class WebFallbackTest {
         )) {
             assertNull(row, reason(row))
         }
-        // A button row, or a buttons row's chip, with a double-tap action (Vitro has no double tap yet) or one that
-        // opens Assist (Vitro's actions don't).
-        assertEquals("`entities` `entities[1].double_tap_action.action: toggle` isn't drawn natively: Vitro has no double tap yet",
-            reason("""{"type": "button", "name": "Go", "double_tap_action": {"action": "toggle"}}"""))
-        assertEquals("`entities` `entities[1].entities[0].double_tap_action.action: more-info` isn't drawn natively: Vitro has no double tap yet",
-            reason("""{"type": "buttons", "entities": [{"entity": "light.a", "double_tap_action": {"action": "more-info"}}]}"""))
+        // A button row, or a buttons row's chip, with a double-tap action stays native (timed as HA's action handler
+        // times it); one that opens Assist doesn't (Vitro's actions don't).
+        assertNull(reason("""{"type": "button", "name": "Go", "double_tap_action": {"action": "toggle"}}"""))
+        assertNull(reason("""{"type": "buttons", "entities": [{"entity": "light.a", "double_tap_action": {"action": "more-info"}}]}"""))
         assertEquals("`entities` `entities[1].tap_action.action: assist` isn't drawn natively",
             reason("""{"type": "button", "name": "Ask", "tap_action": {"action": "assist"}}"""))
         assertEquals("`entities` `entities[1].entities[0].hold_action.action: assist` isn't drawn natively",
@@ -959,9 +957,10 @@ class WebFallbackTest {
             """{"cards": [{"type": "custom:auto-entities", "card_param": "cards", "card": {"type": "grid"}, "filter": {"include": [{"domain": "cover"}]}}]}""",
         ))
         assertNull(WebFallback.matchedRowsReason(tiles, IslandScripts.ANY, listOf(garage)) { garage.takeIf { g -> g.entityId == it } })
-        // A rule's own `options` are what the config can't check: a double tap on a matched row goes to HA's frontend.
+        // A rule's own `options` are what the config can't check: a row option Vitro doesn't draw on a matched row
+        // goes to HA's frontend.
         val options = LovelaceParser.parseView(0, JSONObject(
-            """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "options": {"double_tap_action": {"action": "toggle"}}}]}}]}""",
+            """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "options": {"state_color": false}}]}}]}""",
         ))
         assertNull(WebFallback.viewReason(options))
         assertNotNull(WebFallback.matchedRowsReason(options, IslandScripts.ANY, listOf(lamp)) { lamp.takeIf { l -> l.entityId == it } })
@@ -1040,10 +1039,10 @@ class WebFallbackTest {
         )) {
             assertNull(card, reason(card))
         }
-        // Vitro's actions don't open Assist, and it has no double tap yet.
+        // Vitro's actions don't open Assist, on a tap, a hold or a double tap. Any other double tap is drawn natively.
         assertEquals("a `shortcut` card that opens Assist", reason("""{"type": "shortcut", "label": "Ask", "icon": "mdi:microphone", "tap_action": {"action": "assist"}}"""))
-        assertEquals("`shortcut` `double_tap_action.action: navigate` isn't drawn natively: Vitro has no double tap yet",
-            reason("""{"type": "shortcut", "label": "Go", "icon": "mdi:home", "double_tap_action": {"action": "navigate", "navigation_path": "/x"}}"""))
+        assertEquals("a `shortcut` card that opens Assist", reason("""{"type": "shortcut", "label": "Ask", "icon": "mdi:microphone", "double_tap_action": {"action": "assist"}}"""))
+        assertNull(reason("""{"type": "shortcut", "label": "Go", "icon": "mdi:home", "double_tap_action": {"action": "navigate", "navigation_path": "/x"}}"""))
         // HA's own pages can't be framed from a loopback page (HA sends X-Frame-Options: SAMEORIGIN).
         assertEquals("an `iframe` card of a Home Assistant page", reason("""{"type": "iframe", "url": "/local/plan.html"}"""))
         assertEquals("an `iframe` card of a Home Assistant page", reason("""{"type": "iframe", "url": "plan.html"}"""))
@@ -1052,8 +1051,7 @@ class WebFallbackTest {
         assertEquals("`statistic` `footer` isn't drawn natively", reason(
             """{"type": "statistic", "entity": "sensor.e", "stat_type": "change", "period": {}, "footer": {"type": "graph", "entity": "sensor.e"}}""",
         ))
-        assertEquals("`alert` `double_tap_action.action: more-info` isn't drawn natively: Vitro has no double tap yet",
-            reason("""{"type": "alert", "entity": "binary_sensor.d", "double_tap_action": {"action": "more-info"}}"""))
+        assertNull(reason("""{"type": "alert", "entity": "binary_sensor.d", "double_tap_action": {"action": "more-info"}}"""))
     }
 
     // ---- The compatibility checker says so ----

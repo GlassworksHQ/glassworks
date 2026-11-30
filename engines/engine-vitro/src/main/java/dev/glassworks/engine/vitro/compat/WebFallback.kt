@@ -31,7 +31,7 @@ import org.json.JSONObject
  *   default label or icon is a panel's, a view's or an action's name, which only HA's frontend knows.
  * - **The strict compat rule** ([NativeOptions]): a built-in card Vitro draws claims its config only when it draws
  *   every option and value in it as HA does (an `entities` row of a domain whose control Vitro doesn't draw, a tile
- *   feature, a double-tap action, ...). So does a custom card that holds built-in cards ([CardCompat.staysNative]),
+ *   feature, an hourly forecast, ...). So does a custom card that holds built-in cards ([CardCompat.staysNative]),
  *   which the island can't draw, and the view's own config: its header, footer and sidebar, its sections and badges.
  *   Anything else sends the view to HA's page. A custom card the island can draw goes there instead ([CardCompat]).
  *
@@ -197,7 +197,7 @@ object WebFallback {
         val tap = raw.optJSONObject("tap_action")
         val action = tap?.optString("action", "none") ?: "none"
         // Vitro's actions don't open Assist: HA's page does.
-        if (listOf("tap_action", "hold_action").any { raw.optJSONObject(it)?.optString("action") == "assist" }) {
+        if (listOf("tap_action", "hold_action", "double_tap_action").any { raw.optJSONObject(it)?.optString("action") == "assist" }) {
             return "a `shortcut` card that opens Assist"
         }
         val needsLabel = raw.optString("label", "").isEmpty()

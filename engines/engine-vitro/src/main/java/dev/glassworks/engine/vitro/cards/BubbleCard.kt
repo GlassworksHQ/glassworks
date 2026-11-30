@@ -35,6 +35,8 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import org.json.JSONObject
 import kotlin.math.abs
@@ -242,17 +244,19 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         }
         val iconTap = bubbleAction(raw.optJSONObject("tap_action"), iconDefaults.first, eid)
         val iconHold = bubbleAction(raw.optJSONObject("hold_action"), iconDefaults.second, eid)
+        val iconDouble = bubbleDoubleTap(raw.optJSONObject("double_tap_action"), iconDefaults.third, eid)
         val buttonAction = raw.optJSONObject("button_action")
         val buttonTap = bubbleAction(buttonAction?.optJSONObject("tap_action"), buttonDefaults.first, eid)
         val buttonHold = bubbleAction(buttonAction?.optJSONObject("hold_action"), buttonDefaults.second, eid)
+        val buttonDouble = bubbleDoubleTap(buttonAction?.optJSONObject("double_tap_action"), buttonDefaults.third, eid)
         // A target's name: the card's name, else its entity's, else what its tap does (an icon-only `name` button).
         fun label(tap: ActionConfig): () -> CharSequence? = {
             name.text?.toString()?.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: actionLabel(tap)
         }
-        if (showIcon && wireActions(iconContainer, iconTap, iconHold, eid, oval = palette.iconRadius() == null, radius = (palette.iconRadius() ?: 0f) * ctx.dp, label(iconTap))) {
+        if (showIcon && wireActions(iconContainer, iconTap, iconHold, iconDouble, eid, oval = palette.iconRadius() == null, radius = (palette.iconRadius() ?: 0f) * ctx.dp, label(iconTap))) {
             iconTarget = iconContainer
         }
-        if (wireActions(backgroundLayer, buttonTap, buttonHold, eid, oval = false, radius = radius, label(buttonTap))) buttonTarget = backgroundLayer
+        if (wireActions(backgroundLayer, buttonTap, buttonHold, buttonDouble, eid, oval = false, radius = radius, label(buttonTap))) buttonTarget = backgroundLayer
 
         val ticking: (EntityState, Long) -> String? = { s, now -> stateText(s, now)?.takeIf { hasTimestamps(s) } }
         val render: (EntityState?) -> Unit = { s ->
@@ -357,12 +361,16 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         else -> null
     }?.ifEmpty { null }
 
-    private fun wireActions(view: View, tap: ActionConfig, hold: ActionConfig, eid: String?, oval: Boolean, radius: Float, label: () -> CharSequence?): Boolean {
-        val acts = tap.action != "none" || hold.action != "none"
+    private fun wireActions(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, eid: String?, oval: Boolean, radius: Float, label: () -> CharSequence?): Boolean {
+        // `has_action`: any of the three.
+        val acts = tap.action != "none" || hold.action != "none" || double != null
         if (!acts) return false
         view.isClickable = true
         view.setOnClickListener { if (tap.action != "none") ctx.performAction(tap, eid) }
         if (hold.action != "none") view.bindHoldAction(ctx, hold, eid)
+        view.bindDoubleTapAction(ctx, double, eid)
+        // Timed by Bubble's own handler (tap-actions.js), not HA's: its double-tap window and its slops.
+        ActionGestures.style(view, ActionGestures.Style.BUBBLE)
         applyHaRipple(view, if (oval) 999f else radius, ctx.theme.dark)
         VitroAccess.role(view, A11yRole.BUTTON, name = label)
         return true
@@ -372,6 +380,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
      * One of Bubble's actions (`sendActionEvent`): a service call whose `target.entity_id` is the word `entity` acts on
      * the card's entity.
      */
+    /** A Bubble double tap ([bubbleAction]), or null with none: Bubble checks `action !== "none"`. */
+    private fun bubbleDoubleTap(raw: JSONObject?, default: String, eid: String?): ActionConfig? =
+        bubbleAction(raw, default, eid).takeIf { it.action != "none" }
+
     private fun bubbleAction(raw: JSONObject?, default: String, eid: String?): ActionConfig {
         val action = ActionConfig.parse(raw, default)
         val target = action.target

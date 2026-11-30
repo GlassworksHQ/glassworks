@@ -59,7 +59,7 @@ branch.
 | T12 | `multiline_secondary` | `pre-wrap`, 10 px top and bottom padding | `buildMushroomTemplate` | match | match | — |
 | T13 | `fixedInfoHeight` (HA 2026.8+, a grid cell, rows not `auto`) | 2 px gaps, 16 px primary line in a 32 px box | `fixedInfo` | match | match | `mushroom-template-vertical-grid` |
 | T14 | `features`, `features_position`, `area`, `entity_id` | | — | routed | routed | `native-options.json` |
-| T14b | `double_tap_action` (part of `_hasCardAction`) | | — | routed (only `none`) | routed | `native-options.json` (`@doubleTap`) |
+| T14b | `double_tap_action` (part of `_hasCardAction`), and the icon's `icon_double_tap_action` (part of `_hasIconAction`) | HA's action handler: a tap waits 250 ms for a second | `bindDoubleTapAction` on the card and the avatar (`ActionGestures`) | routed (only `none`) | match | `ActionGesturesTest`, `MushroomSelectTemplateNativeTest.aDoubleTapKeepsBothCardsNative` |
 | T16 | `getGridOptions`: rows 0 without content; `vertical` adds a row only for `primary`, or `secondary` without `icon`; `multiline_secondary` returns no `rows` | | `HaGridSize.defaults` | partial (`vertical` always added a row, and `layout` won over `vertical`) | match, except rows 0, which Vitro leaves to the content | — |
 | T17 | `getCardSize`: content or inline features, + vertical, + feature rows | | `HaCardSize` (the card's own height) | not checked | not checked | — |
 | T18 | `_tryConnectKey`'s catch: a template that fails `strict` rendering shows its raw text | | `ctx.subscribeTemplate` gets no result: the field stays empty | differs | differs (needs the render error passed through) | — |
@@ -109,8 +109,8 @@ sweep found in their source, so both stay native. Before: `exp/vitro` at 75a5e23
 | T15 | Templates with `user`, `config` or `area` | Mushroom's variables | `{% set %}` lines before the template, only for the names it uses (`config` through `from_json`, migrated as `migrateTemplateCardConfig` and `setConfig` leave it) | routed | match; an `area` the card doesn't set stays undefined (T18's strict error isn't passed through) | `templatesGetMushroomsVariables` |
 | T20 | `icon_hold_action` | Part of `_hasIconAction` | `avatar.bindHoldAction` | routed (only `none`) | match | `native-options.json` |
 
-Still routed: a double tap on either card (Vitro has none yet, `@doubleTap`), and a template card feature outside the
-tile's claimed set.
+Still routed: a template card feature outside the tile's claimed set. A double tap on either card is native
+(`ActionGestures`, timed as HA's action handler times it).
 
 ## Cards with controls: where the parts sit (`shared/card.ts`, `shared/state-item.ts`, `utils/base-card.ts`)
 

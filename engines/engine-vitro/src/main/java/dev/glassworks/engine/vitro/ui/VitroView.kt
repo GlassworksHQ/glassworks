@@ -2213,6 +2213,7 @@ class VitroView(
         val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
         pill.setOnClickListener { ctx.performAction(tap, eid) }
         pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
+        pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
         fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { render(store[eid]) } }
         var unsub: (() -> Unit)? = subscribe()
         pill.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
@@ -2320,9 +2321,10 @@ class VitroView(
             )
             val built = buildCard(card, ctx, fillViewport = false, layout = "grid", islandGrid = islandGrid)
             val inIsland = collapsible && !islandAnswered && islandsIn(built).isNotEmpty()
-            // A card that failed to build takes hui-error-card's size (its grid_options still apply), as in HA.
+            // A card that failed to build takes hui-error-card's size (its grid_options still apply), as in HA: never what
+            // the card answered in its island before (IslandCardSizes, by its config), which isn't the error card's.
             val size = when {
-                built is ErrorCardView -> HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card))
+                built is ErrorCardView -> HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card), element = null)
                 inIsland -> planned.copy(rows = null)
                 else -> planned
             }

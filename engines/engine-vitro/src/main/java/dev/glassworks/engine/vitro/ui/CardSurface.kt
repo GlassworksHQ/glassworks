@@ -17,7 +17,6 @@ import android.os.Build
 import android.os.Handler
 import android.util.LruCache
 import android.os.Looper
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewParent
@@ -902,6 +901,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         runCatching { onCardFailed() }
         setOnClickListener(null)
         setOnLongClickListener(null)
+        ActionGestures.clear(this)
         setOnTouchListener(null)
         isClickable = false
         isLongClickable = false
@@ -962,9 +962,15 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     protected fun showEntityNotFound(entityId: String, s: EntityState?): Boolean =
         showEntityNotFound(s == null && ctx.store.isMissing(entityId))
 
-    override fun performClick(): Boolean = if (notFoundWarning != null) false else super.performClick()
+    /**
+     * The card's actions are put away: HA's warning is in its place ([showEntityNotFound]), or the card's own reason
+     * (a Mushroom card's `renderNotFound`). No tap, hold or double tap runs then, TalkBack's included.
+     */
+    internal open val actionsBlocked: Boolean get() = notFoundWarning != null
 
-    override fun performLongClick(): Boolean = if (notFoundWarning != null) false else super.performLongClick()
+    override fun performClick(): Boolean = if (actionsBlocked) false else super.performClick()
+
+    override fun performLongClick(): Boolean = if (actionsBlocked) false else super.performLongClick()
 
     /** How many times it was measured and laid out (tests: a card placed later lays none of the others out again). */
     internal var measures = 0
@@ -1436,7 +1442,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     fun enablePressFeedback() {
-        setOnTouchListener { v, event ->
+        // Beside the card's hold and double tap (one touch listener per view: theirs).
+        ActionGestures.observe(this, "press") { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.animate().cancel()
@@ -1453,9 +1460,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
     }
 
-    /** Wires HA's `hold_action` on this card: a long press with haptic feedback. */
+    /** Wires HA's `hold_action` on this card ([ActionGestures]). */
     fun bindHoldAction(action: ActionConfig, entityId: String?) {
         bindHoldAction(ctx, action, entityId)
+    }
+
+    /** Wires HA's `double_tap_action` on this card ([ActionGestures]); null takes it away. */
+    fun bindDoubleTapAction(action: ActionConfig?, entityId: String?) {
+        bindDoubleTapAction(ctx, action, entityId)
     }
 
     protected fun observe(entityId: String, onState: (EntityState?) -> Unit) {
@@ -1616,20 +1628,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             val a = (alphaFraction.coerceIn(0f, 1f) * 255f).toInt()
             return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
         }
-    }
-}
-
-/** Wires HA's `hold_action` on any view: a long press with haptic feedback runs [action]. `none` leaves it off. */
-fun View.bindHoldAction(ctx: VitroCardContext, action: ActionConfig, entityId: String?) {
-    if (action.action == "none") {
-        setOnLongClickListener(null)
-        isLongClickable = false
-        return
-    }
-    setOnLongClickListener { v ->
-        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        ctx.performAction(action, entityId)
-        true
     }
 }
 
