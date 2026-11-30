@@ -3442,7 +3442,8 @@ function settleCard(el) {
   Promise.race([Promise.resolve(first).catch(() => {}), sleep(CARD_SETTLE_MS)]).then(() => {
     cardSettled = true;
     vitroIslandState.settled = true;
-    vitroIslandState.settledAt = performance.now();
+    // The monotonic clock (Date stands still in the parity harness's shots); none in the contract test's sandbox.
+    vitroIslandState.settledAt = typeof performance !== 'undefined' ? performance.now() : 0;
     vitroReportGrid(el);
     if (resizeNow) resizeNow();
     vitroCardSize(el).then((size) => {
