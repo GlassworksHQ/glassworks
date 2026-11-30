@@ -192,6 +192,27 @@ class CardContainmentTest {
         assertTileStillUpdates(vv)
     }
 
+    @Test fun aCardThatFailsAfterItsIslandAnsweredItsGridSizeIsStillTheErrorCardsSize() {
+        // The same config answered getGridOptions in an island earlier (a full-width 0.8-row Bubble-like slot): the
+        // error card in its place takes hui-error-card's 6 columns, with the config's own grid_options (2 rows) over
+        // them, not the answer of the card that failed.
+        val raw = JSONObject().put("type", BOOM).put("grid_options", JSONObject().put("rows", 2))
+        dev.glassworks.engine.vitro.compat.IslandCardSizes.recordGrid(raw, JSONObject().put("columns", 12).put("rows", 0.8))
+        try {
+            assertNotNull("the answer is cached for the config", dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(raw))
+            val vv = view(Boom.BUILD)
+            val error = all(vv).filterIsInstance<ErrorCardView>().single()
+            var slot: View = error
+            while (slot.layoutParams !is HaGridLayout.LayoutParams) slot = slot.parent as View
+            val lp = slot.layoutParams as HaGridLayout.LayoutParams
+            assertEquals(6, lp.span)
+            assertEquals(2, lp.rowSpan)
+            assertEquals("two rows of 56 px and the gap between them", error.context.resources.displayMetrics.density.let { ((2 * 64 - 8) * it).toInt() }, lp.fixedHeight)
+        } finally {
+            dev.glassworks.engine.vitro.compat.IslandCardSizes.clear()
+        }
+    }
+
     /**
      * hui-error-card for a user who isn't an administrator: the same card, its icon alone where it is for an
      * administrator (16 px in: `no-title` centers nothing in a block ha-card), and TalkBack reads its generic title.
