@@ -4817,14 +4817,7 @@
       },
       "custom:mushroom-chips-card": {
         "keys": {
-          "alignment": {
-            "values": [
-              "start",
-              "end",
-              "center",
-              "justify"
-            ]
-          },
+          "alignment": "any",
           "chips": {
             "list": "@mushroomChip"
           }

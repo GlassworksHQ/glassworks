@@ -116,6 +116,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   pixel lower and further right than in Home Assistant, and cards are no longer a pixel taller on panels that scale
   the screen by 1.5, such as the S1. The "Configuration error" and "Entity not found" cards now tint their text with
   the card's color, as Home Assistant does, so the text no longer looks bolder.
+- **Mushroom chips in Vitro match Home Assistant's size and border.** With Vitro on, chips are as tall and wide as
+  Home Assistant draws them on the panel, their border has the same shade, and a long chip in a narrow column wraps
+  its text instead of running past the card.
 - **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
   than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
   narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.
