@@ -425,8 +425,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
-    # 75, not 45: the island cases wait for each card to settle and answer its size (#1185), about 10 min more.
-    timeout-minutes: 75
+    timeout-minutes: 45
     permissions:
       contents: read
       issues: read

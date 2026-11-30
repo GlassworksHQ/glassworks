@@ -3133,6 +3133,7 @@ function showWaiting() {
   note.setAttribute('role', 'status');
   note.textContent = vitroLocalize('ui.notification_toast.connection_lost') || 'Connection lost. Reconnecting…';
   document.getElementById('mount').appendChild(note);
+  vitroIslandState.waiting = true;
 }
 
 async function boot() {
@@ -3158,6 +3159,7 @@ async function boot() {
       await untilStates();
       const note = document.getElementById('vitro-waiting');
       if (note) note.remove();
+      vitroIslandState.waiting = false;
     }
   }
   await Promise.race([untilConfig(), sleep(CONFIG_WAIT_MS)]);
@@ -3165,6 +3167,7 @@ async function boot() {
   try {
     if (typeof el.setConfig === 'function') el.setConfig(cfg);
   } catch (e) {
+    vitroIslandState.error = true;
     sendBridge({ type: 'cardError', message: String((e && e.message) || e) });
     return;
   }
@@ -3179,7 +3182,7 @@ async function boot() {
   vitroCardModHook(cardEl);
   vitroCardModFallback(cardEl);
   // HA's own elements the card draws with that this page lacks (frontend-watch.js): its view goes to HA's frontend.
-  vitroWatchFrontend(cardEl, { report: (tags, cards) => sendBridge({ type: 'needsFrontend', tags, cards }) });
+  vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; sendBridge({ type: 'needsFrontend', tags, cards }); } });
 }
 
 function moreInfo(id) {
@@ -3427,12 +3430,19 @@ function vitroCardModFallback(el) {
 // Set once the card had its first render (its updateComplete, or a second after it was made): a 0 px card from then
 // on draws nothing, and its island collapses.
 let cardSettled = false;
+// Where the page is with its card, for whoever drives it from outside (the parity harness's island-shot.mjs, which
+// can't see this module's variables): the card settled (its sizes sent), HA's error card stands in (no card to
+// settle: its setConfig refused the config), the page shows its "Connection lost" note while no states arrive (no
+// card yet), or the frontend watch reported. Read only.
+const vitroIslandState = window.__vitroIsland = { settled: false, settledAt: 0, error: false, waiting: false, needsFrontend: false };
 let resizeNow = null;
 const CARD_SETTLE_MS = 1000;
 function settleCard(el) {
   const first = el && el.updateComplete && typeof el.updateComplete.then === 'function' ? el.updateComplete : sleep(CARD_SETTLE_MS);
   Promise.race([Promise.resolve(first).catch(() => {}), sleep(CARD_SETTLE_MS)]).then(() => {
     cardSettled = true;
+    vitroIslandState.settled = true;
+    vitroIslandState.settledAt = performance.now();
     vitroReportGrid(el);
     if (resizeNow) resizeNow();
     vitroCardSize(el).then((size) => {
