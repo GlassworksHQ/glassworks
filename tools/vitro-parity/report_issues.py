@@ -506,9 +506,16 @@ def merge_records(a, b):
     return out
 
 
+# An issue with this label is never closed by the reporter, as fixed or as a duplicate: one a maintainer keeps open by
+# hand because no run checks it yet (the device run doesn't draw More Info, for one).
+KEEP_OPEN = "parity-keep-open"
+
+
 class Issue:
-    def __init__(self, number, title="", body="", comments=(), is_open=True, bot=False, state_reason=""):
+    def __init__(self, number, title="", body="", comments=(), is_open=True, bot=False, state_reason="", labels=()):
         self.number, self.title, self.body, self.is_open = number, title, body, is_open
+        self.labels = set(labels)
+        self.keep_open = KEEP_OPEN in self.labels
         self.state_reason = (state_reason or "").upper()
         # Filed by the reporter: a bot (the job's token or the reports app) wrote it, and its body opens with the
         # marker. A hand-filed issue the reporter commented on carries the marker in a comment only.
@@ -898,7 +905,8 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
     for each frame its recorded cases are on and every one of them draws as a match there. A host issue closes when
     open.json pointed at it once (its git history) and no entry, and no drift in baseline.json, does any more. Neither
     closes an issue a family of this run still links to, or open.json points at, or one the reporter wrote on from a
-    newer run than this one ([this_run]: a device issue needs it). More than [max_close]: none closes."""
+    newer run than this one ([this_run]: a device issue needs it), or one labeled parity-keep-open (KEEP_OPEN). More than
+    [max_close]: none closes."""
     touched = set()
     for a in actions:
         if a.issue is not None:
@@ -906,7 +914,7 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
         touched.update(n for _, n in a.worse if n is not None)
         touched.update(a.elsewhere)
     pointed = None if open_entries is None else {issue_number(e.get("issue")) for e in open_entries.values()} - {None}
-    closes, notes, held = [], [], {}
+    closes, notes, held, kept = [], [], {}, []
     device_issue = lambda i: i.filed_by_reporter and i.keys and all(k.startswith("device · ") for k in i.keys)
     for i in sorted(issues.values(), key=lambda i: i.number):
         if not (i.is_open and device_issue(i)) or i.number in touched:
@@ -929,6 +937,9 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
             k = "no run ID (--run-id or GITHUB_RUN_ID)" if this_run is None else "the reporter wrote on it from a newer run"
             held[k] = held.get(k, 0) + 1
             continue
+        if i.keep_open:
+            kept.append(i.number)
+            continue
         closes.append(Close(i.number, "device", cases))
     for why, n in sorted(held.items()):
         notes.append(f"{n} device issue(s) whose cases pass left open: {why}." if why.startswith(("no run", "the reporter"))
@@ -945,7 +956,12 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
             if this_run is not None and this_run <= i.latest_run:
                 continue
             if i.filed_by_reporter or i.title.lower().startswith("vitro parity"):
+                if i.keep_open:
+                    kept.append(n)
+                    continue
                 closes.append(Close(n, "host"))
+    if kept:
+        notes.append(f"{len(kept)} issue(s) left open: labeled {KEEP_OPEN}: " + ", ".join(f"#{n}" for n in sorted(kept)) + ".")
     capped = len(closes) > max_close
     if capped:
         notes.append(f"**{len(closes)} issues would close, more than {max_close} a run: none closes.** A run that "
@@ -1348,7 +1364,7 @@ class Gh:
         """The issues the reporter matches against: every open one with [label], every open one titled "Vitro parity"
         whatever its labels (a hand-filed one may have none), and every closed one the reporter filed (to reopen
         instead of filing again)."""
-        fields = ["--repo", self.repo, "--limit", "1000", "--json", "number,title,body,comments,state,stateReason,author"]
+        fields = ["--repo", self.repo, "--limit", "1000", "--json", "number,title,body,comments,state,stateReason,author,labels"]
         out = json.loads(self.run("issue", "list", "--label", label, "--state", "open", *fields))
         out += [i for i in json.loads(self.run("issue", "list", "--search", '"Vitro parity" in:title', "--state", "all", *fields))
                 if i.get("title", "").lower().startswith("vitro parity")]
@@ -1356,7 +1372,8 @@ class Gh:
         for i in out:
             issue = Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or [],
                           is_open=(i.get("state") or "OPEN").upper() == "OPEN", bot=(i.get("author") or {}).get("is_bot", False),
-                          state_reason=i.get("stateReason") or "")
+                          state_reason=i.get("stateReason") or "",
+                          labels=[l.get("name", "") for l in i.get("labels") or [] if isinstance(l, dict)])
             if issue.is_open or issue.filed_by_reporter:
                 issues[issue.number] = issue
         return issues
@@ -1409,10 +1426,11 @@ def apply_actions(gh, actions, labels, run_url, limit, n_strips, log, store=None
         log(f"commented on #{n}: {', '.join(a.fam.key for a, _, _ in parts)}")
 
 
-def plan_duplicates(actions, issues):
+def plan_duplicates(actions, issues, kept=None):
     """The older device issues each card type's issue takes over: [(old issue, action)]. An open issue the reporter filed
     for one check of a card type (`device · <route> · <subject> · <check> · <band>`) is a duplicate of that card type's
-    issue (one per card type since 2026-11-30); its cases are in the card type's issue and device-known.json points there."""
+    issue (one per card type since 2026-11-30); its cases are in the card type's issue and device-known.json points there.
+    One labeled parity-keep-open (KEEP_OPEN) stays open: its number goes in [kept], if given."""
     out = []
     for a in actions:
         if a.fam.source != "device" or a.fam.check != CARD or a.kind == "capped":
@@ -1422,6 +1440,10 @@ def plan_duplicates(actions, issues):
             if not i.is_open or not i.filed_by_reporter or not i.keys or i.number == a.issue:
                 continue
             if all(len(k.split(" · ")) == 5 and k.split(" · ")[:3] == [src, rt, subj] for k in i.keys):
+                if i.keep_open:
+                    if kept is not None:
+                        kept.add(i.number)
+                    continue
                 out.append((i, a))
     return out
 
@@ -1579,7 +1601,8 @@ def main(argv=None):
         if closing[2]:
             log(f"report_issues.py: warning: {len(closing[0])} issues would close, more than --max-close "
                 f"{a.max_close}: none closes")
-    dups = plan_duplicates(actions, issues)
+    kept_dups = set()
+    dups = plan_duplicates(actions, issues, kept_dups)
     if a.apply:
         apply_actions(gh, actions, labels, a.run_url, a.max_cases, a.strips, log, strip_store(a, log))
         apply_duplicates(gh, dups, log)
@@ -1595,6 +1618,9 @@ def main(argv=None):
     if dups:
         md += ("\n### Folded into a card type's issue\n\n" + ("Closed" if a.apply else "Would close") + " as duplicates: "
                + ", ".join(f"#{o.number} → {('#' + str(x.issue)) if x.issue else 'the new issue for `' + x.fam.key + '`'}" for o, x in dups) + ".\n")
+    if kept_dups:
+        md += (("" if dups else "\n### Folded into a card type's issue\n\n") + f"\n{len(kept_dups)} duplicate(s) left open: labeled "
+               f"{KEEP_OPEN}: " + ", ".join(f"#{n}" for n in sorted(kept_dups)) + ".\n")
     print(md + note, end="")
     return 0
 

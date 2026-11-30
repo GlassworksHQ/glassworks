@@ -949,6 +949,44 @@ class CloseTest(unittest.TestCase):
         self.assertIn(f"as of [this run]({RUN.format(200)}); closing", c["body"])
         self.assertIn("| #1400 | open.json no longer points at it |", md)
 
+    def test_an_issue_labeled_keep_open_is_never_closed(self):
+        # parity-keep-open: a maintainer keeps it open by hand (the device run doesn't draw it yet). Neither a device
+        # issue whose cases all match, nor a host issue open.json no longer points at, closes.
+        kept = reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])
+        kept["labels"] = ["area: vitro", "parity-keep-open"]
+        hand = lambda n, labels: {"number": n, "title": "Vitro parity: More Info", "body": "By hand.", "comments": [],
+                                  "author": {"login": "someone", "is_bot": False}, "labels": labels}
+        self.fixture([kept, reporter_issue(1301, "device · native · glance", ["w320/glance-a"]),
+                      hand(1400, ["area: vitro", "parity-keep-open"]), hand(1401, ["area: vitro"])],
+                     {"w320/tile-b": entry("#1400"), "w320/tile-c": entry("#1401")})
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "open")
+        write(self.fx.open_json, json.dumps({"_comment": "x"}, indent=1) + "\n")
+        self.git("commit", "-qam", "dropped")
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": "match"}})
+        _, md = self.run_(rd)
+        self.assertIn("2 issue(s) left open: labeled parity-keep-open: #1300, #1400.", md)
+        self.assertIn("| #1301 |", md)
+        self.assertNotIn("| #1300 |", md)
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(sorted(self.closed()), ["1301", "1401"])
+
+    def test_a_keep_open_issue_is_not_closed_as_a_duplicate(self):
+        old = "device · native · tile · shape · clear"
+        body = f"<!-- vitro-parity-family: {old} -->\n<!-- vitro-parity-state: " + json.dumps(
+            {"key": old, "cases": {"s1/m-tile-dev": {"shape": 0.4}}}) + " -->"
+        self.fixture([{"number": 1117, "title": "Vitro parity (device): Tile card draws a shape clearly unlike HA's", "body": body,
+                       "comments": [], "author": {"login": "app/glassworks-reports", "is_bot": True},
+                       "labels": ["area: vitro", "parity-keep-open"]}])
+        rd = self.fx.device_report([device_card("tile-a", ssim=0.2, at="w150")])
+        _, md = self.fx.run(rd)
+        self.assertIn("1 duplicate(s) left open: labeled parity-keep-open: #1117.", md)
+        self.assertNotIn("as duplicates: #1117", md)
+        self.fx.run(rd, "--apply")
+        self.assertEqual(self.fx.calls("close"), [])
+        self.assertEqual([c for c in self.fx.calls("comment") if c["args"][2] == "1117"], [])
+
     def test_host_issues_need_open_json_and_its_history(self):
         hand = {"number": 1400, "title": "Vitro parity: tile rows", "body": "By hand.", "comments": []}
         self.fixture([hand])

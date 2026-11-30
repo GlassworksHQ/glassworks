@@ -464,6 +464,8 @@ The branch grows with every run that files something and is never rewritten. Pru
 
 Nothing closes that a family of this run still links to, that `open.json` points at, or that the reporter wrote on from a newer run (run IDs only grow, so a rerun of an older run can't close an issue a newer one filed). If more than 30 would close (`--max-close`), none does and the run prints a warning: that many fixes at once more likely means a broken run. An issue someone filed by hand is never closed unless `open.json` was what tracked it.
 
+An issue labeled `parity-keep-open` is never closed, as fixed or as a duplicate of its card type's issue. It's for an issue a maintainer keeps open by hand because no run checks it yet, such as More Info, which the device run doesn't draw. The dry run lists it as "left open: labeled parity-keep-open".
+
 When a closed issue the reporter filed has a family that fails again, the reporter reopens it with a comment listing the failing cases instead of filing a duplicate. It reads the closed ones with `--state all`; an open issue for the same family wins over a closed one, and one closed as not planned or as a duplicate stays closed and isn't filed again. The dry run prints what it would close and reopen, and why it kept others open, under "Closing and reopening".
 
 **Splitting a catch-all issue.** `--split '#1077'` ignores `open.json`'s links to that issue, so its cases group into their own families: the family with most of them keeps the issue (the reporter adds its marker in a comment that lists where the others went), the others are filed new, and `--write-open-json` points their entries at the new issues, leaving each entry's measures as they are. Run it as a dry run first.
