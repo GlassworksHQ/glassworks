@@ -43,8 +43,7 @@
     "attributes": {
      "device_class": "blind",
      "supported_features": 15,
-     "friendly_name": "Office Blind",
-     "restored": true
+     "friendly_name": "Office Blind"
     }
    }
   },

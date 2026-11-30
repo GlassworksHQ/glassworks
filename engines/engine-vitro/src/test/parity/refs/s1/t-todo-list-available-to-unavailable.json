@@ -205,8 +205,7 @@
    "s": "unavailable",
    "a": {
     "friendly_name": "Chores",
-    "supported_features": 4,
-    "restored": true
+    "supported_features": 4
    },
    "lc": 1794499620,
    "lu": 1794499620

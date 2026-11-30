@@ -14,8 +14,7 @@
     "last_changed": "-1m",
     "attributes": {
      "friendly_name": "Chores",
-     "supported_features": 4,
-     "restored": true
+     "supported_features": 4
     }
    }
   },

@@ -61,10 +61,10 @@
   "sensor.living_room_pressure": {
    "s": "unavailable",
    "a": {
+    "state_class": "measurement",
     "unit_of_measurement": "hPa",
     "device_class": "atmospheric_pressure",
-    "friendly_name": "Living Room Sensor Pressure",
-    "restored": true
+    "friendly_name": "Living Room Sensor Pressure"
    },
    "lc": 1794499620,
    "lu": 1794499620
