@@ -115,6 +115,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Mushroom chips in Vitro match Home Assistant's size and border.** With Vitro on, chips are as tall and wide as
   Home Assistant draws them on the panel, their border has the same shade, and a long chip in a narrow column wraps
   its text instead of running past the card.
+- **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
+  than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
+  narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.
 - **Vitro's entities cards look more like Home Assistant's.** With Vitro on, on/off switches use Home Assistant's
   colors, with a lighter dot on a darker track. In a narrow card, a name with no room left shows its first letters
   instead of a lone "…", and a long state runs to the card's edge instead of being cut short. A button you can't
