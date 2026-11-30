@@ -194,9 +194,9 @@ class VitroParityHarnessTest {
             val (m, side) = ParityCompare.measure(case, frame, ref, render)
             if (m.slotsHa != m.slotsVitro) notes += "HA shows ${m.slotsHa} card slot(s), Vitro ${m.slotsVitro}"
             if (m.cutTexts.isNotEmpty()) notes += "cut by Vitro's ellipsis on the host (the device run judges where text is cut): " + m.cutTexts.take(3).joinToString { "“$it”" }
-            // A view with no Sections grid (masonry, panel) has no slots to compare: the host checks nothing of it (the
-            // device run judges how it looks).
-            if (m.slotsHa == 0 && m.slotsVitro == 0) notes += "no card slots to compare (not a Sections view): bounds and texts weren't checked here; the device run draws it"
+            // No slots to compare: the host checks nothing of it (the device run judges how it looks).
+            if (m.slotsHa == 0 && m.slotsVitro == 0) notes += if (case.card != null) "HA and Vitro both hide the card after the change: nothing structural to check"
+                else "no card slots to compare (not a Sections view): bounds and texts weren't checked here; the device run draws it"
             val img = "img/$label/${frame.id}/${case.id}.png"
             File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
             // A tap on a control HA disables that acts in Vitro is a mismatch like a wrong pixel.

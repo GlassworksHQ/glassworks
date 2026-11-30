@@ -43,6 +43,21 @@ class HaConfigErrorsTest {
     private fun error(json: String): String? = HaConfigErrors.of(card(json))
 
     @Test
+    fun graphCardsRefuseNoEntitiesAsTheirSetConfigDoes() {
+        // hui-history-graph-card and hui-statistics-graph-card at frontend 20261125.1 (#1037, #1038).
+        for (type in listOf("history-graph", "statistics-graph")) {
+            assertEquals("Entities need to be an array", error("""{"type": "$type"}"""))
+            assertEquals("Entities need to be an array", error("""{"type": "$type", "entities": "sensor.a"}"""))
+            assertEquals("You must include at least one entity", error("""{"type": "$type", "entities": []}"""))
+            assertEquals("Object at position 0 is missing entity field", error("""{"type": "$type", "entities": [{"name": "x"}]}"""))
+            assertNull(error("""{"type": "$type", "entities": ["sensor.a", {"entity": "sensor.b"}]}"""))
+        }
+        // The history graph checks each entity id; the statistics graph takes external statistic ids as they are.
+        assertEquals("Invalid entity ID at position 0: sensor:energy", error("""{"type": "history-graph", "entities": ["sensor:energy"]}"""))
+        assertNull(error("""{"type": "statistics-graph", "entities": ["sensor:energy"]}"""))
+    }
+
+    @Test
     fun eachCardRefusesWhatItsSetConfigRefuses() {
         val refused = listOf(
             """{"type": "alarm-panel"}""", """{"type": "alarm-panel", "entity": "light.x"}""",

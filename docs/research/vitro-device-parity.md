@@ -149,3 +149,4 @@ shows more than a flat fill (up to 20 s).
   nothing judges how they look since the host stopped judging pixels (#1012's Mirror More Info centering, for one).
 - The calendar card's desktop toolbar (870 px and up) is out of the widths' reach: a fifth width would need a
   section wider than Vitro lays out.
+- Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).

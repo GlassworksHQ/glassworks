@@ -143,7 +143,7 @@ internal object OutlineClip {
         }
         // A view that keeps all it draws inside its own rounded outline: inside if that is.
         roundOutline(v)?.let { rc -> if (box.containsRoundRect(l, t, r, b, rc)) return null }
-        if (v.javaClass == View::class.java) {
+        if (v.javaClass == View::class.java || v is EmptyCardView) {
             // A spacer: only its background and foreground draw.
             return if (drawablesInside(v, l, t, r, b, box)) null else "spacer " + v.javaClass.simpleName
         }

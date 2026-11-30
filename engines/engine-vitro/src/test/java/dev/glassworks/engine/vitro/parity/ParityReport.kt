@@ -142,8 +142,11 @@ object ParityCompare {
 
         val n = minOf(haSlots.size, render.slots.size)
         // A card case needs its one card on both sides; a dashboard compares the slots both have (counts go in the notes).
+        // A transition can hide the card (a conditional card whose condition core now says fails): HA's reference then
+        // has no slot, and Vitro must show none either (its crop, where the card was, is compared as pixels).
+        val hiddenOnBoth = ref.statesBefore != null && haSlots.isEmpty() && render.slots.isEmpty()
         var bounds = when {
-            case.card != null && (n == 0 || haSlots.size != render.slots.size) -> Double.POSITIVE_INFINITY
+            case.card != null && !hiddenOnBoth && (n == 0 || haSlots.size != render.slots.size) -> Double.POSITIVE_INFINITY
             case.card == null && n == 0 && haSlots.size + render.slots.size > 0 -> Double.POSITIVE_INFINITY
             else -> 0.0
         }

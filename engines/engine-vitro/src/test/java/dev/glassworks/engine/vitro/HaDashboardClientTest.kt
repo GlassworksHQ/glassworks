@@ -118,6 +118,8 @@ class HaDashboardClientTest {
         keepAliveMs: Long = HaDashboardClient.KEEP_ALIVE_MS,
         pongTimeoutMs: Long = HaDashboardClient.PONG_TIMEOUT_MS,
         configRetryMs: LongArray = HaDashboardClient.CONFIG_RETRY_MS,
+        /** Runs the client's timers (keep-alive pings and their checks) only when the test moves it. */
+        clock: ManualClock? = null,
     ): HaDashboardClient {
         val c = HaDashboardClient(
             haBase = haBase,
@@ -129,6 +131,7 @@ class HaDashboardClientTest {
             keepAliveMs = keepAliveMs,
             pongTimeoutMs = pongTimeoutMs,
             configRetryMs = configRetryMs,
+            scheduler = clock?.let { it::schedule },
         )
         clients += c
         return c
@@ -151,6 +154,24 @@ class HaDashboardClientTest {
                 listener.resources.isNotEmpty() && listener.dashboards.isNotEmpty() && listener.themes.isNotEmpty()
         }
         return c
+    }
+
+    /**
+     * Waits for the client's [n]th connection. A timeout says what the client did instead: how far it got, why each
+     * connection ended, and where its reader thread is (a reader that died or hangs never reconnects).
+     */
+    private fun awaitConnection(n: Int, timeoutMs: Long = 15_000) {
+        try {
+            awaitCondition("connection $n", timeoutMs = timeoutMs) { listener.connected.size == n }
+        } catch (e: AssertionError) {
+            val reader = Thread.getAllStackTraces().entries.filter { it.key.name == "vitro-ha-ws" }
+                .joinToString("\n") { (t, stack) -> "${t.state}\n    " + stack.joinToString("\n    ") }
+            throw AssertionError(
+                "${e.message}: ${listener.connected.size} connected, ${server.connectUrls.size} attempts, " +
+                    "dropped: ${listener.disconnected}, reader: ${reader.ifEmpty { "none" }}",
+                e,
+            )
+        }
     }
 
     // ---- Handshake ----
@@ -1972,7 +1993,7 @@ class HaDashboardClientTest {
         val rendered = LinkedBlockingQueue<String>()
         listener.duringDisconnect = { c.subscribeTemplate("{{ 1 + 1 }}") { rendered.put(it) } }
         server.dropConnection()
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 }
+        awaitConnection(2)
         val socket = server.sockets.last()
         fun sent() = socket.received.count { it.optString("type") == "render_template" }
         awaitCondition("the held template sent", timeoutMs = 15_000) { sent() > 0 }
@@ -2046,28 +2067,41 @@ class HaDashboardClientTest {
 
     // ---- Liveness and the token on a live connection (A §1, §7) ----
 
+    // The client's timers run on a [ManualClock] here: a keep-alive tick or a pong check happens only when the test
+    // moves the clock, never between its check and its assertion on a slow machine.
+
     @Test
     fun aHalfOpenConnectionIsNoticedAndReconnected() {
         // Nothing comes back, not even a close: HA's host lost power, or a router dropped the connection's state.
-        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150)
+        val clock = ManualClock()
+        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock)
         c.subscribeViewEntities(emptySet())
         c.start(null)
         awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_entities").isNotEmpty() }
         server.answerPings = false
-        awaitCondition("dropped as silent", timeoutMs = 5_000) { listener.disconnected.isNotEmpty() }
-        assertEquals(HaDashboardClient.NO_ANSWER, listener.disconnected.first())
-        assertTrue(server.sockets[0].closed)
+        // A keep-alive period at a time until a ping's check finds nothing heard since it went out.
+        awaitCondition("closed as silent", tick = { clock.advance(150) }) { server.sockets[0].closed }
+        awaitCondition("dropped as silent") { listener.disconnected.isNotEmpty() }
+        assertEquals(HaDashboardClient.NO_ANSWER, listener.disconnected.single())
         server.answerPings = true
-        awaitCondition("reconnected", timeoutMs = 15_000) { listener.connected.size == 2 }
+        // The clock stands still from here: the new connection sends no ping, so nothing but the drop can end it.
+        awaitConnection(2)
+        assertEquals("dropped once", 1, listener.disconnected.size)
     }
 
     @Test
     fun aConnectionThatAnswersItsPingsIsKept() {
-        val c = newClient(keepAliveMs = 100, pongTimeoutMs = 300)
+        val clock = ManualClock()
+        val c = newClient(keepAliveMs = 100, pongTimeoutMs = 300, clock = clock)
         c.start(null)
-        awaitCondition("connected") { listener.connected.size == 1 }
-        // Past several pong timeouts (the first lands with the fourth ping): each answered ping kept the connection.
-        awaitCondition("several pings", timeoutMs = 5_000) { server.commands("ping").size >= 6 }
+        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.waiting() > 0 }
+        // Six keep-alive periods, each ping answered before the next: on the way, the checks of the first three fall due
+        // (each 300 ms after its ping), and each finds its pong.
+        for (n in 1..6) {
+            clock.advance(100)
+            awaitCondition("ping $n answered") { server.commands("ping").size == n && c.pendingCount() == 0 }
+        }
+        assertFalse("kept", server.sockets[0].closed)
         assertTrue(listener.disconnected.isEmpty())
         assertEquals(1, server.connectUrls.size)
     }
@@ -2075,28 +2109,28 @@ class HaDashboardClientTest {
     @Test
     fun aConnectionLivingOnOtherTrafficWithoutPongsLeavesNoPingBehind() {
         // HA streams events but never answers a ping: the connection lives, and no ping's callback piles up.
-        val c = newClient(keepAliveMs = 50, pongTimeoutMs = 50)
+        val clock = ManualClock()
+        val c = newClient(keepAliveMs = 50, pongTimeoutMs = 50, clock = clock)
         c.start(null)
-        awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_events").isNotEmpty() }
+        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.waiting() > 0 }
+        val heard = AtomicInteger(0)
+        c.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", "todo.shopping"), { heard.incrementAndGet() }, {})
+        awaitCondition("subscribed, everything answered") { heard.get() == 1 && c.pendingCount() == 0 }
+        val subscription = server.lastId("todo/item/subscribe")!!
         server.answerPings = false
-        val traffic = Thread {
-            try {
-                while (true) {
-                    // An event for no subscription: the reader hears it and drops it.
-                    server.pushEvent(99_999, JSONObject().put("event_type", "noise"))
-                    Thread.sleep(10)
-                }
-            } catch (_: InterruptedException) {
-            }
-        }.apply { isDaemon = true; start() }
-        try {
-            awaitCondition("many unanswered pings", timeoutMs = 5_000) { server.commands("ping").size >= 10 }
-            assertTrue("kept alive by the traffic", listener.disconnected.isEmpty())
-            // At most the pings whose checks haven't run yet (a tick and the last check may meet), not one per ping.
-            assertTrue("pending: ${c.pendingCount()}", c.pendingCount() <= 2)
-        } finally {
-            traffic.interrupt()
+        for (n in 1..10) {
+            // Ping n goes out, and ping n - 1's check runs (it heard the event that came after it).
+            clock.advance(50)
+            awaitCondition("ping $n sent") { server.commands("ping").size == n }
+            server.pushEvent(subscription, JSONObject().put("items", JSONArray()))
+            awaitCondition("the event after ping $n heard") { heard.get() == n + 1 }
         }
+        // Ping 10's check, as ping 11 goes out.
+        clock.advance(50)
+        assertFalse("kept alive by the traffic", server.sockets[0].closed)
+        assertTrue(listener.disconnected.isEmpty())
+        // Only the ping just sent waits for its check: none of the ten checked is left behind.
+        assertEquals(1, c.pendingCount())
     }
 
     @Test
@@ -2104,14 +2138,15 @@ class HaDashboardClientTest {
         // HA's access tokens last 30 minutes and an authenticated socket never asks again on its own: the client does,
         // so the provider (which caches until a minute before expiry) hands its consumers a fresh one in time.
         val given = CopyOnWriteArrayList<String?>()
-        val c = newClient(keepAliveMs = 100, tokens = { force, done ->
+        val clock = ManualClock()
+        val c = newClient(keepAliveMs = 100, clock = clock, tokens = { force, done ->
             tokenCalls += force
             val t = if (tokenCalls.size > 2) "refreshed-token" else FakeHaServer.TOKEN
             given += t
             done(t)
         })
         c.start(null)
-        awaitCondition("asked again on the live connection", timeoutMs = 5_000) { given.contains("refreshed-token") }
+        awaitCondition("asked again on the live connection", tick = { clock.advance(100) }) { given.contains("refreshed-token") }
         assertTrue("never forced: the provider decides when to refresh", tokenCalls.none { it })
         assertEquals("the connection stays", 1, server.connectUrls.size)
     }
