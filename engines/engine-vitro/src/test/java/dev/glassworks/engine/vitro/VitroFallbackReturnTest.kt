@@ -884,7 +884,7 @@ class VitroFallbackReturnTest {
         val fp = fb.fallbackPage()
         server.configError = null
         server.dropConnection()
-        awaitMain("native again") { host.messages("ready").isNotEmpty() }
+        server.awaitReconnect("native again", tick = { idle() }) { host.messages("ready").isNotEmpty() }
         assertNative(page, fp)
     }
 
@@ -901,7 +901,9 @@ class VitroFallbackReturnTest {
         server.configError = null
         val connections = server.connectUrls.size
         server.dropConnection()
-        awaitMain("reconnected") { server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections }
+        server.awaitReconnect("reconnected", tick = { idle() }) {
+            server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections
+        }
         repeat(10) { Thread.sleep(20); idle() }
         assertFallback(page, fp)
         assertTrue("no ready: the energy page stays", host.messages("ready").isEmpty())
@@ -921,7 +923,9 @@ class VitroFallbackReturnTest {
         server.configError = null
         val connections = server.connectUrls.size
         server.dropConnection()
-        awaitMain("reconnected") { server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections }
+        server.awaitReconnect("reconnected", tick = { idle() }) {
+            server.connectUrls.size > connections && server.received.count { it.optString("type") == "auth" } > connections
+        }
         repeat(10) { Thread.sleep(20); idle() }
         assertFallback(page, fp)
         assertEquals("the editor's page isn't loaded again", loads, fp.loads.size)

@@ -22,6 +22,11 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Polls [cond] until it holds, running [tick] before each check (Robolectric tests pass a looper idle there).
  * Fails after [timeoutMs]. Background threads (the HA socket reader) are why this polls instead of joining.
+ *
+ * A timeout also says how long the longest pause between two checks was, and how long the JVM spent in garbage
+ * collection meanwhile. Each check comes 10 ms after the last (plus what [tick] and [cond] take), so in a wait whose
+ * checks are quick, a pause of seconds means the whole JVM stood still (a long GC, a starved runner), not the code the
+ * test waits on.
  */
 fun awaitCondition(
     message: String,
@@ -29,14 +34,40 @@ fun awaitCondition(
     tick: () -> Unit = {},
     cond: () -> Boolean,
 ) {
-    val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+    val start = System.nanoTime()
+    val gcAtStart = gcMillis()
+    val deadline = start + timeoutMs * 1_000_000L
+    var last = start
+    var longestPause = 0L
     while (true) {
         tick()
         if (cond()) return
-        if (System.nanoTime() > deadline) throw AssertionError("Timed out after $timeoutMs ms waiting for: $message")
+        val now = System.nanoTime()
+        longestPause = maxOf(longestPause, now - last)
+        last = now
+        if (now > deadline) {
+            throw AssertionError(
+                "Timed out after $timeoutMs ms waiting for: $message (longest pause between checks " +
+                    "${longestPause / 1_000_000} ms, ${gcMillis() - gcAtStart} ms in GC)",
+            )
+        }
         Thread.sleep(10)
     }
 }
+
+/** The JVM's time in garbage collection so far, every collector together. */
+private fun gcMillis(): Long =
+    java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionTime.coerceAtLeast(0) }
+
+/**
+ * The state and stack of every thread an [dev.glassworks.engine.vitro.data.HaDashboardClient] runs (`vitro-ha-ws`, its
+ * reader; `vitro-ha-send`, its writer; its timer and auth watchdog), for a timeout's message: a reader that died, hangs
+ * or sleeps in its backoff shows here.
+ */
+fun haClientThreads(): String =
+    Thread.getAllStackTraces().entries.filter { it.key.name.startsWith("vitro-ha-") }.sortedBy { it.key.name }
+        .joinToString("\n") { (t, stack) -> "${t.name} ${t.state}\n    " + stack.take(25).joinToString("\n    ") }
+        .ifEmpty { "none" }
 
 /**
  * A clock for [dev.glassworks.engine.vitro.data.HaDashboardClient]'s timers (its `scheduler`) that moves only when a
@@ -302,15 +333,48 @@ class FakeHaServer {
     val sockets = CopyOnWriteArrayList<Socket>()
     val connectUrls = CopyOnWriteArrayList<String>()
 
+    private val createdAt = System.nanoTime()
+
+    /**
+     * What happened to the connections, in order, each with the milliseconds since this server was made: every connect
+     * (or refusal), `auth_ok`, drop and close. A test adds its own marks ([mark]), such as its listener's callbacks.
+     * [describe] prints it for a timeout, so a slow reconnect shows which step took the time.
+     */
+    val timeline = CopyOnWriteArrayList<String>()
+
+    fun mark(what: String) {
+        timeline += "+${(System.nanoTime() - createdAt) / 1_000_000} ms $what"
+    }
+
+    /** The connections and their [timeline], for a timeout's message. */
+    fun describe(): String =
+        "${connectUrls.size} connections, ${sockets.count { it.closed }} closed; timeline: ${timeline.joinToString(", ")}"
+
+    /**
+     * [awaitCondition] for a wait across a reconnect (after [dropConnection]): a timeout adds the connections'
+     * [timeline] and where the client's threads are, so it says which step of the reconnect never came.
+     */
+    fun awaitReconnect(message: String, timeoutMs: Long = 10_000, tick: () -> Unit = {}, cond: () -> Boolean) {
+        try {
+            awaitCondition(message, timeoutMs, tick, cond)
+        } catch (e: AssertionError) {
+            throw AssertionError("${e.message}: ${describe()}, threads:\n${haClientThreads()}", e)
+        }
+    }
+
     /** Orders a connection's registration against [shutdown]: shutdown can't miss a socket that is just opening. */
     private val socketsLock = Any()
 
     fun connect(url: String): HaSocket {
         val sock = synchronized(socketsLock) {
-            if (refuseConnections) throw IOException("Connection refused")
+            if (refuseConnections) {
+                mark("connect refused")
+                throw IOException("Connection refused")
+            }
             connectUrls += url
-            Socket().also { sockets += it }
+            Socket(sockets.size + 1).also { sockets += it }
         }
+        mark("socket ${sock.n} opened")
         sock.greet() // outside the lock: a test's greeting may take its time
         return sock
     }
@@ -332,7 +396,9 @@ class FakeHaServer {
 
     /** The server hangs up on the newest connection. */
     fun dropConnection() {
-        sockets.last().close()
+        val sock = sockets.last()
+        mark("server drops socket ${sock.n}")
+        sock.close()
     }
 
     /** Closes every connection and refuses new ones, so reader threads wind down after a test. */
@@ -344,7 +410,8 @@ class FakeHaServer {
         open.forEach { it.close() }
     }
 
-    inner class Socket : HaSocket {
+    /** Connection [n] (1 for the first). */
+    inner class Socket(val n: Int) : HaSocket {
         private val inbox = LinkedBlockingQueue<String>()
         @Volatile var closed = false
             private set
@@ -375,6 +442,7 @@ class FakeHaServer {
         }
 
         override fun close() {
+            if (!closed) mark("socket $n closed")
             closed = true
             inbox.offer(CLOSED)
         }
@@ -387,6 +455,7 @@ class FakeHaServer {
         when (m.optString("type")) {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {
+                    mark("socket ${sock.n} auth_ok")
                     sock.push(JSONObject().put("type", "auth_ok").put("ha_version", haVersion))
                 } else {
                     sock.push(JSONObject().put("type", "auth_invalid").put("message", "Invalid access token or password"))
