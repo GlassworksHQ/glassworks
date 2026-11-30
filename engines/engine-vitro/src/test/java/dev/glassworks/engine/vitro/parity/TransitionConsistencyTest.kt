@@ -85,6 +85,7 @@ class TransitionConsistencyTest {
         val differs = LinkedHashMap<String, String>()
         val errors = ArrayList<String>()
         var compared = 0
+        val done = HashSet<String>()  // the comparisons that drew both sides
         try {
             Locale.setDefault(Locale.US)
             shared?.haConfig?.optString("time_zone")?.takeIf { it.isNotBlank() }?.let { TimeZone.setDefault(TimeZone.getTimeZone(it)) }
@@ -103,6 +104,7 @@ class TransitionConsistencyTest {
                         val updated = renderer.render(case, withStates(ref, from, to))
                         val fresh = renderer.render(case, withStates(ref, null, to))
                         compared++
+                        done += key
                         val why = difference(updated.bitmap, fresh.bitmap, frame.density) ?: continue
                         differs[key] = why
                         strip(out, "${case.id}-$dir", fresh.bitmap, updated.bitmap, why, frame.density)
@@ -117,7 +119,8 @@ class TransitionConsistencyTest {
             dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
             Locale.setDefault(locale)
         }
-        val fixedNow = known.keys.filter { k -> k.substringBefore(' ') in cases.map { it.id } && k !in differs }
+        // Only a comparison that drew both sides can say a known case matches now: a skipped or failed one says nothing.
+        val fixedNow = known.keys.filter { k -> k in done && k !in differs }
         val fresh = differs.filterKeys { it !in known }
         println("Transition consistency: $compared compared, ${differs.size} differ (${fresh.size} not known), ${errors.size} error(s); strips in $out")
         differs.forEach { (k, v) -> println("  $k: $v${if (k in known) " (known)" else ""}") }

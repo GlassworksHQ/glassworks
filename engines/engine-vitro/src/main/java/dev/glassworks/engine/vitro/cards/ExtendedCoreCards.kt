@@ -874,8 +874,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val named = titleView.text.isNotEmpty()
         if ((titleView.visibility == VISIBLE) != named) {
             titleView.visibility = if (named) VISIBLE else GONE
-            (chip.layoutParams as LinearLayout.LayoutParams).marginStart = if (named) ctx.px(8f) else 0
-            chip.requestLayout()
+            // Through setLayoutParams: a start margin changed in place isn't resolved into the left margin LinearLayout reads.
+            chip.layoutParams = (chip.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (named) ctx.px(8f) else 0 }
         }
         val state = s?.state ?: "unknown"
         chipLabel.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it != state } ?: stateLabel(state)
