@@ -325,12 +325,13 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     /**
      * `ha-control-select-menu` with `hide-label` and `show-arrow`: 48 px, padded 6 × 10 px, `--disabled-color` at 20 %
-     * with `--ha-border-radius-lg` corners; its icon box empty (only its 10 px gap shows), the selected option's label
-     * (14 px), and a 20 px `mdi:menu-down` 10 px from the end. The label (the entity's name) is visually hidden: it names
+     * with `--ha-border-radius-lg` corners, drawn over the value and the arrow as HA's `.select-anchor::before` is
+     * ([HaSelectMenuBox]); its icon box empty (only its 10 px gap shows), the selected option's label (14 px), and a
+     * 20 px `mdi:menu-down` 10 px from the end. The label (the entity's name) is visually hidden: it names
      * the menu for TalkBack. A tap lists the options, the selected one checked; another one picked is selected.
      */
     @SuppressLint("ViewConstructor")
-    private inner class SelectMenu : LinearLayout(ctx.context) {
+    private inner class SelectMenu : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
         private val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -345,10 +346,6 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(10f), ctx.px(6f), ctx.px(10f), ctx.px(6f))
-            background = GradientDrawable().apply {
-                cornerRadius = 12f * ctx.dp
-                setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
-            }
             addView(value, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = ctx.px(10f) })
             addView(arrow, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
             isClickable = true
