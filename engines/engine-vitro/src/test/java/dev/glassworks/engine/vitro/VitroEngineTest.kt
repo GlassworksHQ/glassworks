@@ -1496,8 +1496,9 @@ class VitroEngineTest {
     }
 
     @Test
-    fun anInlineIslandOnAPlainViewPaintsTheViewsColorAndOnAPictureStaysTransparent() {
-        // A transparent island's half-transparent edges came out light on the panel (Bubble Card's slider ends).
+    fun anInlineIslandOnAPlainViewPaintsTheViewsColorAndOnAPicturePaintsThePicture() {
+        // A transparent island's half-transparent edges came out light on the panel (Bubble Card's slider ends), and on
+        // a picture the page showed Gecko's white canvas: it paints what lies under it itself.
         val plain = WebIslandCardView.themeCss(cardContext(), fillViewport = false)
         assertTrue(plain, plain.contains("html:root { background-color: #111111; }"))
         val picture = VitroCardContext(
@@ -1506,7 +1507,8 @@ class VitroEngineTest {
             resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        assertFalse(WebIslandCardView.themeCss(picture, fillViewport = false).contains("html:root { background-color"))
+        val css = WebIslandCardView.themeCss(picture, fillViewport = false)
+        assertTrue(css, css.contains("background: center / cover no-repeat url('/local/wall.jpg') fixed; background-attachment: scroll;"))
     }
 
     @Test

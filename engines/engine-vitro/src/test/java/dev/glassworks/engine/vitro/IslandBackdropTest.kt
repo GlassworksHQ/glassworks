@@ -129,10 +129,26 @@ class IslandBackdropTest {
         val css = sent.first { it.optString("type") == "theme" }.getString("css")
         assertTrue(css, css.contains("html:root::before {"))
         assertTrue(css, css.contains("background: $gradient; background-attachment: scroll;"))
+        // Outside a VitroView (here), the window's root stands for the view's background.
         val place = sent.last { it.optString("type") == "backdrop" }
-        assertEquals(-60 / ctx.dp, place.getDouble("x").toFloat(), 0.01f)
-        assertEquals(-90 / ctx.dp, place.getDouble("y").toFloat(), 0.01f)
-        assertEquals(root.width / ctx.dp, place.getDouble("w").toFloat(), 0.01f)
+        val mine = IntArray(2).also { island.getLocationInWindow(it) }
+        val its = IntArray(2).also { island.rootView.getLocationInWindow(it) }
+        assertEquals(-(mine[0] - its[0]) / ctx.dp, place.getDouble("x").toFloat(), 0.01f)
+        assertEquals(-(mine[1] - its[1]) / ctx.dp, place.getDouble("y").toFloat(), 0.01f)
+        assertEquals(island.rootView.width / ctx.dp, place.getDouble("w").toFloat(), 0.01f)
+
+        // Scrolled 40 px up: the next frame tells the page, so the background stays where the view's is.
+        val socket = CopyOnWriteArrayList<JSONObject>()
+        @Suppress("UNCHECKED_CAST")
+        val handler = (islands.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(islands) as Map<String, VitroIslandServer.SlotHandler>).values.last()
+        handler.onConnected { socket += it }
+        idle()
+        socket.clear()
+        root.scrollTo(0, 40)
+        island.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals(-(mine[1] - 40 - its[1]) / ctx.dp, socket.single { it.optString("type") == "backdrop" }.getDouble("y").toFloat(), 0.01f)
+        island.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("only when it moved", 1, socket.count { it.optString("type") == "backdrop" })
     }
 
     @Test
