@@ -47,9 +47,10 @@ What works today is the way in, and what we know about the hardware:
   ([hardware-interfaces.md](research/hardware-interfaces.md)).
 
 The XL app (`dev.glassworks.shelly_xl`, in [`android/`](android)), its [relay pane](#relay-pane), on-board
-CHT8305 temperature and humidity sensors, and the root side ([`tools/root/`](tools/root)) with both Android 11
-RRO branding overlays have booted and run on a real panel. What is not done: the Kiln recipe, live relay toggle
-polarity, and the button LEDs.
+CHT8305 temperature and humidity sensors, radar presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`),
+bezel LEDs (`gpio147`–`150`), latching relay (`relay1`), and the root side ([`tools/root/`](tools/root)) with
+both Android 11 RRO branding overlays have all been verified on a real panel. What is not done: the Kiln
+browser run and wired wall-switch (`event5`) key polarity.
 
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.
@@ -108,8 +109,10 @@ The relay keeps its state over a restart of the app or the panel, and Glassworks
 starting the app, turning the pane on or off and updating all leave it as it is. To make the wall switch or a
 bezel button switch the relay, write a Home Assistant automation.
 
-The relay's polarity (`0` is on) comes from Shelly's firmware and a reading of the node with the load off. Which
-of the wall switch's two keys means closed, and which key the radar raises, are still to be confirmed on a panel.
+The relay toggle (`0` on, `1` off), bezel button order (`KEY_F1` top through `KEY_F4` bottom), radar keys
+(`KEY_F5` approach, `KEY_F6` clear), and button LEDs (`gpio147`–`150`, active-high top-to-bottom) are all
+verified live on a panel. Only the wired wall switch's (`event5`) closed vs. open key remains to be confirmed
+with a physical switch attached.
 
 ## The app and the root side
 

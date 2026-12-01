@@ -12,10 +12,10 @@ import java.io.File
 
 /**
  * The XL's radar, as the screen policy's presence: the `gpio_keys` input device (`/dev/input/event4` on the panel
- * read), `KEY_F5` when it detects someone and `KEY_F6` when it clears (frames/shelly-wall-display-xl/research/
- * hardware-interfaces.md; which key the radar raises is still to be confirmed on a panel, so the mapping is
- * [reading]'s alone). Read-only: the node is `0664` on stock firmware, and the radar's enable line (gpio 153) is
- * Shelly's `rootcmd.sh`'s, which this never touches.
+ * read), `KEY_F5` (`DOWN`+`UP` pulse) when it detects someone and `KEY_F6` (`DOWN`+`UP` pulse ~3 s after leaving)
+ * when it clears (verified live via `getevent`, 2026-11-30, frames/shelly-wall-display-xl/research/hardware-interfaces.md).
+ * Read-only: the node is `0664` on stock firmware, and the radar's enable line (gpio 153) is Shelly's `rootcmd.sh`'s,
+ * which this never touches.
  *
  * [source] is the node's reader; a test passes a fake.
  */
