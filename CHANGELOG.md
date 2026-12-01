@@ -114,7 +114,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Fixed
 - **Community cards that Vitro draws in a browser island match Home Assistant's text and icons.** With Vitro on,
   text a card sizes from the page, such as clock-weather-card's clock and date and bar-card's rows, is no longer about
-  an eighth too big. An icon now sits on its line as it does in Home Assistant, so mini-graph-card's value no longer
+  an eighth too big, and a card's lines are spaced as on Home Assistant's dashboard. An icon now sits on its line as it does in Home Assistant, so mini-graph-card's value no longer
   sits a few pixels low, and icons named the old `hass:` way, such as mini-graph-card's thermometer, show up instead
   of an empty space. modern-circular-gauge shows its icon inside the gauge, and a narrow Bubble Card separator keeps
   its icon at full size.

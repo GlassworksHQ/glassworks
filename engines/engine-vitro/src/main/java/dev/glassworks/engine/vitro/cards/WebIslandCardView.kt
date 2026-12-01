@@ -1571,6 +1571,11 @@ $themeCss</style>
    (src/html/index.html.template). A card's `rem` and every em it inherits from the page are HA's 14 px, not the
    browser's 16: clock-weather-card's 4rem clock, mini-media-player's and bar-card's em rows drew 16/14 too big. */
 html { font-size: 14px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* What every card inherits in HA's dashboard: hui-root's haStyle :host (src/resources/styles.ts, haStyle; hui-root.ts
+   styles), HA's body text at 14 px, its normal weight and its 1.6 line height. A card that sets none of its own takes
+   them: Bubble Card's empty column (an empty inline-block) is one 22.4 px line in HA, and was the browser's normal
+   line in an island. */
+body { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-normal, 1.6); }
 /* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
    smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
 html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }

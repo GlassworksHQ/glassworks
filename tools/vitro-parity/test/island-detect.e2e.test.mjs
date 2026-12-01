@@ -90,7 +90,8 @@ test('the island draws ha-card and ha-state-icon as HA does, and reports the car
 //   nothing, as iron-icon, which HA's page doesn't define;
 // - ha-svg-icon sits on the line as HA's does (vertical-align: middle), and its look is on :host, so a card's own rule
 //   for ha-icon wins;
-// - the page's root font size is HA's 14 px, so a card's rem is HA's.
+// - the page's root font size is HA's 14 px, so a card's rem is HA's, and a card inherits what hui-root's haStyle
+//   gives it in HA: 14 px, weight 400, line height 1.6 (22.4 px).
 test('the island draws HA\'s icon elements as HA does, and its rem is HA\'s', { skip: !lib && !required ? why : false }, async () => {
   assert.ok(lib, why);
   const r = await lib.probeIsland(ROOT, join(CASES, 'test-plain.json'), {
@@ -124,6 +125,7 @@ test('the island draws HA\'s icon elements as HA does, and its rem is HA\'s', { 
         other: other.shadowRoot.querySelectorAll('ha-svg-icon').length,
         cardRuleWins: getComputedStyle(plain).verticalAlign,
         rem: getComputedStyle(document.documentElement).fontSize,
+        body: [getComputedStyle(document.body).fontSize, getComputedStyle(document.body).fontWeight, getComputedStyle(document.body).lineHeight].join(' '),
       };
     }`,
   });
@@ -135,5 +137,6 @@ test('the island draws HA\'s icon elements as HA does, and its rem is HA\'s', { 
     other: 0,
     cardRuleWins: 'top',
     rem: '14px',
+    body: '14px 400 22.4px',
   });
 });
