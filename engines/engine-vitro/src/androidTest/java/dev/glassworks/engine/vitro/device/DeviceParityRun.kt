@@ -365,11 +365,19 @@ class DeviceParityRun {
     private fun awaitFrame(view: android.view.View, waitMs: Long = FRAME_WAIT_MS): Boolean {
         if (Build.VERSION.SDK_INT < 29) { SystemClock.sleep(200); return true }
         val done = CountDownLatch(1)
+        // Whether the window drew at all meanwhile: none at all is a window whose surface Android dropped (#1318).
+        val draws = java.util.concurrent.atomic.AtomicInteger()
+        val onDraw = android.view.ViewTreeObserver.OnDrawListener { draws.incrementAndGet() }
         onMain {
+            view.viewTreeObserver.addOnDrawListener(onDraw)
             view.viewTreeObserver.registerFrameCommitCallback { done.countDown() }
             view.invalidate()
         }
         val ok = done.await(waitMs, TimeUnit.MILLISECONDS)
+        onMain {
+            view.viewTreeObserver.removeOnDrawListener(onDraw)
+            if (!ok) Log.w(TAG, "no frame in $waitMs ms: the window drew ${draws.get()} times meanwhile, display state ${view.display?.state}")
+        }
         // The frame is with SurfaceFlinger: one more vsync and it's on the screen a screenshot reads.
         if (ok) SystemClock.sleep(100)
         return ok

@@ -373,7 +373,158 @@ test's inputs (a history graph built without its entity has no recorded history 
   stop button that appeared on an update sat flush with the open button. The heading badge's gap and the script
   row's cancel button had the same pattern.
 
+## Windows that stop drawing: a surface Android dropped (#1318, 2026-12-01)
+
+### Question
+
+On some CI shards, Vitro's window handed the screen no frame after a screen's layout: `registerFrameCommitCallback`
+never fired, even after a forced layout pass and a 15 s wait, and the run logged "NO FRAME after its layout". Halving
+such a screen pinned it on glass-theme tiles in containers, playing media control cards and, once, a Bubble Card
+island that grew. Was Vitro leaving the screen stale (a panel would show it too), or was the harness's probe waiting
+wrongly?
+
+### How we got here
+
+The issue's leads were all about the cards: the glass theme's full-window backdrop on a hardware layer, a playing
+media card's progress ticker, or an island resizing in a loop. The first thing to rule out was the probe itself, a
+frame-commit callback on a view whose window had nothing dirty.
+
+- **The cards don't do it alone** (verified 2026-12-01, METIS: the API 29 `default` x86_64 image on WHPX,
+  `swangle_indirect`, 1620×8100, CI's emulator options). `x-horizontal-stack-tile-plain-glass` alone drew a frame,
+  and so did a screen of `media-control-playing`, `mini-media-player` and the two `s-media-control-name-*` cases. So
+  did all 23 cases of CI's b057, and all of shard 10/12 (8 screens, 303 s, its 32 glass cases included).
+- **CI's history says it isn't the cards either** (verified: `gh run view --job … --log | grep -c "NO FRAME"`).
+  The same cards gave 30 NO FRAME lines on shard 10 of run 46575090724 and none on run 46584912553. Over four runs
+  it hit shards 0, 2, 4, 5, 6, 7, 9, 10 and 11, with 0 to 30 lines each. In the artifacts the state is sticky: once
+  a screen misses its frame, its halves miss too, and the chain breaks at an arbitrary card (in run 46575090724's
+  shard 10, `x-horizontal-stack-tile-cardmod-glass` drew between two failing neighbors; in run 46588856955's shard 9,
+  `media-control-playing` and `mini-media-player` each drew alone but not together). Shard 9's plan rebuilt exactly
+  from the corpus, so the case names in the issue are right; they're just whatever was on screen when it happened.
+- **Load does it.** Starving the emulator from inside (two busy loops on 2 cores) changed nothing: the app runs at a
+  higher priority. On CI, though, the 4 vCPUs are shared with the GPU emulation (SwiftShader runs on the host).
+  Pinning the emulator's host process to 2 of METIS's 24 logical CPUs still drew. Pinning it to 1 reproduced CI's
+  cascade on the first screen: b057's 23 cases, then b057a, aa, ab, aba, as on CI (5 unframed screens before it was
+  stopped).
+
+A diagnostic `awaitFrame` (counting draw listeners, Choreographer callbacks and frame metrics while it waits, then
+`dumpsys power`, `gfxinfo` and `window`) showed what an unframed window looks like (verified, 22 misses):
+
+```
+diag NO FRAME in 15000 ms: onDraw 0, vsync callbacks 112, frame metrics 0, attached true, view 1620x8100
+dirty true layoutReq false, root dirty true layoutReq false hw true vis 0 focus true display state 2
+```
+
+The main thread runs, the display is on, the window is visible, focused and dirty, and the window manager still
+shows its 1620×8100 surface. But `ViewRootImpl.draw()` never reaches the draw listeners, so no frame is even
+attempted. The app's log (OpenGLRenderer, warnings) had the reason, a pair before each run of misses (7 pairs):
+
+```
+W/OpenGLRenderer: dequeueBuffer failed, error = -110; switching to fallback
+W/OpenGLRenderer: reserveNext failed, error = -2147483648 (Unknown error -2147483648)
+```
+
+Android 10's source explains the chain (read: `android10-release`, frameworks/base):
+
+1. `CanvasContext::setSurface` gives the window's surface a 500 ms dequeue timeout. A stalled buffer queue (here,
+   SurfaceFlinger composing a 1620×8100 screen in software on one CPU, with the run's full-screen screenshots in
+   between) makes `dequeueBuffer` time out (`-110`).
+2. `ReliableSurface::dequeueBuffer` draws that frame into a scratch buffer and sets `mInErrorState`, which nothing
+   ever clears. The next `reserveNext` returns `UNKNOWN_ERROR` (`INT32_MIN`).
+3. `CanvasContext::prepareTree` treats any error but `TIMED_OUT` as a dead surface: `setSurface(nullptr)`.
+4. `DrawFrameTask` reports `SyncResult::LostSurfaceRewardIfFound`, and `ThreadedRenderer.draw` turns the renderer off,
+   calls `mViewRootImpl.mSurface.release()` and invalidates.
+5. From then on each traversal still measures, lays out and runs the pre-draw listeners, but `draw()` returns at
+   `if (!surface.isValid())`, before `dispatchOnDraw`. A new `Surface` only comes from `relayoutWindow`, and
+   `performTraversals` relays the window out only on its first pass, a resize, an insets or visibility change, new
+   window attributes or `mForceNextWindowRelayout`. None of them comes. The screen keeps the last frame.
+
+That also explains the rest. `view.invalidate()` (the probe's, the forced pass's) does nothing after the first: an
+invalidated view that never draws keeps `PFLAG_INVALIDATED` and skips the next one. And the window comes back on its
+own between screens: each batch draws the web side first, and a GeckoView's `SurfaceView` asks for transparent regions
+when it attaches, which changes the window's attributes and relays it out.
+
+**Vitro or the harness?** Not the harness: the probe waits correctly, and the screen really is stale. Not the cards
+either: the trigger is the emulator's starved buffer queue, and the window that fails to recover is Android's. But it
+is Vitro's window that freezes. On a panel (Android 10 on the S1), any buffer stall over 500 ms would leave Vitro's
+dashboard on its last picture until something relays the window out. We haven't seen one on a panel
+(**untested**), but nothing in Vitro would recover from it. So the fix goes in Vitro.
+
+### What we tried
+
+| Attempt | Result |
+|---|---|
+| A glass tile in a stack alone, on METIS (fast) | Drew: framed, stable in 5 s |
+| `media-control-playing`, `mini-media-player`, two `s-media-control-name-*` on one screen | Drew in 21 s |
+| CI's b057 (23 cases) | Drew in 21 s (82 s and NO FRAME on CI) |
+| All of shard 10/12 | 8 screens drew, none unframed |
+| Two busy loops in the guest, 2 cores | Shard 10 drew (the app outranks the loops) |
+| The emulator's host process on 2 logical CPUs | Shard 10 drew |
+| The emulator's host process on 1 logical CPU | b057's cascade, as on CI: 5 unframed screens |
+| Reading `ViewRootImpl`'s fields from the probe | Blocked by hidden-API checks (`NoSuchFieldException`); the draw-listener count told enough |
+
+### The fix
+
+`SurfaceRecovery` (engine-vitro, `ui/SurfaceRecovery.kt`), which `VitroView` attaches to its window. A pre-draw
+listener posts a check that runs after the traversal. If the traversal never reached the draw listeners while the
+window is visible and the display on, it asks for another traversal. This has to be a layout request, since
+`invalidate()` is ignored, as above. After 3 in a row, it hands the window its own layout params again
+(`WindowManager.updateViewLayout`, what `Window.setAttributes` does). That sets `mWindowAttributesChanged`, so
+`performTraversals` calls `relayoutWindow`. The window gets a valid `Surface` copied from its `SurfaceControl`,
+`ThreadedRenderer.initialize` turns the renderer back on, and the next frame redraws the whole window. One held-back
+frame, a hidden window or a display that's off (`performDraw` returns early on `STATE_OFF`) don't count. Relayouts
+are at least 1 s apart, and the guard stops after 3 that bring no frame, so a window that can't draw for another
+reason isn't relaid out forever.
+
+`SurfaceRecoveryDeviceTest` (androidTest, API 29) puts a window in step 4's state through the hidden fields, as
+`ThreadedRenderer.draw` does, since an app can't make a buffer queue stall on purpose. Results (verified 2026-12-01,
+METIS):
+
+- A plain view's window commits no frame for 3 s after the loss, nor after a change and a layout pass. This is the
+  harness's "forced layout pass".
+- A view with `SurfaceRecovery`, and a `VitroView`, commit one within 3 s. They also do after a second loss.
+- With `VitroView`'s `surfaceRecovery.attach()` commented out, `vitroViewRecoversItsWindow` fails ("a frame after the
+  surface went").
+
+`SurfaceRecoveryTest` (JVM) covers when the watch acts. The harness keeps its probe; on a miss it now logs how many
+times the window drew meanwhile, and the driver keeps HWUI's and Vitro's warnings in each launch's log, so a CI run
+shows a lost surface and its recovery.
+
+### Result
+
+Both runs used the same starved emulator (1 host CPU, the guest's busy loops still on) and the same cases, b057's 23
+and the glass ones (51 cases, 4 screens), on 2026-12-01 (verified):
+
+| | Before | After |
+|---|---|---|
+| Lost surfaces (the `dequeueBuffer`/`reserveNext` pair in the log) | 7 | 4 |
+| Vitro asking for a new surface | n/a | 2, each about 0.7 s after the loss |
+| Unframed Vitro screens | 5 of the 7 drawn (b000, a, aa, ab, aba), and the halving went on until stopped | 0 of 7 |
+| Frame waits that timed out | 22 | 0 |
+
+All 7 screens of the run after the fix were framed, b057's 23 cases on one screen included. That screen was still
+"not stable" after 120 s, because its playing media cards keep changing on so slow an emulator. The two losses with
+no recovery line came while no Vitro screen waited for a frame. The driver resets the clock before each screen, so
+the log's order can't place them; the web side is likely, since a GeckoView page's attach relays the window out
+anyway. One app restart in the run after was the harness's HTTP call to the control server ("unexpected end of
+stream") on b003. Its 4 cards then drew one by one, all framed.
+
+### How to reproduce
+
+On a computer with panels on USB, start an adb server of your own first (`ADB_USB=0 ADB_MDNS=0
+ANDROID_ADB_SERVER_PORT=<free port>`). Boot the API 29 emulator with CI's options (`-gpu swangle_indirect -skin
+1620x8100 -no-snapshot`), pin its host process to one logical CPU (Windows: `(Get-Process qemu-system*).ProcessorAffinity
+= 1`; Linux: `taskset -p 1 <pid>`), then run `tools/vitro-parity/device.sh --cases '<b057's cases>'`. Without the
+fix, the run's log shows the `dequeueBuffer`/`reserveNext` pair, then "NO FRAME after its layout". With it, Vitro's
+log shows "its surface is gone: asking for a new one" and the screen is framed. To check the recovery alone:
+`am instrument -w -e class dev.glassworks.engine.vitro.ui.SurfaceRecoveryDeviceTest
+dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
+
 ## Open questions
+
+- Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
+  would show the `dequeueBuffer`/`reserveNext` pair, and Vitro's log the recovery.
+- The Bubble Card island sighting (#1199's run 46492000414, shard 0) fits the same state: a stale screen, an island
+  that had grown, and dumps that agreed with each other. It wasn't reproduced (**untested**).
 
 - More Info cases, cases with their own stylesheets and `route: frontend` cases aren't drawn on the device yet, so
   nothing judges how they look since the host stopped judging pixels (#1012's Mirror More Info centering, for one).
