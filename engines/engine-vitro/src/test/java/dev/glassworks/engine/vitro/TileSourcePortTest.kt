@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.CSS_TEXT_FLAGS
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -322,12 +323,35 @@ class TileSourcePortTest {
         assertEquals(0.1f / 14f, name.letterSpacing, 1e-6f)
         assertEquals(0.4f / 12f, state.letterSpacing, 1e-6f)
         for (t in listOf(name, state)) assertTrue(t.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG != 0)
+        // Any spacing turns the optional ligatures off, as Gecko does (cssFontFeatures).
+        for (t in listOf(name, state)) assertEquals(NO_OPTIONAL_LIGATURES, t.fontFeatureSettings)
         // Back to `normal`: still linear, as all of Vitro's text is (CSS_TEXT_FLAGS), so it measures as a fresh view does.
         name.setCssLetterSpacing(0f)
         assertEquals(CSS_TEXT_FLAGS, name.paintFlags and CSS_TEXT_FLAGS)
+        assertEquals(null, name.fontFeatureSettings)
         val paint = android.graphics.Paint().apply { setCssLetterSpacing(0.01f); setCssLetterSpacing(0f) }
         assertEquals(CSS_TEXT_FLAGS, paint.flags and CSS_TEXT_FLAGS)
         assertEquals(android.graphics.Paint.HINTING_OFF, paint.hinting)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aSmallLetterSpacingStillDrawsNoLigature() {
+        // hui-heading-card's title: 16 px with `letter-spacing: 0.1px`, 0.006 em. Gecko draws "Office" without Roboto's
+        // "ffi" (43.45 px with HA's Roboto, where the ligature makes it 41.5 + 0.6); Minikin keeps the ligature under
+        // 0.03 em, and the device run measured Vitro's heading 4.7% narrower than HA's.
+        // Minikin past 0.03 em, as Gecko for any spacing: "Office" as its glyphs apart.
+        val size = 48f
+        val spacing = 0.1f / 16f
+        fun paint(em: Float) = android.graphics.Paint().apply { textSize = size; setCssLetterSpacing(em) }
+        val ligated = paint(0f).measureText("Office")
+        val apart = paint(0f).apply { fontFeatureSettings = NO_OPTIONAL_LIGATURES }.measureText("Office")
+        // The host's sans-serif must have the ligature for this to say anything (125 and 129 px on Robolectric's Roboto).
+        org.junit.Assume.assumeTrue("the host font forms “ffi”", apart - ligated > 1f)
+        // With the heading's spacing: the glyphs apart plus six spacings, where Minikin alone kept the ligature.
+        assertEquals(apart + 6 * spacing * size, paint(spacing).measureText("Office"), 1f)
+        // Without spacing the ligature stays, as it does in HA.
+        assertEquals(ligated, paint(spacing).apply { setCssLetterSpacing(0f) }.measureText("Office"), 0.01f)
     }
 
     @Test
