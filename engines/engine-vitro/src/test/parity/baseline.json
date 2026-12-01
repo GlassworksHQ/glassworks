@@ -226,11 +226,11 @@
  },
  "mirror/r-wall-panel": {
   "pixel": 0.0065,
-  "bounds": 2.7,
+  "bounds": 4.0,
   "font": 0,
   "missingText": 0,
   "region": 0.05,
-  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA). The Kitchen template card's `.container { margin: -1px }` over that 1 px border, snapped as GeckoView snaps it, makes it 83 device px where Chromium's 1.5 px border keeps 84: the device run's GeckoView draws a horizontal template card sized by its content at 83 (mushroom-template-cut-in-stack, s-mushroom-template-multiline_secondary-true), so the stack-in-card is 0.7 px further from Chrome's and closer to the panel's, 4.0 px in all (2026-12-01, fake HA)"
  },
  "s1/logbook-user": {
   "pixel": 0.0071,
