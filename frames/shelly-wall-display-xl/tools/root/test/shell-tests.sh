@@ -142,6 +142,27 @@ BUNDLE="" agent
 eq "overlays: a bundle without overlays removes the module" "$(ls "$T/mods")" ""
 rm -rf "$T"
 
+# overlays baked into the boot image (before any frame bundle is installed)
+fresh
+mkdir -p "$T/bootbin"
+cp "$ROOT_DIR/glassworks_agent.sh" "$T/bootbin/glassworks_agent.sh"
+printf 'HN-BOOT' > "$T/bootbin/hotspot-name.apk"; printf 'BS-BOOT' > "$T/bootbin/boot-strings.apk"
+M="$T/mods/glassworks_xl_overlays"
+PATH="$T/bin:/usr/bin:/bin" GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" \
+  GWA_MAGISK_BB="$T/busybox" GWA_OV_LIVE="$T/live" GWA_APP_DATA="$T/appdata" GWA_OV_TIMEOUT=5 \
+  GW_BUNDLE="" GW_SOURCE="boot" GW_DEV="" GWA_ONCE=1 \
+  "$SH" "$T/bootbin/glassworks_agent.sh" >/dev/null 2>&1 || true
+eq "overlays (boot): hotspot overlay from boot image" "$(cat "$M/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk")" HN-BOOT
+eq "overlays (boot): boot-strings overlay from boot image" "$(cat "$M/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk")" BS-BOOT
+rm -rf "$T"
+
+# kernel without IPv6 NAT (CONFIG_IP6_NF_NAT not set, as on the XL's RK3566 kernel)
+fresh
+printf '#!/bin/sh\nexit 1\n' > "$T/bin/ip6tables-save"; chmod +x "$T/bin/ip6tables-save"
+GWA_IP6_NAT=0 agent
+eq "portal (no ip6 nat): off without error" "$(prop sys.glassworks.portal.status)" off
+rm -rf "$T"
+
 # --- the update service ------------------------------------------------------------------------------------------
 PKG=dev.glassworks.shelly_xl
 update() {

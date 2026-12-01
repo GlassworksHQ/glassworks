@@ -47,6 +47,9 @@ class ShellyXlFrame(
     /** The STK3A5x, through Android's standard light sensor (it shows in the sensor service; Shelly's launcher reads it there). */
     override val light = AmbientLight("Glassworks.Screen")
 
+    /** RK3566 SoC thermal zone (`/sys/class/thermal/thermal_zone0/type` = `soc-thermal`, verified live). */
+    override val cpuThermalZone = "soc-thermal"
+
     /** A wall panel, held landscape. */
     override val orientation = Orientation.LANDSCAPE
 
@@ -55,8 +58,9 @@ class ShellyXlFrame(
     /** The relay pane's on/off and page. One instance per process, shared with [panes]. */
     override fun paneDefinitions(context: Context): List<PaneDefinition> = listOf(relay)
 
-    /** The relay pane on this run of the device. */
-    override fun panes(ctx: PaneContext, device: ScheduledExecutorService): List<Pane> = listOf(relay.pane(ctx, device))
+    /** The relay pane and the always-on CHT8305 climate sensors on this run of the device. */
+    override fun panes(ctx: PaneContext, device: ScheduledExecutorService): List<Pane> =
+        listOf(relay.pane(ctx, device), ClimateSensorsPane(ctx, device))
 
     override fun systemSettingsIntents() = listOf(Intent(Settings.ACTION_SETTINGS))
 

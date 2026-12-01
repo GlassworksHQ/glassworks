@@ -30,6 +30,7 @@ class ShellyXlFrameTest {
         val provides = json.getJSONArray("provides").let { a -> (0 until a.length()).map(a::getString).toSet() }
         assertEquals(provides, frame.provides.map { it.id }.toSet())
         assertTrue(Capability.RELAY in frame.provides)
+        assertEquals("soc-thermal", frame.cpuThermalZone)
     }
 
     @Test fun onlyTheXlGetsTheXlFrame() {

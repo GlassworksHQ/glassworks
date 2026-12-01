@@ -63,7 +63,7 @@ leave it installed so it can be turned back on.
 | Dimensions | 272.5 × 155.8 mm; 38.3 mm deep with the rear relay box |
 | Display | 10.1-inch capacitive touchscreen, 1280 × 800 |
 | Radio | Wi-Fi and Bluetooth LE (AIC8800). No Zigbee or Thread radio |
-| Sensors | Radar presence, Sensortek STK3A5x light sensor, a CHT8305 temperature and humidity sensor (listed in the device tree, not yet confirmed) |
+| Sensors | Radar presence, Sensortek STK3A5x light sensor, CHT8305 room temperature and humidity sensor |
 | Audio | Microphone array and stereo speakers (two Awinic AW88399 amplifiers) |
 | Extras | One latching mains relay, an external switch input, four bezel buttons and button LEDs |
 | Root method | RockUSB Loader through the top bezel button, then a patched boot image (planned) |
@@ -114,8 +114,8 @@ of the wall switch's two keys means closed, and which key the radar raises, are 
 ## The app and the root side
 
 The XL runs its own Glassworks app, `dev.glassworks.shelly_xl`: the core with Assist, timers, Sendspin,
-notifications, the Bluetooth proxy, diagnostics and the relay pane. The radar wakes the screen, and the light
-sensor drives auto brightness.
+notifications, the Bluetooth proxy, diagnostics, room temperature and humidity sensors (CHT8305), and the relay pane.
+The radar wakes the screen, and the light sensor drives auto brightness.
 
 The patched boot image adds a small root side, the [frame agent](../../docs/frame-agent.md), as on the Aqara S1
 Plus ([`tools/root/`](tools/root)):

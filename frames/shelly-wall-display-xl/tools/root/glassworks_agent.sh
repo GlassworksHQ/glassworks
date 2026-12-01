@@ -213,6 +213,14 @@ ip4_net() { # a.b.c.d prefix -> the network address (192.168.43.1 24 -> 192.168.
   echo "${ir_#.}"
 }
 portal_save() { if [ "$1" = 6 ]; then ip6tables-save -t nat; else iptables-save -t nat; fi; }
+# The XL's stock RK3566 kernel has CONFIG_IP_NF_NAT=y and no CONFIG_IP6_NF_NAT, so ip6tables' nat table does not
+# exist. Skip family 6 when /proc/net/ip6_tables_names is readable and omits "nat" (or GWA_IP6_NAT=0 in tests).
+portal_has_nat6() {
+  [ "${GWA_IP6_NAT:-}" = 0 ] && return 1
+  [ "${GWA_IP6_NAT:-}" = 1 ] && return 0
+  [ ! -r /proc/net/ip6_tables_names ] || grep -qx nat /proc/net/ip6_tables_names 2>/dev/null
+}
+portal_families() { if portal_has_nat6; then echo "4 6"; else echo "4"; fi; }
 
 # The rules for family $1 are in place for "$2": as many DNAT rules as wanted, each to the right address
 # and port on the right interface, and exactly one jump.
@@ -240,10 +248,10 @@ portal_ok() {
   [ "$(printf '%s\n' "$s_" | grep -c "^-A PREROUTING .*-j $PORTAL_CHAIN\$")" = 1 ]
 }
 
-portal_clear() { # removes everything of ours, both families (one read each when there is nothing). 1 when a
+portal_clear() { # removes everything of ours, every supported family (one read each when there is nothing). 1 when a
   # table couldn't be read, or our chain is still there afterwards: the caller tries again on its next check
   r_=0
-  for f_ in 4 6; do
+  for f_ in $(portal_families); do
     s_=$(portal_save $f_ 2>/dev/null) || { r_=1; continue; }
     case "$s_" in *"$PORTAL_CHAIN"*) ;; *) continue ;; esac
     printf '%s\n' "$s_" | grep "^-A PREROUTING .*-j $PORTAL_CHAIN\$" | while read -r l_; do
@@ -282,12 +290,13 @@ portal_check() {
     if portal_clear; then PORTAL_STATE=off; portal_say off; else portal_say "error: the rules could not be removed yet"; fi
     return 0
   fi
-  if portal_ok 4 "$w_" && portal_ok 6 "$w_"; then
+  ok6_=1; portal_has_nat6 && ok6_=0
+  if portal_ok 4 "$w_" && { [ $ok6_ = 1 ] || portal_ok 6 "$w_"; }; then
     # in place (also a new agent finding its predecessor's): kept as they are, no gap for the phones
     PORTAL_STATE=$w_; portal_say "on ${w_%% *}"
   else
     portal_clear
-    if portal_set 4 "$w_" && portal_set 6 "$w_" && portal_ok 4 "$w_" && portal_ok 6 "$w_"; then
+    if portal_set 4 "$w_" && { [ $ok6_ = 1 ] || portal_set 6 "$w_"; } && portal_ok 4 "$w_" && { [ $ok6_ = 1 ] || portal_ok 6 "$w_"; }; then
       PORTAL_STATE=$w_; portal_say "on ${w_%% *}"
     else
       # "off" only once the clear went through: else the next check, wanted or not, clears again
@@ -340,7 +349,8 @@ HN_PKG=dev.glassworks.shelly_xl.overlay.hotspotname
 hn_say() { setp $HN_STATUS "$1"; say "hotspot name: $1"; }
 ov_src() { # overlay file name -> where it comes from now, or nothing
   if [ -n "$DEV" ] && [ -f "$DIR/$1" ] && [ ! -L "$DIR/$1" ]; then echo "$DIR/$1"
-  elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/$1" ]; then echo "$RBUNDLE/$1"; fi
+  elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/$1" ]; then echo "$RBUNDLE/$1"
+  elif [ -n "$BOOT" ] && [ -f "$BOOT/$1" ] && [ ! -L "$BOOT/$1" ]; then echo "$BOOT/$1"; fi
 }
 ov_name() { case "$1" in hotspot-name.apk) echo GlassworksHotspotName ;; boot-strings.apk) echo GlassworksBootStrings ;; esac; }
 ov_apply() {

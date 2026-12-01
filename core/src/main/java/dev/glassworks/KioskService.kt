@@ -17,6 +17,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import dev.glassworks.frame.AgentCapability
+import dev.glassworks.frame.Capability
 import dev.glassworks.frame.ServiceWork
 import dev.glassworks.platform.Hotspot
 import dev.glassworks.platform.HotspotFailure
@@ -252,8 +253,11 @@ open class KioskService : Service() {
         val types = foreground.promote(
             micGranted = granted(Manifest.permission.RECORD_AUDIO),
             locationGranted = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION),
-            // Only on a device with a camera: the S1 has none, and its service stays as it was.
-            cameraGranted = granted(Manifest.permission.CAMERA) && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+            // Only when the frame declares a camera and Android has one: some boards (e.g. RK3566 with an external
+            // camera HAL) advertise FEATURE_CAMERA_ANY without a camera, while the frame's manifest omits the type.
+            cameraGranted = Capability.CAMERA in glassworks.frame.provides &&
+                granted(Manifest.permission.CAMERA) &&
+                packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
         )
         if (types != before) {
             Log.i("Glassworks", "foreground service types $types (${KioskForeground.names(types)}; location ${if (types and KioskForeground.LOCATION != 0) "on" else "off"})")
