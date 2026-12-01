@@ -234,6 +234,10 @@ class DeviceParityReportTest {
                 val vIdx = vs.indices.filter { si == null || vs[it].optInt("section") == si }
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
                 val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
+                // A masonry view's columns (each side's slot `column`, in slot order): slots pair up in order, column by
+                // column, so a card in another column pairs every card after it with another card, and the gates would
+                // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
+                val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) { cards += Card(id, width, b.name, null, null, notes + "no card on either side"); continue }
                 // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
@@ -297,7 +301,16 @@ class DeviceParityReportTest {
                     "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
                     // A live camera's frame is never the same twice, on either side: its card is never judged on pixels.
                     "it shows a live camera".takeIf { ParityCaseRoute.liveCamera(corpus, id) },
+                    // HA's masonry view kept a card where a size that answered past HA's 500 ms put it, even after the
+                    // probe had it lay the view out again (lib/devicepage.mjs, masonrySettle): the web capture is a layout
+                    // of that timeout, not of the cards.
+                    masonryOff(wd).takeIf { si == null && it > 0 }?.let { "HA's masonry view never placed $it card(s) where their real sizes put them (${wd.optInt("masonryRelayouts")} re-layouts)" },
                 ).joinToString("; ").ifEmpty { null }
+                if (columnFinding != null && slotFinding == null) {
+                    notes += "the gates aren't scored: slots pair up in order, and the columns differ"
+                    cards += Card(id, width, b.name, null, image, notes, finding = columnFinding, unsettled = unsettled)
+                    continue
+                }
                 cards += Card(id, width, b.name, gates, image, notes, finding = slotFinding, unsettled = unsettled)
             }
         }
@@ -331,6 +344,22 @@ class DeviceParityReportTest {
         if (errors.isNotEmpty()) println("Vitro device parity: failing:\n" + errors.joinToString("\n"))
         if (errors.isNotEmpty()) throw AssertionError("Vitro device parity: ${errors.size} card(s) couldn't be compared or differ in a way ${knownFile.name} doesn't list:\n" + errors.joinToString("\n"))
     }
+
+    /**
+     * Where a masonry view's columns differ: each side's slots' `column` (HA's from the web probe, Vitro's from its
+     * dump), in slot order, when both sides give every slot one; null when they agree or either side has none.
+     */
+    private fun masonryColumns(ws: List<JSONObject>, wIdx: List<Int>, vs: List<JSONObject>, vIdx: List<Int>): String? {
+        if (wIdx.size != vIdx.size || wIdx.isEmpty()) return null
+        if (!wIdx.all { ws[it].has("column") } || !vIdx.all { vs[it].has("column") }) return null
+        val web = wIdx.map { ws[it].getInt("column") + 1 }
+        val vitro = vIdx.map { vs[it].getInt("column") + 1 }
+        if (web == vitro) return null
+        return "the masonry columns differ: the web's cards sit in columns ${web.joinToString(",")}, Vitro's in ${vitro.joinToString(",")}"
+    }
+
+    /** Cards HA's masonry views left away from where their real sizes put them, in the web dump (lib/devicepage.mjs). */
+    private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
     private fun profiles(pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float): List<Pair<String, Pair<Double, Double>>> =

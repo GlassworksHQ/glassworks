@@ -48,6 +48,17 @@ object VitroDump {
         return true
     }
 
+    /** Each card of a masonry view and the index of its column, as the web probe gives HA's (`column`); empty elsewhere. */
+    fun masonryColumns(viewRoot: View): Map<View, Int> {
+        val row = all(viewRoot).filterIsInstance<MasonryColumnsLayout>().firstOrNull() ?: return emptyMap()
+        val out = HashMap<View, Int>()
+        for (c in 0 until row.childCount) {
+            val col = row.getChildAt(c) as? ViewGroup ?: continue
+            for (k in 0 until col.childCount) out[col.getChildAt(k)] = c
+        }
+        return out
+    }
+
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
     fun slots(viewRoot: View): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
@@ -202,20 +213,22 @@ object VitroDump {
             .put("view", d.view.javaClass.simpleName)
     }
 
-    /** The whole dump: {slots: [{x, y, w, h, type, section}], texts: [...], px: true}, screen px. */
+    /** The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], px: true}, screen px. */
     fun dump(root: View, density: Float): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
         val texts = JSONArray()
         val described = JSONArray()
         if (vv != null) {
+            val columns = masonryColumns(vv)
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair
                 val at = screen(v)
                 // A card in an island is drawn by its own web page (GeckoView inside Vitro): its texts aren't views.
                 val island = all(v).any { it.javaClass.simpleName == "WebIslandCardView" }
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
-                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island))
+                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island)
+                    .apply { columns[v]?.let { put("column", it) } })
                 for (d in drawnTexts(v)) run(d, i, density)?.let(texts::put)
                 // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
                 // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
