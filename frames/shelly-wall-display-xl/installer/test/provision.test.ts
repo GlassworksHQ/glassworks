@@ -17,6 +17,7 @@ describe('provision', () => {
     expect(at(/^pm install -r -g /)).toBeGreaterThanOrEqual(0);
     expect(a.cmds).toContain(`pm grant ${PKG} android.permission.RECORD_AUDIO`);
     expect(a.cmds).toContain(`dpm set-active-admin ${XL_APP.admin}`);
+    expect(a.cmds).toContain(`dpm set-device-owner ${XL_APP.admin}`);
     for (const p of VENDOR_APPS) expect(a.cmds).toContain(`pm disable-user --user 0 ${p}`);
     expect(at(/^cmd package set-home-activity dev\.glassworks\.shelly_xl\/dev\.glassworks\.shellyxl\.Launcher$/)).toBeGreaterThan(at(/disable-user --user 0 cloud\.shelly\.placeholder/));
     expect(at(/^am start -n dev\.glassworks\.shelly_xl\/dev\.glassworks\.MainActivity/)).toBeGreaterThan(at(/set-home-activity/));

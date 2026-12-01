@@ -35,6 +35,10 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'glassworks', stage: 'install' }));
   o.onPhase?.({ step: 'home' });
   await grantPermissions(r, XL_APP);
+  // Android 11 restricts WifiManager.addNetwork() to the device owner (SYSTEM_ALERT_WINDOW is no longer enough, unlike
+  // Android 10). Stock Blake has zero accounts and device_admin enabled, so Improv joins Wi-Fi directly without waiting
+  // on suggestions; `remove_admin` clears device owner on Undo.
+  if (XL_APP.admin) await r.try(`dpm set-device-owner ${XL_APP.admin}`);
   r.step('Shelly\'s launcher');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
   r.step('Home screen');

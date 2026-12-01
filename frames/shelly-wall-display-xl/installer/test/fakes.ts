@@ -143,7 +143,7 @@ export class FakeXlAndroid implements PanelShell {
       const stargate = this.disabled.has('cloud.shelly.stargate') ? 'com.android.settings/.FallbackHome' : 'cloud.shelly.stargate/.MainActivity';
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.home ?? stargate}\n`);
     }
-    if (cmd.startsWith('dpm set-active-admin')) { this.admin = true; return ok(); }
+    if (cmd.startsWith('dpm set-active-admin') || cmd.startsWith('dpm set-device-owner')) { this.admin = true; return ok(); }
     if (cmd.includes('remove_admin')) { this.admin = false; return ok('Starting: Intent\n'); }
     if (cmd === 'dumpsys device_policy') return ok(this.admin ? `Admin: ${PKG}/dev.glassworks.AdminReceiver\n` : '');
     if (cmd === 'date +%s') return ok(`${Math.floor(Date.now() / 1000)}\n`);
