@@ -51,6 +51,10 @@ On each dashboard, Clarity tests the things you actually do on a wall panel:
 - **Live camera streams** — how quickly the first frame appears and how smoothly video plays
 - **Cold restart time** back to a usable dashboard
 
+![An Aqara Panel Hub S1 Plus on the bench running Clarity's heavy reference dashboard over USB, with four live SMPTE test-pattern camera streams](./s1-clarity.webp)
+
+![A Google Pixel Tablet running Clarity's automated scroll test across the heavy reference dashboard](./pixel-tablet-scroll.webp)
+
 ## Built to be hard to game
 
 A benchmark only matters if people trust it, so we set a few strict ground rules from the start:
