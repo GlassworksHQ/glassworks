@@ -412,6 +412,22 @@
   "missingText": 0,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 3.2 px taller (2026-11-30, fake HA, #1235)"
  },
+ "tablet/more-info-update-notes": {
+  "pixel": 0,
+  "bounds": 17.0,
+  "font": 0.2,
+  "missingText": 0,
+  "region": 0,
+  "reason": "GeckoView's `line-height: normal` (#1235): the update dialog's notes are HA Markdown, whose lines Vitro now sets on Android Roboto's 1.32 em typo line as GeckoView does, against the 1.17 em hhea line of the Chromium reference, so the dialog is taller by the notes' lines. More Info isn't drawn on the device run yet (#1258), so this is from the host only (2026-12-01, fake HA)"
+ },
+ "tablet/more-info-update-skipped": {
+  "pixel": 0,
+  "bounds": 3.8,
+  "font": 0,
+  "missingText": 0,
+  "region": 0,
+  "reason": "GeckoView's `line-height: normal` (#1235): the update dialog's notes are HA Markdown, whose lines Vitro now sets on Android Roboto's 1.32 em typo line as GeckoView does, against the 1.17 em hhea line of the Chromium reference, so the dialog is taller by the notes' lines. More Info isn't drawn on the device run yet (#1258), so this is from the host only (2026-12-01, fake HA)"
+ },
  "tablet/markdown-basic": {
   "pixel": 0.0394,
   "bounds": 7.2,
