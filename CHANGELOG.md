@@ -112,6 +112,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's Mushroom cards line up with Home Assistant's.** With Vitro on, an armed alarm card's Disarm button fills
+  the row instead of leaving a gap where the arm buttons were. A light card's brightness bar fills as far as
+  Mushroom's does (a 5 % light shows a sliver, not a twentieth), and a climate card in a narrow space shows both ends
+  of a heat/cool range side by side. Names and states in a narrow card show their first letters instead of a lone
+  "…", the icon and controls sit where Home Assistant puts them, and a template card with nothing to show takes no
+  room.
 - **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
   half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
   until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it

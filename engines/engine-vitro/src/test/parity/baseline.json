@@ -210,11 +210,11 @@
  },
  "s1/r-wall-panel": {
   "pixel": 0.012,
-  "bounds": 2.7,
+  "bounds": 4.0,
   "font": 0,
   "missingText": 0,
   "region": 0.05,
-  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA) Mushroom's content box as GeckoView snaps it (#1286) moves each two-row Mushroom card's icon and controls a device px down, so the panel is 4.0 px taller than Chrome's in all (2026-12-01, fake HA)"
  },
  "mirror/r-wall-panel": {
   "pixel": 0.0065,
