@@ -132,6 +132,32 @@ test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", 
   }
 });
 
+test("formatsPending: HA's number formatter against its own locale", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<home-assistant></home-assistant>');
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    // A German profile whose formatter was built for English, as HA's page kept it: pending. Then rebuilt: not.
+    const set = (fmt) => page.evaluate((f) => {
+      document.querySelector('home-assistant').hass = {
+        locale: { language: 'de', number_format: 'decimal_comma' },
+        formatEntityState: (s) => `${new Intl.NumberFormat(f, { minimumFractionDigits: 1 }).format(+s.state)} ${s.attributes.unit_of_measurement}`,
+      };
+    }, fmt);
+    await set('en-US');
+    let r = await page.evaluate(probe);
+    assert.equal(r.formatsPending, 1);
+    assert.equal(r.formatLocale.language, 'de');
+    await set('de');
+    r = await page.evaluate(probe);
+    assert.equal(r.formatsPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("loaded: HA's view drawn, with or without cards", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

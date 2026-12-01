@@ -49,6 +49,29 @@
     // first here moved a race in HA's number formats on a later screen, so the load order stays HA's: once card-mod is
     // in, a card that has a card_mod config and no card-mod attached gets card-mod's own hook (the one its patched
     // hui-card runs for every card made after it loads), once. The probe's cardModPending waits for it.
+    // HA builds its number formatters asynchronously each time its locale changes (the profile's language and number
+    // format arrive after the page starts), from the locale of that moment, and a page can keep the ones built for the
+    // locale before: a German profile's page then formats "3.4 °C" while every other text is German (CI, and locally
+    // 3 runs of 3 in one screen order: the page's locale read de and decimal_comma, its formatter "1,234.5 W"). When a
+    // made-up sensor's 1234.5 W, formatted by HA, isn't what its own locale says (the probe's formatsPending, the same
+    // check), HA's own rebuild runs again, at most once every 2 s. Timed by performance.now(): the run sets the clock
+    // back to the fake's instant every 20 s, and a Date.now() throttle then held the rebuild off through a capture.
+    let rebuilt = -1e9;
+    setInterval(() => {
+      const ha = document.querySelector('home-assistant');
+      const h = ha && ha.hass;
+      const loc = h && h.locale;
+      if (!loc || loc.number_format === 'none' || typeof h.formatEntityState !== 'function' || typeof ha._updateFormatFunctions !== 'function') return;
+      if (performance.now() - rebuilt < 2000) return;
+      try {
+        const byFormat = { comma_decimal: ['en-US', 'en'], decimal_comma: ['de', 'es', 'it'], space_comma: ['fr', 'sv', 'cs'], quote_decimal: ['de-CH'], system: undefined };
+        const want = new Intl.NumberFormat(loc.number_format in byFormat ? byFormat[loc.number_format] : loc.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(1234.5);
+        const got = String(h.formatEntityState({ entity_id: 'sensor.gw_format_probe', state: '1234.5', attributes: { unit_of_measurement: 'W' }, last_changed: '', last_updated: '', context: { id: '' } }));
+        if (got.includes(want)) return;
+        rebuilt = performance.now();
+        ha._updateFormatFunctions();
+      } catch (err) { /* HA isn't up yet */ }
+    }, 500);
     const modded = new WeakSet();
     setInterval(() => {
       if (!customElements.get('card-mod')) return;
