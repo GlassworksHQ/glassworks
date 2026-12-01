@@ -405,6 +405,27 @@ Both dumps also say where each chart draws (`charts`): the web side gives every 
 
 HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/inter.mjs`, the same pinned file): the parity extension adds it as a font face from `device.mjs`. Android has no Inter, so without it GeckoView drew a theme that names Inter (Vitro Glass) in Roboto, and every text of those cases differed by the font alone.
 
+### Every card at a whole device pixel
+
+Before each screenshot, the capture moves every card on HA's page to the nearest whole device pixel (`align` in `lib/devicepage.mjs`, which `device.mjs` sends with every capture probe). The offset is less than a device pixel. It's an inline `position: relative` offset on the card's grid cell (HA's `.card`, already relative) or on a masonry view's card. That moves where the card paints and leaves every other box where it was.
+
+Why: GeckoView snaps what it draws to device pixels where it lands on the page. A card whose cell sits at y + 0.6 device px (the canvas is at density 1.5, and the cards above it can be any height) draws its icon or label a pixel off from the same card at a whole pixel. Vitro's views always sit at whole pixels. The comparison crops each side at its card's box, rounded to a whole pixel, so the content that snapped the other way showed up as a difference in Vitro.
+
+The full `exp/vitro` push run of 2026-12-01 (5,110 compared cards) shows it. In 2,016 of them the web card's y was fractional (in steps of 0.025 device px, Gecko's 1/60 CSS px at 1.5). The x was whole in every card, since the widths and gaps are whole on this canvas.
+
+| Cases | At a whole y | At a fractional y |
+|---|---|---|
+| Mushroom entity chips (`m-mushroom-chip-entity-*`, 88 cards) | 24 cards, ink 0 in every one | 64 cards at y + 0.575, 0.6 or 0.85, ink 2.3–30%; 24 failed ink. Vitro's icon 1 px low and its label 1 px high in every one |
+| `s-heading-icon-mdi-lamp` | w498, ink 0 | w150, w324, w672 (y + 0.75, 0.6, 0.6): ink 27% |
+| `markdown-cardmod-has` | none | w324, w672 (y + 0.65) failed, ink 25–29%; w150, w498 (y + 0.375, 0.725) matched |
+| `ha2611-sensor-graph-quiet` | none | w324, w672 (y + 0.7) failed, ink 27–37%; w150, w498 (y + 0.55, 0.45) matched |
+
+Not every fraction fails. Whether it does depends on where each element inside the card lands, as each one snaps to its own position. But every card that differed only by its position matched at a whole pixel. On an emulator, seven of these cases (28 cards) were drawn twice on one screen. Without the alignment, 8 cards sat at y + 0.2 or 0.8, and `ha2611-sensor-graph-quiet` at w498 failed with 29.7% ink. With it, all 28 sat at whole pixels, the same 8 were the ones moved, and that card drew ink 0. Every card matched. A fair comparison needs both sides at a whole pixel, since where a card lands on a dashboard is arbitrary.
+
+How the offset holds: the probe runs before and after every screenshot, and the run keeps a screenshot only when both probes agree on where the cards are and the screenshot matches the one before it. A card moved by the probe before a screenshot changes that screenshot, so the run waits for the next ones. Each probe takes each card from where it is at that moment, so a layout that changes later (an island growing above) is aligned again. A card pinned out of the flow (card-mod's `position: fixed`) or given an offset by its own styles isn't moved.
+
+The history graph cards (`history-graph-*`, `s-history-graph-*`) aren't this. In the same run, the 34 at a whole y had a median ink of 23.5% (24 over the gate), and the 46 at a fractional y 16% (33 over). Whatever offsets their lines, it isn't the card's position.
+
 ### The strict gates
 
 `ParityGates` holds them, as pure functions the host harness can use too:
