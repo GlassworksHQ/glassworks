@@ -8,6 +8,8 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroFonts.Face
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
+import dev.glassworks.engine.vitro.ui.cssFontFeatures
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -41,6 +43,19 @@ class VitroFontsTest {
         assertEquals(Face.INTER, VitroFonts.faceFor(theme("""{"ha-font-family-body": "Inter, sans-serif"}""")))
         assertEquals(Face.INTER, VitroFonts.faceFor(theme("""{"primary-font-family": "Inter"}""")))
         assertEquals(Face.SYSTEM, VitroFonts.faceFor(theme("""{"ha-font-family-body": "Roboto", "primary-font-family": "Inter"}""")))
+    }
+
+    @Test
+    fun anyLetterSpacingTurnsOptionalLigaturesOff() {
+        // Gecko drops `liga` and `clig` for any letter-spacing but zero; Minikin only past 0.03 em.
+        assertEquals(null, cssFontFeatures(null, 0f))
+        assertEquals(NO_OPTIONAL_LIGATURES, cssFontFeatures(null, 0.1f / 16f))
+        assertEquals(NO_OPTIONAL_LIGATURES, cssFontFeatures(null, -0.012f))
+        // A text's own features come after, so they win where they name the same one, and stay when spacing goes.
+        assertEquals("$NO_OPTIONAL_LIGATURES, tnum", cssFontFeatures("tnum", 0.1f / 14f))
+        assertEquals("$NO_OPTIONAL_LIGATURES, tnum", cssFontFeatures("$NO_OPTIONAL_LIGATURES, tnum", 0.4f / 12f))
+        assertEquals("tnum", cssFontFeatures("$NO_OPTIONAL_LIGATURES, tnum", 0f))
+        assertEquals(null, cssFontFeatures(NO_OPTIONAL_LIGATURES, 0f))
     }
 
     @Test
