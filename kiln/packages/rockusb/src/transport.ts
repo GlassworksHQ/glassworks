@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+/// <reference types="w3c-web-usb" preserve="true" />
+// Copyright (c) 2026 Glassworks contributors
+//
+// A bulk IN/OUT pair for the Rockchip RockUSB Loader protocol. WebUSB in the browser; simulated
+// devices in the tests. RockUSB rides on the standard USB Mass Storage Bulk-Only Transport, so the
+// transport only needs to move opaque byte buffers in and out of one bulk endpoint pair; the CBW,
+// data and CSW framing lives in protocol.ts.
+
+/** The one thing the protocol needs of a device: move bytes over a bulk IN/OUT endpoint pair. */
+export interface RockUsbTransport {
+  /** Sends all of `data` on the bulk OUT endpoint (may be split across several USB transfers). */
+  bulkOut(data: Uint8Array, timeoutMs?: number): Promise<void>;
+  /** Receives exactly `length` bytes from the bulk IN endpoint. */
+  bulkIn(length: number, timeoutMs?: number): Promise<Uint8Array>;
+  close(): Promise<void>;
+}
+
+/** Rockchip's USB vendor id; every Loader and MaskROM device enumerates under it. */
+export const ROCKCHIP_VID = 0x2207;
+
+/**
+ * Product ids seen for the Loader/MaskROM stages across the common SoC families. The low 32 MiB of
+ * a RockUSB session looks the same on all of them, so Kiln only needs the vendor id to find a
+ * device; these are here so a WebUSB request filter can be as narrow or as wide as the caller likes.
+ */
+export const ROCKUSB_PIDS = [0x110a, 0x281a, 0x290a, 0x300a, 0x310a, 0x320a, 0x330a, 0x350a] as const;
+
+/** A `USBDeviceFilter` (or an array of them) for `navigator.usb.requestDevice`. */
+export function rockUsbFilters(): USBDeviceFilter[] {
+  return [{ vendorId: ROCKCHIP_VID }];
+}
+
+/** Whether a device is on Rockchip's vendor id (a Loader or MaskROM stage). */
+export function isRockchip(device: USBDevice): boolean {
+  return device.vendorId === ROCKCHIP_VID;
+}
+
+/** Same spirit as the FEL transport's 10 s: one 64 KiB LBA transfer at the slowest seen speed is ~1 s. */
+export const DEFAULT_TIMEOUT_MS = 10_000;
+
+function withTimeout<T>(p: Promise<T>, what: string, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  const timer = new Promise<never>((_, reject) => {
+    t = setTimeout(() => reject(new Error(`USB ${what} timed out after ${ms / 1000} s`)), ms);
+  });
+  return Promise.race([p, timer]).finally(() => clearTimeout(t));
+}
+
+/**
+ * Opens a WebUSB device and claims the one vendor-specific interface that has a bulk IN + bulk OUT
+ * endpoint pair (the RockUSB storage interface; interface class 0xff). Wraps `transferOut` and
+ * `transferIn` as a {@link RockUsbTransport}.
+ */
+export class WebUsbRockUsb implements RockUsbTransport {
+  private constructor(
+    readonly device: USBDevice,
+    private readonly ifaceNumber: number,
+    private readonly epIn: number,
+    private readonly epOut: number,
+    private readonly maxOut: number,
+  ) {}
+
+  static async open(device: USBDevice, maxOut = 64 * 1024): Promise<WebUsbRockUsb> {
+    if (!device.opened) await device.open();
+    if (device.configuration === null) await device.selectConfiguration(1);
+    const ifaces = device.configuration?.interfaces ?? [];
+    for (const iface of ifaces) {
+      for (const alt of iface.alternates) {
+        if (alt.interfaceClass !== 0xff) continue;
+        const bulk = alt.endpoints.filter((e) => e.type === 'bulk');
+        const epIn = bulk.find((e) => e.direction === 'in')?.endpointNumber;
+        const epOut = bulk.find((e) => e.direction === 'out')?.endpointNumber;
+        if (epIn === undefined || epOut === undefined) continue;
+        await device.claimInterface(iface.interfaceNumber);
+        if (alt.alternateSetting !== iface.alternate.alternateSetting) {
+          await device.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting);
+        }
+        return new WebUsbRockUsb(device, iface.interfaceNumber, epIn, epOut, maxOut);
+      }
+    }
+    throw new Error('this USB device has no vendor-specific bulk IN/OUT interface (not in RockUSB mode?)');
+  }
+
+  async bulkOut(data: Uint8Array, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<void> {
+    let off = 0;
+    do {
+      const chunk = data.subarray(off, Math.min(off + this.maxOut, data.length));
+      const r = await withTimeout(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs);
+      if (r.status !== 'ok') throw new Error(`USB write failed (${r.status})`);
+      if (r.bytesWritten === 0 && chunk.length > 0) throw new Error('USB write sent nothing');
+      off += r.bytesWritten;
+    } while (off < data.length);
+  }
+
+  async bulkIn(length: number, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Uint8Array> {
+    const buf = new Uint8Array(length);
+    let got = 0;
+    while (got < length) {
+      const r = await withTimeout(this.device.transferIn(this.epIn, length - got), 'read', timeoutMs);
+      if (r.status !== 'ok' || !r.data) throw new Error(`USB read failed (${r.status})`);
+      const part = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+      if (part.length === 0) continue; // a zero-length packet just ends a transfer; keep reading
+      buf.set(part.subarray(0, length - got), got);
+      got += part.length;
+    }
+    return buf;
+  }
+
+  async close(): Promise<void> {
+    try { await this.device.releaseInterface(this.ifaceNumber); } catch { /* may already be gone */ }
+    try { await this.device.close(); } catch { /* re-enumerates on reset */ }
+  }
+}
+
+/** Opens a RockUSB WebUSB device. Kept as a plain function to match the FEL module's shape. */
+export async function openWebUsbRockUsb(device: USBDevice, maxOut = 64 * 1024): Promise<RockUsbTransport> {
+  return WebUsbRockUsb.open(device, maxOut);
+}
