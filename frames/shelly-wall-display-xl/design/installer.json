@@ -45,7 +45,7 @@
     "recoverySteps": [
       "**Unplug the panel's USB-C cable**, so it's off.",
       "**Hold the top end of the upper bezel button**, right by the top LED on the right of the screen.",
-      "**Plug the USB-C cable back in** from this computer while you hold it.",
+      "**Plug the USB-C to USB-A cable back in** from this computer while you hold it (avoid USB-C to USB-C, which can brown out the panel).",
       "**Let go after about 2 seconds.** The screen stays dark, which is normal."
     ],
     "felPick": "Rockchip Loader (2207:350a)",
@@ -96,7 +96,7 @@
   },
   "picker": {
     "needs": [
-      "A USB-C data cable, plugged straight into this computer",
+      "A USB-C to USB-A data cable (USB-C to USB-C cables can brown out the panel)",
       "Nothing to open: the top bezel button starts the installer"
     ],
     "wayBack": "Kiln backs up the panel before it writes anything. Undo puts its original software back.",
