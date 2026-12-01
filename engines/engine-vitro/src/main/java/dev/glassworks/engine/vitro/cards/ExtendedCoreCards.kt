@@ -1161,6 +1161,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val addRow: LinearLayout
     private val plus: View
 
+    /** Each wrapping row ([itemRow]) and its texts, for [wrapRows]; declared before `init`, which renders the first rows. */
+    private val rowTexts = HashMap<View, RowTexts>()
+
     /**
      * hui-todo-list-card's `unavailable`: the list is unavailable or unknown, and every control on it is disabled (the
      * add field and its button, each row and its checkbox, drawn at half opacity) until it's back.
@@ -1645,8 +1648,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** A wrapping row's texts ([itemRow]), whose lines [wrapRows] counts once they're measured. */
     private class RowTexts(val summary: TextView, val description: TextView?, val due: TextView?)
-
-    private val rowTexts = HashMap<View, RowTexts>()
 
     /**
      * Each wrapping row's height from the lines its texts take at the card's width, as HA's rows grow with their wrapped

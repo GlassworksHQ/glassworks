@@ -112,6 +112,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's light, to-do list, alarm panel, entity and area cards match Home Assistant's.** With Vitro on, a light
+  card in a narrow column shrinks its brightness ring to fit, as Home Assistant's does, instead of keeping it full size
+  and making the card taller. A to-do item with a due date wraps its name and due time onto more lines in a narrow
+  card instead of cutting them short. The alarm panel's arm and disarm buttons use Home Assistant's lighter button
+  colors, an unavailable light's icon on an entity card turns grey, and a compact area card's icon sits where Home
+  Assistant puts it.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
