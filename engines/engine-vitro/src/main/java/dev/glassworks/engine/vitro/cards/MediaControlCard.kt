@@ -130,12 +130,14 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         controls.addView(start, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         controls.addView(end, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name. Its
-        // left 12 px reach into the player's padding, where nothing clips it in HA: the rows around it don't either,
-        // or a narrow card's power icon (28 px in a 40 px button, 6 px of it left of the row) lost its left edge.
+        // left 12 px reach into the player's 16 px padding, where nothing clips it in HA. Android clips a child to its
+        // parent's padding by default (`clipToPadding`), so a narrow card's power icon (28 px in a 40 px button, 6 px
+        // of it left of the row) lost its left edge; nor may the rows around it clip it to their bounds.
         titleControls.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = -ctx.px(12f) })
         titleControls.clipChildren = false
         lower.clipChildren = false
         player.clipChildren = false
+        player.clipToPadding = false
         lower.addView(titleControls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         lower.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(8f)))
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

@@ -276,6 +276,7 @@ class MediaControlCardTest {
         var p = controls.parent as ViewGroup
         while (p !== c) {
             assertFalse("${p.javaClass.simpleName} clips the controls", p.clipChildren)
+            assertFalse("${p.javaClass.simpleName} clips the controls to its padding", p.clipToPadding && p.paddingLeft > 0)
             p = p.parent as ViewGroup
         }
     }
