@@ -16,17 +16,6 @@
   "region": 0.43,
   "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
  },
-<<<<<<< HEAD
- "mirror/clock-date": {
-  "pixel": 0.0521,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.13,
-  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
- },
-=======
->>>>>>> origin/exp/vitro
  "mirror/clock-weather-card": {
   "pixel": 0.1811,
   "bounds": 108.4,
@@ -51,23 +40,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
-<<<<<<< HEAD
- "mirror/markdown-cardmod-has": {
-  "pixel": 0.0486,
-  "bounds": 2.5,
-  "font": 0.3,
-  "missingText": 0,
-  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%); and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.5 px taller (2026-11-30, fake HA, #1235)"
- },
- "mirror/media-control": {
-  "pixel": 0.0202,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "reason": "at 1.5x: the 1 px border and the controls' icon edges (2.0%); the idle card's layout, colors and artwork placeholder match (the tablet matches) (2026-11-25, fake HA, after #822)"
- },
-=======
->>>>>>> origin/exp/vitro
  "mirror/mini-graph-card": {
   "pixel": 0.2173,
   "bounds": 48.2,
@@ -132,17 +104,6 @@
   "region": 0.59,
   "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
  },
-<<<<<<< HEAD
- "s1/clock-date": {
-  "pixel": 0.0521,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.13,
-  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
- },
-=======
->>>>>>> origin/exp/vitro
  "s1/clock-weather-card": {
   "pixel": 0.1811,
   "bounds": 108.4,
@@ -215,17 +176,6 @@
   "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
-<<<<<<< HEAD
- "s1/locale-fr-clock": {
-  "pixel": 0.0565,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
- },
-=======
->>>>>>> origin/exp/vitro
  "s1/logbook-user": {
   "pixel": 0.0071,
   "bounds": 0,
@@ -234,69 +184,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
-<<<<<<< HEAD
- "s1/m-alarm-panel-alarm-control-panel-disarmed-no-code": {
-  "pixel": 0.022,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "sub-pixel text: the name and state are the same text, size and place, and differ only in Chromium's and Skia's glyph antialiasing over a long name (2026-11-26, fake HA, state matrix)"
- },
- "s1/m-bubble-state-wrap-sensor-long-name": {
-  "pixel": 0.0631,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.23,
-  "reason": "Bubble's scrolling_effect: false name wraps onto two lines one word earlier in HA: Chrome's Roboto 13 px / 600 runs ~1.3% wider than Robolectric's, so the break moves (same font drift as the gauge's bold text); layout, colors and the second line match (2026-11-26, fake HA)"
- },
- "s1/m-entity-binary-sensor-unavailable": {
-  "pixel": 0.022,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
- },
- "s1/m-entity-sensor-unknown": {
-  "pixel": 0.0205,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
- },
- "s1/m-gauge-sensor-unknown": {
-  "pixel": 0.0215,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
- },
- "s1/m-tile-vertical-light-long-name": {
-  "pixel": 0.0203,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "sub-pixel text: both cut the long name at the same character ('Upstairs Guest Bedroom Reading …'); the centered line sits 1.3 px apart since Vitro lays its letter-spaced text out on linear advances (2026-11-29, fake HA)"
- },
- "s1/markdown-cardmod-has": {
-  "pixel": 0.0486,
-  "bounds": 2.5,
-  "font": 0.3,
-  "missingText": 0,
-  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%); and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.5 px taller (2026-11-30, fake HA, #1235)"
- },
- "s1/media-control": {
-  "pixel": 0.0202,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "reason": "at 1.5x: the 1 px border and the controls' icon edges (2.0%); the idle card's layout, colors and artwork placeholder match (the tablet matches) (2026-11-25, fake HA, after #822)"
- },
-=======
->>>>>>> origin/exp/vitro
  "s1/mini-graph-card": {
   "pixel": 0.2173,
   "bounds": 48.2,
@@ -417,17 +304,6 @@
   "region": 0.59,
   "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
  },
-<<<<<<< HEAD
- "tablet/clock-date": {
-  "pixel": 0.0461,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.15,
-  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
- },
-=======
->>>>>>> origin/exp/vitro
  "tablet/clock-weather-card": {
   "pixel": 0.1772,
   "bounds": 108.5,
@@ -444,17 +320,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
-<<<<<<< HEAD
- "tablet/markdown-cardmod-has": {
-  "pixel": 0.0464,
-  "bounds": 2.9,
-  "font": 0.2,
-  "missingText": 0,
-  "region": 0.03,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent; and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.8 px taller (2026-11-30, fake HA, #1235)"
- },
-=======
->>>>>>> origin/exp/vitro
  "tablet/mini-graph-card": {
   "pixel": 0.213,
   "bounds": 47.7,
@@ -494,295 +359,28 @@
   "missingText": 2,
   "region": 0.54,
   "reason": "Mushroom's media card while playing with use_media_info: HA shows the title, artist and volume, the controls in one row with a volume button; Vitro drops the info row and draws the controls as three big buttons over a volume slider (2026-11-25, fake HA)"
-<<<<<<< HEAD
  },
- "tablet/mushroom-person": {
-  "pixel": 0.0657,
-  "bounds": 0,
-  "font": 0,
+ "mirror/markdown-cardmod-has": {
+  "pixel": 0.0486,
+  "bounds": 2.5,
+  "font": 0.3,
   "missingText": 0,
-  "region": 0.48,
-  "reason": "Mushroom's person card with use_entity_picture: HA draws the person's picture in the icon circle with the home badge; Vitro draws the plain account icon (the picture isn't loaded) (2026-11-25, fake HA)"
+  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%); and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.5 px taller (2026-11-30, fake HA, #1235)"
  },
- "s1/x-sections-island-cardmod-dark": {
-  "pixel": 0.0215,
-  "bounds": 0.0,
-  "font": 0.0,
+ "s1/markdown-cardmod-has": {
+  "pixel": 0.0486,
+  "bounds": 2.5,
+  "font": 0.3,
   "missingText": 0,
-  "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.15% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's card_mod surface, slot and height match HA's"
+  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%); and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.5 px taller (2026-11-30, fake HA, #1235)"
  },
- "s1/x-sections-island-cardmod-light": {
-  "pixel": 0.0244,
-  "bounds": 0.0,
-  "font": 0.0,
+ "tablet/markdown-cardmod-has": {
+  "pixel": 0.0464,
+  "bounds": 2.9,
+  "font": 0.2,
   "missingText": 0,
-  "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.44% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's card_mod surface, slot and height match HA's"
- },
- "s1/s-mushroom-climate-fill_container-true": {
-  "pixel": 0.04,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-icon_type-entity-picture": {
-  "pixel": 0.04,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-icon_type-none": {
-  "pixel": 0.04,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-primary_info-last-changed": {
-  "pixel": 0.0201,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-primary_info-last-updated": {
-  "pixel": 0.0201,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-primary_info-state": {
-  "pixel": 0.0315,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-secondary_info-last-changed": {
-  "pixel": 0.0337,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-secondary_info-last-updated": {
-  "pixel": 0.0337,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-secondary_info-name": {
-  "pixel": 0.0447,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-climate-secondary_info-none": {
-  "pixel": 0.0268,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-cover-fill_container-true": {
-  "pixel": 0.0213,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-cover-icon_type-entity-picture": {
-  "pixel": 0.0213,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-cover-icon_type-none": {
-  "pixel": 0.0213,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-cover-primary_info-state": {
-  "pixel": 0.0239,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-cover-secondary_info-name": {
-  "pixel": 0.0213,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-entity-secondary_info-last-changed": {
-  "pixel": 0.0303,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-entity-secondary_info-last-updated": {
-  "pixel": 0.0303,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-entity-secondary_info-name": {
-  "pixel": 0.0308,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-fill_container-true": {
-  "pixel": 0.026,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-icon_animation-true": {
-  "pixel": 0.026,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-icon_type-entity-picture": {
-  "pixel": 0.026,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-icon_type-none": {
-  "pixel": 0.026,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-secondary_info-last-changed": {
-  "pixel": 0.0374,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-secondary_info-last-updated": {
-  "pixel": 0.0374,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-secondary_info-name": {
-  "pixel": 0.0365,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-fan-secondary_info-none": {
-  "pixel": 0.0251,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-light-secondary_info-last-changed": {
-  "pixel": 0.0303,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-light-secondary_info-last-updated": {
-  "pixel": 0.0303,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-light-secondary_info-name": {
-  "pixel": 0.0308,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-number-secondary_info-name": {
-  "pixel": 0.0263,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-fill_container-true": {
-  "pixel": 0.0256,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-icon_animation-true": {
-  "pixel": 0.0256,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-icon_type-entity-picture": {
-  "pixel": 0.0256,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-icon_type-none": {
-  "pixel": 0.0256,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-secondary_info-last-changed": {
-  "pixel": 0.0282,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-secondary_info-last-updated": {
-  "pixel": 0.0282,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-secondary_info-name": {
-  "pixel": 0.0351,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
- },
- "s1/s-mushroom-vacuum-secondary_info-none": {
-  "pixel": 0.0213,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+  "region": 0.03,
+  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent; and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.8 px taller (2026-11-30, fake HA, #1235)"
  },
  "mirror/markdown-basic": {
   "pixel": 0.0439,
@@ -814,14 +412,6 @@
   "missingText": 0,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 3.2 px taller (2026-11-30, fake HA, #1235)"
  },
- "tablet/locale-fr-clock": {
-  "pixel": 0.0465,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
- },
  "tablet/markdown-basic": {
   "pixel": 0.0394,
   "bounds": 7.2,
@@ -836,7 +426,5 @@
   "font": 0.2,
   "missingText": 0,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.8 px taller (2026-11-30, fake HA, #1235)"
-=======
->>>>>>> origin/exp/vitro
  }
 }
