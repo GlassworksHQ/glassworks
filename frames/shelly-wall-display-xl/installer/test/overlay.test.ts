@@ -23,12 +23,14 @@ function zip(name: string, data: Uint8Array, method = 0): Uint8Array {
 const base = { ...ROOT_FILES, magiskBusybox: ARM64_BUSYBOX };
 
 describe('the overlay', () => {
-  it('carries the rc, the agent, the update service and Magisk\'s busybox at fixed paths and modes', () => {
+  it('carries the rc, the loader, the agent, the update and firstboot services, and Magisk\'s busybox at fixed paths and modes', () => {
     expect(xlOverlay(base).map((f) => [f.path, f.mode.toString(8)])).toEqual([
       ['overlay.d/glassworks.rc', '644'],
-      ['overlay.d/sbin/glassworks_agent.sh', '700'],
-      ['overlay.d/sbin/glassworks_update.sh', '700'],
-      ['overlay.d/sbin/magisk-busybox', '700'],
+      ['overlay.d/sbin/glassworks_loader.sh', '755'],
+      ['overlay.d/sbin/glassworks_agent.sh', '755'],
+      ['overlay.d/sbin/glassworks_update.sh', '755'],
+      ['overlay.d/sbin/glassworks_firstboot.sh', '755'],
+      ['overlay.d/sbin/magisk-busybox', '755'],
     ]);
   });
 
@@ -37,7 +39,7 @@ describe('the overlay', () => {
       ...base, bootAnimation: zip('desc.txt', enc.encode('1280 800 30\n')),
       rros: { 'hotspot-name': zip('AndroidManifest.xml', enc.encode('<m/>')), 'boot-strings': zip('AndroidManifest.xml', enc.encode('<m/>')) },
     });
-    expect(files.slice(4).map((f) => f.path)).toEqual([XL_OVERLAY.bootAnimation, `${XL_OVERLAY.rro}/hotspot-name.apk`, `${XL_OVERLAY.rro}/boot-strings.apk`]);
+    expect(files.slice(6).map((f) => f.path)).toEqual([XL_OVERLAY.bootAnimation, `${XL_OVERLAY.rro}/hotspot-name.apk`, `${XL_OVERLAY.rro}/boot-strings.apk`]);
   });
 
   it('refuses what the panel couldn\'t use', () => {

@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { Assets, RockUsbInstaller, RockUsbLoader, toHex, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { Opcode, RockUsbDevice, type RockUsbTransport } from '@glassworks/rockusb';
-import { SIM_LAYOUT, XL_APP, temporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
+import { HOME, SIM_LAYOUT, temporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
 import { FakeXlAndroid, fakeXl, type FakeXl } from '@glassworks/shelly-wall-display-xl-installer/fakes';
 import { kilnFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { kilnSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
@@ -25,9 +25,11 @@ const BASE = '/shelly-wall-display-xl';
 const enc = new TextEncoder();
 const BLOBS: Record<string, Uint8Array> = {
   magisk: enc.encode('magisk'),
-  'xl-rc': enc.encode('service glassworks_agent /sbin/glassworks_agent.sh\n'),
+  'xl-rc': enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n'),
+  'xl-loader-sh': enc.encode('#!/system/bin/sh\n'),
   'xl-agent-sh': enc.encode('#!/system/bin/sh\n'),
   'xl-update-sh': enc.encode('#!/system/bin/sh\n'),
+  'xl-firstboot-sh': enc.encode('#!/system/bin/sh\n'),
   'xl-apk': enc.encode('glassworks'),
 };
 const COPY_SECTORS = SIM_LAYOUT.loader.copyBytes / 512;
@@ -203,7 +205,7 @@ function world(k: Knobs): World {
     const clicks = new Clicks();
     let asks = 0;
     let asked = false;
-    const goal = () => appIn && android.home === XL_APP.activity;
+    const goal = () => appIn && android.home === HOME;
     /** connect, unlock or install, by how far the flow got: unlock is the connect click's writing boot */
     const byProgress = (overall: number) => (overall < 0.01 ? 'connect' : overall < 0.05 ? 'unlock' : 'install');
     const page: Page = {

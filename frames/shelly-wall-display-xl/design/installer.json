@@ -5,7 +5,7 @@
   "flows": {
     "install": {
       "steps": [
-        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "Holding the top bezel button while plugging in USB-C starts the RockUSB Loader: no case to open (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "xl-rc", "xl-agent-sh", "xl-update-sh"] },
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "Holding the top bezel button while plugging in USB-C starts the RockUSB Loader: no case to open (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "xl-rc", "xl-loader-sh", "xl-agent-sh", "xl-update-sh", "xl-firstboot-sh"] },
         { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
         { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["xl-bootanimation", "xl-splash"] },
         { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "The stock software runs adb without a key (ro.adb.secure=0)." } },
@@ -30,12 +30,12 @@
       "adb": {
         "title": "One last click",
         "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
-        "pick": "the panel's Android (rk3566)"
+        "pick": "Blake (2207:0006)"
       },
       "connect": {
         "title": "Connect to your panel",
         "body": "Plug it into this computer with Glassworks running.",
-        "pick": "the panel's Android (rk3566)"
+        "pick": "Blake (2207:0006)"
       }
     },
     "time": {

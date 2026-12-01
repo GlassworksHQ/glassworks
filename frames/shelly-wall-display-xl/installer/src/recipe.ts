@@ -21,7 +21,8 @@ import { provision, type ProvisionOptions } from './provision';
 
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `xl-apk`: Glassworks. */
 export type AssetName =
-  | 'magisk' | 'xl-rc' | 'xl-agent-sh' | 'xl-update-sh' | 'xl-bootanimation' | 'xl-splash'
+  | 'magisk' | 'xl-rc' | 'xl-loader-sh' | 'xl-agent-sh' | 'xl-update-sh' | 'xl-firstboot-sh'
+  | 'xl-bootanimation' | 'xl-splash'
   | 'xl-rro-hotspot-name' | 'xl-rro-boot-strings' | 'xl-apk';
 
 export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
@@ -61,7 +62,7 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       },
       // everything the install needs, downloaded and checked before the first write: a file that can't be had stops
       // the run with nothing on the panel changed
-      loader: ['magisk', 'xl-rc', 'xl-agent-sh', 'xl-update-sh'],
+      loader: ['magisk', 'xl-rc', 'xl-loader-sh', 'xl-agent-sh', 'xl-update-sh', 'xl-firstboot-sh'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
     },
@@ -89,11 +90,13 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
     async patchBoot(ctx: PatchContext<AssetName>) {
       const { backup, asset, branding, log } = ctx;
       const has = async (n: AssetName) => (await ctx.hasAsset?.(n)) ?? false;
-      const [magiskApk, rc, agentSh, updateSh] = await Promise.all([asset('magisk'), asset('xl-rc'), asset('xl-agent-sh'), asset('xl-update-sh')]);
+      const [magiskApk, rc, loaderSh, agentSh, updateSh, firstbootSh] = await Promise.all([
+        asset('magisk'), asset('xl-rc'), asset('xl-loader-sh'), asset('xl-agent-sh'), asset('xl-update-sh'), asset('xl-firstboot-sh'),
+      ]);
       const rros: Partial<Record<(typeof XL_RROS)[number], Uint8Array>> = {};
       for (const name of XL_RROS) if (await has(`xl-rro-${name}`)) rros[name] = await asset(`xl-rro-${name}`);
       const overlay = xlOverlay({
-        rc, agentSh, updateSh, rros,
+        rc, loaderSh, agentSh, updateSh, firstbootSh, rros,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         bootAnimation: branding ? await asset('xl-bootanimation') : undefined,
       });

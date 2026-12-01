@@ -7,12 +7,14 @@ import { zipEntries, type OverlayFile } from '@glassworks/bootpatch';
 /** Where each file lands in the patched ramdisk. Magisk copies overlay.d/sbin/ to its tmpfs at boot. */
 export const XL_OVERLAY = {
   rc: 'overlay.d/glassworks.rc',
+  loaderSh: 'overlay.d/sbin/glassworks_loader.sh',
   agentSh: 'overlay.d/sbin/glassworks_agent.sh',
   updateSh: 'overlay.d/sbin/glassworks_update.sh',
+  firstbootSh: 'overlay.d/sbin/glassworks_firstboot.sh',
   magiskBusybox: 'overlay.d/sbin/magisk-busybox',
   bootAnimation: 'overlay.d/sbin/glassworks_bootanimation.zip',
-  /** Android 11 runtime resource overlays, which the rc mounts over /product/overlay at boot. */
-  rro: 'overlay.d/sbin/glassworks_overlay',
+  /** Android 11 runtime resource overlays, staged by glassworks_agent.sh from $BOOT into its Magisk overlay module. */
+  rro: 'overlay.d/sbin',
 } as const;
 
 /** The runtime resource overlays the boot image may carry, by file name under `XL_OVERLAY.rro`. */
@@ -22,10 +24,14 @@ export type XlRro = (typeof XL_RROS)[number];
 export interface XlOverlayInputs {
   /** The init services (frames/shelly-wall-display-xl/tools/root/glassworks.rc). */
   rc: Uint8Array;
+  /** The frame loader (glassworks_loader.sh). */
+  loaderSh: Uint8Array;
   /** The frame agent (glassworks_agent.sh). */
   agentSh: Uint8Array;
   /** The silent update service (glassworks_update.sh). */
   updateSh: Uint8Array;
+  /** First-boot provisioning (glassworks_firstboot.sh). */
+  firstbootSh: Uint8Array;
   /** lib/arm64-v8a/libbusybox.so from the Magisk APK (`magiskBusybox(apk, 'arm64-v8a')`): Magisk loads no module without it. */
   magiskBusybox: Uint8Array;
   /** The boot animation (every entry STORED); omit for stock. */
@@ -40,7 +46,12 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 /** The OverlayFile list, in a fixed order. Throws on input the device couldn't use, before any write. */
 export function xlOverlay(i: XlOverlayInputs): OverlayFile[] {
   if (!/^\s*service\s/m.test(text(i.rc))) throw new Error('glassworks.rc declares no service');
-  for (const [name, sh] of [['glassworks_agent.sh', i.agentSh], ['glassworks_update.sh', i.updateSh]] as const) {
+  for (const [name, sh] of [
+    ['glassworks_loader.sh', i.loaderSh],
+    ['glassworks_agent.sh', i.agentSh],
+    ['glassworks_update.sh', i.updateSh],
+    ['glassworks_firstboot.sh', i.firstbootSh],
+  ] as const) {
     if (!text(sh.subarray(0, 32)).startsWith('#!')) throw new Error(`${name} is not a script (no #! line)`);
   }
   const bb = i.magiskBusybox;
@@ -49,9 +60,11 @@ export function xlOverlay(i: XlOverlayInputs): OverlayFile[] {
   }
   const files: OverlayFile[] = [
     { path: XL_OVERLAY.rc, mode: 0o644, data: i.rc },
-    { path: XL_OVERLAY.agentSh, mode: 0o700, data: i.agentSh },
-    { path: XL_OVERLAY.updateSh, mode: 0o700, data: i.updateSh },
-    { path: XL_OVERLAY.magiskBusybox, mode: 0o700, data: i.magiskBusybox },
+    { path: XL_OVERLAY.loaderSh, mode: 0o755, data: i.loaderSh },
+    { path: XL_OVERLAY.agentSh, mode: 0o755, data: i.agentSh },
+    { path: XL_OVERLAY.updateSh, mode: 0o755, data: i.updateSh },
+    { path: XL_OVERLAY.firstbootSh, mode: 0o755, data: i.firstbootSh },
+    { path: XL_OVERLAY.magiskBusybox, mode: 0o755, data: i.magiskBusybox },
   ];
   if (i.bootAnimation) {
     const bad = [...zipEntries(i.bootAnimation).values()].filter((e) => e.method !== 0).map((e) => e.name);

@@ -4,7 +4,7 @@
 import { isMagiskPatched } from '@glassworks/bootpatch';
 import { checkRestorable } from '@glassworks/kiln-core';
 import { describe, expect, it } from 'vitest';
-import { PKG, VENDOR_APPS, XL_APP } from '../src/app';
+import { HOME, PKG, VENDOR_APPS } from '../src/app';
 import { XL_OVERLAY } from '../src/overlay';
 import { isTemporaryLoader } from '../src/recipe';
 import { fakeXl } from './fakes';
@@ -77,7 +77,11 @@ describe('the install', async () => {
   });
 
   it('patches boot for arm64 with its preinit on cache and the frame overlay, and writes it whole', async () => {
-    expect(run.r.patched).toEqual([{ abi: 'arm64-v8a', preinitDevice: 'cache', overlay: [XL_OVERLAY.rc, XL_OVERLAY.agentSh, XL_OVERLAY.updateSh, XL_OVERLAY.magiskBusybox] }]);
+    expect(run.r.patched).toEqual([{
+      abi: 'arm64-v8a',
+      preinitDevice: 'cache',
+      overlay: [XL_OVERLAY.rc, XL_OVERLAY.loaderSh, XL_OVERLAY.agentSh, XL_OVERLAY.updateSh, XL_OVERLAY.firstbootSh, XL_OVERLAY.magiskBusybox],
+    }]);
     const boot = x.part('boot');
     expect(await isMagiskPatched(boot)).toBe(true);
     expect(run.result.bootSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -101,8 +105,8 @@ describe('the install', async () => {
     expect(a.installed.has(PKG)).toBe(true);
     expect([...a.disabled].sort()).toEqual([...VENDOR_APPS].sort());
     for (const p of VENDOR_APPS) expect(a.cmds).toContain(`pm disable-user --user 0 ${p}`);
-    expect(a.cmds).toContain(`cmd package set-home-activity ${XL_APP.activity}`);
-    expect(a.home).toBe(XL_APP.activity);
+    expect(a.cmds).toContain(`cmd package set-home-activity ${HOME}`);
+    expect(a.home).toBe(HOME);
     expect(a.cmds.some((c) => /pm uninstall/.test(c))).toBe(false);
   });
 

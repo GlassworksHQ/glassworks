@@ -4,6 +4,8 @@ import type { AppId } from '@glassworks/app-adb';
 
 export const PKG = 'dev.glassworks.shelly_xl';
 export const ACT = `${PKG}/dev.glassworks.MainActivity`;
+/** The HOME activity-alias declared in :shelly-xl's AndroidManifest.xml (verified live with cmd package resolve-activity). */
+export const HOME = `${PKG}/dev.glassworks.shellyxl.Launcher`;
 export const ADMIN = `${PKG}/dev.glassworks.AdminReceiver`;
 export const XL_APP: AppId = { package: PKG, activity: ACT, admin: ADMIN };
 

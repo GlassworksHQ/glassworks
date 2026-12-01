@@ -1,7 +1,7 @@
 // Provisioning over adb on the panel's Android: Glassworks in, Shelly's launcher disabled (never uninstalled), Glassworks
 // read back as HOME so Android shows no chooser; and undo's give-back, the same in reverse.
 import { describe, expect, it } from 'vitest';
-import { PKG, VENDOR_APPS, XL_APP } from '../src/app';
+import { HOME, PKG, VENDOR_APPS, XL_APP } from '../src/app';
 import { kilnFrame } from '../src/kiln';
 import { provision, unprovision } from '../src/provision';
 import { FakeXlAndroid } from './fakes';
@@ -18,9 +18,9 @@ describe('provision', () => {
     expect(a.cmds).toContain(`pm grant ${PKG} android.permission.RECORD_AUDIO`);
     expect(a.cmds).toContain(`dpm set-active-admin ${XL_APP.admin}`);
     for (const p of VENDOR_APPS) expect(a.cmds).toContain(`pm disable-user --user 0 ${p}`);
-    expect(at(/^cmd package set-home-activity dev\.glassworks\.shelly_xl\/dev\.glassworks\.MainActivity$/)).toBeGreaterThan(at(/disable-user --user 0 cloud\.shelly\.placeholder/));
+    expect(at(/^cmd package set-home-activity dev\.glassworks\.shelly_xl\/dev\.glassworks\.shellyxl\.Launcher$/)).toBeGreaterThan(at(/disable-user --user 0 cloud\.shelly\.placeholder/));
     expect(at(/^am start -n dev\.glassworks\.shelly_xl\/dev\.glassworks\.MainActivity/)).toBeGreaterThan(at(/set-home-activity/));
-    expect(a.home).toBe(XL_APP.activity);
+    expect(a.home).toBe(HOME);
     expect(phases).toEqual(['apk', 'apk', 'home', 'prefs', 'start']);
   });
 

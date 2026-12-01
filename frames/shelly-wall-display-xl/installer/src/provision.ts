@@ -4,7 +4,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import { Steps, applySettings, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
-import { VENDOR_APPS, XL_APP } from './app';
+import { HOME, VENDOR_APPS, XL_APP } from './app';
 
 export interface ProvisionOptions {
   apk: Uint8Array;
@@ -38,9 +38,9 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   r.step('Shelly\'s launcher');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
   r.step('Home screen');
-  await r.run(`cmd package set-home-activity ${XL_APP.activity}`);
+  await r.run(`cmd package set-home-activity ${HOME}`);
   const home = await homeActivity(p);
-  if (home !== XL_APP.activity && home !== brief(XL_APP.activity)) throw new Error(`Android still opens ${home || 'nothing'} for the home screen, not Glassworks`);
+  if (home !== HOME && home !== brief(HOME)) throw new Error(`Android still opens ${home || 'nothing'} for the home screen, not Glassworks`);
   r.detail(`home: ${home}`);
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });

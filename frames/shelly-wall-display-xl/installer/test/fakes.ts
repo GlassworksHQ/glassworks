@@ -56,9 +56,11 @@ export const ARM64_BUSYBOX = elf(EM_AARCH64, pattern(500, 93));
 
 /** The root side's files, made up, as the overlay checks them. */
 export const ROOT_FILES = {
-  rc: enc.encode('service glassworks_agent /sbin/glassworks_agent.sh\n    class main\n'),
+  rc: enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\n'),
+  loaderSh: enc.encode('#!/system/bin/sh\necho loader\n'),
   agentSh: enc.encode('#!/system/bin/sh\necho agent\n'),
   updateSh: enc.encode('#!/system/bin/sh\necho update\n'),
+  firstbootSh: enc.encode('#!/system/bin/sh\necho firstboot\n'),
 };
 
 export interface FakeXlOptions {

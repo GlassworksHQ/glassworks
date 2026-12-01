@@ -1,4 +1,4 @@
-export { ACT, ADMIN, PKG, VENDOR_APPS, XL_APP } from './app';
+export { ACT, ADMIN, HOME, PKG, VENDOR_APPS, XL_APP } from './app';
 export { credits } from './credits';
 export { SIM_LAYOUT, XL_LAYOUT } from './layout';
 export { XL_OVERLAY, XL_RROS, xlOverlay, type XlOverlayInputs, type XlRro } from './overlay';
