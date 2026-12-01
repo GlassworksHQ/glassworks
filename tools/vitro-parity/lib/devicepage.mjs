@@ -41,6 +41,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
   const loaded = all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
     && !!e.shadowRoot && e.hasUpdated !== false);
+  // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
+  // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
+  // hold still between two screenshots, so the run waits for both to reach 0 (DeviceParityRun).
+  const iconsPending = all.filter((e) => e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path)).length;
+  const updating = all.filter((e) => e.isUpdatePending === true).length;
+  // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
+  // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
+  // cards still blank on a screen that held still).
+  const undefinedElements = all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length;
+  const chartsPending = all.filter((e) => e.localName === 'ha-chart-base' && !(e.shadowRoot && e.shadowRoot.querySelector('canvas, svg'))).length;
   const slots = [];
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
   sections.forEach((sec, si) => {
@@ -175,6 +185,10 @@ export async function pageProbe(opts, topLevelViewCards) {
         const over = on.some(([c]) => c.r && c.r.right > ell.right + 0.5) || line === cutLine;
         if (!over) continue;
         const limit = ell.right - ell.width + 0.5;
+        // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
+        // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
+        // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
+        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && c.r.right <= limit)) continue;
         for (const [c, i] of on) if (keep[i] && c.r && c.r.right > limit) keep[i] = false;
         ellipsized = true;
         chars[on[on.length - 1][1]].ellipsisAfter = true;
@@ -229,8 +243,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   };
   if (slots.length) walk(document.body);
+  // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
+  // the theme the page's storage held for the screen before (DeviceParityRun).
+  const hass = document.querySelector('home-assistant')?.hass;
   return {
-    loaded, slots, texts, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

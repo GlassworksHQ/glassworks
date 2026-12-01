@@ -1166,11 +1166,20 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /**
-     * Where the browser's content box starts against this card's, device px: a 1 px border at density 1.5 puts it
-     * 1.5 px in, where [setPadding] starts it at 2, so -0.5. Chrome snaps boxes and text there, but composites a
-     * canvas (a chart's) where it falls, half a pixel off the grid.
+     * The border GeckoView draws, device px: it snaps a fractional border down to whole pixels, at least one
+     * (`NS_ROUND_BORDER_TO_PIXELS`), so a 1 px border at density 1.5 is 1 px on each side, where [setPadding] gives
+     * the content Chrome's 2 before it and 1 after.
      */
-    val contentSubpixel: Float get() = borderInsetF - Math.round(borderInsetF)
+    protected val geckoBorderPx: Int get() = if (borderInsetF <= 0f) 0 else kotlin.math.max(1, kotlin.math.floor(borderInsetF).toInt())
+
+    /**
+     * Where HA's content box starts in GeckoView against this card's, device px: -1 for a 1 px border at density 1.5
+     * (1 px in, where [setPadding] starts it at 2). A chart, which HA draws on a canvas at its box, draws from there.
+     */
+    val geckoContentShift: Int get() = geckoBorderPx - Math.round(borderInsetF)
+
+    /** How much wider HA's content box is in GeckoView than this card's, device px: 1 for a 1 px border at 1.5. */
+    val geckoContentExtra: Int get() = Math.round(2 * borderInsetF) - 2 * geckoBorderPx
 
     /**
      * The one color the card's surface fills with now, its alpha included (transparent: no fill), or null when it isn't

@@ -22,15 +22,22 @@ enum class ParityStatus(val label: String) {
 /** One HA text run and where Vitro has it. Positions are CSS px relative to each side's own card slot. */
 data class TextCheck(
     val text: String, val sizeHa: Double, val sizeVitro: Double?, val dx: Double?, val dy: Double?,
-    /** Vitro has the text but cuts it with an ellipsis while HA shows it whole: counted as missing. */
+    /**
+     * Vitro has the text but cuts it with an ellipsis while HA shows it whole: found, and noted. Where a long text is cut
+     * depends on how each engine sets type, which the host can't tell from Android's (Robolectric draws wider text than
+     * a device), so the device run judges cuts (its `text-cut` check).
+     */
     val elided: Boolean = false,
     /** Vitro draws the text on a canvas and describes it for screen readers: present, with nothing to measure. */
     val described: Boolean = false,
 ) {
-    val found get() = sizeVitro != null || described
+    val found get() = sizeVitro != null || described || elided
 }
 
-/** The structural and pixel numbers for one case on one frame. */
+/**
+ * The numbers for one case on one frame. [pixel] is measured for the report's diff image only: the host harness judges
+ * structure ([over]), and how a card looks is the device run's to judge.
+ */
 data class ParityMeasure(
     val pixel: PixelDiff,
     /** Largest edge difference of the card slot(s), CSS px. */
@@ -44,11 +51,12 @@ data class ParityMeasure(
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
     val positionDelta: Double get() = texts.mapNotNull { t -> if (t.dx == null || t.dy == null) null else max(abs(t.dx), abs(t.dy)) }.maxOrNull() ?: 0.0
-    val missingTexts: List<String> get() = texts.filter { !it.found }.map { if (it.elided) "${it.text} (cut by Vitro's ellipsis)" else it.text }
+    val missingTexts: List<String> get() = texts.filter { !it.found }.map { it.text }
+
+    /** HA texts Vitro holds but cuts with an ellipsis here: noted, not judged ([TextCheck.elided]). */
+    val cutTexts: List<String> get() = texts.filter { it.elided }.map { it.text }
 
     fun over(t: Threshold): List<String> = buildList {
-        if (pixel.tolerant > t.pixel) add("pixels ${pct(pixel.tolerant)} > ${pct(t.pixel)}")
-        if (pixel.region > t.region) add("a ${ParityDiff.REGION} px region differs in color: Δ${num2(pixel.region)} > ${num2(t.region)}${pixel.regionAt?.let { " at ${it.left},${it.top}" } ?: ""}")
         if (bounds > t.bounds) add("bounds Δ${num(bounds)} px > ${num(t.bounds)}")
         if (fontDelta > t.font) add("font Δ${num(fontDelta)} px > ${num(t.font)}")
         if (missingTexts.size > t.missingText) add("${missingTexts.size} HA text(s) not found in Vitro's views")
@@ -210,7 +218,7 @@ class ParityBaseline(private val file: File) {
         val ran = results.filter { it.measure != null }.map { it.key }.toSet()
         val out = JSONObject()
         out.put("_comment", "Known drift per frame/case: the harness fails when a case gets worse than this (plus slack: " +
-            "${pct(PIXEL_SLACK)} pixels, $BOUNDS_SLACK px bounds, $FONT_SLACK px font, $REGION_SLACK region). Regenerate with " +
+            "$BOUNDS_SLACK px bounds, $FONT_SLACK px font). Structure only: how a card looks is the device run's (device-known.json). Regenerate with " +
             "-PvitroParityUpdateBaseline=true; keep or write each \"reason\". An update records regressions too: read the " +
             "diff before committing it, and keep the entries of cases with an open regression. #794 empties this file.")
         val entries = java.util.TreeMap<String, Any>()
@@ -221,9 +229,8 @@ class ParityBaseline(private val file: File) {
             if (r.status == ParityStatus.OPEN) continue
             if (m.over(r.case.threshold).isEmpty()) continue
             entries[r.key] = JSONObject()
-                .put("pixel", round(m.pixel.tolerant, 4)).put("bounds", if (m.bounds.isInfinite()) UNBOUNDED else round(m.bounds, 1))
+                .put("bounds", if (m.bounds.isInfinite()) UNBOUNDED else round(m.bounds, 1))
                 .put("font", round(m.fontDelta, 1)).put("missingText", m.missingTexts.size)
-                .apply { if (m.pixel.region > r.case.threshold.region) put("region", round(m.pixel.region, 2)) }
                 .apply { if (m.slotsVitro != m.slotsHa) put("slotDelta", m.slotsVitro - m.slotsHa) }
                 .put("reason", entry(r.key)?.optString("reason")?.takeIf { it.isNotBlank() } ?: "not triaged yet (#794)")
         }
@@ -235,12 +242,8 @@ class ParityBaseline(private val file: File) {
     companion object {
         /** Why [m] is worse than the measures recorded in [b] (a baseline.json or open.json entry), with the slack. */
         fun worseThan(b: JSONObject, m: ParityMeasure, t: Threshold = Threshold()): List<String> = buildList {
-            if (m.pixel.tolerant > b.optDouble("pixel", 0.0) + PIXEL_SLACK) add("pixels ${pct(m.pixel.tolerant)} > baseline ${pct(b.optDouble("pixel"))}")
             val known = boundsOf(b)
             if (m.bounds > known + BOUNDS_SLACK) add("bounds Δ${num(m.bounds)} > baseline ${num(known)}")
-            // An entry from before the region check has none: the case's own threshold is what it was held to.
-            val region = max(b.optDouble("region", 0.0), t.region)
-            if (m.pixel.region > region + REGION_SLACK) add("region Δ${num2(m.pixel.region)} > baseline ${num2(region)}")
             if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
             if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
             // Vitro's card count minus HA's: a known mismatch is accepted as it is, a new or changed one isn't.
@@ -258,19 +261,19 @@ class ParityBaseline(private val file: File) {
             return if (v >= 1e9) Double.POSITIVE_INFINITY else v
         }
 
-        const val PIXEL_SLACK = 0.02
         const val BOUNDS_SLACK = 1.0
         const val FONT_SLACK = 0.5
-        const val REGION_SLACK = 0.02
         private fun round(v: Double, places: Int): Double { val f = Math.pow(10.0, places.toDouble()); return Math.round(v * f) / f }
     }
 }
 
 /**
- * open.json: cases Vitro draws wrong today whose fix an open PR owns, per frame/case, each with its `owner` (the PR,
- * `#928`), the `issue` that tracks the bug (never only a note) and `reason`. Unlike baseline.json, which is for drift HA's and Vitro's text engines can't avoid (sub-pixel
- * metrics), these are real bugs: the run reports them as open (not failing, so the case can land before its fix) and
- * fails once one matches, so the fix drops its entry and the case guards it from then on. A case is never in both files.
+ * open.json: cases whose structure Vitro gets wrong today (bounds, a text it leaves out or sizes otherwise, a card
+ * count), per frame/case, each with its `owner` (the PR that fixes it, `#928`), the `issue` that tracks the bug (never
+ * only a note) and `reason`. These are real bugs: the run reports them as open (not failing, so the case can land
+ * before its fix) and fails once one matches, so the fix drops its entry and the case guards it from then on. A case
+ * is never in both files. How a card looks isn't the host harness's to judge, so no entry is here for pixels alone:
+ * the device run's device-known.json holds those.
  */
 class ParityOpen(private val file: File) {
     private val json: JSONObject = file.takeIf { it.isFile }?.readText()?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
@@ -279,7 +282,7 @@ class ParityOpen(private val file: File) {
     fun entry(key: String): JSONObject? = json.optJSONObject(key)?.also {
         require(Regex("^#\\d+$").matches(it.optString("owner"))) { "open.json $key: `owner` must be the PR that fixes it (#123)" }
         require(Regex("^#\\d+$").matches(it.optString("issue"))) { "open.json $key: `issue` must be the GitHub issue that tracks the bug (#123)" }
-        require(it.has("pixel")) { "open.json $key: record the case's measures (pixel, bounds, font, missingText, region, slotDelta) so it can't get worse unseen" }
+        require(it.has("bounds")) { "open.json $key: record the case's measures (bounds, font, missingText, slotDelta) so it can't get worse unseen" }
         require(it.optString("reason").isNotBlank()) { "open.json $key: `reason` says what Vitro draws wrong" }
     }
 
@@ -344,7 +347,7 @@ object ParityReportWriter {
     private fun markdown(results: List<ParityResult>, haVersion: String) = buildString {
         appendLine("# Vitro parity report")
         appendLine()
-        appendLine("Home Assistant $haVersion. ${counts(results)}. Pixels: share of the card's crop that differs (1 sample per CSS px, ±1 px shift tolerated). Region: the largest color distance between HA's and Vitro's mean over a 16 px square (±2 px shift), magenta in the diff. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
+        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
         appendLine()
         appendLine("| Status | Frame | Case | Pixels | Region Δ | Bounds Δ | Font Δ | Texts | Why |")
         appendLine("|---|---|---|---:|---:|---:|---:|---:|---|")

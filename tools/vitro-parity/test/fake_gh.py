@@ -38,7 +38,8 @@ if args[:2] == ["issue", "list"]:
         if "--search" in args:
             words = args[args.index("--search") + 1].split('"')[1].lower()
             issues = [i for i in issues if words in i.get("title", "").lower()]
-        print(json.dumps([{k: v for k, v in i.items() if k != "labels"} for i in issues]))
+        # gh prints labels as objects; an issue without "labels" has "area: vitro".
+        print(json.dumps([{**i, "labels": [{"name": l} for l in i.get("labels", ["area: vitro"])]} for i in issues]))
     else:
         print("[]")
 elif args[:2] == ["issue", "create"]:

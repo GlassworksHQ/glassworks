@@ -96,21 +96,18 @@ data class ParityFrame(
     }
 }
 
-/** How far a case may drift before it counts. Pixel is the share of the crop that differs (0..1). */
-data class Threshold(
-    val pixel: Double = 0.02, val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0,
-    /** The worst small region's color distance ([PixelDiff.region], 0..1). */
-    val region: Double = REGION,
-) {
+/**
+ * How far a case may drift before it counts. The host harness judges structure only: the card's bounds, its texts'
+ * sizes and the texts it shows. How the card looks is the device run's to judge (DeviceParityReportTest), on Android:
+ * desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize.
+ */
+data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0) {
     companion object {
-        /** The default [region]: see [PixelDiff.region]; set where antialiasing and sub-pixel text stay under it. */
-        const val REGION = 0.1
-
         fun parse(o: JSONObject?): Threshold {
             val d = Threshold()
             if (o == null) return d
-            return Threshold(o.optDouble("pixel", d.pixel), o.optDouble("bounds", d.bounds), o.optDouble("font", d.font), o.optInt("missingText", d.missingText),
-                o.optDouble("region", d.region))
+            require(!o.has("pixel") && !o.has("region")) { "a case's threshold can't set pixel or region: the host harness judges structure only" }
+            return Threshold(o.optDouble("bounds", d.bounds), o.optDouble("font", d.font), o.optInt("missingText", d.missingText))
         }
     }
 }
