@@ -76,6 +76,32 @@ class ParityGatesTest {
         assertTrue(ParityGates.matchTexts(listOf(run("On"), run("35 minutes ago")), listOf(run("On · 35 minutes ago"))).all { it.problems.isEmpty() })
     }
 
+    /** A web run on one line, in screen px (the device run's: run 46671479930, `w150/s-alert-base`, at 1.5x). */
+    private fun at(visible: String, x: Int, w: Int, y: Int = 803, h: Int = 22, lines: Int = 1) =
+        ParityGates.Run(visible, visible.removeSuffix("…"), lines, intArrayOf(x, y, w, h), 12.0, 400)
+
+    @Test
+    fun aLineOneEllipsisCutsAcrossHasNodesMatchesVitrosOneRun() {
+        // HA's alert card at 150 px: "Open ·", ha-relative-time and its area in one nowrap span, cut once at its end.
+        val web = listOf(at("Back Door", 1434, 98, y = 774, h = 26), at("Open", 1434, 44), at("·", 1483, 5), at("5 min.…", 1493, 65))
+        val vitro = listOf(at("Back Door", 1434, 99, y = 775, h = 24), at("Open · 5 min.…", 1434, 126, y = 804, h = 21))
+        val pairs = ParityGates.matchTexts(web, vitro)
+        assertTrue(pairs.toString(), pairs.all { it.problems.isEmpty() })
+        assertEquals(4, pairs.size)
+        assertEquals(listOf("Open · 5 min.…"), pairs.drop(1).map { it.vitro?.visible }.distinct())
+        // The cut elsewhere still differs, and so does a part the web shows on another line.
+        val elsewhere = ParityGates.matchTexts(web, listOf(vitro[0], at("Open · 5 mi…", 1434, 120, y = 804, h = 21)))
+        assertTrue(elsewhere.toString(), elsewhere.any { p -> p.problems.any { it.startsWith("cut differently") || it.startsWith("not in Vitro") } })
+        val twoLines = listOf(web[0], at("Open", 1434, 44), at("·", 1483, 5), at("5 min.…", 1434, 65, y = 840))
+        assertTrue(ParityGates.matchTexts(twoLines, vitro).any { it.problems.isNotEmpty() })
+        // No gap between two nodes is no space: "21" and "°…" are "21°…", not "21 °…".
+        val glued = listOf(at("21", 0, 20), at("°…", 20, 14))
+        assertTrue(ParityGates.matchTexts(glued, listOf(at("21°…", 0, 34))).all { it.problems.isEmpty() })
+        assertTrue(ParityGates.matchTexts(glued, listOf(at("21 °…", 0, 38))).any { it.problems.isNotEmpty() })
+        // A Vitro run on more lines, or one without an ellipsis, isn't this: the other checks judge it as before.
+        assertTrue(ParityGates.matchTexts(web, listOf(vitro[0], vitro[1].copy(lines = 2))).any { it.problems.isNotEmpty() })
+    }
+
     @Test
     fun exactMatchesAreReservedBeforePartialOnes() {
         // "Light" comes first and sits inside "Hall Light": the exact pair is "Hall Light"'s, and "Light" has no run left.
