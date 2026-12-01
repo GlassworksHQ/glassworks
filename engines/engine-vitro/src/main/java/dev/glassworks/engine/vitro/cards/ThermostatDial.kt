@@ -814,7 +814,12 @@ internal class ThermostatDialView(
         var y = (regionTop + regionBottom) / 2f - total / 2f
         if (showLabel) {
             labelPaint.color = labelColor
-            if (label.isNotEmpty()) canvas.drawText(label, cx, lineBaseline(y, infoLine, labelPaint), labelPaint)
+            if (label.isNotEmpty()) {
+                val lw = labelPaint.measureText(label)
+                labelPaint.textAlign = Paint.Align.LEFT
+                inLabelBox(canvas, lw, y, infoLine) { left -> canvas.drawText(label, left, lineBaseline(y, infoLine, labelPaint), labelPaint) }
+                labelPaint.textAlign = Paint.Align.CENTER
+            }
             y += labelH + gap
         }
         when (primary) {
@@ -871,19 +876,38 @@ internal class ThermostatDialView(
         val iconSize = if (waterHeater) 0f else if (sizeClass == DialSize.SM) 14f * dp else 16f * dp
         val space = if (waterHeater) 0f else curPaint.measureText(" ")
         val textW = curPaint.measureText(curText)
-        val left = cx - (iconSize + space + textW) / 2f
         val baseline = lineBaseline(top, lineH, curPaint)
-        // ha-svg-icon sits on the line's middle, raised 5 % (`bottom: 5%`).
-        if (iconSize > 0f) {
-            val iconTop = top + (lineH - iconSize) / 2f - 0.05f * iconSize
-            iconPath.set(thermometer)
-            iconMatrix.setScale(iconSize / 24f, iconSize / 24f)
-            iconMatrix.postTranslate(left, iconTop)
-            iconPath.transform(iconMatrix)
-            fill.color = color
-            canvas.drawPath(iconPath, fill)
+        inLabelBox(canvas, iconSize + space + textW, top, lineH) { left ->
+            // ha-svg-icon sits on the line's middle, raised 5 % (`bottom: 5%`).
+            if (iconSize > 0f) {
+                val iconTop = top + (lineH - iconSize) / 2f - 0.05f * iconSize
+                iconPath.set(thermometer)
+                iconMatrix.setScale(iconSize / 24f, iconSize / 24f)
+                iconMatrix.postTranslate(left, iconTop)
+                iconPath.transform(iconMatrix)
+                fill.color = color
+                canvas.drawPath(iconPath, fill)
+            }
+            canvas.drawText(curText, left + iconSize + space, baseline, curPaint)
         }
-        canvas.drawText(curText, left + iconSize + space, baseline, curPaint)
+    }
+
+    /**
+     * Draws a line of [contentW] px in HA's `.label` box: 60 % of the info's width, centered, `white-space: nowrap;
+     * overflow: hidden`. A line that fits is centered in it ([draw] gets its left); one that doesn't starts at the
+     * box's start, as an overflowing line does, and is cut at its end (a water heater's "Currently 48 °C" on a small
+     * dial).
+     */
+    private inline fun inLabelBox(canvas: Canvas, contentW: Float, top: Float, lineH: Float, draw: (Float) -> Unit) {
+        val box = 0.6f * minOf(width, height)
+        if (contentW <= box) {
+            draw(cx - contentW / 2f)
+            return
+        }
+        val save = canvas.save()
+        canvas.clipRect(cx - box / 2f, top, cx + box / 2f, top + lineH)
+        draw(cx - box / 2f)
+        canvas.restoreToCount(save)
     }
 
     /**
