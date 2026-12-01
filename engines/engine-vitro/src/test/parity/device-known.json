@@ -6,6 +6,7 @@
  "w150/alarm-panel": {"region": "pending", "shape": "pending", "text-missing": "pending", "weight": "pending"},
  "w150/alarm-panel-armed-away": {"region": "pending", "shape": "pending", "text-cut": "pending", "text-missing": "pending", "weight": "pending"},
  "w150/alert": {"region": "pending", "shape": "pending"},
+ "w150/alert-clear": {"text-cut": "pending", "text-missing": "pending"},
  "w150/bar-card": {"ink": "pending", "shape": "pending", "size": "pending"},
  "w150/calendar-month": {"ink": "pending", "region": "pending", "shape": "pending", "text-chars": "pending", "text-cut": "pending", "weight": "pending", "width": "pending"},
  "w150/calendar-month-bars": {"ink": "pending", "region": "pending", "shape": "pending", "text-chars": "pending", "text-cut": "pending", "text-missing": "pending", "weight": "pending", "width": "pending"},
