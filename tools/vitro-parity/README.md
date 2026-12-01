@@ -369,6 +369,7 @@ Two ways to the whole corpus on a pull request: the `device-full` label (add it,
 
 ```sh
 python3 tools/vitro-parity/affected.py --base origin/exp/vitro --head HEAD   # what a pull request of this branch would draw
+gh workflow run pr.yml --ref <branch> -f base=exp/vitro                      # the same on CI, without a pull request
 ```
 
 ### The canvas and the widths

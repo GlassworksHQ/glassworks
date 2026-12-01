@@ -23,7 +23,9 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to a workflow, to this selector or to a file every Gradle module or npm workspace builds
 with runs every job. The nightly run (and a manual run, `workflow_dispatch`) runs every job too, to catch
-anything the map misses.
+anything the map misses. A manual run given a `base` (a commit or branch) checks only what changed since it, as a pull
+request against it would, the device parity run's selection included: a way to try a branch's CI without opening one
+(`gh workflow run pr.yml --ref <branch> -f base=<base>`).
 
 Don't put workflow-level `paths:` on `pr.yml`. A workflow that doesn't start reports no check at all, and a
 missing required check blocks the merge for good.

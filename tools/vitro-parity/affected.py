@@ -580,7 +580,8 @@ def plan(sel, cases):
     if not affected and not any(r for r in sel.reasons if "host-only" in r):
         lines += ["**Skipped:** nothing this pull request changes is drawn on the device.", ""]
         if not_drawn:
-            lines += [f"{len(not_drawn)} changed case(s) the device run doesn't draw: " + ", ".join(not_drawn[:20]), ""]
+            lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a transition, a More Info case, …): "
+                  + ", ".join(not_drawn[:20]), ""]
         return {"mode": "skip", "cases": [], "shards": [], "count": 0, "affected": 0, "smoke": 0, "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
     ids = sorted(affected) + smoke
@@ -589,7 +590,8 @@ def plan(sel, cases):
               "smoke set (the device harness itself). Pushes to exp/vitro and main and the nightly draw the whole "
               f"corpus; the `device-full` label does it here.", ""]
     if not_drawn:
-        lines += [f"{len(not_drawn)} changed case(s) the device run doesn't draw: " + ", ".join(not_drawn[:20]), ""]
+        lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a transition, a More Info case, …): "
+                  + ", ".join(not_drawn[:20]), ""]
     lines += reason_lines(sel)
     if affected:
         lines += ["<details><summary>The affected cases</summary>", "", "| Case | Why |", "|---|---|"]

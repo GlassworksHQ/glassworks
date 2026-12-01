@@ -67,7 +67,14 @@ on:
   # Every job once a night, whatever changed: the net under the changes job's map.
   schedule:
     - cron: '17 3 * * *'
+  # A manual run checks every job, or with `base` only what changed since that commit or branch, as a pull request
+  # against it would (the device parity run draws only its selection): to try a branch's CI without a pull request.
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Check only what changed since this commit or branch, as a pull request would (empty: everything)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -136,6 +143,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          DISPATCH_BASE: ${{ inputs.base }}
         run: |
           base=""
           if [ "$EVENT" = push ]; then
@@ -143,9 +151,13 @@ jobs:
               -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null || true)
             if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then base="$BEFORE"; fi
           fi
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ]; then
+            EVENT=dispatch-base
+            if git fetch -q --depth=1 origin "$DISPATCH_BASE" 2>/dev/null; then base=$(git rev-parse FETCH_HEAD); fi
+          fi
           case "$EVENT" in
             pull_request) set -- --base HEAD^1 ;;
-            push) if git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
+            push|dispatch-base) if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
             *) set -- --all ;;
           esac
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
@@ -957,7 +969,7 @@ jobs:
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || inputs.base != ''
         with:
           persist-credentials: false
           fetch-depth: 2
@@ -969,18 +981,23 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          DISPATCH_BASE: ${{ inputs.base }}
         run: |
           full() { printf 'mode=full\nshards=[0,1,2,3,4,5,6,7,8,9,10,11]\ncount=12\ncases=\naffected=0\nsmoke=0\n'; }
-          if [ "$EVENT" != pull_request ]; then
+          base=HEAD^1
+          set --
+          if [ "$EVENT" = pull_request ]; then
+            labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, - || true)
+            case ",${labels:-$LABELS}," in *,device-full,*) set -- --full-label ;; esac
+          elif [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ] && git fetch -q --depth=1 origin "$DISPATCH_BASE" 2>/dev/null; then
+            base=$(git rev-parse FETCH_HEAD)
+          else
             full >> "$GITHUB_OUTPUT"
             echo "Device parity: the whole corpus in 12 shards (a $EVENT run)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, - || true)
-          set --
-          case ",${labels:-$LABELS}," in *,device-full,*) set -- --full-label ;; esac
           out="$RUNNER_TEMP/select.out"
-          if python3 tools/vitro-parity/affected.py --base HEAD^1 --head HEAD "$@" --github-output "$out" --summary "$GITHUB_STEP_SUMMARY"; then
+          if python3 tools/vitro-parity/affected.py --base "$base" --head HEAD "$@" --github-output "$out" --summary "$GITHUB_STEP_SUMMARY"; then
             cat "$out" >> "$GITHUB_OUTPUT"
           else
             echo "::warning title=Device parity::the case selection failed: the whole corpus runs"
