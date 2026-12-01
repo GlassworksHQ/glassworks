@@ -1250,7 +1250,10 @@ async function capture() {
               const r = await ha.renderTemplate(tpl);
               templates[tpl] = r.error ? { error: String(r.error) } : { result: typeof r.result === 'string' ? r.result : JSON.stringify(r.result) };
             }
-            display = await displayFor(ids, drawnStates, referencedAreas(config));
+            // A transition case's entities HA removed keep their registry entries: HA's `hass.entities` is the entity
+            // registry, which a state removed from `hass.states` doesn't touch, and cards read it without a state (the
+            // statistic card's display precision, getNumberFormatOptions(undefined, hass.entities[id])).
+            display = await displayFor(statesBefore ? new Set([...ids, ...Object.keys(statesBefore)]) : ids, drawnStates, referencedAreas(config));
             // One instant for the PNG, its states and its images: anything that moved meanwhile starts it over.
             const sameStates = JSON.stringify(snapshotStates(states, ids)) === JSON.stringify(drawnStates);
             const sameImages = JSON.stringify(await page.evaluate(DRAWN_IMAGES_JS, slots)) === JSON.stringify(drawn);

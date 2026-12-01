@@ -74,6 +74,7 @@ SMOKE = (
     "vertical-stack",   # a container of native cards
     "bar-card",         # an island: a community card in its own page
     "d-sections-home",  # a whole Sections dashboard view, drawn as written
+    "t-tile-available-to-unavailable",  # a transition: the fake pushes a change between the two draws
 )
 
 # Every screen depends on these: a change draws the whole corpus. The rest of what changes.py's vitro_parity rule
@@ -401,7 +402,7 @@ def in_islands(case):
 def drawn(case):
     """Whether the device run draws [case]: batches.mjs's skipReason, mirrored (test_affected.py checks it)."""
     return not (case.get("more_info") or case.get("resources") or case.get("route") == "frontend"
-                or case.get("compare") == "route" or case.get("transition"))
+                or case.get("compare") == "route")
 
 
 def cases_for_types(cases, types):
@@ -580,7 +581,7 @@ def plan(sel, cases):
     if not affected and not any(r for r in sel.reasons if "host-only" in r):
         lines += ["**Skipped:** nothing this pull request changes is drawn on the device.", ""]
         if not_drawn:
-            lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a transition, a More Info case, …): "
+            lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a More Info case, a case with its own stylesheets, …): "
                   + ", ".join(not_drawn[:20]), ""]
         return {"mode": "skip", "cases": [], "shards": [], "count": 0, "affected": 0, "smoke": 0, "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
@@ -590,7 +591,7 @@ def plan(sel, cases):
               "smoke set (the device harness itself). Pushes to exp/vitro and main and the nightly draw the whole "
               f"corpus; the `device-full` label does it here.", ""]
     if not_drawn:
-        lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a transition, a More Info case, …): "
+        lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a More Info case, a case with its own stylesheets, …): "
                   + ", ".join(not_drawn[:20]), ""]
     lines += reason_lines(sel)
     if affected:

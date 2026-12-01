@@ -189,7 +189,8 @@ class ChooseTest(unittest.TestCase):
         "stack-a": {"card": {"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "gauge"}]}},
         "island-a": {"card": {"type": "custom:bar-card"}, "route": "island"},
         "pic-a": {"card": {"type": "picture", "image": "/local/pic-a.png"}},
-        "t-tile": {"card": {"type": "tile"}, "transition": {"to": {}}},
+        "mi-tile": {"card": {"type": "tile"}, "more_info": "light.a"},
+        "t-tile": {"card": {"type": "tile", "entity": "light.a"}, "transition": {"states": {"light.a": None}}},
         **{c: {"card": {"type": "tile"}} for c in A.SMOKE},
     }
 
@@ -249,10 +250,16 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(p["cases"], ["stack-a", *A.SMOKE])
 
     def test_a_case_the_device_doesnt_draw_isnt_selected(self):
-        sel = self.choose("engines/engine-vitro/src/test/parity/corpus/t-tile.json")
+        sel = self.choose("engines/engine-vitro/src/test/parity/corpus/mi-tile.json")
         p = A.plan(sel, self.cases)
         self.assertEqual(p["mode"], "skip")
-        self.assertIn("t-tile", "\n".join(p["summary"]))
+        self.assertIn("mi-tile", "\n".join(p["summary"]))
+
+    def test_a_transition_is_drawn_on_the_device(self):
+        sel = self.choose("engines/engine-vitro/src/test/parity/corpus/t-tile.json")
+        p = A.plan(sel, self.cases)
+        self.assertEqual(p["mode"], "selected")
+        self.assertEqual(p["cases"], ["t-tile", *A.SMOKE])
 
     def test_shards_follow_the_case_count(self):
         many = {f"c{i:04d}": {"card": {"type": "tile"}} for i in range(2000)}
@@ -274,6 +281,7 @@ class CorpusTest(unittest.TestCase):
             self.assertTrue(A.drawn(self.cases[c]), c)
         self.assertTrue(any(A.in_islands(self.cases[c]) for c in A.SMOKE))
         self.assertTrue(any(self.cases[c].get("view_config", {}).get("type") == "sections" for c in A.SMOKE))
+        self.assertTrue(any(self.cases[c].get("transition") for c in A.SMOKE))
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_drawn_is_batches_mjs_skip_reason(self):

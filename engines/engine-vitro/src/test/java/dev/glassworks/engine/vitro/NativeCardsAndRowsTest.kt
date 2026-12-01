@@ -392,6 +392,37 @@ class NativeCardsAndRowsTest {
         assertEquals(listOf("binary_sensor.door"), moreInfo)
     }
 
+    /**
+     * hui-alert-card renders `nothing` without a state object, and its hui-card stays: a sections cell keeps its place
+     * (HA's capture of t-alert-added-to-removed: one 246 × 56 slot, empty), a masonry column gets no height from it.
+     */
+    @Test fun anAlertCardWithoutItsEntityKeepsItsCellEmpty() {
+        put("binary_sensor.door", "on", "friendly_name" to "Door", "device_class" to "door")
+        val v = AlertCardView(ctx(), card("""{"type": "alert", "entity": "binary_sensor.door"}"""))
+        idle()
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("binary_sensor.door")))
+        idle()
+        assertEquals("its place stays", View.VISIBLE, v.visibility)
+        val dp = activity.resources.displayMetrics.density
+        layout(v, 300, 56)
+        assertEquals((56 * dp).toInt(), v.measuredHeight)
+        val bmp = android.graphics.Bitmap.createBitmap(v.measuredWidth, v.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        assertTrue("nothing drawn", (0 until bmp.width step 8).all { x -> (0 until bmp.height step 8).all { y -> bmp.getPixel(x, y) == Color.TRANSPARENT } })
+        assertFalse("no ha-card to tap", v.performClick())
+        assertTrue(moreInfo.isEmpty())
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, v.importantForAccessibility)
+        layout(v, 300)
+        assertEquals("no height outside a grid cell", 0, v.measuredHeight)
+        // Back: the card fills its place again, as a fresh one does.
+        put("binary_sensor.door", "on", "friendly_name" to "Door", "device_class" to "door")
+        idle()
+        layout(v, 300, 56)
+        assertEquals("Door", texts(v).first())
+        v.performClick()
+        assertEquals(listOf("binary_sensor.door"), moreInfo)
+    }
+
     // ---- iframe ----
 
     @Test fun anIframePageHoldsOnlyTheFrameWithHasSandboxAndAllow() {

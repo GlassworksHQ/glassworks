@@ -426,6 +426,76 @@ test's inputs (a history graph built without its entity has no recorded history 
   stop button that appeared on an update sat flush with the open button. The heading badge's gap and the script
   row's cancel button had the same pattern.
 
+## Transitions drawn on the device (2026-12-01)
+
+### Question
+
+Twelve open issues (#1072, #1114, #1124, #1125, #1138–#1140, #1152, #1163, #1164, #1169, #1174) were about a card
+whose entity appears, disappears, goes unavailable or comes back. Which of them are Vitro drawing a change wrong, and
+which were the run measuring something else?
+
+### How we got here
+
+- **The device families measured no change** (read: `lib/batches.mjs` before this PR, and the note above). All ten
+  device issues come from runs before #1187, which drew each `t-*` card once in its states *before* the change on both
+  sides. Their numbers are the static cards' (a humidifier "becoming unavailable" at 74.6% ink is the available
+  humidifier), so they say nothing about transitions, and they stopped being measured when #1187 skipped `t-*` cases.
+  To judge a transition on the device the run has to push the change, as the host capture does.
+- **The host harness had two left** (verified on the push run 46671479930's `vitro-parity-generated-report`, 2026-12-01).
+  Of the 301 transition cases, 295 matched, 4 were the layout card's baseline drift, and 2 were open under #1072:
+  `t-alert-added-to-removed` and `t-statistic-added-to-removed`.
+- **The alert card: Vitro closed the gap** (read: `hui-alert-card.ts` at frontend 20261125.1, `render()`:
+  `if (!stateObj) return nothing`; `hui-card.ts` `_updateVisibility`). HA renders no ha-card, but the card never sets
+  `hidden`, so `hui-card` keeps its grid cell: HA's reference has one empty 246 × 56 slot. Vitro set the card `GONE`,
+  which dropped the cell (0 slots) and would move every card after it in a section.
+- **The statistic card: a capture gap, not Vitro** (read: `hui-statistic-card.ts` `render()`:
+  `formatNumber(value, locale, getNumberFormatOptions(undefined, hass.entities[entity]))`). HA formats the value with
+  the entity registry's `display_precision`, which outlives the state (`hass.entities` is the registry, untouched when a
+  state goes): "21.5" with `dp: 1`. Vitro reads the same (`HaDisplay.displayPrecision`), but the reference's display
+  data held only entities that still had a state (`capture.mjs` built it from `referencedEntities(config, states)`),
+  so the harness gave Vitro no registry entry, and it fell back to two digits ("21.49"). On a panel Vitro gets the
+  whole registry from `config/entity_registry/list_for_display` and draws "21.5".
+
+### What we tried
+
+- **Packing transitions as the static cases are** (read, `planBatches` on the corpus). A transition changes its
+  entities for every card on its screen, so an entity one case changes can be in no other case there. 134 of the 301
+  transitions change the same light (`light.light_on_dimmed`), 20 another, 16 a switch: first fit gave 144 screens,
+  most of them one card, on top of the corpus's 103.
+- **Each transition its own entity** (`aliasTransitions`): the second and later transitions of an entity get it under
+  another id (`light.light_on_dimmed_tr2`), renamed wherever the case names it, as a whole id only (not a longer id it
+  starts, not a file name). Both engines draw the renamed entity, so they're still compared like for like; only a
+  text that shows the id itself reads the new one. 20 screens, 123 in all.
+
+### Result
+
+- **Device run** (read; CI's device run on this PR is the first to draw them): a transition's screen holds
+  transitions only; each engine draws the states before, waits for the slot count of the transition the other way
+  round (`-added-to-removed` against `-removed-to-added`, or its own), holds 2 s, has the control server push the
+  screen's merged change (`POST /transition`, which posts it to the fake's `/vitro-parity/transition`), waits for its
+  cards again and captures. `t-tile-available-to-unavailable` joins the smoke set, so every pull request's device run
+  goes through it.
+- **Alert card** (verified 2026-12-01, `NativeCardsAndRowsTest`): with its entity gone the card stays in its cell,
+  draws nothing, takes no tap and hides from TalkBack; outside a grid cell it has no height, as HA's empty host has
+  none; it fills again when the entity comes back.
+- **Statistic card** (verified 2026-12-01): the capture keeps a removed entity's registry entry in a transition's
+  display data; the 57 transitions that remove an entity with a registry entry were captured again.
+- **Host harness after both fixes** (verified 2026-12-01, every `t-*` case on this Mac): 297 match, the layout card's 4
+  are its known baseline drift (#1282, GeckoView's tile height), none open. `t-alert-added-to-removed` and
+  `t-statistic-added-to-removed` left `open.json` ("21.5" on both sides; one empty 56 px cell on both).
+  `TransitionConsistencyTest` on the alert and statistic transitions: 12 compared, none differ.
+- **Still open: what the device judges.** The ten device issues were filed from the states before; the first device
+  run that draws the changes says which transitions differ on Android, and the reporter links each to its family.
+
+### How to reproduce
+
+```sh
+node tools/vitro-parity/capture.mjs capture --cases t-statistic-added-to-removed   # the reference, with its registry entry
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' -PvitroParityCases='t-*'
+node --test tools/vitro-parity/test/batches.test.mjs                                # packing and aliasing
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-tile-*'        # the device run, its changes pushed
+```
+
 ## Windows that stop drawing: a surface Android dropped (#1318, 2026-12-01)
 
 ### Question

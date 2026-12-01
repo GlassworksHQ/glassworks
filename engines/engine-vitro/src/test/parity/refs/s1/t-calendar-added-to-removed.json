@@ -814,18 +814,47 @@
  "states": {},
  "templates": {},
  "display": {
-  "entities": [],
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
   "devices": [],
   "requested": {
-   "domains": [],
+   "domains": [
+    "calendar"
+   ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "calendar": {
+     "_": {
+      "default": "mdi:calendar",
+      "state": {
+       "off": "mdi:calendar-blank",
+       "on": "mdi:calendar-check"
+      }
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.calendar.entity_component._.state.off": "Off",
+    "component.calendar.entity_component._.state.on": "On",
+    "component.calendar.entity_component._.state_attributes.all_day.name": "All day",
+    "component.calendar.entity_component._.state_attributes.all_day.state.false": "No",
+    "component.calendar.entity_component._.state_attributes.all_day.state.true": "Yes",
+    "component.calendar.entity_component._.state_attributes.description.name": "Description",
+    "component.calendar.entity_component._.state_attributes.end_time.name": "End time",
+    "component.calendar.entity_component._.state_attributes.location.name": "Location",
+    "component.calendar.entity_component._.state_attributes.message.name": "Message",
+    "component.calendar.entity_component._.state_attributes.start_time.name": "Start time"
+   },
    "entity": {}
   }
  },

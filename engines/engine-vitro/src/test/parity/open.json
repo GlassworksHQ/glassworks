@@ -20,27 +20,6 @@
   "region": 0.02,
   "reason": "A vertical alert card now draws as HA's: its ha-card is as tall as its content at the top of the two-row cell (hui-alert-card's host is `display: block`, so `height: 100%` has nothing to fill). What's left is the slot's box: HA's hui-alert-card element still fills the 120 px cell around its 103 px card, while Vitro's card view is the card itself (bounds 16.7 px; the pixels and texts match)"
  },
- "s1/t-alert-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0,
-  "bounds": "unbounded",
-  "font": 0,
-  "missingText": 0,
-  "region": 0,
-  "slotDelta": -1,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/t-statistic-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0223,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.2,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 216,28; 1 HA text(s) not found in Vitro's views)"
- },
  "tablet/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",

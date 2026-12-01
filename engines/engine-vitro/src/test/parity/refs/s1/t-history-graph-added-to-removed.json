@@ -93,12 +93,24 @@
     "di": "device-1",
     "en": "Pressure",
     "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_pressure",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-2",
+    "en": "Pressure",
+    "np": "device"
    }
   ],
   "devices": [
    {
     "id": "device-1",
     "name": "Bedroom Sensor"
+   },
+   {
+    "id": "device-2",
+    "name": "Living Room Sensor"
    }
   ],
   "requested": {

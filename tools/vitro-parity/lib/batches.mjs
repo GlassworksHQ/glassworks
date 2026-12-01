@@ -19,9 +19,12 @@
 //     batch is identical (an entity in the same state, a device with the same name); otherwise the next batch.
 //   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
 //     with more than its budget to HA's frontend.
-//   - A whole view (`view_config`), a More Info case, a case with its own stylesheets, one HA's frontend draws
-//     (route frontend) and a transition (`t-*`) are never packed: a view is its own screen, drawn as written at the
-//     canvas's width, and the others aren't run on the device yet.
+//   - A transition (`t-*`) shares a screen with transitions only, and an entity its change touches with no other case
+//     on it: the screen draws every case's states before, then the fake pushes the changes of them all at once
+//     ([batch.transition]), and each card is captured after its own. A static case would see the change too.
+//   - A whole view (`view_config`), a More Info case, a case with its own stylesheets and one HA's frontend draws
+//     (route frontend) are never packed: a view is its own screen, drawn as written at the canvas's width, and the
+//     others aren't run on the device yet.
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -120,10 +123,6 @@ export function skipReason(c) {
   if (c.resources) return 'a case with its own stylesheets: the device run serves no fixture resources';
   if (c.route === 'frontend') return "HA's frontend draws it with Vitro on too: nothing to compare";
   if (c.compare === 'route') return 'compared by route only';
-  // The device run draws a case's fixture, which for a transition is the states before its change: it pushes no
-  // change, so it would compare the card before the change under the transition's name (#1114). The static cases
-  // compare those states, and the host harness compares the change itself.
-  if (c.transition) return 'a transition case: the device run draws no state change yet';
   return null;
 }
 
@@ -134,6 +133,8 @@ export function batchKey(c) {
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
+    // A transition's screen pushes a change after its first draw: a static case must never be on it.
+    ...(c.transition ? { transition: true } : {}),
   });
 }
 
@@ -204,12 +205,44 @@ export function absentEntities(c, domains) {
 export const MAX_ISLANDS = 12;
 
 /**
- * The batches: [{id, key, cases: [id], fixture, view, height}], in a stable order. [heightOf](case) is the CSS height
+ * [cases] with each transition case's changed entities its own: the second and later transitions of an entity get it
+ * under another id (`light.desk_tr2`), renamed wherever the case names it (its card, its fixture, its change). A screen
+ * can hold one change of an entity, and most transitions change the same few (one light, in 134 of them): without
+ * this, each would take a screen of its own. Both engines draw the renamed entity, so what they're compared on is the
+ * same; only a text that shows the id itself (HA's "Entity not found" warning) reads the new one. `aliases` records it.
+ */
+export function aliasTransitions(cases) {
+  const seen = new Map();
+  return cases.map((c) => {
+    if (!c.transition) return c;
+    const rename = {};
+    for (const id of Object.keys(c.transition.states || {}).sort()) {
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      if (n > 1) rename[id] = `${id}_tr${n}`;
+    }
+    if (!Object.keys(rename).length) return c;
+    let text = JSON.stringify({ card: c.card, view_config: c.view_config, fixture: c.fixture, transition: c.transition });
+    for (const [from, to] of Object.entries(rename)) {
+      // The whole id only: not a longer one it starts (`light.desk_lamp`), nor a file name (`light.desk.png`).
+      text = text.replace(new RegExp(`(?<![\\w.])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.])`, 'g'), to);
+    }
+    return { ...c, ...JSON.parse(text), aliases: rename };
+  });
+}
+
+/** The entity ids a transition case's change touches (`transition.states`: a new state, or null for one removed). */
+export const changedEntities = (c) => new Set(Object.keys(c.transition?.states || {}));
+
+/**
+ * The batches: [{id, key, cases: [id], fixture, view, height, transition?}], in a stable order. A transition batch's
+ * `transition` is its cases' changes merged, entity id to its new state (null: removed), for the run to push after
+ * the screen drew its states before. [heightOf](case) is the CSS height
  * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen and
  * [maxIslands] the most island pages ([islandCards]). A case taller than the budget gets a screen of its own.
  */
 export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, gap = 24, prefix = 'b' }) {
-  const open = []; // {key, cases, fixture, height, islands, absent}
+  const open = []; // {key, cases, fixture, height, islands, absent, transition, changed}
   const out = [];
   const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -217,7 +250,7 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
     const key = batchKey(c);
     const h = heightOf(c) + gap;
     if (c.view_config) {
-      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c) });
+      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), transition: c.transition ? { ...c.transition.states } : null });
       continue;
     }
     let placed = false;
@@ -227,9 +260,16 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
       // A case that leaves an entity out must not find it in another case's fixture, either way round.
       const absent = absentEntities(c, domains);
       if ([...absent].some((id) => id in (b.fixture.states || {})) || Object.keys(c.fixture?.states || {}).some((id) => b.absent.has(id))) continue;
+      // A transition changes its entities for every card on the screen: one it changes is no other case's, either way
+      // round (in a fixture, left out, or changed by another case).
+      const changed = changedEntities(c);
+      const own = new Set([...Object.keys(c.fixture?.states || {}), ...absent, ...changed]);
+      if ([...changed].some((id) => id in (b.fixture.states || {}) || b.absent.has(id) || b.changed.has(id)) || [...b.changed].some((id) => own.has(id))) continue;
       const trial = structuredClone(b.fixture);
       if (!mergeFixture(trial, c.fixture)) continue;
       b.fixture = trial;
+      if (c.transition) b.transition = { ...(b.transition || {}), ...c.transition.states };
+      for (const id of changed) b.changed.add(id);
       b.cases.push(c);
       b.height += h;
       b.islands += islandCards(c);
@@ -238,7 +278,8 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
       break;
     }
     if (!placed) {
-      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), absent: absentEntities(c, domains) };
+      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), absent: absentEntities(c, domains),
+        transition: c.transition ? { ...c.transition.states } : null, changed: changedEntities(c) };
       open.push(b);
       out.push(b);
     }
@@ -250,7 +291,7 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
-    return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height };
+    return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}) };
   });
 }
 
