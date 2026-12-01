@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleRow
 import dev.glassworks.engine.vitro.cards.ButtonCardView
@@ -195,5 +196,32 @@ class ButtonCardsDeviceTest {
         assertEquals(60, iconSize("""{"type": "button", "entity": "light.desk", "icon_height": "40px"}"""))
         assertEquals(111, iconSize("""{"type": "button", "entity": "light.desk", "icon_height": "200px"}"""))
         assertEquals(111, iconSize("""{"type": "button", "entity": "light.desk", "icon_height": "Lounge"}"""))
+    }
+
+    @Test
+    fun aNameWrapsOnlyBetweenWordsAndAWordWiderThanTheButtonSpillsCentered() {
+        store.putLocal(EntityState("light.bedroom_accent", "off", mapOf("friendly_name" to "Bedroom Accent")))
+        fun button(name: String, widthDp: Int): Pair<ButtonCardView, TextView> {
+            val card = show(ButtonCardView(ctx("sections"), LovelaceParser.parseCard(JSONObject(
+                """{"type": "button", "entity": "light.bedroom_accent", "name": "$name"}""",
+            ))), widthDp)
+            return card to all(card).filterIsInstance<TextView>().single { it.text.toString() == name }
+        }
+        // The grid case at 150: three buttons 44.7 px wide. hui-button-card's name is a flex item of a centered column,
+        // never narrower than its longest word, so "Accent" stays on one line (GeckoView: "Accen" inside the card,
+        // the rest cut) where Android broke it into "Acce" / "nt" and the card grew a line taller.
+        val (narrow, accent) = button("Accent", 44)
+        assertEquals(1, accent.lineCount)
+        assertTrue("the word is wider than the card", accent.width > narrow.width)
+        val (left, _) = at(narrow, accent)
+        assertEquals(narrow.width / 2f, left + accent.width / 2f, 1f)
+        // A name of two such words breaks between them, never inside one, as `white-space: normal` does.
+        val (_, two) = button("Accent Accent", 44)
+        assertEquals(2, two.lineCount)
+        assertEquals("Accent ".length, two.layout.getLineEnd(0))
+        // A name that fits keeps the card's width, centered as before.
+        val (wide, fits) = button("Accent", 200)
+        assertEquals(1, fits.lineCount)
+        assertTrue(fits.width <= wide.width)
     }
 }

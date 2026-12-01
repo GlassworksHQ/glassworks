@@ -4327,9 +4327,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private val icon = MdiIconView(ctx.context)
 
     // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
-    // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry).
-    private val label = textView(ctx, NAME_PX, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL }
-    private val state = textView(ctx, STATE_PX, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL }
+    // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry). They wrap as CSS's
+    // `white-space: normal` does, greedily and only where a line may break: a word wider than the card stays whole
+    // ([Column.spanWidth]).
+    private val label = textView(ctx, NAME_PX, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL; cssWrap() }
+    private val state = textView(ctx, STATE_PX, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL; cssWrap() }
 
     /** Each span's line box, device px: how far it reaches above the baseline, and its height. */
     private val labelLine = FloatArray(2)
@@ -4509,7 +4511,10 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             }
             val exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
             // An empty span (`name: ""`) is a flex item with no line box: 0 px tall.
-            fun TextView.measureSpan() = measure(exactWidth, if (text.isEmpty()) MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            fun TextView.measureSpan() = measure(
+                MeasureSpec.makeMeasureSpec(spanWidth(this, width), MeasureSpec.EXACTLY),
+                if (text.isEmpty()) MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            )
             if (showName) {
                 label.measureSpan()
                 // `ha-state-icon + span { margin-top: 8px }`: the name, an empty one too, under a shown icon.
@@ -4549,6 +4554,16 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             return floatArrayOf(boxTop - top, bottom - top)
         }
 
+        /**
+         * A span's width, one of `ha-card`'s flex items (`flex-direction: column; align-items: center`,
+         * `hui-button-card.ts` lines 284-302): a centered item is as wide as its text on one line, at most the
+         * column's [width], but never narrower than its longest word (min-content). So a word wider than the card
+         * ("Accent" in a 44 px button) stays on one line and spills evenly past both sides, where `overflow: hidden`
+         * cuts it, instead of breaking inside the word as Android would.
+         */
+        private fun spanWidth(tv: TextView, width: Int): Int =
+            maxOf(width, kotlin.math.ceil(PlantReadingsRow.minContent(tv)).toInt() + tv.paddingLeft + tv.paddingRight)
+
         /** A span's height: its lines' CSS line boxes, unrounded. An empty span has none. */
         private fun spanHeight(tv: TextView, line: FloatArray): Float =
             if (tv.text.isEmpty()) 0f else line[1] * (tv.layout?.lineCount ?: 1)
@@ -4569,7 +4584,9 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
          */
         private fun place(tv: TextView, lineTop: Float, line: FloatArray, width: Int) {
             val top = (lineTop + line[0]).roundToInt() - line[0].roundToInt()
-            tv.layout(0, top, width, top + tv.measuredHeight)
+            // Centered (`align-items: center`): a span wider than the column spills evenly past both sides.
+            val left = ((width - tv.measuredWidth) / 2f).roundToInt()
+            tv.layout(left, top, left + tv.measuredWidth, top + tv.measuredHeight)
         }
     }
 
@@ -4585,6 +4602,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         /** A CSS `px` length, the one unit the native card reads (the compat rule sends any other to HA's frontend). */
         val ICON_HEIGHT = Regex("""^\s*(\d+(?:\.\d+)?)[pP][xX]\s*$""")
     }
+}
+
+/** A text that wraps as CSS's `white-space: normal` does: greedy breaks where a line may break, no hyphens. */
+private fun TextView.cssWrap() {
+    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
 }
 
 /**
