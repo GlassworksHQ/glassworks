@@ -911,6 +911,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 val m = if (dialSize == DialSize.LG) 0 else ctx.px(8f)
                 if (lp.topMargin != m) lp.topMargin = m
             }
+            // FrameLayout floors an odd leftover's half pixel; GeckoView keeps it.
+            dial.centerShiftY = if ((containerH - dialPx) % 2 != 0) 0.5f else 0f
             showSteppers()
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)

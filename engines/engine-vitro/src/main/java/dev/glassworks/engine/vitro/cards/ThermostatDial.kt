@@ -357,6 +357,19 @@ internal class ThermostatDialView(
     private var cy = 0f
     private var radius = 0f
 
+    /**
+     * Device px the dial's drawing sits below its view's middle: the half pixel GeckoView keeps when it centers the
+     * dial in its container (layout in 1/60 px) and a view's integer position drops.
+     */
+    var centerShiftY = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            cy = height / 2f + v
+            glowKey = 0
+            invalidate()
+        }
+
     /** The thumb a finger or a key is moving now (HA's `_activeSlider`). */
     private var activeHandle: ClimateHandle? = null
 
@@ -617,7 +630,7 @@ internal class ThermostatDialView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         cx = w / 2f
-        cy = h / 2f
+        cy = h / 2f + centerShiftY
         val size = minOf(w, h).toFloat()
         strokeW = size * 24f / 320f
         arcPaint.strokeWidth = strokeW
