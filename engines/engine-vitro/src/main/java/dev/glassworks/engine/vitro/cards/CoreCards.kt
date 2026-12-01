@@ -67,6 +67,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -497,7 +498,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // Mushroom 5's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the variable, not the
             // border drawn. With the theme's border the content covers it; with `border: none` (card-mod) it runs past
             // each edge by the variable, and the card is that much shorter than its 56 px content (the S1's alarm row).
-            val m = drawnBorderPx - (ctx.theme.cardBorderWidthDp * ctx.dp).toInt()
+            val m = drawnBorderPx - borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
             val lp = row.layoutParams as MarginLayoutParams
             if (lp.topMargin != m || lp.leftMargin != m) lp.setMargins(m, m, m, m)
         }
@@ -581,7 +582,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun buildTile() {
         val pad = ctx.px(10f)
-        val vertical = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+        val vertical = verticalInfo
         // HA's own vertical tile (ha-tile-container `.vertical`), not a Mushroom card drawn with the tile's parts.
         val tileVertical = vertical && isTile
         // hui-tile-card's `fixedInfoHeight` (`layout === "grid" && grid_options.rows !== "auto"`, HA 2026.8+): a vertical
@@ -1702,7 +1703,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val interactiveIcon = iconAction.action != "none" || iconHold.action != "none" || iconDoubleTap != null
         // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
         // top and bottom border, and holds its grid slot.
-        minimumHeight = (2 * ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
+        minimumHeight = 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
 
         val avatarBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -3446,7 +3447,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
                 // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
                 // Without a title the `.name` div is empty, with no line box: the header is as tall as its toggle.
-                if (title != null) minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                if (title != null) {
+                    minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                    // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
+                    // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
+                    // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
+                    // bottom padding gives the pixel back, so the header keeps its height.
+                    val line = ceil(28.8f * ctx.dp).toInt()
+                    setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
+                }
             }
             header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()
@@ -4291,7 +4300,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > 0) {
-            val border = (ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
+            val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
             val pad = (w * 0.04f).roundToInt()
             col.setPadding(0, pad, 0, pad)
             var size = (0.4f * (w - 2 * border)).roundToInt()

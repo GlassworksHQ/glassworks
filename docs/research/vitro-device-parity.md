@@ -228,6 +228,7 @@ a few others. Read from its artifacts (verified 2026-11-30):
 | A live camera card's picture different on each side | Two streams never show the same frame | A `camera_view: live` card is unsettled, not judged |
 | 41 chip and heading cards in one shard 10 screen at ink near 100%, their Vitro crops empty (run 46420839844, job 141855410541) | Vitro's dump and screenshot were from different moments: the dump had the islands at their final 60 px, the screenshot still showed them at their placeholder height, so every card below sat about 930 px lower than its crop. On CI's emulator the render thread lagged the layout, and two equal stale screenshots between two equal dumps passed as settled | Each Vitro screenshot waits for a frame the window commits after the dump before it (`registerFrameCommitCallback`, API 29); a round with no fresh frame within 5 s isn't settled |
 | Five cards in one shard 0 screen (b000b: `button` at w498 and w150, the Bubble Card button, separator and empty column) at ink near 100%, each crop about a card off (run 46492000414, job 142162439104) | Vitro's window handed the screen no frame after its last layout: the Bubble Card slider's island had grown from its placeholder, the dumps (in agreement) had every card below it where it now sits, and the screen still showed them about 160 px higher. All 16 rounds waited out the 5 s frame wait, and the last screenshot went with the last dump anyway: the check made the screen "not stable" but still judged its crops | The run records whether its capture followed a fresh frame (`framed`). An unframed Vitro capture gets a forced layout pass and a 15 s wait for a frame; still unframed, the driver draws the screen again in halves until the card that stops the frames is alone, and the report marks a card left unframed unsettled with the reason and prints a warning naming it, instead of judging another card's pixels. **Untested** on CI until the next run |
+| The split, **verified** on CI (2026-12-01): screens with no frame found their cards, and two shards still ran out of time (#1199's run 46563483858 shard 6 at 40 min; #1285's run 46575090724 shard 10 at 50 min; #1317's run 46588856955 shard 9 at 50 min even with 10 redraws, 14 unframed screens) | Each unframed capture waited out all 16 rounds (about 110 s), and some screens have many such cards: on #1285's shard 10 every glass-theme tile in a container (`x-horizontal-stack-tile-plain-glass`, `x-layout-card-tile-*-glass`, `x-sections-tile-plain-glass`) stopped Vitro's frames, so the halving went down to each card. The other cards that did it were the playing media control cards (`media-control-playing`, `s-media-control-*`) | Three frame waits in a row that time out end the capture early (about 35 s), the shard gets 60 minutes, and a shard spends at most 6 redraws on unframed screens; past that, a screen's cards stay unsettled and the log says so. Why those cards stop the frames is a Vitro bug of its own (its issue), **untested** beyond CI's logs |
 | `clock` "08" against "09", a Bubble Card's "36 minutes ago" against "35" (shards 1 and 7 of the same run) | Both screens never held still, so each side's 16 rounds ran half a minute past the pin, and the minute turned on one side only | After the rounds, the clock is pinned again and the capture taken once more 1.5 s later, on both sides, kept if the layout is the one the rounds paired |
 | "size Δ3.0 px" on cards whose boxes were 0.7 px apart | Inside `buildList`, a bare `size` was the list's own size: any card failing three other gates also failed size, and a card off only in size never did | The card's own size. This drops 188 false size checks and finds 43 cards whose box really is 2.7 CSS px off (4 device px), plus `s-alert-vertical-true` at 16.7 px (#1101) |
 | `s-glance-show_icon-true` at w498, ink 21.1% on CI, 11.7% here | Real: every glance card is 2 px taller in Vitro (203 against 201) with its content about 1 px lower, on both machines; how much ink that makes depends on sub-pixel placement, so it lands on either side of the 15% gate | Listed: every glance case at every width with the offset, under the Glance card type's issue. The same holds for the lamp chips (`s-chip-*-icon-mdi-lamp`): every chip is 1 device px taller in Vitro, and the lamp's ink swings between 11.6% and 28% with sub-pixel placement, here as on CI. `ha2611-sensor-graph-quiet` too: its ink failed at w672 (38.2%) on one CI run and at w498 (28.9%) on the next (run 46492000414, shard 11), so it is listed at all four widths |
@@ -244,6 +245,91 @@ a few others. Read from its artifacts (verified 2026-11-30):
 
 A screen now holds about 34 cards where the S1's held 8, so four widths cost a little over twice the drawing time
 for four times the cards. The readiness waits above (HA's page settling, three equal captures) are most of the rest. Two screens that crashed were redrawn card by card, the run's slowest stretch.
+
+## Text the probe misread (2026-11-30)
+
+### Question
+
+The parity agents working through the device run's issues kept finding cards where the two captures showed the same
+pixels but the text checks failed: a glance card's "Patio …" against "Patio…", a tile's cut name read as
+"pstairs…", "In 3 hours" reported as text only Vitro shows. Each one sat in `device-known.json` as a known
+difference, so the list both hid real differences behind readout noise and kept issues open that no Vitro change
+could close. Which of these were the probe's, and which were real?
+
+### How we got here
+
+Every suspect was checked against the captures before anything changed: crop both screenshots at the run's text
+boxes, scale them up, and read the glyphs. That split the reports in two. Some were the probe describing a capture
+wrongly; others were real differences the probe had been describing wrongly in a way that happened to look like
+another check. The rule that came out of it is the one the README states: each side reports the glyphs its engine
+draws, read the same way, and nothing else.
+
+| What the run reported | What the captures show (verified 2026-11-30, on an API 29 `default` image) | Whose it was | Now |
+|---|---|---|---|
+| Glance, tile, media control, Mushroom entity and vacuum names: web "Front Door…", Vitro "Front Door …" | Both engines draw the space before the "…" | The web probe: it trimmed whitespace before the ellipsis it adds | It keeps a space whose box fits before the ellipsis, as GeckoView does (`lib/devicepage.mjs`) |
+| Mushroom select at 150 px: both read "Heat Pump…", the width gate failed by 4% | GeckoView draws "Heat Pump …", Android's ellipsis drops the space there ("Heat Pump…"); it keeps it at the secondary line's 12 px and in the glance and tile names | Real: Vitro. The trimmed web read hid it as a width failure | The text check names it ("cut differently: web “Heat Pump …”, Vitro “Heat Pump…”"); the same at w324 on `m-glance-sensor` ("Living …") |
+| Entities rows at 150 px: web "Frid", Vitro "Fridge Tem" | Both draw the name cut at its box, no ellipsis (#1269) | Vitro's dump: it read a row's text against the whole row, not the name's clip | It reads each text inside the clip it's drawn in: a row's name and state their own boxes (`EntityRowView.DrawnText`), a TextView its content box across |
+| `m-tile-vertical-light-long-name` at w324: Vitro "pstairs Guest Bedroom…" | The "U" is drawn, a pixel past the line's left edge | Vitro's dump: it kept a character only when its whole advance was inside the clip, where the web keeps one whose middle is | Both sides keep a character whose middle is inside the clip |
+| Tile, glance and entities timestamps: "In 3 hours" extra in Vitro | GeckoView draws it | The web probe: `hui-timestamp-display` renders its text straight into its shadow root, a text node with no parent element, which the probe skipped | The host of a shadow root is the box of a text node in it |
+| `s-mushroom-template-primary-empty` and `-unset`, every width: a card in Vitro, none on the web | HA draws the empty card's 2 px frame in a grid cell that asks for 0 rows | The web probe: it read the cell, 0 px tall | A cell with no height or width while its card draws is read by the card's own box, as the host capture reads it |
+| `view/view-layout-fixed`: 3 tiles in the flow on the web, 2 in Vitro, on one CI run and in 2 of 3 local runs | The pinned tile without its card-mod `position: fixed` | The harness: card-mod is a Lovelace resource on the fake, loaded after the dashboard's config, and a card made before it patches `hui-card` never gets its styles on that load (a panel loads card-mod first, with `extra_module_url`) | The page reports `cardModPending` and the capture waits on it; once card-mod is in, the extension runs card-mod's own `hui-card` hook (`_add_card_mod`) on a card made before it: 5 runs of 5 drew 2 tiles on both sides |
+
+Two dead ends, kept here so nobody tries them again:
+
+- **Waiting on `cardModPending` alone.** The flag counts a card whose config has `card_mod` and no `card-mod` element
+  attached yet, but when card-mod arrives after the card was made, it stays 1 for good (it read 1 at the capture of
+  a failing run); the readiness rule then takes the page after the count has held for 3 s, as it must for a count
+  that never moves.
+- **Loading card-mod first, as the host capture does.** The extension added card-mod's resource as a module script
+  before HA's code. It fixed `view-layout-fixed` (7 runs of 7), and in 3 subset runs of 3 `locale-de-entities` then
+  read "3.4 °C" and "1,019.3 hPa" on the web in a German profile whose labels stayed German ("Küche", "Vor 5
+  Stunden"), first with card-mod first on every screen, then only on screens whose cases use it. The same code
+  drawing only the card-mod screen and the German one, and the 22 flagged cases in another order, read German
+  formats, and the code without it read them in 3 subset runs of 3. Nothing in card-mod reads the language, so it
+  moved a race in HA's number formats on a later screen; the cause wasn't found, and the load order stays HA's.
+
+What the new readout found that's real, and stays listed under the card's issue: Mushroom's narrow horizontal
+layout, where GeckoView clips the first letters ("H", "O") and Vitro draws a lone "…" (the 11 `m-mushroom-*-horizontal-*`
+and `mushroom-light-horizontal` entries); entities switch rows at 150 px, where GeckoView shows "Pati" and Vitro
+"Pat"; and the space Android drops before an ellipsis.
+
+One more change keeps the sides alike: Vitro's dump now reads a horizontally scrolled TextView where it's drawn (its
+`scrollX`), which brought in an input_number box's value ("16.5"). HA's is an `<input>`'s value, which holds no text
+node for the web probe, so a text field's value isn't read on either side.
+
+### Result
+
+Measured on `gw_readout_api29` (API 29 `default` arm64 image, CI's skin, density, heap and time zone), 2026-11-30 and
+12-01: 343 cases (1,107 cards at their widths), the before run from #1199's head and the after run on the merged
+branch, fresh captures each time.
+
+| | Cards matching | Open (listed) | Unlisted failures | Text problems |
+|---|---:|---:|---:|---:|
+| Before | 823 | 250 | 17 | 335 |
+| After | 882 | 192 | 16 | 189 |
+
+58 listed cards and `view/view-layout-fixed` went to match; none that matched before differs. The 16 unlisted
+failures are the same cards before and after (a weblink row's "Help" and "/config" weight, `w672/entities`'s
+"Closed"); they fail on this image and not on CI's, so they're the emulator's, not Vitro's. The rest of the corpus,
+drawn after the change in three shards, flagged 28 more unlisted cards (weight and width of short runs, mostly at
+w672). Those cases drawn again by the before code and by the after code, in the same batches, failed the same 21 on
+both: none is the change's.
+
+`device-known.json` loses only what the fixes account for: a listed check that failed in the before run and passes
+in both after runs, a text check or `cards` (or a width or weight check whose card now fails a text check instead).
+27 entries go and 42 lose a check; ink, shape, region and size entries CI sees stay as they are.
+
+| Fix | Entries dropped | Entries trimmed |
+|---|---:|---:|
+| The space before an ellipsis | 11 (tile and Mushroom lock and vacuum names, `s-glance-show_state-false`, `s-row-text-base`, `w324/s-mushroom-select-layout-horizontal`, `w498/m-mushroom-entity-sensor-long-name`) | 13 text checks (glance, media control) and 19 width or weight checks now named as the text difference they are (Mushroom select, `w324/m-glance-sensor`, `w150/mushroom-template-empty-parts`) |
+| Cut lines, each text in its own clip | 2 (`m-tile-vertical-light-long-name` at 150 and 324) | 4 (entities rows, `mushroom-template-vertical-grid`) |
+| `hui-timestamp-display` | 6 (`tile-timestamp` at every width, `entities-timestamp` at 324 and 672) | 6 (glance timestamps, `entities-timestamp` at 150 and 498) |
+| The card's own box in a 0 px cell | 8 (`s-mushroom-template-primary-empty` and `-unset` at every width) | |
+| card-mod pending | `view/view-layout-fixed` wasn't listed; it matches in 5 runs of 5 | |
+
+Two system overlays covered captures during this work and weren't caught by the run: Android's "System UI isn't
+responding" dialog over every screen of one run, and the "Viewing full screen" hint over a clock card on a fresh
+AVD's first start. Both make a card fail on pixels that aren't either engine's.
 
 ## Transition cases on the device (2026-11-29)
 
