@@ -433,6 +433,26 @@ class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run) : Line
             // core's inter.ttf: hhea and typo 1984/-494/0, USE_TYPO_METRICS.
             GeckoFace(1984f / 2048f, 1984f / 2048f, 494f / 2048f, 2478f / 2048f, useTypo = true),
         )
+
+        /**
+         * (#1300's narrower cousin of the four-argument [geckoAbove] above: FreeType's rounding without the face's typo
+         * metrics, which the button cards were measured with. TODO: fold the two into one.)
+         *
+         * [above] as GeckoView lays text out: `nsFontMetrics::MaxAscent` and `MaxDescent` round the font's [ascent] and
+         * [descent] up to whole device px, and `nsLineLayout` splits the rest of the [lineHeight] evenly, unrounded (a
+         * half px is kept). GeckoView then draws the text with its baseline snapped to the nearest device px, which
+         * [chooseHeight]'s rounding of the line's top gives. 13 px Roboto on an 18 px line at density 1.5 (19.5 px):
+         * 19 up, 5 down, 1.5 px over each, its baseline 20.5 px under the line's top, where Blink's split puts it at 19.5.
+         */
+        fun geckoAbove(ascent: Float, descent: Float, lineHeight: Float): Float {
+            val a = kotlin.math.ceil(ascent)
+            val d = kotlin.math.ceil(descent)
+            return (lineHeight - a - d) / 2f + a
+        }
+
+        /** `line-height: normal` in device px: the font's ascent, descent and line gap, each rounded to whole CSS px. */
+        fun normalLineHeight(ascent: Float, descent: Float, gap: Float, dp: Float): Float =
+            ((ascent / dp).roundToInt() + (descent / dp).roundToInt() + (gap / dp).roundToInt()) * dp
     }
 }
 

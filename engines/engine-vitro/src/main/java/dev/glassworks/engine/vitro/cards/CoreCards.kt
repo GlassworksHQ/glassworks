@@ -4204,16 +4204,26 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }.apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
+        // `ha-card { overflow: hidden }` clips at the card's padding edge, not inside its 4% padding: an icon drawn
+        // lower than its box ([iconDrop]) runs into that padding uncut.
+        clipToPadding = false
     }
     private val iconLp = LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f))
+
+    /**
+     * `ha-state-icon` draws nothing: no `icon` and no entity (`render` returns `nothing`). It stays in the column, as
+     * wide as ever and 0 px tall, so the name keeps its 8 px margin under it.
+     */
+    private var iconEmpty = false
+
+    // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
+    // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry).
+    private val label = textView(ctx, 16f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
 
     init {
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", false)
         val showIcon = config.raw.optBoolean("show_icon", true)
-        // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
-        // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry).
-        val label = textView(ctx, 16f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
         val state = textView(ctx, 12.6f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
         if (showIcon) col.addView(icon, iconLp)
         if (showName) col.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -4254,9 +4264,28 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 contentDescription = if (name.isEmpty()) s?.displayName ?: eid else null
             }
         } else {
-            icon.setIcon(config.icon ?: "mdi:home", ctx.theme.stateIconColor)
+            // No entity: `ha-state-icon` shows the card's `icon`, and without one nothing at all.
+            val iconName = config.icon?.takeIf { it.isNotBlank() }
+            if (iconName != null) icon.setIcon(iconName, ctx.theme.stateIconColor) else iconEmpty = true
             label.line(config.name(null).orEmpty(), 16f)
         }
+    }
+
+    /**
+     * How far below its box GeckoView draws the icon, device px. `ha-svg-icon` is an inline-flex box with
+     * `vertical-align: middle` on a line of `ha-card`'s font (16 px, `line-height: 1.2`): its middle sits half the
+     * font's x-height over the baseline, and the line reaches as far above the baseline as the font's strut does.
+     * An icon at least that tall fills the line from its top. A smaller one (`max-height: 80%` in a short card: a
+     * one-row button without its name) is drawn lower, by what the strut reaches above the icon: about 5 px for a
+     * 12 px icon, though `ha-state-icon` itself, the box the name follows, is centered as before.
+     */
+    private fun iconDrop(size: Float): Float {
+        val p = label.paint
+        val fm = p.fontMetrics
+        val line = 1.2f * 16f * ctx.dp * ctx.theme.fontScale
+        val strutAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, line)
+        val x = android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }
+        return (strutAbove - (x.height() / 2f + size / 2f)).coerceAtLeast(0f)
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -4270,7 +4299,15 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val content = MeasureSpec.getSize(heightMeasureSpec) - 2 * border - 2 * pad
                 size = minOf(size, (0.8f * content).roundToInt())
             }
-            if (iconLp.width != size) { iconLp.width = size; iconLp.height = size }
+            val height = if (iconEmpty) 0 else size
+            // The glyph drawn lower than its box ([iconDrop]), the box where it was: the name still follows the box.
+            val drop = if (iconEmpty) 0 else iconDrop(size.toFloat()).roundToInt()
+            if (iconLp.width != size || iconLp.height != height || iconLp.topMargin != drop) {
+                iconLp.width = size
+                iconLp.height = height
+                iconLp.topMargin = drop
+                iconLp.bottomMargin = -drop
+            }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }

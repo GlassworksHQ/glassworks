@@ -125,6 +125,9 @@ open class PlatformApi(
     /** A drawable's rounded outline can be read back: `Outline.getRadius` (and `GradientDrawable`'s getters) exist (Android 7). */
     val hasGradientDrawableGetters: Boolean get() = apiLevel >= 24
 
+    /** `android.icu.text.BreakIterator` exists (Android 7): Unicode line breaking as the platform lays text out. Below it, `java.text.BreakIterator`. */
+    val hasIcuBreakIterator: Boolean get() = apiLevel >= 24
+
     /**
      * A hardware-accelerated canvas draws `Paint.setShadowLayer` around shapes, not only text (Android 9). Below it,
      * a shape's soft shadow has to be drawn some other way.

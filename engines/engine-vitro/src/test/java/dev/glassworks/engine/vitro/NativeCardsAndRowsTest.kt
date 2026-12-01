@@ -299,11 +299,53 @@ class NativeCardsAndRowsTest {
         val v = PlantStatusCardView(ctx(), card("""{"type": "plant-status", "entity": "plant.fern"}"""))
         assertEquals(listOf("Fern", "41", "%", "19.5", "°C", "80", "%"), texts(v))
         assertEquals(listOf("mdi:water-percent", "mdi:thermometer", "mdi:battery-80"), icons(v))
-        val temp = all(v).filterIsInstance<TextView>().first { it.text == "19.5" }
+        val temp = all(v).filterIsInstance<TextView>().first { it.text.toString() == "19.5" }
         assertEquals(0xFFDB4437.toInt(), temp.currentTextColor)
         // A reading opens its sensor.
-        (all(v).filterIsInstance<TextView>().first { it.text == "41" }.parent as View).performClick()
+        (all(v).filterIsInstance<TextView>().first { it.text.toString() == "41" }.parent as View).performClick()
         assertEquals(listOf("sensor.fern_moisture"), moreInfo)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNarrowPlantStatusCardRunsItsReadingsIntoThePaddingAndWrapsTheUnit() {
+        // hui-plant-status-card at 150 px: the readings are flex items that can't shrink under their content, so they
+        // sit side by side from the start and the last runs into the right padding; "µS/cm" wraps in its column, and
+        // the name wraps too. Nothing is cut.
+        put("plant.fern", "ok", "friendly_name" to "Window Fern", "moisture" to 12, "temperature" to 21.5, "brightness" to 1830,
+            "conductivity" to 410, "problem" to "none",
+            "unit_of_measurement_dict" to mapOf("moisture" to "%", "temperature" to "°C", "brightness" to "lx", "conductivity" to "µS/cm"))
+        val v = PlantStatusCardView(ctx(), card("""{"type": "plant-status", "entity": "plant.fern"}"""))
+        val dp = v.resources.displayMetrics.density
+        v.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        val tvs = all(v).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
+        for (tv in tvs) assertEquals(tv.text.toString(), 0, tv.layout.getEllipsisCount(tv.layout.lineCount - 1))
+        assertEquals(2, tvs.single { it.text.toString() == "Window Fern" }.lineCount)
+        val unit = tvs.single { it.text.toString() == "µS/cm" }
+        assertEquals(2, unit.lineCount)
+        // Side by side, none over another, and the last one inside the card.
+        val cells = listOf("12", "21.5", "1830", "410").map { t -> tvs.single { it.text.toString() == t }.parent as View }
+        cells.zipWithNext().forEach { (a, b) -> assertTrue("${a.right} > ${b.left}", a.right <= b.left) }
+        val row = cells.last().parent as View
+        assertTrue(cells.last().right > row.width - row.paddingRight)
+        assertTrue(cells.last().right <= row.width)
+        // At 500 px every reading fits: one line each, spread apart.
+        v.measure(View.MeasureSpec.makeMeasureSpec((500 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        for (tv in tvs.filter { it.text.toString() != "Window Fern" }) {
+            assertEquals("${tv.text} in ${tv.width} of ${(tv.parent as View).width}, desired ${android.text.Layout.getDesiredWidth(tv.text, tv.paint)}", 1, tv.lineCount)
+        }
+    }
+
+    @Test fun aPlantStatusRowShrinksAsCssFlexDoes() {
+        // Under their content (min) the readings overflow; above it each gives up the overflow in proportion to its
+        // width, and one held at its min leaves the rest to the others.
+        fun shrink(basis: List<Float>, min: List<Float>, avail: Float) =
+            dev.glassworks.engine.vitro.cards.PlantReadingsRow.flexShrink(basis.toFloatArray(), min.toFloatArray(), avail).toList()
+        assertEquals(listOf(24f, 27f, 35f, 24f), shrink(listOf(24f, 27f, 35f, 40f), listOf(24f, 27f, 35f, 24f), 84f))
+        assertEquals(listOf(5f, 10f), shrink(listOf(10f, 20f), listOf(0f, 0f), 15f))
+        assertEquals(listOf(9f, 11f), shrink(listOf(10f, 30f), listOf(9f, 0f), 20f))
+        assertEquals(listOf(10f, 30f), shrink(listOf(10f, 30f), listOf(0f, 0f), 50f))
     }
 
     @Test fun aToggleGroupTurnsItsEntitiesOnOrOffTogether() {
