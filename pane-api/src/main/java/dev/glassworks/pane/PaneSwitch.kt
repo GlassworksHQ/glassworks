@@ -16,7 +16,7 @@ import dev.glassworks.esphome.SwitchEntity
  * `--ez <key> true|false`.
  */
 class PaneSwitch(
-    private val file: SharedPreferences,
+    val file: SharedPreferences,
     /** The flag's key, and the adb extra's name. Panels keep it: never rename it. */
     val key: String,
     val default: Boolean,
@@ -45,13 +45,6 @@ class PaneSwitch(
         // commit(), not apply(): the app can exit right after (a restart from the menu or Home Assistant),
         // and an async write dies with the process (#185).
         set(v) { file.edit().putBoolean(key, v).commit() }
-
-    /** Listens to changes in this switch's settings file (so a pane with its own file still toggles live). */
-    fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
-        file.registerOnSharedPreferenceChangeListener(l)
-
-    fun unregisterListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
-        file.unregisterOnSharedPreferenceChangeListener(l)
 
     /** Its card on setup's Panes step, and the switch at the top of its settings page. */
     fun choice() = PaneChoice(title, detail, on = { on }, apply = { on = it; null })

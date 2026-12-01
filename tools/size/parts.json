@@ -37,6 +37,10 @@
   "bluetooth-proxy": {"dex": ["dev.glassworks.bluetoothproxy.", "dev.glassworks.esphome.bluetoothproxy."]},
   "notifications": {"dex": ["dev.glassworks.notifications."], "_why": "the pane and its overlay"},
   "camera": {"dex": ["dev.glassworks.camera."],
-             "_why": "the camera pane (#117); CameraAdbActivity sets its settings from adb (the app's subclass at its old name, #22); the cards and the privacy dot are used by nothing else"}
+             "_why": "the camera pane (#117); CameraAdbActivity sets its settings from adb (the app's subclass at its old name, #22); the cards and the privacy dot are used by nothing else"},
+  "relay": {"dex": ["dev.glassworks.shellyxl.relay."],
+            "_why": "Shelly Wall Display XL relay, wall switch input, and bezel buttons pane"},
+  "climate": {"dex": ["dev.glassworks.shellyxl.frame.ClimateSensorsPane"],
+              "_why": "Shelly Wall Display XL CHT8305 temperature and humidity sensors"}
  }
 }

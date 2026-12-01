@@ -16,6 +16,8 @@ object PaneFiles {
     val FILES = mapOf(
         "sendspin" to "kiosk", "assist" to "kiosk", "wall-base" to "kiosk", "radio" to "kiosk",
         "time-zone" to "kiosk", "diagnostics" to "kiosk", "bluetooth-proxy" to "kiosk", "notifications" to "kiosk", "camera" to "kiosk",
+        // Shelly Wall Display XL's relay pane: a file of its own, no secrets.
+        "relay" to "relay",
     )
 
     /**

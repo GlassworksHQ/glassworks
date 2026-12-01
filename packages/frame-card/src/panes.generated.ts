@@ -143,7 +143,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
   {
     "id": "relay",
     "name": "Relay",
-    "does": "The panel's mains relay, its wall switch input and its bezel buttons in Home Assistant.",
+    "does": "The panel's mains relay, wall switch input, bezel buttons and button LEDs in Home Assistant.",
     "requires": [
       "relay"
     ],

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.provider.Settings
+import dev.glassworks.PaneFiles
 import dev.glassworks.frame.Capability.BLUETOOTH_LE
 import dev.glassworks.frame.Capability.MICROPHONE
 import dev.glassworks.frame.Capability.RELAY
@@ -77,8 +78,8 @@ class ShellyXlFrame(
          */
         const val DEVICE = "Blake"
 
-        /** The relay pane's settings: a file of its own, since no panel has ever kept them anywhere else. */
-        fun relayFile(context: Context): SharedPreferences = context.getSharedPreferences("relay", Context.MODE_PRIVATE)
+        /** The relay pane's settings: a file of its own ([PaneFiles]), since no panel has ever kept them anywhere else. */
+        fun relayFile(context: Context): SharedPreferences = PaneFiles.open(context, "relay")
 
         /** The XL's frame on the XL ([device] is `Build.DEVICE`), else [generic]. */
         fun orElse(device: String, context: Context, generic: () -> Frame): Frame =
