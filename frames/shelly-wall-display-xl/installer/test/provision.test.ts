@@ -1,0 +1,73 @@
+// Provisioning over adb on the panel's Android: Glassworks in, Shelly's launcher disabled (never uninstalled), Glassworks
+// read back as HOME so Android shows no chooser; and undo's give-back, the same in reverse.
+import { describe, expect, it } from 'vitest';
+import { PKG, VENDOR_APPS, XL_APP } from '../src/app';
+import { kilnFrame } from '../src/kiln';
+import { provision, unprovision } from '../src/provision';
+import { FakeXlAndroid } from './fakes';
+
+const apk = new TextEncoder().encode('apk');
+
+describe('provision', () => {
+  it('installs, grants, disables Shelly\'s launcher and placeholder, sets HOME and reads it back, then starts the app', async () => {
+    const a = new FakeXlAndroid();
+    const phases: string[] = [];
+    await provision(a, { apk, locale: 'en-US', timezone: 'America/New_York', clock24: false, onPhase: (p) => phases.push(p.step) });
+    const at = (re: RegExp) => a.cmds.findIndex((c) => re.test(c));
+    expect(at(/^pm install -r -g /)).toBeGreaterThanOrEqual(0);
+    expect(a.cmds).toContain(`pm grant ${PKG} android.permission.RECORD_AUDIO`);
+    expect(a.cmds).toContain(`dpm set-active-admin ${XL_APP.admin}`);
+    for (const p of VENDOR_APPS) expect(a.cmds).toContain(`pm disable-user --user 0 ${p}`);
+    expect(at(/^cmd package set-home-activity dev\.glassworks\.shelly_xl\/dev\.glassworks\.MainActivity$/)).toBeGreaterThan(at(/disable-user --user 0 cloud\.shelly\.placeholder/));
+    expect(at(/^am start -n dev\.glassworks\.shelly_xl\/dev\.glassworks\.MainActivity/)).toBeGreaterThan(at(/set-home-activity/));
+    expect(a.home).toBe(XL_APP.activity);
+    expect(phases).toEqual(['apk', 'apk', 'home', 'prefs', 'start']);
+  });
+
+  it('leaves an already disabled package alone', async () => {
+    const a = new FakeXlAndroid();
+    a.disabled.add('cloud.shelly.placeholder');
+    await provision(a, { apk });
+    expect(a.cmds).not.toContain('pm disable-user --user 0 cloud.shelly.placeholder');
+  });
+
+  it('stops when Android still opens another home screen', async () => {
+    const a = new FakeXlAndroid({ homeIgnored: true });
+    await expect(provision(a, { apk })).rejects.toThrow(/still opens com\.android\.settings\/\.FallbackHome/);
+  });
+});
+
+describe('unprovision (undo, keep its settings)', () => {
+  it('enables Shelly\'s apps again, drops the admin and removes Glassworks', async () => {
+    const a = new FakeXlAndroid();
+    await provision(a, { apk });
+    const r = await unprovision(a, () => {}, async () => {});
+    for (const p of VENDOR_APPS) expect(a.cmds).toContain(`pm enable ${p}`);
+    expect(a.disabled.size).toBe(0);
+    expect(a.installed.has(PKG)).toBe(false);
+    expect(r.app).toBe('removed');
+  });
+});
+
+describe('the frame for Kiln', () => {
+  it('passes the settings to provision, with this computer\'s clock', () => {
+    const onPhase = () => {};
+    expect(kilnFrame.appOptions({ locale: 'de-DE', timezone: 'Europe/Berlin', clock24: true, keyboard: false }, () => true, onPhase))
+      .toMatchObject({ locale: 'de-DE', timezone: 'Europe/Berlin', clock24: true, onPhase, now: expect.any(Number) });
+  });
+
+  it('reads Silent updates as a state the words have', async () => {
+    await expect(kilnFrame.updates(new FakeXlAndroid())).resolves.toEqual({ state: 'on', log: 'silent updates: update service in place' });
+    await expect(kilnFrame.updates(new FakeXlAndroid({ updates: false }))).resolves.toEqual({ state: 'missing', log: 'silent updates: update service missing' });
+    for (const s of kilnFrame.updateStates) expect(kilnFrame.silent[s]).toBeDefined();
+  });
+
+  it('names the panel in its own words, and has its own USB', () => {
+    expect(kilnFrame.id).toBe('shelly-wall-display-xl');
+    expect(kilnFrame.felPick).toBe('Rockchip Loader (2207:350a)');
+    expect(kilnFrame.recovery.steps).toEqual(['hold', 'plug']);
+    expect(kilnFrame.usb).toBeDefined();
+    expect(kilnFrame.recipe.fel.writes?.sub).toMatch(/Copy B stays as it is/);
+    expect(kilnFrame.recipe.backup.restore).toEqual(['boot', 'uboot_a']);
+  });
+});

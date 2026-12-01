@@ -1,0 +1,66 @@
+// Glassworks on the Wall Display XL over adb, once the patched Android is up: install it, grant what adb can, take the
+// screen from Shelly's launcher (disabled for user 0, never uninstalled), make it the home activity so Android shows no
+// chooser, then the person's settings. Undo's "keep its settings" gives the screen back the same way, in reverse.
+import type { PanelShell } from '@glassworks/adb';
+import { Steps, applySettings, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import type { AppPhase, AppResult } from '@glassworks/kiln-core';
+import { VENDOR_APPS, XL_APP } from './app';
+
+export interface ProvisionOptions {
+  apk: Uint8Array;
+  locale?: string;
+  timezone?: string;
+  clock24?: boolean;
+  /** This computer's clock, for a panel that never reached a time server. */
+  now?: number;
+  onPhase?: (p: AppPhase) => void;
+}
+
+/** What Android opens for HOME, as `cmd package resolve-activity --brief` prints it (its last line). */
+export async function homeActivity(p: PanelShell): Promise<string> {
+  const out = (await p.run('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).out;
+  return out.trim().split(/\r?\n/).at(-1)?.trim() ?? '';
+}
+
+/** The activity as `resolve-activity` prints it: `pkg/.Cls` when the class is under the package. */
+const brief = (activity: string) => {
+  const [pkg, cls] = activity.split('/');
+  return cls?.startsWith(`${pkg}.`) ? `${pkg}/${cls.slice(pkg!.length)}` : activity;
+};
+
+export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
+  const r = new Steps(p, onStep);
+  r.step('Install Glassworks');
+  o.onPhase?.({ step: 'apk', apk: 'glassworks', stage: 'copy' });
+  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'glassworks', stage: 'install' }));
+  o.onPhase?.({ step: 'home' });
+  await grantPermissions(r, XL_APP);
+  r.step('Shelly\'s launcher');
+  for (const pkg of VENDOR_APPS) await r.disable(pkg);
+  r.step('Home screen');
+  await r.run(`cmd package set-home-activity ${XL_APP.activity}`);
+  const home = await homeActivity(p);
+  if (home !== XL_APP.activity && home !== brief(XL_APP.activity)) throw new Error(`Android still opens ${home || 'nothing'} for the home screen, not Glassworks`);
+  r.detail(`home: ${home}`);
+  o.onPhase?.({ step: 'prefs' });
+  o.onPhase?.({ step: 'start' });
+  await applySettings(r, { locale: o.locale, timezone: o.timezone, clock24: o.clock24, now: o.now }, XL_APP);
+  return {};
+}
+
+/**
+ * Undo's "keep its settings": Shelly's apps enabled again, Glassworks' device admin dropped and the app removed, so
+ * Android's home is Stargate again. The stock boot and loader go back after this, from the backup.
+ */
+export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => setTimeout(res, ms))):
+  Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
+  const r = new Steps(p, on);
+  r.step('Shelly\'s apps');
+  for (const pkg of VENDOR_APPS) await r.enable(pkg);
+  r.step('Glassworks');
+  if (!(await dropAdmin(p, sleep, XL_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
+  const out = await r.try(`pm uninstall ${XL_APP.package}`);
+  if (/Success/.test(out)) return { app: 'removed', note: 'Glassworks is removed, and Shelly\'s launcher is the home screen again.' };
+  await r.try(`pm disable-user --user 0 ${XL_APP.package}`);
+  return { app: 'disabled', note: 'Glassworks is turned off, and Shelly\'s launcher is the home screen again.' };
+}

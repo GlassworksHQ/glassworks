@@ -1,0 +1,123 @@
+// The Shelly Wall Display XL for Kiln's wizard, over its RockUSB Loader (installer.json `transport` `rockusb`):
+//
+// 1. Connect (the top bezel button held while plugging in USB-C): the chip, the GPT and the whole loader partition are
+//    read and checked before anything is written. Copy A must be stock (equal to Copy B) or Kiln's own temporary loader.
+// 2. Unlock: the temporary loader (the 32 MiB read wall lifted, Loader again on every reset) goes into Copy A only, the
+//    changed sectors written; Copy A is read back whole and Copy B, never written, is read back stock. Then a reset.
+// 3. Install, in the temporary loader: the backup (GPT, the stock loader, Copy A, boot whole, recovery whole; boot read
+//    twice), the boot patch (Magisk for arm64 with its preinit on cache, the RSCE splash, the overlay), boot written
+//    whole and read back whole, then Copy A put back to stock and read back with Copy B, and a reset into Android.
+//    vbmeta is never written: the stock vbmeta already doesn't enforce verification (research/hardware.md).
+// 4. Provisioning over adb (provision.ts).
+import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import {
+  RockUsbLoader, copyAName,
+  type AppResult, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe, type RockUsbLayout,
+} from '@glassworks/kiln-core';
+import { patchUbootReadLimit } from '@glassworks/rockusb';
+import { XL_LAYOUT } from './layout';
+import { XL_RROS, xlOverlay } from './overlay';
+import { provision, type ProvisionOptions } from './provision';
+
+/** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `xl-apk`: Glassworks. */
+export type AssetName =
+  | 'magisk' | 'xl-rc' | 'xl-agent-sh' | 'xl-update-sh' | 'xl-bootanimation' | 'xl-splash'
+  | 'xl-rro-hotspot-name' | 'xl-rro-boot-strings' | 'xl-apk';
+
+export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
+
+/** The temporary loader: Copy A with the read wall lifted and Loader on every reset (rockusb fit.ts). */
+export const temporaryLoader: MakeLoader = async (stock) => (await patchUbootReadLimit(stock, { autoLoader: true })).patched;
+
+/** Whether a loader copy is already Kiln's temporary one: its read guard is gone, so the patch finds none to flip. */
+export async function isTemporaryLoader(copy: Uint8Array): Promise<boolean> {
+  try { await patchUbootReadLimit(copy); return false; } catch (e) { return /found 0/.test((e as Error).message); }
+}
+
+/** What a test or the simulated device swaps for the real thing. Every default is the real install's. */
+export interface XlRecipeOptions {
+  layout?: RockUsbLayout;
+  /** bootpatch's Magisk patch, by default. */
+  patch?: (input: PatchInput) => Promise<PatchResult>;
+  /** Magisk's arm64 busybox out of its APK, by default. */
+  busybox?: (magiskApk: Uint8Array) => Promise<Uint8Array>;
+  isPatched?: (boot: Uint8Array) => Promise<boolean>;
+  splash?: (boot: Uint8Array, bmp: Uint8Array) => Promise<Uint8Array>;
+}
+
+/** The connect step's device, as the recipe takes it: a RockUSB Loader. */
+type Loader = RockUsbLoader & LoaderDevice;
+
+export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOptions, AppResult, Loader> {
+  const layout = o.layout ?? XL_LAYOUT;
+  const copyA = copyAName(layout);
+  const isPatched = o.isPatched ?? isMagiskPatched;
+  return {
+    fel: {
+      async checkChip(dev) {
+        const f = await dev.read(layout, temporaryLoader);
+        const a = f.state === 'stock' ? 'stock' : f.state === 'temporary' ? 'already Kiln\'s temporary loader' : 'partly Kiln\'s temporary loader (a run stopped there)';
+        return `chip ${f.chip}; GPT read (${f.gpt.partitions.length} partitions), layout OK; ${layout.loader.part}: Copy A ${a}, Copy B stock`;
+      },
+      // everything the install needs, downloaded and checked before the first write: a file that can't be had stops
+      // the run with nothing on the panel changed
+      loader: ['magisk', 'xl-rc', 'xl-agent-sh', 'xl-update-sh'],
+      boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
+      writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
+    },
+
+    async checkLayout(link) {
+      for (const [name, want] of Object.entries(layout.parts)) {
+        const size = await link.partitionSize(name);
+        if (size !== want.sectors * 512) throw new Error(`${name} is ${size} bytes, not ${want.sectors * 512}. Nothing was changed.`);
+      }
+      return 'partition sizes OK (Wall Display XL)';
+    },
+
+    backup: {
+      // gpt and the stock loader for the record; Copy A, boot and recovery whole. Undo puts back boot, then Copy A.
+      parts: ['gpt', layout.loader.part, copyA, 'boot', 'recovery'],
+      restore: ['boot', copyA],
+      idPrefix: 'shelly-xl-backup',
+      db: 'shelly-xl-backups',
+      isPatched,
+      ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
+    },
+
+    patching: 'Adding root, the frame agent and Glassworks\' boot screens',
+
+    async patchBoot(ctx: PatchContext<AssetName>) {
+      const { backup, asset, branding, log } = ctx;
+      const has = async (n: AssetName) => (await ctx.hasAsset?.(n)) ?? false;
+      const [magiskApk, rc, agentSh, updateSh] = await Promise.all([asset('magisk'), asset('xl-rc'), asset('xl-agent-sh'), asset('xl-update-sh')]);
+      const rros: Partial<Record<(typeof XL_RROS)[number], Uint8Array>> = {};
+      for (const name of XL_RROS) if (await has(`xl-rro-${name}`)) rros[name] = await asset(`xl-rro-${name}`);
+      const overlay = xlOverlay({
+        rc, agentSh, updateSh, rros,
+        magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
+        bootAnimation: branding ? await asset('xl-bootanimation') : undefined,
+      });
+      let boot = backup.get('boot')!;
+      if (branding && (await has('xl-splash'))) {
+        boot = await (o.splash ?? replaceBootRsceLogos)(boot, await asset('xl-splash'));
+        log('splash: logo.bmp and logo_kernel.bmp replaced in the boot image\'s resources');
+      }
+      const patched = await (o.patch ?? patchBoot)({ boot, magiskApk, overlay, abi: 'arm64-v8a', preinitDevice: 'cache' });
+      patched.log.forEach((l) => log(l));
+      return patched.image;
+    },
+
+    // vbmeta stays: the stock one doesn't enforce verification
+    writesBeforeBoot: async () => [],
+
+    // the stock loader back in Copy A, from the backup this run just stored (a link refuses anything but Copy B's bytes)
+    writesAfterBoot: async ({ backup }) => [{ part: copyA, data: backup.get(copyA)!, what: 'Putting the stock loader back' }],
+
+    async setUp(panel, opts, { asset, step }) {
+      return provision(panel, { ...opts, apk: await asset('xl-apk') }, step);
+    },
+  };
+}
+
+/** The real install. */
+export const shellyXl = xlRecipe();

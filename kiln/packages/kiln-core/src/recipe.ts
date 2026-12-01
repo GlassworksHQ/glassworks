@@ -5,18 +5,45 @@ import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 
-/** `A`: the frame's asset names. `O`, `R`: what its app setup takes and returns. */
-export interface Recipe<A extends string, O, R> {
+/**
+ * The device the connect step opens: FEL by default, or the frame's own (`FrameCode.usb.requestLoader`, e.g. a RockUSB
+ * Loader). The engine only gives it a log.
+ */
+export interface LoaderDevice { log: (line: string) => void }
+
+/**
+ * What the install step reads and writes the device through: U-Boot's fastboot by default, or the frame's own link that
+ * answers the same calls (`FrameCode.usb`, kiln-core rockusb.ts). Every write is read back before it returns.
+ */
+export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 'readPartition' | 'flashVerified' | 'reboot'>;
+
+/**
+ * A connect step that writes before the backup (a loader that has to be on flash to start, unlike FEL's RAM boot). Its
+ * words replace "nothing is written" on the screen, and its progress counts as a write: a failure from then on says the
+ * device may have changed. The frame must put the write back itself before the restart (`writesAfterBoot`), and its
+ * `boot` must take nothing it can't recover from what stays on the device.
+ */
+export interface BootWrites {
+  /** The screen's title while it writes. */
+  title: string;
+  /** The line under it: what is written, and what stays as it was. */
+  sub: string;
+}
+
+/** `A`: the frame's asset names. `O`, `R`: what its app setup takes and returns. `D`: the device its connect step opens. */
+export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   fel: {
     /** Throws unless the chip is this frame's (nothing written yet). Returns the line to log. */
-    checkChip(fel: FelDevice): Promise<string>;
+    checkChip(fel: D): Promise<string>;
     /** Fetched, in this order, before `boot` runs. */
     loader: readonly A[];
-    /** Starts the loader from RAM; it then brings up fastboot by itself. Writes nothing. */
-    boot(fel: FelDevice, loader: Uint8Array[], onProgress: (x: number) => void): Promise<void>;
+    /** Starts the loader; it then brings up the installer link (fastboot) by itself. Writes nothing unless `writes` says so. */
+    boot(fel: D, loader: Uint8Array[], onProgress: (x: number) => void): Promise<void>;
+    /** Set when `boot` writes to the device's flash: its words. Without it, `boot` writes nothing (FEL's RAM boot). */
+    writes?: BootWrites;
   };
-  /** Throws unless fastboot shows this frame's partition layout. Returns the line to log. */
-  checkLayout(fb: Fastboot): Promise<string>;
+  /** Throws unless the installer link shows this frame's partition layout. Returns the line to log. */
+  checkLayout(fb: InstallerLink): Promise<string>;
   backup: BackupPlan;
   /** The patch step's subtitle while it works. */
   patching: string;
@@ -24,6 +51,11 @@ export interface Recipe<A extends string, O, R> {
   patchBoot(ctx: PatchContext<A>): Promise<Uint8Array>;
   /** Other partitions to write, in order. Never boot: InstallFlow writes it after them, once. Each must be in `backup.parts` and `backup.restore`. */
   writesBeforeBoot(ctx: PatchContext<A>): Promise<FlashStep[]>;
+  /**
+   * Partitions written after boot, before the restart: what a writing connect step (`fel.writes`) changed, put back from
+   * the backup. Never boot. Each must be in `backup.parts` and `backup.restore`, and undo writes it after boot too.
+   */
+  writesAfterBoot?(ctx: PatchContext<A>): Promise<FlashStep[]>;
   /** Installs and sets up the app over adb once the patched Android is up. */
   setUp(panel: PanelShell, opts: O, ctx: SetUpContext<A>): Promise<R>;
 }
@@ -54,6 +86,8 @@ export interface PatchContext<A extends string> {
   /** The backup just made, by partition. */
   backup: ReadonlyMap<string, Uint8Array>;
   asset(name: A): Promise<Uint8Array>;
+  /** Whether an optional asset is staged (a file the frame adds only when it is there). */
+  hasAsset?(name: A): Promise<boolean>;
   /** This browser's adb key, as the line adb_keys takes (without the newline). */
   adbPublicKey: string;
   /** Branded splash and boot animation; false is BRANDING=none in the CLI. */

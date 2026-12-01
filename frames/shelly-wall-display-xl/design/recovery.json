@@ -1,0 +1,14 @@
+{
+  "frame": "shelly-wall-display-xl",
+  "name": "Shelly Wall Display XL",
+  "body": { "w": 272.5, "h": 155.8, "thickness": 11 },
+  "board": [
+    { "kind": "screen", "at": [12.2, 12.8], "size": [216.2, 135.4] },
+    { "kind": "button", "at": [255.9, 117.5] }
+  ],
+  "button": { "at": [255.9, 39.3], "what": "the top bezel button: the upper of the two buttons right of the screen, on the front" },
+  "port": { "edge": "bottom", "at": 136, "kind": "usb-c" },
+  "steps": ["hold", "plug"],
+  "labels": { "hold": "Hold the top bezel button", "plug": "Plug in the USB-C cable" },
+  "ready": { "seconds": 2, "says": "In the installer. Let go." }
+}

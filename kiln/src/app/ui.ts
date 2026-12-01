@@ -1,7 +1,7 @@
 // The installer page (index.html, design E). Renders kiln-core's InstallFlow with the S1 recipe; all hardware work lives there.
 import felImg from '../../../docs/img/fel-button.jpg?url';
 import { loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
-import type { Fastboot } from '@glassworks/fastboot';
+import type { InstallerLink } from '@glassworks/kiln-core';
 import { FelDevice } from '@glassworks/fel';
 import { kilnSignInUrl, openSignInWindow, SETUP_SOCKET, SetupChannel, validHaUrl, type SetupState } from '@glassworks/setup-channel';
 import {
@@ -1288,7 +1288,7 @@ class Installer {
     this.show('fel');
   }
 
-  private async runRestore(fb: Fastboot) {
+  private async runRestore(fb: InstallerLink) {
     const parts = s1Plus.backup.restore.filter((p) => this.undoFiles!.has(p));
     const total = parts.reduce((n, p) => n + this.undoFiles!.get(p)!.length, 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + this.undoFiles!.get(p)!.length, 0);

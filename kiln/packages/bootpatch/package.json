@@ -5,7 +5,7 @@
   "description": "Byte-exact boot image and partition edits: the reference CLI's Magisk patch (patch-boot-magisk.sh), with the compressors in wasm.",
   "license": "MIT",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./synth": "./test/vectors/synth.ts" },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

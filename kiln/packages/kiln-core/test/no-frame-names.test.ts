@@ -19,6 +19,7 @@ const FRAME_NAMES: [what: string, pattern: RegExp, catches: string[]][] = [
   ['the S1 boot patch, its frame agent, radio and branding', /magisk|overlay|agent-sh|glassworks_agent|radio|otbr|zigbee|thread_router|glass.?tile/i,
     ['isMagiskPatched', 'overlay.d', 'agent-sh', 'glassworks_agent', 'radio_mode', 'otbr-agent', 'zigbee_host', 'thread_router', 'Glass Tile', 'glass-tile']],
   ['the S1 debloat list', /debloat/i, ['DEBLOAT']],
+  ['the Shelly Wall Display XL, its codename and its launcher', /shelly|blake|stargate/i, ['Shelly', 'Blake', 'Stargate']],
 ];
 
 function files(dir: string): string[] {

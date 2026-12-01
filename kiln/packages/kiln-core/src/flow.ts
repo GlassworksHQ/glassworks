@@ -3,10 +3,9 @@
 // a click, so where the panel re-enumerates (U-Boot's fastboot, then Android's adb) the flow asks the
 // UI for a click unless permission was given before.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
-import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStore } from './backup';
-import type { BackupPlan, PatchContext, Recipe } from './recipe';
+import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 
 export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
@@ -35,9 +34,9 @@ export interface FlowUi {
 
 /** Where USB devices come from: WebUSB in the browser, simulations in the tests. */
 export interface Devices {
-  /** Already-permitted fastboot device, or undefined (no prompt). */
-  knownFastboot(): Promise<Fastboot | undefined>;
-  requestFastboot(): Promise<Fastboot>;
+  /** Already-permitted fastboot device (or the frame's own installer link), or undefined (no prompt). */
+  knownFastboot(): Promise<InstallerLink | undefined>;
+  requestFastboot(): Promise<InstallerLink>;
   knownAdb(key: AdbKey): Promise<PanelShell | undefined>;
   requestAdb(key: AdbKey): Promise<PanelShell>;
 }
@@ -68,26 +67,33 @@ export function fmtSize(n: number): string {
 const short = (sha: string) => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
-export class InstallFlow<A extends string, O, R> {
+export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   private readonly sleep: (ms: number) => Promise<void>;
 
-  constructor(private readonly recipe: Recipe<A, O, R>, private readonly d: FlowDeps<A>, private readonly ui: FlowUi) {
+  constructor(private readonly recipe: Recipe<A, O, R, D>, private readonly d: FlowDeps<A>, private readonly ui: FlowUi) {
     this.sleep = d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
   private log(s: string) { this.ui.log(`${stamp()} ${s}`); }
 
-  /** Steps 1-2: FEL (already opened by the Connect click) to our U-Boot in RAM. Nothing is written. */
-  async bootFromFel(fel: FelDevice): Promise<void> {
+  /**
+   * Steps 1-2: FEL (already opened by the Connect click) to our U-Boot in RAM; nothing is written. Or the frame's own
+   * loader device, whose boot may write (`fel.writes`): then its progress counts as a write, and says what it writes.
+   */
+  async bootFromFel(fel: D): Promise<void> {
     fel.log = (l) => this.log(l);
-    const p = (overall: number, title: string, sub: string, phasePct = 0) =>
-      this.ui.progress({ overall, phase: 'boot', phasePct, title, sub });
+    const writes = this.recipe.fel.writes;
+    const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
+      this.ui.progress({ overall, phase, phasePct, title, sub });
     p(0.005, 'Checking the panel', 'Reading its chip over USB');
     this.log(await this.recipe.fel.checkChip(fel));
     const loader = await Promise.all(this.recipe.fel.loader.map((n) => this.d.asset(n)));
-    p(0.01, 'Starting the installer on the panel', 'Loading it into memory · nothing is written');
-    await this.recipe.fel.boot(fel, loader, (x) => p(0.01 + 0.04 * x, 'Starting the installer on the panel', 'Loading it into memory · nothing is written', x));
-    this.log('U-Boot started from RAM; waiting for its fastboot');
+    const title = writes?.title ?? 'Starting the installer on the panel';
+    const sub = writes?.sub ?? 'Loading it into memory · nothing is written';
+    p(0.01, title, sub);
+    // a writing boot reports its progress as a write (`flash`): from its first byte, a failure may have changed the panel
+    await this.recipe.fel.boot(fel, loader, (x) => p(0.01 + 0.04 * x, title, sub, x, writes ? 'flash' : 'boot'));
+    this.log(writes ? 'installer started; waiting for it to reconnect' : 'U-Boot started from RAM; waiting for its fastboot');
   }
 
   /**
@@ -114,14 +120,14 @@ export class InstallFlow<A extends string, O, R> {
   }
 
   /** Waits for our U-Boot's fastboot; asks for a click if this browser has not been allowed yet. */
-  async connectFastboot(): Promise<Fastboot> {
+  async connectFastboot(): Promise<InstallerLink> {
     this.ui.progress({ overall: 0.05, phase: 'boot', phasePct: 1, title: 'Waiting for the panel to reconnect',
       sub: 'It restarts in installer mode · about 10 seconds' });
     return this.findOrAsk('fastboot', () => this.d.devices.knownFastboot(), () => this.d.devices.requestFastboot(), 4000);
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */
-  async install(fb: Fastboot): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
+  async install(fb: InstallerLink): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
     checkBackupPlan(this.recipe.backup);
     fb.log = (l) => this.log(l);
     // started now, so it downloads while the backup reads; awaited before the first write
@@ -182,6 +188,7 @@ export class InstallFlow<A extends string, O, R> {
     const ctx: PatchContext<A> = {
       backup: new Map(files.map((f) => [f.part, f.data])),
       asset: (n) => this.d.asset(n),
+      hasAsset: (n) => this.d.hasAsset(n),
       adbPublicKey: this.d.key.publicKey,
       branding: this.d.branding ?? true,
       log: (l) => this.log(l),
@@ -199,12 +206,15 @@ export class InstallFlow<A extends string, O, R> {
       this.log('app downloaded and checked');
     }
 
-    // 6-7: the frame's other writes; 8: boot last, so a failure before it leaves the panel booting
+    // 6-7: the frame's other writes; 8: boot, so a failure before it leaves the panel booting; then what a writing
+    // connect step changed, put back (writesAfterBoot). All checked before the first write.
     const before = await this.recipe.writesBeforeBoot(ctx);
+    const after: FlashStep[] = (await this.recipe.writesAfterBoot?.(ctx)) ?? [];
     if (before.some((s) => s.part === 'boot')) throw new Error('this recipe writes boot before the last step; boot is written once, last. Nothing was written.');
-    const unbacked = before.find((s) => !this.recipe.backup.parts.includes(s.part) || !this.recipe.backup.restore.includes(s.part));
+    if (after.some((s) => s.part === 'boot')) throw new Error('this recipe writes boot again after boot; boot is written once. Nothing was written.');
+    const unbacked = [...before, ...after].find((s) => !this.recipe.backup.parts.includes(s.part) || !this.recipe.backup.restore.includes(s.part));
     if (unbacked) throw new Error(`this recipe writes ${unbacked.part} without backing it up and restoring it on undo. Nothing was written.`);
-    const steps = [...before, { part: 'boot', data: image, what: 'Writing the new software' }];
+    const steps = [...before, { part: 'boot', data: image, what: 'Writing the new software' }, ...after];
 
     const flashTotal = steps.reduce((n, s) => n + s.data.length, 0);
     let flashed = 0;
@@ -272,7 +282,7 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
 }
 
 /** fel-install.sh --undo: the plan's restore partitions back from a backup, each verified. */
-export async function restoreFromBackup(plan: BackupPlan, fb: Fastboot, files: Map<string, Uint8Array>, log: (s: string) => void,
+export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void): Promise<void> {
   await checkRestorable(plan, files);
   for (const part of plan.restore) {
