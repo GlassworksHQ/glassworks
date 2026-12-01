@@ -51,6 +51,87 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
   }
 });
 
+test('visible text: the space before an ellipsis, and text straight in a shadow root', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="space">Front Door Lock</div><div class="c" id="word">Front Door Lock</div>
+      <stamp-display></stamp-display></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      // Widths where the cut falls just after the space (its box fits before the ellipsis), and just before it.
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ell = c.measureText('…').width;
+      document.getElementById('space').style.width = `${Math.ceil(c.measureText('Front Door ').width + ell) + 1}px`;
+      document.getElementById('word').style.width = `${Math.ceil(c.measureText('Front Door').width + ell) + 1}px`;
+      // As hui-timestamp-display draws a relative time: a text node right in its shadow root, no element around it.
+      document.querySelector('stamp-display').attachShadow({ mode: 'open' }).appendChild(document.createTextNode(' In 3 hours '));
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [space, word, stamp] = r.texts;
+    assert.equal(space.visible, 'Front Door …');
+    assert.equal(word.visible, 'Front Door…');
+    assert.ok(space.box.w > word.box.w, `${space.box.w} > ${word.box.w}`);
+    assert.equal(stamp && stamp.visible, 'In 3 hours');
+  } finally {
+    await browser.close();
+  }
+});
+
+test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<hui-grid-section></hui-grid-section>');
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.evaluate(() => {
+      // A section's cell that asks for 0 rows, holding a card whose 2 px frame still draws over it.
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      root.innerHTML = '<div class="container"><div class="card" style="height:0"><hui-card><empty-card></empty-card></hui-card></div></div>';
+      const card = root.querySelector('empty-card');
+      card.style.display = 'block';
+      card.attachShadow({ mode: 'open' }).innerHTML = '<ha-card style="display:block;width:150px;height:2px;border:0"></ha-card>';
+    });
+    let r = await page.evaluate(probe);
+    assert.equal(r.slots.length, 1);
+    assert.equal(Math.round(r.slots[0].h), 2);
+    assert.equal(r.slots[0].type, 'empty-card');
+    assert.equal(r.cardModPending, 0);
+    // A card with card-mod in its config and no card-mod element attached yet: pending, until one is, and has
+    // rendered what it was given.
+    await page.evaluate(() => {
+      const hui = document.querySelector('hui-grid-section').shadowRoot.querySelector('hui-card');
+      hui._element = hui.querySelector('empty-card');
+      hui._element.config = { type: 'custom:empty-card', card_mod: { style: 'ha-card { position: fixed; }' } };
+    });
+    r = await page.evaluate(probe);
+    assert.equal(r.cardModPending, 1);
+    await page.evaluate(() => {
+      const card = document.querySelector('hui-grid-section').shadowRoot.querySelector('empty-card');
+      const mod = document.createElement('card-mod');
+      mod.card_mod_input = 'ha-card { position: fixed; }';
+      mod._styles = '';
+      mod._rendered_styles = '';
+      card._cardMod = [mod];
+      card.shadowRoot.appendChild(mod);
+    });
+    r = await page.evaluate(probe);
+    assert.equal(r.cardModPending, 1, 'attached, nothing rendered yet');
+    await page.evaluate(() => {
+      const mod = document.querySelector('hui-grid-section').shadowRoot.querySelector('empty-card').shadowRoot.querySelector('card-mod');
+      mod._styles = mod.card_mod_input;
+      mod._rendered_styles = mod.card_mod_input;
+    });
+    r = await page.evaluate(probe);
+    assert.equal(r.cardModPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("loaded: HA's view drawn, with or without cards", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

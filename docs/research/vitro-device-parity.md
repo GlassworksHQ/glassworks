@@ -245,6 +245,61 @@ a few others. Read from its artifacts (verified 2026-11-30):
 A screen now holds about 34 cards where the S1's held 8, so four widths cost a little over twice the drawing time
 for four times the cards. The readiness waits above (HA's page settling, three equal captures) are most of the rest. Two screens that crashed were redrawn card by card, the run's slowest stretch.
 
+## Text the probe misread (2026-11-30)
+
+### Question
+
+The parity agents working through the device run's issues kept finding cards where the two captures showed the same
+pixels but the text checks failed: a glance card's "Patio …" against "Patio…", a tile's cut name read as
+"pstairs…", "In 3 hours" reported as text only Vitro shows. Each one sat in `device-known.json` as a known
+difference, so the list both hid real differences behind readout noise and kept issues open that no Vitro change
+could close. Which of these were the probe's, and which were real?
+
+### How we got here
+
+Every suspect was checked against the captures before anything changed: crop both screenshots at the run's text
+boxes, scale them up, and read the glyphs. That split the reports in two. Some were the probe describing a capture
+wrongly; others were real differences the probe had been describing wrongly in a way that happened to look like
+another check. The rule that came out of it is the one the README states: each side reports the glyphs its engine
+draws, read the same way, and nothing else.
+
+| What the run reported | What the captures show (verified 2026-11-30, on an API 29 `default` image) | Whose it was | Now |
+|---|---|---|---|
+| Glance, tile, media control, Mushroom entity and vacuum names: web "Front Door…", Vitro "Front Door …" | Both engines draw the space before the "…" | The web probe: it trimmed whitespace before the ellipsis it adds | It keeps a space whose box fits before the ellipsis, as GeckoView does (`lib/devicepage.mjs`) |
+| Mushroom select at 150 px: both read "Heat Pump…", the width gate failed by 4% | GeckoView draws "Heat Pump …", Android's ellipsis drops the space there ("Heat Pump…"); it keeps it at the secondary line's 12 px and in the glance and tile names | Real: Vitro. The trimmed web read hid it as a width failure | The text check names it ("cut differently: web “Heat Pump …”, Vitro “Heat Pump…”"); the same at w324 on `m-glance-sensor` ("Living …") |
+| Entities rows at 150 px: web "Frid", Vitro "Fridge Tem" | Both draw the name cut at its box, no ellipsis (#1269) | Vitro's dump: it read a row's text against the whole row, not the name's clip | It reads each text inside the clip it's drawn in: a row's name and state their own boxes (`EntityRowView.DrawnText`), a TextView its content box across |
+| `m-tile-vertical-light-long-name` at w324: Vitro "pstairs Guest Bedroom…" | The "U" is drawn, a pixel past the line's left edge | Vitro's dump: it kept a character only when its whole advance was inside the clip, where the web keeps one whose middle is | Both sides keep a character whose middle is inside the clip |
+| Tile, glance and entities timestamps: "In 3 hours" extra in Vitro | GeckoView draws it | The web probe: `hui-timestamp-display` renders its text straight into its shadow root, a text node with no parent element, which the probe skipped | The host of a shadow root is the box of a text node in it |
+| `s-mushroom-template-primary-empty` and `-unset`, every width: a card in Vitro, none on the web | HA draws the empty card's 2 px frame in a grid cell that asks for 0 rows | The web probe: it read the cell, 0 px tall | A cell with no height or width while its card draws is read by the card's own box, as the host capture reads it |
+| `view/view-layout-fixed`: 3 tiles in the flow on the web, 2 in Vitro, on one CI run and in 2 of 3 local runs | The pinned tile without its card-mod `position: fixed` | The harness: card-mod is a Lovelace resource on the fake, loaded after the dashboard's config, and a card made before it patches `hui-card` never gets its styles on that load (a panel loads card-mod first, with `extra_module_url`) | The page reports `cardModPending` and the capture waits on it; once card-mod is in, the extension runs card-mod's own `hui-card` hook (`_add_card_mod`) on a card made before it: FIXED_RESULT |
+
+Two dead ends, kept here so nobody tries them again:
+
+- **Waiting on `cardModPending` alone.** The flag counts a card whose config has `card_mod` and no `card-mod` element
+  attached yet, but when card-mod arrives after the card was made, it stays 1 for good (it read 1 at the capture of
+  a failing run); the readiness rule then takes the page after the count has held for 3 s, as it must for a count
+  that never moves.
+- **Loading card-mod first, as the host capture does.** The extension added card-mod's resource as a module script
+  before HA's code. It fixed `view-layout-fixed` (7 runs of 7), and in 3 subset runs of 3 `locale-de-entities` then
+  read "3.4 °C" and "1,019.3 hPa" on the web in a German profile whose labels stayed German ("Küche", "Vor 5
+  Stunden"), first with card-mod first on every screen, then only on screens whose cases use it. The same code
+  drawing only the card-mod screen and the German one, and the 22 flagged cases in another order, read German
+  formats, and the code without it read them in 3 subset runs of 3. Nothing in card-mod reads the language, so it
+  moved a race in HA's number formats on a later screen; the cause wasn't found, and the load order stays HA's.
+
+What the new readout found that's real, and stays listed under the card's issue: Mushroom's narrow horizontal
+layout, where GeckoView clips the first letters ("H", "O") and Vitro draws a lone "…" (the 11 `m-mushroom-*-horizontal-*`
+and `mushroom-light-horizontal` entries); entities switch rows at 150 px, where GeckoView shows "Pati" and Vitro
+"Pat"; and the space Android drops before an ellipsis.
+
+One more change keeps the sides alike: Vitro's dump now reads a horizontally scrolled TextView where it's drawn (its
+`scrollX`), which brought in an input_number box's value ("16.5"). HA's is an `<input>`'s value, which holds no text
+node for the web probe, so a text field's value isn't read on either side.
+
+### Result
+
+RESULT_TABLE
+
 ## Transition cases on the device (2026-11-29)
 
 The device run's transition families (#1114, #1163: "a card whose entity appears"; #1124, #1125, #1138–#1140,

@@ -226,6 +226,18 @@ async function main() {
     if (!(Math.abs(now - epoch) < 30)) throw new Error(`the emulator's clock didn't take ${stamp} UTC (it reads ${now}, wanted ${epoch})`);
   };
   await setClock(nowEpoch);
+  // And held there: set back every 20 s, so the clock never leaves the fake's minute (10:08, home.json's whole
+  // minute). A screen can take over a minute to settle on one side, and the pin right before each capture then
+  // turned the clock back from 10:09 to 10:08 only 1.5 s before the screenshot, sooner than a card that redraws its
+  // time every few seconds catches up: CI read 10:08 on HA's clock card and 10:09 on Vitro's, and "35 minutes ago"
+  // against "36". Kept within 20 s of the instant, every time a card shows reads the same minute whenever it last drew.
+  let pinning = false;
+  const pin = setInterval(() => {
+    if (pinning) return;
+    pinning = true;
+    setClock(nowEpoch).catch(() => { /* the emulator is restarting: the next /begin sets it again */ }).finally(() => { pinning = false; });
+  }, 20_000);
+  pin.unref();
 
   const queue = [...mine];
   /** Cases whose own screen Vitro handed to HA's frontend on the device. */
@@ -546,6 +558,7 @@ async function main() {
     queue.length = 0;
     lost = e;
   } finally {
+    clearInterval(pin);
     for (const cleanup of [() => adb('reverse', '--remove', `tcp:${controlPort}`), () => adb('reverse', '--remove', `tcp:${fakePort}`),
       () => shell(`am force-stop ${PKG}`), () => shell('wm size reset'), () => shell('wm density reset')]) {
       await withTimeout(cleanup(), 15000).catch(() => {});

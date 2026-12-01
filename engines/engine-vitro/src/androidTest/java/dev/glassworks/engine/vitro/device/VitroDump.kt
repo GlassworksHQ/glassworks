@@ -87,16 +87,24 @@ object VitroDump {
         return null
     }
 
-    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint)
+    /**
+     * A text as a view draws it: its layout at ([originX], [originY]) in the view, clipped to [clip] (view px) as the view
+     * clips it when it draws: a TextView to its content box across (TextView.onDraw's clipRect: its padding is never
+     * drawn on, so a line laid out wider, a horizontally scrolling one, is cut there), a row's text to its own box.
+     */
+    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect)
 
+    // A text field's value (an input_number box, an input_text row) isn't read: HA's is an `<input>`'s value, which holds
+    // no text node for the web probe to measure, so reading Vitro's alone would report it as text the web doesn't show.
     private fun drawnTexts(slot: View): List<Drawn> = all(slot)
-        .filter { (it is TextView || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
+        .filter { (it is TextView && it !is android.widget.EditText || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
                 is TextView -> if (v.text.isBlank()) emptyList()
-                    else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                    else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, (v.totalPaddingLeft - v.scrollX).toFloat(), (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
+                        Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height)))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
-                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
+                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight)) }
                 else -> emptyList()
             }
         }.toList()
@@ -113,9 +121,12 @@ object VitroDump {
     }
 
     /**
-     * One text as shown: line by line, each line's characters inside the view's visible rect (ancestors' clips
-     * included), with the ellipsis Android draws in place of the characters it cut. Whitespace collapses as HTML's
-     * does, so both sides' strings compare as they read.
+     * One text as shown: line by line, each line's characters inside what's drawn of it (the view's visible rect, its
+     * ancestors' clips included, and the clip the view draws the text in), with the ellipsis Android draws in place of
+     * the characters it cut. A character is shown when its middle is, as the web probe reads GeckoView's
+     * (lib/devicepage.mjs): a line cut at its box with no ellipsis (a name too narrow for one letter and the "…",
+     * EntityRowView.squeezes) shows its first letters, the last of them clipped. Whitespace collapses as HTML's does,
+     * so both sides' strings compare as they read.
      */
     private fun run(d: Drawn, slotIndex: Int, density: Float): JSONObject? {
         val layout = d.layout ?: return null
@@ -123,6 +134,7 @@ object VitroDump {
         val clip = Rect()
         if (!d.view.getGlobalVisibleRect(clip)) return null
         val at = screen(d.view)
+        if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
         val oy = at[1] + d.originY
         val visible = StringBuilder()
@@ -157,7 +169,8 @@ object VitroDump {
                 val x0 = ox + layout.getPrimaryHorizontal(o)
                 val x1 = if (o + 1 < end) ox + layout.getPrimaryHorizontal(o + 1) else ox + layout.getLineRight(line)
                 val l = min(x0, x1); val r = max(x0, x1)
-                if (l >= clip.left - 0.5f && r <= clip.right + 0.5f) {
+                val mid = (l + r) / 2f
+                if (mid >= clip.left - 0.5f && mid <= clip.right + 0.5f) {
                     sb.append(ch)
                     if (!ch.isWhitespace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
