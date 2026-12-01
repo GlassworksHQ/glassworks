@@ -94,15 +94,19 @@ how likely the device is to work with Glassworks and which entry points to test 
 
 ### Phase 1 — Bench recon before opening the case
 
-1. **Inspect USB and network behavior first.** Plug the panel in and record its USB vendor/product IDs and
-   product string (`ioreg -p IOUSB -l -w 0` on macOS, `lsusb -v` on Linux), whether `adb` answers out of
-   the box, open ports (`nmap`), model number, codename, and stock firmware version.
+1. **Inspect USB and network behavior first.** Start with a **USB-C to USB-A data cable** — many embedded
+   Android panels omit proper USB-C CC/PD negotiation and brown out on USB-C to USB-C cables during
+   flashing. Plug the panel in and record its USB vendor/product IDs and product string
+   (`ioreg -p IOUSB -l -w 0` on macOS, `lsusb -v` on Linux), whether `adb` answers out of the box, open
+   ports (`nmap` / `ss -tln` — check especially for unauthenticated network ADB on TCP port `5555`),
+   model number, codename, and stock firmware version.
 2. **Try read-only `adb` before touching a screwdriver.** Many Android wall panels ship with
    `ro.adb.secure=0` (or pre-authorized debug keys). When `adb` is reachable and an external button enters
    a USB recovery/loader mode, you can complete the entire bring-up — recon, backup, boot patch, and Kiln
    installer — without ever opening the enclosure.
    - Capture the running system read-only: `id`, `getenforce`, `getprop` (especially `ro.product.*`,
-     `ro.build.fingerprint`, `ro.adb.secure`, `ro.boot.verifiedbootstate`, `ro.boot.flash.locked`),
+     `ro.build.fingerprint`, `ro.adb.secure`, `service.adb.tcp.port`, `ro.boot.verifiedbootstate`,
+     `ro.boot.flash.locked`), `ss -tln` (or `netstat -tln`),
      `ls -l /dev/block/by-name` and `/sys/block/*/mmcblk*p*/{start,size,uevent}`, `mount`, `ps -A`,
      `dumpsys sensorservice`, `dumpsys bluetooth_manager`, `dumpsys device_policy`, `cmd overlay list`,
      and `zcat /proc/config.gz` (if exposed).
@@ -207,6 +211,21 @@ how likely the device is to work with Glassworks and which entry points to test 
       `glassworks_agent.sh`, `glassworks_update.sh` (pinned to the frame's `applicationId`), and
       `glassworks_firstboot.sh` against [docs/frame-agent.md](../frame-agent.md) and `FrameAgentContract`,
       with fast off-device shell tests (`tools/root/test/run.sh`).
+    - **Lock down stock ADB and wire USB computer management.** Never leave vendor debug backdoors open
+      after installing Glassworks:
+      - Check `/system/system/build.prop` and `/system/system/etc/init/hw/init.rc` (plus `/vendor/etc/init/`)
+        for `ro.adb.secure=0` and `service.adb.tcp.port=5555`. Close network ADB immediately in
+        `glassworks.rc` (`on property:service.adb.tcp.port=5555` → `setprop service.adb.tcp.port -1; restart adbd`)
+        and re-check in `glassworks_agent.sh`.
+      - Seed `/data/misc/adb/adb_keys` from Kiln's baked `overlay.d/sbin/glassworks_adb_keys` (`0640`,
+        `1000:2000`) and enforce `ro.adb.secure=1` via Magisk `resetprop` in `post-fs-data` before `adbd`
+        starts (unless `persist.glassworks.adb_auth=off`). Verify stock `adbd` checks `ro.adb.secure` and
+        verify `IAdbManager$Stub.TRANSACTION_allowDebugging` plus `AdbDebuggingManager` log lines against
+        the device's own `framework.jar` / `services.jar`.
+      - Manage `/data/misc/adb/adb_keys` in `glassworks_agent.sh` (publishing `adb-keys`, `adb-asking`,
+        `adb-result`, disabling Android's 7-day key expiry with `adb_allowed_connection_time=0`) and wire
+        `AgentAdbComputers` into `AppManage.Own(usb = ...)` so **Manage → Security** lets administrators
+        approve and revoke USB computers.
 13. **Verify the full stack on real silicon and hunt Android/kernel traps.**
     Boot the real patched `boot.img` + debug APK twice, disable the vendor launcher (`pm disable-user --user 0`,
     never uninstall), set Glassworks as HOME, and check:
@@ -215,10 +234,18 @@ how likely the device is to work with Glassworks and which entry points to test 
       `FOREGROUND_SERVICE_TYPE_CAMERA` on `Capability.CAMERA in frame.provides`).
     - Every `glassworks` property (`ro.glassworks.frame.id`, `sys.glassworks.agent.version`,
       `sys.glassworks.update.version`, `sys.glassworks.hotspot_name.status=glassworks`,
-      `sys.glassworks.portal.status=off`). Watch out for vendor kernels built without `CONFIG_IP6_NF_NAT`
-      (skip `ip6tables -t nat` when `/proc/net/ip6_tables_names` omits `nat`).
+      `sys.glassworks.portal.status=off`, `sys.glassworks.adb.auth=on`, `sys.glassworks.adb.status=ok`),
+      plus `ro.adb.secure=1`, `service.adb.tcp.port=-1`, and `ss -tln` showing no listener on port `5555`.
+      Watch out for vendor kernels built without `CONFIG_IP6_NF_NAT` (skip `ip6tables -t nat` when
+      `/proc/net/ip6_tables_names` omits `nat`).
     - Exact `HOME` component printed by `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`
       — it often resolves to an `<activity-alias>` (e.g. `Launcher`) rather than `MainActivity`.
+    - **Android 11+ Wi-Fi provisioning (`dpm set-device-owner`):** on Android 10, `SYSTEM_ALERT_WINDOW`
+      alone unlocked `WifiManager.addNetwork()`, so `dpm set-active-admin` was enough. On Android 11+,
+      only a device owner can call `addNetwork()` directly (otherwise Improv falls back to slow
+      `WifiNetworkSuggestion`, which cannot override saved networks). Verify `dpm set-device-owner`
+      succeeds (0 accounts, `android.software.device_admin` present), confirm `deviceOwner=true legacyApi=true`
+      in `Glassworks.Improv`, and verify `remove_admin` clears device owner cleanly on Undo.
     - Live captive portal when starting the setup hotspot (`setup hotspot portal: on <iface>`), Improv BLE
       advertising + GATT service registration, and live sensor / actuator readings in Home Assistant.
 
@@ -232,9 +259,10 @@ how likely the device is to work with Glassworks and which entry points to test 
       poisoning, and a `Fake*Device` simulator.
     - Keep all device specifics in `frames/<id>/design/{installer,recovery}.json` and `frames/<id>/installer/`:
       exact GPT layout checks, backup-before-write + double-read of `boot`, read-back verification of every
-      written sector, Copy-B non-write guarantee, `XL_OVERLAY` contract matching `tools/root/` byte-for-byte,
-      provisioning (`pm disable-user`, verified `HOME` alias, real USB product string in ADB picker prompts),
-      and reversible undo.
+      written sector, Copy-B non-write guarantee, `XL_OVERLAY` contract matching `tools/root/` byte-for-byte
+      (including baking `ctx.adbPublicKey` into `overlay.d/sbin/glassworks_adb_keys`),
+      provisioning (`pm disable-user`, `dpm set-device-owner` on Android 11+, verified `HOME` alias, real
+      USB product string in ADB picker prompts, `recoveryNote` for cable/power quirks), and reversible undo.
     - Implement the frame's Kiln contract driver (`kiln/apps/kiln/test/contract/<frame>.ts`) and make all
       10 contract cases pass (clean, auth refused, USB drop, reload in every step, stalled download,
       no-touch) with zero expected failures.
@@ -343,6 +371,14 @@ stack.
     `CHT8305` temperature and humidity sensor was world-readable (`0664`, `run-as` verified) at
     `/sys/devices/platform/twi.1/i2c-1/1-0040/{temp1_input,humidity1_input}`, and SoC CPU temperature was
     at `/sys/class/thermal/thermal_zone0/temp` (`soc-thermal`).
+  - Stock `/system/system/build.prop` sets `ro.adb.secure=0` and `/system/system/etc/init/hw/init.rc`
+    unconditionally runs `setprop service.adb.tcp.port 5555` on boot (wide-open unauthenticated LAN ADB).
+    Close `tcp:5555` in `glassworks.rc`, seed Kiln's `glassworks_adb_keys` + enforce `ro.adb.secure=1` via
+    Magisk `resetprop` in `post-fs-data`, and manage USB keys via `AgentAdbComputers`.
+  - On Android 11, `SYSTEM_ALERT_WINDOW` no longer unlocks `WifiManager.addNetwork()` — Kiln must set
+    `dpm set-device-owner` so Improv joins Wi-Fi directly (and `ScreenPolicy.removeAdmin` clears device
+    owner on Undo). Also recommend a USB-C to USB-A cable in Kiln: USB-C to USB-C cables can brown out the
+    panel.
 
 ## Document everything
 
@@ -378,4 +414,5 @@ Fill this in as the new frame's `research/hardware.md` before writing frame code
 | Sensors | VI5300 ToF, MK6212 ambient light | Radar (`gpio_keys`), STK3A5x ambient light, CHT8305 temp & humidity (`twi.1`), `soc-thermal` |
 | Vendor daemons that fight a kiosk | `ha_master`, system manager DND rule, Wi-Fi watchdog | `cloud.shelly.stargate` (floating pill & Home chooser), `cloud.shelly.placeholder` |
 | Peripherals | Wall base over `/dev/ttyS3` | Latching mains relay (`strelay/relay1`), SW input (`event5`), 4 bezel buttons (`event3`) + LEDs |
+| Stock ADB posture & hardening | `ro.adb.secure=1` (`adbd` module + `glassworks_adb_keys` + Manage → Security) | Stock `ro.adb.secure=0` + `tcp:5555`; closed `tcp:5555`, enforced `ro.adb.secure=1` via `resetprop` + `glassworks_adb_keys` + `AgentAdbComputers` |
 | Undo path | Flash stock `boot` and `vbmeta` from backup | Flash stock `boot` and restore stock `uboot` Copy A from backup; re-enable Stargate |
