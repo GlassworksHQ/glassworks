@@ -942,7 +942,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # 50: a batch whose Vitro screen stops drawing is split until the card is alone, and each split draws again.
+    timeout-minutes: 50
     # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
     permissions:
       contents: read
@@ -998,13 +999,14 @@ jobs:
           # A panel's Java heap, not the AVD default's 16 MB: with 16 MB the test app ran out of memory on most shards
           # (one screen's 1440x3600 screenshot alone is 20 MB), and a card drawn after that could crash or hang alone.
           heap-size: 512M
-          # The S1's width at its density, and a tall screen so a batch of cards fits one screenshot (device.mjs sets
-          # the same with wm size/density); the fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
+          # The device run's canvas, no panel's: 1080x5400 CSS px at 1.5 (tools/vitro-parity/lib/batches.mjs, CANVAS),
+          # so a batch of cards at every width fits one screenshot (device.mjs sets the same with wm size/density); the
+          # fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
           # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
           # even `adb reboot` unanswered) on three shards of #1064's first full runs.
-          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
           # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
-          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1440x3600 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --frames s1 --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
+          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
@@ -1016,17 +1018,16 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python3 - build/vitro-parity-device/*/run-*.json >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          python3 - build/vitro-parity-device/run-*.json >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
           import json, sys
           for path in sys.argv[1:]:
               d = json.load(open(path))
               print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"])))
           PY
-          for d in engines/engine-vitro/build/reports/vitro-parity-device/*/; do
-            if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
-          done
+          d=engines/engine-vitro/build/reports/vitro-parity-device
+          if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Vitro parity issues (dry run)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity-device/*/report.json') != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity-device/report.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"

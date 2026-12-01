@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Vitro's device parity run, start to finish (MIT): builds engine-vitro's androidTest APK for the emulator's ABI, draws
-# every selected corpus card in GeckoView and in Vitro on that emulator (device.mjs), and compares them
-# (DeviceParityReportTest). README.md, "On the device".
+# every selected corpus card in GeckoView and in Vitro on that emulator (device.mjs), at a spread of card widths on one
+# canvas, and compares them (DeviceParityReportTest), failing on a difference its known list (device-known.json)
+# doesn't hold. README.md, "On the device".
 #
 # What it touches: the one emulator ANDROID_SERIAL names (device.mjs refuses a real device; see its header for what
 # it changes there and puts back), the fake HA and a control server on 127.0.0.1, the build output and --out.
@@ -9,29 +10,30 @@
 # own first, with USB and mDNS off, e.g.
 #   export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=5099
 #
-#   tools/vitro-parity/device.sh [--frames s1] [--cases 'tile-*,m-entities-*'] [--shard 0/4] [--out DIR]
-#                                [--apk PATH] [--host-report DIR] [--compare-only] [--no-compare]
+#   tools/vitro-parity/device.sh [--cases 'tile-*,m-entities-*'] [--shard 0/4] [--out DIR] [--apk PATH]
+#                                [--compare-only] [--no-compare] [--update-known]
 #
-# --host-report: the host harness's report directory for the same cases (run.sh's, default
-# engines/engine-vitro/build/reports/vitro-parity), so the report sorts each difference into device, host or both.
+# --update-known: rewrites device-known.json from this run (DeviceParityReportTest, -PvitroDeviceKnownUpdate): keeps
+# every entry's issue, drops what matches now, and adds new differences without one (the gate fails on those until
+# report_issues.py --write-device-known links them).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out="$repo/build/vitro-parity-device"
 apk=""
-host=""
+known=0
 compare=1 draw=1
 pass=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) out=$2; shift 2 ;;
     --apk) apk=$2; shift 2 ;;
-    --host-report) host=$2; shift 2 ;;
+    --update-known) known=1; shift ;;
     --compare-only) draw=0; shift ;;
     --no-compare) compare=0; shift ;;
-    --frames|--cases|--shard|--max-cards|--timeout) pass+=("$1" "$2"); shift 2 ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    --cases|--shard|--max-cards|--max-islands|--timeout) pass+=("$1" "$2"); shift 2 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -53,6 +55,6 @@ fi
 
 if [ "$compare" = 1 ]; then
   props=("-PvitroDeviceParity=$out")
-  [ -n "$host" ] && props+=("-PvitroDeviceParityHost=$(cd "$host" && pwd)")
+  [ "$known" = 1 ] && props+=("-PvitroDeviceKnownUpdate=true")
   "${gradle[@]}" :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' "${props[@]}"
 fi

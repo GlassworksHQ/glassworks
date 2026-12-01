@@ -1,35 +1,5 @@
 {
- "_comment": "Cases Vitro draws wrong today, each with the PR that owns its fix (#799: the exp/vitro PR, no fixer yet), the GitHub issue that tracks it, what's wrong, and the case's measures when the entry was written (pixel, bounds, font, missingText, region, slotDelta): a case that gets worse than them fails like a regression. Not drift: the harness reports them as open and fails once one matches, so the fix drops its entry (ParityOpen in ParityReport.kt).",
- "mirror/more-info-alarm-disarmed": {
-  "owner": "#799",
-  "issue": "#1012",
-  "pixel": 0.0299,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.73,
-  "reason": "Alarm More Info on the Mirror's tall sheet: HA centers the modes select in the sheet's height (`.controls` is flex: 1); Vitro puts it right under the state header, as for the vacuum's (s1 and tablet match)"
- },
- "mirror/more-info-vacuum-cleaning": {
-  "owner": "#799",
-  "issue": "#1012",
-  "pixel": 0.006,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.29,
-  "reason": "Vacuum More Info on the Mirror's tall sheet: HA centers the robot, its buttons and the fan speed in the sheet's height; Vitro puts them right under the header (found by the region check on #930's case)"
- },
- "mirror/more-info-vacuum-docked": {
-  "owner": "#799",
-  "issue": "#1012",
-  "pixel": 0.0085,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.38,
-  "reason": "Vacuum More Info on the Mirror's tall sheet: HA centers the robot, its buttons and the fan speed in the sheet's height; Vitro puts them right under the header (found by the region check on #930's case)"
- },
+ "_comment": "Cases whose structure Vitro gets wrong today (bounds, font size, a text it leaves out, a card count), each with the PR that owns its fix (#799: the exp/vitro PR, no fixer yet), the GitHub issue that tracks it, what's wrong, and the case's measures when the entry was written (bounds, font, missingText, slotDelta; an older entry's pixel and region aren't judged): a case that gets worse than them fails like a regression. Not drift: the harness reports them as open and fails once one matches, so the fix drops its entry (ParityOpen in ParityReport.kt). How a card looks is the device run's to judge: its differences are in device-known.json, never here.",
  "s1/d-masonry-home": {
   "owner": "#799",
   "issue": "#1010",
@@ -40,26 +10,6 @@
   "region": 0.09,
   "reason": "Masonry dashboard: the weather card's unit and forecast match HA now (#1010). What's left is text matching at the forecast's fifth day, which the card clips as HA's does: HA's low on that day reads \"7\" and \"°\" apart, and the lone \"°\" pairs with another one 11 px away (the font check). Bounds: each card is a device px shorter than in Chromium, which keeps a 1 px border at 1.5 px where GeckoView, the device run's judge, snaps it to 1 (CardSurface.borderPx, #1284), so the column's cards sit up to 3 px higher (2026-11-30, fake HA)"
  },
- "s1/m-entity-light-unavailable": {
-  "owner": "#799",
-  "issue": "#1018",
-  "pixel": 0.0217,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.08,
-  "reason": "Entity card: icons of unavailable entities are blue where HA's are grey (the value line and a light's 'On' match HA now)"
- },
- "s1/s-alert-pulse-true": {
-  "owner": "#799",
-  "issue": "#1050",
-  "pixel": 0.6391,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "alert card with `vertical: true` or `pulse: true` (found by the generated cases: pixels 63.9% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 132,12)"
- },
  "s1/s-alert-vertical-true": {
   "owner": "#799",
   "issue": "#1050",
@@ -69,36 +19,6 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "A vertical alert card now draws as HA's: its ha-card is as tall as its content at the top of the two-row cell (hui-alert-card's host is `display: block`, so `height: 100%` has nothing to fill). What's left is the slot's box: HA's hui-alert-card element still fills the 120 px cell around its 103 px card, while Vitro's card view is the card itself (bounds 16.7 px; the pixels and texts match)"
- },
- "s1/s-button-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0542,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.32,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.32 > 0.10 at 120,40)"
- },
- "s1/s-calendar-title-living-room": {
-  "owner": "#799",
-  "issue": "#1044",
-  "pixel": 0.0422,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.37,
-  "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.37 > 0.10 at 320,196)"
- },
- "s1/s-date-title-living-room": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.0536,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
@@ -111,46 +31,6 @@
   "slotDelta": -1,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
  },
- "s1/t-humidifier-removed-to-added": {
-  "owner": "#799",
-  "issue": "#1074",
-  "pixel": 0.0631,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.79,
-  "reason": "HA sizes the dial while the card is the 56 px warning, and after the entity appears the dial overflows the card; Vitro draws HA's fresh render of the end state, and its update draws what its fresh bind draws (TransitionConsistencyTest): an HA quirk that waits on the maintainer's call (found by the generated cases: pixels 6.3% > 2.0%; a 16 px region differs in color: Δ0.79 > 0.10 at 132,96)"
- },
- "s1/t-mushroom-chips-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.023,
-  "bounds": 0.7,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.42,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.3% > 2.0%; a 16 px region differs in color: Δ0.42 > 0.10 at 80,20 since the chip is Chromium's 38 px at 1.5x)"
- },
- "s1/t-picture-glance-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0021,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.1,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.10 > 0.10 at 432,476)"
- },
- "s1/t-row-button-added-to-removed": {
-  "owner": "#799",
-  "issue": "#1072",
-  "pixel": 0.0059,
-  "bounds": 0.3,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.21,
-  "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: a 16 px region differs in color: Δ0.21 > 0.10 at 36,36)"
- },
  "s1/t-statistic-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -160,16 +40,6 @@
   "missingText": 1,
   "region": 0.2,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: pixels 2.2% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 216,28; 1 HA text(s) not found in Vitro's views)"
- },
- "s1/t-thermostat-removed-to-added": {
-  "owner": "#799",
-  "issue": "#1074",
-  "pixel": 0.0963,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.72,
-  "reason": "HA sizes the dial while the card is the 56 px warning, and after the entity appears the dial overflows the card; Vitro draws HA's fresh render of the end state, and its update draws what its fresh bind draws (TransitionConsistencyTest): an HA quirk that waits on the maintainer's call (found by the generated cases: pixels 9.6% > 2.0%; a 16 px region differs in color: Δ0.72 > 0.10 at 320,56)"
  },
  "tablet/d-masonry-home": {
   "owner": "#799",
