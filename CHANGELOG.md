@@ -112,6 +112,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
+  a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
+  Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
+  few pixels high. A vertical shortcut in a sections view puts its icon where Home Assistant does, and a clock's
+  date that's too long for the card starts at its beginning and scrolls, as Home Assistant's does.
 - **Mushroom chips in Vitro match Home Assistant's size and border.** With Vitro on, chips are as tall and wide as
   Home Assistant draws them on the panel, their border has the same shade, and a long chip in a narrow column wraps
   its text instead of running past the card.

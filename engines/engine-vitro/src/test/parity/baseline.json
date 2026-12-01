@@ -25,11 +25,12 @@
   "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
  },
  "mirror/clock-date": {
-  "pixel": 0.0207,
+  "pixel": 0.0521,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "reason": "at 1.5x only (the tablet matches): the 112 px digits' and the date line's glyph edges (both cut the weekday at the card's edge, as HA does), 2.1% against the 2.0% slack (2026-11-25, fake HA, after #822)"
+  "region": 0.13,
+  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
  },
  "mirror/clock-weather-card": {
   "pixel": 0.1811,
@@ -70,11 +71,11 @@
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
  "mirror/markdown-cardmod-has": {
-  "pixel": 0.0204,
-  "bounds": 0.5,
+  "pixel": 0.0486,
+  "bounds": 2.5,
   "font": 0.3,
   "missingText": 0,
-  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%) (2026-11-25, fake HA, after #822)"
+  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%); and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.5 px taller (2026-11-30, fake HA, #1235)"
  },
  "mirror/media-control": {
   "pixel": 0.0202,
@@ -180,11 +181,12 @@
   "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
  },
  "s1/clock-date": {
-  "pixel": 0.0207,
+  "pixel": 0.0521,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "reason": "at 1.5x only (the tablet matches): the 112 px digits' and the date line's glyph edges (both cut the weekday at the card's edge, as HA does), 2.1% against the 2.0% slack (2026-11-25, fake HA, after #822)"
+  "region": 0.13,
+  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
  },
  "s1/clock-weather-card": {
   "pixel": 0.1811,
@@ -232,11 +234,12 @@
   "reason": "s1 only: Vitro ends 'Reading Lamp Reading' with an ellipsis in the 2-column tile where HA's 146 CSS px run just fits; one name, the rest matches (2026-11-25, fake HA)"
  },
  "s1/locale-fr-clock": {
-  "pixel": 0.0211,
+  "pixel": 0.0565,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "reason": "at 1.5x only (the tablet matches), as clock-date: the 112 px digits' and the date line's glyph edges; the French date line ('jeudi 12 novembre 2026') and 24-hour digits match HA's text for text (2026-11-25, fake HA)"
+  "region": 0.12,
+  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
  },
  "s1/logbook-user": {
   "pixel": 0.0071,
@@ -293,11 +296,11 @@
   "reason": "sub-pixel text: both cut the long name at the same character ('Upstairs Guest Bedroom Reading …'); the centered line sits 1.3 px apart since Vitro lays its letter-spaced text out on linear advances (2026-11-29, fake HA)"
  },
  "s1/markdown-cardmod-has": {
-  "pixel": 0.0204,
-  "bounds": 0.5,
+  "pixel": 0.0486,
+  "bounds": 2.5,
   "font": 0.3,
   "missingText": 0,
-  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%) (2026-11-25, fake HA, after #822)"
+  "reason": "the sheet applies as in HA (:host centering, ha-card:has() tint, green heading, 18 px bold paragraph); left at 1.5x: Vitro's Markdown runs in whole device px, so the 18 px line sits ~1 px lower (2.0%); and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.5 px taller (2026-11-30, fake HA, #1235)"
  },
  "s1/media-control": {
   "pixel": 0.0202,
@@ -521,12 +524,12 @@
   "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
  },
  "tablet/clock-date": {
-  "pixel": 0.0203,
+  "pixel": 0.0461,
   "bounds": 0,
   "font": 0,
   "missingText": 0,
-  "region": 0.02,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
+  "region": 0.15,
+  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
  },
  "tablet/clock-weather-card": {
   "pixel": 0.1772,
@@ -568,12 +571,12 @@
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
  "tablet/markdown-cardmod-has": {
-  "pixel": 0.0209,
-  "bounds": 0.3,
-  "font": 0.1,
+  "pixel": 0.0464,
+  "bounds": 2.9,
+  "font": 0.2,
   "missingText": 0,
-  "region": 0.02,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
+  "region": 0.03,
+  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent; and GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.8 px taller (2026-11-30, fake HA, #1235)"
  },
  "tablet/mini-graph-card": {
   "pixel": 0.213,
@@ -925,5 +928,58 @@
   "font": 0,
   "missingText": 0,
   "reason": "Island page drawn by CI's Linux Chromium: just past the pixel threshold there (its text rasterized unlike macOS's), matching HA on macOS where the reference was taken; was clearly off before the island took HA's Roboto and icons"
+ },
+ "mirror/markdown-basic": {
+  "pixel": 0.0439,
+  "bounds": 7.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 7.7 px taller (2026-11-30, fake HA, #1235)"
+ },
+ "mirror/markdown-img-natural": {
+  "pixel": 0.0237,
+  "bounds": 3.2,
+  "font": 0.3,
+  "missingText": 0,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 3.2 px taller (2026-11-30, fake HA, #1235)"
+ },
+ "s1/markdown-basic": {
+  "pixel": 0.0439,
+  "bounds": 7.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 7.7 px taller (2026-11-30, fake HA, #1235)"
+ },
+ "s1/markdown-img-natural": {
+  "pixel": 0.0235,
+  "bounds": 3.2,
+  "font": 0.3,
+  "missingText": 0,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 3.2 px taller (2026-11-30, fake HA, #1235)"
+ },
+ "tablet/locale-fr-clock": {
+  "pixel": 0.0465,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "the date line is HA's ha-marquee-text: too long for the card, it starts at its start and scrolls (10 px a second, 1.5 s at each end), and Vitro now scrolls it as HA does. Chromium's capture caught it resting at its end (the weekday cut), Vitro's shot is taken near its start: the same text, moved (2026-11-30, fake HA, #1227)"
+ },
+ "tablet/markdown-basic": {
+  "pixel": 0.0394,
+  "bounds": 7.2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.13,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 7.2 px taller (2026-11-30, fake HA, #1235)"
+ },
+ "tablet/markdown-img-natural": {
+  "pixel": 0.0216,
+  "bounds": 2.9,
+  "font": 0.2,
+  "missingText": 0,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.8 px taller (2026-11-30, fake HA, #1235)"
  }
 }

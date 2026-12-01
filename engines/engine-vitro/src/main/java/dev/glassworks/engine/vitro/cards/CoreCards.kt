@@ -4231,6 +4231,123 @@ internal fun stateColorBrightness(s: EntityState?, color: Int): Int {
     return Color.argb(Color.alpha(color), ch(Color.red(color)), ch(Color.green(color)), ch(Color.blue(color)))
 }
 
+/**
+ * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
+ * items centered. [content] is `.content` (the icon, the title, the chevron); the badges sit in `.badges`, which
+ * scrolls sideways (`overflow: auto`, its scrollbar hidden) and so clips them.
+ *
+ * Alone, `.content` is `flex: 0 1 max-content`: as wide as it needs, shrinking (the title cut with an ellipsis) when
+ * the row is narrower. Beside badges it is `flex: 1 0 150px; max-width: max-content`: it starts at 150 px, or at its
+ * own width when that is less, grows to its own width and never shrinks, while `.badges` (`flex: 0 1 auto;
+ * min-width: 0`) gives way. So a narrow heading keeps its title and cuts its badges at the end, and with room to
+ * spare the badges sit at the row's end.
+ */
+internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    /** `.content`, its items centered in the row's own line box ([centerIn]). */
+    val content: LinearLayout = object : LinearLayout(ctx.context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                val y = centerIn(c.measuredHeight) - top
+                c.layout(c.left, y, c.right, y + c.measuredHeight)
+            }
+        }
+    }.apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val badgesRow = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    /** `.badges`: its row laid out whole from the start, cut at its own bounds. */
+    private val badges = object : ViewGroup(ctx.context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            badgesRow.measure(unspecified, unspecified)
+            val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) badgesRow.measuredWidth
+            else MeasureSpec.getSize(widthMeasureSpec)
+            setMeasuredDimension(w, badgesRow.measuredHeight)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            badgesRow.layout(0, 0, badgesRow.measuredWidth, badgesRow.measuredHeight)
+        }
+    }.apply {
+        clipChildren = true
+        addView(badgesRow)
+    }
+    private val gap = ctx.px(8f)
+    private val basis = ctx.px(150f)
+    private var badgesLeft = 0
+
+    /**
+     * The row's CSS height in device px, unrounded (25.6 CSS px is 38.4 at 1.5x). GeckoView centers the items in it
+     * and draws them at the fraction, so an 18 px icon lands 5.7 px down (6 px), not the 5 a 38 px row gives.
+     */
+    var lineBox = 0f
+
+    /** Where an item [size] px tall starts so it's centered in the row (`align-items: center`), from the row's top. */
+    private fun centerIn(size: Int): Int {
+        val h = height
+        val box = if (lineBox > 0f && kotlin.math.abs(h - lineBox) < 1f) lineBox else h.toFloat()
+        return ((box - size) / 2f).roundToInt()
+    }
+
+    val hasBadges: Boolean get() = badgesRow.childCount > 0
+
+    init {
+        clipChildren = false
+        addView(content)
+    }
+
+    /** One badge, [gap] after the one before it (`.badges-row { gap: 8px }`). */
+    fun addBadge(v: View) {
+        if (!hasBadges) addView(badges)
+        val lp = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+        if (hasBadges) lp.marginStart = gap
+        badgesRow.addView(v, lp)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
+        val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        content.measure(unspecified, unspecified)
+        val maxContent = content.measuredWidth
+        val contentW: Int
+        if (!hasBadges) {
+            contentW = if (bounded) minOf(maxContent, inner.coerceAtLeast(0)) else maxContent
+        } else {
+            badges.measure(unspecified, unspecified)
+            val wanted = badges.measuredWidth
+            val hypothetical = minOf(basis, maxContent)
+            val free = if (bounded) inner - hypothetical - gap - wanted else 0
+            contentW = if (free >= 0) minOf(maxContent, hypothetical + free) else hypothetical
+            val badgesW = if (free >= 0) wanted else (inner - contentW - gap).coerceAtLeast(0)
+            badges.measure(MeasureSpec.makeMeasureSpec(badgesW, MeasureSpec.EXACTLY), unspecified)
+            // space-between: what's left over goes between the two, the badges at the end.
+            badgesLeft = paddingLeft + if (free > 0) inner - badgesW else contentW + gap
+        }
+        content.measure(MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY), unspecified)
+        val h = maxOf(content.measuredHeight, if (hasBadges) badges.measuredHeight else 0) + paddingTop + paddingBottom
+        val w = if (bounded) MeasureSpec.getSize(widthMeasureSpec)
+        else contentW + (if (hasBadges) gap + badges.measuredWidth else 0) + paddingLeft + paddingRight
+        setMeasuredDimension(w, maxOf(h, suggestedMinimumHeight))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        fun place(v: View, x: Int) {
+            val y = centerIn(v.measuredHeight)
+            v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+        }
+        place(content, paddingLeft)
+        if (hasBadges) place(badges, badgesLeft)
+    }
+}
+
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
 class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context) {
     private val unsubs = ArrayList<() -> Unit>()
@@ -4262,13 +4379,13 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
-        val row = LinearLayout(ctx.context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val row = HeadingRow(ctx).apply {
             minimumHeight = (rowHeight * ctx.dp).roundToInt()
+            lineBox = rowHeight * ctx.dp
         }
+        val content = row.content
         config.icon?.takeIf { it.isNotBlank() }?.let { iconName ->
-            row.addView(MdiIconView(ctx.context).apply { setIcon(iconName, textColor) },
+            content.addView(MdiIconView(ctx.context).apply { setIcon(iconName, textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         }
         val hView = textView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
@@ -4276,27 +4393,30 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             ellipsize = TextUtils.TruncateAt.END
             setCssLetterSpacing(0.1f / (if (isSubtitle) 14f else 16f))
         }
-        if ("{{" in heading) {
-            bind { ctx.subscribeTemplate(heading) { rendered -> ctx.main.post { hView.text = rendered } } }
-        } else {
-            hView.text = heading
+        // `.content`'s line-height (`--ha-line-height-normal`, 1.6, or the subtitle's condensed 1.2), with the title's
+        // baseline where GeckoView puts it in that line box. The line is centered in the row (a subtitle's 16.8 px line
+        // in a 20 px row of badges), so the title's box is the row's, and only the baseline is rounded, once: 2.4 + 19.6
+        // px is 22, where rounding each would give 23.
+        val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
+        val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
+        fun setTitle(t: String) {
+            val fm = hView.paint.fontMetrics
+            val above = (titleBox - titleLine) / 2f + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, hView.textSize, titleLine)
+            val sb = android.text.SpannableStringBuilder(t)
+            sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, titleBox - above)), 0, sb.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            hView.text = sb
         }
-        row.addView(hView, LayoutParams(0, WRAP_CONTENT, 1f))
+        if ("{{" in heading) {
+            bind { ctx.subscribeTemplate(heading) { rendered -> ctx.main.post { setTitle(rendered) } } }
+        } else {
+            setTitle(heading)
+        }
+        // `.content .heading { flex-shrink: 1; min-width: 0 }`: the title is what gives way, with an ellipsis.
+        content.addView(hView, LayoutParams(0, WRAP_CONTENT, 1f))
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
         // button, as wide as what it holds; the badges stay at the end.
         val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
         if (headingAction.action != "none") {
-            val content = LinearLayout(ctx.context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            while (row.childCount > 0) {
-                val v = row.getChildAt(0)
-                val lp = v.layoutParams as LayoutParams
-                row.removeViewAt(0)
-                if (v === hView) { lp.width = WRAP_CONTENT; lp.weight = 0f }
-                content.addView(v, lp)
-            }
             content.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginStart = ctx.px(8f) })
             content.isClickable = true
@@ -4304,19 +4424,15 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             content.contentDescription = heading
             VitroAccess.role(content, A11yRole.BUTTON)
             content.setOnClickListener { ctx.performAction(headingAction, null) }
-            val slot = FrameLayout(ctx.context).apply {
-                addView(content, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))
-            }
-            row.addView(slot, LayoutParams(0, WRAP_CONTENT, 1f))
         }
         val badgeConfigs = config.raw.optJSONArray("badges")
         for (i in 0 until (badgeConfigs?.length() ?: 0)) {
             // A bare entity id is an entity badge of that entity, with the defaults.
             val badge = badgeConfigs?.optJSONObject(i)
                 ?: badgeConfigs?.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
-            badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addView(buildBadge(it)) }
+            badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addBadge(buildBadge(it)) }
         }
-        if (heading.isNotEmpty() || row.childCount > 1) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         if (subtitle.isNotEmpty()) {
             val subView = textView(ctx, 13f, ctx.theme.secondaryTextColor)
@@ -4353,7 +4469,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = ctx.px(20f)
-            layoutParams = LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) }
             addView(icon, LayoutParams(ctx.px(16f), ctx.px(16f)))
             addView(state, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
