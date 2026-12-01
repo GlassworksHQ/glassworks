@@ -7,8 +7,8 @@ package dev.glassworks.engine.vitro.device
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
 import android.widget.FrameLayout
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +25,8 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -35,9 +37,9 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * The driver serves the plan on `control` (an instrumentation argument, reached through `adb reverse`): `GET /next`
  * hands out the next batch until `{done: true}`, `POST /begin` asks it to point the fake Home Assistant at the batch's
- * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, and `POST /result`
- * takes each engine's dump and screenshot. A batch that crashes this process or times out is the driver's to split and
- * retry, so one card's crash fails that card alone.
+ * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, `POST /png` takes
+ * each engine's screenshot (raw bytes) and `POST /result` its dump. A batch that crashes this process or times out is
+ * the driver's to split and retry, so one card's crash fails that card alone.
  *
  * Without the `control` argument (a plain connectedAndroidTest run) the test is skipped.
  */
@@ -163,8 +165,17 @@ class DeviceParityRun {
                 }
                 else -> onMain { VitroDump.dump(page.view, density) }
             }
+            // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
+            // When the render thread lags (CI's emulator, islands loading), a layout can change and the screen keep
+            // the frame before it: two equal screenshots and two equal dumps then agree with each other but not with
+            // one another (CI: every card under the islands 930 px off its crop, drawn at their placeholder height).
+            // So each Vitro screenshot waits for a frame drawn after the dump before it. The web's page draws in
+            // Gecko's own compositor, which the probe's readiness covers.
+            fun fresh(): Boolean = engine != "vitro" || awaitFrame(page.view)
 
             var last: JSONObject? = null
+            var lastFlags: List<Int>? = null
+            var flagsSince = 0L
             var ready = false
             var loaded = false
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
@@ -176,36 +187,148 @@ class DeviceParityRun {
                 val waited = SystemClock.elapsedRealtime() - t0
                 // Loaded: on the web, HA has drawn its view (the probe's `loaded`); in Vitro, the page said so.
                 loaded = if (engine == "web") last.optBoolean("loaded") else host.loaded
+                // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
+                // screen before, until the extension's settheme lands (null: HA isn't up yet, or an older probe).
+                if (engine == "web" && last.has("dark") && !last.isNull("dark") && last.optBoolean("dark") != dark) continue
+                // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
+                // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
+                // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
+                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending").map { last.optInt(it) }
+                if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
+                if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
+                // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
+                // history) has no flag to wait on.
+                if (engine == "web" && waited < WEB_SETTLE_MS) continue
                 if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) { ready = true; break }
                 // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                 // for the driver to find the card that does it, rather than after the whole budget.
                 if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
             }
-            // Then until two screenshots in a row are the same (animations stopped first on the web side).
+            // Vitro's page is ready before its islands are: each island is a web page of its own that loads its card's
+            // code and draws after Vitro has laid the card out, and a blank island is as stable as a drawn one. So until
+            // every island slot shows more than a flat fill, or [ISLAND_WAIT_MS] (an island that draws nothing).
+            if (ready && engine == "vitro") last?.let { waitForIslands(it, density) }
+            // Then until the screen holds still: two screenshots in a row the same (three, a second apart, on the web),
+            // and the cards where they were. Each screenshot is taken between two dumps of where the cards are, and counts
+            // only when both agree: an island above that grows after its page draws moves every card below it, and CI
+            // once paired a screenshot with a dump of the layout after it (every card 23 px off its crop).
             var prev: Bitmap? = null
+            var older: Bitmap? = null
             var stable = false
             var shot: Bitmap? = null
+            var pairDump: JSONObject? = null
+            var prevRects: List<Int>? = null
+            // Whether the screenshot kept as the capture was drawn after a dump that agrees with the one after it, so
+            // each card's crop is where its dump says. A Vitro window that stops handing frames to the screen (CI: an
+            // island grew, and no frame came for 16 rounds) leaves the screen on a layout the dumps no longer describe.
+            var prevFramed = false
+            var framed = false
             if (ready) {
-                SystemClock.sleep(800)
-                for (i in 0 until 12) {
+                // The clock back to the fake's instant just before the capture: each side then shows the same minute (a
+                // clock card, "3 minutes ago", a graph's last hour), whatever its page took to settle. The pages redraw
+                // their time within a second.
+                runCatching { http("POST", "$control/clock", ByteArray(0)) }
+                SystemClock.sleep(1500)
+                val need = if (engine == "web") 2 else 1
+                val gap = if (engine == "web") 1000L else 400L
+                var same = 0
+                // Frames that never came, in a row: a Vitro window that stops handing frames to the screen won't start
+                // again within the 16 rounds (CI, #1199), so [NO_FRAME_ROUNDS] misses end the wait early and the batch
+                // goes to the unframed path below (its split then finds the card), instead of costing every round's wait.
+                var missed = 0
+                for (i in 0 until 16) {
                     if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
-                    if (engine == "web") dump(freeze = true)
+                    val before = dump(freeze = true)
+                    val drawn = fresh()
+                    if (engine == "vitro") missed = if (drawn) 0 else missed + 1
                     val s = screenshot()
-                    if (prev != null && s.sameAs(prev)) { stable = true; shot = s; break }
-                    prev?.recycle()
+                    val after = dump(freeze = true)
+                    val rects = after?.let { rectKey(it) }
+                    val consistent = drawn && before != null && rects != null && rectKey(before) == rects
+                    if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
+                        if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
+                        s.recycle()
+                        SystemClock.sleep(gap)
+                        continue
+                    }
+                    same = 0
+                    older?.recycle()
+                    older = prev
                     prev = s
-                    SystemClock.sleep(400)
+                    // The latest screenshot goes with the dump right after it, so a screen that never settles is
+                    // still a capture of one moment (its moving cards are flagged below).
+                    pairDump = after ?: pairDump
+                    prevFramed = consistent && after != null
+                    prevRects = if (consistent) rects else null
+                    if (missed >= NO_FRAME_ROUNDS) break
+                    SystemClock.sleep(gap)
                 }
+                if (!stable) framed = prevFramed
             }
-            val finalDump = (if (ready) dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
-            if (shot == null) shot = prev ?: screenshot()
-            val png = ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            // The clock pinned once more, and the capture taken again right after it, on both sides: a screen that took
+            // long to hold still (or never did: 16 rounds) was otherwise captured half a minute after the pin, and a
+            // clock or a relative time had turned a minute on one side only (CI: "08" against "09", "36 minutes ago"
+            // against "35"). Both pages redraw their times within a second. Kept only if the layout is the one the
+            // capture above was paired with.
+            var repinned: Bitmap? = null
+            if (ready && pairDump != null) {
+                runCatching { http("POST", "$control/clock", ByteArray(0)) }
+                SystemClock.sleep(1500)
+                // A Vitro capture no frame ever followed: a layout pass asked of the whole window, and a longer wait for
+                // the frame it draws, before the capture is taken again on whatever layout there is then.
+                val unframed = engine == "vitro" && !framed
+                if (unframed) onMain { page.view.rootView.requestLayout(); page.view.rootView.invalidate() }
+                val before = dump(freeze = true)
+                val drawn = if (unframed) awaitFrame(page.view, UNFRAMED_WAIT_MS) else fresh()
+                val s = screenshot()
+                val after = dump(freeze = true)
+                val rects = after?.let { rectKey(it) }
+                val consistent = drawn && before != null && rects != null && rectKey(before) == rects
+                if (consistent && (unframed || rects == rectKey(pairDump!!))) {
+                    repinned = s; pairDump = after; framed = true
+                } else s.recycle()
+                if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
+            }
+            val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
+            val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
+            // A capture of one flat fill in the color the page was opened with (pure black, or white for a light
+            // screen: a surface not composited yet, as CI caught once) while the page holds cards is no capture: taken
+            // again for up to 10 s, and said so if it stays blank. One flat fill of HA's own background is a drawn page
+            // whose cards draw nothing (a Mushroom card with no entity), on both sides alike.
+            fun blankOf(b: Bitmap) = slotRects.isNotEmpty() && b.getPixel(0, 0).let { it == Color.BLACK || it == Color.WHITE } &&
+                flat(b, 0, 0, b.width, b.height)
+            var blank = blankOf(cap)
+            val tb = SystemClock.elapsedRealtime()
+            while (blank && SystemClock.elapsedRealtime() - tb < 10_000) {
+                SystemClock.sleep(1000)
+                if (cap !== prev) cap.recycle()
+                cap = screenshot()
+                blank = blankOf(cap)
+            }
+            // Cards still changing between the last two screenshots (an animation, an island still drawing), and islands
+            // still one flat fill: the report doesn't judge them (DeviceParityReportTest), as their capture is a moment.
+            val moving = if (stable || older == null || prev == null) emptyList()
+                else slotRects.indices.filter { k -> val r = slotRects[k]; differs(older, prev, r[0], r[1], r[2], r[3]) }
+            val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
+                val r = slotRects[k]; val inset = (8 * density).toInt()
+                finalDump.optJSONArray("slots")?.optJSONObject(k)?.optBoolean("island") == true &&
+                    flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
+            }
+            older?.recycle()
+            if (prev != null && prev !== cap) prev.recycle()
+            if (shot != null && shot !== cap) shot.recycle()
+            // The screenshot goes up as its own raw bytes: inside the result's JSON as base64 it took the PNG's size four
+            // times over in strings, which outgrew a 48 MB app heap on a canvas this tall.
+            val png = ByteArrayOutputStream().also { cap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            http("POST", "$control/png?batch=${java.net.URLEncoder.encode(id, "UTF-8")}&engine=$engine", png, "image/png")
             val result = JSONObject()
                 .put("batch", id).put("engine", engine).put("ready", ready).put("loaded", loaded).put("stable", stable)
                 .put("ms", SystemClock.elapsedRealtime() - t0)
-                .put("screen", JSONObject().put("w", shot.width).put("h", shot.height).put("density", density.toDouble()))
+                .put("screen", JSONObject().put("w", cap.width).put("h", cap.height).put("density", density.toDouble()))
                 .put("dump", finalDump)
-                .put("png", Base64.encodeToString(png, Base64.NO_WRAP))
+                .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
+                .put("framed", !ready || framed || engine != "vitro")
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
@@ -214,6 +337,79 @@ class DeviceParityRun {
                 page.close()
             }
         }
+    }
+
+    /** Each slot of [dump] as a screen rect, px: Vitro's dump is in screen px, the web probe's in CSS px in the page. */
+    private fun screenSlots(dump: JSONObject, engine: String, dpr: Double): List<IntArray> {
+        val a = dump.optJSONArray("slots") ?: return emptyList()
+        val vx = dump.optInt("viewX", 0); val vy = dump.optInt("viewY", 0)
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            if (engine == "web") intArrayOf((o.getDouble("x") * dpr).toInt() + vx, (o.getDouble("y") * dpr).toInt() + vy, (o.getDouble("w") * dpr).toInt(), (o.getDouble("h") * dpr).toInt())
+            else intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
+        }
+    }
+
+    /** Where [dump]'s cards are, as one list to compare: each slot's x, y, w and h, rounded. */
+    private fun rectKey(dump: JSONObject): List<Int> {
+        val a = dump.optJSONArray("slots") ?: return emptyList()
+        return (0 until a.length()).flatMap { i -> val o = a.getJSONObject(i); listOf("x", "y", "w", "h").map { Math.round(o.optDouble(it)).toInt() } }
+    }
+
+    /** Whether a rect differs between two screenshots of the same size (every third pixel). */
+    /**
+     * Waits until [view]'s window has handed the screen a frame drawn after this call (API 29+: a frame commit), up
+     * to [FRAME_WAIT_MS]; false if none came, which a capture takes as not settled.
+     */
+    private fun awaitFrame(view: android.view.View, waitMs: Long = FRAME_WAIT_MS): Boolean {
+        if (Build.VERSION.SDK_INT < 29) { SystemClock.sleep(200); return true }
+        val done = CountDownLatch(1)
+        onMain {
+            view.viewTreeObserver.registerFrameCommitCallback { done.countDown() }
+            view.invalidate()
+        }
+        val ok = done.await(waitMs, TimeUnit.MILLISECONDS)
+        // The frame is with SurfaceFlinger: one more vsync and it's on the screen a screenshot reads.
+        if (ok) SystemClock.sleep(100)
+        return ok
+    }
+
+    private fun differs(a: Bitmap, b: Bitmap, x: Int, y: Int, w: Int, h: Int): Boolean {
+        if (a.width != b.width || a.height != b.height) return true
+        val x0 = x.coerceIn(0, a.width - 1); val y0 = y.coerceIn(0, a.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, a.width); val y1 = (y + h).coerceIn(y0 + 1, a.height)
+        for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (a.getPixel(xx, yy) != b.getPixel(xx, yy)) return true
+        return false
+    }
+
+    /** Waits until every island slot of [dump] (screen px) shows more than a flat fill, up to [ISLAND_WAIT_MS]. */
+    private fun waitForIslands(dump: JSONObject, density: Float) {
+        val slots = dump.optJSONArray("slots") ?: return
+        val islands = (0 until slots.length()).map { slots.getJSONObject(it) }.filter { it.optBoolean("island") }
+        if (islands.isEmpty()) return
+        val inset = (8 * density).toInt()
+        val t0 = SystemClock.elapsedRealtime()
+        var drawn = 0
+        while (SystemClock.elapsedRealtime() - t0 < ISLAND_WAIT_MS) {
+            val shot = screenshot()
+            drawn = islands.count { s -> !flat(shot, s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset) }
+            shot.recycle()
+            if (drawn == islands.size) break
+            SystemClock.sleep(500)
+        }
+        Log.i(TAG, "islands: $drawn of ${islands.size} drawn after ${SystemClock.elapsedRealtime() - t0} ms")
+    }
+
+    /** Whether a rect of [b] is one flat fill: every sample within a few levels of the first (a page not drawn yet). */
+    private fun flat(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Boolean {
+        if (w <= 0 || h <= 0) return true
+        val x0 = x.coerceIn(0, b.width - 1); val y0 = y.coerceIn(0, b.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, b.width); val y1 = (y + h).coerceIn(y0 + 1, b.height)
+        val first = b.getPixel(x0, y0)
+        for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) {
+            val p = b.getPixel(xx, yy)
+            if (Math.abs(Color.red(p) - Color.red(first)) + Math.abs(Color.green(p) - Color.green(first)) + Math.abs(Color.blue(p) - Color.blue(first)) > 24) return false
+        }
+        return true
     }
 
     private fun screenshot(): Bitmap {
@@ -238,5 +434,19 @@ class DeviceParityRun {
 
     private companion object {
         const val TAG = "VitroDeviceParity"
+
+        /** The least a web screen waits before it can be captured, whatever its flags say. */
+        const val WEB_SETTLE_MS = 5_000L
+
+        /** How long a screen waits for its islands to draw ([waitForIslands]): CI's took over 20 s on a full screen. */
+        const val ISLAND_WAIT_MS = 40_000L
+
+        /** How long a Vitro screenshot waits for a fresh frame (awaitFrame) before the round counts as not settled. */
+        const val FRAME_WAIT_MS = 5_000L
+
+        /** How long a Vitro capture no frame followed waits for one after a forced layout pass. */
+        const val UNFRAMED_WAIT_MS = 15_000L
+        /** Frame waits in a row that time out before the capture loop calls the screen unframed. */
+        const val NO_FRAME_ROUNDS = 3
     }
 }
