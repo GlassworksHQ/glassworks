@@ -11,15 +11,51 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
+**Glassworks 1.0 is here — the first stable release for Android tablets and the lululemon Studio Mirror. Requires Home Assistant 2026.11 or newer for notifications.**
+
+Glassworks 1.0 brings everything from 0.9.0–0.9.2 together into our first stable release for both Android 8+ devices and the Android 6–7 legacy build (including the lululemon Studio Mirror): your own Home Assistant dashboard full screen, one native ESPHome device, local Assist voice, Sendspin audio, lighting-invariant camera presence, rich notifications, Bluetooth proxy, and browser Manage.
+
+**Upgrading**
+
+1. Update Home Assistant to 2026.11 or newer so it can set the device's encryption key (older versions can't send
+   `notify` messages).
+2. Install 1.0.0 from the update card. Both builds update in place from 0.2.0 or newer and keep their sign-in and
+   settings.
+3. On the Mirror, the app and the Mirror frame update separately. The frame changes only when Kiln flashes the Mirror
+   again.
+
 ### Added
-- **Find the settings after setup.** When setup finishes on a touchscreen, a short hint next to the top-left
-  corner shows that tapping it five times opens the panel's settings. It goes away when you tap **Got it** or use the
-  corner, and doesn't come back. Screens without touch, like the lululemon Mirror, don't show it.
-- **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
+- **Pick your dashboard anywhere.** Glassworks fetches your Home Assistant dashboards right after sign-in—choose one
+  during setup, switch anytime from Settings or Manage without restarting, or use the **Dashboard** select entity in
+  Home Assistant.
+- **One volume for everything the panel plays.** A new **Sound** page, your device's volume buttons, and Home
+  Assistant's *Speaker* volume and mute control voice, timers, notifications, Music Assistant, and dashboard sound
+  together (on fixed-volume devices such as some TV boxes, it sets everything except the dashboard's own sound).
+  **Critical alerts** still play at full volume even when muted.
+- **First-run settings hint.** Touchscreens show a short one-time hint after setup pointing to the 5-tap settings
+  corner.
+
+### Changed
+- **Stronger local security by default.** Sensitive Home Assistant controls (notifications, **Dashboard URL**,
+  **Sign out**, **Start Wi-Fi setup**, and **Open device settings**) now require an encrypted ESPHome connection (set
+  automatically by Home Assistant 2026.11+). Only your Home Assistant and configured secure hosts get microphone and
+  camera access, and another device on your network can no longer replace sign-in.
+- **Softer chimes and cleaner Kiln setup.** Voice wake and timers play gentler chimes, and Kiln asks for Chrome or
+  Edge up front, verifies app downloads against GitHub's published SHA-256, and explains USB driver or permission
+  errors clearly.
 
 ### Fixed
-- **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
-  microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
+- **Android 15+ (16 KB memory pages) and voice stability.** Switched the wake-word engine to LiteRT so 16 KB
+  memory-page devices run cleanly, and fixed an edge case where turning voice off as the microphone opened left it
+  active.
+- **lululemon Studio Mirror polish (legacy build).** Smooth upright camera streaming at full speed, clean backlight
+  sleep and wake without lines, reliable Wi-Fi and Bluetooth setup across restarts, and full Android 6 Bluetooth
+  proxy (*Listen and connect*) support.
+- **First-try sign-in and screen wake.** Bare addresses, `:80`/`:443` origins, and `.local` hosts sign in cleanly on
+  the first try; Manage pairing codes keep the screen awake; and setting the screen to stay on wakes a sleeping
+  display right away.
 
 ## [0.9.2] - 2026-11-28
 

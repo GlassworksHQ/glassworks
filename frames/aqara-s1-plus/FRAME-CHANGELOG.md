@@ -9,11 +9,20 @@ its first line is what Home Assistant's Frame update card shows.
 
 ## [Unreleased]
 
-### Added
+## [1.0.0] - 2026-12-01
 
-- **The frame loader.** The S1's boot image gets a small loader that runs the panel's services from a signed
-  frame bundle, and falls back to its own copies when there is none. After this one Kiln update, frame
-  updates come from Home Assistant's Frame update card. Needs a Kiln update.
-- **Frame updates install from Home Assistant.** Press Install on the Frame update card, or on the Device
-  page, and the panel downloads this frame's signed bundle, checks it, and restarts once to load it. Needs the
-  frame loader and an S1 app with frame updates.
+**The first Aqara S1 Plus frame release: over-the-air frame updates from Home Assistant, full Aqara internet isolation, and Manage-approved USB debugging.**
+
+**Upgrading from 0.4.x.** Check the *Radio helper* sensor in Home Assistant first—if it says the boot image needs
+refreshing, run a full Kiln install once more. Otherwise, update the S1 app and its radio bundle installs the frame
+loader over the air; from then on, Home Assistant's **Frame update** card installs this release and every future one.
+Keep the backup `.zip` from your first Kiln install with the original Aqara boot partition.
+
+### Added
+- **Over-the-air frame loader and Home Assistant updates.** A small boot-image loader runs signed frame bundles from
+  Home Assistant's **Frame update** card (or Device / Manage page), verifying signatures and falling back cleanly if
+  needed.
+- **Complete Aqara cloud isolation.** With **Block Aqara cloud** on (the default), all Aqara services and queued
+  analytics stay blocked from the internet while Home Assistant works normally.
+- **Authorized USB debugging from Manage.** ADB now checks each computer's key and lets Home Assistant admins approve
+  or remove computers from the Manage page's **Security** tab.
