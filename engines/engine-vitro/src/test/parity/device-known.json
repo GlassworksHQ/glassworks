@@ -1548,6 +1548,8 @@
  "w672/s-weather-forecast-show_forecast-false": {"shape": "pending", "text-chars": "pending"},
  "w672/section-card": {"weight": "pending"},
  "w672/sensor-graph": {"shape": "pending", "weight": "pending"},
+ "w672/sensor-graph-no-state-class": {"ink": "pending"},
+ "w672/sensor-graph-quiet": {"ink": "pending"},
  "w672/stack-in-card": {"shape": "pending"},
  "w672/statistics-graph": {"region": "pending", "shape": "pending", "size": "pending"},
  "w672/statistics-graph-rows": {"ink": "pending", "region": "pending", "shape": "pending"},

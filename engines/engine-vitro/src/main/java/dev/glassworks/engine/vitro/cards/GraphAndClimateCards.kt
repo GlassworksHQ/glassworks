@@ -1347,7 +1347,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         // The 100 px box is the card's border box: the text centers in what's inside the border.
-        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * (ctx.theme.cardBorderWidthDp * ctx.dp).toInt(), Gravity.TOP))
+        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp), Gravity.TOP))
 
         val eid = config.entity
         if (eid != null) {

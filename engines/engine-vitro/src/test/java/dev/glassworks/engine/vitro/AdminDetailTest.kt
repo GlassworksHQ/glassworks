@@ -134,13 +134,12 @@ class AdminDetailTest {
         val tile = TileCardView(ctx(member), card("""{"type": "tile", "entity": "text.night_window"}"""))
         idle()
         layout(tile)
-        val wash = (tile.missingWarning!!.background as GradientDrawable).color!!.defaultColor
-        // HA's --warning-color (#ffa600) at 12% over the card's background, opaque: it covers the tile's border, as
-        // hui-error-card has none.
-        val bg = ctx(member).theme.cardBackgroundColor
-        fun mix(u: Int, o: Int) = (u * 0.88f + o * 0.12f).roundToInt()
-        assertEquals(android.graphics.Color.argb(android.graphics.Color.alpha(bg), mix(android.graphics.Color.red(bg), 0xFF),
-            mix(android.graphics.Color.green(bg), 0xA6), mix(android.graphics.Color.blue(bg), 0x00)), wash)
+        // The card's background, covering the tile's border (hui-error-card has none), and HA's --warning-color
+        // (#ffa600) at 12% over it and over the warning's icon and title (`ha-card::after`).
+        val under = (tile.missingWarning!!.background as GradientDrawable).color!!.defaultColor
+        assertEquals(ctx(member).theme.cardBackgroundColor, under)
+        val wash = (tile.missingWarning!!.foreground as GradientDrawable).color!!.defaultColor
+        assertEquals(android.graphics.Color.argb(30, 0xFF, 0xA6, 0x00), wash)
         assertEquals(0, tile.missingWarning!!.left)
         assertEquals(tile.width, tile.missingWarning!!.width)
         // The entity arriving brings the tile back: the warning goes.
@@ -149,16 +148,14 @@ class AdminDetailTest {
         assertNull(tile.missingWarning)
     }
 
-    @Test fun theWashIsCompositedOnceOverATranslucentCard() {
-        val orange = 0xFFFFA600.toInt()
-        // Opaque: the background with 12% of the color, opaque.
-        assertEquals(android.graphics.Color.argb(255, 255, 187, 30), dev.glassworks.engine.vitro.ui.washOver(0xFFFFBE22.toInt(), orange))
-        // Transparent (a theme's `ha-card-background: transparent`): the color itself at 12%, as HA's ::after draws it.
-        assertEquals(android.graphics.Color.argb(31, 255, 166, 0), dev.glassworks.engine.vitro.ui.washOver(android.graphics.Color.TRANSPARENT, orange))
-        // Half transparent black: alpha 0.12 + 0.5 * 0.88 = 0.56, color (0.12 * c) / 0.56.
-        val half = dev.glassworks.engine.vitro.ui.washOver(android.graphics.Color.argb(128, 0, 0, 0), orange)
-        assertEquals(143, android.graphics.Color.alpha(half))
-        assertEquals((255 * 0.12f / (0.12f + 128 / 255f * 0.88f)).roundToInt(), android.graphics.Color.red(half))
+    @Test fun theWashLiesOverTheTitleAndIcon() {
+        // hui-error-card's `ha-card::after` is a positioned box over the card's content: GeckoView draws the title in
+        // the text color 12% of the way to the error color, not the text color over a tinted card.
+        val v = ErrorCardView(ctx(admin), card("""{"type": "tile"}"""))
+        idle()
+        val content = v.getChildAt(0)
+        assertNull(content.background)
+        assertEquals(android.graphics.Color.argb(30, 0xDB, 0x44, 0x37), (content.foreground as GradientDrawable).color!!.defaultColor)
     }
 
     // ---- hui-warning: a plant card whose entity HA doesn't have ----
