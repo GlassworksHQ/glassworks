@@ -106,6 +106,8 @@ async function waitOrReboot() {
   await restartEmulator();
 }
 
+/** Redraws a shard spends finding the cards of screens with no frame after their layout (see [unframedSplits]). */
+const UNFRAMED_SPLITS = 10;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms / 1000} s`)), ms))]);
 
 /**
@@ -230,6 +232,13 @@ async function main() {
   const queue = [...mine];
   /** Cases whose own screen Vitro handed to HA's frontend on the device. */
   const frontend = {};
+  /**
+   * Redraws spent on screens where Vitro drew no frame after its layout. Each one costs about a minute (the web page,
+   * then Vitro's capture waiting for frames), and a theme that stops every card's frames (CI: the glass cases) would
+   * split its batch down to each card and run the shard past its time limit. Past [UNFRAMED_SPLITS] the batch isn't
+   * drawn again: its cards stay unsettled (not judged), and the log says so.
+   */
+  let unframedSplits = 0;
   /**
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
@@ -397,7 +406,10 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (r.ready && r.framed === false && batch.cases.length > 1) {
+          if (r.ready && r.framed === false && batch.cases.length > 1 && unframedSplits >= UNFRAMED_SPLITS) {
+            console.warn(`  ${batch.id}: unframed with ${batch.cases.length} cards, and this shard's ${UNFRAMED_SPLITS} redraws for that are spent: its cards stay unsettled`);
+          } else if (r.ready && r.framed === false && batch.cases.length > 1) {
+            unframedSplits++;
             // Vitro's window handed the screen no frame after its last layout (DeviceParityRun's `framed`): every crop
             // below the card that changed would be off. Drawn again in halves until that card is alone; the screens
             // without it capture as usual, and a lone card that still stops the frames is reported unsettled.
