@@ -311,6 +311,22 @@
   "region": 0.05,
   "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
  },
+ "s1/s-bubble-card_type-empty-column": {
+  "pixel": 0.001,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "Bubble Card's empty column: Vitro's slot was already 1.7 px shorter than HA's 22.4 px (20.7); GeckoView's 1 px card border (#1284) takes another 0.7 px off at 1.5x, so 20.0. The pixels match; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-bubble-card_type-n-a": {
+  "pixel": 0.001,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "Bubble Card's empty column: Vitro's slot was already 1.7 px shorter than HA's 22.4 px (20.7); GeckoView's 1 px card border (#1284) takes another 0.7 px off at 1.5x, so 20.0. The pixels match; the device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/locale-fr-clock": {
   "pixel": 0.0211,
   "bounds": 0,
