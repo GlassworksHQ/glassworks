@@ -54,7 +54,39 @@ Every bring-up in this repository operates within explicit technical and defensi
 Each phase builds safely on the last. Don't skip ahead to flashing or writing installer code before you
 have a byte-exact backup and verified hardware facts.
 
-### Phase 1 — Recon before opening the case
+### Phase 0 — Pre-hardware viability and public recon (before buying or plugging in)
+
+Before buying a panel or plugging anything into USB, run a fast public reconnaissance pass to estimate
+how likely the device is to work with Glassworks and which entry points to test first:
+
+1. **Pull FCC ID filings and teardown photos.** Look up the model's FCC ID (on fccid.io / FCC OET) and
+   inspect the **Internal Photos**, **External Photos**, and **Block Diagram** exhibits. From those alone
+   you can usually read:
+   - Exact **SoC marking** (e.g. Allwinner A133, Rockchip RK3566/PX30, MediaTek MT8167, Qualcomm QCS…)
+     and therefore which USB boot/recovery mode exists (FEL, RockUSB/MaskROM, BROM, EDL).
+   - **RAM and storage chips** (is there ≥ 1.5–2 GB RAM for GeckoView + HA dashboards, and eMMC vs SPI NAND?).
+   - **Wireless & peripheral chips** (Wi-Fi/BT combo, Zigbee/Thread radio, smart amps, relays, sensors).
+   - **Service access** — whether there is an external USB-C/micro-USB port, an internal USB header, a
+     tactile recovery button on the PCB or bezel, or labeled 3-pin UART pads (`TX`/`RX`/`GND`).
+2. **Gather public specs and community findings.** Check the vendor datasheet, Home Assistant community
+   threads, GitHub repos, XDA, and teardowns for:
+   - **OS & Android version:** Android 8+ (API 26+) runs standard Glassworks; Android 6–7 needs the
+     legacy generic build; bare Linux / ESP32 / RTOS panels are not Android Glassworks frames.
+   - **Known entry points & vendor posture:** open `adb`, developer-mode unlock codes, sideloading
+     guides, external button combos for Loader/fastboot, whether the bootloader is unlocked or signed,
+     and public OTA URLs or firmware packages (inspecting an official OTA zip offline can reveal
+     `build.prop`, `init.*.rc`, and the vendor launcher before you even power on the panel).
+3. **Score viability and rank candidate entry points.** Write down a short go / no-go assessment and the
+   exact order of probes to run once the panel is on the bench:
+
+| Signal | Likely bring-up path |
+|---|---|
+| Allwinner / Rockchip / MediaTek Android 8+ panel, ≥ 2 GB RAM, open `adb` or external-button USB loader, no known secure boot | **High (`full` or `device` frame):** strong candidate for no-disassembly Kiln install + root `boot` patch |
+| Unlocked/unsigned SoC (FEL / RockUSB / fastboot), but `adb` is closed or button is on the PCB | **Medium (`full` or `device` frame):** likely needs case-open PCB button or UART on first bring-up |
+| Android 8+ with locked bootloader / enforced AVB / signed FIT, but sideloading or `adb` works | **`generic-android` (`tested` or `device` frame):** run unrooted Glassworks app; do not attempt bootloader bypass |
+| Non-Android OS, < 1 GB RAM, or locked-down Android with no sideloading/ADB and signed boot | **Unlikely / out of scope:** stop early and document why so nobody wastes a purchase |
+
+### Phase 1 — Bench recon before opening the case
 
 1. **Inspect USB and network behavior first.** Plug the panel in and record its USB vendor/product IDs and
    product string (`ioreg -p IOUSB -l -w 0` on macOS, `lsusb -v` on Linux), whether `adb` answers out of
