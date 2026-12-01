@@ -23,7 +23,9 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to a workflow, to this selector or to a file every Gradle module or npm workspace builds
 with runs every job. The nightly run (and a manual run, `workflow_dispatch`) runs every job too, to catch
-anything the map misses.
+anything the map misses. A manual run given a `base` (a commit or branch) checks only what changed since it, as a pull
+request against it would, the device parity run's selection included: a way to try a branch's CI without opening one
+(`gh workflow run pr.yml --ref <branch> -f base=<base>`).
 
 Don't put workflow-level `paths:` on `pr.yml`. A workflow that doesn't start reports no check at all, and a
 missing required check blocks the merge for good.
@@ -93,10 +95,15 @@ Android PR in a shared pool (see above).
 
 One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's device parity run
 ([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
-free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws the whole corpus on API 29
-emulators, every card at four card widths on one canvas, in twelve shards that each build, draw and compare on their own,
-behind the `changes` job like every PR job. A shard fails on a card it couldn't compare and on a difference its known
-list (`device-known.json`) doesn't hold. It runs on `main` and nightly with the rest of `pr.yml`. Nothing else starts an emulator outside this workflow
+free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws on API 29 emulators, every
+card at four card widths on one canvas, in shards that each build, draw and compare on their own, behind the `changes`
+job like every PR job. A PR draws only the cases its change can affect and a smoke set, in as few shards as they need,
+or none when nothing drawn changed (`vitro-parity-select`, [On a pull
+request](../tools/vitro-parity/README.md#on-a-pull-request)): the free plan runs 20 jobs at once, and twelve shards a PR
+kept them queued for up to two hours (2026-11-30). A change every card depends on, and the `device-full` label, draw
+the whole corpus in twelve shards. A shard fails on a card it couldn't compare and on a difference its known
+list (`device-known.json`) doesn't hold. It runs on `main`, `exp/vitro` and nightly with the rest of `pr.yml`, always on
+the whole corpus. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23

@@ -242,6 +242,33 @@ a few others. Read from its artifacts (verified 2026-11-30):
 |---|---:|---:|---:|---|
 | The S1's width (before) | 1,185 compared | 157 | about 40 min of drawing | 10–14 min a job, 12 shards (measured on CI) |
 | Four widths (after) | 5,123 compared | 151 | 97 min (this Mac, under other sessions' load) | about 13 screens, 12 shards (CI measures it) |
+| A pull request's selection (2026-12-01) | the cases its change can affect, plus 5 smoke cases | about 1 per 9 cases | | 1 shard per 120 cases, 12 at most; none when nothing drawn changed |
+
+Twelve shards on every pull request didn't fit the runner pool: on GitHub's Free plan an organization runs at most 20
+jobs at once, and each pull request into `exp/vitro` added the 12 device shards to about 13 other jobs. With 8 or 9
+open on the night of 2026-11-30, 122 jobs were queued, and shards waited 95 to 123 minutes to start, then ran for 12
+to 27 (a push run's, 2026-12-01: 12 to 45). Most of those pull requests changed a few card types. Since then a pull
+request draws only what its change can reach (`tools/vitro-parity/affected.py`, [On a pull
+request](../../tools/vitro-parity/README.md#on-a-pull-request)); pushes to `main` and `exp/vitro` and the nightly
+still draw the whole corpus, and only those file or close issues.
+
+How the cases are picked, and why not by rendering: the preferred design rendered every case with Vitro on the host at
+the base and at the head and drew those whose output changed. It was dropped on cost and on what it can see (read from
+the push run 46574902619, 2026-12-01): the host renders every case in two jobs, `app-tests (engine-vitro-parity)` (10
+min) and `vitro-parity-generated` (31 min, islands drawn by Chromium), so a base and a head render is about 80 runner
+minutes and 40 minutes before a shard could start; reusing the pull request's own host jobs would chain the device run
+behind the 31-minute one and need the base's push run to have saved its renders (2 of the last 5 `exp/vitro` push runs
+were cancelled by a newer push); and the host draws at the three panels' sizes, not the device run's four card widths,
+so a change that only shows at 150 px could hash the same. Instead `affected.py` climbs Vitro's Kotlin by names, from
+each changed top-level declaration to the card types Vitro's card switch builds (no table kept by hand), and treats
+what every card runs as everything. It takes 3 to 7 seconds (this Mac, 2026-12-01: two `git show`s of the module's
+195 files and the climb). Over the last 60 merges into `exp/vitro`, 9 would have drawn a selection (5 to 544 cases, 1
+to 5 shards: the reporter's own change the 5 smoke cases, the plant and media control cards 27, the weather card 28,
+the Mushroom chips 82, the entities rows 108, the graphs 181, the tile 500, the thermostat dial 544, since the tile
+names the thermostat class), 5 nothing, and 46 the whole corpus: 27 for the workflow, the harness, the core or the
+build, 19 for code every card runs (`CardSurface`, `VitroView`, `HaConfigErrors`, `HaGridSize`) or that VitroView uses
+outside its card switch. **Verified** by running it over those
+commits (`git log --first-parent -n 60 origin/exp/vitro`); the CI run of a one-card change is in the PR.
 
 A screen now holds about 34 cards where the S1's held 8, so four widths cost a little over twice the drawing time
 for four times the cards. The readiness waits above (HA's page settling, three equal captures) are most of the rest. Two screens that crashed were redrawn card by card, the run's slowest stretch.
