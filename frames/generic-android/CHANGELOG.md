@@ -11,9 +11,6 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
-### Changed
-- **Warmer, clearer first-boot onboarding.** Rewrote the setup screens across Wi-Fi, Home Assistant sign-in and adoption, pane selection, camera and device setup, automatic updates, and the first-run settings hint with friendlier wording, concrete Home Assistant steps, a live countdown while Bluetooth Wi-Fi setup is allowed, and a clear restart prompt when Bluetooth setup times out.
-
 ## [1.0.0] - 2026-12-01
 
 **Glassworks 1.0 is here — the first stable release for Android tablets and the lululemon Studio Mirror. Requires Home Assistant 2026.11 or newer for notifications.**
@@ -48,6 +45,10 @@ Glassworks 1.0 brings everything from 0.9.0–0.9.2 together into our first stab
 - **Softer chimes and cleaner Kiln setup.** Voice wake and timers play gentler chimes, and Kiln asks for Chrome or
   Edge up front, verifies app downloads against GitHub's published SHA-256, and explains USB driver or permission
   errors clearly.
+- **Warmer, clearer first-boot onboarding.** Rewrote the setup screens across Wi-Fi, Home Assistant sign-in and
+  adoption, pane selection, camera and device setup, automatic updates, and the first-run settings hint with friendlier
+  wording, concrete Home Assistant steps, a live countdown while Bluetooth Wi-Fi setup is allowed, and a clear restart
+  prompt when Bluetooth setup times out.
 
 ### Fixed
 - **Android 15+ (16 KB memory pages) and voice stability.** Switched the wake-word engine to LiteRT so 16 KB
