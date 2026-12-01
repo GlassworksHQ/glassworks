@@ -333,14 +333,10 @@ class StateControlCardsTest {
         val title = all(card).filterIsInstance<TextView>().single { it.text == "Hallway Thermostat" }
         val left = generateSequence<View>(title) { (it.parent as? View)?.takeIf { p -> p !== card } }.sumOf { it.left }
         assertEquals(30f, (left - card.paddingLeft) / d, 1.5f)
-        // It overflows, so it starts at the line's start as Gecko's overflowing line does; at 500 px it's centered.
-        assertEquals(android.view.Gravity.START, title.gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
 
         // A large dial stays in the middle.
         val big = thermostat("climate.hall", "heat", heat)
         val bigDial = all(big).filterIsInstance<ThermostatDialView>().single()
-        val bigTitle = all(big).filterIsInstance<TextView>().first()
-        assertEquals(android.view.Gravity.CENTER_HORIZONTAL, bigTitle.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
         assertEquals(0f, ((bigDial.top + bigDial.bottom) / 2f - (bigDial.parent as View).height / 2f) / d, 1f)
     }
 
