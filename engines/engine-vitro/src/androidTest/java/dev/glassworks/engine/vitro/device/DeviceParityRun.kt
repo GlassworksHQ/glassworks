@@ -192,8 +192,10 @@ class DeviceParityRun {
                 if (engine == "web" && last.has("dark") && !last.isNull("dark") && last.optBoolean("dark") != dark) continue
                 // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
                 // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
+                // Nor while a card's card-mod styles haven't landed (cardModPending): until then the card stands in its
+                // plain look, a pinned one in the flow, and can hold still meanwhile.
                 // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
-                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending").map { last.optInt(it) }
+                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending").map { last.optInt(it) }
                 if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
                 if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                 // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
@@ -363,11 +365,19 @@ class DeviceParityRun {
     private fun awaitFrame(view: android.view.View, waitMs: Long = FRAME_WAIT_MS): Boolean {
         if (Build.VERSION.SDK_INT < 29) { SystemClock.sleep(200); return true }
         val done = CountDownLatch(1)
+        // Whether the window drew at all meanwhile: none at all is a window whose surface Android dropped (#1318).
+        val draws = java.util.concurrent.atomic.AtomicInteger()
+        val onDraw = android.view.ViewTreeObserver.OnDrawListener { draws.incrementAndGet() }
         onMain {
+            view.viewTreeObserver.addOnDrawListener(onDraw)
             view.viewTreeObserver.registerFrameCommitCallback { done.countDown() }
             view.invalidate()
         }
         val ok = done.await(waitMs, TimeUnit.MILLISECONDS)
+        onMain {
+            view.viewTreeObserver.removeOnDrawListener(onDraw)
+            if (!ok) Log.w(TAG, "no frame in $waitMs ms: the window drew ${draws.get()} times meanwhile, display state ${view.display?.state}")
+        }
         // The frame is with SurfaceFlinger: one more vsync and it's on the screen a screenshot reads.
         if (ok) SystemClock.sleep(100)
         return ok

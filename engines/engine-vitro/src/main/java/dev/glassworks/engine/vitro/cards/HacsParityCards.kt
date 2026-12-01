@@ -57,8 +57,8 @@ private const val LOCKED_GREEN = 0xFF4CAF50.toInt()
 private const val ALERT_RED = 0xFFF44336.toInt()
 private const val PENDING_ORANGE = 0xFFFF9800.toInt()
 
-private fun label(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-    TextView(ctx.context).apply {
+private fun label(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    (if (cut) CutNameText(ctx.context) else TextView(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
@@ -217,10 +217,14 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         scaleType = ImageView.ScaleType.CENTER_CROP
         visibility = GONE
     }
-    protected val primary = label(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    // mushroom-state-info's spans (`overflow: hidden; text-overflow: ellipsis`): where not even the first letter fits
+    // before the ellipsis, GeckoView draws the first letters cut at the span's box, not a lone "…" ([CutNameText]). A
+    // vertical card's centered lines are the card's width, never that narrow, and keep Android's ellipsis.
+    private val cutInfo = MushroomAppearance.of(config.raw).layout != "vertical"
+    protected val primary = label(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = cutInfo).apply {
         gravity = Gravity.CENTER_VERTICAL; setCssLetterSpacing(0.1f / 14f)
     }
-    protected val secondary = label(ctx, 12f, ctx.theme.primaryTextColor).apply {
+    protected val secondary = label(ctx, 12f, ctx.theme.primaryTextColor, cut = cutInfo).apply {
         gravity = Gravity.CENTER_VERTICAL; setCssLetterSpacing(0.4f / 12f)
     }
     /** mushroom-badge-icon: a 16 px disc with a white 12 px icon on the shape's top right ([setBadge]). */
@@ -246,6 +250,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     private var stateText: String = ""
     /** The state the card last drew ([renderShell]). */
     private var shownState: EntityState? = null
+    /** mushroom-card's host, which holds everything the card draws, placed against the card's edge in [measureCard]. */
+    private lateinit var container: View
 
     init {
         // Beside the info (horizontal), the card is one padded row. Under it, as mushroom-card lays it out: the state
@@ -253,6 +259,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // around 42 px controls.
         val column = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
+            // Beside the controls, or with no content: the content centered in mushroom-card's box ([measureCard]).
+            if (horizontal || appearance.noContent) gravity = Gravity.CENTER_VERTICAL
             // Beside the controls (horizontal): the state item's 10 px above and below. Its sides are the state item's
             // own padding and the actions' end padding (below), as in Mushroom.
             if (horizontal) setPadding(0, ctx.px(10f), 0, ctx.px(10f))
@@ -329,12 +337,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         if (hideState) secondary.visibility = GONE
         if (horizontal) {
             column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+            addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } else if (appearance.noContent) {
             // `.container.no-content`: the state item isn't drawn, and the actions sit `--spacing` in on every side.
             controls.setPadding(ctx.px(10f), ctx.px(10f), ctx.px(10f), ctx.px(10f))
             column.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+            addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } else {
             header.setPadding(ctx.px(10f), ctx.px(10f), ctx.px(10f), ctx.px(10f))
             column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -342,6 +350,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             column.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
+        container = column
 
         // Standard Mushroom `--mush-icon-border-radius`: circular by default, rounded square when a px/dp value is set.
         val iconRadius = mushIconRadiusPx(ctx)
@@ -360,6 +369,24 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             shape.isClickable = true
             shape.setOnClickListener { ctx.performAction(iconTap, eid) }
         }
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // mushroom-card's `:host { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable, while
+        // GeckoView draws the card's border floored to whole device px (1.5 -> 1 at density 1.5). The host then runs
+        // half a px past each edge of the card, and GeckoView snaps its boxes' edges to the nearest px (half up): from
+        // 0 to one px past the far edges. Its content is a px wider and taller than the card's: the info a px wider
+        // (where an ellipsis falls), the icon and the controls of a two-row card a px lower, and a card whose height
+        // is its content's (in a stack) a px shorter (device parity run, every Mushroom card at every width). The
+        // same rule as the tile's `ha-tile-container`.
+        val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+        val near = floor(over + 0.5f).toInt()
+        val far = -floor(-over + 0.5f).toInt()
+        val lp = container.layoutParams as MarginLayoutParams
+        if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
+            lp.setMargins(near, near, far, far)
+        }
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
@@ -599,7 +626,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
 
     /** A new horizontal control row in [controls]. */
-    protected fun controlRow(): LinearLayout = LinearLayout(ctx.context).apply {
+    protected fun controlRow(): LinearLayout = GapRow(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL or (if (horizontal) Gravity.END else Gravity.START)
         controls.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -647,7 +674,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected fun addCell(row: LinearLayout, button: View, weight: Float = 1f, fill: Boolean = false) {
         val lp = if (horizontal && !fill) LinearLayout.LayoutParams(ctx.px(controlHeight * weight), ctx.px(controlHeight))
         else LinearLayout.LayoutParams(0, ctx.px(controlHeight), weight)
-        row.addView(button, lp.apply { if (row.childCount > 0) marginStart = ctx.px(10f) })
+        // mushroom-button-group's `margin-right: var(--spacing)` on all but the last button Mushroom renders: a button
+        // Vitro hides for this state (the alarm's arm buttons while it's armed) leaves no gap behind ([GapRow]).
+        if (row is GapRow) row.gapBefore[button] = ctx.px(10f)
+        row.addView(button, lp.apply { if (row !is GapRow && row.childCount > 0) marginStart = ctx.px(10f) })
     }
 
     protected fun call(domain: String, service: String, extra: (JSONObject) -> Unit = {}) {
@@ -659,6 +689,77 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected fun collapseWhen(off: Boolean) {
         val collapse = config.raw.optBoolean("collapsible_controls", false) && off
         controls.visibility = if (collapse) GONE else VISIBLE
+    }
+}
+
+/**
+ * mushroom-input-number's `.container`: a row of − (the first child), the value (the second) and + (the third),
+ * `justify-content: center` with the value `flex: 1 0 [valueBasis]`. A flex item's automatic minimum size keeps the
+ * value's box at least as wide as its text, so it's the wider of the two. With room, the value's box takes what the
+ * buttons leave; without (a 150 px card's range), the three overflow both sides equally and the box clips them. The
+ * buttons are as tall as the content box.
+ */
+internal class MushroomInputNumberLayout(context: Context, private val valueBasis: Int) : ViewGroup(context) {
+    // `overflow: hidden` clips at the box's edge, not inside its 6 px padding: an overflowing − and + show to the edge
+    // (device run: m-mushroom-climate-climate-heat-cool at 150 px, the glyphs cut at the box as GeckoView cuts them).
+    init { clipToPadding = false }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) 0 else MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val inner = (h - paddingTop - paddingBottom).coerceAtLeast(0)
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            val hs = if (i == 1) MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY)
+            c.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), hs)
+        }
+        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (childCount < 3) return
+        val minus = getChildAt(0)
+        val value = getChildAt(1)
+        val plus = getChildAt(2)
+        val inner = right - left - paddingLeft - paddingRight
+        // `min-width: auto`: the value's box never narrower than its text.
+        val base = maxOf(valueBasis, value.measuredWidth)
+        val free = inner - minus.measuredWidth - base - plus.measuredWidth
+        // Overflowing, the items start half the overflow before the content box (a browser snaps it half up).
+        var x = paddingLeft + if (free >= 0) 0 else Math.floorDiv(free + 1, 2)
+        val box = base + maxOf(free, 0)
+        val innerH = bottom - top - paddingTop - paddingBottom
+        minus.layout(x, paddingTop, x + minus.measuredWidth, paddingTop + minus.measuredHeight)
+        x += minus.measuredWidth
+        val tx = x + Math.floorDiv(box - value.measuredWidth + 1, 2)
+        val ty = paddingTop + Math.floorDiv(innerH - value.measuredHeight + 1, 2)
+        value.layout(tx, ty, tx + value.measuredWidth, ty + value.measuredHeight)
+        x += box
+        plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)
+    }
+}
+
+/**
+ * A row of Mushroom controls whose gaps are CSS's: a button registered in [gapBefore] keeps its gap only after another
+ * button the row shows, as `mushroom-button-group` spaces the buttons Mushroom renders and no others.
+ */
+internal class GapRow(context: Context) : LinearLayout(context) {
+    val gapBefore = java.util.WeakHashMap<View, Int>()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        var shown = false
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            gapBefore[c]?.let { gap ->
+                val lp = c.layoutParams as MarginLayoutParams
+                val want = if (shown) gap else 0
+                // Through setLayoutParams, which resolves the start margin to a side again.
+                if (lp.marginStart != want) c.layoutParams = lp.apply { marginStart = want }
+            }
+            shown = true
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
 
@@ -1221,10 +1322,9 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
                 call("light", "turn_on") { it.put("color_temp_kelvin", (min + frac * (max - min)).roundToInt()) }
             }
             "color_control" -> call("light", "turn_on") { it.put("hs_color", JSONArray().put((frac * 360f).roundToInt()).put(100)) }
-            else -> {
-                val pct = (frac * 100f).roundToInt()
-                if (pct == 0) call("light", "turn_off") else call("light", "turn_on") { it.put("brightness_pct", pct) }
-            }
+            // mushroom-light-brightness-control's slider runs from 1 to 100 (`min=1`, mushroom-slider's
+            // `percentageToValue`, rounded to its step of 1): it never turns the light off.
+            else -> call("light", "turn_on") { it.put("brightness_pct", BRIGHTNESS.toValue(frac).roundToInt()) }
         }
     }
 
@@ -1264,7 +1364,9 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             else -> {
                 slider.trackGradient = null
                 slider.setAccentColor(color)
-                slider.setValue(if (on && brightness != null) (brightness / 255.0).toFloat() else 0f, active = on)
+                // Mushroom's `getBrightness` (a percent, at least 1) on its 1–100 slider: 5 % fills 4/99 of the track.
+                val pct = brightness?.let { maxOf(Math.round(it * 100 / 255).toDouble(), 1.0) }
+                slider.setValue(if (on && pct != null) BRIGHTNESS.toFraction(pct) else 0f, active = on)
             }
         }
         controls.visibility = if (available.isEmpty()) GONE else VISIBLE
@@ -1277,7 +1379,18 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         val ORANGE = 0xFFFF9800.toInt()
         val COLOR_MODES = setOf("hs", "rgb", "rgbw", "rgbww", "xy")
         val CONTROL_ICONS = mapOf("brightness_control" to "mdi:brightness-4", "color_temp_control" to "mdi:thermometer", "color_control" to "mdi:palette")
+        /** The brightness control's `mushroom-slider`: `min=1`, the default `max` of 100. */
+        val BRIGHTNESS = MushroomSliderRange(1.0, 100.0)
     }
+}
+
+/**
+ * `mushroom-slider`'s range: `valueToPercentage` ((value - min) / (max - min), the share of the track filled) and
+ * `percentageToValue` (back from where the track was let go).
+ */
+internal data class MushroomSliderRange(val min: Double, val max: Double) {
+    fun toFraction(value: Double): Float = ((value - min) / (max - min)).toFloat()
+    fun toValue(fraction: Float): Double = (max - min) * fraction + min
 }
 
 /**
@@ -1507,37 +1620,32 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
      */
     private val lowValue = label(ctx, 14f, HEAT, 700).apply { gravity = Gravity.CENTER }
     private val highValue = label(ctx, 14f, COOL, 700).apply { gravity = Gravity.CENTER }
-    private val rangeControl = android.widget.HorizontalScrollView(ctx.context).apply {
-        // Mushroom's `.actions` scroll sideways (`overflow-x: auto`) when the inputs can't shrink further: a narrow
-        // horizontal card keeps both values whole and lets the row scroll, as Mushroom does.
-        isHorizontalScrollBarEnabled = false
-        isFillViewport = true
-        addView(LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") {
-                stepRange(ClimateHandle.LOW, it)
-            }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-            addView(inputNumber(highValue, COOL, "Decrease upper target temperature", "Increase upper target temperature") {
-                stepRange(ClimateHandle.HIGH, it)
-            }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(10f) })
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+    // mushroom-button-group (`fill`): the two inputs are `width: 0; flex: 1 1 126px`, so they share the row equally
+    // however narrow it is (their minimum width is 0, so the row never scrolls), each cutting what it can't hold.
+    private val rangeControl = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") {
+            stepRange(ClimateHandle.LOW, it)
+        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        addView(inputNumber(highValue, COOL, "Decrease upper target temperature", "Increase upper target temperature") {
+            stepRange(ClimateHandle.HIGH, it)
+        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(10f) })
     }
 
     /**
      * One mushroom-input-number around [value]: 6 px in, − and + as their icons with 4 px on the outer side, the value
-     * between them at least 20 px wide (`flex-basis: 20px`, no shrinking), in [tint] (else the text color) on its 5 %
-     * wash. It shrinks to that and no further.
+     * between them (`flex: 1 0 20px`), in [tint] (else the text color) on its 5 % wash ([MushroomInputNumberLayout]).
      */
     private fun inputNumber(value: TextView, tint: Int?, minusLabel: String, plusLabel: String, onStep: (Int) -> Unit) =
-        LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        MushroomInputNumberLayout(ctx.context, ctx.px(20f)).apply {
             val pad = ctx.px(6f)
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
                 cornerRadius = ctx.px(12f).toFloat()
                 setColor(CardSurface.withAlpha(tint ?: ctx.theme.primaryTextColor, 0.05f))
             }
+            // `.container { overflow: hidden }` with the control's radius.
+            clipToOutline = true
             fun stepper(icon: String, description: String, dir: Int) = FrameLayout(ctx.context).apply {
                 isClickable = true
                 contentDescription = description
@@ -1548,11 +1656,11 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                 setOnClickListener { onStep(dir) }
                 applyHaRipple(this, ctx.px(12f).toFloat(), ctx.theme.dark)
             }
-            addView(stepper("mdi:minus", minusLabel, -1), LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            value.minWidth = ctx.px(20f)
-            addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(stepper("mdi:plus", plusLabel, +1), LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            minimumWidth = 2 * pad + 2 * (ctx.px(4f) + controlIconPx) + ctx.px(20f)
+            addView(stepper("mdi:minus", minusLabel, -1))
+            // The value's text runs past its box when it's wider, centered on it: never ellipsized.
+            value.ellipsize = null
+            addView(value)
+            addView(stepper("mdi:plus", plusLabel, +1))
         }
 
     private val modeRow = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1723,7 +1831,9 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     // ha-control-select-menu: --control-select-menu-background-color (the disabled color) at 20%, the value 14 px
     // regular 20 px in, a 20 px arrow 10 px from the end, both in the text color.
     // The fill draws over the value and the arrow, as HA's `.select-anchor:before` does ([HaSelectMenuBox]).
-    private val current = label(ctx, 14f, ctx.theme.primaryTextColor).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
+    // ha-control-select-menu's value (`overflow: hidden; text-overflow: ellipsis`): in a narrow horizontal card, where no
+    // letter fits before the ellipsis, GeckoView cuts the first letters at the box ("Ec"), not a lone "…" ([CutNameText]).
+    private val current = label(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
     private val dropdown = HaSelectMenuBox(ctx.context, GradientDrawable().apply {
         cornerRadius = ctx.px(12f).toFloat()
         val menuColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(

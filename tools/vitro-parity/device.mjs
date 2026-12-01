@@ -17,8 +17,12 @@
 //   - On this computer: the fake HA (tools/perf/fakeha.py + fakehome.py) and this run's control server, both on
 //     127.0.0.1 only, and --out. No real HA, no credentials.
 //
-//   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--cases a,b|glob] [--shard 0/4]
+//   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--cases a,b|glob] [--cases-file FILE] [--shard 0/4]
 //        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 12] [--timeout 90]
+//
+// --cases-file: the case ids to draw, one a line (pr.yml's selection on a pull request, affected.py). A run that
+// draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
+// from it.
 import { createServer } from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -52,7 +56,7 @@ function parse(argv) {
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
     if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
-    if (!['apk', 'cases', 'shard', 'out', 'max-cards', 'max-islands', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
@@ -156,8 +160,15 @@ async function main() {
 
   // Every case, whatever panels the host harness captures it at (`frames`): the device run is no panel's.
   let cases = loadCases();
-  if (args.cases) {
-    const want = args.cases.split(',').map((s) => s.trim()).filter(Boolean);
+  const corpusSize = cases.length;
+  let want = args.cases ? args.cases.split(',').map((s) => s.trim()).filter(Boolean) : null;
+  if (args['cases-file']) {
+    if (!existsSync(args['cases-file'])) fail(`no --cases-file ${args['cases-file']}`);
+    const listed = readFileSync(args['cases-file'], 'utf8').split('\n').map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
+    if (!listed.length) fail(`--cases-file ${args['cases-file']} lists no case`);
+    want = [...(want || []), ...listed];
+  }
+  if (want) {
     const res = want.map(globRe);
     const unknown = want.filter((w, k) => !cases.some((c) => res[k].test(c.id)));
     if (unknown.length) fail(`no case matches ${unknown.join(', ')}`);
@@ -228,6 +239,18 @@ async function main() {
     if (!(Math.abs(now - epoch) < 30)) throw new Error(`the emulator's clock didn't take ${stamp} UTC (it reads ${now}, wanted ${epoch})`);
   };
   await setClock(nowEpoch);
+  // And held there: set back every 20 s, so the clock never leaves the fake's minute (10:08, home.json's whole
+  // minute). A screen can take over a minute to settle on one side, and the pin right before each capture then
+  // turned the clock back from 10:09 to 10:08 only 1.5 s before the screenshot, sooner than a card that redraws its
+  // time every few seconds catches up: CI read 10:08 on HA's clock card and 10:09 on Vitro's, and "35 minutes ago"
+  // against "36". Kept within 20 s of the instant, every time a card shows reads the same minute whenever it last drew.
+  let pinning = false;
+  const pin = setInterval(() => {
+    if (pinning) return;
+    pinning = true;
+    setClock(nowEpoch).catch(() => { /* the emulator is restarting: the next /begin sets it again */ }).finally(() => { pinning = false; });
+  }, 20_000);
+  pin.unref();
 
   const queue = [...mine];
   /** Cases whose own screen Vitro handed to HA's frontend on the device. */
@@ -457,9 +480,10 @@ async function main() {
 
   // Each app start's log, read and cleared when it ends (the clock is set back to the fake's instant before every
   // screen, so timestamps can't tell one start's lines from another's): what a crash or a hang left, its stack
-  // included, can't scroll out of a ring buffer filled by later screens.
+  // included, can't scroll out of a ring buffer filled by later screens. HWUI's warnings (OpenGLRenderer) and Vitro's
+  // own say when a window lost its surface and when Vitro asked for a new one (#1318).
   const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
-    'AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
   /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
   const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
   const launchLogs = [];
@@ -558,6 +582,7 @@ async function main() {
     queue.length = 0;
     lost = e;
   } finally {
+    clearInterval(pin);
     for (const cleanup of [() => adb('reverse', '--remove', `tcp:${controlPort}`), () => adb('reverse', '--remove', `tcp:${fakePort}`),
       () => shell(`am force-stop ${PKG}`), () => shell('wm size reset'), () => shell('wm density reset')]) {
       await withTimeout(cleanup(), 15000).catch(() => {});
@@ -573,6 +598,9 @@ async function main() {
   const summary = {
     canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, frontend, screenMs: done,
+    // A run of selected cases (--cases, --cases-file): how many of the corpus's it drew. Never a run that shows an
+    // issue fixed (report_issues.py).
+    ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
   };
   writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own; ${out}`);

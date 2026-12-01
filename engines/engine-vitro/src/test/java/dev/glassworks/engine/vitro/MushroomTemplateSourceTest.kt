@@ -206,8 +206,45 @@ class MushroomTemplateSourceTest {
         fun rows(json: String) = dev.glassworks.engine.vitro.ui.HaGridSize.defaults(card(json)).rows
         // A YAML `primary:` with no value is a JSON null: no line, so no vertical extra row and no content row.
         assertEquals(1, rows("""{"type": "custom:mushroom-template-card", "vertical": true, "icon": "mdi:sofa", "primary": null}"""))
-        assertEquals(null, rows("""{"type": "custom:mushroom-template-card", "primary": null}"""))
+        assertEquals(0, rows("""{"type": "custom:mushroom-template-card", "primary": null}"""))
         assertEquals(2, rows("""{"type": "custom:mushroom-template-card", "vertical": true, "icon": "mdi:sofa", "primary": "Sofa"}"""))
+    }
+
+    @Test
+    fun aCardWithNothingToShowHasAZeroPxRowAndKeepsItsBorders() {
+        // template-card.ts renders only its ha-card when there's no icon, picture, primary or secondary (an entity
+        // alone draws nothing: the card's icon is its own `icon`), and getGridOptions answers `rows: 0`. In
+        // hui-grid-section the `.card` cell's fit-rows height `0 * (56 + 8) - 8` clamps to 0 and the invalid `span 0`
+        // leaves one auto row: a 0 px row between the gaps. The ha-card inside keeps its two borders, drawn over the
+        // cell (HA's host capture: a 2 px card slot; s-mushroom-template-primary-empty and -unset).
+        val grid = dev.glassworks.engine.vitro.ui.HaGridSize
+        for (json in listOf(
+            """{"type": "custom:mushroom-template-card", "entity": "light.a", "primary": ""}""",
+            """{"type": "custom:mushroom-template-card", "entity": "light.a"}""",
+        )) assertEquals(json, dev.glassworks.engine.vitro.ui.HaGridSize(6, 1, 0.0), grid.of(card(json), element = null))
+        // Anything to show is a row of its own: a secondary, an icon, or a feature.
+        for (json in listOf(
+            """{"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "", "secondary": "On"}""",
+            """{"type": "custom:mushroom-template-card", "entity": "light.a", "icon": "mdi:lamp"}""",
+            """{"type": "custom:mushroom-template-card", "entity": "light.a", "features": [{"type": "toggle"}]}""",
+        )) assertEquals(json, dev.glassworks.engine.vitro.ui.HaGridSize(6, 1), grid.of(card(json), element = null))
+        // A `min_rows` of the config's own is a bound HA clamps to.
+        assertEquals(1, grid.of(card("""{"type": "custom:mushroom-template-card", "primary": "", "grid_options": {"min_rows": 1}}"""), element = null).rows)
+
+        // In the grid: the row is 0 px, so the card after it starts one gap lower, and the empty card is its borders.
+        put("light.a", "on")
+        val gap = (8 * activity.resources.displayMetrics.density).toInt()
+        val layout = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 12, gap, gap, stretch = true)
+        val empty = TileCardView(ctx(), card("""{"type": "custom:mushroom-template-card", "entity": "light.a"}"""))
+        val next = View(activity)
+        layout.addView(empty, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12, 0, 1))
+        layout.addView(next, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12, 50, 1))
+        layout.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        layout.layout(0, 0, 400, layout.measuredHeight)
+        assertTrue("the card keeps its borders", empty.height > 0)
+        assertEquals(empty.minimumHeight, empty.height)
+        assertEquals(gap, next.top)
+        assertEquals(gap + 50, layout.measuredHeight)
     }
 
     @Test
