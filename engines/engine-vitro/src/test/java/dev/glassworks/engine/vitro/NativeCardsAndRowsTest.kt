@@ -165,7 +165,9 @@ class NativeCardsAndRowsTest {
         assertEquals(1, all(c).count { it is dev.glassworks.engine.vitro.cards.HaErrorCardView })
         assertEquals(listOf("mdi:wifi", "mdi:link", "mdi:link", "mdi:alert-circle-outline"), icons(c))
         val docs = all(c).filterIsInstance<TextView>().first { it.text == "Docs" }
-        assertTrue("a link's text is underlined", docs.paintFlags and Paint.UNDERLINE_TEXT_FLAG != 0)
+        // Underlined as GeckoView draws a link (GeckoUnderline), not by Android's own underline.
+        assertTrue("a link's text is underlined", (docs as dev.glassworks.engine.vitro.ui.GeckoUnderlineText).underlineAll)
+        assertTrue(docs.paintFlags and Paint.UNDERLINE_TEXT_FLAG == 0)
         (docs.parent as View).performClick()
         assertEquals(listOf("https://www.home-assistant.io/"), navigations)
     }

@@ -115,6 +115,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro's Markdown bullets are the size Home Assistant draws.** With Vitro on, a bulleted list in a Markdown card
   shows the same small disc as Home Assistant's dashboard on the panel, in the same place, instead of a slightly
   larger one.
+- **Vitro underlines links as Home Assistant does.** With Vitro on, a link in an entities card or a Markdown card
+  gets a crisp one-pixel underline that breaks around letters dipping below the line, such as "p" and "g", instead of
+  a blurred line drawn straight through them.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a

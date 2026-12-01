@@ -28,7 +28,6 @@ import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
-import android.text.style.UnderlineSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -38,6 +37,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoUnderline
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
@@ -1067,7 +1069,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return view
     }
 
-    private fun textView(s: MdStyle): TextView = TextView(ctx.context).apply {
+    private fun textView(s: MdStyle): TextView = GeckoUnderlineText(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
         cssTypeface = typefaceFor(s)
         setTextColor(s.color)
@@ -1294,7 +1296,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
         span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
         if (s.letterSpacing != 0f && s.fontSize > 0f) span(LetterSpacingSpan(s.letterSpacing / s.fontSize, null))
-        if (s.underline && !s.hidden) span(UnderlineSpan())
+        // Drawn as GeckoView draws it (skip ink, a whole-pixel line), not by Android: [GeckoUnderline].
+        if (s.underline && !s.hidden) span(GeckoUnderlineSpan(MarkdownInline.scaleAlpha(s.color, alphaMul)))
         if (s.strike && !s.hidden) span(StrikethroughSpan())
     }
 
@@ -1361,7 +1364,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
  * font's own height (HA's clock uses 0.8) makes the box shorter than the glyphs; a plain [TextView] clips them
  * to its bounds and slices the tops off the digits. Horizontal clipping stays.
  */
-class CssLineText(context: Context) : TextView(context) {
+class CssLineText(context: Context) : GeckoUnderlineText(context) {
     override fun onDraw(canvas: Canvas) {
         val l = layout
         if (l == null || l.lineCount != 1 || compoundDrawables.any { it != null }) return super.onDraw(canvas)
@@ -1373,6 +1376,7 @@ class CssLineText(context: Context) : TextView(context) {
         canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
         l.draw(canvas)
         canvas.restore()
+        GeckoUnderline.draw(this, canvas)
     }
 }
 
