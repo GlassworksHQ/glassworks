@@ -112,12 +112,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
+  than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
+  and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home
+  Assistant.
 - **Community cards that Vitro draws in a browser island match Home Assistant's text and icons.** With Vitro on,
   text a card sizes from the page, such as clock-weather-card's clock and date and bar-card's rows, is no longer about
-  an eighth too big, and a card's lines are spaced as on Home Assistant's dashboard. An icon now sits on its line as it does in Home Assistant, so mini-graph-card's value no longer
-  sits a few pixels low, and icons named the old `hass:` way, such as mini-graph-card's thermometer, show up instead
-  of an empty space. modern-circular-gauge shows its icon inside the gauge, and a narrow Bubble Card separator keeps
-  its icon at full size.
+  an eighth too big, and a card's lines are spaced as on Home Assistant's dashboard. An icon now sits on its line as
+  it does in Home Assistant, so mini-graph-card's value no longer sits a few pixels low, and icons named the old
+  `hass:` way, such as mini-graph-card's thermometer, show up instead of an empty space. modern-circular-gauge shows
+  its icon inside the gauge, and a narrow Bubble Card separator keeps its icon at full size.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a

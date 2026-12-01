@@ -1107,5 +1107,64 @@ class KotlinConstantsTest(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r'"([a-z-]+)"', names)), sorted(["cards", *R.DEVICE_GATES, *(c for _, c in R.TEXT_KINDS), "text"]))
 
 
+class GhRetryTest(unittest.TestCase):
+    """GitHub's GraphQL "Something went wrong" ended two runs' issue writes partway through (2026-12-01): a transient
+    failure is tried again after a wait, and a create GitHub did anyway isn't filed twice."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+        with open(os.path.join(self.d, "issues.json"), "w") as fh:
+            fh.write("[]")
+        self.env = mock.patch.dict(os.environ, {"FAKE_GH_DIR": self.d})
+        self.env.start()
+        self.waits = []
+        self.gh = R.Gh(FAKE_GH, "example/repo", sleep=self.waits.append, waits=(1, 2, 3))
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def fail(self, n, issues=None):
+        with open(os.path.join(self.d, "fail"), "w") as fh:
+            fh.write(str(n))
+        if issues is not None:
+            with open(os.path.join(self.d, "issues.json"), "w") as fh:
+                fh.write(json.dumps(issues))
+
+    def creates(self):
+        with open(os.path.join(self.d, "calls.jsonl")) as fh:
+            return [c for c in map(json.loads, fh) if c["args"][:2] == ["issue", "create"]]
+
+    def test_a_transient_failure_is_tried_again(self):
+        self.fail(2)
+        with contextlib.redirect_stderr(io.StringIO()):
+            n = self.gh.create("Vitro parity (device): Entity card differs from HA's", "body", ["area: vitro"])
+        self.assertEqual(n, 9001)
+        self.assertEqual(self.waits, [1, 2])
+        self.assertEqual(len(self.creates()), 1)
+
+    def test_a_create_github_did_anyway_is_not_filed_twice(self):
+        t = "Vitro parity (device): Clock card differs from HA's"
+        self.fail(1, [{"number": 1347, "title": t, "url": "https://github.com/example/repo/issues/1347"},
+                      {"number": 1300, "title": t + " (old)"}])
+        with contextlib.redirect_stderr(io.StringIO()):
+            n = self.gh.create(t, "body", ["area: vitro"])
+        self.assertEqual(n, 1347)
+        with open(os.path.join(self.d, "calls.jsonl")) as fh:
+            self.assertFalse(any(c["args"][:2] == ["issue", "create"] for c in map(json.loads, fh)))
+
+    def test_it_gives_up_after_the_last_wait(self):
+        self.fail(9)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(RuntimeError, "Something went wrong"):
+            self.gh.comment(5, "body")
+        self.assertEqual(self.waits, [1, 2, 3])
+
+    def test_a_lasting_failure_is_not_tried_again(self):
+        with self.assertRaisesRegex(RuntimeError, "unexpected"):
+            self.gh.run("repo", "view")
+        self.assertEqual(self.waits, [])
+
+
 if __name__ == "__main__":
     unittest.main()

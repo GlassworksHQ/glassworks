@@ -3,7 +3,8 @@
 
 FAKE_GH_DIR holds `issues.json` (what `gh issue list --json …` prints) and gets `calls.jsonl`, one line per call with
 its arguments and, for --body-file, the body. `gh issue create` prints a new issue's URL, numbered from 9001. An issue
-without "state" is open; `--state open` keeps the open ones, `--state all` every one.
+without "state" is open; `--state open` keeps the open ones, `--state all` every one. A `fail` file holding N makes the
+next N writes (create, comment, close, reopen) fail as GitHub's GraphQL "Something went wrong" does.
 """
 import json
 import os
@@ -15,6 +16,16 @@ call = {"args": args}
 if "--body-file" in args:
     with open(args[args.index("--body-file") + 1], encoding="utf-8") as fh:
         call["body"] = fh.read()
+fail = os.path.join(d, "fail")
+if args[:2] != ["issue", "list"] and os.path.isfile(fail):
+    with open(fail, encoding="utf-8") as fh:
+        left = int(fh.read().strip() or 0)
+    if left > 0:
+        with open(fail, "w", encoding="utf-8") as fh:
+            fh.write(str(left - 1))
+        print("GraphQL: Something went wrong while executing your query. Please include `0000:0000` when reporting "
+              "this issue.", file=sys.stderr)
+        sys.exit(1)
 with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as fh:
     fh.write(json.dumps(call) + "\n")
 
