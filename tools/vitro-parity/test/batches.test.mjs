@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -160,4 +160,20 @@ test('a failed batch splits in halves until the culprit is alone, and shards int
   assert.deepEqual(halves(['a', 'b', 'c']), [['a', 'b'], ['c']]);
   assert.deepEqual(halves(['a']), [['a']]);
   assert.deepEqual(shard([0, 1, 2, 3, 4], 1, 2), [1, 3]);
+});
+
+test("a screen's profile language: the fixture's user data, else the home's, else none", () => {
+  const de = { language: { language: 'de', number_format: 'decimal_comma' } };
+  const fr = { language: { language: 'fr', number_format: 'space_comma' } };
+  assert.equal(profileLanguage({ user_data: de }, { user_data: fr }), 'de');
+  assert.equal(profileLanguage({}, { user_data: fr }), 'fr');
+  assert.equal(profileLanguage(undefined, undefined), null);
+  // A profile with no language key falls through to the home's, as fakehome.user_data answers it; one whose
+  // language is null (a user with no profile) is none.
+  assert.equal(profileLanguage({ user_data: { core: {} } }, { user_data: fr }), 'fr');
+  assert.equal(profileLanguage({ user_data: { language: null } }, { user_data: fr }), null);
+  // The batch a German case lands in carries it: the screen keys on user_data and keeps the first case's.
+  const c = { id: 'locale-de-x', card: { type: 'tile', entity: 'sensor.t' }, fixture: { states: { 'sensor.t': { state: '21' } }, user_data: de } };
+  const [b] = planBatches([c], { heightOf: () => 100, budget: 2400 });
+  assert.equal(profileLanguage(b.fixture, {}), 'de');
 });
