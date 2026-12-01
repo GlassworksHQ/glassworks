@@ -315,11 +315,13 @@ class VisualParityWave2Test {
     fun aTodoListThatGainsAMoreLineKeepsItsCompletedSectionAtItsOwnSizes() {
         // HA 2026.12's rows, under a title. The first list snaps every box from one fractional cursor; a live update
         // that adds "+ 1 more" ends that walk at the active box, and the completed section's divider and header go back
-        // to their own rounded sizes (2 and 68 px at 1.5x), not the ones the first walk gave them.
-        val todo = dev.glassworks.engine.vitro.cards.TodoListCardView(
+        // to their own rounded sizes, as a card opened on the final list has them, not the ones the first walk gave
+        // them (a 69 px header, not 68, at 1.5x).
+        fun todoCard() = dev.glassworks.engine.vitro.cards.TodoListCardView(
             context(haConfig = JSONObject().put("version", "2026.12.0")),
             card("""{"type": "todo-list", "entity": "todo.chores", "title": "Chores", "hide_create": true, "max_items": 2}"""),
         )
+        val todo = todoCard()
         activity.setContentView(todo)
         fun item(n: Int, done: Boolean) = dev.glassworks.engine.vitro.cards.TodoItem("u$n", "Item $n", done)
         val done = listOf(item(8, true), item(9, true))
@@ -330,7 +332,9 @@ class VisualParityWave2Test {
         assertTrue(todo.all().filterIsInstance<TextView>().any { it.text.toString() == "+ 1 more" })
         val d = activity.resources.displayMetrics.density
         assertEquals(1.5f, d)
-        assertEquals(listOf(15, 2, 15, Math.round(45.64f * d)), todo.completedSectionPx)
+        val fresh = todoCard().apply { setItemsForTest(listOf(item(1, false), item(2, false), item(3, false)) + done) }
+        assertEquals(fresh.completedSectionPx, todo.completedSectionPx)
+        assertEquals(listOf(15, 1, 15, Math.round(45.64f * d)), todo.completedSectionPx)
     }
 
     @Test
