@@ -4,17 +4,20 @@
 // text gate can take [pageProbe] as it is).
 //
 // Touches: HA's page only, and only when asked: `freeze` finishes its animations, `align` moves each card's cell by
-// under a device pixel (an inline `position: relative` offset). Nothing outside the page. Runs inside HA's page (its source is sent as a string): it must stay self-contained, no imports
-// and nothing from this module's scope. [topLevelViewCards] (lib/slots.mjs) is passed in.
+// under a device pixel (an inline `position: relative` offset). To read a cut it adds one hidden span to the body, which
+// measures the "…" and goes before the probe returns. Nothing outside the page. Runs inside HA's page (its source is
+// sent as a string): it must stay self-contained, no imports and nothing from this module's scope. [topLevelViewCards]
+// (lib/slots.mjs) is passed in.
 
 /**
  * The page's slots and texts, CSS px in the viewport. A slot is a Sections view's grid cell (with `section`, the index
  * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). Each text is
  * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
- * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko and Blink cut:
- * the characters that end past the content edge less the ellipsis's width go), `lines` (line boxes shown), `box` (the
- * shown characters' bounds) and its font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is
- * first moved to a whole device pixel, and `alignedCards` counts the cards that sit offset for it.
+ * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko's TextOverflow
+ * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
+ * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
+ * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
+ * pixel, and `alignedCards` counts the cards that sit offset for it.
  */
 export async function pageProbe(opts, topLevelViewCards) {
   if (opts && opts.freeze) {
@@ -148,10 +151,32 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
     return true;
   };
-  const canvas = document.createElement('canvas').getContext('2d');
+  // Gecko lays text out in app units, 1/60 CSS px, and a client rect is a whole number of them: every width and edge
+  // the cut is decided on is compared in app units, as TextOverflow.cpp compares them (#1379, its research
+  // note vitro-gecko-text-advances.md). Blink's 1/64 px rounds to the nearest.
+  const au = (v) => Math.round(v * 60);
+  // The "…" Gecko reserves: its marker, shaped in the block's own font with no letter spacing (TextOverflow's
+  // GetEllipsisTextRun), measured the same way in a hidden span the probe adds to the page and removes before it
+  // returns. A canvas measures in other units (Gecko's canvas rounds to device units, at the font's unscaled size).
+  let meter = null;
+  const markers = new Map();
   const ellipsisWidth = (s) => {
-    canvas.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-    return canvas.measureText('…').width;
+    const font = ['fontStyle', 'fontWeight', 'fontSize', 'fontFamily', 'fontStretch', 'fontVariant', 'fontFeatureSettings', 'fontVariationSettings', 'fontKerning'];
+    const key = font.map((k) => s[k]).join('|');
+    if (markers.has(key)) return markers.get(key);
+    if (!meter) {
+      meter = document.createElement('span');
+      meter.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre;letter-spacing:normal;word-spacing:normal;text-transform:none';
+      meter.textContent = '…';
+      document.body.appendChild(meter);
+    }
+    for (const k of font) meter.style[k] = s[k];
+    const r = document.createRange();
+    r.selectNodeContents(meter.firstChild);
+    const b = r.getBoundingClientRect();
+    const w = (au(b.right) - au(b.left)) / 60;
+    markers.set(key, w);
+    return w;
   };
   const slotOf = (r) => {
     const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
@@ -179,27 +204,39 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
-    // first with text-overflow: ellipsis cuts at its content box; one with -webkit-line-clamp keeps that many lines.
+    // text's own block cuts at its content box when it has text-overflow: ellipsis; one with -webkit-line-clamp keeps
+    // that many lines. text-overflow works on a block's own line boxes only: on the block the text's line sits in
+    // (its first ancestor that isn't inline or `display: contents`), and only when that is a block container. A flex
+    // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
+    // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
+    // on that box's lines either: it is only clipped.
     let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
+    let block = null;
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
+      const own = !block && es.display !== 'inline' && es.display !== 'contents';
+      if (own) block = e;
       if (lc > 0 && !clamp) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
-        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es) };
+        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
       }
       if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
         const er = e.getBoundingClientRect();
         const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
         if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
         if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
-        if (!ell && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
-          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es) };
+        const lines = !/(flex|grid)$/.test(es.display) && (!/-webkit-(inline-)?box$/.test(es.display) || lc > 0);
+        if (own && lines && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
+          // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping
+          // allowance); `hidden` and `clip` can't scroll, so any overflow cuts there.
+          const scrolls = es.overflowX === 'auto' || es.overflowX === 'scroll';
+          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
         }
       }
       if (e.localName === 'ha-card') break;
@@ -242,18 +279,21 @@ export async function pageProbe(opts, topLevelViewCards) {
     // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
     if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
     if (ell) {
-      // A line whose text runs past the content edge: the characters ending past (edge - ellipsis) go, and the line
+      // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
+      // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
+      // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
       // shows an ellipsis even when every character it keeps already fit.
+      const edge = au(ell.right);
+      const limit = edge - au(ell.width);
       for (const line of linesShown) {
         const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-        const over = on.some(([c]) => c.r && c.r.right > ell.right + 0.5) || line === cutLine;
+        const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
         if (!over) continue;
-        const limit = ell.right - ell.width + 0.5;
         // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
         // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
         // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && c.r.right <= limit)) continue;
-        for (const [c, i] of on) if (keep[i] && c.r && c.r.right > limit) keep[i] = false;
+        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+        for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
         ellipsized = true;
         chars[on[on.length - 1][1]].ellipsisAfter = true;
       }
@@ -298,18 +338,45 @@ export async function pageProbe(opts, topLevelViewCards) {
       box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
     });
+    holders.push(box);
   };
+  const holders = [];
   const walk = (root) => {
     for (const n of root.childNodes) {
       if (n.nodeType === 3) onText(n);
       else if (n.nodeType === 1) {
-        if (n.localName === 'style' || n.localName === 'script') continue;
+        if (n.localName === 'style' || n.localName === 'script' || n === meter) continue;
         if (n.shadowRoot) walk(n.shadowRoot);
         walk(n);
       }
     }
   };
   if (slots.length) walk(document.body);
+  if (meter) meter.remove();
+  // The same text drawn twice on one spot reads once, as the reader sees it: HA's logbook keeps the first day's header
+  // in its list and draws a floating copy over it on the card's background (`.floating-date`). A text goes when the
+  // element on top at its middle holds the other one (hit-tested down through the shadow roots).
+  const hit = (x, y) => {
+    let root = document; let e = null;
+    for (let k = 0; k < 64; k++) {
+      const n = root.elementFromPoint(x, y);
+      if (!n || n === e) break;
+      e = n;
+      if (!n.shadowRoot) break;
+      root = n.shadowRoot;
+    }
+    return e;
+  };
+  const covered = new Set();
+  texts.forEach((a, i) => texts.forEach((b, j) => {
+    if (i === j || covered.has(j) || a.slot !== b.slot || a.visible !== b.visible || !a.box || !b.box) return;
+    if (a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h) return;
+    for (let h = hit(a.box.x + a.box.w / 2, a.box.y + a.box.h / 2); h; h = up(h)) {
+      if (h === holders[j]) { covered.add(i); return; }
+      if (h === holders[i]) return;
+    }
+  }));
+  for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) texts.splice(i, 1);
   // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
   // the theme the page's storage held for the screen before (DeviceParityRun).
   const hass = document.querySelector('home-assistant')?.hass;

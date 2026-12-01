@@ -80,6 +80,46 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test('visible text: cut on any overflow, only on its own block\'s lines, and read once where drawn twice', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="over">Bins go out tonight</div><div class="c" id="fits">Bins go out tonight</div>
+      <div class="c" style="display:flex;width:90px">Hallway Ceiling Light</div><div class="c" style="width:90px"><div>Hallway Ceiling Light</div></div>
+      <div style="position:relative"><h4 style="margin:8px 0 0">Today</h4><h4 style="position:absolute;top:0;left:0;right:0;margin:0;padding-bottom:8px;background:#fff">Today</h4></div>
+      </div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('over').firstChild);
+      const w = r.getBoundingClientRect().width;
+      // A tenth of a pixel too narrow, which the probe's half-pixel slack used to read as whole; then wide enough.
+      document.getElementById('over').style.width = `${w - 0.1}px`;
+      document.getElementById('fits').style.width = `${w}px`;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [over, fits, flex, nested, ...today] = r.texts;
+    assert.ok(over.visible.endsWith('…') && over.ellipsized, over.visible);
+    assert.equal(fits.visible, 'Bins go out tonight');
+    assert.equal(fits.ellipsized, false);
+    // A flex container has no lines of its own, and a block inside the cutting box has its own: clipped, no "…".
+    assert.ok(!flex.visible.includes('…') && flex.visible.length < flex.text.length, flex.visible);
+    assert.ok(!nested.visible.includes('…') && nested.visible.length < nested.text.length, nested.visible);
+    // The floating copy on top is the one read; the probe's measuring span is gone.
+    assert.equal(today.length, 1, JSON.stringify(today));
+    const top = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.querySelectorAll('h4')[1].firstChild);
+      return r.getBoundingClientRect().top;
+    });
+    assert.ok(Math.abs(today[0].box.y - top) < 0.5, `${today[0].box.y} against ${top}`);
+    assert.equal(await page.evaluate(() => document.body.lastElementChild.localName), 'masonry-layout');
+  } finally {
+    await browser.close();
+  }
+});
+
 test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

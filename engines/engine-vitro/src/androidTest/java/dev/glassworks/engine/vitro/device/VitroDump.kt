@@ -202,6 +202,43 @@ object VitroDump {
             .put("view", d.view.javaClass.simpleName)
     }
 
+    /**
+     * The texts of one slot drawn twice on one spot, the copies underneath: a text goes when another with the same
+     * visible text overlaps its box, and that one's view covers its middle and draws above it. The web probe reads HA's
+     * page the same way (lib/devicepage.mjs): HA's logbook keeps the first day's header in its list and pins a floating
+     * copy over it, and Vitro draws both as HA does (its `.floating-date` label, raised over the list).
+     */
+    private fun covered(runs: List<Pair<View, JSONObject>>): Set<Int> {
+        fun box(o: JSONObject) = o.optJSONObject("box")?.let { Rect(it.getInt("x"), it.getInt("y"), it.getInt("x") + it.getInt("w"), it.getInt("y") + it.getInt("h")) }
+        val out = HashSet<Int>()
+        for ((i, a) in runs.withIndex()) for ((j, b) in runs.withIndex()) {
+            if (i == j || j in out || a.first === b.first || a.second.optString("visible") != b.second.optString("visible")) continue
+            val ra = box(a.second) ?: continue
+            val rb = box(b.second) ?: continue
+            if (!Rect.intersects(ra, rb)) continue
+            val at = screen(b.first)
+            if (!Rect(at[0], at[1], at[0] + b.first.width, at[1] + b.first.height).contains(ra.centerX(), ra.centerY())) continue
+            if (drawsAbove(b.first, a.first)) out += i
+        }
+        return out
+    }
+
+    /** Whether [top] draws above [under]: at their nearest common parent, the child holding [top] has the higher Z, or the same Z and comes later. */
+    private fun drawsAbove(top: View, under: View): Boolean {
+        val chain = generateSequence(under) { it.parent as? View }.toList()
+        var t = top
+        while (true) {
+            val p = t.parent as? ViewGroup ?: return false
+            val k = chain.indexOf(p)
+            if (k == 0) return true
+            if (k > 0) {
+                val u = chain[k - 1]
+                return if (t.z != u.z) t.z > u.z else p.indexOfChild(t) > p.indexOfChild(u)
+            }
+            t = p
+        }
+    }
+
     /** The whole dump: {slots: [{x, y, w, h, type, section}], texts: [...], px: true}, screen px. */
     fun dump(root: View, density: Float): JSONObject {
         val vv = vitroView(root)
@@ -216,7 +253,9 @@ object VitroDump {
                 val island = all(v).any { it.javaClass.simpleName == "WebIslandCardView" }
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
                     .put("type", v.javaClass.simpleName).put("section", section).put("island", island))
-                for (d in drawnTexts(v)) run(d, i, density)?.let(texts::put)
+                val runs = drawnTexts(v).mapNotNull { d -> run(d, i, density)?.let { d.view to it } }
+                val under = covered(runs)
+                runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
                 // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
                 // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
                 all(v).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, v) }
