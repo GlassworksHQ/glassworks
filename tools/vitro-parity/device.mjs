@@ -107,7 +107,7 @@ async function waitOrReboot() {
 }
 
 /** Redraws a shard spends finding the cards of screens with no frame after their layout (see [unframedSplits]). */
-const UNFRAMED_SPLITS = 10;
+const UNFRAMED_SPLITS = 6;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms / 1000} s`)), ms))]);
 
 /**
