@@ -33,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * HA's logbook card as `ha-logbook-entry` draws its inline rows (frontend 20261125.1): the cause badge names the person
- * who made a change, and a narrow card wraps the value and lets the time run on past the row, as HA's flex row does.
+ * who made a change, and a narrow card wraps the value and lets the time run on over the chevron, as HA's flex row does.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -103,7 +103,7 @@ class LogbookCardTest {
     }
 
     @Test
-    fun aNarrowCardWrapsTheValueAndTheTimeRunsOnPastTheRow() {
+    fun aNarrowCardWrapsTheValueAndTheTimeRunsOnOverTheChevron() {
         val c = card(JSONArray().put(row("off", 600.0)))
         show(c, 150)
         val line = all(c).filterIsInstance<LogbookInlineLine>().single()
@@ -115,7 +115,12 @@ class LogbookCardTest {
         assertEquals("Off", value.text.toString())
         assertEquals(3, value.lineCount)
         assertTrue("${line.height} px tall", line.height >= (3 * 22.4f * dp).toInt() - 1)
-        assertTrue("the time ends at ${time.right}, past the ${line.width} px line", time.right > line.width)
+        // The time chip starts 8 px after the value's empty box and runs on over the chevron (the content ends 32 px
+        // before the line does).
+        assertEquals((8 * dp).toInt(), time.left)
+        assertTrue("the time ends at ${time.right}, past the content's ${line.width - (32 * dp).toInt()} px", time.right > line.width - (32 * dp).toInt())
+        // The value's box holds its one-letter lines, so they draw.
+        assertTrue("the value is ${value.width} px wide", value.width >= value.layout.getLineWidth(0).toInt())
     }
 
     @Test

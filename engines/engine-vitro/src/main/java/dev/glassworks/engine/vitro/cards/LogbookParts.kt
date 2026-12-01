@@ -153,7 +153,7 @@ private const val TEXT_LIGHT_PRIMARY = 0xFF212121.toInt()
 internal class LogbookInlineLine(
     context: Context,
     private val dp: Float,
-    private val value: TextView,
+    private val value: LogbookValueText,
     private val badge: View?,
     private val time: TextView,
     private val chevron: View,
@@ -169,6 +169,9 @@ internal class LogbookInlineLine(
 
     private fun px(css: Float) = (css * dp).roundToInt()
 
+    /** The value's flex width (what the trailing block leaves it, down to nothing), as the last measure found. */
+    private var valueFlex = 0
+
     /** `.content`'s width: the body less the chevron and its 8 px. */
     private fun contentWidth(w: Int) = w - px(8f) - px(24f)
 
@@ -179,9 +182,10 @@ internal class LogbookInlineLine(
         time.measure(unspecified, unspecified)
         chevron.measure(MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY))
         val trailing = (if (badge != null) px(20f) + px(8f) else 0) + time.measuredWidth
-        // At least one pixel: a TextView laid out 0 wide draws nothing, where the browser still sets one letter a line.
-        val valueW = max(1, contentWidth(w) - px(8f) - trailing)
-        value.measure(MeasureSpec.makeMeasureSpec(valueW, MeasureSpec.EXACTLY), unspecified)
+        valueFlex = max(0, contentWidth(w) - px(8f) - trailing)
+        // Its lines break at its flex width; a flex item shrunk to nothing still sets one letter a line, overflowing
+        // its box ([LogbookValueText] keeps a box its lines fit in).
+        value.measure(MeasureSpec.makeMeasureSpec(max(1, valueFlex), MeasureSpec.EXACTLY), unspecified)
         val h = max(max(px(MIN_HEIGHT), value.measuredHeight), max(time.measuredHeight, badge?.measuredHeight ?: 0))
         val mode = MeasureSpec.getMode(heightMeasureSpec)
         setMeasuredDimension(w, if (mode == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else h)
@@ -197,7 +201,7 @@ internal class LogbookInlineLine(
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         place(value, 0)
-        var x = value.measuredWidth + px(8f)
+        var x = valueFlex + px(8f)
         badge?.let { place(it, x); x += it.measuredWidth + px(8f) }
         place(time, x)
         place(chevron, contentWidth(w) + px(8f))
@@ -205,5 +209,20 @@ internal class LogbookInlineLine(
 
     companion object {
         const val MIN_HEIGHT = 40f
+    }
+}
+
+/**
+ * An inline logbook row's value (`.primary-text`): its lines broken at the width the flex row leaves it, which can be
+ * nothing (a letter a line, `overflow-wrap: anywhere`), in a box as wide as its widest line. The browser lets such a
+ * line overflow its box; a TextView clips its text to its own, so the box takes the line in.
+ */
+internal class LogbookValueText(context: Context) : TextView(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val l = layout ?: return
+        val widest = (0 until l.lineCount).maxOfOrNull { kotlin.math.ceil(l.getLineWidth(it).toDouble()).toInt() } ?: 0
+        val w = widest + totalPaddingLeft + totalPaddingRight
+        if (w > measuredWidth) setMeasuredDimension(w, measuredHeight)
     }
 }

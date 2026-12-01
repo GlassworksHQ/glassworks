@@ -2628,7 +2628,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * `ha-user-badge`), else the context.
      */
     private fun inlineLine(e: LogbookEntry, value: String): View {
-        val primary = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        val primary = LogbookValueText(ctx.context).apply {
+            textSize = 14f
+            setTextColor(ctx.theme.primaryTextColor)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+            includeFontPadding = false
             // `overflow-wrap: anywhere`: a word too long for the line breaks where it must.
             text = value
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
