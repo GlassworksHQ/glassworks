@@ -116,6 +116,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the
   room up to the switch.
+- **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
+  than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
+  and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home
+  Assistant.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
