@@ -16,6 +16,8 @@
 #   ACTION_SET_PROGRESS behind Platform.hasSetProgressAction (Vitro sliders, AdjustableAccess).
 # OutlineClip.kt: Outline.getRadius behind Platform.hasGradientDrawableGetters (Vitro's card clip, #980): below
 #   Android 7 every rounded card keeps its clip, as before.
+# CardSurface.kt: GradientDrawable.getColors and getColor behind Platform.hasGradientDrawableGetters (surfaceFill, the
+#   card's one fill an island paints under its own card; below Android 7 it reads none).
 # SmallCoreCards.kt: android.icu.text.BreakIterator behind Platform.hasIcuBreakIterator (the plant card's readings
 #   row measures a reading's min-content width as CSS does); below it, java.text.BreakIterator.
 dev/glassworks/camera/onvif/OnvifServer.kt|java.util.Collection#removeIf
@@ -36,6 +38,8 @@ dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#
 dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setItalic
 dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setWeight
 dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder()
+dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColor
+dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColors
 dev/glassworks/engine/vitro/ui/OutlineClip.kt|android.graphics.Outline#getRadius
 dev/glassworks/engine/vitro/ui/VitroAccess.kt|android.view.accessibility.AccessibilityNodeInfo#setStateDescription
 dev/glassworks/engine/vitro/ui/VitroAccess.kt|android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction#ACTION_SET_PROGRESS
