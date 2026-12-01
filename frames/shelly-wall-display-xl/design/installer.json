@@ -42,10 +42,14 @@
       "total": "about 10 minutes",
       "why": "total: the same steps as the S1's install (back up, patch, write, first start, the app), with a 40 MiB boot and a 128 MiB recovery read over USB 2. No timed run from Kiln yet, so no step shows a time"
     },
+    "recoveryNote": {
+      "title": "Use a USB-C to USB-A cable",
+      "body": "Avoid USB-C to USB-C cables — they can brown out the panel during flashing."
+    },
     "recoverySteps": [
-      "**Unplug the panel's USB-C cable**, so it's off.",
+      "**Power the panel off** — detach it from the wall base and unplug USB-C.",
       "**Hold the top end of the upper bezel button**, right by the top LED on the right of the screen.",
-      "**Plug the USB-C to USB-A cable back in** from this computer while you hold it (avoid USB-C to USB-C, which can brown out the panel).",
+      "**Plug the USB-C to USB-A cable in** from this computer while you hold it.",
       "**Let go after about 2 seconds.** The screen stays dark, which is normal."
     ],
     "felPick": "Rockchip Loader (2207:350a)",

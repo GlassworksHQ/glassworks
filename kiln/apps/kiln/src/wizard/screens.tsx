@@ -46,6 +46,7 @@ export function Connect({ s, session, frame }: P) {
         : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
       {s.flow !== 'undo' && <Usually time={frame.time?.total} />}
+      {frame.recoveryNote && <Note tone="info" title={frame.recoveryNote.title}>{frame.recoveryNote.body}</Note>}
       <DriverNote os={os} line={driver} guide={frame.help.drivers} />
       {steps?.length
         ? <div className="howto">
