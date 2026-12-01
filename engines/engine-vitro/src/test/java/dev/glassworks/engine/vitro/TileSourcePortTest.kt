@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -361,6 +362,56 @@ class TileSourcePortTest {
         assertEquals(null, box.background)
         val value = all(box).filterIsInstance<android.widget.TextView>().single()
         assertEquals(0.25f / 14f, value.letterSpacing, 1e-6f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aTilesContainerSnapsWhereGeckoViewSnapsIt() {
+        // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable
+        // (1.5 px at density 1.5), but GeckoView floors the card's border to 1 px: the container runs from -0.5 to
+        // 0.5 past the far edges and snaps half up, to 0 and one px past the card. In a 120 px tile with a feature, the
+        // info row is 100 px tall, so the 54 px icon sits 23 px down (22.5 snapped), and the feature box at 100.
+        put("cover.office_blind", "open", mapOf("supported_features" to 15, "current_position" to 100))
+        val c = ctx().apply { cardLayout = "grid" }
+        val tile = TileCardView(c, card("""{"type": "tile", "entity": "cover.office_blind", "features": [{"type": "cover-open-close"}]}"""))
+        tile.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        tile.layout(0, 0, 486, 180)
+        val iconBox = icon(tile).parent as View
+        val row = iconBox.parent as View
+        val container = row.parent as ViewGroup
+        assertEquals(listOf(0, 0, 487, 181), listOf(container.left, container.top, container.right, container.bottom))
+        assertEquals(100, row.height)
+        assertEquals(23, iconBox.top)
+        assertEquals(100, container.getChildAt(1).top)
+        // Without a feature the row is 85 px, and the icon keeps its 15 px (15.5 floored; GeckoView's 15.0).
+        put("light.hallway", "on")
+        val plain = TileCardView(c, card("""{"type": "tile", "entity": "light.hallway"}"""))
+        plain.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(84, View.MeasureSpec.EXACTLY))
+        plain.layout(0, 0, 486, 84)
+        assertEquals(15, (icon(plain).parent as View).top)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNameWithNoRoomForALetterIsCutNotEllipsized() {
+        // ha-tile-info's spans (`overflow: hidden; text-overflow: ellipsis`): where not even the first letter fits
+        // before the ellipsis, GeckoView draws no lone "…" but the first letters, cut at the span's box (device parity
+        // run: tile-grid-clamped's "R" and "50"). With room for a letter, the name keeps its ellipsis.
+        put("light.reading_lamp", "on", mapOf("brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness"))
+        fun name(width: Int): android.widget.TextView {
+            val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.reading_lamp"}"""))
+            activity.setContentView(tile, ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // CutNameText sets its ellipsis in its layout pass, which asks for one more.
+            idle(0)
+            idle(0)
+            return all(tile).filterIsInstance<android.widget.TextView>().first().also { assertEquals("reading lamp", it.text.toString()) }
+        }
+        val dp = activity.resources.displayMetrics.density
+        // 72 px: 10 px of padding each side, the 36 px icon and its 10 px gap leave the name 6 px, under "r…".
+        val narrow = name((72 * dp).toInt())
+        assertEquals(null, narrow.ellipsize)
+        val wide = name((300 * dp).toInt())
+        assertEquals(android.text.TextUtils.TruncateAt.END, wide.ellipsize)
     }
 
     @Test
