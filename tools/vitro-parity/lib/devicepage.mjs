@@ -306,6 +306,9 @@ export async function pageProbe(opts, topLevelViewCards) {
       const got = String(hass.formatEntityState({ entity_id: 'sensor.gw_format_probe', state: '1234.5', attributes: { unit_of_measurement: 'W' }, last_changed: '', last_updated: '', context: { id: '' } }));
       if (!got.includes(want)) formatsPending = 1;
       if (formatLocale) formatLocale.sample = got;
+      // Whether HA formats through formatjs's Intl.NumberFormat polyfill (it does on Gecko), which formats a language
+      // whose data hasn't loaded in its default English (content.js's gw_lang).
+      if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
   return {
