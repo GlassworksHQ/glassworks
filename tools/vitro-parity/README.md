@@ -497,6 +497,8 @@ The branch grows with every run that files something and is never rewritten. Pru
 
 Nothing closes that a family of this run still links to, that `open.json` points at, or that the reporter wrote on from a newer run (run IDs only grow, so a rerun of an older run can't close an issue a newer one filed). If more than 30 would close (`--max-close`), none does and the run prints a warning: that many fixes at once more likely means a broken run. An issue someone filed by hand is never closed unless `open.json` was what tracked it.
 
+When GitHub turns a write away for a moment (its GraphQL "Something went wrong", a secondary rate limit, a 5xx), the reporter waits 15, 45 and then 90 seconds and tries again before it gives up on the run. Before it files an issue again, it looks for an open issue with that exact title, because GitHub sometimes creates the issue and still answers with an error.
+
 An issue labeled `parity-keep-open` is never closed, as fixed or as a duplicate of its card type's issue. It's for an issue a maintainer keeps open by hand because no run checks it yet, such as More Info, which the device run doesn't draw. The dry run lists it as "left open: labeled parity-keep-open".
 
 When a closed issue the reporter filed has a family that fails again, the reporter reopens it with a comment listing the failing cases instead of filing a duplicate. It reads the closed ones with `--state all`; an open issue for the same family wins over a closed one, and one closed as not planned or as a duplicate stays closed and isn't filed again. The dry run prints what it would close and reopen, and why it kept others open, under "Closing and reopening".

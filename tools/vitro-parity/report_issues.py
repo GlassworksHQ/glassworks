@@ -52,6 +52,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -1356,15 +1357,34 @@ def place_strips(body, attach, urls):
     return body
 
 
-class Gh:
-    def __init__(self, exe, repo):
-        self.exe, self.repo = exe, repo
+# What GitHub answers when a write is refused for a moment rather than for good: its GraphQL "Something went wrong"
+# (what a run of issue writes hit on 2026-12-01, twice, partway through), a secondary rate limit, a 5xx or a dropped
+# connection. The reporter waits and tries again instead of dropping the rest of the run's issues.
+TRANSIENT = re.compile(r"something went wrong|secondary rate limit|submitted too quickly|abuse detection|HTTP 5\d\d|"
+                       r"502 Bad Gateway|timed? ?out|connection reset|unexpected EOF", re.I)
+RETRY_WAITS = (15, 45, 90)
 
-    def run(self, *args):
-        p = subprocess.run([*shlex.split(self.exe), *args], capture_output=True, text=True)
-        if p.returncode != 0:
-            raise RuntimeError(f"gh {' '.join(args[:2])} failed: {p.stderr.strip()[:300]}")
-        return p.stdout
+
+class Gh:
+    def __init__(self, exe, repo, sleep=time.sleep, waits=RETRY_WAITS):
+        self.exe, self.repo, self.sleep, self.waits = exe, repo, sleep, waits
+
+    def run(self, *args, before_retry=None):
+        """Runs gh. A transient failure (TRANSIENT) is tried again after each of [waits] seconds; [before_retry], if
+        given, runs first and may return the answer instead (a write GitHub did although it answered with an error)."""
+        for attempt in range(len(self.waits) + 1):
+            p = subprocess.run([*shlex.split(self.exe), *args], capture_output=True, text=True)
+            if p.returncode == 0:
+                return p.stdout
+            err = p.stderr.strip()
+            if attempt == len(self.waits) or not TRANSIENT.search(err):
+                raise RuntimeError(f"gh {' '.join(args[:2])} failed: {err[:300]}")
+            print(f"gh {' '.join(args[:2])} failed ({err[:120]}); trying again in {self.waits[attempt]} s", file=sys.stderr)
+            self.sleep(self.waits[attempt])
+            if before_retry:
+                done = before_retry()
+                if done is not None:
+                    return done
 
     def issues(self, label):
         """The issues the reporter matches against: every open one with [label], every open one titled "Vitro parity"
@@ -1384,17 +1404,28 @@ class Gh:
                 issues[issue.number] = issue
         return issues
 
-    def _with_body(self, args, body):
+    def _with_body(self, args, body, before_retry=None):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
             fh.write(body)
         try:
-            return self.run(*args, "--body-file", fh.name)
+            return self.run(*args, "--body-file", fh.name, before_retry=before_retry)
         finally:
             os.unlink(fh.name)
 
+    def _open_titled(self, title_):
+        """The URL of an open issue titled exactly [title_], or None: a create GitHub did although it answered with an
+        error, so a retry doesn't file it twice."""
+        try:
+            found = json.loads(self.run("issue", "list", "--repo", self.repo, "--state", "open", "--search",
+                                        f'"{title_}" in:title', "--json", "number,title,url"))
+        except (RuntimeError, ValueError):
+            return None
+        return next((i.get("url") or f"/issues/{i['number']}" for i in found if i.get("title") == title_), None)
+
     def create(self, title_, body, labels):
         out = self._with_body(["issue", "create", "--repo", self.repo, "--title", title_] +
-                              [x for l in labels for x in ("--label", l)], body)
+                              [x for l in labels for x in ("--label", l)], body,
+                              before_retry=lambda: self._open_titled(title_))
         m = re.search(r"/issues/(\d+)", out)
         if not m:
             raise RuntimeError(f"gh issue create printed no issue URL: {out.strip()[:200]}")
