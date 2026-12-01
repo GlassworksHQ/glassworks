@@ -4343,14 +4343,16 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private var iconEmpty = false
 
     // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
-    // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry).
-    private val label = textView(ctx, 16f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
+    // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry). They wrap as CSS's
+    // `white-space: normal` does, greedily and only where a line may break: a word wider than the card stays whole
+    // ([fitSpanWidth]).
+    private val label = textView(ctx, 16f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER; cssWrap() }
+    private val state = textView(ctx, 12.6f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER; cssWrap() }
 
     init {
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", false)
         val showIcon = config.raw.optBoolean("show_icon", true)
-        val state = textView(ctx, 12.6f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
         if (showIcon) col.addView(icon, iconLp)
         if (showName) col.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             if (showIcon) topMargin = ctx.px(8f)
@@ -4435,8 +4437,32 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 iconLp.bottomMargin = -drop
             }
         }
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > 0) {
+            val inner = w - 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+            fitSpanWidth(label, inner)
+            fitSpanWidth(state, inner)
+        }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
+
+    /**
+     * The width of [span], one of `ha-card`'s flex items (`flex-direction: column; align-items: center`, frontend
+     * 20261125.1 `hui-button-card.ts` lines 284-302): a centered item is as wide as its text on one line, at most the
+     * card's [inner] width, but never narrower than its longest word (min-content). So a word wider than the card ("Accent" in a 44 px button) stays on one line and spills
+     * evenly past both sides, where `overflow: hidden` cuts it, instead of breaking inside the word as Android would.
+     */
+    private fun fitSpanWidth(span: TextView, inner: Int) {
+        val lp = span.layoutParams as? LinearLayout.LayoutParams ?: return
+        val longest = kotlin.math.ceil(PlantReadingsRow.minContent(span)).toInt() + span.paddingLeft + span.paddingRight
+        val width = if (longest > inner) longest else MATCH_PARENT
+        if (lp.width != width) lp.width = width
+    }
+}
+
+/** A text that wraps as CSS's `white-space: normal` does: greedy breaks where a line may break, no hyphens. */
+private fun TextView.cssWrap() {
+    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
 }
 
 /**
