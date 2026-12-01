@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's calendar card speaks your language.** With Vitro on, the calendar's list shows "All-day" and "No events
+  to display" in your Home Assistant profile's language, such as "Ganztägig" in German, instead of always in English.
+  Languages that Home Assistant's own calendar leaves in English, such as Chinese and Armenian, stay English in Vitro
+  too.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the

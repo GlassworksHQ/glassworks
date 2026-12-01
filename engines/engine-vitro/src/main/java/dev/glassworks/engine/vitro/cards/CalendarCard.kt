@@ -275,7 +275,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         if (!any) {
             return label(14f, ctx.theme.primaryTextColor).apply {
-                text = "No events to display"
+                text = FullCalendarLocale.of(HaLocale.current.language).noEvents
                 gravity = Gravity.CENTER
             }
         }
@@ -300,7 +300,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
         addView(label(14f, ctx.theme.primaryTextColor).apply {
-            text = if (e.allDay) "All-day" else "${timeText(e.startMs, tz)} - ${timeText(e.endMs, tz)}"
+            text = if (e.allDay) FullCalendarLocale.of(HaLocale.current.language).allDay else "${timeText(e.startMs, tz)} - ${timeText(e.endMs, tz)}"
             maxLines = 1
         }, LinearLayout.LayoutParams(ctx.px(114.5f), WRAP_CONTENT))
         addView(View(ctx.context).apply {
@@ -560,7 +560,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * 24, 2026", or the list's range of `{year, month: "short", day}` dates, which drops what both ends share ("Nov 24 – 30,
          * 2026"). Close to `Intl`'s ranges, not exact: a language that writes the day first loses its day's own mark on
          * the start ("24 – 30. Nov. 2026" where Intl writes "24.–30. Nov. 2026"). FullCalendar's own words
-         * ("All-day", "No events to display") stay English: HA's build ships no FullCalendar locale for them.
+         * ("All-day", "No events to display") come from its locales, as HA's do ([FullCalendarLocale]).
          */
         fun title(view: String, anchorMs: Long, tz: TimeZone): String {
             val (start, end) = range(view, anchorMs, tz)

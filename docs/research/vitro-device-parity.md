@@ -364,12 +364,20 @@ for the wrong locale can't do that; a cache of formatters, some made earlier tha
   "stripToMinimum" for option trailingZeroDisplay`. Every other check HA makes passes. So on Gecko (GeckoView 159 in
   the run is the same engine generation) HA always replaces `Intl.NumberFormat` with the polyfill, and the polyfill
   formats a language whose data it hasn't loaded in its default, the first data it got: English.
+- **Correction (2026-12-01): not Gecko only.** Every engine rejects that value, not just Firefox: #1384's upstream
+  inventory (`docs/research/vitro-upstream-bugs.md`, F01 and H46) reproduced the `RangeError` in Chrome 158 and Node
+  24 as well. `"stripToMinimum"` comes from a Stage 3 TC39 proposal ("Keep trailing zeros in Intl.NumberFormat and
+  Intl.PluralRules") that no engine ships, and formatjs's `shouldPolyfill` has required it since
+  `@formatjs/intl-numberformat` 10.1.0 (2026-11-17), which HA's frontend took in frontend#56050. So HA loads the
+  polyfill in Chrome too (reported upstream as frontend#56117). The race below and the `gw_lang` fix hold as written.
 - **The race:** the run's extension removes `selectedLanguage` so no screen inherits the language before, which
   makes every page start in the browser's English: the polyfill loads `en` only. The profile's `de` arrives over the
   websocket; HA sets `hass.locale` to it at once (`_selectLanguage`) and loads the polyfill's `de` data only while it
   builds the German `localize`. A row that formats in between gets an `Intl.NumberFormat(["de", "es", "it"])` that
-  resolved to `en`, and HA's `Map` keeps it. Rebuilding the formatters reaches the same cache entry. Chromium's Intl
-  passes HA's checks, so the host capture never had the race.
+  resolved to `en`, and HA's `Map` keeps it. Rebuilding the formatters reaches the same cache entry. The host capture
+  never showed the race, but not because Chromium passes HA's checks: it fails the same one (see the correction
+  above), so HA's page runs the polyfill there too. Why the host capture never hit it isn't known
+  (**untested**).
 - **Fix:** the device run starts GeckoView's page in the screen's profile language: `device.mjs` sends it
   (`profileLanguage` in `lib/batches.mjs`, the batch fixture's `user_data`, else the home's, as the fake answers it),
   `DeviceParityRun` puts it in the URL as `gw_lang`, and the extension writes it as `selectedLanguage` before HA's
@@ -384,8 +392,8 @@ for the wrong locale can't do that; a cache of formatters, some made earlier tha
   The race is intermittent, so the proof is the mechanism (the cache, read; the polyfill, verified) rather than one
   green run.
 - **What it means for a panel:** only the first page load after a profile's language changes, on a device whose
-  browser language differs, can show a few numbers in the old format, until the next reload. That's HA's behavior on
-  Gecko, not Vitro's; Vitro formats from the profile.
+  browser language differs, can show a few numbers in the old format, until the next reload. That's HA's behavior in
+  any browser with formatjs 10.1.0 or later, not Vitro's; Vitro formats from the profile.
 
 What the new readout found that's real, and stays listed under the card's issue: Mushroom's narrow horizontal
 layout, where GeckoView clips the first letters ("H", "O") and Vitro draws a lone "…" (the 11 `m-mushroom-*-horizontal-*`
