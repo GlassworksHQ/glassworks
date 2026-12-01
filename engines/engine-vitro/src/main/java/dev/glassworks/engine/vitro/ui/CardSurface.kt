@@ -1189,7 +1189,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal fun surfaceFill(): Int? = when (val d = background) {
         null -> Color.TRANSPARENT
         is android.graphics.drawable.ColorDrawable -> withAlpha(d.color, Color.alpha(d.color) * d.alpha / 255f / 255f)
-        is GradientDrawable -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || d.colors != null) null
+        is GradientDrawable -> if (!Platform.hasGradientDrawableGetters || d.colors != null) null
             else (d.color?.defaultColor ?: Color.TRANSPARENT).let { withAlpha(it, Color.alpha(it) * d.alpha / 255f / 255f) }
         else -> null
     }
