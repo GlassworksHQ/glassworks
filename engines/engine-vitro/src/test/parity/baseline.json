@@ -104,6 +104,70 @@
   "region": 0.77,
   "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~108 px shorter (2026-11-25, fake HA; 1.4 px more since the stand-in's line under the temperature keeps HA's 16.8 px without an icon, 2026-11-30)"
  },
+ "s1/layout-card": {
+  "pixel": 0.0261,
+  "bounds": 1.4,
+  "font": 0,
+  "missingText": 1,
+  "region": 0.13,
+  "reason": "s1 only: Vitro ends 'Reading Lamp Reading' with an ellipsis in the 2-column tile where HA's 146 CSS px run just fits; one name, the rest matches (2026-11-25, fake HA). Tiles at GeckoView's height: each tile in the grid is a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the layout is 1.3 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-base": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-margin-0px-4px-0px-4px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-padding-4px-0px-4px-0px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-added-to-removed": {
+  "pixel": 0.0092,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-available-to-unavailable": {
+  "pixel": 0.016,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-removed-to-added": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-unavailable-to-available": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/logbook-user": {
   "pixel": 0.0071,
   "bounds": 0,
@@ -151,6 +215,70 @@
   "missingText": 2,
   "region": 0.54,
   "reason": "Mushroom's media card while playing with use_media_info: HA shows the title, artist and volume, the controls in one row with a volume button; Vitro drops the info row and draws the controls as three big buttons over a volume slider (2026-11-25, fake HA)"
+ },
+ "s1/s-bubble-card_type-climate": {
+  "pixel": 0.0202,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.19,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-entity-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-icon_color-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-picture-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-picture-local-vitro-harness-fixtures-images-albu": {
+  "pixel": 0.0089,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/x-stack-in-card-island-cardmod-light": {
+  "pixel": 0.024,
+  "bounds": 2.0,
+  "font": 0.0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "Island page text and icon drawn by Chromium: 2.0–2.4% of pixels and a 0.12 region shade at the icon, macOS and CI's Linux alike since #1030's island theming; the island's card_mod and theme match HA"
+ },
+ "s1/x-stack-in-card-tile-cardmod-dark": {
+  "pixel": 0.0202,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.01,
+  "reason": "sub-pixel text: the same texts and sizes, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; the stack's 2 px bounds are older (2026-11-29, fake HA)"
+ },
+ "s1/x-stack-in-card-tile-cardmod-light": {
+  "pixel": 0.0205,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "sub-pixel text: the same texts and sizes, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; the stack's 2 px bounds are older (2026-11-29, fake HA)"
  },
  "tablet/bar-card": {
   "pixel": 0.4161,
