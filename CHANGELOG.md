@@ -116,6 +116,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   pixel lower and further right than in Home Assistant, and cards are no longer a pixel taller on panels that scale
   the screen by 1.5, such as the S1. The "Configuration error" and "Entity not found" cards now tint their text with
   the card's color, as Home Assistant does, so the text no longer looks bolder.
+- **Vitro's tile cards line up with Home Assistant's.** With Vitro on, a tile with a feature under it, such as cover
+  buttons, a brightness slider or a number's − and + buttons, no longer draws its icon, name and controls a hair higher
+  than Home Assistant does. The − and + sit where Home Assistant puts them, and a percentage reads "40%" instead of
+  "40 %". In a very narrow tile, the name shows its first letters instead of a lone "…".
 - **Mushroom chips in Vitro match Home Assistant's size and border.** With Vitro on, chips are as tall and wide as
   Home Assistant draws them on the panel, their border has the same shade, and a long chip in a narrow column wraps
   its text instead of running past the card.

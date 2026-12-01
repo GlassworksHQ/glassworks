@@ -240,12 +240,68 @@
   "reason": "GeckoView's 1 px card border, not Chromium's: GeckoView, which the device run judges with, snaps a card's 1 px border to 1 device px at 1.5x, so Vitro's content now starts 1 device px in, where Chromium starts it 1.5 px in and snaps it to 2. The timeline's bars and their many vertical edges sit half a device pixel from Chromium's (the device run: ink 21.5% -> 5.5%, the bars at GeckoView's height) (2026-11-30, fake HA)"
  },
  "s1/layout-card": {
-  "pixel": 0.0239,
-  "bounds": 0,
+  "pixel": 0.0261,
+  "bounds": 1.4,
   "font": 0,
   "missingText": 1,
   "region": 0.13,
-  "reason": "s1 only: Vitro ends 'Reading Lamp Reading' with an ellipsis in the 2-column tile where HA's 146 CSS px run just fits; one name, the rest matches (2026-11-25, fake HA)"
+  "reason": "s1 only: Vitro ends 'Reading Lamp Reading' with an ellipsis in the 2-column tile where HA's 146 CSS px run just fits; one name, the rest matches (2026-11-25, fake HA). Tiles at GeckoView's height: each tile in the grid is a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the layout is 1.3 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-base": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-margin-0px-4px-0px-4px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-padding-4px-0px-4px-0px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-added-to-removed": {
+  "pixel": 0.0092,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-available-to-unavailable": {
+  "pixel": 0.016,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-removed-to-added": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-unavailable-to-available": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "mirror/history-graph-legend-expanded": {
   "pixel": 0.0496,
@@ -559,22 +615,6 @@
   "font": 0.0,
   "missingText": 0,
   "reason": "Island page text drawn by CI's Linux Chromium: the card's name and state in a lighter, wider face than the macOS capture's (2.55% of pixels against the 2% threshold there; it matches on macOS, where the reference was taken); the island's slot, layout and height match HA's"
- },
- "s1/x-sections-tile-cardmod-dark": {
-  "pixel": 0.0221,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.03,
-  "reason": "sub-pixel text: the same texts at the same sizes and places; Vitro's text is unhinted and placed by subpixel now, as GeckoView draws HA's on the panel (the device run measures it), which moves Chromium's and Robolectric's antialiasing apart by a few tenths of a percent (2026-11-29, fake HA)"
- },
- "s1/x-sections-tile-cardmod-light": {
-  "pixel": 0.0227,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "sub-pixel text: the same texts, sizes and places, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; only antialiasing differs in the light theme (2026-11-29, fake HA)"
  },
  "s1/x-stack-in-card-island-cardmod-light": {
   "pixel": 0.024,
