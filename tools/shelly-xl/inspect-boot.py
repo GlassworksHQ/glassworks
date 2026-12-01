@@ -26,7 +26,14 @@ def boot(path, dtb_out):
     b = Path(path).read_bytes()
     if b[:8] != b'ANDROID!':
         sys.exit('not an Android boot image')
+    if len(b) < 48:
+        sys.exit('boot image is truncated (shorter than 48-byte header)')
+    version = struct.unpack('<I', b[40:44])[0]
+    if version > 2:
+        sys.exit(f'unsupported boot header version {version} (only v0-v2 supported)')
     kernel, _, ramdisk, _, second, _, _, page, version, os_version = struct.unpack('<10I', b[8:48])
+    if page == 0:
+        sys.exit('invalid boot header: page_size is 0')
     print(f'header_version {version}  page_size {page}  os_version {os_version:#x}')
     print(f'kernel {kernel} bytes  ramdisk {ramdisk} bytes  second {second} bytes')
     # name[16] at 48, cmdline[512] at 64, id[32] at 576, extra_cmdline[1024] at 608 (header v0-v2).

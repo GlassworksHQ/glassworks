@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
-import { RockUsbDevice, RockUsbError, SECTOR_SIZE, buildCbw, parseCsw } from '../src/index.ts';
+import { RockUsbDevice, RockUsbError, SECTOR_SIZE, WebUsbRockUsb, buildCbw, parseCsw, patchUbootReadLimit } from '../src/index.ts';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit, type BuiltUbootFit } from './fakes.ts';
 
 const WALL_LBA = 65536;
@@ -123,12 +123,10 @@ describe('reset', () => {
 });
 
 describe('the 32 MiB read wall and the SPL two-copy fallback', () => {
-  // A stock and a read-unlocked Copy A, so the fake can model the whole dance.
+  // A stock and a properly re-hashed read-unlocked Copy A, so the fake models the whole dance.
   async function withUboot(): Promise<{ stock: BuiltUbootFit; patchedFit: Uint8Array }> {
     const stock = await buildUbootFit();
-    // the "patched" Copy A: flip its guard branch, the one byte-level change the fake keys on
-    const patchedFit = stock.fit.slice();
-    new DataView(patchedFit.buffer).setUint32(stock.readGuardOffset!, 0x1400000a, true);
+    const { patched: patchedFit } = await patchUbootReadLimit(stock.fit);
     return { stock, patchedFit };
   }
 
@@ -153,6 +151,19 @@ describe('the 32 MiB read wall and the SPL two-copy fallback', () => {
     expect(past.every((x) => x === 0xcc)).toBe(false); // real bytes now
   });
 
+  it('falls back to stock Copy B when Copy A flips the branch without updating the FIT digest', async () => {
+    const stock = await buildUbootFit();
+    const stale = stock.fit.slice();
+    new DataView(stale.buffer).setUint32(stock.readGuardOffset!, 0x1400000a, true);
+    const { d, fake } = dev({ ubootStockA: stock.fit, ubootPatchedA: stale });
+    await d.writeLba(0x4000, padToSectors(stale));
+    await d.reset(0);
+    expect(fake.bootedCopy).toBe('copyB');
+    expect(fake.unlocked).toBe(false);
+    const capped = await d.readLba(WALL_LBA, 16);
+    expect(capped.every((x) => x === 0xcc)).toBe(true);
+  });
+
   it('falls back to the stock Copy B when Copy A is corrupt, keeping the wall up', async () => {
     const { stock, patchedFit } = await withUboot();
     const { d, fake } = dev({ ubootStockA: stock.fit, ubootPatchedA: patchedFit });
@@ -162,6 +173,56 @@ describe('the 32 MiB read wall and the SPL two-copy fallback', () => {
     expect(fake.unlocked).toBe(false);
     const capped = await d.readLba(WALL_LBA, 16);
     expect(capped.every((x) => x === 0xcc)).toBe(true);
+  });
+});
+
+describe('BOT serialization, CSW residue, and transport timeout safety', () => {
+  it('serializes concurrent commands on one RockUsbDevice instance', async () => {
+    const { d } = dev();
+    const [chip, flash, id] = await Promise.all([d.readChipInfo(), d.readFlashInfo(), d.readFlashId()]);
+    expect(chip.chip).toBe('3568');
+    expect(flash.totalSectors).toBe(70000);
+    expect(id.length).toBe(5);
+  });
+
+  it('rejects a successful CSW with nonzero data residue on fixed-length reads', async () => {
+    const { d } = dev({ faults: { cswResidue: 512 } });
+    await expect(d.readLba(0, 1)).rejects.toThrow(/nonzero CSW residue \(512 bytes\)/);
+  });
+
+  it('poisons a WebUsbRockUsb session after a timeout and stops on zero-length stalls', async () => {
+    const makeUsb = (transferIn: () => Promise<USBInTransferResult>) => ({
+      opened: true,
+      configuration: {
+        interfaces: [{
+          interfaceNumber: 0,
+          alternate: { alternateSetting: 0 },
+          alternates: [{
+            alternateSetting: 0,
+            interfaceClass: 0xff,
+            endpoints: [
+              { type: 'bulk', direction: 'in', endpointNumber: 1 },
+              { type: 'bulk', direction: 'out', endpointNumber: 2 },
+            ],
+          }],
+        }],
+      },
+      claimInterface: async () => {},
+      transferOut: async () => ({ status: 'ok', bytesWritten: 1 }),
+      transferIn,
+      releaseInterface: async () => {},
+      close: async () => {},
+    }) as unknown as USBDevice;
+
+    const stalled = await WebUsbRockUsb.open(makeUsb(() => new Promise(() => {})));
+    await expect(stalled.bulkIn(13, 25)).rejects.toThrow(/timed out/);
+    await expect(stalled.bulkOut(new Uint8Array([1]), 25)).rejects.toThrow(/close and reopen/);
+
+    const emptyLoop = await WebUsbRockUsb.open(makeUsb(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      return { status: 'ok', data: new DataView(new ArrayBuffer(0)) };
+    }));
+    await expect(emptyLoop.bulkIn(13, 30)).rejects.toThrow(/timed out|no progress/);
   });
 });
 

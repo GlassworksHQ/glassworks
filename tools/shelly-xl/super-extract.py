@@ -46,9 +46,10 @@ def main(img, out_dir):
         extents = []
         off, count, size = tables[1]
         for i in range(count):
-            num_sectors, target_type, target_data, _device = struct.unpack('<QIQI', blob[off + i * size:off + i * size + 24])
-            extents.append((num_sectors, target_type, target_data))
+            num_sectors, target_type, target_data, target_source = struct.unpack('<QIQI', blob[off + i * size:off + i * size + 24])
+            extents.append((num_sectors, target_type, target_data, target_source))
 
+        zero_chunk = bytes(1 << 20)
         off, count, size = tables[0]
         for i in range(count):
             entry = blob[off + i * size:off + (i + 1) * size]
@@ -56,8 +57,14 @@ def main(img, out_dir):
             _attrs, first, num, _group = struct.unpack('<IIII', entry[36:52])
             if not name or name in ('.', '..') or '/' in name or '\\' in name:
                 continue
+            if first + num > len(extents):
+                sys.exit(f'invalid extent range for {name}: {first}..{first + num} exceeds {len(extents)} extents')
+            part_extents = extents[first:first + num]
+            for _ns, target_type, _td, target_source in part_extents:
+                if target_type == 0 and target_source != 0:
+                    sys.exit(f'unsupported backing block device index {target_source} in {name} (single-device super.img only)')
             with open(out / f'{name}.img', 'wb') as o:
-                for num_sectors, target_type, target_data in extents[first:first + num]:
+                for num_sectors, target_type, target_data, _target_source in part_extents:
                     if target_type == 0:  # linear
                         f.seek(target_data * SECTOR)
                         left = num_sectors * SECTOR
@@ -68,7 +75,11 @@ def main(img, out_dir):
                             o.write(chunk)
                             left -= len(chunk)
                     else:
-                        o.write(b'\0' * num_sectors * SECTOR)
+                        left = num_sectors * SECTOR
+                        while left > 0:
+                            n = min(left, len(zero_chunk))
+                            o.write(zero_chunk[:n])
+                            left -= n
             print(f'{name}.img  {(out / f"{name}.img").stat().st_size} bytes')
 
 

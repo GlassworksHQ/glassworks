@@ -8,10 +8,12 @@ evidence: verified
 **Status (2026-11-30): working.** A real panel's identity, display, storage, exposed Android nodes
 and GPT layout are all read and logged. Holding the external top bezel button on power-up drops
 straight into Rockchip's RockUSB Loader — no case, no disassembly. Loader's reads over 32 MiB come
-back filled with `0xCC`; a one-instruction, non-bricking patch to one of U-Boot's two on-flash
-copies removes that cap, and the panel was cold-booted on the patched copy, used to pull the rest
-of the stock image, and then restored to its original stock bytes, verified byte-for-byte. Nothing
-was written to `boot`, `recovery`, `super`, or `userdata`.
+back filled with `0xCC`; a one-instruction patch to one of U-Boot's two on-flash copies removes
+that cap, and the panel was booted on the patched copy, used to archive a byte-exact stock backup,
+and restored to stock Copy A (verified byte-for-byte). In follow-up verification below, `boot` was
+flashed with an `arm64-v8a` Magisk + boot-animation image (read-back verified, leaving the patched
+`boot` installed on the dev unit; undo is `rkdeveloptool wl 51200 boot.img` from the stock backup);
+nothing was written to `recovery`, `super`, or `userdata`.
 
 Device: Shelly Wall Display XL (`SAWD-3A1XE10EU2`), codename **Blake**, Rockchip RK3566, stock
 Android 11 (`Shelly/Blake/Blake:11/RD2A.211001.002/vBlake.7a04f24:user/release-keys`). Tools:
@@ -80,10 +82,13 @@ loader, which runs before U-Boot and so is itself unauthenticated and freely ins
 shape of the fix away for free. Its FIT-image loader checks only a SHA-256 hash per sub-image, no
 RSA signature, and on a bad magic or a bad hash it doesn't halt: it retries the **next copy** of
 the same image at a fixed offset. `uboot.img`'s 4 MiB turned out to be exactly two 2 MiB FIT images,
-Copy A then Copy B, byte-identical in a stock panel. That SPL fallback is a built-in undo path: as
-long as we only ever touch Copy A and keep its hash in step, a bad patch just makes the SPL fall
-through to the untouched Copy B and the panel boots exactly as it did before, with no serial console
-and no recovery steps needed. With that safety net established, finding the actual 32 MiB guard
+Copy A then Copy B, byte-identical in a stock panel. That SPL fallback protects against corrupt
+writes, bad FIT magic, and hash mismatches: if Copy A fails its magic or SHA-256 check, the SPL
+falls through to the untouched Copy B automatically. (Note: a defective Copy A whose SHA-256 hash
+*does* match will be accepted and executed by the SPL rather than falling back to Copy B, so any
+Copy A patch must stay strictly minimal, verified offline against a real dump, and never alter
+Loader entry; recovery from a valid-hash hang would require cold PCB MaskROM.) With that
+understood, finding the actual 32 MiB guard
 was a matter of searching U-Boot's own RockUSB read handler for a comparison against 65536 sectors
 right before the real block read — and there it was, one conditional branch, with a sibling write
 function nearby carrying no such check at all. One branch flipped from conditional to unconditional,
@@ -275,7 +280,7 @@ and one SHA-256 updated to match, is the entire patch: 36 bytes, in Copy A only.
     bezel button, then restored Copy A and read both back again:
     ```
     live_pre_copyA  = live_pre_copyB  = 6c8b8134...   (stock, identical)
-    $ rkdeveloptool wl 16384 4096 uboot_copyA_patched.img     # Copy A only, 2 MiB
+    $ rkdeveloptool wl 16384 uboot_copyA_patched.img     # Copy A only, 2 MiB
     live_post_copyA = 7de61967...     (patched)
     live_post_copyB = 6c8b8134...     (unchanged)
     # unplug USB-C, hold the external bezel button, replug — cold-boots into the patched Loader
@@ -289,7 +294,7 @@ and one SHA-256 updated to match, is the entire patch: 36 bytes, in Copy A only.
     $ sha256sum recovery.img  -> 7edff6b84ef0831d90a337319e8bcdea717dde08cb81ad237fd6721399e8767c
     $ rkdeveloptool rl 5072896 2048 baseparameter.img  # 1 MiB
     $ sha256sum baseparameter.img -> b3ea054f37f20610cdb9d914287b24107d28ae0ae6e61a0134f462659506cb67
-    $ rkdeveloptool wl 16384 4096 uboot_copyA_stock.img   # restore Copy A
+    $ rkdeveloptool wl 16384 uboot_copyA_stock.img   # restore Copy A
     live_restored_copyA = live_restored_copyB = 6c8b8134...   (both back to stock, byte-for-byte)
     ```
     Proves the patch works on real hardware (reads past 32 MiB return real data, a full `boot` and
@@ -374,23 +379,31 @@ skip straight to the write step.
 3. **Read-only, `< 32 MiB`.** `tools/shelly-xl/recon.sh rockusb --dump-low` dumps the GPT and every
    partition that starts below 32 MiB, plus the first 7 MiB of `boot`, and probes the 32 MiB cutoff.
    No writes.
-4. **Writes storage — the patch, Copy A only, Copy B kept as the undo path.**
-   - Read and hash **both** copies of `uboot.img` first (`rkdeveloptool rl 16384 4096` for Copy A,
-     `rl 20480 4096` for Copy B) and keep the stock bytes.
+4. **Writes storage — the patch, Copy A only, Copy B kept untouched.**
+   - Read and hash **both** copies of `uboot.img` first (`rkdeveloptool rl 16384 4096 uboot_copyA_stock.img`
+     for Copy A, `rkdeveloptool rl 20480 4096 uboot_copyB_stock.img` for Copy B) and keep the stock bytes.
    - Build the patched Copy A offline (the 36-byte diff above) and diff it against the stock copy
      before writing anything, the way `make_patch.py`/`verify.py` do.
-   - Write only Copy A: `rkdeveloptool wl 16384 4096 uboot_copyA_patched.img`. Copy B is never
-     touched — it is the hardware safety net if anything about the patched copy is wrong.
-   - Read Copy A back and confirm it matches the patched bytes; read Copy B back and confirm it
-     still matches the original stock bytes.
+   - Write only Copy A: `rkdeveloptool wl 16384 uboot_copyA_patched.img`. Copy B is never
+     touched — it stays stock for SPL fallback on bad magic or hash mismatch.
+   - Read Copy A back (`rkdeveloptool rl 16384 4096 check_a.img`) and confirm it matches the patched
+     bytes; read Copy B back (`rkdeveloptool rl 20480 4096 check_b.img`) and confirm it still matches
+     the original stock bytes.
    - Cold-boot (hold the bezel button, replug USB-C) into the now-patched Loader, and read whatever
      is needed past 32 MiB (`boot`, `recovery`, `baseparameter`, and so on).
-   - **Undo:** write the saved stock Copy A bytes back (`rkdeveloptool wl 16384 4096
+   - **Undo (Copy A):** write the saved stock Copy A bytes back (`rkdeveloptool wl 16384
      uboot_copyA_stock.img`), then read both copies back again and confirm they match the original
-     stock hash. Only then is the panel considered restored.
+     stock hash. Only then is `uboot` considered restored.
+5. **Writes storage (follow-up below) — flashing a patched `boot.img`.**
+   - While in unlocked Loader, write `boot`: `rkdeveloptool wl 51200 boot_patched.img`, read back
+     all 40 MiB (`rkdeveloptool rl 51200 81920 boot_readback.img`) and verify SHA-256, then restore
+     stock Copy A (`rkdeveloptool wl 16384 uboot_copyA_stock.img`) and verify both copies.
+   - **Undo (`boot`):** in unlocked Loader, write the archived stock `boot.img` back
+     (`rkdeveloptool wl 51200 boot.img`), read back all 40 MiB and verify SHA-256 against the stock
+     backup, then restore stock Copy A.
 
-No step here writes `boot`, `recovery`, `vbmeta`, `trust`, `security`, `misc`, `dtbo`, `super`, or
-`userdata` — the Android side of the panel is untouched throughout.
+Nothing in this note writes `recovery`, `vbmeta`, `trust`, `security`, `misc`, `dtbo`, `super`, or
+`userdata`.
 
 ## Open questions
 

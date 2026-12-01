@@ -148,7 +148,7 @@ function locateUboot(fit: Uint8Array): Omit<UbootFitInfo, 'stockSha256'> {
  */
 export async function inspectUbootFit(copyA: Uint8Array): Promise<UbootFitInfo> {
   const { props } = parseFdt(copyA);
-  const signed = props.find((p) => /^\/(?:configurations|images)\/.+\/signature(?:[-@].+)?$/.test(p.path) && p.name === 'value');
+  const signed = props.find((p) => /^\/(?:configurations|images)\/.+\/signature[^/]*$/.test(p.path) && p.name === 'value');
   if (signed) throw new Error(`this FIT is signed (${signed.path}/value present); refusing to patch`);
 
   const loc = locateUboot(copyA);

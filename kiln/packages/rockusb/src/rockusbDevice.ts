@@ -55,12 +55,20 @@ const RESET_STATUS_TIMEOUT_MS = 2_000;
 
 export class RockUsbDevice {
   private tag = 1;
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly transport: RockUsbTransport, readonly lun = 0) {}
 
   private nextTag(): number {
     this.tag = ((this.tag + 1) >>> 0) || 1;
     return this.tag;
+  }
+
+  /** Serializes complete BOT exchanges (CBW + data + CSW) on this device instance. */
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.then(() => undefined, () => undefined);
+    return run;
   }
 
   /** Closes the underlying USB transport. */
@@ -73,32 +81,37 @@ export class RockUsbDevice {
    * sends `dataOut`), then reads and checks the CSW. `tolerateNoStatus` lets reset skip a CSW the
    * device may never send because it re-enumerates mid-command.
    */
-  private async command(
+  private command(
     cdb: Uint8Array,
     flags: number,
     dataLength: number,
     dataOut?: Uint8Array,
     tolerateNoStatus = false,
   ): Promise<Uint8Array | undefined> {
-    const tag = this.nextTag();
-    await this.transport.bulkOut(buildCbw(tag, dataLength, flags, this.lun, cdb));
-    let data: Uint8Array | undefined;
-    if (dataLength > 0) {
-      if (flags === CBW_FLAG_IN) data = await this.transport.bulkIn(dataLength);
-      else await this.transport.bulkOut(dataOut!);
-    }
-    let csw;
-    try {
-      csw = parseCsw(await this.transport.bulkIn(CSW_LENGTH, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : undefined));
-    } catch (e) {
-      if (tolerateNoStatus) return data;
-      throw e;
-    }
-    if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
-    if (csw.status !== 0) {
-      throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} failed (CSW status ${csw.status})`);
-    }
-    return data;
+    return this.enqueue(async () => {
+      const tag = this.nextTag();
+      await this.transport.bulkOut(buildCbw(tag, dataLength, flags, this.lun, cdb));
+      let data: Uint8Array | undefined;
+      if (dataLength > 0) {
+        if (flags === CBW_FLAG_IN) data = await this.transport.bulkIn(dataLength);
+        else await this.transport.bulkOut(dataOut!);
+      }
+      let csw;
+      try {
+        csw = parseCsw(await this.transport.bulkIn(CSW_LENGTH, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : undefined));
+      } catch (e) {
+        if (tolerateNoStatus) return data;
+        throw e;
+      }
+      if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
+      if (csw.status !== 0) {
+        throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} failed (CSW status ${csw.status})`);
+      }
+      if (csw.residue !== 0) {
+        throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} returned nonzero CSW residue (${csw.residue} bytes)`);
+      }
+      return data;
+    });
   }
 
   /** Is the Loader ready to take commands. */

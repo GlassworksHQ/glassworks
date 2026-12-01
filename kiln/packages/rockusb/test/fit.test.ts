@@ -36,6 +36,8 @@ describe('inspectUbootFit', () => {
   it('refuses a signed FIT (configuration signature value present)', async () => {
     const built = await buildUbootFit({ signed: true });
     await expect(inspectUbootFit(built.fit)).rejects.toThrow(/signed/);
+    const named = await buildUbootFit({ signed: true, signatureName: 'signature1' });
+    await expect(inspectUbootFit(named.fit)).rejects.toThrow(/signed/);
   });
 });
 

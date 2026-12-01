@@ -25,9 +25,10 @@
 </p>
 
 **Status: under development.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a
-**device frame** for Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in
-[`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)). There is no installer yet,
-and nothing here has run the Glassworks app on the panel.
+**full frame** for Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in
+[`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)). There is no Kiln installer
+yet; an ARM64 Magisk boot patch and the generic Glassworks Android app have booted on a panel, while the
+XL-specific app, relay pane, and root agent are next.
 
 ## Status
 
@@ -45,9 +46,9 @@ What works today is the way in, and what we know about the hardware:
   no dm-verity, no file-based encryption, and a `vbmeta` image that already disables verification
   ([hardware-interfaces.md](research/hardware-interfaces.md)).
 
-What is not done: the Kiln recipe, the boot patch with ARM64 Magisk, the root helper, and the first run of
-the Glassworks app on the panel. The relay's polarity, the button LEDs and the temperature sensor are read
-from Shelly's firmware but not yet tried on a panel.
+What is not done: the Kiln recipe, the XL-specific app and hardware pane, and the root frame agent. The
+relay's polarity, the button LEDs and the temperature sensor are read from Shelly's firmware but not yet
+tried on a panel.
 
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.

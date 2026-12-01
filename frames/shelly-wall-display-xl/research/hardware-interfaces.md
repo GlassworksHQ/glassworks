@@ -109,9 +109,9 @@ marked as such.
    - It then either sources an `updater-script` or checks `md5.txt` and runs `pm install -r` on each
      APK under `system/priv-app/`.
 
-   So a Shelly OTA only replaces `priv-app` APKs or runs a script Shelly signed. It does not flash
-   `boot`. A kept-installed Stargate (the plan in `design/frame.json`) can therefore keep updating
-   without touching a Glassworks-patched `boot` partition.
+   A Shelly OTA can either install `priv-app` APKs or source a Shelly-signed `updater-script`. This
+   note does not record what an `updater-script` writes, so whether a future Shelly OTA leaves a
+   Glassworks-patched `boot` partition intact is **untested**.
 
 3. **Decompile `Stargate.apk`** (2026-11-30, read)
    ```

@@ -17,6 +17,7 @@ import {
   CSW_LENGTH,
   Opcode,
   SECTOR_SIZE,
+  inspectUbootFit,
   parseCsw,
   type RockUsbTransport,
 } from '../src/index.ts';
@@ -32,7 +33,9 @@ const eq = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a
 export interface FakeFaults {
   /** Make every CSW (or only this opcode's) report this non-zero status. */
   cswStatus?: number;
-  /** Which opcode `cswStatus` applies to; omit for all. */
+  /** Make every CSW (or only this opcode's) report this non-zero residue. */
+  cswResidue?: number;
+  /** Which opcode `cswStatus` / `cswResidue` applies to; omit for all. */
   failOpcode?: number;
   /** Store the bit-complement of written bytes, so a read-back verify catches the mismatch. */
   corruptWrite?: boolean;
@@ -93,7 +96,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
   // ---- transport ----
   async bulkOut(data: Uint8Array): Promise<void> {
     if (this.awaitingOut) { this.applyWrite(this.awaitingOut, data); this.awaitingOut = null; return; }
-    this.onCbw(data);
+    await this.onCbw(data);
   }
 
   async bulkIn(length: number): Promise<Uint8Array> {
@@ -106,7 +109,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
   async close(): Promise<void> { this.closed = true; }
 
   // ---- command handling ----
-  private onCbw(cbw: Uint8Array): void {
+  private async onCbw(cbw: Uint8Array): Promise<void> {
     if (cbw.length !== CBW_LENGTH) throw new Error(`CBW must be ${CBW_LENGTH} bytes, got ${cbw.length}`);
     const tag = u32le(cbw, 4);
     const dataLength = u32le(cbw, 8);
@@ -132,7 +135,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
       case Opcode.WriteLba:
         this.awaitingOut = cmd; break; // the data phase comes as the next bulkOut
       case Opcode.ResetDevice:
-        this.doReset(cdb[1]!); this.finish(cmd); break;
+        await this.doReset(cdb[1]!); this.finish(cmd); break;
       default:
         throw new Error(`unknown RockUSB opcode 0x${opcode.toString(16)}`);
     }
@@ -156,28 +159,35 @@ export class FakeRockUsbDevice implements RockUsbTransport {
   }
 
   private csw(cmd: Cmd): Uint8Array {
-    const status = this.faults.cswStatus && (this.faults.failOpcode === undefined || this.faults.failOpcode === cmd.opcode)
-      ? this.faults.cswStatus
-      : 0;
+    const match = this.faults.failOpcode === undefined || this.faults.failOpcode === cmd.opcode;
+    const status = this.faults.cswStatus && match ? this.faults.cswStatus : 0;
+    const residue = this.faults.cswResidue && match ? this.faults.cswResidue : 0;
     const b = new Uint8Array(CSW_LENGTH);
     const v = new DataView(b.buffer);
     v.setUint32(0, 0x53425355, true); // "USBS"
     v.setUint32(4, cmd.tag >>> 0, true);
-    v.setUint32(8, 0, true); // residue
+    v.setUint32(8, residue >>> 0, true);
     b[12] = status;
     return b;
   }
 
-  private doReset(subcode: number): void {
+  private async doReset(subcode: number): Promise<void> {
     this.resetLog.push(subcode);
     if (subcode !== 0) return;
     const cur = this.readRaw(UBOOT_COPY_A_LBA, COPY_SECTORS);
+    // Model SPL's FIT check: invalid magic or a stale payload digest falls through to stock Copy B.
+    try {
+      await inspectUbootFit(cur);
+    } catch {
+      this.bootedCopy = 'copyB'; this.unlocked = false;
+      return;
+    }
     if (this.patchedA && eq(cur.subarray(0, this.patchedA.length), this.patchedA)) {
       this.bootedCopy = 'copyA'; this.unlocked = true; // read-unlocked Copy A booted
     } else if (this.stockA && eq(cur.subarray(0, this.stockA.length), this.stockA)) {
       this.bootedCopy = 'copyA'; this.unlocked = false; // stock Copy A: wall stays
     } else {
-      this.bootedCopy = 'copyB'; this.unlocked = false; // corrupt Copy A -> SPL falls back to stock Copy B
+      this.bootedCopy = 'copyB'; this.unlocked = false;
     }
   }
 
@@ -365,8 +375,10 @@ export interface UbootFitSpec {
   noGuard?: boolean;
   /** Write a wrong hash/value, so inspect/patch rejects the copy. */
   corruptHash?: boolean;
-  /** Add a /configurations/conf/signature/value, so the patcher refuses a signed FIT. */
+  /** Add a /configurations/conf/<signatureName>/value, so the patcher refuses a signed FIT. */
   signed?: boolean;
+  /** Override the signature child node name (default "signature", e.g. "signature1"). */
+  signatureName?: string;
 }
 
 export interface BuiltUbootFit {
@@ -436,7 +448,7 @@ export async function buildUbootFit(spec: UbootFitSpec = {}): Promise<BuiltUboot
           name: 'conf',
           props: [{ name: 'firmware', data: str('uboot') }],
           children: [{
-            name: 'signature',
+            name: spec.signatureName ?? 'signature',
             props: spec.signed
               ? [{ name: 'algo', data: str('sha256,rsa2048') }, { name: 'value', data: new Uint8Array(256).fill(0xa5) }]
               : [{ name: 'algo', data: str('sha256,rsa2048') }, { name: 'sign-images', data: str('firmware') }],

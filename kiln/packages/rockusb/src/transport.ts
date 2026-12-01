@@ -39,10 +39,15 @@ export function isRockchip(device: USBDevice): boolean {
 /** Same spirit as the FEL transport's 10 s: one 64 KiB LBA transfer at the slowest seen speed is ~1 s. */
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
+class UsbTimeoutError extends Error {
+  override name = 'UsbTimeoutError';
+}
+
 function withTimeout<T>(p: Promise<T>, what: string, ms: number): Promise<T> {
+  if (ms <= 0) return Promise.reject(new UsbTimeoutError(`USB ${what} timed out`));
   let t: ReturnType<typeof setTimeout>;
   const timer = new Promise<never>((_, reject) => {
-    t = setTimeout(() => reject(new Error(`USB ${what} timed out after ${ms / 1000} s`)), ms);
+    t = setTimeout(() => reject(new UsbTimeoutError(`USB ${what} timed out after ${ms / 1000} s`)), ms);
   });
   return Promise.race([p, timer]).finally(() => clearTimeout(t));
 }
@@ -53,6 +58,13 @@ function withTimeout<T>(p: Promise<T>, what: string, ms: number): Promise<T> {
  * `transferIn` as a {@link RockUsbTransport}.
  */
 export class WebUsbRockUsb implements RockUsbTransport {
+  /**
+   * Once a transfer times out, the underlying WebUSB request may still be pending on the endpoint.
+   * Reject further commands on this session so a caller never sends a new CBW before the previous
+   * BOT exchange has settled; the caller must close and reopen the device.
+   */
+  private poisoned = false;
+
   private constructor(
     readonly device: USBDevice,
     private readonly ifaceNumber: number,
@@ -60,6 +72,21 @@ export class WebUsbRockUsb implements RockUsbTransport {
     private readonly epOut: number,
     private readonly maxOut: number,
   ) {}
+
+  private checkUsable(): void {
+    if (this.poisoned) {
+      throw new Error('USB session timed out on an earlier transfer; close and reopen the device before sending another command');
+    }
+  }
+
+  private async timed<T>(p: Promise<T>, what: string, ms: number): Promise<T> {
+    try {
+      return await withTimeout(p, what, ms);
+    } catch (e) {
+      if (e instanceof UsbTimeoutError) this.poisoned = true;
+      throw e;
+    }
+  }
 
   static async open(device: USBDevice, maxOut = 64 * 1024): Promise<WebUsbRockUsb> {
     if (!device.opened) await device.open();
@@ -83,10 +110,11 @@ export class WebUsbRockUsb implements RockUsbTransport {
   }
 
   async bulkOut(data: Uint8Array, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<void> {
+    this.checkUsable();
     let off = 0;
     do {
       const chunk = data.subarray(off, Math.min(off + this.maxOut, data.length));
-      const r = await withTimeout(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs);
+      const r = await this.timed(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs);
       if (r.status !== 'ok') throw new Error(`USB write failed (${r.status})`);
       if (r.bytesWritten === 0 && chunk.length > 0) throw new Error('USB write sent nothing');
       off += r.bytesWritten;
@@ -94,15 +122,23 @@ export class WebUsbRockUsb implements RockUsbTransport {
   }
 
   async bulkIn(length: number, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Uint8Array> {
+    this.checkUsable();
     const buf = new Uint8Array(length);
     let got = 0;
+    let deadline = Date.now() + timeoutMs;
     while (got < length) {
-      const r = await withTimeout(this.device.transferIn(this.epIn, length - got), 'read', timeoutMs);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        this.poisoned = true;
+        throw new UsbTimeoutError(`USB read made no progress for ${timeoutMs / 1000} s`);
+      }
+      const r = await this.timed(this.device.transferIn(this.epIn, length - got), 'read', remaining);
       if (r.status !== 'ok' || !r.data) throw new Error(`USB read failed (${r.status})`);
       const part = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
-      if (part.length === 0) continue; // a zero-length packet just ends a transfer; keep reading
+      if (part.length === 0) continue; // zero-length packet: keep the progress deadline running
       buf.set(part.subarray(0, length - got), got);
       got += part.length;
+      deadline = Date.now() + timeoutMs;
     }
     return buf;
   }
