@@ -288,22 +288,6 @@
   "region": 0.19,
   "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
  },
- "s1/s-bubble-card_type-empty-column": {
-  "pixel": 0.001,
-  "bounds": 3.1,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "Bubble Card's empty column (and the n/a card type, which draws as one): HA's slot is 22.4 px for a column of 0 px; Chromium's island page reports 19.3 px. The island's frame used to add its 1 px border on top of the page's own, which happened to keep this case 1.7 px off; with the double border gone it is 3.1 px off on the host. On the device (GeckoView, the visual judge) the card is pixel-identical to HA's and its slot 21.3 px against 22.4 (2026-11-30, fake HA)"
- },
- "s1/s-bubble-card_type-n-a": {
-  "pixel": 0.001,
-  "bounds": 3.1,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "Bubble Card's empty column (and the n/a card type, which draws as one): HA's slot is 22.4 px for a column of 0 px; Chromium's island page reports 19.3 px. The island's frame used to add its 1 px border on top of the page's own, which happened to keep this case 1.7 px off; with the double border gone it is 3.1 px off on the host. On the device (GeckoView, the visual judge) the card is pixel-identical to HA's and its slot 21.3 px against 22.4 (2026-11-30, fake HA)"
- },
  "s1/s-chip-template-entity-empty": {
   "pixel": 0.0091,
   "bounds": 2,
