@@ -942,7 +942,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # 50: a batch whose Vitro screen stops drawing is split until the card is alone, and each split draws again.
+    timeout-minutes: 50
     # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
     permissions:
       contents: read
