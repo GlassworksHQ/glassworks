@@ -45,4 +45,20 @@ class SysfsRelayDriverTest {
         assertNull(d.read())
         assertFalse(d.write(true))
     }
+
+    @Test fun bezelLedsAreActiveHighAndNeverWrittenOnRead() {
+        val f = File(Files.createTempDirectory("gpio").toFile(), "value").apply { writeText("0\n") }
+        f.setLastModified(1_000_000L)
+        val led = SysfsLedDriver(f)
+        assertEquals(false, led.read())
+        assertEquals(1_000_000L, f.lastModified())
+        assertTrue(led.write(true))
+        assertEquals("1", f.readText())
+        assertEquals(true, led.read())
+        assertTrue(led.write(false))
+        assertEquals("0", f.readText())
+        assertEquals(false, led.read())
+        assertNull(SysfsLedDriver.parse("2"))
+        assertEquals(4, SysfsLedDriver.PATHS.size)
+    }
 }

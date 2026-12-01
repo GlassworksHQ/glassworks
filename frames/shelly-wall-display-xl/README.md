@@ -87,7 +87,7 @@ The nodes, addresses and read-from-firmware details behind every row are in
 | Notifications | Planned | Rich alerts, snapshots, buttons and dashboard views |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
-| Relay | Planned | The mains relay, the wall switch input and the four bezel buttons; off until you turn it on |
+| Relay | Planned | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
 
 Panes without an explicit override in `frame.json` derive their support from the frame's declared hardware
 ([how it works](../README.md#the-panes-a-frame-runs)). The radar and the light sensor aren't panes: they feed the
@@ -95,19 +95,23 @@ screen's presence wake and auto brightness.
 
 ## Relay pane
 
-The relay pane puts the XL's own hardware in Home Assistant, which decides what it does. It starts **off**: turn
-it on from the panel's settings, the Manage page, or the *Relay pane* switch in Home Assistant (a configuration
-entity, disabled there until you enable it).
+The relay pane exposes the XL's mains relay, wired wall switch input, four bezel buttons, and button LEDs in Home
+Assistant. It starts **on by default**: starting the app only reads the latching relay and LEDs without changing
+them, and you can turn the pane off from the panel's settings, the Manage page, or the *Relay pane* configuration
+switch in Home Assistant.
 
 | Entity | Kind | What it is |
 |---|---|---|
-| Relay (`relay_1`) | Switch | The latching mains relay. Only Home Assistant switches it |
+| Relay (`relay_1`) | Switch | The latching mains relay |
 | Wall switch (`switch_input_1`) | Binary sensor | The switch wired to the SW terminal, unknown until it first changes |
-| Button 1 to Button 4 (`button_1` … `button_4`) | Event | The bezel buttons: `press`, and `long_press` for a hold of 0.8 s or more |
+| Button 1 to Button 4 (`button_1` … `button_4`) | Event | The bezel buttons (top to bottom): `press`, and `long_press` for a hold of 0.8 s or more |
+| Button 1 LED to Button 4 LED (`button_1_led` … `button_4_led`) | Switch | Each bezel button's LED (top to bottom) |
+| Wall switch linked to relay (`wall_switch_link`) | Switch (Config) | When on *(default)*, flipping the wired wall switch toggles `relay_1` locally; turn off for detached mode |
+| Button 1 mode to Button 4 mode (`button_1_mode` … `button_4_mode`) | Select (Config) | Per-button local behavior: **Button** *(default, events only, HA drives LED)*, **Switch** *(short press toggles its LED)*, or **Relay** *(short press toggles `relay_1` and its LED mirrors the relay)* |
 
-The relay keeps its state over a restart of the app or the panel, and Glassworks never switches it on its own:
-starting the app, turning the pane on or off and updating all leave it as it is. To make the wall switch or a
-bezel button switch the relay, write a Home Assistant automation.
+All entities stay registered regardless of mode so changing a button or wall switch mode never orphans automations
+in Home Assistant. The relay keeps its state over a restart of the app or the panel, and Glassworks never switches
+it on its own at boot or during updates.
 
 The relay toggle (`0` on, `1` off), bezel button order (`KEY_F1` top through `KEY_F4` bottom), radar keys
 (`KEY_F5` approach, `KEY_F6` clear), and button LEDs (`gpio147`–`150`, active-high top-to-bottom) are all
