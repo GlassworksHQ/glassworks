@@ -1825,7 +1825,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The charts' width (CSS px): the card's less its border, as GeckoView draws it, and the content's 16 px sides. */
     private fun chartWidthCss(): Double =
-        (width.takeIf { it > 0 }?.let { (it - 2 * geckoBorderPx) / ctx.dp.toDouble() - 32.0 }) ?: 466.0
+        (width.takeIf { it > 0 }?.let { (it - 2 * drawnBorderPx) / ctx.dp.toDouble() - 32.0 }) ?: 466.0
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
