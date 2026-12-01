@@ -10,6 +10,7 @@ import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CssMinContent
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.LayoutCardView.GridItem
 import dev.glassworks.engine.vitro.cards.LayoutCardView.Track
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -40,31 +41,31 @@ class LayoutCardMinContentTest {
 
     @Test fun aColumnKeepsTheMinContentOfItsCard() {
         // 150 px, the lock card's min-content 230 (margins included): its column takes 230, the other nothing.
-        assertArrayEquals(floatArrayOf(230f, 0f), LayoutCardView.trackSizes(listOf(fr, fr), 0f, 150f, listOf(Triple(0, 1, 230f))), 0.01f)
+        assertArrayEquals(floatArrayOf(230f, 0f), LayoutCardView.trackSizes(listOf(fr, fr), 0f, 150f, listOf(GridItem(0, 1, 230f))), 0.01f)
         // Two cards wider than their halves: each keeps its own min-content, and the grid overflows.
         assertArrayEquals(
             floatArrayOf(170f, 160f),
-            LayoutCardView.trackSizes(listOf(fr, fr), 0f, 316f, listOf(Triple(0, 1, 170f), Triple(1, 1, 160f))), 0.01f,
+            LayoutCardView.trackSizes(listOf(fr, fr), 0f, 316f, listOf(GridItem(0, 1, 170f), GridItem(1, 1, 160f))), 0.01f,
         )
         // One card wider than its half: it keeps its min-content, the other column takes the rest.
         assertArrayEquals(
             floatArrayOf(170f, 146f),
-            LayoutCardView.trackSizes(listOf(fr, fr), 0f, 316f, listOf(Triple(0, 1, 170f), Triple(1, 1, 100f))), 0.01f,
+            LayoutCardView.trackSizes(listOf(fr, fr), 0f, 316f, listOf(GridItem(0, 1, 170f), GridItem(1, 1, 100f))), 0.01f,
         )
         // Cards narrower than their share change nothing.
         assertArrayEquals(
             floatArrayOf(158f, 158f),
-            LayoutCardView.trackSizes(listOf(fr, fr), 0f, 316f, listOf(Triple(0, 1, 120f), Triple(1, 1, 100f))), 0.01f,
+            LayoutCardView.trackSizes(listOf(fr, fr), 0f, 316f, listOf(GridItem(0, 1, 120f), GridItem(1, 1, 100f))), 0.01f,
         )
     }
 
     @Test fun aZeroMinimumAndFixedTracksIgnoreTheCards() {
         val zero = LayoutCardView.parseColumns("minmax(0, 1fr) minmax(0, 1fr)", 150)
         assertEquals(listOf(Track(1f, 0f), Track(1f, 0f)), zero)
-        assertArrayEquals(floatArrayOf(75f, 75f), LayoutCardView.trackSizes(zero, 0f, 150f, listOf(Triple(0, 1, 230f))), 0.01f)
+        assertArrayEquals(floatArrayOf(75f, 75f), LayoutCardView.trackSizes(zero, 0f, 150f, listOf(GridItem(0, 1, 230f))), 0.01f)
         // A fixed track takes its size; the `fr` one the rest, past the gutter.
         val mixed = LayoutCardView.parseColumns("100px 1fr", 300)
-        assertArrayEquals(floatArrayOf(100f, 192f), LayoutCardView.trackSizes(mixed, 8f, 300f, listOf(Triple(0, 1, 150f))), 0.01f)
+        assertArrayEquals(floatArrayOf(100f, 192f), LayoutCardView.trackSizes(mixed, 8f, 300f, listOf(GridItem(0, 1, 150f))), 0.01f)
         // `minmax(200px, 1fr)` keeps 200 even where its share is less.
         val floor = LayoutCardView.parseColumns("minmax(200px, 1fr) 1fr", 300)
         assertArrayEquals(floatArrayOf(200f, 100f), LayoutCardView.trackSizes(floor, 0f, 300f, emptyList()), 0.01f)
@@ -72,12 +73,23 @@ class LayoutCardMinContentTest {
         assertEquals(fr, LayoutCardView.parseColumns("minmax(auto, 1fr)", 300)[0])
     }
 
-    @Test fun aSpanningCardGivesWhatItsTracksLackToThem() {
-        // 3 x 1fr at 300 (100 each): a card over the first two that needs 260 raises their minimums to 130 each, and
-        // the fr found again with those leaves the third the remaining 40.
+    @Test fun aSpanningCardOverFlexibleTracksHasNoAutomaticMinimum() {
+        // css-grid-1 §6.6: a card spanning several tracks of which one is flexible has an automatic minimum of 0, so
+        // a 260 px card over two of 3 x 1fr in 300 px leaves them 100 each and overflows (Chromium: 100px 100px 100px).
+        assertArrayEquals(
+            floatArrayOf(100f, 100f, 100f),
+            LayoutCardView.trackSizes(listOf(fr, fr, fr), 0f, 300f, listOf(GridItem(0, 2, 260f))), 0.01f,
+        )
+        // An explicit min-width of 260 still counts: what the two lack goes to them by flex factor, and the fr found
+        // again leaves the third 40 (Chromium: 130px 130px 40px).
         assertArrayEquals(
             floatArrayOf(130f, 130f, 40f),
-            LayoutCardView.trackSizes(listOf(fr, fr, fr), 0f, 300f, listOf(Triple(0, 2, 260f))), 0.01f,
+            LayoutCardView.trackSizes(listOf(fr, fr, fr), 0f, 300f, listOf(GridItem(0, 2, 260f, explicitMinDp = 260f))), 0.01f,
+        )
+        // The same card alone in the first track keeps its min-content (Chromium: 260px 20px 20px).
+        assertArrayEquals(
+            floatArrayOf(260f, 20f, 20f),
+            LayoutCardView.trackSizes(listOf(fr, fr, fr), 0f, 300f, listOf(GridItem(0, 1, 260f))), 0.01f,
         )
     }
 

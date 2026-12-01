@@ -875,6 +875,12 @@ test('the card\'s min-content goes with its height once a container asks, and #m
   assert.equal(last.minWidth, 231.4);
   assert.equal(last.height, 40);
   assert.equal(page.sandbox.document.getElementById('mount').style.width, undefined, 'the width put back');
+  // A second request (a new build of the card adopting this page) gets an answer though nothing changed.
+  const before = page.sent('resize').length;
+  page.ws().push({ type: 'minContent' });
+  await tick(100);
+  assert.equal(page.sent('resize').length, before + 1);
+  assert.equal(page.sent('resize').at(-1).minWidth, 231.4);
 });
 
 test('formatEntityState is HA\'s computeStateDisplay: precision, numbers, money, options, timestamps', async () => {

@@ -2824,6 +2824,12 @@ class LayoutCardView(
      */
     data class Track(val fr: Float, val fixedDp: Float, val minDp: Float = 0f, val autoMin: Boolean = false)
 
+    /**
+     * A card in the grid, for [trackSizes]: its first track and span, its min-content width and an explicit minimum
+     * width (CSS `min-width`; 0: auto), both in dp with its margins.
+     */
+    data class GridItem(val first: Int, val span: Int, val minContentDp: Float, val explicitMinDp: Float = 0f)
+
     private fun buildGrid(layout: JSONObject, gap: Float, widthDp: Int) {
         val template = layout.optString("grid-template-columns", "").ifEmpty { config.raw.optString("grid-template-columns", "") }
         val tracksSpec = parseColumns(template, widthDp, gap).ifEmpty { listOf(Track(1f, 0f)) }
@@ -2897,7 +2903,7 @@ class LayoutCardView(
                 if (resolvedFor != (w to mins)) {
                     // A card's contribution to its tracks is its min-content plus its margins in them (CSS's outer size).
                     val items = placed.indices.filter { mins[it] > 0 }
-                        .map { Triple(placed[it].second, placed[it].third, mins[it] / ctx.dp + marginX) }
+                        .map { GridItem(placed[it].second, placed[it].third, mins[it] / ctx.dp + marginX) }
                     val sizes = trackSizes(spec, gridGap, w.toFloat(), items)
                     for ((v, first, span) in placed) {
                         var dp = gridGap * (span - 1) - marginX
@@ -2937,25 +2943,33 @@ class LayoutCardView(
     companion object {
         /**
          * The column widths (dp) of a grid [widthDp] wide with [tracks] and [gap], as CSS Grid sizes them
-         * (css-grid-1 §11.5 and §11.7): a fixed track takes its size; a flexible one (`fr`) starts at its minimum, which
-         * for an `auto` minimum ([Track.autoMin]: a bare `1fr`) is the largest min-content contribution of the cards
-         * in it ([items]: first track, span, min-content with margins, in dp; a card spanning several tracks gives
-         * what its tracks lack to their flexible ones, by flex factor); then "find the size of an fr": the space left
+         * (css-grid-1 §11.5 and §11.7). A fixed track takes its size. A flexible one (`fr`) starts at its minimum: a
+         * fixed one (`minmax(200px, 1fr)`), or for an `auto` minimum ([Track.autoMin]: a bare `1fr`) the largest
+         * minimum contribution of the cards in it ([items]). A card in one such track contributes its min-content (its
+         * automatic minimum, §6.6); a card spanning several tracks of which one is flexible has an automatic minimum of
+         * 0 (§6.6), so only an explicit minimum ([GridItem.explicitMinDp]) contributes, what its tracks lack going to
+         * their flexible ones by flex factor (§11.5 step 4). Then "find the size of an fr" (§11.7.1): the space left
          * after the fixed tracks and gutters over the flex factors (at least 1), where a track whose minimum exceeds
          * its share keeps its minimum and drops out, until none does. A track wider than its share leaves the grid
          * wider than [widthDp]: it overflows, as layout-card's `1fr 1fr` does round a card wider than half of it.
+         * Checked against Chromium (2026-12-01, 3 x `1fr` in 300 px): a 260 px card over two tracks gives 100 100 100,
+         * with `min-width: 260px` 130 130 40, and alone in the first 260 20 20.
          */
-        fun trackSizes(tracks: List<Track>, gap: Float, widthDp: Float, items: List<Triple<Int, Int, Float>>): FloatArray {
+        fun trackSizes(tracks: List<Track>, gap: Float, widthDp: Float, items: List<GridItem>): FloatArray {
             val n = tracks.size
             val base = FloatArray(n) { if (tracks[it].fr > 0f) tracks[it].minDp else tracks[it].fixedDp }
             fun grows(i: Int) = tracks[i].fr > 0f && tracks[i].autoMin
-            for ((first, span, min) in items) {
-                if (span == 1 && first < n && grows(first)) base[first] = maxOf(base[first], min)
+            for (item in items) {
+                // An explicit minimum replaces the automatic one (min-width isn't auto).
+                val min = if (item.explicitMinDp > 0f) item.explicitMinDp else item.minContentDp
+                if (item.span == 1 && item.first < n && grows(item.first)) base[item.first] = maxOf(base[item.first], min)
             }
-            for ((first, span, min) in items) {
-                if (span < 2 || first + span > n) continue
+            for (item in items) {
+                val first = item.first
+                val span = item.span
+                if (span < 2 || first + span > n || item.explicitMinDp <= 0f) continue
                 val flex = (first until first + span).filter(::grows)
-                val lack = min - ((first until first + span).sumOf { base[it].toDouble() }.toFloat() + gap * (span - 1))
+                val lack = item.explicitMinDp - ((first until first + span).sumOf { base[it].toDouble() }.toFloat() + gap * (span - 1))
                 if (flex.isEmpty() || lack <= 0f) continue
                 val factors = flex.sumOf { tracks[it].fr.toDouble() }.toFloat()
                 for (i in flex) base[i] += lack * tracks[i].fr / factors

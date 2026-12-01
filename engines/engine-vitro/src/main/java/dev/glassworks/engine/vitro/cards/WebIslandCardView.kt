@@ -105,6 +105,11 @@ class WebIslandCardView(
          */
         internal val url: String = "",
         internal val loaded: Boolean = true,
+        /**
+         * The card's min-content width its page last reported, in CSS px (0: none): the page reports it again only
+         * when it changes, so the next card starts from it ([CssMinContent]).
+         */
+        internal val minContentCss: Float = 0f,
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -356,6 +361,8 @@ class WebIslandCardView(
                 if (kept != null) {
                     // Paused under the card before this one: setShown(true) shows it again.
                     pageActive = kept.active
+                    // What the page measured for the card before this one: it reports again only on a change.
+                    minContentCss = kept.minContentCss
                     // The page asked for these once, from the card before this one.
                     if (kept.walksAllStates) {
                         walksAllStates = true
@@ -733,7 +740,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan,
+            islandUrl, documentRan, minContentCss,
         )
     }
 
@@ -3147,7 +3154,8 @@ function connectBridge() {
       } else if (m.type === 'minContent') {
         // A container sizes a grid column by the card's min-content (layout-card's `1fr`): each resize reports it.
         wantMinContent = true;
-        if (resizeNow) resizeNow();
+        // Every request gets an answer, an unchanged one too: the card asking may be a new build of this one.
+        if (resizeNow) resizeNow(true);
       } else if (m.type === 'grid') {
         // The card's slot in the sections grid (hui-grid-section's fit-rows height), which the card fills: it follows
         // what the card answered to getGridOptions. Null: the row is as tall as the card.
@@ -3501,8 +3509,12 @@ function wireResize() {
     if (timer) clearTimeout(timer);
     timer = setTimeout(reportSize, 50);
   };
-  if (window.ResizeObserver) new ResizeObserver(scheduleResize).observe(mount);
-  resizeNow = scheduleResize;
+  if (window.ResizeObserver) new ResizeObserver(() => scheduleResize()).observe(mount);
+  // force: report even what's unchanged (a minContent request).
+  resizeNow = (force) => {
+    if (force === true) lastMin = -2;
+    scheduleResize();
+  };
   scheduleResize();
 }
 // stack-in-card 0.2.0's style on each card it holds (its _updateChildren and _updateStyle), when this island is one

@@ -893,6 +893,33 @@ class IslandSessionsTest {
         next.release()
     }
 
+    @Test fun aHandedOffPageKeepsTheMinContentItReported() {
+        // A layout-card grid's `1fr` column sizes by the island's min-content, which its page reports only on a
+        // change: a new build of the card (a theme switch) that adopts the page starts from the last one.
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore()
+        val old = WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val first = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { first += it }
+        old.wantMinContent()
+        assertTrue("the page is asked", first.any { it.getString("type") == "minContent" })
+        old.handleIslandMessage(JSONObject().put("type", "resize").put("height", 56).put("minWidth", 230.5)) {}
+        idle()
+        val wide = old.minContentWidthPx()
+        assertTrue("reported: $wide", wide >= 230)
+        val handed = old.handOff()!!
+
+        val next = WebIslandCardView(context(store, islands, dark = false, pages), LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
+        assertEquals("the next build starts from it", wide, next.minContentWidthPx())
+        // It asks the page too, which answers every request (island-hass.test.mjs).
+        val sent = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { sent += it }
+        next.wantMinContent()
+        assertTrue(sent.toString(), sent.any { it.getString("type") == "minContent" })
+        next.release()
+    }
+
     @Test fun aSnapshotThatCompletesBeforeTheNextCardListensStillSeedsItsEarlyBridge() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
         val pages = ArrayList<RecordingPage>()
