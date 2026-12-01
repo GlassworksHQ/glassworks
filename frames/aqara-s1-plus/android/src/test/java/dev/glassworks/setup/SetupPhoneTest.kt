@@ -73,10 +73,10 @@ class SetupPhoneTest {
     /** The steps a phone shows most, each with its heading. */
     private val steps = listOf(
         model(SetupFlow.WIFI, done = setOf(SetupFlow.WIFI)) to "Connected to Example-WiFi",
-        model(SetupFlow.HA) to "Add it in Home Assistant",
+        model(SetupFlow.HA) to "Add to Home Assistant",
         model(SetupFlow.HA).copy(haUrl = null) to "Find Home Assistant",
         model(SetupFlow.SIGNIN) to "Scan to sign in",
-        model(SetupFlow.PANES) to "What should it do?",
+        model(SetupFlow.PANES) to "Choose your panes",
     )
 
     @Test fun uprightEveryHeadingIsWhole() = headingsWhole(720, 1280, "upright")

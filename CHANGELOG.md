@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Changed
+- **Warmer, clearer first-boot onboarding.** Rewrote the setup screens across Wi-Fi, Home Assistant sign-in and adoption, pane selection, radio setup, automatic updates, and the first-run settings hint with friendlier wording, concrete Home Assistant steps, a live countdown while Bluetooth Wi-Fi setup is allowed, and a clear restart prompt when Bluetooth setup times out.
+
 ## [1.0.0] - 2026-12-01
 
 **Glassworks 1.0 is here — the first stable release for the Aqara S1 Plus. Requires Home Assistant 2026.11 or newer for notifications and radio controls.**

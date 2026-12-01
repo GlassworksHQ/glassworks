@@ -75,7 +75,7 @@ class CameraSetupStep(
             }
             if (!allowed && asked) {
                 card.tightButtons()
-                card.secondary("Turn the camera off") { if (!host.preview) turnOff(); host.next() }
+                card.secondary("Turn off camera") { if (!host.preview) turnOff(); host.next() }
             }
         }
 
@@ -91,11 +91,11 @@ class CameraSetupStep(
     }
 
     companion object {
-        const val TITLE = "What may the camera do?"
-        const val ALLOW = "Allow the camera"
-        const val ASKS_ONCE = "Android asks once to allow the camera."
-        const val ALLOWED = "Android allows the camera."
-        const val REFUSED = "Android didn't allow the camera. Allow it in Android's settings."
+        const val TITLE = "How should the camera work?"
+        const val ALLOW = "Allow camera access"
+        const val ASKS_ONCE = "Android will ask once for camera permission."
+        const val ALLOWED = "Camera permission is allowed."
+        const val REFUSED = "Camera permission was denied. You can allow it anytime in Android Settings."
         /** Any code: MainActivity starts the service again on a grant, which adds the camera's foreground type. */
         const val REQUEST_CODE = 117
     }
