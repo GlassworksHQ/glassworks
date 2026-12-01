@@ -569,12 +569,12 @@ def corpus_change(sel, path, cases, device_known):
 
 
 def plan(sel, cases):
-    """{mode: full|selected|skip, cases: [id], shards: [i], count, summary: [lines]}."""
+    """{mode: full|selected|skip, cases: [id], shards: [i], count, affected, smoke, affected_cases: [id], summary: [lines]}."""
     lines = ["### Device parity: which cases this pull request draws", ""]
     if sel.full:
         lines += [f"**The whole corpus, {FULL_SHARDS} shards:** {sel.full}.", ""]
         return {"mode": "full", "cases": [], "shards": list(range(FULL_SHARDS)), "count": FULL_SHARDS, "affected": 0, "smoke": 0,
-                "summary": lines + reason_lines(sel)}
+                "affected_cases": [], "summary": lines + reason_lines(sel)}
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
     if not affected and not any(r for r in sel.reasons if "host-only" in r):
@@ -582,7 +582,8 @@ def plan(sel, cases):
         if not_drawn:
             lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a transition, a More Info case, …): "
                   + ", ".join(not_drawn[:20]), ""]
-        return {"mode": "skip", "cases": [], "shards": [], "count": 0, "affected": 0, "smoke": 0, "summary": lines + reason_lines(sel)}
+        return {"mode": "skip", "cases": [], "shards": [], "count": 0, "affected": 0, "smoke": 0, "affected_cases": [],
+                "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
     ids = sorted(affected) + smoke
     n = max(1, min(FULL_SHARDS, math.ceil(len(ids) / CASES_PER_SHARD)))
@@ -599,8 +600,10 @@ def plan(sel, cases):
         if len(affected) > 400:
             lines += [f"| … | {len(affected) - 400} more |"]
         lines += ["", "</details>", ""]
+    # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check
+    # fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what can have fixed it.
     return {"mode": "selected", "cases": ids, "shards": list(range(n)), "count": n, "affected": len(affected), "smoke": len(smoke),
-            "summary": lines}
+            "affected_cases": sorted(affected), "summary": lines}
 
 
 def reason_lines(sel):
@@ -676,6 +679,7 @@ def main(argv=None):
             fh.write(f"shards={json.dumps(p['shards'])}\n")
             fh.write(f"count={p['count']}\n")
             fh.write(f"cases={','.join(p['cases'])}\n")
+            fh.write(f"affected_cases={','.join(p['affected_cases'])}\n")
             fh.write(f"affected={p['affected']}\nsmoke={p['smoke']}\n")
     return 0
 

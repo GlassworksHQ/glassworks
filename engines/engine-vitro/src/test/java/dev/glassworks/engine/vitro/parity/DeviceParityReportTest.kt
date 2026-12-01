@@ -32,8 +32,10 @@ import kotlin.math.roundToInt
  *
  * Writes build/reports/vitro-parity-device/index.html (report.md, report.json). Fails on a card the run couldn't draw
  * or compare, and on a difference the known list ([DeviceKnown], `device-known.json`) doesn't hold: a check that fails
- * for a card at a width where the list names no issue for it. A listed difference that matches now is reported, not
- * failed; `-PvitroDeviceKnownUpdate=true` rewrites the list from the run. Skipped without `-PvitroDeviceParity`.
+ * for a card at a width where the list names no issue for it. A listed check that passes by a clear margin now is stale:
+ * reported, and failed only for a pull request's own cases (`-PvitroDeviceAffected=<file>`, affected.py's). Its
+ * `-PvitroDeviceKnownPrune=true` drops the stale checks from the list; `-PvitroDeviceKnownUpdate=true` rewrites the list
+ * from the run. Skipped without `-PvitroDeviceParity`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -107,6 +109,23 @@ class DeviceParityReportTest {
             textProblems.forEach { add(textCheck(it)) }
         }
 
+        /**
+         * Whether [check] passes by a clear margin: as far inside its gate as a card the known list doesn't hold must be
+         * past it to fail the run ([CLEAR_MARGIN]: ink at most 11.5%, SSIM at least 0.65, a region under Δ 0.077, weight
+         * and width within their gate over 1.3, size under 1.54 px), so a known entry dropped for it can't fail the next
+         * run by landing on the gate's other side. Text is exact: it passes when the card shows none of that kind. A weight
+         * or width no run measured passes only when the texts match (else the runs weren't compared at all).
+         */
+        fun clearlyPasses(check: String): Boolean = when (check) {
+            "ink" -> ink <= ParityGates.MAX_INK_SHARE / CLEAR_MARGIN
+            "shape" -> ssim >= ParityGates.MIN_SSIM + (CLEAR_MARGIN - 1) * (1 - ParityGates.MIN_SSIM)
+            "region" -> region <= ParityGates.MAX_REGION / CLEAR_MARGIN
+            "weight" -> weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty()
+            "width" -> width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty()
+            "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
+            else -> textProblems.none { textCheck(it) == check }
+        }
+
         fun json() = JSONObject().put("pixel", pixel).put("ink", ink).put("region", region).put("ssim", ssim)
             .put("weight", weight ?: JSONObject.NULL).put("weightText", weightText ?: JSONObject.NULL).put("weightTol", weightTol)
             .put("width", width ?: JSONObject.NULL).put("widthText", widthText ?: JSONObject.NULL)
@@ -136,6 +155,10 @@ class DeviceParityReportTest {
 
         /** [checks], of a gate passed by a clear margin only ([Gates.checks]). */
         val clearChecks: Set<String> get() = (if (finding != null) setOf("cards") else emptySet()) + gates?.checks(clear = true).orEmpty()
+
+        /** Whether [check] passes by a clear margin ([Gates.clearlyPasses]); a card with no gates (nothing compared) passes none. */
+        fun clearlyPasses(check: String): Boolean =
+            if (check == "cards") finding == null && gates != null else gates?.clearlyPasses(check) ?: false
     }
 
     @Test
@@ -293,11 +316,21 @@ class DeviceParityReportTest {
         cards.filter { it.error != null && it.case !in failed }.forEach { errors += "${it.key}: ${it.error}" }
 
         val verdicts = cards.associateWith { known.judge(it) }
+        // A pull request's own cases (affected.py's, not the smoke set): a stale entry of one of them fails the run, since
+        // that pull request is what can have fixed it. Elsewhere (a push, the nightly, the smoke set) it's reported only.
+        val affected = System.getProperty("vitro.device.affected")?.takeIf { it.isNotBlank() }?.let { path ->
+            File(path).takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?: throw AssertionError("Vitro device parity: -PvitroDeviceAffected names $path, which isn't a file")
+        }
+        val staleFails = DeviceKnown.staleFailing(verdicts, affected)
         if (System.getProperty("vitro.device.updateKnown") == "true") {
             known.write(cards)
             println("Vitro device parity: rewrote ${knownFile.name} from ${cards.size} cards")
+        } else if (System.getProperty("vitro.device.pruneKnown") == "true") {
+            val n = known.prune(verdicts)
+            println("Vitro device parity: dropped ${n.first} stale check(s), ${n.second} whole entr${if (n.second == 1) "y" else "ies"}, from ${knownFile.name}")
         }
-        write(outDir, cards, verdicts, skipped)
+        write(outDir, cards, verdicts, skipped, staleFails, affected != null)
         if (known.pending > 0) println("Vitro device parity: ${known.pending} known check(s) wait for the issue CI files for their card type (\"pending\" in ${knownFile.name})")
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
@@ -307,9 +340,20 @@ class DeviceParityReportTest {
         val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
         if (unframed.isNotEmpty()) println("::warning title=Vitro device parity::${unframed.size} card-width(s) not judged: Vitro's screen " +
             "drew no frame after its layout: " + unframed.joinToString { it.key })
-        val stale = verdicts.filter { it.value.status == "match" && it.value.stale.isNotEmpty() }
-        if (stale.isNotEmpty()) println("Vitro device parity: ${stale.size} card(s) no longer fail what ${knownFile.name} lists (drop them: device.sh --update-known):\n" +
-            stale.entries.joinToString("\n") { "  ${it.key.key}: ${it.value.stale.joinToString()}" })
+        val stale = verdicts.filter { it.value.stale.isNotEmpty() }
+        if (stale.isNotEmpty()) {
+            val checks = stale.values.sumOf { it.stale.size }
+            println("::warning title=Vitro device parity::$checks stale check(s) on ${stale.size} card-width(s): ${knownFile.name} lists them and they " +
+                "pass by a clear margin now. Remove them from ${knownFile.name} (device.sh --prune-known)" +
+                (if (staleFails.isNotEmpty()) "; ${staleFails.size} of the cards are this pull request's own, which fails the run" else "") + ".")
+            println("Vitro device parity: stale: remove from ${knownFile.name}:\n" +
+                stale.entries.joinToString("\n") { (c, v) -> "  ${c.key}: ${v.stale.joinToString()}${if (v.staleEntry) " (the whole entry)" else ""}" })
+        }
+        staleFails.forEach { c ->
+            val v = verdicts.getValue(c)
+            errors += "${c.key}: ${knownFile.name} lists ${v.stale.joinToString()}, which pass${if (v.stale.size == 1) "es" else ""} by a clear margin now " +
+                "in a case this pull request can affect: remove ${if (v.staleEntry) "the entry" else "${if (v.stale.size == 1) "it" else "them"} from the entry"} (device.sh --prune-known)"
+        }
         val regressions = verdicts.filter { it.value.status == "regression" }
         regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
@@ -362,7 +406,8 @@ class DeviceParityReportTest {
         )
     }
 
-    private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>) {
+    private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
+                      staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false) {
         val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
         val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and
@@ -373,8 +418,14 @@ class DeviceParityReportTest {
                 .put("checks", JSONArray(c.checks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
                 .put("reasons", JSONArray(listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(3)))
                 .put("image", c.image ?: JSONObject.NULL)
+                .apply {
+                    // device-known.json's checks this card passes by a clear margin now: summary.py lists them to remove.
+                    if (v.stale.isNotEmpty()) put("stale", JSONArray(v.stale)).put("staleEntry", v.staleEntry).put("staleFails", c in staleFails)
+                }
         })
-        File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS)).put("results", results).put("cards", JSONArray(sorted.map { c ->
+        // staleRule: whether a stale entry of a pull request's own case fails this run ("fail") or is only reported ("warn").
+        File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS))
+            .put("staleRule", if (staleFailsRun) "fail" else "warn").put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("width", widthKey(c.width)).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
                 .put("device", c.gates?.json() ?: JSONObject.NULL).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
                 .put("image", c.image ?: JSONObject.NULL)
@@ -393,6 +444,14 @@ class DeviceParityReportTest {
                 val d = c.gates; val v = verdicts.getValue(c)
                 val fails = (c.fails + listOfNotNull(c.error)).joinToString("; ").replace("|", "\\|")
                 appendLine("| ${v.status} | ${c.key} | ${d?.let { pct(it.ink) } ?: ""} | ${d?.let { f2(it.ssim) } ?: ""} | ${d?.weight?.let(::signed) ?: ""} | ${d?.width?.let(::signed) ?: ""} | ${d?.textProblems?.size ?: ""} | $fails | ${v.issues.entries.joinToString { "${it.key} ${it.value}" }} |")
+            }
+            val stale = sorted.filter { verdicts.getValue(it).stale.isNotEmpty() }
+            if (stale.isNotEmpty()) {
+                appendLine(); appendLine("Stale: remove from device-known.json (listed, and passes by a clear margin now):"); appendLine()
+                stale.forEach { c ->
+                    val v = verdicts.getValue(c)
+                    appendLine("- ${c.key}: ${v.stale.joinToString()}${if (v.staleEntry) " (the whole entry)" else ""}${if (c in staleFails) " (fails the run: this pull request's own case)" else ""}")
+                }
             }
             if (skipped.isNotEmpty()) {
                 appendLine(); appendLine("Not run on the device:"); appendLine()
@@ -420,7 +479,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 c.gates?.let { d -> append("<span>ink ${pct(d.ink)}, SSIM ${f2(d.ssim)}, weight ${d.weight?.let(::signed) ?: "–"}, width ${d.width?.let(::signed) ?: "–"}, pixels ${pct(d.pixel)}</span>") }
                 append("</div>")
                 val lines = listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(8) +
-                    v.issues.entries.map { "known: ${it.key} (${it.value})" } + v.stale.map { "listed, matches now: $it" } +
+                    v.issues.entries.map { "known: ${it.key} (${it.value})" } + v.stale.map { "stale: device-known.json lists $it, which passes by a clear margin now" } +
                     listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }) + c.notes
                 if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")
                 c.image?.let { append("<img loading=\"lazy\" src=\"${esc(it)}\" alt=\"${esc(c.key)}\">") }
@@ -456,8 +515,12 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             }
         }
 
-        /** How the list judges [card]: its status, the issues it names for the card's failing checks, what's listed and passes now. */
-        data class Verdict(val status: String, val issues: Map<String, String>, val unlisted: List<String>, val stale: List<String>)
+        /**
+         * How the list judges [card]: its status, the issues it names for the card's failing checks, and [stale], the
+         * listed checks it passes by a clear margin now ([Card.clearlyPasses]); [staleEntry] when that's every check the
+         * entry lists and the card matches, so the whole entry goes.
+         */
+        data class Verdict(val status: String, val issues: Map<String, String>, val unlisted: List<String>, val stale: List<String>, val staleEntry: Boolean = false)
 
         /**
          * A card the list holds is known whatever it fails today (its issue is its card type's, one for all its checks,
@@ -470,10 +533,15 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             if (card.error != null) return Verdict("error", emptyMap(), emptyList(), emptyList())
             if (card.unsettled != null) return Verdict("unsettled", emptyMap(), emptyList(), emptyList())
             val checks = card.checks
-            val stale = if (checks.isEmpty()) listed.keys.sorted() else emptyList()
-            if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale)
+            // A listed check passed by a clear margin is stale, on a card that matches or one that still fails another
+            // check; a listed check nearer its gate stays (the next run can land on its other side).
+            val stale = listed.keys.filter { card.clearlyPasses(it) }.sorted()
+            if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale, stale.isNotEmpty() && stale.size == listed.size)
             val issue = listed.values.firstOrNull { it.isNotBlank() }
-            if (issue != null) return Verdict("open", checks.associateWith { listed[it]?.takeIf { v -> v.isNotBlank() } ?: issue }, emptyList(), emptyList())
+            // A card that still fails must keep its entry: when every check it lists passes clearly but it fails one the
+            // list doesn't name, nothing is stale (dropping them all would turn the card into a regression).
+            if (issue != null) return Verdict("open", checks.associateWith { listed[it]?.takeIf { v -> v.isNotBlank() } ?: issue }, emptyList(),
+                stale.takeIf { it.size < listed.size }.orEmpty())
             val clear = card.clearChecks
             return if (clear.isEmpty()) Verdict("borderline", emptyMap(), emptyList(), emptyList())
                 else Verdict("regression", emptyMap(), clear.sorted(), emptyList())
@@ -496,14 +564,33 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 val sibling = keys.filter { it.substringAfter('/') == c.case }.flatMap { entry(it).entries }.associate { it.key to it.value }
                 out[k] = checks.sorted().associateWith { mine[it] ?: sibling[it] ?: "" }
             }
-            val o = JSONObject()
-            o.put("_comment", json.optString("_comment").ifBlank { COMMENT })
-            out.forEach { (k, v) -> o.put(k, JSONObject(v as Map<*, *>)) }
+            writeEntries(out)
+        }
+
+        /**
+         * Drops each card's stale checks ([Verdict.stale]) from the list, and an entry once none is left; everything else
+         * stays as it is, issues included (unlike [write], it adds nothing). Returns (checks, entries) dropped.
+         */
+        fun prune(verdicts: Map<Card, Verdict>): Pair<Int, Int> {
+            val drop = verdicts.entries.filter { it.value.stale.isNotEmpty() }.associate { it.key.key to it.value.stale.toSet() }
+            var checks = 0; var entries = 0
+            val out = TreeMap<String, Map<String, String>>()
+            for (k in keys) {
+                val gone = drop[k].orEmpty()
+                val left = entry(k).filterKeys { it !in gone }
+                checks += entry(k).size - left.size
+                if (left.isEmpty()) entries++ else out[k] = left
+            }
+            writeEntries(out)
+            return checks to entries
+        }
+
+        private fun writeEntries(out: Map<String, Map<String, String>>) {
             // One line per card: a short diff when a fix or a new bug changes one.
             val body = out.entries.joinToString(",\n") { (k, v) ->
-                " " + JSONObject.quote(k) + ": {" + v.entries.joinToString(", ") { JSONObject.quote(it.key) + ": " + JSONObject.quote(it.value) } + "}"
+                " " + JSONObject.quote(k) + ": {" + v.toSortedMap().entries.joinToString(", ") { JSONObject.quote(it.key) + ": " + JSONObject.quote(it.value) } + "}"
             }
-            file.writeText("{\n \"_comment\": " + JSONObject.quote(o.getString("_comment")) + (if (body.isEmpty()) "" else ",\n$body") + "\n}\n")
+            file.writeText("{\n \"_comment\": " + JSONObject.quote(json.optString("_comment").ifBlank { COMMENT }) + (if (body.isEmpty()) "" else ",\n$body") + "\n}\n")
         }
 
         /** How many checks the list holds as [PENDING], waiting for the issue CI files for their card type. */
@@ -516,6 +603,14 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
              * Only the list's first build writes it; `--update-known` leaves a new difference without one ("").
              */
             const val PENDING = "pending"
+
+            /**
+             * The cards whose stale checks fail the run: only a pull request's own cases ([affected], affected.py's, not
+             * the smoke set), since that pull request is what can have fixed them. With no [affected] (a push, the nightly,
+             * a run by hand) none: stale checks are reported only.
+             */
+            fun staleFailing(verdicts: Map<Card, Verdict>, affected: Set<String>?): Set<Card> =
+                if (affected == null) emptySet() else verdicts.filter { (c, v) -> v.stale.isNotEmpty() && c.case in affected }.keys
 
             const val COMMENT = "The device parity run's known differences: real Vitro bugs only, each check of each card at each width with the " +
                 "GitHub issue that tracks it. The run fails on a check that fails where this names no issue. Rewritten by " +

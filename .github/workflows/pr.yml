@@ -966,6 +966,7 @@ jobs:
       cases: ${{ steps.pick.outputs.cases }}
       affected: ${{ steps.pick.outputs.affected }}
       smoke: ${{ steps.pick.outputs.smoke }}
+      affected_cases: ${{ steps.pick.outputs.affected_cases }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -983,7 +984,7 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           DISPATCH_BASE: ${{ inputs.base }}
         run: |
-          full() { printf 'mode=full\nshards=[0,1,2,3,4,5,6,7,8,9,10,11]\ncount=12\ncases=\naffected=0\nsmoke=0\n'; }
+          full() { printf 'mode=full\nshards=[0,1,2,3,4,5,6,7,8,9,10,11]\ncount=12\ncases=\naffected=0\nsmoke=0\naffected_cases=\n'; }
           base=HEAD^1
           set --
           if [ "$EVENT" = pull_request ]; then
@@ -1067,10 +1068,15 @@ jobs:
         env:
           CASES: ${{ needs.vitro-parity-select.outputs.cases }}
           AFFECTED: ${{ needs.vitro-parity-select.outputs.affected }}
+          AFFECTED_CASES: ${{ needs.vitro-parity-select.outputs.affected_cases }}
           SMOKE: ${{ needs.vitro-parity-select.outputs.smoke }}
         run: |
           printf '%s\n' "$CASES" | tr ',' '\n' > "$RUNNER_TEMP/device-cases.txt"
           echo "DEVICE_CASES=--cases-file $RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
+          # The cases this change can affect, without the smoke set: a device-known.json check of one of them that
+          # passes by a clear margin now fails Compare (README.md, "Stale known checks").
+          printf '%s\n' "$AFFECTED_CASES" | tr ',' '\n' | sed '/^$/d' > "$RUNNER_TEMP/device-affected.txt"
+          echo "DEVICE_AFFECTED=-PvitroDeviceAffected=$RUNNER_TEMP/device-affected.txt" >> "$GITHUB_ENV"
           echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). Pushes and the nightly draw the whole corpus." >> "$GITHUB_STEP_SUMMARY"
       - name: Enable KVM
         run: |
@@ -1098,7 +1104,7 @@ jobs:
           # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
           script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk $DEVICE_CASES --shard ${{ matrix.shard }}/$SHARDS --out build/vitro-parity-device
       - name: Compare
-        run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
+        run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
       # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
       # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
