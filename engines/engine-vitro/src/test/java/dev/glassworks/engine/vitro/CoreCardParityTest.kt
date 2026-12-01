@@ -149,6 +149,48 @@ class CoreCardParityTest {
         assertEquals(0xFFF44336.toInt(), x.tintColor)
     }
 
+    @Test
+    fun aNarrowAlarmPanelSpillsPastItsCardAsHas() {
+        // HA's ha-card doesn't clip. In a 150 px card the name shrinks to its longest word and wraps, the chip keeps its
+        // width and runs past the card's end, the buttons wrap onto lines of their own (`.actions` flex-wrap), and the
+        // 224 px keypad stays whole, centered past both edges.
+        put("alarm_control_panel.house", "disarmed", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        fun at(widthDp: Int): AlarmPanelCardView = show(
+            AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house", "name": "Reading Lamp"}"""))),
+            widthDp,
+        )
+        fun View.leftIn(root: View): Int {
+            var x = 0
+            var v: View = this
+            while (v !== root) { x += v.left; v = v.parent as View }
+            return x
+        }
+        val narrow = at(150)
+        assertTrue(narrow.contentSpills)
+        val texts = all(narrow).filterIsInstance<TextView>()
+        val title = texts.single { it.text.toString() == "Reading Lamp" }
+        assertEquals(2, title.layout.lineCount)
+        val chip = all(narrow).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+        assertTrue("the chip runs past the card", chip.leftIn(narrow) + chip.width > narrow.width)
+        assertEquals("right after the name", title.leftIn(narrow) + title.width, chip.leftIn(narrow))
+        val home = texts.single { it.text.toString() == "Arm home" }
+        val away = texts.single { it.text.toString() == "Arm away" }
+        assertTrue("one button per line", away.top > home.top)
+        for (b in listOf(home, away)) assertEquals("centered", narrow.width / 2f, b.leftIn(narrow) + b.width / 2f, 2f)
+        val keypad = texts.single { it.text.toString() == "1" }.parent.parent.parent as View
+        assertEquals(((3 * 56 + 2 * 16 + 2 * 12) * dp).roundToInt().toFloat(), keypad.width.toFloat(), 2f)
+        assertTrue("past the start", keypad.leftIn(narrow) < 0)
+        assertEquals("centered", narrow.width / 2f, keypad.leftIn(narrow) + keypad.width / 2f, 2f)
+
+        // With room, as before: one line for the name, the chip at the end, the buttons side by side.
+        val wide = at(324)
+        val wideTexts = all(wide).filterIsInstance<TextView>()
+        assertEquals(1, wideTexts.single { it.text.toString() == "Reading Lamp" }.layout.lineCount)
+        val wideChip = all(wide).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+        assertEquals(wide.width - (16 * dp).roundToInt() - wide.paddingRight, wideChip.leftIn(wide) + wideChip.width, 2)
+        assertEquals(wideTexts.single { it.text.toString() == "Arm home" }.top, wideTexts.single { it.text.toString() == "Arm away" }.top)
+    }
+
     // ------------------------------------------------------------------ entity card
 
     @Test

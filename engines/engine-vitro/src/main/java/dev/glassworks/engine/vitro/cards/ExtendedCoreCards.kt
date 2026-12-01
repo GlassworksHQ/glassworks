@@ -800,10 +800,8 @@ internal class BrightnessDialView(
  * when the panel takes a code, a 150 x 56 code field over a keypad of 56 px round keys 16 px apart.
  */
 class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-    }
+    // A plain text node in HA's flex header: it wraps between words, on the header's 1.2 line height ([AlarmHeader]).
+    private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR)
     private val chipIcon = MdiIconView(ctx.context)
     private val chipLabel = extLabel(ctx, 12.25f, 0xFFFFFFFF.toInt(), Inter.REGULAR).apply { maxLines = 1 }
     private val chip = LinearLayout(ctx.context).apply {
@@ -813,10 +811,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         addView(chipIcon, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         addView(chipLabel)
     }
-    private val actionsRow = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_HORIZONTAL
-    }
+    private val actionsRow = CenteredWrapRow(ctx.context)
     private val codeLabel = extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = HaText.ui("ui.card.alarm_control_panel.code") }
     private val codeView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
     private val codeField = FrameLayout(ctx.context).apply {
@@ -870,20 +865,25 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, 0, 0, ctx.px(16f))
         }
+        // HA's ha-card has no `overflow: hidden`, nor does this card add one: in a narrow column the chip and the keypad
+        // show past the card's edges ([CardSurface.contentSpills]).
+        contentSpills = true
+        col.clipChildren = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
-        val header = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val header = AlarmHeader(titleView, chip).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-            addView(titleView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginStart = ctx.px(8f) })
+            clipChildren = false
         }
+        chip.layoutParams = MarginLayoutParams(WRAP_CONTENT, ctx.px(32f))
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(actionsRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(codeField, LinearLayout.LayoutParams(ctx.px(150f), ctx.px(56f)).apply { topMargin = ctx.px(8f) })
         col.addView(textCode, LinearLayout.LayoutParams(ctx.px(200f), WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
         buildKeypad()
-        col.addView(keypad, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
+        // `.keypad`: a grid of three 56 px columns 16 px apart in 12 px of padding, as wide as that whatever the card's
+        // width, centered by the card's `align-items: center`: in a 150 px card it runs past both edges.
+        val keypadWidth = 3 * ctx.px(56f) + 2 * ctx.px(16f) + 2 * ctx.px(12f)
+        col.addView(keypad, LinearLayout.LayoutParams(keypadWidth, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val eid = config.entity
@@ -922,6 +922,142 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 r.addView(b, LinearLayout.LayoutParams(ctx.px(56f), ctx.px(56f)).apply { if (cIdx > 0) marginStart = ctx.px(16f) })
             }
             keypad.addView(r, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (rIdx > 0) topMargin = ctx.px(16f) })
+        }
+    }
+
+    /**
+     * HA's `h1.card-header`: `display: flex; justify-content: space-between; align-items: center`, holding the name (a
+     * text node) and the state chip. With room, the name sits at the start and the chip at the end. Without it, the name
+     * shrinks to its longest word and wraps (a flex item's min-content), and the chip, which doesn't wrap, keeps its
+     * width right after it and runs past the card's end: "Reading / Lamp" and a cut-off "Disarmed" chip in a 150 px
+     * card. Both are centered on the header's line. Mirrored in a right-to-left layout.
+     */
+    private class AlarmHeader(private val title: TextView, private val chip: View) : android.view.ViewGroup(title.context) {
+        init {
+            addView(title)
+            addView(chip)
+        }
+
+        private var titleWidth = 0
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+            val chipH = chip.layoutParams?.height?.takeIf { it > 0 }
+            chip.measure(
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                if (chipH != null) MeasureSpec.makeMeasureSpec(chipH, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            )
+            var contentH = if (chip.visibility != GONE) chip.measuredHeight else 0
+            titleWidth = 0
+            if (title.visibility != GONE) {
+                val text = title.text
+                val paint = title.paint
+                val maxContent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(text, paint)).toInt()
+                val minContent = text.toString().split(WHITESPACE).filter { it.isNotEmpty() }
+                    .maxOfOrNull { kotlin.math.ceil(paint.measureText(it)).toInt() } ?: 0
+                val room = avail - (if (chip.visibility != GONE) chip.measuredWidth else 0)
+                titleWidth = if (maxContent <= room) maxContent else maxOf(minContent, room)
+                title.measure(MeasureSpec.makeMeasureSpec(titleWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                contentH = maxOf(contentH, title.measuredHeight)
+            }
+            setMeasuredDimension(width, paddingTop + contentH + paddingBottom)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = r - l
+            val inner = b - t - paddingTop - paddingBottom
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            fun place(v: View, start: Int) {
+                val top = paddingTop + (inner - v.measuredHeight) / 2
+                val left = if (rtl) w - start - v.measuredWidth else start
+                v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            }
+            var x = paddingLeft
+            if (title.visibility != GONE) {
+                place(title, x)
+                // space-between: the chip at the end while there's room, else right after the name.
+                x = maxOf(x + titleWidth, w - paddingRight - chip.measuredWidth)
+            }
+            if (chip.visibility != GONE) place(chip, x)
+        }
+
+        private companion object {
+            val WHITESPACE = Regex("\\s+")
+        }
+    }
+
+    /**
+     * `.actions`: `display: flex; flex-wrap: wrap; justify-content: center; align-items: center`, each button with a
+     * 4 px margin. Buttons that don't fit on a line go to the next, each line centered: "Arm home" over "Arm away" in a
+     * 150 px card, where a row would squeeze them.
+     */
+    private class CenteredWrapRow(context: android.content.Context) : android.view.ViewGroup(context) {
+        private val lineOf = ArrayList<Int>()
+        private val lineWidths = ArrayList<Int>()
+        private val lineHeights = ArrayList<Int>()
+
+        override fun generateDefaultLayoutParams() = MarginLayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+        override fun checkLayoutParams(p: android.view.ViewGroup.LayoutParams?) = p is MarginLayoutParams
+        override fun generateLayoutParams(p: android.view.ViewGroup.LayoutParams?) = MarginLayoutParams(p)
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
+            val avail = if (bounded) width - paddingLeft - paddingRight else Int.MAX_VALUE
+            lineOf.clear(); lineWidths.clear(); lineHeights.clear()
+            var lineW = 0
+            var lineH = 0
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c.visibility == GONE) { lineOf += -1; continue }
+                val lp = c.layoutParams as MarginLayoutParams
+                c.measure(
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                    if (lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                )
+                val cw = c.measuredWidth + lp.leftMargin + lp.rightMargin
+                val ch = c.measuredHeight + lp.topMargin + lp.bottomMargin
+                if (lineW > 0 && lineW + cw > avail) {
+                    lineWidths += lineW; lineHeights += lineH
+                    lineW = 0; lineH = 0
+                }
+                lineOf += lineWidths.size
+                lineW += cw
+                lineH = maxOf(lineH, ch)
+            }
+            if (lineW > 0) { lineWidths += lineW; lineHeights += lineH }
+            val contentW = (lineWidths.maxOrNull() ?: 0) + paddingLeft + paddingRight
+            val w = when (MeasureSpec.getMode(widthMeasureSpec)) {
+                MeasureSpec.EXACTLY -> width
+                MeasureSpec.AT_MOST -> minOf(width, contentW)
+                else -> contentW
+            }
+            setMeasuredDimension(w, paddingTop + lineHeights.sum() + paddingBottom)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val inner = r - l - paddingLeft - paddingRight
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            var line = -1
+            var x = 0
+            var y = paddingTop
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                val at = lineOf.getOrElse(i) { -1 }
+                if (c.visibility == GONE || at < 0) continue
+                if (at != line) {
+                    if (line >= 0) y += lineHeights[line]
+                    line = at
+                    x = paddingLeft + (inner - lineWidths[at]) / 2
+                }
+                val lp = c.layoutParams as MarginLayoutParams
+                val top = y + (lineHeights[at] - c.measuredHeight - lp.topMargin - lp.bottomMargin) / 2 + lp.topMargin
+                val start = x + lp.leftMargin
+                val left = if (rtl) (r - l) - start - c.measuredWidth else start
+                c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
+                x += c.measuredWidth + lp.leftMargin + lp.rightMargin
+            }
         }
     }
 
@@ -977,15 +1113,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     private fun render(s: EntityState?) {
         // HA's hui-alarm-panel-card: formatEntityName, the device and entity names when no `name` is set.
-        titleView.text = config.name(s) ?: s?.displayName ?: "Alarm"
-        // `.card-header { display: flex; justify-content: space-between }`: an empty name leaves no text in the header,
-        // so the state chip is its only item and sits at its start.
-        val named = titleView.text.isNotEmpty()
-        if ((titleView.visibility == VISIBLE) != named) {
-            titleView.visibility = if (named) VISIBLE else GONE
-            // Through setLayoutParams: a start margin changed in place isn't resolved into the left margin LinearLayout reads.
-            chip.layoutParams = (chip.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (named) ctx.px(8f) else 0 }
+        val title = config.name(s) ?: s?.displayName ?: "Alarm"
+        if (titleView.text.toString() != title) {
+            titleView.text = title
+            if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f)
         }
+        // `.card-header { display: flex; justify-content: space-between }`: an empty name leaves no text in the header,
+        // so the state chip is its only item and sits at its start ([AlarmHeader]).
+        val named = title.isNotEmpty()
+        if ((titleView.visibility == VISIBLE) != named) titleView.visibility = if (named) VISIBLE else GONE
         val state = s?.state ?: "unknown"
         chipLabel.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it != state } ?: stateLabel(state)
         chipIcon.setIcon(stateIcon(state), 0xFFFFFFFF.toInt())
@@ -1017,7 +1153,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 isClickable = s != null && !s.isUnavailable
                 isEnabled = isClickable
             }
-            actionsRow.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
+            actionsRow.addView(b, MarginLayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
                 setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f))
             })
         }
