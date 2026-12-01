@@ -566,6 +566,19 @@ internal class CardHeaderRow(
     private var titleWidth = 0
     private var linkInRow = true
 
+    /**
+     * The link's top in the title's first line box, px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
+     * with `vertical-align: middle` in the link's line, which is the title's: its middle sits half the font's x-height
+     * above the baseline. For HA's 24 px Roboto in a 28.8 px line that's 4.3 px down, where centering the 24 px icon in
+     * the line puts it at 2.4 px, a device pixel or two high.
+     */
+    private fun linkTopInLine(): Float {
+        val baseline = title.baseline.takeIf { it >= 0 } ?: return (firstLine - linkSize) / 2f
+        val x = android.graphics.Path().also { title.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+        val bounds = android.graphics.RectF().also { @Suppress("DEPRECATION") x.computeBounds(it, true) }
+        return baseline + bounds.top / 2f - linkSize / 2f
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measureText()
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -585,7 +598,7 @@ internal class CardHeaderRow(
         fun x(start: Int, width: Int) = if (rtl) w - start - width else start
         title.layout(x(paddingLeft, titleWidth), paddingTop, x(paddingLeft, titleWidth) + titleWidth, paddingTop + title.measuredHeight)
         val linkStart = if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth
-        val top = paddingTop + if (centerLink) (title.measuredHeight - linkSize) / 2 else (firstLine - linkSize) / 2
+        val top = paddingTop + if (centerLink) (title.measuredHeight - linkSize) / 2 else Math.round(linkTopInLine())
         link.layout(x(linkStart, linkSize), top, x(linkStart, linkSize) + linkSize, top + linkSize)
     }
 }
