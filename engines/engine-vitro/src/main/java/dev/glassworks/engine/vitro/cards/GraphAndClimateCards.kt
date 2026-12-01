@@ -848,6 +848,9 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private val dialFrame = FrameLayout(ctx.context)
     private var showModes = false
 
+    /** The title's gravity now: centered, or from the start while the name overflows ([measureCard]). */
+    private var shownTitleGravity = Gravity.CENTER
+
     /** The title row (`p.title`, 8 px above and below a 32 px line); [setTitle] sizes it. */
     private val header = FrameLayout(ctx.context)
 
@@ -875,6 +878,15 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val w = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            // `.title { text-align: center; text-overflow: ellipsis }`: a name that overflows its line isn't centered
+            // but starts at the line's start, as any overflowing line does, cut with "…" after the last letter that fits.
+            val titleRoom = w - 2 * ctx.px(12f) - 2 * ctx.px(18f)
+            val titleGravity = if (titleView.paint.measureText(titleView.text.toString()) > titleRoom) Gravity.START or Gravity.CENTER_VERTICAL
+                else Gravity.CENTER
+            if (titleGravity != shownTitleGravity) {
+                shownTitleGravity = titleGravity
+                titleView.gravity = titleGravity
+            }
             val fixed = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
             val bar = if (showModes) ctx.px(66f) else 0
             val containerH = if (fixed) {
