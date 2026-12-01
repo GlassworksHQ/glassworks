@@ -1566,6 +1566,11 @@ $themeCss</style>
 /* The island is the card's whole page, with no HA header above it: a card that takes var(--header-height) off the
    viewport's height fills it, as in HA's kiosk view (the header hidden, its height 0). */
 :root { --header-height: 0px; }
+/* HA's root font size (frontend 20261125.1, src/resources/theme/typography.globals.ts: `html { font-size: 14px }`),
+   which its variables only copy (ha-root-vars.json holds no plain property), and its page's text-size-adjust
+   (src/html/index.html.template). A card's `rem` and every em it inherits from the page are HA's 14 px, not the
+   browser's 16: clock-weather-card's 4rem clock, mini-media-player's and bar-card's em rows drew 16/14 too big. */
+html { font-size: 14px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
    smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
 html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
@@ -1657,40 +1662,116 @@ if (!customElements.get('home-assistant') && !customElements.get('hc-main')) {
   const addMain = () => { if (!document.querySelector('hc-main')) document.body.appendChild(document.createElement('hc-main')); };
   if (document.body) addMain(); else document.addEventListener('DOMContentLoaded', addMain);
 }
+// HA's ha-svg-icon (frontend 20261125.1, src/components/ha-svg-icon.ts): its look on :host in its own shadow root, so
+// a card's own rule for it wins as over HA's, and its `<svg><g><path class="primary-path">` there. A path set later
+// goes into the same g, also once a card has moved that g into an svg of its own: modern-circular-gauge takes it out
+// of ha-state-icon > ha-icon > ha-svg-icon's shadow roots and draws it in its gauge, and Lit keeps HA's path in it.
+if (!customElements.get('ha-svg-icon')) {
+  const SVG_ICON_CSS = ':host{display:var(--ha-icon-display,inline-flex);align-items:center;justify-content:center;' +
+    'position:relative;vertical-align:middle;fill:var(--icon-primary-color,currentcolor);' +
+    'width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}' +
+    'svg{width:100%;height:100%;pointer-events:none;display:block}' +
+    'path.primary-path{opacity:var(--icon-primary-opactity,1)}' +
+    'path.secondary-path{fill:var(--icon-secondary-color,currentcolor);opacity:var(--icon-secondary-opactity,0.5)}';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  customElements.define('ha-svg-icon', class extends HTMLElement {
+    static get observedAttributes() { return ['path']; }
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: 'open' });
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      svg.setAttribute('focusable', 'false');
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-hidden', 'true');
+      this._g = document.createElementNS(SVG_NS, 'g');
+      svg.appendChild(this._g);
+      this._svg = svg;
+      // The style goes last: Lit's styles are no child at all.
+      const style = document.createElement('style');
+      style.textContent = SVG_ICON_CSS;
+      root.append(svg, style);
+    }
+    connectedCallback() { vitroUpgrade(this, ['path', 'secondaryPath', 'viewBox']); this._render(); }
+    attributeChangedCallback() { this._render(); }
+    // `path` is a property and an attribute, `secondaryPath` and `viewBox` properties only, as HA declares them.
+    set path(v) { this._path = v; this._render(); }
+    get path() { return this._path !== undefined ? this._path : (this.getAttribute('path') || undefined); }
+    set secondaryPath(v) { this._secondary = v; this._render(); }
+    get secondaryPath() { return this._secondary; }
+    set viewBox(v) { this._viewBox = v; this._render(); }
+    get viewBox() { return this._viewBox; }
+    _render() {
+      if (!this._svg) return;
+      this._svg.setAttribute('viewBox', this.viewBox || '0 0 24 24');
+      this._primary = this._part(this._primary, 'primary-path', this.path, null);
+      this._secondaryEl = this._part(this._secondaryEl, 'secondary-path', this.secondaryPath, this._primary);
+    }
+    // One of the g's paths: there only while it has data, the secondary after the primary, as HA's template renders them.
+    _part(el, cls, d, before) {
+      if (!d) { if (el) el.remove(); return null; }
+      if (!el) {
+        el = document.createElementNS(SVG_NS, 'path');
+        el.setAttribute('class', cls);
+        if (before && before.parentNode === this._g) before.after(el);
+        else if (cls === 'primary-path') this._g.insertBefore(el, this._g.firstChild);
+        else this._g.appendChild(el);
+      }
+      el.setAttribute('d', d);
+      return el;
+    }
+  });
+}
 if (!customElements.get('ha-icon')) {
-  const iconCache = new Map();
+  const iconPaths = new Map();
+  // The MDI icon an `icon` names, as HA's ha-icon reads it (frontend 20261125.1, src/components/ha-icon.ts _loadIcon,
+  // src/data/iconsets.ts MDI_PREFIXES): `prefix:name`, where mdi, hass, hassio and hademo all name an MDI icon
+  // (mini-graph-card asks for `hass:thermometer`).
+  const MDI_PREFIXES = ['mdi', 'hass', 'hassio', 'hademo'];
+  // HA's ha-icon (src/components/ha-icon.ts): `:host { fill: currentcolor }`, and in its shadow root an ha-svg-icon
+  // that gets the icon's path once it has loaded. No icon draws nothing (Bubble Card's button for an entity that
+  // doesn't exist leaves its icon empty: never a stand-in house). A prefix that isn't MDI's goes to a custom iconset
+  // or to iron-icon in HA, neither of which HA's page defines: nothing here either. A name with no prefix or nothing
+  // after it gets the ha-svg-icon with no path, as in HA.
   customElements.define('ha-icon', class extends HTMLElement {
     static get observedAttributes() { return ['icon']; }
-    connectedCallback() { this._render(); }
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host{fill:currentcolor}</style>';
+    }
+    connectedCallback() { vitroUpgrade(this, ['icon']); this._render(); }
     attributeChangedCallback() { this._render(); }
     set icon(v) { this.setAttribute('icon', v || ''); }
     get icon() { return this.getAttribute('icon') || ''; }
+    // Lit's: a card waits on it before it looks into the shadow root (modern-circular-gauge). It's drawn by then.
+    get updateComplete() { return Promise.resolve(true); }
     _render() {
-      // `--mdc-icon-size` as HA's ha-svg-icon takes it: live, where the icon sits. A value read once at the first render
-      // was often read before the card had slotted the icon (Mushroom's chip sets `0.5em` of its 36 px there), and
-      // the icon stayed at 24 px.
-      this.style.display = 'inline-flex';
-      this.style.alignItems = 'center';
-      this.style.justifyContent = 'center';
-      this.style.width = 'var(--mdc-icon-size, 24px)';
-      this.style.height = 'var(--mdc-icon-size, 24px)';
-      // HA's ha-icon draws nothing without an icon (Bubble Card's button for an entity that doesn't exist leaves its
-      // icon empty): never a stand-in house.
-      const name = (this.getAttribute('icon') || '').replace(/^mdi:/, '');
-      if (!name) { this.textContent = ''; return; }
-      const cached = iconCache.get(name);
-      if (cached) { this.innerHTML = cached; return; }
+      const icon = this.getAttribute('icon') || '';
+      if (icon === this._shown) return;
+      this._shown = icon;
+      const [prefix, name] = icon.split(':', 2);
+      const mdi = !prefix || !name || MDI_PREFIXES.includes(prefix);
+      if (!icon || !mdi) {
+        if (this._svgIcon) { this._svgIcon.remove(); this._svgIcon = null; }
+        return;
+      }
+      if (!this._svgIcon) {
+        this._svgIcon = document.createElement('ha-svg-icon');
+        this.shadowRoot.insertBefore(this._svgIcon, this.shadowRoot.firstChild);
+      }
+      const target = this._svgIcon;
+      // A new icon drops the old path at once, as HA's willUpdate does.
+      target.path = (prefix && name && iconPaths.get(name)) || undefined;
+      if (!prefix || !name || iconPaths.has(name)) return;
       fetch('/__vitro/icon/' + encodeURIComponent(name))
         .then((r) => r.ok ? r.text() : '')
         .then((svg) => {
-          if (svg) {
-            // Filled as HA's ha-svg-icon fills it: `--icon-primary-color` when set (Bubble Card sets it on its buttons
-            // row, over the play button's own color), else the text color.
-            const styled = svg.replace('<svg ', '<svg style="width:100%;height:100%;fill:var(--icon-primary-color,currentColor)" ');
-            iconCache.set(name, styled);
-            // Only while this element still asks for that icon: a later one may already be drawn.
-            if ((this.getAttribute('icon') || '').replace(/^mdi:/, '') === name) this.innerHTML = styled;
-          }
+          const m = /\sd="([^"]*)"/.exec(svg);
+          if (!m || !m[1]) return;
+          iconPaths.set(name, m[1]);
+          // Only while this element still asks for that icon: a later one may already be drawn.
+          if (this._shown === icon && this._svgIcon === target) target.path = m[1];
         })
         .catch(() => {});
     }
@@ -1751,16 +1832,17 @@ vitroDefine('ha-state-icon', class extends HTMLElement {
     const domain = st.entity_id ? String(st.entity_id).split('.')[0] : '';
     return VITRO_DOMAIN_ICONS[domain] || 'mdi:bookmark';
   }
+  // As HA's (src/components/ha-state-icon.ts): no style of its own, and its ha-icon in its own shadow root, where a
+  // card that draws the icon itself looks for it (modern-circular-gauge: ha-state-icon > ha-icon > ha-svg-icon > svg).
   _render() {
     if (!this.isConnected) return;
-    this.style.display = 'inline-flex';
+    const root = this.shadowRoot || this.attachShadow({ mode: 'open' });
     const icon = this._resolve();
-    if (!icon) { this.textContent = ''; return; }
-    let inner = this.firstElementChild;
-    if (!inner || inner.localName !== 'ha-icon') {
-      this.textContent = '';
+    let inner = root.firstElementChild;
+    if (!icon) { if (inner) inner.remove(); return; }
+    if (!inner) {
       inner = document.createElement('ha-icon');
-      this.appendChild(inner);
+      root.appendChild(inner);
     }
     if (inner.getAttribute('icon') !== icon) inner.setAttribute('icon', icon);
   }
@@ -1918,31 +2000,6 @@ vitroDefine('ha-relative-time', class extends HTMLElement {
   _render() {
     const v = this.datetime;
     this.textContent = v === null || v === undefined || v === '' ? '' : vitroRelativeTime(v);
-  }
-});
-// HA's ha-svg-icon: an MDI `path` (a property or attribute) in a 24 x 24 viewBox, `--mdc-icon-size` square.
-vitroDefine('ha-svg-icon', class extends HTMLElement {
-  static get observedAttributes() { return ['path']; }
-  connectedCallback() { vitroUpgrade(this, ['path']); this._render(); }
-  attributeChangedCallback() { this._render(); }
-  set path(v) { this._path = v || ''; this._render(); }
-  get path() { return this._path || this.getAttribute('path') || ''; }
-  _render() {
-    if (!this.isConnected) return;
-    this.style.display = 'inline-flex';
-    this.style.width = 'var(--mdc-icon-size, 24px)';
-    this.style.height = 'var(--mdc-icon-size, 24px)';
-    const ns = 'http://www.w3.org/2000/svg';
-    let svg = this.firstElementChild;
-    if (!svg || svg.localName !== 'svg') {
-      this.textContent = '';
-      svg = document.createElementNS(ns, 'svg');
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.style.cssText = 'width:100%;height:100%;fill:var(--icon-primary-color,currentColor)';
-      svg.appendChild(document.createElementNS(ns, 'path'));
-      this.appendChild(svg);
-    }
-    svg.firstElementChild.setAttribute('d', this.path);
   }
 });
 // HA's action-handler (action-handler-directive.ts), which cards bind their gestures to (Mushroom-style cards look it up
