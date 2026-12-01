@@ -127,6 +127,28 @@ class CoreCardParityTest {
         label(false, "Disarm").let { assertEquals(0xFFB30532.toInt(), it.currentTextColor); assertEquals(0xFFFFDEDC.toInt(), fill(it)) }
     }
 
+    @Test
+    fun alarmKeypadDigitsSitUnderTheirKeysFill() {
+        // ha-control-button's fill is `.button::before`, positioned, so HA paints it over the digit: on the dark theme
+        // the 20% `--disabled-color` (#464646) takes `--primary-text-color` (225) to 194.
+        put("alarm_control_panel.house", "disarmed", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        val card = show(AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house"}"""))))
+        val key = all(card).filterIsInstance<TextView>().single { it.text.toString() == "1" }.parent as View
+        val bmp = android.graphics.Bitmap.createBitmap(key.width, key.height, android.graphics.Bitmap.Config.ARGB_8888)
+        key.draw(android.graphics.Canvas(bmp))
+        var brightest = 0
+        for (y in 0 until bmp.height) for (x in 0 until bmp.width) brightest = maxOf(brightest, android.graphics.Color.green(bmp.getPixel(x, y)))
+        assertEquals(194f, brightest.toFloat(), 3f)
+        // The clear key is disabled until a code is entered, then `.clear`'s red.
+        val clear = all(card).single { it.contentDescription?.toString() == dev.glassworks.engine.vitro.data.HaText.ui("ui.card.alarm_control_panel.clear_code") }
+        val x = all(clear).filterIsInstance<MdiIconView>().single()
+        assertFalse(clear.isEnabled)
+        assertEquals(ctx().theme.disabledTextColor, x.tintColor)
+        key.performClick()
+        assertTrue(clear.isEnabled)
+        assertEquals(0xFFF44336.toInt(), x.tintColor)
+    }
+
     // ------------------------------------------------------------------ entity card
 
     @Test

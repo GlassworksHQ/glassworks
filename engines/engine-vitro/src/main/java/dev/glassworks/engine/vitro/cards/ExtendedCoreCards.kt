@@ -847,6 +847,14 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         visibility = GONE
     }
     private val code = StringBuilder()
+
+    /** The clear key ([renderClearKey]): its icon, its disabled and `.clear` fills, and the key once built. */
+    private val clearIcon = MdiIconView(ctx.context)
+    private val clearFill = TileCardView.featureFill(ctx).apply { cornerRadius = 28f * ctx.dp }
+    private val clearRed = ThemeResolver.parseColor(ctx.theme.vars["red-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+        ?: 0xFFF44336.toInt()
+    private val clearRedFill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp; setColor(CardSurface.withAlpha(clearRed, 0.2f)) }
+    private var clearKey: KeyFrame? = null
     private val armStates: List<String> = readStates(config.raw.optJSONArray("states"))
 
     /**
@@ -893,17 +901,19 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             row.forEachIndexed { cIdx, key ->
                 val b: View = when (key) {
                     "" -> View(ctx.context)
-                    KEY_CLEAR -> FrameLayout(ctx.context).apply {
-                        addView(MdiIconView(ctx.context).apply { setIcon("mdi:close", ctx.theme.disabledTextColor) },
-                            LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+                    KEY_CLEAR -> KeyFrame(ctx.context, clearFill).apply {
+                        clearKey = this
+                        // `.button ::slotted(*) { opacity: 0.95 }`: the icon is a slotted element (a digit is a text node).
+                        addView(clearIcon.apply { alpha = 0.95f }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                     }
-                    else -> extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-                        text = key
-                        gravity = Gravity.CENTER
+                    else -> KeyFrame(ctx.context, TileCardView.featureFill(ctx).apply { cornerRadius = 28f * ctx.dp }).apply {
+                        addView(extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                            text = key
+                            gravity = Gravity.CENTER
+                        }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
                     }
                 }
                 if (key.isNotEmpty()) {
-                    b.background = TileCardView.featureFill(ctx).apply { cornerRadius = 28f * ctx.dp }
                     b.isClickable = true
                     b.contentDescription = if (key == KEY_CLEAR) HaText.ui("ui.card.alarm_control_panel.clear_code") else key
                     b.setOnClickListener { onKey(key) }
@@ -913,6 +923,33 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             }
             keypad.addView(r, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (rIdx > 0) topMargin = ctx.px(16f) })
         }
+    }
+
+    /**
+     * An `ha-control-button`: its fill is `.button::before`, `position: absolute` with no z-index, so HA paints it over the
+     * button's own content, the digit or the icon (ha-control-button.ts, its styles): a digit in `--primary-text-color`
+     * reads 194, not 225, under the dark theme's 20% `--disabled-color` (as [HaSelectMenuBox]'s fill does). The ripple,
+     * the foreground, still draws over both.
+     */
+    private class KeyFrame(context: android.content.Context, var fill: android.graphics.drawable.Drawable) : FrameLayout(context) {
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            fill.setBounds(0, 0, width, height)
+            fill.draw(canvas)
+        }
+    }
+
+    /**
+     * HA's clear key: `disabled` while no code is entered (`--disabled-text-color` on the 20% `--disabled-color`), else
+     * `.clear`'s `--red-color` for its icon and its 20% fill.
+     */
+    private fun renderClearKey() {
+        val enabled = code.isNotEmpty()
+        clearIcon.setIcon("mdi:close", if (enabled) clearRed else ctx.theme.disabledTextColor)
+        val key = clearKey ?: return
+        key.fill = if (enabled) clearRedFill else clearFill
+        key.isEnabled = enabled
+        key.invalidate()
     }
 
     private fun onKey(key: String) {
@@ -925,6 +962,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     }
 
     private fun renderCode() {
+        renderClearKey()
         // The label floats to the top of the field once there's a code, as the input's label does.
         val empty = code.isEmpty()
         codeView.text = "•".repeat(code.length)
