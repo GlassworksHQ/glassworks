@@ -63,7 +63,8 @@
     "height": 800
   },
   "boot": {
-    "androidApi": 30
+    "androidApi": 30,
+    "splash": "rockchip-rsce"
   },
   "abis": ["arm64-v8a", "armeabi-v7a"],
   "specs": [

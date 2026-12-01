@@ -44,6 +44,11 @@ class FramesTest(unittest.TestCase):
         self.assertIsNone(from_frame("aqara-s1-plus").rotate)
         self.assertEqual(from_frame("aqara-s1-plus").panel, (1440, 720))
 
+    def test_shelly_xl_has_a_rockchip_splash(self):
+        # the stock logo.bmp in the boot image's RSCE container, read 2026-11-30 (research/rsce-splash.md)
+        t = from_frame("shelly-wall-display-xl")
+        self.assertEqual((t.screen, t.splash, t.rotate), ((1280, 800), "rockchip-rsce", None))
+
     def test_only_the_mirror_builds_a_compact_animation(self):
         # stock 1.24.0's /system/media/bootanimation.zip is 22,901 bytes (read 2026-11-24)
         self.assertEqual(from_frame("lululemon-mirror").compact_budget, 22901)
@@ -62,9 +67,14 @@ class TargetTest(unittest.TestCase):
                    {"zip_budget": True}, {"android_api": True}, {"width": True}, {"name": " "},
                    {"splash": "allwinner-boot-resource", "height": 722}, {"rotate": 180}, {"rotate": "90"},
                    {"rotate": 90, "splash": "allwinner-boot-resource"},
-                   {"compact_budget": 0}, {"compact_budget": True}, {"compact_budget": "22901"}):
+                   {"compact_budget": 0}, {"compact_budget": True}, {"compact_budget": "22901"},
+                   {"rotate": 90, "splash": "rockchip-rsce"}, {"splash": "rockchip"}):
             with self.subTest(**kw), self.assertRaises(ValueError):
                 Target(**{"name": "X", "width": 1440, "height": 720, **kw})
+
+    def test_a_rockchip_splash_takes_any_height(self):
+        # RLE8 rows carry no padding, so the Allwinner multiple-of-4 rule doesn't apply
+        self.assertEqual(Target("X", 1280, 802, splash="rockchip-rsce").height, 802)
 
     def test_frame_json_without_display(self):
         with tempfile.TemporaryDirectory() as d:

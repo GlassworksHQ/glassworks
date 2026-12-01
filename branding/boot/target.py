@@ -13,9 +13,12 @@ A target comes from a frame's design data (`frames/<id>/design/frame.json`):
     androidApi   Android's API level. Frames are trimmed (trim.txt) only from 25 (Android 7.1), the
                  first version whose player reads it. Without it, frames are full screen, which
                  every version plays.
-    splash       The bootloader splash format, or absent for none. Only "allwinner-boot-resource"
-                 exists: the landscape picture rotated 90 degrees clockwise, as a 24-bit BMP of
-                 exactly the stock file's size (the S1's BOOTLOGO.BMP).
+    splash       The bootloader splash format, or absent for none:
+                   "allwinner-boot-resource": the landscape picture rotated 90 degrees clockwise, as a
+                   24-bit BMP of exactly the stock file's size (the S1's BOOTLOGO.BMP).
+                   "rockchip-rsce": the landscape picture rotated 90 degrees clockwise, as an 8-bit
+                   RLE8 BMP of the whole panel, for Rockchip U-Boot's logo.bmp and logo_kernel.bmp
+                   in the boot image's resource container (Kiln's replaceBootRsceLogos).
     zipBudget    The largest bootanimation.zip the frame takes, in bytes, e.g. when it rides in the
                  boot image. Absent = no limit.
     rotate       90 or 270: the boot animation plays in the panel's own framebuffer, not in the
@@ -38,7 +41,7 @@ from typing import Optional
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 TRIM_API = 25                       # Android 7.1: BootAnimation.cpp reads trim.txt from here on
-SPLASHES = ("allwinner-boot-resource",)
+SPLASHES = ("allwinner-boot-resource", "rockchip-rsce")
 
 # The design's reference page lays the screen out at 960x480 CSS px.
 REF_VIEWPORT = (960, 480)
