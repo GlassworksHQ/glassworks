@@ -122,6 +122,43 @@ class ChartLegendTest {
     }
 
     @Test
+    fun aNarrowCardsEntryKeepsItsValueAndShortensItsName() {
+        // A 150 px card's legend is 116 px: `li { overflow: hidden }` lets the entry shrink to it, and only the name
+        // gives way (the value is `flex-shrink: 0`), with one entry or several.
+        for (items in listOf(listOf(LegendItem("a", "Living room", 0, "1,017 hPa")),
+            listOf(LegendItem("a", "Living room", 0, "1,017 hPa"), LegendItem("b", "Bedroom", 0, "1,017 hPa")))) {
+            val ctx = ctx()
+            val legend = ChartLegendView(ctx)
+            legend.setItems(items)
+            legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(116 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            val entry = legend.getChildAt(0) as ViewGroup
+            val value = entry.getChildAt(2) as TextView
+            assertEquals("1,017 hPa", value.text.toString())
+            assertTrue("value ${value.width} px of ${value.paint.measureText("1,017 hPa")}", value.width >= Math.floor(value.paint.measureText("1,017 hPa").toDouble()).toInt())
+            assertTrue("entry ${entry.width} px", entry.right <= legend.width)
+        }
+    }
+
+    @Test
+    fun aListUnderFourHundredFiftyPixelsFitsThreeRows() {
+        // LegendFitController: NARROW_MAX_ROWS (3) under NARROW_WIDTH (450 px), so a 150 px card's 116 px list shows
+        // the statistics graph's three one-entry rows whole, where two rows held one entry and "More (2)".
+        val ctx = ctx()
+        val legend = ChartLegendView(ctx)
+        legend.setItems(listOf("min", "mean", "max").map { LegendItem(it, "Living room ($it)", 0, null) })
+        legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(116 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+        val texts = shownTexts(legend)
+        assertEquals(listOf("Living room (min)", "Living room (mean)", "Living room (max)"), texts)
+        // A fourth entry: two rows of entries, the chip on the third.
+        legend.setItems(listOf("min", "mean", "max", "sum").map { LegendItem(it, "Living room ($it)", 0, null) })
+        legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(116 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+        assertEquals(listOf("Living room (min)", "Living room (mean)", "More (2)"), shownTexts(legend))
+    }
+
+    @Test
     fun aNameShrinksToWhatItsValueLeavesInThreeHundredPixels() {
         val ctx = ctx()
         val legend = ChartLegendView(ctx)

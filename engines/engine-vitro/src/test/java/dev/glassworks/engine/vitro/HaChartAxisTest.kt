@@ -97,6 +97,47 @@ class HaChartAxisTest {
         assertFalse(texts.toString(), "Nov 1" in texts)
     }
 
+    /** The x of each vertical 5 px tick under the lowest grid line in the divider strokes of [scene], and that line's y. */
+    private fun timeTickXs(scene: dev.glassworks.engine.vitro.cards.ChartScene, divider: Int): List<Float> {
+        val pts = scene.strokes.filter { it.color == divider }.flatMap { st ->
+            val raw = st.path.approximate(0.1f)
+            (raw.indices step 3).map { raw[it + 1] to raw[it + 2] }
+        }
+        val bottom = pts.maxOf { it.second }
+        return pts.filter { it.second == bottom }.map { it.first }.distinct().sorted()
+    }
+
+    @Test
+    fun aTickShowsOnlyUnderALabelDrawn() {
+        // ECharts hides the tick of every label its overlap rules hid (syncLabelIgnoreToMajorTicks): the extent's
+        // ends, whose labels aren't nice, and each label hideOverlap dropped.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
+            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end },
+        )
+        val divider = ctx.theme.dividerColor
+        val xs = DoubleArray(721) { start + it * 3_600_000.0 }
+        val ys = DoubleArray(721) { 21.5 + 1.8 * kotlin.math.sin(it / 3.0) }
+        val spec = LineChartSpec(listOf(ChartLine(xs, ys, Color.BLUE)), start, end, "°C", 233f, true, minInterval = ECharts.DAY,
+            labelMinutes = (end - start) / 60_000.0)
+        val line = HaLineChart.scene(spec, 324f, ctx)
+        val lineLabels = line.texts.filter { it.cy == line.texts.maxOf { t -> t.cy } }
+        assertTrue(lineLabels.size < ECharts.timeTicks(start, end, minInterval = ECharts.DAY).size)
+        assertEquals(lineLabels.map { ECharts.subPixel(it.x.toDouble(), 1f) }.sorted(), timeTickXs(line, divider))
+
+        // The timeline over a day: one tick under each label, none at either end of the bar.
+        val dayStart = end - 24 * 3_600_000L
+        val row = dev.glassworks.engine.vitro.cards.TimelineRow("binary_sensor.occupancy", "Occupancy",
+            listOf(dev.glassworks.engine.vitro.cards.TimelineState("off", "Off", dayStart.toDouble())))
+        val timeline = dev.glassworks.engine.vitro.cards.HaTimelineChart.scene(listOf(row), emptyMap(), dayStart, end, 0f, 292f, ctx)
+        val timeLabels = timeline.texts.filter { it.cy == timeline.texts.maxOf { t -> t.cy } }
+        assertTrue(timeLabels.isNotEmpty())
+        assertEquals(timeLabels.map { ECharts.subPixel(it.x.toDouble(), 1f) }.sorted(), timeTickXs(timeline, divider))
+    }
+
     @Test
     fun aHistoryStepLineLandsWhereHasCanvasDrawsIt() {
         // A pressure that reads 1013, 1014 at 10:50, 1013 again at 11:40, on the history graph's chart (466 x 233 CSS px,
