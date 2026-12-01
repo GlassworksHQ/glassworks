@@ -25,8 +25,20 @@ import kotlin.math.sqrt
  *   clipped badge or a wrong icon keeps the mean color of a square ([PixelDiff.region]) but not its shape.
  */
 object ParityGates {
-    /** Ink share: the most of the ink that may differ (after the 1 px shift tolerance). */
-    const val MAX_INK_SHARE = 0.05
+    /**
+     * Ink share: the most of the ink that may differ (after the 1 px shift tolerance). Calibrated on the full device run
+     * of 2026-11-29 (6,193 cards at four widths): the edges of the same icon, rasterized by Gecko from HA's SVG and by
+     * Android from its vector path, reach about 15% of a narrow card's ink with nothing else different; a wrong color
+     * that small is the region gate's ([MAX_REGION]), a wrong shape [MIN_SSIM]'s.
+     */
+    const val MAX_INK_SHARE = 0.15
+
+    /**
+     * The worst small region's color distance (ParityDiff's region: a 16 CSS px square's mean color, pixelmatch's YIQ,
+     * 0 to 1, with Vitro's square up to 2 px away). A mean over a square ignores antialiasing but not a color: an icon
+     * blue where HA's is grey.
+     */
+    const val MAX_REGION = 0.10
 
     /** A text run's weight (ink per column) and width may differ by this much, as a ratio of the web side's. */
     const val MAX_WEIGHT = 0.06
@@ -35,8 +47,12 @@ object ParityGates {
     /** A run's width may always differ by this many CSS px: one glyph's rounding on a short run ("On"). */
     const val MIN_WIDTH_SLACK_CSS = 1.5
 
-    /** The worst ink square's SSIM may not fall below this. */
-    const val MIN_SSIM = 0.80
+    /**
+     * The worst ink square's SSIM may not fall below this. On the 2026-11-29 full device run the squares split in two:
+     * a shape that differs (a missing badge, another icon) scores under 0.2 (910 cards), the same shape antialiased by
+     * two engines 0.6 and up, and only 131 cards fall between 0.2 and 0.5.
+     */
+    const val MIN_SSIM = 0.50
 
     /** Luma variance under which a square is flat on both sides, and [worstSsim] skips it (a standard deviation of 8 of 255). */
     const val FLAT_VARIANCE = 64.0

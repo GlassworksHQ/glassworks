@@ -1,7 +1,8 @@
 """python3 -m unittest discover -s tools/vitro-parity/test
 
-The parity issue reporter (report_issues.py): families, dedupe against open.json and the reporter's markers, the dry
-run's output and what --apply asks gh for. gh is test/fake_gh.py: no network."""
+The parity issue reporter (report_issues.py): families, dedupe against open.json, device-known.json and the reporter's
+markers, the dry run's output and what --apply asks gh for. gh is test/fake_gh.py: no network. The host's findings
+are structural (bounds, font, texts, card count): its pixels are never judged."""
 import argparse
 import contextlib
 import io
@@ -47,8 +48,8 @@ def host(case, pixel=0.01, region=0.05, bounds=0.0, font=0.0, missing=(), status
             "reasons": [], "image": f"img/committed/{frame}/{case}.png"}
 
 
-def device_card(case, ink=0.0, ssim=0.95, weight=0.0, width=0.0, problems=(), status="regression"):
-    return {"case": case, "status": status, "device": {"pixel": 0.0, "ink": ink, "region": 0.0, "ssim": ssim, "weight": weight, "weightText": "On",
+def device_card(case, ink=0.0, ssim=0.95, weight=0.0, width=0.0, problems=(), status="regression", at="w320"):
+    return {"case": case, "width": at, "status": status, "device": {"pixel": 0.0, "ink": ink, "region": 0.0, "ssim": ssim, "weight": weight, "weightText": "On",
                                      "width": width, "widthText": "Kitchen", "textProblems": list(problems), "size": 0}}
 
 
@@ -65,7 +66,7 @@ def read(path):
 class Fixture:
     """A corpus (corpus/*.json, open.json) and report folders in a temporary directory, and a fake gh."""
 
-    def __init__(self, d, open_json=None, issues=()):
+    def __init__(self, d, open_json=None, issues=(), device_known=None):
         self.d = d
         self.corpus = os.path.join(d, "parity")
         os.makedirs(os.path.join(self.corpus, "corpus"))
@@ -74,6 +75,9 @@ class Fixture:
         self.open_json = os.path.join(self.corpus, "open.json")
         with open(self.open_json, "w") as fh:
             fh.write(json.dumps({"_comment": "x", **(open_json or {})}, indent=1) + "\n")
+        self.device_known = os.path.join(self.corpus, "device-known.json")
+        if device_known is not None:
+            write(self.device_known, json.dumps({"_comment": "x", **device_known}, indent=1) + "\n")
         self.gh = os.path.join(d, "gh")
         os.makedirs(self.gh)
         write(os.path.join(self.gh, "issues.json"), json.dumps(list(issues)))
@@ -89,13 +93,14 @@ class Fixture:
         return rd
 
     def device_report(self, cards, name="device"):
-        rd = os.path.join(self.d, name, "shard0", "s1")
-        os.makedirs(os.path.join(rd, "img"))
+        rd = os.path.join(self.d, name, "shard0")
         results = []
         for c in cards:
-            write(os.path.join(rd, "img", c["case"] + ".png"), b"png")
-            results.append({"frame": "s1", "case": c["case"], "status": c.pop("status", "regression"), "reasons": [], "image": f"img/{c['case']}.png"})
-        write(os.path.join(rd, "report.json"), json.dumps({"frame": "s1", "results": results, "cards": cards, "skipped": {}}))
+            os.makedirs(os.path.join(rd, "img", c["width"]), exist_ok=True)
+            write(os.path.join(rd, "img", c["width"], c["case"] + ".png"), b"png")
+            results.append({"width": c["width"], "case": c["case"], "status": c.pop("status", "regression"), "reasons": [],
+                            "image": f"img/{c['width']}/{c['case']}.png"})
+        write(os.path.join(rd, "report.json"), json.dumps({"source": "device", "results": results, "cards": cards, "skipped": {}}))
         return os.path.join(self.d, name)
 
     def run(self, *args):
@@ -113,9 +118,8 @@ class Fixture:
         return [c for c in calls if verb is None or c["args"][:2] == ["issue", verb]]
 
 
-def entry(issue, pixel=0.05, region=0.05, bounds=0.0, missing=0):
-    return {"owner": "#799", "issue": issue, "pixel": pixel, "bounds": bounds, "font": 0, "missingText": missing,
-            "region": region, "reason": "made up"}
+def entry(issue, bounds=0.0, missing=0):
+    return {"owner": "#799", "issue": issue, "bounds": bounds, "font": 0, "missingText": missing, "reason": "made up"}
 
 
 class FamilyTest(unittest.TestCase):
@@ -131,69 +135,88 @@ class FamilyTest(unittest.TestCase):
         return {f.key: sorted(f.cases) for f in R.families(fs, self.fx.corpus)}
 
     def test_same_card_check_and_band_is_one_family(self):
-        fams = self.fams([host("tile-a", pixel=0.03), host("tile-b", pixel=0.035), host("tile-far", pixel=0.30),
-                          host("glance-a", pixel=0.03)])
-        self.assertEqual(fams["host · native · tile · pixels · slight"], ["s1/tile-a", "s1/tile-b"])
-        self.assertEqual(fams["host · native · tile · pixels · far"], ["s1/tile-far"])
-        self.assertEqual(fams["host · native · glance · pixels · slight"], ["s1/glance-a"])
+        fams = self.fams([host("tile-a", bounds=3.0), host("tile-b", bounds=3.5), host("tile-far", bounds=30.0),
+                          host("glance-a", bounds=3.0)])
+        self.assertEqual(fams["host · native · tile · bounds · slight"], ["s1/tile-a", "s1/tile-b"])
+        self.assertEqual(fams["host · native · tile · bounds · far"], ["s1/tile-far"])
+        self.assertEqual(fams["host · native · glance · bounds · slight"], ["s1/glance-a"])
 
-    def test_a_missing_text_or_card_outranks_the_pixels(self):
-        fams = self.fams([host("tile-a", pixel=0.30, missing=["On"]), host("tile-b", pixel=0.30, slots=(1, 0))])
+    def test_the_host_never_files_pixels(self):
+        # How a card looks is the device run's: a host result past every old pixel and region threshold is no finding.
+        self.assertEqual(self.fams([host("tile-a", pixel=0.9, region=0.9)]), {})
+
+    def test_a_missing_text_or_card_outranks_the_bounds(self):
+        fams = self.fams([host("tile-a", bounds=30.0, missing=["On"]), host("tile-b", bounds=30.0, slots=(1, 0))])
         self.assertIn("host · native · tile · texts · one", fams)
         self.assertIn("host · native · tile · cards · one", fams)
 
     def test_the_worst_check_by_its_threshold_names_the_family(self):
-        # region 0.35 is 3.5× its 0.10; pixels 3% is 1.5× its 2%: the region check names it.
-        fams = self.fams([host("tile-a", pixel=0.03, region=0.35)])
-        self.assertEqual(list(fams), ["host · native · tile · region · clear"])
+        # font 3.5 px is 3.5× its 1 px; bounds 3 px is 1.5× its 2 px: the font check names it.
+        fams = self.fams([host("tile-a", bounds=3.0, font=3.5)])
+        self.assertEqual(list(fams), ["host · native · tile · font · clear"])
 
     def test_island_cards_group_by_package_and_transitions_by_kind(self):
-        fams = self.fams([host("s-mushroom-light-x", pixel=0.03), host("s-mushroom-fan-y", pixel=0.03),
-                          host("s-bubble-x", pixel=0.03), host("t-tile-added-to-removed", missing=["Entity not found"]),
+        fams = self.fams([host("s-mushroom-light-x", bounds=3.0), host("s-mushroom-fan-y", bounds=3.0),
+                          host("s-bubble-x", bounds=3.0), host("t-tile-added-to-removed", missing=["Entity not found"]),
                           host("t-glance-added-to-removed", missing=["Entity not found"]),
-                          host("x-grid-island-cardmod-dark", pixel=0.03)])
-        self.assertEqual(fams["host · island · package:mushroom · pixels · slight"], ["s1/s-mushroom-fan-y", "s1/s-mushroom-light-x"])
-        self.assertIn("host · island · package:bubble · pixels · slight", fams)
+                          host("x-grid-island-cardmod-dark", bounds=3.0)])
+        self.assertEqual(fams["host · island · package:mushroom · bounds · slight"], ["s1/s-mushroom-fan-y", "s1/s-mushroom-light-x"])
+        self.assertIn("host · island · package:bubble · bounds · slight", fams)
         self.assertEqual(fams["host · native · transition:added-to-removed · texts · one"],
                          ["s1/t-glance-added-to-removed", "s1/t-tile-added-to-removed"])
-        self.assertIn("host · island · combo:grid-island:cardmod · pixels · slight", fams)
+        self.assertIn("host · island · combo:grid-island:cardmod · bounds · slight", fams)
         self.assertEqual(R.card_name("combo:horizontal-stack-tile:plain"), "Horizontal stack holding a tile")
         self.assertEqual(R.card_name("combo:grid-island:cardmod"), "Grid holding an island card with card_mod")
 
     def test_only_regressions_and_open_bugs_from_the_committed_corpus(self):
-        fams = self.fams([host("tile-a", pixel=0.03, status="drift"), host("tile-b", pixel=0.03, status="error"),
-                          host("tile-c", pixel=0.03, corpus="local"), host("glance-a", pixel=0.01)])
+        fams = self.fams([host("tile-a", bounds=3.0, status="drift"), host("tile-b", bounds=3.0, status="error"),
+                          host("tile-c", bounds=3.0, corpus="local"), host("glance-a", bounds=1.0)])
         self.assertEqual(fams, {})
 
     def test_device_gates(self):
         rd = self.fx.device_report([device_card("m-tile-dev", width=0.05), device_card("m-tile-dev2", width=0.04),
-                                    device_card("glance-a", ink=0.12, ssim=0.7, problems=["not in Vitro: “On”"])])
+                                    device_card("glance-a", ink=0.25, ssim=0.2, problems=["not in Vitro: “On”"])])
         fs, seen = R.load([rd], self.fx.corpus)
         self.assertEqual(seen["device"], 3)
         fams = {f.key: sorted(f.cases) for f in R.families(fs, self.fx.corpus)}
-        self.assertEqual(fams["device · all · all-cards · width · slight"], ["s1/m-tile-dev", "s1/m-tile-dev2"])
-        self.assertIn("device · native · glance · text-missing · one", fams)
+        self.assertEqual(fams["device · all · all-cards · width · slight"], ["w320/m-tile-dev", "w320/m-tile-dev2"])
+        self.assertIn("device · native · glance", fams)  # one family per card type on the device
+
+    def test_a_short_run_is_judged_by_its_own_weight_gate(self):
+        # “°C” (two glyphs) has a ±12% gate of its own: 10% heavier is no finding, 14% is.
+        light, heavy = device_card("tile-a", weight=0.10), device_card("tile-b", weight=0.14)
+        for c in (light, heavy):
+            c["device"].update(weightText="°C", weightTol=0.12)
+        fs, _ = R.load([self.fx.device_report([light, heavy])], self.fx.corpus)
+        self.assertEqual([f.key for f in fs], ["w320/tile-b"])
 
     def test_text_width_and_weight_group_across_card_types(self):
         # How the two engines set type, not one card: one family per check, source and band, listing the card types.
         rd = self.fx.device_report([device_card("m-tile-dev", width=0.05), device_card("glance-a", width=0.04),
                                     device_card("tile-a", weight=0.08), device_card("tile-b", width=0.12),
-                                    device_card("tile-c", ink=0.08)])
+                                    device_card("tile-c", ink=0.2)])
         fs, _ = R.load([rd], self.fx.corpus)
         fams = {f.key: f for f in R.families(fs, self.fx.corpus)}
         self.assertEqual(sorted(fams), ["device · all · all-cards · weight · slight", "device · all · all-cards · width · clear",
-                                        "device · all · all-cards · width · slight", "device · native · tile · ink · slight"])
+                                        "device · all · all-cards · width · slight", "device · native · tile"])
         width = fams["device · all · all-cards · width · slight"]
-        self.assertEqual(sorted(width.cases), ["s1/glance-a", "s1/m-tile-dev"])
+        self.assertEqual(sorted(width.cases), ["w320/glance-a", "w320/m-tile-dev"])
         self.assertEqual(R.title(width), "Vitro parity (device): text drawn slightly wider or narrower than HA's, across 2 card types")
         body, _ = R.issue_body(R.Action("file", width, new=width.sorted()), None, 20, 3)
         self.assertIn("**Card types** (2): Glance card (1), Tile card (1).", body)
 
     def test_titles_are_plain(self):
-        fs, _ = R.load([self.fx.host_report([host("tile-a", pixel=0.30), host("s-mushroom-fan-y", missing=["3 hours ago"])])], self.fx.corpus)
+        fs, _ = R.load([self.fx.host_report([host("tile-a", bounds=30.0), host("s-mushroom-fan-y", missing=["3 hours ago"])])], self.fx.corpus)
         titles = sorted(R.title(f) for f in R.families(fs, self.fx.corpus))
         self.assertEqual(titles, ["Vitro parity: Mushroom card in an island leaves out text HA shows",
-                                  "Vitro parity: Tile card looks very different from HA's"])
+                                  "Vitro parity: Tile card is far off HA's size or place"])
+
+    def test_the_same_card_at_two_widths_is_one_family(self):
+        # The device keys a case by its card width; the family is the card's, whatever widths show it.
+        rd = self.fx.device_report([device_card("tile-a", ink=0.2, at="w224"), device_card("tile-a", ink=0.2, at="w464")])
+        fs, _ = R.load([rd], self.fx.corpus)
+        [fam] = R.families(fs, self.fx.corpus)
+        self.assertEqual(sorted(fam.cases), ["w224/tile-a", "w464/tile-a"])
 
 
 class DedupeTest(unittest.TestCase):
@@ -204,45 +227,45 @@ class DedupeTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_family_open_json_links_is_left_alone_until_something_new(self):
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", pixel=0.03), "s1/tile-b": entry("#1001", pixel=0.035)})
-        rd = fx.host_report([host("tile-a", pixel=0.03, status="open"), host("tile-b", pixel=0.035, status="open")])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0), "s1/tile-b": entry("#1001", bounds=3.5)})
+        rd = fx.host_report([host("tile-a", bounds=3.0, status="open"), host("tile-b", bounds=3.5, status="open")])
         code, md = fx.run(rd)
         self.assertEqual(code, 0)
-        self.assertIn("| none | `host · native · tile · pixels · slight` | 2 | #1001 (open.json) |", md)
+        self.assertIn("| none | `host · native · tile · bounds · slight` | 2 | #1001 (open.json) |", md)
         self.assertNotIn("| file |", md)
 
     def test_a_new_case_in_a_linked_family_is_a_comment_not_an_issue(self):
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", pixel=0.03)})
-        rd = fx.host_report([host("tile-a", pixel=0.03, status="open"), host("tile-b", pixel=0.035)])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0)})
+        rd = fx.host_report([host("tile-a", bounds=3.0, status="open"), host("tile-b", bounds=3.5)])
         _, md = fx.run(rd, "--apply")
         self.assertEqual(fx.calls("create"), [])
         [c] = fx.calls("comment")
         self.assertEqual(c["args"][2], "1001")
         self.assertIn("s1/tile-b", c["body"])
         self.assertNotIn("`s1/tile-a`", c["body"])
-        self.assertIn("<!-- vitro-parity-family: host · native · tile · pixels · slight -->", c["body"])
+        self.assertIn("<!-- vitro-parity-family: host · native · tile · bounds · slight -->", c["body"])
 
     def test_worse_than_open_json_comments_on_the_case_own_issue(self):
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", pixel=0.03), "s1/tile-b": entry("#1002", pixel=0.03)})
-        rd = fx.host_report([host("tile-a", pixel=0.031, status="open"), host("tile-b", pixel=0.06, status="regression")])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0), "s1/tile-b": entry("#1002", bounds=3.0)})
+        rd = fx.host_report([host("tile-a", bounds=3.1, status="open"), host("tile-b", bounds=6.0, status="regression")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
         self.assertEqual(c["args"][2], "1002")
         self.assertIn("worse than recorded", c["body"])
 
-    def test_a_region_recorded_under_its_threshold_is_judged_from_the_threshold(self):
-        # As the harness does: 0.11 is within 0.10 + 0.02 even when open.json recorded 0.08.
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", pixel=0.05, region=0.08)})
-        rd = fx.host_report([host("tile-a", pixel=0.05, region=0.11, status="open")])
+    def test_a_measure_within_the_slack_is_not_worse(self):
+        # As the harness does: 5.9 px is within the 5 px open.json recorded plus its 1 px slack.
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=5.0)})
+        rd = fx.host_report([host("tile-a", bounds=5.9, status="open")])
         _, md = fx.run(rd)
         self.assertIn("#1001 (open.json) |", md)
         self.assertNotIn("worse", md)
 
     def test_a_worsening_is_commented_once_not_on_every_run(self):
-        # open.json recorded 3%; the run measures 8%: one comment. The next run (the comment is on the issue now)
+        # open.json recorded 3 px; the run measures 8: one comment. The next run (the comment is on the issue now)
         # measures the same and says nothing; only a case worse than both the entry and that comment is news.
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", pixel=0.03), "s1/glance-a": entry("#1001", pixel=0.03)})
-        rd = fx.host_report([host("tile-a", pixel=0.08, status="regression"), host("glance-a", pixel=0.03, status="open")])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0), "s1/glance-a": entry("#1001", bounds=3.0)})
+        rd = fx.host_report([host("tile-a", bounds=8.0, status="regression"), host("glance-a", bounds=3.0, status="open")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
         self.assertEqual(c["args"][2], "1001")
@@ -250,33 +273,33 @@ class DedupeTest(unittest.TestCase):
                                                                "comments": [{"body": c["body"]}]}]))
         fx.run(rd, "--apply")
         self.assertEqual(len(fx.calls("comment")), 1)
-        rd = fx.host_report([host("tile-a", pixel=0.081, status="regression"), host("glance-a", pixel=0.03, status="open")], "h2")
+        rd = fx.host_report([host("tile-a", bounds=8.5, status="regression"), host("glance-a", bounds=3.0, status="open")], "h2")
         fx.run(rd, "--apply")
         self.assertEqual(len(fx.calls("comment")), 1)  # within the slack of what the comment recorded
-        rd = fx.host_report([host("tile-a", pixel=0.12, status="regression"), host("glance-a", pixel=0.03, status="open")], "h3")
+        rd = fx.host_report([host("tile-a", bounds=12.0, status="regression"), host("glance-a", bounds=3.0, status="open")], "h3")
         fx.run(rd, "--apply")
         self.assertEqual(len(fx.calls("comment")), 2)
 
     def test_a_worse_comment_on_another_issue_does_not_move_the_family(self):
         # tile-a's open.json issue is #1002, the family's is #1001: the comment on #1002 records the case but
         # carries no marker, so the family stays on #1001.
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1002", pixel=0.005), "s1/tile-b": entry("#1001", pixel=0.03),
-                                     "s1/tile-c": entry("#1001", pixel=0.03)})
-        rd = fx.host_report([host("tile-a", pixel=0.035), host("tile-b", pixel=0.031, status="open"), host("tile-c", pixel=0.031, status="open")])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1002", bounds=0.5), "s1/tile-b": entry("#1001", bounds=3.0),
+                                     "s1/tile-c": entry("#1001", bounds=3.0)})
+        rd = fx.host_report([host("tile-a", bounds=3.5), host("tile-b", bounds=3.1, status="open"), host("tile-c", bounds=3.1, status="open")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
         self.assertEqual(c["args"][2], "1002")
         self.assertNotIn("vitro-parity-family:", c["body"])
         self.assertIn('"link":false', c["body"])
         write(os.path.join(fx.gh, "issues.json"), json.dumps([{"number": 1002, "title": "Vitro parity: x", "body": "", "comments": [{"body": c["body"]}]}]))
-        rd = fx.host_report([host("tile-a", pixel=0.035), host("tile-b", pixel=0.031, status="open"), host("tile-c", pixel=0.031, status="open"),
-                             host("tile-far", pixel=0.032)], "h2")
+        rd = fx.host_report([host("tile-a", bounds=3.5), host("tile-b", bounds=3.1, status="open"), host("tile-c", bounds=3.1, status="open"),
+                             host("tile-far", bounds=3.2)], "h2")
         _, md = fx.run(rd)
-        self.assertIn("| comment | `host · native · tile · pixels · slight` | 4 | #1001 (open.json): 1 new |", md)  # not #1002
+        self.assertIn("| comment | `host · native · tile · bounds · slight` | 4 | #1001 (open.json): 1 new |", md)  # not #1002
 
     def test_mentions_survive_the_reporter_commenting_on_a_hand_filed_issue(self):
-        reporter = ("<!-- vitro-parity-family: device · native · tile · shape · clear -->\n| `s1/m-tile-dev2` |\n"
-                    '<!-- vitro-parity-state: {"key":"device · native · tile · shape · clear","cases":{"s1/m-tile-dev2":{"shape":0.4}}} -->')
+        reporter = ("<!-- vitro-parity-family: device · native · tile · shape · clear -->\n| `w320/m-tile-dev2` |\n"
+                    '<!-- vitro-parity-state: {"key":"device · native · tile · shape · clear","cases":{"w320/m-tile-dev2":{"shape":0.4}}} -->')
         fx = Fixture(self.tmp.name, issues=[{"number": 1071, "title": "Vitro parity: an unavailable tile drops its circle",
                                              "body": "Found by the device parity run. `m-tile-dev` and `tile-a`.",
                                              "comments": [{"body": reporter}]}])
@@ -284,7 +307,7 @@ class DedupeTest(unittest.TestCase):
                         [{"body": reporter}])
         self.assertEqual(issue.mentions, {"m-tile-dev", "tile-a"})  # the hand-written ones, not the reporter's table
         # Another family the hand-written text names: still linked by the mention, not filed again.
-        rd = fx.device_report([device_card("m-tile-dev", ink=0.08), device_card("tile-a", ink=0.08)])
+        rd = fx.device_report([device_card("m-tile-dev", ink=0.2), device_card("tile-a", ink=0.2)])
         _, md = fx.run(rd)
         self.assertIn("#1071 (mention)", md)
         self.assertNotIn("| file |", md)
@@ -293,19 +316,19 @@ class DedupeTest(unittest.TestCase):
         fx = Fixture(self.tmp.name, issues=[{"number": 1200, "title": "Vitro parity: tile rows", "labels": [],
                                              "body": "Host. `tile-a` and `tile-b`.", "comments": []},
                                             {"number": 1201, "title": "Something else", "labels": [], "body": "`tile-c`", "comments": []}])
-        rd = fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.03), host("tile-c", pixel=0.3)])
+        rd = fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.0), host("tile-c", bounds=30.0)])
         _, md = fx.run(rd)
         self.assertIn("#1200 (mention)", md)
-        self.assertIn("| file | `host · native · tile · pixels · far` | 1 |", md)
+        self.assertIn("| file | `host · native · tile · bounds · far` | 1 |", md)
 
     def test_omitted_measures_are_zero_and_the_slot_delta_is_signed(self):
         # As ParityOpen/ParityBaseline: an entry without font reads 0, so a font past the threshold is worse; a slot
         # delta that flips from -1 to +1 is worse though its size is the same.
-        e = entry("#1001", pixel=0.05)
+        e = entry("#1001", bounds=5.0)
         del e["font"]
         e["slotDelta"] = -1
-        fx = Fixture(self.tmp.name, {"s1/tile-a": e, "s1/tile-b": entry("#1001", pixel=0.05)})
-        rd = fx.host_report([host("tile-a", pixel=0.05, font=3.0, status="regression"), host("tile-b", pixel=0.05, slots=(1, 2), status="regression")])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": e, "s1/tile-b": entry("#1001", bounds=5.0)})
+        rd = fx.host_report([host("tile-a", bounds=5.0, font=3.0, status="regression"), host("tile-b", bounds=5.0, slots=(1, 2), status="regression")])
         fs, _ = R.load([rd], fx.corpus)
         opened = R.read_open_json(fx.open_json)
         a, b = sorted(fs, key=lambda f: f.key)
@@ -319,9 +342,9 @@ class DedupeTest(unittest.TestCase):
     def test_a_changed_slot_delta_is_commented_once(self):
         # open.json records one card fewer (-1); the run shows one more (+1): a comment. The next, unchanged run
         # matches the delta that comment recorded and plans nothing.
-        e = dict(entry("#1001", pixel=0.03), slotDelta=-1)
+        e = dict(entry("#1001", bounds=3.0), slotDelta=-1)
         fx = Fixture(self.tmp.name, {"s1/tile-a": e})
-        rd = fx.host_report([host("tile-a", pixel=0.03, slots=(1, 2), status="regression")])
+        rd = fx.host_report([host("tile-a", bounds=3.0, slots=(1, 2), status="regression")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
         self.assertIn('"slotDelta":1', c["body"])
@@ -339,24 +362,24 @@ class DedupeTest(unittest.TestCase):
     def test_a_record_only_comment_is_not_a_mention(self):
         # The reporter's comment on another family's issue lists its cases in a table with a state block but no
         # marker: those backticked keys aren't hand-written mentions.
-        record_only = ("Family `host · native · tile · pixels · slight` in this parity run: 1 case(s) worse than recorded.\n\n"
-                       "| `s1/tile-a` | pixels 3.5% > 2.0% |\n\n"
-                       '<!-- vitro-parity-state: {"key":"host · native · tile · pixels · slight","cases":{"s1/tile-a":{"pixels":0.035}},"link":false} -->')
+        record_only = ("Family `host · native · tile · bounds · slight` in this parity run: 1 case(s) worse than recorded.\n\n"
+                       "| `s1/tile-a` | card bounds Δ3.5 px > 2 |\n\n"
+                       '<!-- vitro-parity-state: {"key":"host · native · tile · bounds · slight","cases":{"s1/tile-a":{"bounds":3.5}},"link":false} -->')
         i = R.Issue(1002, "Vitro parity: x", "By hand: `glance-a`.", [{"body": record_only}])
         self.assertEqual(i.mentions, {"glance-a"})
 
     def test_the_reporter_marker_finds_its_issue(self):
-        key = "host · native · tile · pixels · slight"
+        key = "host · native · tile · bounds · slight"
         body = f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps(
-            {"key": key, "cases": {"s1/tile-a": 0.03, "s1/tile-b": 0.03}}) + " -->"
-        fx = Fixture(self.tmp.name, issues=[{"number": 1500, "title": "Vitro parity: Tile card looks slightly different", "body": body, "comments": []}])
-        rd = fx.host_report([host("tile-a", pixel=0.031), host("tile-b", pixel=0.035)])
+            {"key": key, "cases": {"s1/tile-a": 3.0, "s1/tile-b": 3.0}}) + " -->"
+        fx = Fixture(self.tmp.name, issues=[{"number": 1500, "title": "Vitro parity: Tile card is a few px off", "body": body, "comments": []}])
+        rd = fx.host_report([host("tile-a", bounds=3.1), host("tile-b", bounds=3.5)])
         _, md = fx.run(rd, "--apply")
         self.assertEqual(fx.calls("create"), [])
         self.assertEqual(fx.calls("comment"), [])
         self.assertIn("#1500 (marker)", md)
         # A third case joins: a comment, never a second issue.
-        rd = fx.host_report([host("tile-a", pixel=0.031), host("tile-b", pixel=0.035), host("tile-c", pixel=0.032)], "host2")
+        rd = fx.host_report([host("tile-a", bounds=3.1), host("tile-b", bounds=3.5), host("tile-c", bounds=3.2)], "host2")
         fx.run(rd, "--apply")
         self.assertEqual(fx.calls("create"), [])
         [c] = fx.calls("comment")
@@ -364,17 +387,17 @@ class DedupeTest(unittest.TestCase):
         self.assertIn("1 new case(s)", c["body"])
 
     def test_a_marker_in_a_comment_counts_and_its_state_records_the_worst(self):
-        key = "host · native · tile · pixels · slight"
+        key = "host · native · tile · bounds · slight"
         st = lambda v: f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps({"key": key, "cases": {"s1/tile-a": v}}) + " -->"
-        fx = Fixture(self.tmp.name, issues=[{"number": 1500, "title": "Vitro parity: x", "body": "by hand", "comments": [{"body": st(0.025)}, {"body": st(0.031)}]}])
-        rd = fx.host_report([host("tile-a", pixel=0.039)])  # within 2 points of the worst recorded
+        fx = Fixture(self.tmp.name, issues=[{"number": 1500, "title": "Vitro parity: x", "body": "by hand", "comments": [{"body": st(2.5)}, {"body": st(3.1)}]}])
+        rd = fx.host_report([host("tile-a", bounds=3.9)])  # within 1 px of the worst recorded
         _, md = fx.run(rd, "--apply")
         self.assertEqual(fx.calls("comment"), [])
-        rd = fx.host_report([host("tile-a", pixel=0.0395)], "h2")
+        rd = fx.host_report([host("tile-a", bounds=3.95)], "h2")
         fx.run(rd, "--apply")
         self.assertEqual(fx.calls("comment"), [])
         # Much worse: its measure moves to the next band (another family key), and still goes to the issue that has it.
-        rd = fx.host_report([host("tile-a", pixel=0.06)], "h3")
+        rd = fx.host_report([host("tile-a", bounds=6.0)], "h3")
         fx.run(rd, "--apply")
         self.assertEqual(fx.calls("create"), [])
         [c] = fx.calls("comment")
@@ -385,25 +408,84 @@ class DedupeTest(unittest.TestCase):
         fx = Fixture(self.tmp.name, issues=[{"number": 1071, "title": "Vitro parity: an unavailable tile drops its circle",
                                              "body": "Found by the device parity run (#1064). `m-tile-dev` and `m-tile-dev2`.", "comments": []},
                                             {"number": 1024, "title": "Vitro parity: sections", "body": "Host. `m-tile-dev`", "comments": []}])
-        rd = fx.device_report([device_card("m-tile-dev", ssim=0.6), device_card("m-tile-dev2", ssim=0.62)])
+        rd = fx.device_report([device_card("m-tile-dev", ssim=0.2), device_card("m-tile-dev2", ssim=0.22)])
         _, md = fx.run(rd)
         self.assertIn("#1071 (mention)", md)
         self.assertNotIn("| file |", md)
 
-    def test_a_device_family_with_new_cases_is_its_own_issue(self):
-        # open.json is the host's: a device family joins its issue only when open.json lists every case.
-        fx = Fixture(self.tmp.name, {"s1/m-tile-dev": entry("#1001")})
+    def test_a_device_family_links_through_device_known(self):
+        # device-known.json is the device run's own file, as open.json is the host's: a family whose cases it links
+        # joins that issue, and a case it doesn't list yet is a comment there.
+        fx = Fixture(self.tmp.name, {"s1/m-tile-dev": entry("#1002")}, device_known={"w320/m-tile-dev": {"width": "#1001"}})
         rd = fx.device_report([device_card("m-tile-dev", width=0.05, status="open"), device_card("m-tile-dev2", width=0.05)])
-        fx.run(rd, "--apply")
-        [c] = fx.calls("create")
-        self.assertIn("s1/m-tile-dev2", c["body"])
-        self.assertNotIn("`s1/m-tile-dev`", c["body"])
-        self.assertIn("tracked by #1001", c["body"])
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "1001")  # never the host's #1002 for the same case
+        self.assertIn("w320/m-tile-dev2", c["body"])
+        self.assertNotIn("`w320/m-tile-dev`", c["body"])
+
+    def test_a_device_case_recorded_under_its_old_frame_is_known_at_every_width(self):
+        # Before the device run dropped its panel frames, the reporter recorded `s1/<case>`: the same case at any width
+        # in the same typesetting family is that issue's, and not news.
+        key = "device · all · all-cards · width · slight"
+        body = f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps(
+            {"key": key, "cases": {"s1/m-tile-dev": {"width": 0.04}}}) + " -->"
+        fx = Fixture(self.tmp.name, issues=[{"number": 1128, "title": "Vitro parity (device): text drawn slightly wider or narrower than HA's",
+                                             "body": body, "comments": []}])
+        rd = fx.device_report([device_card("m-tile-dev", width=0.04, at="w224"), device_card("m-tile-dev", width=0.04, at="w704")])
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
         self.assertEqual(fx.calls("comment"), [])
+        self.assertIn("#1128 (marker)", md)
+
+    def test_a_card_type_is_one_issue_and_its_older_per_check_issues_fold_into_it(self):
+        # One issue per card type (2026-11-30): a tile's shape and ink differences file one issue, and the reporter's
+        # older issues for one check of the tile close as its duplicates. Text weight or width alone stays typesetting.
+        old = "device · native · tile · shape · clear"
+        body = f"<!-- vitro-parity-family: {old} -->\n<!-- vitro-parity-state: " + json.dumps(
+            {"key": old, "cases": {"s1/m-tile-dev": {"shape": 0.4}}}) + " -->"
+        other = "device · native · glance · ink · slight"
+        fx = Fixture(self.tmp.name, issues=[
+            {"number": 1117, "title": "Vitro parity (device): Tile card draws a shape slightly unlike HA's", "body": body, "comments": [],
+             "author": {"login": "app/glassworks-reports", "is_bot": True}},
+            {"number": 1147, "title": "Vitro parity (device): Glance card draws slightly different shapes than HA (ink)",
+             "body": f"<!-- vitro-parity-family: {other} -->", "comments": [], "author": {"login": "app/glassworks-reports", "is_bot": True}}])
+        rd = fx.device_report([device_card("m-tile-dev", ssim=0.2, at="w150"), device_card("tile-a", ink=0.2, at="w498"),
+                               device_card("tile-b", width=0.05)])
+        fs, _ = R.load([rd], fx.corpus)
+        self.assertEqual(sorted(f.key for f in R.families(fs, fx.corpus)), ["device · all · all-cards · width · slight", "device · native · tile"])
+        _, md = fx.run(rd, "--apply")
+        creates = fx.calls("create")
+        self.assertEqual(len(creates), 2)
+        tile = next(c for c in creates if "Tile card differs" in c["args"][c["args"].index("--title") + 1])
+        self.assertIn("shape (SSIM) 1 ", tile["body"])
+        self.assertIn("by width: w150 in 1, w498 in 1", tile["body"])
+        closes = [c["args"] for c in fx.calls("close")]
+        self.assertEqual(len(closes), 1)  # the tile's shape issue, not the glance's
+        self.assertEqual(closes[0][2], "1117")
+        # The fake numbers what it files from 9001 in order: the old issue points at the tile's.
+        self.assertEqual(closes[0][closes[0].index("--duplicate-of") + 1], str(9001 + creates.index(tile)))
+        [dup] = [c for c in fx.calls("comment") if c["args"][2] == "1117"]
+        self.assertIn("Folded into #", dup["body"])
+        self.assertIn("Closed as duplicates: #1117", md)
+
+    def test_write_device_known_links_each_check_to_its_family_issue(self):
+        fx = Fixture(self.tmp.name, device_known={"w320/m-tile-dev": {"ink": "", "text-missing": ""}, "w224/tile-a": {"ink": "#1001"},
+                                                  "w320/glance-a": {"shape": "pending"}})  # the first build's, as "" from --update-known
+        rd = fx.device_report([device_card("m-tile-dev", ink=0.2, problems=["not in Vitro: “On”"]), device_card("tile-a", ink=0.2, at="w224"),
+                               device_card("glance-a", ssim=0.2)])
+        fx.run(rd, "--apply", "--write-device-known")
+        [c] = fx.calls("create")  # the glance's card type; the tile's links to #1001 through tile-a's entry
+        known = json.loads(read(fx.device_known))
+        self.assertEqual(known["w320/m-tile-dev"], {"ink": "#1001", "text-missing": "#1001"})
+        self.assertEqual(known["w224/tile-a"], {"ink": "#1001"})
+        self.assertEqual(known["w320/glance-a"], {"shape": "#9001"})
+        self.assertEqual(len(read(fx.device_known).splitlines()), 6)  # one line a card
 
     def test_at_most_max_new_issues_a_run(self):
         fx = Fixture(self.tmp.name)
-        rd = fx.host_report([host("tile-a", pixel=0.03), host("glance-a", pixel=0.03), host("tile-far", pixel=0.3)])
+        rd = fx.host_report([host("tile-a", bounds=3.0), host("glance-a", bounds=3.0), host("tile-far", bounds=30.0)])
         _, md = fx.run(rd, "--apply", "--max-new", "2")
         self.assertEqual(len(fx.calls("create")), 2)
         self.assertIn("| later |", md)
@@ -418,33 +500,33 @@ class OutputTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_dry_run_prints_and_only_reads(self):
-        rd = self.fx.host_report([host(c, pixel=0.03) for c in ("tile-a", "tile-b", "tile-c")] + [host("glance-a", region=0.5)])
+        rd = self.fx.host_report([host(c, bounds=3.0) for c in ("tile-a", "tile-b", "tile-c")] + [host("glance-a", font=3.0)])
         code, md = self.fx.run(rd, "--max-cases", "2", "--run-url", "https://example.invalid/run/1")
         self.assertEqual(code, 0)
         self.assertTrue(md.startswith("## Vitro parity issues (dry run)"))
-        self.assertIn("| file | `host · native · tile · pixels · slight` | 3 | Vitro parity: Tile card looks slightly different from HA's |", md)
-        self.assertIn("<!-- vitro-parity-family: host · native · tile · pixels · slight -->", md)
+        self.assertIn("| file | `host · native · tile · bounds · slight` | 3 | Vitro parity: Tile card is a few px off HA's size or place |", md)
+        self.assertIn("<!-- vitro-parity-family: host · native · tile · bounds · slight -->", md)
         self.assertIn("| and 1 more | |", md)
         self.assertIn("[this run](https://example.invalid/run/1)", md)
-        self.assertIn("pixels 3.0% > 2.0%", md)
+        self.assertIn("card bounds Δ3.0 px > 2", md)
         self.assertIn("Strips: `tile-a.png`, `tile-b.png`, `tile-c.png`", md)
         self.assertEqual([c["args"][:2] for c in self.fx.calls()], [["issue", "list"]] * 2)  # a dry run only reads
 
     def test_apply_files_with_labels_and_a_state(self):
-        rd = self.fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.035)])
+        rd = self.fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.5)])
         code, md = self.fx.run(rd, "--apply")
         self.assertEqual(code, 0)
         [c] = self.fx.calls("create")
         a = c["args"]
-        self.assertEqual(a[a.index("--title") + 1], "Vitro parity: Tile card looks slightly different from HA's")
+        self.assertEqual(a[a.index("--title") + 1], "Vitro parity: Tile card is a few px off HA's size or place")
         self.assertEqual([a[i + 1] for i, x in enumerate(a) if x == "--label"], ["area: vitro", "bug"])
         self.assertNotIn("--attach", a)
         st = json.loads(R.STATE_RE.search(c["body"]).group(1))
-        self.assertEqual(st, {"key": "host · native · tile · pixels · slight", "cases": {"s1/tile-a": {"pixels": 0.03}, "s1/tile-b": {"pixels": 0.035}}})
+        self.assertEqual(st, {"key": "host · native · tile · bounds · slight", "cases": {"s1/tile-a": {"bounds": 3.0}, "s1/tile-b": {"bounds": 3.5}}})
         self.assertIn("filed #9001", md)
 
     def test_without_a_strips_branch_the_strips_are_named_in_the_artifact(self):
-        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
         self.fx.run(rd, "--apply")
         [c] = self.fx.calls("create")
         self.assertIn("HA, Vitro and the diff: s1/tile-a: `tile-a.png` in the run's report artifact", c["body"])
@@ -456,7 +538,7 @@ class OutputTest(unittest.TestCase):
         self.assertIn("No parity report", md)
 
     def test_apply_stops_when_the_issues_cant_be_read(self):
-        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
         os.unlink(os.path.join(self.fx.gh, "issues.json"))
         with open(os.path.join(self.fx.gh, "issues.json"), "w") as fh:
             fh.write("not json")
@@ -518,7 +600,7 @@ class StripsBranchTest(unittest.TestCase):
         return self.fx.run(rd, "--strips-branch", "parity-strips", "--strips-remote", self.origin, "--run-id", "4630", *args)
 
     def test_the_issue_embeds_the_strips_by_a_url_pinned_to_the_commit(self):
-        rd = self.fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.035), host("glance-a", region=0.5)])
+        rd = self.fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.5), host("glance-a", font=3.0)])
         code, _ = self.run_strips(rd, "--apply")
         self.assertEqual(code, 0)
         tip = refs(self.origin)["refs/heads/parity-strips"]
@@ -534,21 +616,21 @@ class StripsBranchTest(unittest.TestCase):
         self.assertNotIn(self.tmp.name, "".join(bodies.values()))  # no local path reaches an issue
 
     def test_only_the_strips_the_issues_show_are_pushed(self):
-        rd = self.fx.host_report([host(c, pixel=0.03) for c in ("tile-a", "tile-b", "tile-c")])
+        rd = self.fx.host_report([host(c, bounds=3.0) for c in ("tile-a", "tile-b", "tile-c")])
         self.run_strips(rd, "--apply", "--strips", "1")
         tip = refs(self.origin)["refs/heads/parity-strips"]
         self.assertEqual(git(self.origin, "ls-tree", "-r", "--name-only", tip, "4630"), "4630/tile-a.png")
 
     def test_a_comment_embeds_its_strips_too(self):
-        fx = Fixture(os.path.join(self.tmp.name, "c"), {"s1/tile-b": entry("#1001", pixel=0.03)})
-        rd = fx.host_report([host("tile-a", pixel=0.03), host("tile-b", pixel=0.03, status="open")])
+        fx = Fixture(os.path.join(self.tmp.name, "c"), {"s1/tile-b": entry("#1001", bounds=3.0)})
+        rd = fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.0, status="open")])
         fx.run(rd, "--apply", "--strips-branch", "parity-strips", "--strips-remote", self.origin, "--run-id", "4630")
         [k] = fx.calls("comment")
         tip = refs(self.origin)["refs/heads/parity-strips"]
         self.assertIn(f"](https://raw.githubusercontent.com/example/repo/{tip}/4630/tile-a.png)", k["body"])
 
     def test_a_dry_run_pushes_nothing(self):
-        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
         code, md = self.run_strips(rd)
         self.assertEqual(code, 0)
         self.assertIn("(dry run)", md)
@@ -559,7 +641,7 @@ class StripsBranchTest(unittest.TestCase):
         os.makedirs(os.path.join(self.tmp.name, "nobranch"))
         origin = strips_origin(os.path.join(self.tmp.name, "nobranch"), branch=False)
         before = refs(origin)
-        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
         code, _ = self.fx.run(rd, "--apply", "--strips-branch", "parity-strips", "--strips-remote", origin, "--run-id", "4630")
         self.assertEqual(code, 0)
         self.assertEqual(refs(origin), before)
@@ -571,7 +653,7 @@ class StripsBranchTest(unittest.TestCase):
         hook = os.path.join(self.origin, "hooks", "pre-receive")
         write(hook, "#!/bin/sh\necho 'protected branch' >&2\nexit 1\n")
         os.chmod(hook, 0o755)
-        rd = self.fx.host_report([host("tile-a", pixel=0.03)])
+        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
         code, _ = self.run_strips(rd, "--apply")
         self.assertEqual(code, 0)
         self.assertEqual(refs(self.origin), self.before)
@@ -631,7 +713,7 @@ exec git "$@"
 
 
 RUN = "https://github.com/example/repo/actions/runs/{}"
-TILE_SHAPE = "device · native · tile · shape · clear"
+TILE_SHAPE = "device · native · tile"  # a card type's family (one issue per card type on the device)
 
 
 def reporter_issue(number, key, cases, run=100, state="OPEN", reason="", bot=True, comments=()):
@@ -659,27 +741,28 @@ class CloseTest(unittest.TestCase):
 
     def shards(self, by_shard, n=None, failures=None, name="run", errors=()):
         """The device run as CI's artifacts hold it: vitro-parity-<i>/ with the shard's manifest (build/…) and report
-        (engines/…). [by_shard]: shard -> {case: 'match' or a device_card(...)}; a shard not in it is missing."""
+        (engines/…), every card keyed by its width. [by_shard]: shard -> {case: 'match' or a device_card(...)}; a shard
+        not in it is missing."""
         n = n or len(by_shard)
         root = os.path.join(self.fx.d, name)
         for i, cases in by_shard.items():
             art = os.path.join(root, f"vitro-parity-{i}")
-            man = os.path.join(art, "build", "vitro-parity-device", "s1")
-            rd = os.path.join(art, "engines", "engine-vitro", "build", "reports", "vitro-parity-device", "s1")
+            man = os.path.join(art, "build", "vitro-parity-device")
+            rd = os.path.join(art, "engines", "engine-vitro", "build", "reports", "vitro-parity-device")
             os.makedirs(man)
-            os.makedirs(os.path.join(rd, "img"))
+            os.makedirs(os.path.join(rd, "img", "w320"))
             write(os.path.join(man, f"run-{i}-of-{n}.json"), json.dumps(
-                {"frame": "s1", "shard": f"{i}/{n}", "skipped": {}, "frontend": {}, "screenMs": {"s1-b000": 1},
+                {"canvas": {}, "widths": [320], "shard": f"{i}/{n}", "skipped": {}, "frontend": {}, "screenMs": {"b000": 1},
                  "failures": (failures or {}).get(i, {})}))
             results, cards = [], []
             for case, c in cases.items():
                 if c == "match":
                     c = device_card(case, status="match")
                 status = "error" if case in errors else c.pop("status", "regression")
-                write(os.path.join(rd, "img", case + ".png"), b"png")
-                results.append({"frame": "s1", "case": case, "status": status, "reasons": [], "image": f"img/{case}.png"})
+                write(os.path.join(rd, "img", "w320", case + ".png"), b"png")
+                results.append({"width": c["width"], "case": case, "status": status, "reasons": [], "image": f"img/w320/{case}.png"})
                 cards.append(c)
-            write(os.path.join(rd, "report.json"), json.dumps({"frame": "s1", "results": results, "cards": cards, "skipped": {}}))
+            write(os.path.join(rd, "report.json"), json.dumps({"source": "device", "results": results, "cards": cards, "skipped": {}}))
         return root
 
     def run_(self, rd, *args, run_id=200):
@@ -689,7 +772,7 @@ class CloseTest(unittest.TestCase):
         return [c["args"][2] for c in self.fx.calls("close")]
 
     def test_a_complete_run_where_every_recorded_case_matches_closes_it(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a", "s1/tile-b"])])
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-b"])])
         rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match", "glance-a": "match"}})
         _, md = self.run_(rd, "--apply")
         self.assertEqual(self.closed(), ["1300"])
@@ -700,7 +783,7 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(c["args"][2], "1300")
         self.assertIn(f"All 2 case(s) this family records pass in [this run]({RUN.format(200)})", c["body"])
         self.assertIn("A later run reopens this if one fails again.", c["body"])
-        self.assertIn("- `s1/tile-a`", c["body"])
+        self.assertIn("- `w320/tile-a`", c["body"])
         self.assertIn("<!-- vitro-parity-closed:", c["body"])
         self.assertIn("| #1300 | every recorded case matches in a complete device run |", md)
         # The comment comes before the close, so the issue says why it closed.
@@ -708,14 +791,14 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(calls, [["issue", "comment"], ["issue", "close"]])
 
     def test_a_missing_shard_closes_nothing(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"])])
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
         rd = self.shards({0: {"tile-a": "match"}}, n=2)  # shard 1 of 2 never uploaded
         _, md = self.run_(rd, "--apply")
         self.assertEqual(self.closed(), [])
-        self.assertIn("the device run on s1 isn't complete: 1 of 2 shards: shard 1 missing", md)
+        self.assertIn("the device run on device isn't complete: 1 of 2 shards: shard 1 missing", md)
 
     def test_a_shard_cut_short_or_a_report_without_its_manifest_closes_nothing(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"])])
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
         rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}},
                          failures={1: {"glance-a": {"why": "the emulator was lost (gone)", "batch": "s1-b001"}}})
         _, md = self.run_(rd, "--apply")
@@ -723,7 +806,7 @@ class CloseTest(unittest.TestCase):
         self.assertIn("shard 1 of 2: 1 card(s) failed on the device", md)
         # A card one shard couldn't compare: the report is partial.
         self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory()
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"])])
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
         rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}}, errors=("tile-b",))
         _, md = self.run_(rd, "--apply")
         self.assertEqual(self.closed(), [])
@@ -734,8 +817,8 @@ class CloseTest(unittest.TestCase):
         self.assertIn("no shard manifest", md)
 
     def test_a_case_that_did_not_run_or_still_differs_keeps_it_open(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a", "s1/tile-c"]),
-                      reporter_issue(1301, "device · native · glance · shape · clear", ["s1/glance-a"])])
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-c"]),
+                      reporter_issue(1301, "device · native · glance", ["w320/glance-a"])])
         # tile-c isn't in the run at all; glance-a is "open" (open.json lists it, and it still differs).
         rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": dict(device_card("glance-a", ssim=0.95), status="open")}})
         self.run_(rd, "--apply")
@@ -743,17 +826,17 @@ class CloseTest(unittest.TestCase):
 
     def test_a_family_that_still_fails_or_open_json_points_at_stays_open(self):
         # 1300's family fails in this run (a new case: a comment), 1301 is what open.json links its case to.
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"]),
-                      reporter_issue(1301, "device · native · glance · shape · clear", ["s1/glance-a"])],
-                     {"s1/glance-a": entry("#1301")})
-        rd = self.shards({0: {"tile-a": "match", "tile-b": device_card("tile-b", ssim=0.4)}, 1: {"glance-a": "match"}})
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"]),
+                      reporter_issue(1301, "device · native · glance", ["w320/glance-a"])],
+                     {"w320/glance-a": entry("#1301")})
+        rd = self.shards({0: {"tile-a": "match", "tile-b": device_card("tile-b", ssim=-0.1)}, 1: {"glance-a": "match"}})
         self.run_(rd, "--apply")
         self.assertEqual(self.closed(), [])
         self.assertEqual([c["args"][2] for c in self.fx.calls("comment")], ["1300"])
 
     def test_more_than_the_cap_closes_none(self):
         keys = [f"device · native · tile · shape · {b}" for b in ("slight", "clear", "far")]
-        self.fixture([reporter_issue(1300 + k, key, [c]) for k, (key, c) in enumerate(zip(keys, ["s1/tile-a", "s1/tile-b", "s1/tile-c"]))])
+        self.fixture([reporter_issue(1300 + k, key, [c]) for k, (key, c) in enumerate(zip(keys, ["w320/tile-a", "w320/tile-b", "w320/tile-c"]))])
         rd = self.shards({0: {"tile-a": "match", "tile-b": "match"}, 1: {"tile-c": "match"}})
         _, md = self.run_(rd, "--apply", "--max-close", "2")
         self.assertEqual(self.closed(), [])
@@ -764,33 +847,33 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(sorted(self.closed()), ["1300", "1301", "1302"])
 
     def test_others_issues_are_never_closed(self):
-        hand = reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"], bot=False)           # a person wrote it
-        quoted = reporter_issue(1301, TILE_SHAPE, ["s1/tile-a"])
+        hand = reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], bot=False)           # a person wrote it
+        quoted = reporter_issue(1301, TILE_SHAPE, ["w320/tile-a"])
         quoted["body"] = "Seen in CI.\n\n" + quoted["body"]                       # a bot, but not the reporter's body
         commented = {"number": 1302, "title": "Vitro parity (device): tiles", "body": "By hand: `tile-a`.",
-                     "comments": [{"body": reporter_issue(0, TILE_SHAPE, ["s1/tile-a"])["body"]}], "author": {"login": "app/x", "is_bot": True}}
+                     "comments": [{"body": reporter_issue(0, TILE_SHAPE, ["w320/tile-a"])["body"]}], "author": {"login": "app/x", "is_bot": True}}
         self.fixture([hand, quoted, commented])
         rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}})
         self.run_(rd, "--apply")
         self.assertEqual(self.closed(), [])
 
     def test_an_older_run_neither_closes_nor_reopens_what_a_newer_one_wrote(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"], run=300)])
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], run=300)])
         rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}})
         _, md = self.run_(rd, "--apply", run_id=200)
         self.assertEqual(self.closed(), [])
         self.assertIn("left open: the reporter wrote on it from a newer run", md)
         self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory()
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"], run=300, state="CLOSED", reason="COMPLETED")])
-        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=0.4)}, 1: {"tile-b": "match"}})
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], run=300, state="CLOSED", reason="COMPLETED")])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
         _, md = self.run_(rd, "--apply", run_id=200)
         self.assertEqual(self.fx.calls("reopen"), [])
         self.assertEqual(self.fx.calls("create"), [])
         self.assertIn("closed by a newer run", md)
 
     def test_a_closed_family_that_fails_again_is_reopened_not_filed_twice(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"], state="CLOSED", reason="COMPLETED")])
-        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=0.4)}, 1: {"tile-b": "match"}})
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], state="CLOSED", reason="COMPLETED")])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
         _, md = self.run_(rd, "--apply")
         self.assertEqual(self.fx.calls("create"), [])
         self.assertEqual([c["args"][2] for c in self.fx.calls("reopen")], ["1300"])
@@ -798,7 +881,7 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(c["args"][2], "1300")
         self.assertIn(f"family `{TILE_SHAPE}` fails again in [this run]({RUN.format(200)}), 1 case(s)", c["body"])
         self.assertIn(f"<!-- vitro-parity-family: {TILE_SHAPE} -->", c["body"])
-        self.assertIn("| reopen | `device · native · tile · shape · clear` | 1 | #1300 (marker): closed, fails again |", md)
+        self.assertIn("| reopen | `device · native · tile` | 1 | #1300 (marker): closed, fails again |", md)
         calls = [x["args"][:2] for x in self.fx.calls() if x["args"][:2] != ["issue", "list"]]
         self.assertEqual(calls, [["issue", "reopen"], ["issue", "comment"]])
         # The closed issue is read with --state all; open issues only from the label.
@@ -806,16 +889,16 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(sorted(a[a.index("--state") + 1] for a in lists), ["all", "open"])
 
     def test_an_open_duplicate_wins_over_the_closed_issue(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"], state="CLOSED", reason="COMPLETED"),
-                      reporter_issue(1310, TILE_SHAPE, ["s1/tile-a"])])
-        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=0.4)}, 1: {"tile-b": "match"}})
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], state="CLOSED", reason="COMPLETED"),
+                      reporter_issue(1310, TILE_SHAPE, ["w320/tile-a"])])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
         _, md = self.run_(rd, "--apply")
         self.assertEqual(self.fx.calls("reopen"), [])
         self.assertEqual([c["args"][2] for c in self.fx.calls("comment")], ["1310"])
 
     def test_closed_as_not_planned_stays_closed_and_is_not_filed_again(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"], state="CLOSED", reason="NOT_PLANNED")])
-        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=0.4)}, 1: {"tile-b": "match"}})
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], state="CLOSED", reason="NOT_PLANNED")])
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
         _, md = self.run_(rd, "--apply")
         self.assertEqual(self.fx.calls("reopen") + self.fx.calls("create") + self.fx.calls("comment"), [])
         self.assertIn("#1300 (closed as not planned)", md)
@@ -824,20 +907,20 @@ class CloseTest(unittest.TestCase):
         hand = {"number": 1300, "title": "Vitro parity (device): tiles", "body": "Device parity run: `tile-a`.", "comments": [],
                 "state": "CLOSED", "stateReason": "COMPLETED", "author": {"login": "someone", "is_bot": False}}
         self.fixture([hand])
-        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=0.4)}, 1: {"tile-b": "match"}})
+        rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1)}, 1: {"tile-b": "match"}})
         _, md = self.run_(rd, "--apply")
         self.assertEqual(self.fx.calls("reopen"), [])
         self.assertEqual(len(self.fx.calls("create")), 1)  # a mention on a closed issue links nothing
 
     def test_the_dry_run_prints_what_it_would_close_and_reopen(self):
-        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"]),
-                      reporter_issue(1301, "device · native · glance · shape · clear", ["s1/glance-a"], state="CLOSED", reason="COMPLETED")])
-        rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": device_card("glance-a", ssim=0.4)}})
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"]),
+                      reporter_issue(1301, "device · native · glance", ["w320/glance-a"], state="CLOSED", reason="COMPLETED")])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": device_card("glance-a", ssim=-0.1)}})
         _, md = self.run_(rd)
         self.assertIn("### Closing and reopening", md)
         self.assertIn("1 issue(s) would close:", md)
-        self.assertIn("| #1300 | every recorded case matches in a complete device run | `s1/tile-a` |", md)
-        self.assertIn("1 issue(s) to reopen: #1301 (`device · native · glance · shape · clear`, 1 case(s)).", md)
+        self.assertIn("| #1300 | every recorded case matches in a complete device run | `w320/tile-a` |", md)
+        self.assertIn("1 issue(s) to reopen: #1301 (`device · native · glance`, 1 case(s)).", md)
         self.assertIn("1 to reopen", md)
         self.assertEqual([c["args"][:2] for c in self.fx.calls()], [["issue", "list"]] * 2)  # it only reads
 
@@ -849,14 +932,14 @@ class CloseTest(unittest.TestCase):
         hand = lambda n, title="Vitro parity: tile rows": {"number": n, "title": title, "body": "By hand.", "comments": [],
                                                            "author": {"login": "someone", "is_bot": False}}
         self.fixture([hand(1400), hand(1401), hand(1402, "Vitro: something else"), hand(1403), hand(1404)],
-                     {"s1/tile-a": entry("#1400"), "s1/tile-b": entry("#1401"), "s1/tile-c": entry("#1402"),
-                      "s1/glance-a": entry("#1403")})
-        write(os.path.join(self.fx.corpus, "baseline.json"), json.dumps({"s1/glance-a": {"reason": "drift, see #1403"}}))
+                     {"w320/tile-a": entry("#1400"), "w320/tile-b": entry("#1401"), "w320/tile-c": entry("#1402"),
+                      "w320/glance-a": entry("#1403")})
+        write(os.path.join(self.fx.corpus, "baseline.json"), json.dumps({"w320/glance-a": {"reason": "drift, see #1403"}}))
         self.git("init", "-q")
         self.git("add", "-A")
         self.git("commit", "-qm", "open")
         # The fixes drop 1400's, 1402's and 1403's entries (1403's drift is in baseline.json); 1401's stays.
-        write(self.fx.open_json, json.dumps({"_comment": "x", "s1/tile-b": entry("#1401")}, indent=1) + "\n")
+        write(self.fx.open_json, json.dumps({"_comment": "x", "w320/tile-b": entry("#1401")}, indent=1) + "\n")
         self.git("commit", "-qam", "fixed")
         rd = self.fx.host_report([host("tile-a", status="match")])
         _, md = self.run_(rd, "--apply")
@@ -865,6 +948,44 @@ class CloseTest(unittest.TestCase):
         self.assertIn("No entry in `engines/engine-vitro/src/test/parity/open.json` points at this issue any more", c["body"])
         self.assertIn(f"as of [this run]({RUN.format(200)}); closing", c["body"])
         self.assertIn("| #1400 | open.json no longer points at it |", md)
+
+    def test_an_issue_labeled_keep_open_is_never_closed(self):
+        # parity-keep-open: a maintainer keeps it open by hand (the device run doesn't draw it yet). Neither a device
+        # issue whose cases all match, nor a host issue open.json no longer points at, closes.
+        kept = reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])
+        kept["labels"] = ["area: vitro", "parity-keep-open"]
+        hand = lambda n, labels: {"number": n, "title": "Vitro parity: More Info", "body": "By hand.", "comments": [],
+                                  "author": {"login": "someone", "is_bot": False}, "labels": labels}
+        self.fixture([kept, reporter_issue(1301, "device · native · glance", ["w320/glance-a"]),
+                      hand(1400, ["area: vitro", "parity-keep-open"]), hand(1401, ["area: vitro"])],
+                     {"w320/tile-b": entry("#1400"), "w320/tile-c": entry("#1401")})
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "open")
+        write(self.fx.open_json, json.dumps({"_comment": "x"}, indent=1) + "\n")
+        self.git("commit", "-qam", "dropped")
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": "match"}})
+        _, md = self.run_(rd)
+        self.assertIn("2 issue(s) left open: labeled parity-keep-open: #1300, #1400.", md)
+        self.assertIn("| #1301 |", md)
+        self.assertNotIn("| #1300 |", md)
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(sorted(self.closed()), ["1301", "1401"])
+
+    def test_a_keep_open_issue_is_not_closed_as_a_duplicate(self):
+        old = "device · native · tile · shape · clear"
+        body = f"<!-- vitro-parity-family: {old} -->\n<!-- vitro-parity-state: " + json.dumps(
+            {"key": old, "cases": {"s1/m-tile-dev": {"shape": 0.4}}}) + " -->"
+        self.fixture([{"number": 1117, "title": "Vitro parity (device): Tile card draws a shape clearly unlike HA's", "body": body,
+                       "comments": [], "author": {"login": "app/glassworks-reports", "is_bot": True},
+                       "labels": ["area: vitro", "parity-keep-open"]}])
+        rd = self.fx.device_report([device_card("tile-a", ssim=0.2, at="w150")])
+        _, md = self.fx.run(rd)
+        self.assertIn("1 duplicate(s) left open: labeled parity-keep-open: #1117.", md)
+        self.assertNotIn("as duplicates: #1117", md)
+        self.fx.run(rd, "--apply")
+        self.assertEqual(self.fx.calls("close"), [])
+        self.assertEqual([c for c in self.fx.calls("comment") if c["args"][2] == "1117"], [])
 
     def test_host_issues_need_open_json_and_its_history(self):
         hand = {"number": 1400, "title": "Vitro parity: tile rows", "body": "By hand.", "comments": []}
@@ -881,14 +1002,14 @@ class CloseTest(unittest.TestCase):
 class SplitTest(unittest.TestCase):
     def test_a_catch_all_keeps_its_largest_family_and_the_rest_move(self):
         with tempfile.TemporaryDirectory() as d:
-            opened = {"s1/s-mushroom-light-x": entry("#1077", pixel=0.03), "s1/s-mushroom-fan-y": entry("#1077", pixel=0.03),
-                      "s1/s-mushroom-fan-z": entry("#1077", missing=1), "s1/tile-a": entry("#1001", pixel=0.03)}
+            opened = {"s1/s-mushroom-light-x": entry("#1077", bounds=3.0), "s1/s-mushroom-fan-y": entry("#1077", bounds=3.0),
+                      "s1/s-mushroom-fan-z": entry("#1077", missing=1), "s1/tile-a": entry("#1001", bounds=3.0)}
             fx = Fixture(d, opened)
             before = read(fx.open_json)
-            rd = fx.host_report([host("s-mushroom-light-x", pixel=0.03, status="open"), host("s-mushroom-fan-y", pixel=0.03, status="open"),
-                                 host("s-mushroom-fan-z", missing=["3 hours ago"], status="open"), host("tile-a", pixel=0.03, status="open")])
+            rd = fx.host_report([host("s-mushroom-light-x", bounds=3.0, status="open"), host("s-mushroom-fan-y", bounds=3.0, status="open"),
+                                 host("s-mushroom-fan-z", missing=["3 hours ago"], status="open"), host("tile-a", bounds=3.0, status="open")])
             _, md = fx.run(rd, "--split", "#1077")
-            self.assertIn("| comment | `host · island · package:mushroom · pixels · slight` | 2 | #1077 keeps it (split) |", md)
+            self.assertIn("| comment | `host · island · package:mushroom · bounds · slight` | 2 | #1077 keeps it (split) |", md)
             self.assertIn("| file | `host · island · package:mushroom · texts · one` | 1 |", md)
             self.assertEqual(read(fx.open_json), before)  # a dry run writes nothing
             fx.run(rd, "--split", "#1077", "--apply", "--write-open-json")
@@ -960,17 +1081,21 @@ class KotlinConstantsTest(unittest.TestCase):
 
     def test_host_thresholds_and_slack(self):
         model = self.src("ParityModel.kt")
-        m = re.search(r"val pixel: Double = ([\d.]+), val bounds: Double = ([\d.]+), val font: Double = ([\d.]+), val missingText: Int = (\d+)", model)
-        self.assertEqual([float(x) for x in m.groups()], [R.HOST_THRESHOLD[k] for k in ("pixels", "bounds", "font", "texts")])
-        self.assertEqual(float(re.search(r"const val REGION = ([\d.]+)", model).group(1)), R.HOST_THRESHOLD["region"])
+        m = re.search(r"data class Threshold\(val bounds: Double = ([\d.]+), val font: Double = ([\d.]+), val missingText: Int = (\d+)\)", model)
+        self.assertEqual([float(x) for x in m.groups()], [R.HOST_THRESHOLD[k] for k in ("bounds", "font", "texts")])
+        self.assertEqual(sorted(R.HOST_THRESHOLD), ["bounds", "font", "texts"])  # structure only
         report = self.src("ParityReport.kt")
-        for name, check in (("PIXEL_SLACK", "pixels"), ("BOUNDS_SLACK", "bounds"), ("FONT_SLACK", "font"), ("REGION_SLACK", "region")):
+        for name, check in (("BOUNDS_SLACK", "bounds"), ("FONT_SLACK", "font")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", report).group(1)), R.SLACK[check], name)
 
     def test_device_gates(self):
         gates = self.src("ParityGates.kt")
-        for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width")):
+        for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_REGION", "region"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", gates).group(1)), R.DEVICE_GATES[check], name)
+        # device-known.json's check names are the reporter's.
+        kt = self.src("DeviceParityReportTest.kt")
+        names = re.search(r"val CHECKS = listOf\(([^)]*)\)", kt).group(1)
+        self.assertEqual(sorted(re.findall(r'"([a-z-]+)"', names)), sorted(["cards", *R.DEVICE_GATES, *(c for _, c in R.TEXT_KINDS), "text"]))
 
 
 if __name__ == "__main__":
