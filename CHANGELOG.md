@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's layout-card grid sizes its columns as Home Assistant does.** With Vitro on, a column of a layout-card
+  grid such as `1fr 1fr` is never narrower than the card in it needs, as in Home Assistant, so a card that runs in its
+  own browser view, such as Mushroom's lock card, keeps its layout in a narrow column instead of being squeezed into
+  half of it.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
