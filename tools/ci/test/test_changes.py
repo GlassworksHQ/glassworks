@@ -190,7 +190,9 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             key = job.replace('-', '_')
             if key in changes.RULES:
                 job_if = re.search(r'^    if: (.*)$', body, re.M).group(1)
-                self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false') }}}}", job)
+                # The device parity run also skips when its case selection finds nothing drawn changed (affected.py).
+                more = " && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
+                self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
 
 
 class GradleJobsForgetMisses(unittest.TestCase):
