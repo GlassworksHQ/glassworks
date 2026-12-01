@@ -112,9 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
-- **Vitro's alert card keeps its place when its entity goes away.** With Vitro on, an alert card whose entity
-  doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant does, instead of closing
-  the gap and moving the cards after it.
+- **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
+  alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
+  does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its
+  whole name instead of cutting it short next to an empty icon space.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a

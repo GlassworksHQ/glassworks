@@ -267,6 +267,12 @@ class NativeCardsAndRowsTest {
         idle()
         assertTrue(texts(empty).contains("?"))
         assertNotNull(ws.last { it.optString("type") == "recorder/statistic_during_period" }.optJSONObject("rolling_window"))
+        // ha-state-icon renders nothing without a state or an icon, and its box takes no width: the name has the header.
+        val icon = all(v).filterIsInstance<MdiIconView>().single()
+        assertEquals(View.VISIBLE, icon.visibility)
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("sensor.energy")))
+        idle()
+        assertEquals(View.GONE, icon.visibility)
         // An external statistic opens nothing.
         assertFalse(StatisticCardView(ctx(), card("""{"type": "statistic", "entity": "sensor:energy", "stat_type": "max", "period": {}}""")).isClickable)
         assertEquals(HaGridSize(6, 2), HaGridSize.of(card("""{"type": "statistic", "entity": "sensor.energy"}""")))
@@ -411,7 +417,8 @@ class NativeCardsAndRowsTest {
         assertTrue("nothing drawn", (0 until bmp.width step 8).all { x -> (0 until bmp.height step 8).all { y -> bmp.getPixel(x, y) == Color.TRANSPARENT } })
         assertFalse("no ha-card to tap", v.performClick())
         assertTrue(moreInfo.isEmpty())
-        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, v.importantForAccessibility)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, v.importantForAccessibility)
+        assertFalse("no control for keys", v.isFocusable)
         layout(v, 300)
         assertEquals("no height outside a grid cell", 0, v.measuredHeight)
         // Back: the card fills its place again, as a fresh one does.
@@ -419,6 +426,8 @@ class NativeCardsAndRowsTest {
         idle()
         layout(v, 300, 56)
         assertEquals("Door", texts(v).first())
+        assertTrue("a control again", v.isFocusable && v.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_AUTO)
+        assertEquals("Door", v.contentDescription)
         v.performClick()
         assertEquals(listOf("binary_sensor.door"), moreInfo)
     }

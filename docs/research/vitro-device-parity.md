@@ -487,6 +487,27 @@ which were the run measuring something else?
 - **Still open: what the device judges.** The ten device issues were filed from the states before; the first device
   run that draws the changes says which transitions differ on Android, and the reporter links each to its family.
 
+### The first device run through the changes (2026-12-01)
+
+Run 46688785054 (this PR's, whole corpus) drew the 301 transitions on 20 screens. Two shards failed on `t-*` cases
+alone (36 card-widths), each compared with its static case on exp/vitro's push run 46671479930 (verified from the
+two runs' `report.json` and strips):
+
+| Cases | What fails | Against the static case | Verdict |
+|---|---|---|---|
+| `t-alarm-panel-*` (5) | 150: ink, shape, region, size, "House Alarm" missing, "A rm"; 324–672: weight −50.8/−51.5% on "Arm home" | `s-alarm-panel-base` / `m-alarm-panel-*` in the same end state: the same checks, the same numbers (weight −51.5%, size Δ65.3 px, region Δ0.56) | Static. One number differs: `removed-to-added` at 150 has ink 50.3% against 25.6%, because Vitro's card is 65 px shorter (the static size difference) and its crop takes in the next row's card |
+| `t-shopping-list-*` at 150 (3) | ink 92.7–96.5%, size Δ256 px, the rows' texts | `s-shopping-list-base` at 150: ink 96.4%, size Δ256 px, same texts | Static |
+| `t-shopping-list-{available-to-unavailable,unavailable-to-available}` at 324–672 | ink 58.5–59%, region Δ0.19–0.23 | `s-shopping-list-base` matches there | **Transition only, on the web side.** GeckoView's HA keeps the completed checkboxes as they were before the change (bright after the entity goes unavailable, dimmed after it comes back); Vitro draws the end state, as HA's fresh render (the static case) and HA in Chromium (the host capture) do. `removed-to-added`, a fresh render of the card, matches |
+| `t-logbook-unavailable-to-available` | 150: ink 88.2% and the cut header; 324–672: weight −11.1 to −11.3% on the header | `s-logbook-base`: ink 86.9%, weight −11.1 to −11.3% | Static (the probe reading the header twice) |
+| `t-picture-elements-*` at 150 (4) | weight −11.7/−11.8% on "74%" | `s-picture-elements-base`: −11.7% | Static |
+| `t-alert-{removed-to-added,unavailable-to-available}` at 150 | "Open · 5 min.…" against "Open" | `s-alert-base` at 150: the same text | Static |
+| `t-alert-available-to-unavailable` at 150 | ink 32.7%, "Unavailable ·…" against "Unavailable" | No static unavailable alert | Transition only (no static case to hold it against): the same narrow secondary line as `s-alert-base`, and the strips look alike |
+| `t-alert-added-to-removed` at 150 | ink 100%, region Δ0.56 | (both sides draw nothing for the card) | **Not the alert.** HA's alarm panel in the section to the left overflows its 150 px card with its "Disarmed" chip into the alert's empty cell; Vitro's doesn't. The alarm panel's own 150 px difference, seen in its neighbour's crop |
+| `t-statistic-added-to-removed` at 150 | "Average to…" against "Average today", region Δ0.14 | `s-statistic-base` matches | **Transition only, a Vitro bug, fixed here.** `ha-state-icon` renders nothing without a state or an icon, so its box takes no width; Vitro kept a 24 px invisible icon, which cut the name. It's `GONE` now |
+
+The static ones got `device-known.json` entries copied from their static case at the same width (`pending`, as
+those are); the transition-only ones got none.
+
 ### How to reproduce
 
 ```sh

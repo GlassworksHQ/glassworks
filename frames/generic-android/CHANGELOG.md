@@ -78,9 +78,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Fixed
-- **Vitro's alert card keeps its place when its entity goes away.** With Vitro on, an alert card whose entity
-  doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant does, instead of closing
-  the gap and moving the cards after it.
+- **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
+  alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
+  does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its
+  whole name instead of cutting it short next to an empty icon space.
 - **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
   half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
   until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
