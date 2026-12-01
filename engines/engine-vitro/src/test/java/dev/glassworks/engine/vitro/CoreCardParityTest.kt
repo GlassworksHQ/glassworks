@@ -187,7 +187,7 @@ class CoreCardParityTest {
         val wideTexts = all(wide).filterIsInstance<TextView>()
         assertEquals(1, wideTexts.single { it.text.toString() == "Reading Lamp" }.layout.lineCount)
         val wideChip = all(wide).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
-        assertEquals(wide.width - (16 * dp).roundToInt() - wide.paddingRight, wideChip.leftIn(wide) + wideChip.width, 2)
+        assertEquals((wide.width - (16 * dp).roundToInt() - wide.paddingRight).toFloat(), (wideChip.leftIn(wide) + wideChip.width).toFloat(), 2f)
         assertEquals(wideTexts.single { it.text.toString() == "Arm home" }.top, wideTexts.single { it.text.toString() == "Arm away" }.top)
     }
 
