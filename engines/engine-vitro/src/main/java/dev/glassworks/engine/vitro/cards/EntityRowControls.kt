@@ -81,7 +81,7 @@ internal object EntityRowControls {
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control? =
         when (row.entity.substringBefore('.')) {
             "input_number", "number" -> numberControl(ctx, row, name, rowContentWidth)
-            "input_select", "select" -> selectControl(ctx, row, name)
+            "input_select", "select" -> selectControl(ctx, row, name, rowContentWidth)
             "script" -> scriptControl(ctx, row, name)
             "scene" -> singleButton(ctx, row, name, { HaText.ui("ui.card.scene.activate") }) { _ ->
                 ctx.callService("scene", "turn_on", JSONObject().put("entity_id", row.entity), null)
@@ -327,10 +327,12 @@ internal object EntityRowControls {
      * `ha-select` (an `ha-picker-field`, `compact`) in the name's place: a 56 px field in `--ha-color-form-background`
      * with 4 px top corners and a 1 px bottom line, the name as a 10.5 px label over the value (14 px), both 16 px in,
      * and a 20 px `mdi:menu-down` in a 32 px box 8 px from the end. Unavailable, it's disabled at half opacity. A tap
-     * lists the options; picking another calls `select_option` on the entity's domain.
+     * lists the options; picking another calls `select_option` on the entity's domain. Its width is
+     * `hui-input-select-entity-row`'s `ha-select { width: 100% }` of the row, so a narrow row keeps it as wide as
+     * its content and lets the card cut it ([SelectField.fieldWidth]).
      */
-    private fun selectControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String): Control {
-        val field = SelectField(ctx)
+    private fun selectControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control {
+        val field = SelectField(ctx, rowContentWidth)
         var current: EntityState? = null
         fun options(s: EntityState?): List<String> = (s?.attributes?.get("options") as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
         // `select` options are shown as HA formats them (`formatEntityState(stateObj, option)`); input_select's as written.
@@ -371,8 +373,14 @@ internal object EntityRowControls {
     }
 
     @SuppressLint("ViewConstructor")
-    private class SelectField(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
-        val label = text(ctx, 10.5f, labelText(ctx))
+    private class SelectField(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
+        // The overline wraps (ha-combo-box-item's `slot[name="overline"]` sets no `white-space`), on 16.1 px lines
+        // (`line-height: 1.15rem`): a narrow field's "House mode" is two lines.
+        val label = text(ctx, 10.5f, labelText(ctx)).apply {
+            maxLines = 2
+            val natural = paint.getFontMetricsInt(null)
+            setLineSpacing(max(0f, LABEL_LINE * ctx.dp - natural), 1f)
+        }
         val value = text(ctx, 14f, ctx.theme.primaryTextColor)
         private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
         private val fill = GradientDrawable()
@@ -406,8 +414,24 @@ internal object EntityRowControls {
             invalidate()
         }
 
+        /**
+         * The field's width in a row that gives it [given] px (the row's width after the 40 px state badge).
+         * `ha-select` is `width: 100%` of the row in a flex row that also holds the badge, so it shrinks only to its
+         * automatic minimum: its min-content (16 px in, the value on one line or the label's longest word, the 8 px
+         * gap, the 32 px arrow box and 8 px end) capped at that 100%. Past the row's end the card cuts it, as HA's does
+         * at 150 px (entities-select: a 113 px field where 78 px are left, "Evening" whole and "unavai…" cut).
+         */
+        private fun fieldWidth(given: Int): Int {
+            val row = rowContentWidth()
+            if (row <= given) return given
+            val words = label.text.split(Regex("\\s+")).maxOfOrNull { label.paint.measureText(it) } ?: 0f
+            val text = max(value.paint.measureText(value.text.toString()), words)
+            val content = (ctx.px(16f) + text + ctx.px(8f + 32f + 8f)).roundToInt()
+            return max(given, min(row, content))
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val w = fieldWidth(MeasureSpec.getSize(widthMeasureSpec))
             val inner = max(0, w - ctx.px(16f) - ctx.px(8f + 32f + 8f))
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             label.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.AT_MOST), unspecified)
@@ -420,12 +444,15 @@ internal object EntityRowControls {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val start = ctx.px(16f)
             // HA's label line (13 px) starts 9.55 px down, the value's (16 px) 27.64 px: centered on 16.05 and 35.64.
-            fun place(v: View, centerCss: Float) {
-                val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
-                v.layout(start, top, start + v.measuredWidth, top + v.measuredHeight)
-            }
-            place(label, 16.05f)
-            place(value, 35.64f)
+            // A label on two lines grows the centered block by one 16.1 px line: its lines center on 8 and 24.1, the
+            // value on 43.69 (entities-select at 150 px against 324).
+            val extra = (label.lineCount.coerceAtLeast(1) - 1) * LABEL_LINE / 2f
+            fun place(v: View, top: Int) = v.layout(start, top, start + v.measuredWidth, top + v.measuredHeight)
+            // The label by its first line's middle (the line spacing below a last line differs by Android version).
+            val fm = label.paint.fontMetrics
+            val firstMiddle = label.paddingTop + (label.layout?.getLineBaseline(0) ?: -fm.ascent.roundToInt()) + (fm.ascent + fm.descent) / 2f
+            place(label, ((16.05f - extra) * ctx.dp - firstMiddle).roundToInt())
+            place(value, ((35.64f + extra) * ctx.dp - value.measuredHeight / 2f).roundToInt())
             val iconSize = arrow.measuredWidth
             val boxEnd = width - ctx.px(8f)
             val left = boxEnd - ctx.px(32f) + (ctx.px(32f) - iconSize) / 2
@@ -439,6 +466,9 @@ internal object EntityRowControls {
             canvas.drawRect(0f, height - max(1f, ctx.dp), width.toFloat(), height.toFloat(), linePaint)
         }
     }
+
+    /** `ha-combo-box-item`'s overline line: `line-height: 1.15rem`, 16.1 px. */
+    private const val LABEL_LINE = 16.1f
 
     // ---- input_number / number: ha-slider or ha-input ----
 
@@ -737,11 +767,16 @@ internal object EntityRowControls {
     }
 
     /**
-     * `ha-input type="number"` in box mode: a 56 px field like the dropdown's, the value (JavaScript's
-     * `Number(state).toString()`, 14 px) right-aligned in an input as wide as Chrome makes a number input for the
-     * entity's `min`, `max` and `step` (7 px a character plus 5 for its digits, sign, point and decimals), then the
-     * unit 15.66 px after it in the end slot (27.66 in the light theme), 16 px in from both edges. Editing it and pressing Done (or leaving the
-     * field) sends the value with `set_value` when it changed.
+     * `ha-input type="number"` in box mode (`hui-number-entity-row.ts`, `.box` and `ha-input`, 2026.11): a 56 px field
+     * like the dropdown's, the value (JavaScript's `Number(state).toString()`, 14 px) right-aligned in an input as wide
+     * as GeckoView makes a number input, then the unit right after it in the end slot, 16 px in from both edges.
+     * GeckoView sizes the input as Gecko's `nsTextControlFrame::CalcIntrinsicSize` does a text control of [inputChars]
+     * columns (the entity's `min`, `max` and `step`: digits, sign, point and decimals): a column is the font's
+     * `max(zero width, xAvgCharWidth)`, plus `2 × column − 4` rounded to a whole px for a proportional font, and on
+     * Android it draws no spin buttons, so nothing sits between the value and the unit, in either theme (measured on
+     * the device run's `entities-number` and `entities-controls-light`: 90.7, 91.3, 76 and 106.7 px fields for 4, 3,
+     * 4 and 6 columns at Roboto 14 px). Editing it and pressing Done (or leaving the field) sends the value with
+     * `set_value` when it changed.
      */
     @SuppressLint("ViewConstructor")
     private class NumberBox(private val ctx: VitroCardContext, private val entityId: String, private val name: () -> String) : ViewGroup(ctx.context) {
@@ -824,20 +859,16 @@ internal object EntityRowControls {
             invalidate()
         }
 
-        /**
-         * From the input's end to the unit: 15.66 px, and 12 more in the light theme, where Chrome lays out the number
-         * input's spin buttons there (measured on every frame by `entities-number` and `entities-controls-light`).
-         */
-        private fun unitGap(): Float = if (ctx.theme.dark) 15.66f else 27.66f
-
-        private fun inputWidthPx(): Int = ((7f * chars + 5f) * ctx.dp * ctx.theme.fontScale).roundToInt()
+        /** The input's width in px: [chars] columns of [geckoColumnPx], and Gecko's slop for a proportional font. */
+        private fun inputWidthPx(): Int =
+            geckoInputWidthPx(chars, geckoColumnPx(input.paint, VitroFonts.faceFor(VitroFonts.familyOf(context))), ctx.dp).roundToInt()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             unit.measure(unspecified, unspecified)
             val h = ctx.px(56f)
             input.measure(MeasureSpec.makeMeasureSpec(inputWidthPx(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
-            val w = (16f * ctx.dp + inputWidthPx() + unitGap() * ctx.dp + unit.measuredWidth + 16f * ctx.dp).roundToInt()
+            val w = (16f * ctx.dp + inputWidthPx() + unit.measuredWidth + 16f * ctx.dp).roundToInt()
             setMeasuredDimension(w, ctx.px(64f))
         }
 
@@ -864,6 +895,29 @@ internal object EntityRowControls {
      * `min` and `max` in digits (a minus sign counts), and, with decimals in `step`, `min` or `max`, the point and
      * those decimals. Without a finite `min` and `max`, an input's default 20.
      */
+    /**
+     * One column of a Gecko text control in [paint]'s font, in px: `max(ZeroOrAveCharWidth, AveCharWidth)`
+     * (`nsTextControlFrame::CalcIntrinsicSize`), the `0`'s advance or the font's OS/2 `xAvgCharWidth`, whichever is
+     * wider. Android's Paint doesn't read the OS/2 table, so the average comes from the two faces Vitro knows:
+     * Roboto's 1159 and Inter's 1311 of 2048 units a em (the system's Roboto and core's `inter.ttf`).
+     */
+    internal fun geckoColumnPx(paint: Paint, face: VitroFonts.Face): Float {
+        val avgEm = when (face) {
+            VitroFonts.Face.SYSTEM -> 1159f / 2048f
+            VitroFonts.Face.INTER -> 1311f / 2048f
+            else -> 0f
+        }
+        return max(paint.measureText("0"), avgEm * paint.textSize)
+    }
+
+    /**
+     * A Gecko text control's content width for [chars] columns of [columnPx] (`nsTextControlFrame::CalcIntrinsicSize`):
+     * the columns, plus, for a proportional font, `min(max advance, 2 × column) − 4` CSS px rounded to a whole CSS px
+     * (Roboto's and Inter's max advance is past twice a column, so it's `2 × column − 4`). [dp] is px a CSS px.
+     */
+    internal fun geckoInputWidthPx(chars: Int, columnPx: Float, dp: Float): Float =
+        chars * columnPx + (max(0f, 2f * columnPx - 4f * dp) / dp).roundToInt() * dp
+
     internal fun inputChars(s: EntityState?): Int {
         val lo = numberAttr(s, "min")?.takeIf { it.isFinite() } ?: return 20
         val hi = numberAttr(s, "max")?.takeIf { it.isFinite() } ?: return 20
