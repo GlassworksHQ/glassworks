@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.GlanceCardView
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
+import dev.glassworks.engine.vitro.cards.PictureFooterBoth
 import dev.glassworks.engine.vitro.cards.SensorGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -182,6 +183,38 @@ class ActionDefaultsAndNamesTest {
         val before = dialog.left - caption.right
         val after = toggle.left - dialog.right
         assertTrue("$before vs $after", kotlin.math.abs(before - after) <= 1)
+    }
+
+    @Test
+    fun pictureEntityFooterKeepsNameAndStateWholeAsHasFlexRowDoes() {
+        // hui-picture-entity-card's `.footer.both`: a flex row whose items never shrink below their text. With room,
+        // the name starts at the padding and the state ends at it; without, the state follows the name and runs out.
+        val card = PictureCardView(ctx(), card("""{"type": "picture-entity", "entity": "light.porch", "image": "/x.png"}"""))
+        val bar = all(card).filterIsInstance<PictureFooterBoth>().single()
+        val name = bar.getChildAt(0) as TextView
+        val state = bar.getChildAt(1) as TextView
+        val nameText = name.text.toString()
+        assertTrue(nameText.isNotEmpty())
+        assertEquals("Off", state.text.toString())
+        assertNull(name.ellipsize)
+
+        fun layOut(width: Int) {
+            bar.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            bar.layout(0, 0, width, bar.measuredHeight)
+        }
+        layOut(900)
+        assertEquals(bar.paddingLeft, name.left)
+        assertEquals(900 - bar.paddingRight, state.right)
+
+        val whole = name.paint.measureText(nameText)
+        assertTrue(whole > 0f)
+        val narrow = (whole * 0.75f).toInt() + bar.paddingLeft + bar.paddingRight
+        layOut(narrow)
+        assertEquals(bar.paddingLeft, name.left)
+        assertTrue("the name keeps its whole width: ${name.width} < $whole", name.width >= whole.toInt())
+        assertEquals("the state follows the name", name.right, state.left)
+        assertTrue("the state lies past the footer: ${state.left} < $narrow", state.left >= narrow)
+        assertTrue(bar.clipChildren)
     }
 
     @Test

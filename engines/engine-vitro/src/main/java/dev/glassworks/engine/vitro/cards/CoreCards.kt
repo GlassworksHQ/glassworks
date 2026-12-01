@@ -5065,11 +5065,23 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             caption.textSize = ctx.scaledSp(16f)
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
-            val bar = FrameLayout(ctx.context).apply {
-                setBackgroundColor(0x4D000000)
-                setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-                addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f)))
-                if (showName && showState) addView(stateCaption, LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            val bar = if (showName && showState) {
+                // `.footer.both` is a flex row: the name never shrinks below its text and no ellipsis cuts it, since
+                // text-overflow doesn't reach a flex container's items. A long name pushes the state out of the
+                // footer, which clips both at its edge (PictureFooterBoth).
+                caption.ellipsize = null
+                PictureFooterBoth(ctx.context).apply {
+                    setBackgroundColor(0x4D000000)
+                    setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+                    addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+                    addView(stateCaption, ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+                }
+            } else {
+                FrameLayout(ctx.context).apply {
+                    setBackgroundColor(0x4D000000)
+                    setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+                    addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f)))
+                }
             }
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type != "picture" && (showName || showState || glanceEntities.isNotEmpty())) {
@@ -5988,6 +6000,46 @@ internal class GlanceBar(context: android.content.Context) : ViewGroup(context) 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val items = (0 until childCount).map(::getChildAt).filter(::present).ifEmpty { return }
         val avail = (r - l - paddingLeft - paddingRight).coerceAtLeast(0)
+        val free = (avail - items.sumOf { it.measuredWidth }).coerceAtLeast(0)
+        val gaps = items.size - 1
+        val inner = b - t - paddingTop - paddingBottom
+        var x = paddingLeft.toFloat()
+        items.forEachIndexed { i, c ->
+            val top = paddingTop + (inner - c.measuredHeight) / 2
+            val left = Math.round(x)
+            c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
+            x += c.measuredWidth + if (gaps > 0 && i < gaps) free.toFloat() / gaps else 0f
+        }
+    }
+}
+
+/**
+ * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts
+ * 141-146 and 251-274 at frontend 20261125.1): `display: flex; justify-content: space-between` over two plain divs, in
+ * `white-space: nowrap`. A flex item's `min-width: auto` keeps each at its whole text's width, so the two never shrink:
+ * the free space goes between them, and when there is none the state follows the name straight on and runs out of
+ * the footer. The footer's `overflow: hidden` clips them at its padding box (this view's bounds, so the name runs into
+ * the 16 px end padding), and its `text-overflow: ellipsis` draws nothing, since it applies to a block's own lines and
+ * this is a flex container. GeckoView draws "Bedroom Strip Acc" in a 150 px card, cut at the edge, and no state.
+ */
+internal class PictureFooterBoth(context: android.content.Context) : ViewGroup(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        var tallest = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val h = c.layoutParams.height
+            c.measure(unbounded, if (h >= 0) MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY) else unbounded)
+            tallest = maxOf(tallest, c.measuredHeight)
+        }
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), resolveSize(tallest + paddingTop + paddingBottom, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val items = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }.ifEmpty { return }
+        val avail = r - l - paddingLeft - paddingRight
+        // space-between with no room left (negative free space) packs the items at the start, as flex-start does.
         val free = (avail - items.sumOf { it.measuredWidth }).coerceAtLeast(0)
         val gaps = items.size - 1
         val inner = b - t - paddingTop - paddingBottom
