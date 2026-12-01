@@ -445,9 +445,10 @@ async function main() {
 
   // Each app start's log, read and cleared when it ends (the clock is set back to the fake's instant before every
   // screen, so timestamps can't tell one start's lines from another's): what a crash or a hang left, its stack
-  // included, can't scroll out of a ring buffer filled by later screens.
+  // included, can't scroll out of a ring buffer filled by later screens. HWUI's warnings (OpenGLRenderer) and Vitro's
+  // own say when a window lost its surface and when Vitro asked for a new one (#1318).
   const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
-    'AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
   /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
   const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
   const launchLogs = [];

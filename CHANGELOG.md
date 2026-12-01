@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
+  half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
+  until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
+  drawing again within a moment.
 - **Vitro's button cards match Home Assistant's.** With Vitro on, a Bubble Card button's icon and name no longer sit a
   pixel off from where Home Assistant draws them. A button card with no entity and no icon is blank, as in Home
   Assistant, instead of showing a house icon, and a short button card with its name hidden draws its small icon as low

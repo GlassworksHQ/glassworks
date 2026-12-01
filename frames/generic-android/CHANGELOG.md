@@ -78,6 +78,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Fixed
+- **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
+  half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
+  until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
+  drawing again within a moment.
 - **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
   Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
   restarted. It now reconnects every time.
