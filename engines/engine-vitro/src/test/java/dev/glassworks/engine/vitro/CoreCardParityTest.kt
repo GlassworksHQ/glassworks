@@ -20,6 +20,8 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.cards.logbookPath
 import dev.glassworks.engine.vitro.data.EntityState
@@ -139,6 +141,50 @@ class CoreCardParityTest {
         }
         assertEquals(0xFF6F6F6F.toInt(), icon("light.kitchen"))
         assertEquals(ctx().theme.stateIconColor, icon("light.hall"))
+    }
+
+    // ------------------------------------------------------------------ to-do list
+
+    @Test
+    fun aNarrowTodoListWrapsADueItemsSummaryAndDueLineAsHasRowsDo() {
+        // HA 2026.12's `.multiline .column { white-space: normal }`: a row with a due date (or a description) wraps its
+        // summary and its due line, and grows by each line; a plain row stays one line, cut at the card's edge.
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject().put("version", "2026.12.0") }, now = { NOW },
+        )
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores", "hide_create": true}""")))
+        show(todo)
+        todo.setItemsForTest(listOf(
+            TodoItem("1", "Replace the hallway bulb", false, due = "2030-01-15"),
+            TodoItem("2", "Wipe the oven door and the hob", false),
+        ))
+        fun layoutAt(css: Int) {
+            todo.measure(View.MeasureSpec.makeMeasureSpec((css * dp).roundToInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            todo.layout(0, 0, todo.measuredWidth, todo.measuredHeight)
+        }
+        val texts = all(todo).filterIsInstance<TextView>()
+        val summary = texts.single { it.text.toString() == "Replace the hallway bulb" }
+        val plain = texts.single { it.text.toString() == "Wipe the oven door and the hob" }
+        val column = summary.parent as ViewGroup
+        val due = (column.getChildAt(1) as ViewGroup).getChildAt(1) as TextView
+        val row = column.parent as View
+        layoutAt(498)
+        assertEquals(1, summary.layout.lineCount)
+        assertEquals(1, due.layout.lineCount)
+        assertEquals((40f + 22.4f + 19.2f) * dp, row.height.toFloat(), 1f)
+        val wideCard = todo.measuredHeight
+        val wideRow = row.height
+        layoutAt(150)
+        val lines = summary.layout.lineCount
+        assertTrue("the summary wraps: $lines line(s)", lines > 1)
+        assertEquals("nothing cut", 0, summary.layout.getEllipsisCount(lines - 1))
+        assertTrue("the due line wraps", due.layout.lineCount > 1)
+        assertEquals((40f + 22.4f * lines + 19.2f * due.layout.lineCount) * dp, row.height.toFloat(), 1f)
+        assertEquals("the card grows by the row", (wideCard + row.height - wideRow).toFloat(), todo.measuredHeight.toFloat(), 2f)
+        assertEquals(1, plain.layout.lineCount)
     }
 
     // ------------------------------------------------------------------ buttons row (#1051)
