@@ -30,7 +30,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, culprits, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS } from './lib/batches.mjs';
+import { planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, culprits, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -359,6 +359,8 @@ async function main() {
         return send(res, 200, {
           id: current.id, url: `${fake.origin}/vitro-harness/${current.id}`, dark: c0.dark !== false,
           expect: c0.view_config ? -1 : expect, timeoutMs,
+          // The screen's profile language, which GeckoView's page starts in (lib/batches.mjs profileLanguage).
+          lang: profileLanguage(views.get(current.id)?.fixture, home),
         });
       }
       if (req.method === 'POST' && u.pathname === '/begin') {
