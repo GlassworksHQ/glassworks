@@ -117,6 +117,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   columns its title wraps and the month scrolls to this week, as in Home Assistant. A logbook entry made by someone
   shows their badge instead of the integration's icon, and in a narrow column the entries and day headings wrap
   instead of being cut off.
+- **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
+  than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
+  and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home
+  Assistant.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a

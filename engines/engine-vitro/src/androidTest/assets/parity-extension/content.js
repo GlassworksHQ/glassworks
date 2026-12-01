@@ -7,6 +7,7 @@
 // tools/vitro-parity/capture.mjs's init scripts do in Chromium, before HA's code runs:
 //   - signs the page in with a made-up token (the fake accepts any) and docks the sidebar away;
 //   - picks HA's default theme, dark or light as the URL's `gw_dark` says (1 or 0);
+//   - starts HA's page in the screen's profile language, the URL's `gw_lang` (HA's own `selectedLanguage`, below);
 //   - hides HA's header as the kiosk's own extension does (HUI_CSS, as in engines/engine-gecko's content.js);
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 //   - has card-mod style a card made before card-mod arrived (below);
@@ -32,6 +33,8 @@
   };
   const dark = keep("gw_dark") !== "0";
   const control = keep("gw_control");
+  // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
+  const lang = keep("gw_lang");
   const origin = location.origin;
   const HUI_CSS = ":host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }";
 
@@ -39,7 +42,16 @@
   const boot = `(() => {
     const origin = ${JSON.stringify(origin)};
     try {
-      localStorage.removeItem('selectedLanguage');
+      // HA's page starts in the language its storage last applied (selectedLanguage), else the browser's. HA stores the
+      // profile's language there once it applies it, so a panel's page starts in it from its second load on: here,
+      // from the first. On Gecko HA's number formats come from formatjs's Intl.NumberFormat polyfill (GeckoView lacks
+      // trailingZeroDisplay "stripToMinimum"), which knows only the languages loaded into it, and HA loads the
+      // profile's language after the page has started in the browser's English: a number HA formats in between
+      // resolves to English, and HA's formatter cache keeps that formatter for good ("3.4 °C" in a German profile,
+      // CI; docs/research/vitro-device-parity.md). No profile language: none, so no screen inherits the one before.
+      const lang = ${JSON.stringify(lang)};
+      if (lang) localStorage.setItem('selectedLanguage', JSON.stringify(lang));
+      else localStorage.removeItem('selectedLanguage');
       localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'device-parity', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: Date.now() + 1e12, refresh_token: 'x' }));
       localStorage.setItem('dockedSidebar', '"always_hidden"');
       localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: ${dark} }));

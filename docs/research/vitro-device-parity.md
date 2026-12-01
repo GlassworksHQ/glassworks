@@ -341,6 +341,52 @@ no card_mod case on it or before it and `cardModPending` 0. So it wasn't card-mo
   2026-12-01, the 343 cases on `gw_readout_api29`): `locale-de-entities` and `locale-fr-entities` read their own
   formats at every width, no screen was captured with `formatsPending` set, and no other card changed.
 
+### The polyfill's cache (2026-12-01)
+
+The rebuild wasn't the cause. The first exp/vitro push run with it (46671479930, head 1f60b68c9, shard 4, screen
+`b016`, `locale-de-entities` and `locale-de-weather-forecast` alone) captured the German screen after 19.9 s with
+`formatsPending` still 1 and `formatLocale` `{"language": "de", "number_format": "decimal_comma", "sample": "1,234.5
+W"}`: the extension had called `_updateFormatFunctions()` every 2 s for the whole wait, and the formatters stayed
+English. The card read "3.4 °C" and "1,019.3 hPa" but "1.249 W", English and German on one card. Formatters built
+for the wrong locale can't do that; a cache of formatters, some made earlier than others, can.
+
+- **Read, HA's built app (frontend 20261125.1, the number module in `app.*.js` and its lazy chunks):** HA's
+  `formatNumber` makes an `Intl.NumberFormat` per locale list and options and keeps it in a module-level `Map`
+  keyed by `JSON.stringify([locales, options])`, for good. `decimal_comma` asks for `["de", "es", "it"]`. Each entity
+  row's options differ (a `display_precision` of 1, an integer state), so each has its own entry, made when that row
+  first formats.
+- **Read, same file:** before HA's code runs, its Intl module installs formatjs's polyfills where the browser falls
+  short, with `polyfill-force`, and loads their locale data for the page's starting language
+  (`/static/locale-data/intl-numberformat/<lang>.json`). Its `Intl.NumberFormat` check requires
+  `trailingZeroDisplay: "stripToMinimum"`.
+- **Verified, 2026-12-01, desktop Firefox 160 (headless, the same checks on a local page):** `new
+  Intl.NumberFormat("en", {trailingZeroDisplay: "stripToMinimum"})` throws `RangeError: invalid value
+  "stripToMinimum" for option trailingZeroDisplay`. Every other check HA makes passes. So on Gecko (GeckoView 159 in
+  the run is the same engine generation) HA always replaces `Intl.NumberFormat` with the polyfill, and the polyfill
+  formats a language whose data it hasn't loaded in its default, the first data it got: English.
+- **The race:** the run's extension removes `selectedLanguage` so no screen inherits the language before, which
+  makes every page start in the browser's English: the polyfill loads `en` only. The profile's `de` arrives over the
+  websocket; HA sets `hass.locale` to it at once (`_selectLanguage`) and loads the polyfill's `de` data only while it
+  builds the German `localize`. A row that formats in between gets an `Intl.NumberFormat(["de", "es", "it"])` that
+  resolved to `en`, and HA's `Map` keeps it. Rebuilding the formatters reaches the same cache entry. Chromium's Intl
+  passes HA's checks, so the host capture never had the race.
+- **Fix:** the device run starts GeckoView's page in the screen's profile language: `device.mjs` sends it
+  (`profileLanguage` in `lib/batches.mjs`, the batch fixture's `user_data`, else the home's, as the fake answers it),
+  `DeviceParityRun` puts it in the URL as `gw_lang`, and the extension writes it as `selectedLanguage` before HA's
+  code runs (and removes it when the screen has no profile language). That's the state HA leaves behind itself:
+  `_selectLanguage` stores the language it applies, so a panel's page starts in its profile's language from the
+  second load on. The polyfill then loads `de` before HA formats anything. The probe also reports
+  `formatLocale.polyfilled`.
+- **Verified, 2026-12-01, `device.sh --cases 'locale-*'` on `gw_devparity_api29`:** every screen reported
+  `polyfilled: true` (the polyfill is in on GeckoView 159), and with `gw_lang` the German screen sampled "1.234,5 W"
+  and the French ones "1 234,5 W", `formatsPending` 0 on all three. `locale-de-entities` read "3,4 °C" and
+  "1.019,3 hPa" on the web at every width, with no text difference from Vitro, and `DeviceParityReportTest` passed.
+  The race is intermittent, so the proof is the mechanism (the cache, read; the polyfill, verified) rather than one
+  green run.
+- **What it means for a panel:** only the first page load after a profile's language changes, on a device whose
+  browser language differs, can show a few numbers in the old format, until the next reload. That's HA's behavior on
+  Gecko, not Vitro's; Vitro formats from the profile.
+
 What the new readout found that's real, and stays listed under the card's issue: Mushroom's narrow horizontal
 layout, where GeckoView clips the first letters ("H", "O") and Vitro draws a lone "…" (the 11 `m-mushroom-*-horizontal-*`
 and `mushroom-light-horizontal` entries); entities switch rows at 150 px, where GeckoView shows "Pati" and Vitro

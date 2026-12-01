@@ -152,8 +152,12 @@ class DeviceParityRun {
         // screen, since a hidden GeckoView page keeps running (its probe loop included) and a Vitro page keeps its
         // socket. The next screen starts with only its own page alive.
         try {
+            // The web page also gets the screen's profile language (gw_lang): the parity extension starts HA's page in it, as
+            // HA's own storage does after its first load in that language (content.js).
+            val lang = batch.optString("lang").takeIf { batch.has("lang") && !batch.isNull("lang") && it.isNotEmpty() }
             val url = batch.getString("url") + if (engine != "web") "" else
-                (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8")
+                (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8") +
+                    (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
             onMain { page.load(url) }
             val density = activity.resources.displayMetrics.density
 
