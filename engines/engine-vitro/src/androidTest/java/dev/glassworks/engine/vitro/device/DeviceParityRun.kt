@@ -234,10 +234,15 @@ class DeviceParityRun {
                 val need = if (engine == "web") 2 else 1
                 val gap = if (engine == "web") 1000L else 400L
                 var same = 0
+                // Frames that never came, in a row: a Vitro window that stops handing frames to the screen won't start
+                // again within the 16 rounds (CI, #1199), so [NO_FRAME_ROUNDS] misses end the wait early and the batch
+                // goes to the unframed path below (its split then finds the card), instead of costing every round's wait.
+                var missed = 0
                 for (i in 0 until 16) {
                     if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
                     val before = dump(freeze = true)
                     val drawn = fresh()
+                    if (engine == "vitro") missed = if (drawn) 0 else missed + 1
                     val s = screenshot()
                     val after = dump(freeze = true)
                     val rects = after?.let { rectKey(it) }
@@ -257,6 +262,7 @@ class DeviceParityRun {
                     pairDump = after ?: pairDump
                     prevFramed = consistent && after != null
                     prevRects = if (consistent) rects else null
+                    if (missed >= NO_FRAME_ROUNDS) break
                     SystemClock.sleep(gap)
                 }
                 if (!stable) framed = prevFramed
@@ -442,5 +448,7 @@ class DeviceParityRun {
 
         /** How long a Vitro capture no frame followed waits for one after a forced layout pass. */
         const val UNFRAMED_WAIT_MS = 15_000L
+        /** Frame waits in a row that time out before the capture loop calls the screen unframed. */
+        const val NO_FRAME_ROUNDS = 3
     }
 }
