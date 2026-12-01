@@ -304,7 +304,7 @@ class DeviceParityReportTest {
                     // HA's masonry view kept a card where a size that answered past HA's 500 ms put it, even after the
                     // probe had it lay the view out again (lib/devicepage.mjs, masonrySettle): the web capture is a layout
                     // of that timeout, not of the cards.
-                    masonryOff(wd).takeIf { si == null && it > 0 }?.let { "HA's masonry view never placed $it card(s) where their real sizes put them (${wd.optInt("masonryRelayouts")} re-layouts)" },
+                    masonryOff(wd).takeIf { si == null && it > 0 }?.let { "HA's masonry view never placed $it card(s) where their settled sizes put them (${wd.optInt("masonryRelayouts")} re-layouts)" },
                 ).joinToString("; ").ifEmpty { null }
                 if (columnFinding != null && slotFinding == null) {
                     notes += "the gates aren't scored: slots pair up in order, and the columns differ"
@@ -358,7 +358,7 @@ class DeviceParityReportTest {
         return "the masonry columns differ: the web's cards sit in columns ${web.joinToString(",")}, Vitro's in ${vitro.joinToString(",")}"
     }
 
-    /** Cards HA's masonry views left away from where their real sizes put them, in the web dump (lib/devicepage.mjs). */
+    /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
     private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */

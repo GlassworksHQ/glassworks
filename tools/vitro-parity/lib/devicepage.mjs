@@ -340,11 +340,14 @@ export async function pageProbe(opts, topLevelViewCards) {
 }
 
 /**
- * HA's masonry columns, laid out with every card's real size. `hui-masonry-view` puts each card in the first column
- * under 5 rows, else the shortest (the first of a tie), by its `getCardSize()`; HA's `computeCardSize` takes 1 for an
- * answer that takes over 500 ms (`compute-card-size.ts`: `promiseTimeout(500, …).catch(() => 1)`). On a busy emulator
- * one late answer moves a card to another column (CI: a Mushroom fan card in a wall panel's third column, where the
- * real sizes and Vitro put it in the first), and the screen then compares a layout of HA's timeout, not of the cards.
+ * HA's masonry columns, laid out with every card's settled size. `hui-masonry-view` puts each card in the first column
+ * under 5 rows, else the shortest (the first of a tie), by its `getCardSize()`, asked each time it builds its columns.
+ * The answer can depend on when it's asked: HA takes 1 for one that takes over 500 ms (`compute-card-size.ts`:
+ * `promiseTimeout(500, …).catch(() => 1)`), and a card inside a container answers without a state object until the
+ * container is on the page (a container passes `hass` on only once connected), so a Mushroom light card in a
+ * stack-in-card weighs 1 on HA's first pass and 2 on any pass after. Whether HA builds its columns again after its
+ * first pass (a card that fires `card-updated`, as a custom card defined late does) is a race: the emulator showed
+ * both, on the same wall panel (`r-wall-panel`: its fan card in the first column after one pass, the third after two).
  *
  * So for each masonry view: every card's size asked again, without HA's 500 ms limit (up to [SIZE_WAIT_MS]), placed by
  * HA's own rule, and compared with the columns HA built. When they differ and HA has placed every card, HA is asked to
@@ -353,7 +356,7 @@ export async function pageProbe(opts, topLevelViewCards) {
  * columns and moves only the cards whose place changed). Nothing but HA's own code moves a card. At most
  * [MAX_RELAYOUTS] times a page, and never on a capture's probe (`freeze`), which only reads.
  *
- * Returns `pending` (cards not where their real sizes put them, or 1 while HA is still placing cards or a card's size
+ * Returns `pending` (cards not where their settled sizes put them, or 1 while HA is still placing cards or a card's size
  * isn't known yet: the run waits on it as on its other flags), `relayouts` (this page's, in all), each view's
  * `columns` (card indices per column), `sizes`, `differs` (cards off their place now) and `before` (the columns HA had
  * built before its first re-layout, null when it needed none), and `columnOf`, each card's column (index in HA's `#columns`), which the probe adds to its
@@ -399,7 +402,7 @@ export async function masonrySettle(opts) {
     }
     return customElements.get(el.localName) ? 1 : undefined;
   };
-  // Where the real sizes put each card: HA's columns (min(columns, cards)), the empty ones removed as HA removes them.
+  // Where the settled sizes put each card: HA's columns (min(columns, cards)), the empty ones removed as HA removes them.
   const expected = (sizes, columns) => {
     const n = Math.min(columns, sizes.length);
     const acc = new Array(n).fill(0);
@@ -423,7 +426,8 @@ export async function masonrySettle(opts) {
   };
   for (const view of views) {
     const cards = view.cards || [];
-    const info = { columns: null, sizes: null, differs: 0, relayouts: 0, before: null };
+    // passes: how many times HA has built the columns (its own `_createColumnsIteration`), ours included.
+    const info = { columns: null, sizes: null, differs: 0, relayouts: 0, before: null, passes: view._createColumnsIteration ?? null };
     out.views.push(info);
     if (!cards.length) continue;
     // HA hasn't counted its columns yet, or is still placing cards (its own pass awaits each card's size in turn).
@@ -444,7 +448,7 @@ export async function masonrySettle(opts) {
       const ev = new Event('card-updated', { bubbles: true, composed: true });
       ev.detail = {};
       cards[0].dispatchEvent(ev);
-      // HA places the cards again one size at a time: until they sit where the real sizes put them, or WAIT_PLACED_MS.
+      // HA places the cards again one size at a time: until they sit where the settled sizes put them, or WAIT_PLACED_MS.
       const t0 = Date.now();
       while (Date.now() - t0 < WAIT_PLACED_MS) {
         await new Promise((ok) => setTimeout(ok, 100));
@@ -456,6 +460,7 @@ export async function masonrySettle(opts) {
     }
     info.columns = actual;
     info.before = firstBuilt.get(view) || null;
+    info.passes = view._createColumnsIteration ?? null;
     actual.forEach((l, c) => l.forEach((i) => columnOf.set(cards[i], c)));
     out.pending += info.differs;
   }

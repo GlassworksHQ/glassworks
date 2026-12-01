@@ -200,9 +200,10 @@ class DeviceParityRun {
                 // plain look, a pinned one in the flow, and can hold still meanwhile.
                 // Nor while HA's number formatters disagree with its own locale (formatsPending): HA builds them again
                 // whenever its locale changes, and a page can still hold the ones for the locale before.
-                // Nor while a masonry view's cards aren't in the columns their real sizes give (masonryPending): HA takes
-                // a size that answers past 500 ms as 1, and one late answer on a busy emulator moves a card to another
-                // column; the probe has HA lay the view out again (lib/devicepage.mjs, masonrySettle).
+                // Nor while a masonry view's cards aren't in the columns their settled sizes give (masonryPending): a
+                // card's size can depend on when HA asks (one past 500 ms counts as 1; a card in a container answers
+                // without a state object on HA's first pass), and whether HA asks again is a race; the probe has HA lay
+                // the view out again (lib/devicepage.mjs, masonrySettle).
                 // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
                 val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "masonryPending").map { last.optInt(it) }
                 if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }

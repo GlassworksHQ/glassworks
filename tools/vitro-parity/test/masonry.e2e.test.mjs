@@ -72,7 +72,7 @@ async function open(slowCalls) {
   return { browser, page };
 }
 
-test('masonry: a card HA placed by a late size is laid out again by HA, with its real size', { skip }, async () => {
+test('masonry: a card HA placed by a late size is laid out again by HA, with its settled size', { skip }, async () => {
   const { browser, page } = await open(1);
   try {
     assert.deepEqual(await page.evaluate(() => window.gwPlaced()), [['card 0', 'card 1', 'card 2'], ['card 3', 'card 4']]);
@@ -82,7 +82,7 @@ test('masonry: a card HA placed by a late size is laid out again by HA, with its
     assert.equal(r.masonry[0].differs, 4);
     assert.equal(r.masonryPending, 4);
     assert.deepEqual(r.slots.map((s) => s.column), [0, 0, 0, 1, 1]);
-    // The settle loop's probe: HA lays the view out again, and every card is where its real size puts it.
+    // The settle loop's probe: HA lays the view out again, and every card is where its settled size puts it.
     r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
     assert.equal(r.masonryRelayouts, 1);
     assert.equal(r.masonryPending, 0);
@@ -99,7 +99,7 @@ test('masonry: a card HA placed by a late size is laid out again by HA, with its
   }
 });
 
-test('masonry: HA placed every card by its real size the first time: nothing to do', { skip }, async () => {
+test('masonry: HA placed every card by its settled size the first time: nothing to do', { skip }, async () => {
   const { browser, page } = await open(0);
   try {
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
