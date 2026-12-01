@@ -132,6 +132,11 @@ data class ResolvedTheme(
     val cardBorderRadiusDp: Float,
     val background: ThemeBackground,
     val cardMod: CardModStyle = CardModStyle(),
+    /**
+     * The view's background as CSS (`--lovelace-background`, or the view's own `background`), as the theme gives it, for
+     * an island that paints the view's background under its card where it isn't one color. Null when there is none.
+     */
+    val backgroundCss: String? = null,
     /** HA's `--state-icon-color`: the steel-blue of icons on plain `sensor` tiles and inactive rows. */
     val stateIconColor: Int = 0xFF44739E.toInt(),
     /** HA's `--state-inactive-color`: the grey of an inactive toggleable tile. */
@@ -621,6 +626,7 @@ object ThemeResolver {
             cardBorderWidthDp = borderWidth,
             cardBorderRadiusDp = borderRadius,
             background = background,
+            backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
             stateIconColor = parseColor(resolved["state-icon-color"]) ?: 0xFF44739E.toInt(),
             stateInactiveColor = parseColor(resolved["state-inactive-color"]) ?: 0xFF9E9E9E.toInt(),

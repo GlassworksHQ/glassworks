@@ -102,10 +102,19 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(stateIcon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-            addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, (22.4f * ctx.dp).roundToInt()))
+            addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            // The row is at least 24.3 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
+            // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
+            // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
+            minimumHeight = (24.3f * ctx.dp).roundToInt()
         }
-        // The row is 24.3 px: the 22.4 px name line in a 24 px icon's line box.
-        player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, (24.3f * ctx.dp).roundToInt()))
+        nameView.apply {
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        }
+        player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
 
         titleView.letterSpacing = 0f
         // `.media-info`: hui-marquee (`font-size: 1.2em`, 1em tall: 20.16 px), `margin-bottom: 4px`, then the 22.4 px
@@ -117,13 +126,16 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, titlePx).apply { bottomMargin = titleGapPx })
         mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
         titleControls.setPadding(0, ctx.px(16f), 0, 0)
-        titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
         controls.addView(start, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         controls.addView(end, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name.
-        titleControls.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = -ctx.px(12f) })
+        // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name, 12 px
+        // into the player's 16 px padding, where nothing clips it in HA. Laid out here as the player's start padding
+        // less those 12 px, with the other rows 12 px in: a negative margin put the controls left of their row, which
+        // cut a narrow card's power icon (28 px in a 40 px button, 6 px of it left of the row) at the row's edge.
+        titleControls.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         lower.addView(titleControls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        lower.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(8f)))
+        lower.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(8f)).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.more-info { position: absolute; top: 4px; inset-inline-end: 4px }`. Added before the player, so TalkBack
         // reads it in HA's order (top row first); the player's rows take no touches, so taps still reach it.
@@ -203,7 +215,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
         stateIcon.setIcon(if (s != null) MdiIcons.resolveIconName(null, s) else "mdi:cast", fg)
         nameView.setTextColor(fg)
-        nameView.text = config.name(s) ?: s?.displayName ?: eid.orEmpty()
+        val name = config.name(s) ?: s?.displayName ?: eid.orEmpty()
+        if (nameView.text.toString() != name) {
+            nameView.text = name
+            lineBox(ctx, nameView, 14f, 1.6f)
+        }
         moreIcon.setIcon("mdi:dots-vertical", fg)
 
         val buttons = if (s != null && !unavailableLook) cardControls(s, HaRelease.is202612(ctx.haConfig())) else null
@@ -273,7 +289,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
         // `.player { padding: 16px }`, no bottom padding when there are controls but no progress bar.
         val p = ctx.px(16f)
-        player.setPadding(p, p, p, if (!showProgress && showControls && showLower) 0 else p)
+        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), p, p, if (!showProgress && showControls && showLower) 0 else p)
         contentDescription = listOfNotNull(nameView.text?.toString(), title, description.ifEmpty { null }).joinToString(", ")
     }
 
@@ -438,7 +454,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         }
     }
 
-    private fun borderInsetPx(): Int = (ctx.theme.cardBorderWidthDp * ctx.dp).toInt()
+    private fun borderInsetPx(): Int = CardSurface.borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
 
     /**
      * `ha-slider` with its thumb hidden: an 8 px rounded track, filled in the foreground color. With a [duration]
@@ -574,6 +590,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     data class Control(val icon: String, val action: String)
 
     companion object {
+        /** `.controls { margin-inline-start: -12px }`: how far the controls reach left of the player's other rows. */
+        private const val CONTROLS_REACH_CSS = 12f
         /** hui-marquee's height: 1em of its 1.2em (16.8 px) font. */
         private const val MARQUEE_CSS = 20.16f
         /** The artist line's: HA's 1.6 line height at 14 px. */
