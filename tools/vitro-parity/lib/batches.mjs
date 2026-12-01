@@ -127,6 +127,24 @@ export function skipReason(c) {
   return null;
 }
 
+/**
+ * The language a screen's user profile sets (its `language` user data), as fakehome.user_data answers it: the batch
+ * fixture's `user_data`, else the home's; null for a user with no profile or no language in it. The device run hands
+ * it to GeckoView's page as the `selectedLanguage` HA itself stores after it applies a profile's language
+ * (parity-extension/content.js): on Gecko, HA's number formats come from an Intl polyfill that only knows the
+ * languages it has loaded, and a page that starts in English formats a German profile's first numbers in English, for
+ * good (docs/research/vitro-device-parity.md, "The German numbers").
+ */
+export function profileLanguage(fixture, home) {
+  for (const src of [fixture?.user_data, home?.user_data]) {
+    if (src && typeof src === 'object' && Object.prototype.hasOwnProperty.call(src, 'language')) {
+      const lang = src.language?.language;
+      return typeof lang === 'string' && lang ? lang : null;
+    }
+  }
+  return null;
+}
+
 /** What must be equal for two cases to share a screen. */
 export function batchKey(c) {
   if (c.view_config) return `view:${c.id}`;
