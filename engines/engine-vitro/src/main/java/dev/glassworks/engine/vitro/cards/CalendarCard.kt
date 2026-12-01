@@ -406,11 +406,16 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * 15.91 px narrow, 19.28 px wide (its line, 10.91 or 14.29 px).
      *
      * Each day's number (12 px, 25.19 px tall; today's on a 24 x 26 primary disc) sits centered at its top, 5 px down
-     * but in the first week; other months' are dimmed. Under it (4 px) come the day's events: all-day and multi-day ones
-     * as bars, a timed one within the day as an 8 px dot (HA's narrow month hides its text, centers it, and orders the
-     * dots after the bars). They show when all of them fit (each 1 px apart); else as many as fit with the "+N more"
-     * link under them: 22 px narrow (11 px on a 12 px line, a cell wide, centered), 26 px wide (12 px on 16, its text's
-     * width), its text 8 px down. A past day's events and link are at half opacity.
+     * but in the first week; other months' are dimmed. A week's events start under its tallest day top (4 px under the
+     * numbers): all-day and multi-day ones as bars across their days, a level each (an event goes under every one
+     * before it on its days, HA's strict narrow-month order), and timed ones within a day as 8 px dots after the bars
+     * (HA's narrow month hides their text and centers them). A day shows all of its events when they fit in its row
+     * (each bar level its height and 1 px, the dots 10 px, the row's last pixel left over); else as many bar levels as
+     * fit with the "+N more" link under them: 22 px narrow (11 px on a 12 px line, a cell wide, centered), 26 px wide
+     * (12 px on 16, its text's width), its text 8 px down. A bar on days that hide it is cut into pieces with flat
+     * ends where it's cut. A bar is 21.59 px narrow (11 px text on 17.6 px), 23.19 wide (12 on 19.2), 1 px in from a
+     * rounded start (2 wide) and 2 px from a rounded end (3 wide), its title clipped. A past day's events and link
+     * are at half opacity.
      *
      * The week rows share the height; a row is at least its day top and 2 px. When they need more than there is (a
      * narrow card, whose header wraps), the weeks scroll under the names and start at today's week, as FullCalendar's
@@ -424,20 +429,38 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private val names = ArrayList<TextView>()
         private val numbers = ArrayList<TextView>()
         private val days = ArrayList<Long>()
-        private val cellEvents = ArrayList<List<Pair<CalendarEvent, View>>>()
         private val moreLinks = ArrayList<TextView?>()
 
-        /** The last measure's geometry, CSS px: the header row, each week's top and height, the scroll. */
+        /** A bar's part in one week: its columns, whether the event starts and ends there, its level, its pieces. */
+        private inner class Bar(val event: CalendarEvent, val row: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean) {
+            var level = 0
+            val pieces = ArrayList<TextView>()
+            /** Each shown piece's columns, start and end (rounded) flags, as the last measure found. */
+            val runs = ArrayList<IntArray>()
+        }
+
+        /** A dot: its week, column and place among the day's dots. */
+        private inner class Dot(val event: CalendarEvent, val row: Int, val col: Int, val view: View) {
+            var index = 0
+            var shown = false
+        }
+
+        private val bars = ArrayList<Bar>()
+        private val dots = ArrayList<Dot>()
+
+        /** The last measure's geometry, CSS px: the header row, each week's top, height and day top, the scroll. */
         private var micro = false
         private var narrow = false
         private var headerCss = NARROW_HEADER
         private val rowTops = FloatArray(rows)
         private val rowHs = FloatArray(rows)
+        private val rowDayTops = FloatArray(rows)
         private var scrollCss = 0f
         private var namesMicro: Boolean? = null
 
-        /** How many of each day's events show ([shownEvents]), as the last measure found. */
-        private val shown = IntArray(cols * rows)
+        /** Per day: how many bar levels show (all when [fits]), and whether everything fits. */
+        private val shownLevels = IntArray(cols * rows)
+        private val fits = BooleanArray(cols * rows)
 
         init {
             setWillNotDraw(false)
@@ -446,8 +469,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 setStroke(ctx.px(1f).coerceAtLeast(1), divider)
                 cornerRadius = 4f * ctx.dp
             }
-            // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
-            val all = sortEvents(allEvents()).sortedBy { if (isDot(it)) 1 else 0 }
             for (c in 0 until cols) {
                 names += label(10f, ctx.theme.primaryTextColor, 700).apply {
                     isAllCaps = true
@@ -464,15 +485,43 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     gravity = Gravity.CENTER
                     if (isToday) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ctx.theme.primaryColor) }
                 }.also { addView(it) }
+            }
+            // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
+            val all = sortEvents(allEvents()).sortedBy { if (isDot(it)) 1 else 0 }
+            for (r in 0 until rows) {
+                val rowStart = days[r * cols]
+                val rowEnd = addDays(days[r * cols + cols - 1], 1, tz)
+                // Strict order: an event goes under everything before it on its days.
+                val top = IntArray(cols)
+                val dotCount = IntArray(cols)
+                for (e in all) {
+                    if (!overlaps(e, rowStart, rowEnd)) continue
+                    val cs = (0 until cols).filter { c -> overlaps(e, days[r * cols + c], addDays(days[r * cols + c], 1, tz)) }
+                    if (cs.isEmpty()) continue
+                    if (isDot(e)) {
+                        val c = cs.first()
+                        val past = addDays(days[r * cols + c], 1, tz) <= today
+                        val v = dotView(e).also { if (past) it.alpha = 0.5f; addView(it) }
+                        dots += Dot(e, r, c, v).apply { index = dotCount[c]++ }
+                    } else {
+                        val bar = Bar(e, r, cs.first(), cs.last(), e.startMs >= rowStart, e.endMs <= rowEnd)
+                        bar.level = cs.maxOf { top[it] }
+                        cs.forEach { top[it] = bar.level + 1 }
+                        // At most one piece every other day in a week.
+                        repeat((cs.size + 1) / 2) { bar.pieces += barView(e).also { addView(it) } }
+                        bars += bar
+                    }
+                }
+            }
+            for (i in 0 until cols * rows) {
+                val day = days[i]
                 val next = addDays(day, 1, tz)
-                val past = next <= today
-                val todays = all.filter { overlaps(it, day, next) }
-                cellEvents += todays.map { e -> e to (if (isDot(e)) dotView(e) else eventView(e)).also { v -> if (past) v.alpha = 0.5f; addView(v) } }
-                moreLinks += if (todays.isEmpty()) null else label(11f, ctx.theme.primaryTextColor).apply {
+                val any = bars.any { it.row == i / cols && i % cols in it.from..it.to } || dots.any { it.row == i / cols && it.col == i % cols }
+                moreLinks += if (!any) null else label(11f, ctx.theme.primaryTextColor).apply {
                     tag = MORE
                     maxLines = 1
                     includeFontPadding = false
-                    if (past) alpha = 0.5f
+                    if (next <= today) alpha = 0.5f
                     isClickable = true
                     setOnClickListener { anchor = day; view = DAY; refresh() }
                 }.also { addView(it) }
@@ -482,13 +531,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         /** FullCalendar's dot event: timed, starting and ending within one day (HA's `isDotEvent`). */
         private fun isDot(e: CalendarEvent): Boolean = !e.allDay && startOfDay(e.startMs, tz) == startOfDay(maxOf(e.startMs, e.endMs - 1), tz)
 
-        private fun eventView(e: CalendarEvent): View = label(12f, contrast(colorOf(e.calendarId))).apply {
+        /** A bar (`ha-fc-row-event`): the calendar's color, its title in the color that contrasts with it, clipped. */
+        private fun barView(e: CalendarEvent): TextView = label(12f, contrast(colorOf(e.calendarId))).apply {
             text = e.summary
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
-            background = GradientDrawable().apply { cornerRadius = 4f * ctx.dp; setColor(colorOf(e.calendarId)) }
+            setHorizontallyScrolling(true)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            contentDescription = e.summary
         }
 
         /** `.ha-fc-dot`: an 8 px disc in the calendar's color (`--fc-classic-small-dot-width`). */
@@ -497,8 +546,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             contentDescription = e.summary
         }
 
-        /** An event's height in the grid, CSS px, without its 1 px margin. */
-        private fun eventCss(e: CalendarEvent) = if (isDot(e)) DOT_EVENT else if (narrow) NARROW_BAR else BAR
+        private val barCss get() = if (narrow) NARROW_BAR else BAR
 
         /** The day top's height (the number's box and its padding), CSS px: 5 px less in the first week. */
         private fun dayTop(row: Int, isToday: Boolean) = (if (row == 0) 0f else 5f) + (if (isToday) 26f else NUMBER) + 4f
@@ -524,65 +572,106 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 }
             }
             layoutRows(h / dp)
+            placeEvents(colCss)
             val cw = colCss * dp
             val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            fun exact(css: Float) = MeasureSpec.makeMeasureSpec((css * dp).roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY)
             names.forEach { it.measure(MeasureSpec.makeMeasureSpec(cw.roundToInt(), MeasureSpec.EXACTLY), any) }
             // Today's number fills its 24 x 26 disc; the others are as wide as their text, 25.19 px tall.
             numbers.forEach { n ->
-                if (n.background != null) n.measure(MeasureSpec.makeMeasureSpec(ctx.px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(26f), MeasureSpec.EXACTLY))
-                else n.measure(any, MeasureSpec.makeMeasureSpec((NUMBER * dp).roundToInt(), MeasureSpec.EXACTLY))
+                if (n.background != null) n.measure(exact(24f), exact(26f)) else n.measure(any, exact(NUMBER))
             }
-            val inset = if (narrow) 1f else 2f
-            cellEvents.forEach { evs ->
-                evs.forEach { (e, v) ->
-                    val size = if (isDot(e)) MeasureSpec.makeMeasureSpec(ctx.px(8f), MeasureSpec.EXACTLY)
-                        else MeasureSpec.makeMeasureSpec(((colCss - 2 * inset) * dp).roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY)
-                    v.measure(size, if (isDot(e)) size else MeasureSpec.makeMeasureSpec((eventCss(e) * dp).roundToInt(), MeasureSpec.EXACTLY))
+            dots.forEach { it.view.measure(exact(8f), exact(8f)) }
+            val textSize = ctx.scaledSp(if (narrow) 11f else 12f)
+            for (b in bars) {
+                b.pieces.forEachIndexed { k, p ->
+                    if (p.textSize != textSize) {
+                        p.textSize = textSize
+                        p.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, textSize)
+                    }
+                    val run = b.runs.getOrNull(k) ?: return@forEachIndexed
+                    // The title on the bar's line, past a rounded start's 1 px border and the inner box's 1 px of padding,
+                    // and clipped inside a rounded end's border (the inner box hides what overflows it).
+                    p.setPadding(ctx.px(if (run[2] == 1) 2f else 1f), 0, if (run[3] == 1) ctx.px(1f) else 0, 0)
+                    p.measure(exact(barWidth(run, colCss)), exact(barCss))
                 }
             }
-            for (i in days.indices) shown[i] = shownEvents(i)
             moreLinks.forEachIndexed { i, m ->
                 m ?: return@forEachIndexed
-                val text = if (micro) "+${cellEvents[i].size - shown[i]}" else "+${cellEvents[i].size - shown[i]} more"
+                val text = if (micro) "+${hiddenCount(i)}" else "+${hiddenCount(i)} more"
                 if (m.text.toString() != text) m.text = text
                 // The link's text: 11 px on a 12 px line narrow, 12 on 16 wide (the classic theme's xxs and small text).
-                m.textSize = ctx.scaledSp(if (narrow) 11f else 12f)
-                m.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(if (narrow) 11f else 12f))
-                val lineH = MeasureSpec.makeMeasureSpec(((if (narrow) 12f else 16f) * dp).roundToInt(), MeasureSpec.EXACTLY)
-                if (narrow) m.measure(MeasureSpec.makeMeasureSpec(((colCss - 2f) * dp).roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY), lineH)
-                else m.measure(any, lineH)
+                m.textSize = textSize
+                m.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, textSize)
+                val lineH = exact(if (narrow) 12f else 16f)
+                if (narrow) m.measure(exact(colCss - 2f), lineH) else m.measure(any, lineH)
             }
         }
 
-        /**
-         * How many of day [i]'s events show: all of them when they fit under its day top (each 1 px apart), else as
-         * many as fit with the more link after them.
-         */
-        private fun shownEvents(i: Int): Int {
-            val row = i / cols
-            val evs = cellEvents[i]
-            val roomCss = rowHs[row] - dayTop(row, days[i] == today)
-            val need = evs.sumOf { (e, _) -> (eventCss(e) + 1f).toDouble() }.toFloat()
-            if (need <= roomCss + 0.01f) return evs.size
-            val linkCss = if (narrow) NARROW_LINK else LINK
-            var used = 0f
-            var n = 0
-            for ((e, _) in evs) {
-                if (used + eventCss(e) + 1f + linkCss + 1f > roomCss + 0.01f) break
-                used += eventCss(e) + 1f
-                n++
-            }
-            return n
+        /** A piece's width, CSS px: its columns, less the gap at a rounded start (1 or 2 px) and end (2 or 3, else 1). */
+        private fun barWidth(run: IntArray, colCss: Float): Float {
+            val m = if (narrow) 1f else 2f
+            return (run[1] - run[0] + 1) * colCss - (if (run[2] == 1) m else 0f) - (if (run[3] == 1) m + 1f else 1f)
         }
 
-        /** Each week's top and height and the scroll, CSS px, for a grid [hCss] tall. */
+        /** How many of day [i]'s events its "+N" link counts: every one it doesn't show. */
+        private fun hiddenCount(i: Int): Int {
+            val r = i / cols
+            val c = i % cols
+            val dayBars = bars.filter { it.row == r && c in it.from..it.to }
+            val dayDots = dots.count { it.row == r && it.col == c }
+            if (fits[i]) return 0
+            return dayBars.count { it.level >= shownLevels[i] } + dayDots
+        }
+
+        /** Which bar levels and dots show on each day, and the pieces each bar is cut into. */
+        private fun placeEvents(colCss: Float) {
+            for (i in 0 until cols * rows) {
+                val r = i / cols
+                val c = i % cols
+                val levels = bars.filter { it.row == r && c in it.from..it.to }.maxOfOrNull { it.level + 1 } ?: 0
+                val dotN = dots.count { it.row == r && it.col == c }
+                val room = rowHs[r] - rowDayTops[r] - 1f
+                val need = levels * (barCss + 1f) + (if (dotN > 0) DOT_EVENT + ((dotN - 1) / 4) * 12f else 0f)
+                fits[i] = need <= room + 0.01f
+                val link = if (narrow) NARROW_LINK else LINK
+                shownLevels[i] = if (fits[i]) levels else (0..levels).last { k -> k * (barCss + 1f) + link <= room + 0.01f || k == 0 }
+            }
+            dots.forEach { d -> d.shown = fits[d.row * cols + d.col] }
+            for (b in bars) {
+                b.runs.clear()
+                var c = b.from
+                while (c <= b.to) {
+                    if (b.level >= shownLevels[b.row * cols + c]) { c++; continue }
+                    val from = c
+                    while (c + 1 <= b.to && b.level < shownLevels[b.row * cols + c + 1]) c++
+                    b.runs += intArrayOf(from, c, if (from == b.from && b.isStart) 1 else 0, if (c == b.to && b.isEnd) 1 else 0)
+                    c++
+                }
+                b.pieces.forEachIndexed { k, p -> p.visibility = if (k < b.runs.size) VISIBLE else GONE }
+                b.pieces.forEachIndexed { k, p ->
+                    val run = b.runs.getOrNull(k) ?: return@forEachIndexed
+                    val r = ctx.dp * 4f
+                    val left = if (run[2] == 1) r else 0f
+                    val right = if (run[3] == 1) r else 0f
+                    p.background = GradientDrawable().apply {
+                        cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
+                        setColor(colorOf(b.event.calendarId))
+                    }
+                    // `.ha-fc-day-past .ha-fc-event`: a piece that starts on a past day.
+                    p.alpha = if (addDays(days[b.row * cols + run[0]], 1, tz) <= today) 0.5f else 1f
+                }
+            }
+            for (d in dots) d.view.visibility = if (d.shown) VISIBLE else GONE
+            for (i in moreLinks.indices) moreLinks[i]?.visibility = if (fits[i]) GONE else VISIBLE
+        }
+
+        /** Each week's top, height and day top, and the scroll, CSS px, for a grid [hCss] tall. */
         private fun layoutRows(hCss: Float) {
+            for (r in 0 until rows) rowDayTops[r] = (0 until cols).maxOf { c -> dayTop(r, days[r * cols + c] == today) }
             // A row holds its 1 px line at its bottom; the last one's is the box's own border.
             val avail = hCss - 2f - headerCss + 1f
-            val mins = FloatArray(rows) { r ->
-                val withToday = (0 until cols).any { c -> days[r * cols + c] == today }
-                dayTop(r, withToday) + 2f
-            }
+            val mins = FloatArray(rows) { r -> rowDayTops[r] + 2f }
             // Equal shares, each at least its minimum (a share under one's minimum gives it its minimum).
             val fixed = BooleanArray(rows)
             val ext = FloatArray(rows)
@@ -613,64 +702,54 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val colCss = (width / dp - 2f) / cols
             val cw = colCss * dp
             val inset = 1f * dp
+            fun put(v: View, x: Float, y: Float) {
+                val left = x.roundToInt()
+                val top = y.roundToInt()
+                v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            }
             names.forEachIndexed { c, v ->
-                val x = (inset + c * cw).roundToInt()
                 // The 10 px names' text 2 px under the box's top, as HA's 10.91 px line puts it; lower on the 14.29 px one.
-                val y = (inset + (0.4f + if (narrow) 0f else (HEADER_LINE - NARROW_HEADER_LINE) / 2f) * dp).roundToInt()
-                v.layout(x, y, x + cw.roundToInt(), y + v.measuredHeight)
+                put(v, inset + c * cw, inset + (0.4f + if (narrow) 0f else (HEADER_LINE - NARROW_HEADER_LINE) / 2f) * dp)
             }
             val bodyTop = inset + headerCss * dp - scrollCss * dp
+            fun rowY(row: Int) = bodyTop + rowTops[row] * dp
+            fun cellX(c: Int) = inset + c * cw
             for (i in numbers.indices) {
                 val c = i % cols
                 val row = i / cols
-                val cellX = inset + c * cw
-                val rowY = bodyTop + rowTops[row] * dp
                 val n = numbers[i]
                 val isToday = n.background != null
                 // ha-fc-day-number, centered in the cell: the first week's at its top, the later weeks' 5 px down (the
                 // text 0.6 px over its box's middle, as measured in HA's page).
-                val top = rowY + ((if (row == 0) 0f else 5f) - 0.6f) * dp
                 val nw = if (isToday) 24f * dp else n.measuredWidth.toFloat()
-                val nh = if (isToday) 26f * dp else NUMBER * dp
-                val nx = cellX + (cw - nw) / 2f
-                n.layout(nx.roundToInt(), top.roundToInt(), (nx + nw).roundToInt(), (top + nh).roundToInt())
-
-                val evs = cellEvents[i]
-                val more = moreLinks[i]
-                val eventsTop = rowY + dayTop(row, isToday) * dp
-                val shown = this.shown[i]
-                val fitAll = shown == evs.size
-                var y = eventsTop
-                val barInset = (if (narrow) 1f else 2f) * dp
-                var dots = 0
-                evs.forEachIndexed { k, (e, v) ->
-                    v.visibility = if (k < shown) VISIBLE else GONE
-                    if (k >= shown) return@forEachIndexed
-                    if (isDot(e)) {
-                        // HA's narrow month: dots four to a 12 px line, the line centered.
-                        val inLine = minOf(4, evs.count { isDot(it.first) } - (dots / 4) * 4)
-                        val slot = cw / 4f
-                        val x = cellX + (cw - inLine * slot) / 2f + (dots % 4 + 0.5f) * slot - 4f * dp
-                        val top = y + (1f + (dots / 4) * 12f) * dp
-                        v.layout(x.roundToInt(), top.roundToInt(), x.roundToInt() + v.measuredWidth, top.roundToInt() + v.measuredHeight)
-                        dots++
-                    } else {
-                        val x = (cellX + barInset).roundToInt()
-                        v.layout(x, y.roundToInt(), x + v.measuredWidth, y.roundToInt() + v.measuredHeight)
-                        y += (eventCss(e) + 1f) * dp
-                    }
+                put(n, cellX(c) + (cw - nw) / 2f, rowY(row) + ((if (row == 0) 0f else 5f) - 0.6f) * dp)
+            }
+            val m = if (narrow) 1f else 2f
+            for (bar in bars) {
+                bar.runs.forEachIndexed { k, run ->
+                    val x = cellX(run[0]) + (if (run[2] == 1) m else 0f) * dp
+                    put(bar.pieces[k], x, rowY(bar.row) + (rowDayTops[bar.row] + bar.level * (barCss + 1f)) * dp)
                 }
-                if (dots > 0) y += (DOT_EVENT + 1f + ((dots - 1) / 4) * 12f) * dp
-                more?.let { m ->
-                    m.visibility = if (fitAll) GONE else VISIBLE
-                    if (fitAll) return@let
-                    // The link's text 8 px down (6 px of HA's padding, the border and the theme's 1 px): centered in a
-                    // cell-wide link when narrow, else at the start of one as wide as its text.
-                    m.gravity = if (narrow) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
-                    val x = if (narrow) cellX + 1f * dp else cellX + 4f * dp
-                    val top = y + 8f * dp
-                    m.layout(x.roundToInt(), top.roundToInt(), x.roundToInt() + m.measuredWidth, top.roundToInt() + m.measuredHeight)
-                }
+            }
+            for (d in dots) {
+                if (!d.shown) continue
+                val levels = bars.filter { it.row == d.row && d.col in it.from..it.to }.maxOfOrNull { it.level + 1 } ?: 0
+                val y = rowY(d.row) + (rowDayTops[d.row] + levels * (barCss + 1f)) * dp
+                // HA's narrow month: dots four to a 12 px line, the line centered in the day.
+                val dotN = dots.count { it.row == d.row && it.col == d.col }
+                val inLine = minOf(4, dotN - (d.index / 4) * 4)
+                val slot = cw / 4f
+                val x = cellX(d.col) + (cw - inLine * slot) / 2f + (d.index % 4 + 0.5f) * slot - 4f * dp
+                put(d.view, x, y + (1f + (d.index / 4) * 12f) * dp)
+            }
+            moreLinks.forEachIndexed { i, link ->
+                if (link == null || fits[i]) return@forEachIndexed
+                val row = i / cols
+                // The link's text 8 px down (6 px of HA's padding, the border and the theme's 1 px): centered in a
+                // cell-wide link when narrow, else at the start of one as wide as its text.
+                link.gravity = if (narrow) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
+                val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 4f * dp
+                put(link, x, rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 8f) * dp)
             }
         }
 
