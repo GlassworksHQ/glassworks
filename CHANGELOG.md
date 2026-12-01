@@ -119,6 +119,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   colors, its keypad digits are as soft as Home Assistant's, and its clear key turns red once you enter a code. An
   unavailable light's icon on an entity card turns grey, and a compact area card's icon sits where Home Assistant puts
   it.
+- **Vitro no longer cuts off a big clock or a long weather condition in a narrow card.** With Vitro on, a large clock
+  in a narrow column shows all of its digits and its AM or PM, running past the card's edges as Home Assistant's
+  does, and a narrow weather card shows the whole condition, such as "Partly cloudy", instead of stopping at the
+  card's edge.
 - **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
   than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
   and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home

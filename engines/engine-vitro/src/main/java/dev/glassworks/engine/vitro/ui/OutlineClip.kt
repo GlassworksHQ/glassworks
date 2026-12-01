@@ -60,6 +60,17 @@ internal object OutlineClip {
     }
 
     /**
+     * Why [card]'s own surface needs its outline clip, whatever its content draws, or null when its background paints
+     * only inside its own shape: a GradientDrawable, which rounds its fill and border itself on every Android version.
+     * Anything else (a card_mod gradient's layers, another outline) can paint past the rounding and keeps the clip.
+     */
+    fun surfaceNeedsClip(card: CardSurface): String? {
+        if (card.outlineProvider !== ViewOutlineProvider.BACKGROUND) return "outline provider"
+        val bg = card.background ?: return "no background"
+        return if (bg is GradientDrawable) null else "background " + bg.javaClass.simpleName
+    }
+
+    /**
      * Why [card]'s content needs the clip (the first view found at a corner, for the log), or null when nothing it
      * draws reaches beyond its rounded outline of [radius] px.
      */
