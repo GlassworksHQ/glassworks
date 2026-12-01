@@ -68,10 +68,16 @@ how likely the device is to work with Glassworks and which entry points to test 
    - **Wireless & peripheral chips** (Wi-Fi/BT combo, Zigbee/Thread radio, smart amps, relays, sensors).
    - **Service access** — whether there is an external USB-C/micro-USB port, an internal USB header, a
      tactile recovery button on the PCB or bezel, or labeled 3-pin UART pads (`TX`/`RX`/`GND`).
-2. **Gather public specs and community findings.** Check the vendor datasheet, Home Assistant community
-   threads, GitHub repos, XDA, and teardowns for:
+2. **Search open-source repos, community threads, and sibling-model boards.** Even when nobody has built
+   a clean, reversible flasher yet, open-source GitHub repositories, Gists, Home Assistant community
+   threads, XDA posts, and teardown blogs often already document the underlying Android BSP, OEM/ODM
+   reference board (for example, shared Smatek / Tuya / Rockchip wall-panel bases), sysfs nodes, GPIO
+   mappings, input devices, and quirks. Search by model number, codename, SoC, and OEM name for:
    - **OS & Android version:** Android 8+ (API 26+) runs standard Glassworks; Android 6–7 needs the
      legacy generic build; bare Linux / ESP32 / RTOS panels are not Android Glassworks frames.
+   - **Known hardware & Android details:** partial kiosk launchers, MQTT/HA bridge scripts, root guides,
+     button/relay/sensor paths, and vendor daemon names (treat every path as a lead to verify on live
+     hardware, never as ground truth).
    - **Known entry points & vendor posture:** open `adb`, developer-mode unlock codes, sideloading
      guides, external button combos for Loader/fastboot, whether the bootloader is unlocked or signed,
      and public OTA URLs or firmware packages (inspecting an official OTA zip offline can reveal
