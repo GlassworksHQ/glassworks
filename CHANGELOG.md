@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's card borders match Home Assistant's.** With Vitro on, the thin outline around every card, badge and
+  Mushroom chip was a shade darker than Home Assistant's in dark mode. It now takes your theme's divider color, or
+  the card border color your theme sets, and blends over the card the way Home Assistant draws it, in light and dark
+  mode.
 - **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
   than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
   and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home

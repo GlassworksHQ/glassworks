@@ -2170,7 +2170,8 @@ class VitroView(
                 minimumHeight = px(38f)
                 setPadding(px(12f), px(6f), px(12f), px(6f))
             }
-            background = GradientDrawable().apply {
+            // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
+            background = HaCardDrawable().apply {
                 cornerRadius = 999f * dp
                 setColor(theme.cardBackgroundColor)
                 setStroke(px(1f).coerceAtLeast(1), theme.cardBorderColor)

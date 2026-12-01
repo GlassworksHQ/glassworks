@@ -440,7 +440,6 @@ object ThemeResolver {
         "secondary-text-color" to "#9b9b9b",
         "disabled-text-color" to "#6f6f6f",
         "divider-color" to "rgba(225, 225, 225, 0.12)",
-        "ha-card-border-color" to "#2c2c2c",
         "ha-card-border-width" to "1px",
         "ha-card-border-radius" to "12px",
         "rgb-primary-color" to "0, 154, 199",
@@ -471,7 +470,6 @@ object ThemeResolver {
         "secondary-text-color" to "#727272",
         "disabled-text-color" to "#bdbdbd",
         "divider-color" to "rgba(0, 0, 0, 0.12)",
-        "ha-card-border-color" to "#e0e0e0",
         "ha-card-border-width" to "1px",
         "ha-card-border-radius" to "12px",
         "rgb-primary-color" to "0, 154, 199",
@@ -596,10 +594,13 @@ object ThemeResolver {
             ?: if (dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
         val borderRadius = cardMod.borderRadiusDp ?: parseDimensionDp(resolved["ha-card-border-radius"], 12f)
         val borderWidth = cardMod.borderWidthDp ?: parseDimensionDp(resolved["ha-card-border-width"], 1f)
+        // ha-card.ts: `border-color: var(--ha-card-border-color, var(--divider-color, #e0e0e0))`. HA's frontend declares
+        // no `--ha-card-border-color` (20261125.1, [HaRootVars]), so a card's border is its divider color, 12% of the
+        // text color over the card, unless the theme sets one: neither mode has a default of its own here.
         val borderColor = cardMod.borderColor
             ?: parseColor(resolved["ha-card-border-color"])
             ?: parseColor(resolved["divider-color"])
-            ?: if (dark) 0xFF2C2C2C.toInt() else 0xFFE0E0E0.toInt()
+            ?: 0xFFE0E0E0.toInt()
 
         val bgSpec = viewBackground?.takeIf { it.isNotBlank() } ?: resolved["lovelace-background"]
         val background = parseBackground(bgSpec, bg)
