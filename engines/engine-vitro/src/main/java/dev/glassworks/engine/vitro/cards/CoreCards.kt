@@ -582,7 +582,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun buildTile() {
         val pad = ctx.px(10f)
-        val vertical = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+        val vertical = verticalInfo
         // HA's own vertical tile (ha-tile-container `.vertical`), not a Mushroom card drawn with the tile's parts.
         val tileVertical = vertical && isTile
         // hui-tile-card's `fixedInfoHeight` (`layout === "grid" && grid_options.rows !== "auto"`, HA 2026.8+): a vertical

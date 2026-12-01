@@ -224,6 +224,23 @@ object ECharts {
     }
 
     /**
+     * `createGridClipPath`: a line series is clipped to its grid grown by half its line width on every side, so a line
+     * on the grid's edge keeps its whole width; the width is rounded up, and a fractional left edge floored with a
+     * pixel more width.
+     */
+    fun lineClip(grid: android.graphics.RectF, lineWidth: Float): android.graphics.RectF {
+        var x = grid.left - lineWidth / 2f
+        val y = grid.top - lineWidth / 2f
+        var w = ceil((grid.width() + lineWidth).toDouble()).toFloat()
+        val h = grid.height() + lineWidth
+        if (x != floor(x.toDouble()).toFloat()) {
+            x = floor(x.toDouble()).toFloat()
+            w += 1f
+        }
+        return android.graphics.RectF(x, y, x + w, y + h)
+    }
+
+    /**
      * How much the browser stretches an ECharts canvas along one side of [cssSize] CSS px at [dpr]. zrender sizes the
      * canvas' bitmap `cssSize * dpr` (`dom.height = height * dpr`), which the canvas truncates to whole pixels, and
      * draws into it at `dpr`; the browser then scales that bitmap over the box's `cssSize * dpr` device pixels. A
@@ -566,8 +583,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         var text = t.text
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
-        val fm = textPaint.fontMetrics
-        canvas.drawText(text, t.x, t.cy - (fm.ascent + fm.descent) / 2f, textPaint)
+        canvas.drawText(text, t.x, t.cy + middleBaseline(textPaint), textPaint)
     }
 
     /** ECharts' `overflow: 'truncate'`: cut to fit with an ellipsis. */
@@ -579,6 +595,20 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     companion object {
         private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        /**
+         * How far below a label's center its baseline sits: where GeckoView's canvas puts `textBaseline: 'middle'`,
+         * which zrender draws every label with. Gecko takes the middle of the em box, split as the font's ascent and
+         * descent split its height (`emAscent = emHeight * ascent / (ascent + descent)`), so Roboto's baseline sits
+         * size * (A - D) / (2 * (A + D)) under the center, 3.5 px at 12 px. Chrome's middle, (A - D) / 2 = 4.1 px,
+         * put Vitro's labels 1 device px under HA's on the device.
+         */
+        fun middleBaseline(paint: Paint): Float {
+            val fm = paint.fontMetrics
+            val a = -fm.ascent
+            val d = fm.descent
+            return if (a + d <= 0f) 0f else paint.textSize * (a - d) / (2f * (a + d))
+        }
 
         /** HA's `measureTextWidth(text, size)`: the width of [text] in its chart font, rounded up (CSS px). */
         fun measure(text: String, size: Float = 12f, bold: Boolean = false): Float =

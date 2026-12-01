@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -77,6 +78,37 @@ class SubpixelHeightsTest {
     @Test @Config(qualifiers = "xhdpi")
     fun aChipIsItsCssHeightAt2x() {
         assertEquals(76, chipHeight())
+    }
+
+    private fun historyCard() = dev.glassworks.engine.vitro.cards.HistoryGraphCardView(context(),
+        card("""{"type": "history-graph", "entities": ["sensor.pressure"]}""")).also { it.measureAt((498 * activity.resources.displayMetrics.density).toInt()) }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aChartGetsGeckosContentBoxAt15x() {
+        // GeckoView draws the 1 px border as 1 device px on each side (CardSurface.borderPx): HA's content box, and the
+        // chart's canvas in it, starts 1 px in and is 2 px narrower than the card, where Chrome's 1.5 px border would
+        // start it at 2 and leave it 3 px narrower.
+        val card = historyCard()
+        assertEquals(1, card.paddingLeft)
+        assertEquals(1, card.paddingRight)
+        assertEquals(1, card.paddingTop)
+        assertEquals(1, CardSurface.borderPx(1f, 1.5f))
+    }
+
+    @Test @Config(qualifiers = "xhdpi")
+    fun aWholePixelBorderLeavesTheChartWhereItIsAt2x() {
+        val card = historyCard()
+        assertEquals(2, card.paddingLeft)
+        assertEquals(2, card.paddingRight)
+    }
+
+    @Test fun geckoFloorsABorderToWholeDevicePixelsNeverUnderOne() {
+        assertEquals(0, CardSurface.borderPx(0f, 1.5f))
+        assertEquals(1, CardSurface.borderPx(0.5f, 1.5f))
+        assertEquals(1, CardSurface.borderPx(1f, 1f))
+        assertEquals(2, CardSurface.borderPx(1f, 2f))
+        assertEquals(2, CardSurface.borderPx(1f, 2.625f))
+        assertEquals(3, CardSurface.borderPx(2f, 1.5f))
     }
 
     @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
