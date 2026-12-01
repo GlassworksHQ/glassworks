@@ -128,16 +128,85 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
  * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card, and More Info's
  * [HaControlSelectMenu] and select row): a row whose fill is `.select-anchor:before`,
  * `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned pseudo-element, and the
- * icon, the value and the arrow aren't positioned, so HA paints the fill over them, not under: the value reads dimmer
- * than its `--primary-text-color` (225 to 194 on HA's dark theme). [fill] draws the same way here, over the children;
- * the ripple (the foreground) still draws over both.
+ * value isn't positioned, so HA paints the fill over it, not under: the value reads dimmer than its
+ * `--primary-text-color` (225 to 194 on HA's dark theme). The icon and the arrow are `ha-svg-icon`s (an `ha-icon`
+ * holds one), whose `:host` is `position: relative` (`src/components/ha-svg-icon.ts`): positioned too and later in tree
+ * order, they paint over the fill at full color (device parity run: HA's arrow at 225, Vitro's at 194 under the fill).
+ * [fill] draws the same way here: over the children, then the icons ([MdiIconView]) over it; the ripple (the
+ * foreground) still draws over all of them.
  */
+/**
+ * A column of one-line CSS boxes, each [line]'s `line-height` in device px, laid out as GeckoView lays out block
+ * lines: each at its fractional top snapped to the nearest px, and the column as tall as their sum rounded, where each
+ * TextView alone rounds its own box up (22.4 + 14.4 px at 1.5x: 55 px, not 34 + 22). A line that isn't one box of its
+ * line height (wrapped, or resized by card-mod) lays the column out as a [LinearLayout] does.
+ */
+internal class CssLinesColumn(context: Context) : LinearLayout(context) {
+    private val lineHeights = HashMap<View, Float>()
+
+    /** [v]'s CSS line box, [px] device px tall. */
+    fun line(v: View, px: Float) {
+        lineHeights[v] = px
+    }
+
+    /** The visible children and their line heights, or null when one isn't a single line box of it. */
+    private fun lines(): List<Pair<View, Float>>? {
+        if (orientation != VERTICAL) return null
+        val out = ArrayList<Pair<View, Float>>()
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lh = lineHeights[c] ?: return null
+            val lp = c.layoutParams as MarginLayoutParams
+            if (lp.topMargin != 0 || lp.bottomMargin != 0 || kotlin.math.abs(c.measuredHeight - lh) >= 1f) return null
+            out += c to lh
+        }
+        return out
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        val ls = lines() ?: return
+        setMeasuredDimension(measuredWidth, paddingTop + paddingBottom + Math.round(ls.sumOf { it.second.toDouble() }).toInt())
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val ls = lines() ?: return super.onLayout(changed, l, t, r, b)
+        val inner = r - l - paddingLeft - paddingRight
+        val centered = gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.CENTER_HORIZONTAL
+        var top = 0f
+        for ((c, lh) in ls) {
+            val y = paddingTop + Math.round(top)
+            val x = paddingLeft + if (centered) ((inner - c.measuredWidth) / 2).coerceAtLeast(0) else 0
+            c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+            top += lh
+        }
+    }
+}
+
 internal open class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
+    /** True while [dispatchDraw] draws the children under the fill, which leaves the icons for after it. */
+    private var underFill = false
+
     override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
+        underFill = true
+        try {
+            super.dispatchDraw(canvas)
+        } finally {
+            underFill = false
+        }
         fill.setBounds(0, 0, width, height)
         fill.draw(canvas)
+        val time = drawingTime
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child is MdiIconView && (child.visibility == VISIBLE || child.animation != null)) drawChild(canvas, child, time)
+        }
     }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        if (underFill && child is MdiIconView) false else super.drawChild(canvas, child, drawingTime)
 
     companion object {
         /** The value's `letter-spacing`: `.select-anchor`'s 0.25px, which `.value` inherits, on its 14 px. */
@@ -495,12 +564,19 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         mushroom?.row?.let { row ->
-            // Mushroom 5's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the variable, not the
-            // border drawn. With the theme's border the content covers it; with `border: none` (card-mod) it runs past
-            // each edge by the variable, and the card is that much shorter than its 56 px content (the S1's alarm row).
-            val m = drawnBorderPx - borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+            // Mushroom 5's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` (template-card.ts): the
+            // variable, not the border GeckoView draws (floored to whole device px, 1.5 -> 1 at density 1.5). The
+            // content runs half a px past each edge of the card (with `border: none`, 1.5 px), and GeckoView snaps its
+            // edges to the nearest px, half up, as ha-tile-container's below: a card whose height is its content's is
+            // that much shorter than its content (device parity run: 83 px for a 56 px row, 81 px with `border:
+            // none` in the S1's alarm row, where whole px gave 84 and 82).
+            val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+            val near = kotlin.math.floor(over + 0.5f).toInt()
+            val far = -kotlin.math.floor(-over + 0.5f).toInt()
             val lp = row.layoutParams as MarginLayoutParams
-            if (lp.topMargin != m || lp.leftMargin != m) lp.setMargins(m, m, m, m)
+            if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
+                lp.setMargins(near, near, far, far)
+            }
         }
         tileContainer?.let { container ->
             // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the
@@ -1774,7 +1850,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             primary.textAlignment = TEXT_ALIGNMENT_CENTER
             secondary.textAlignment = TEXT_ALIGNMENT_CENTER
         }
-        val labels = LinearLayout(ctx.context).apply {
+        // A vertical card's height is its content's: GeckoView stacks the 22.4 and 14.4 px lines at their fractional
+        // tops (55.2 device px at 1.5x), where each TextView's own box rounds up (56) ([CssLinesColumn]).
+        val labels = (if (vertical && !fixedInfo && !multiline) CssLinesColumn(ctx.context).apply {
+            line(primary, 22.4f * dp)
+            line(secondary, 14.4f * dp)
+        } else LinearLayout(ctx.context)).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             if (fixedInfo) {

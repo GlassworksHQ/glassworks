@@ -268,7 +268,11 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             clipChildren = false
             clipToPadding = false
         }
-        shape.addView(shapeIcon, FrameLayout.LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
+        // `--icon-symbol-size: 0.667em` of the shape's 36 px font size (`utils/theme.ts`, `shared/shape-icon.ts`'s
+        // `.shape { font-size: var(--icon-size) }`): a 24 px symbol, as GeckoView draws it (device parity run: a
+        // 30 device px bulb in HA, 27 at 22 px).
+        val symbol = ctx.px(36f * 0.667f)
+        shape.addView(shapeIcon, FrameLayout.LayoutParams(symbol, symbol, Gravity.CENTER))
         shape.addView(shapePicture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         shape.clipToOutline = true
         val texts = LinearLayout(ctx.context).apply {
@@ -495,9 +499,17 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** Draws the state: the shape, [secondary] and the controls. */
     protected abstract fun render(s: EntityState?)
 
-    /** Tints the shape icon: [color] at full strength on a 20% disc while [active], muted otherwise. */
+    /**
+     * Tints the shape icon: [color] at full strength on a 20% disc while [active], else Mushroom's `.shape.disabled`
+     * ([setShapeDisabled]): every card's `renderIcon` sets `.disabled=${!active}` (`isActive`, `isAvailable` for
+     * the lock), whose `--icon-color-disabled` and `--shape-color-disabled` no inline color reaches.
+     */
     protected fun setShape(iconName: String, color: Int, active: Boolean) {
-        val tint = if (active) color else ctx.theme.secondaryTextColor
+        if (!active) {
+            setShapeDisabled(iconName)
+            return
+        }
+        val tint = color
         shapeIcon.setIcon(config.icon ?: iconName, tint)
         val radius = mushIconRadiusPx(ctx)
         shape.background = GradientDrawable().apply {
@@ -507,7 +519,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             } else {
                 shape = GradientDrawable.OVAL
             }
-            setColor(CardSurface.withAlpha(tint, if (active) 0.2f else 0.08f))
+            setColor(CardSurface.withAlpha(tint, 0.2f))
         }
     }
 
@@ -887,7 +899,8 @@ class MushroomLockCardView(ctx: VitroCardContext, config: CardConfig) : Mushroom
             "locking", "unlocking", "opening" -> iconOr("mdi:lock-clock", "mdi:lock") to PENDING_ORANGE
             else -> "mdi:lock" to ctx.theme.secondaryTextColor
         }
-        setShape(icon, color, s != null && !s.isUnavailable)
+        // lock-card.ts `renderIcon`: `.disabled=${!isAvailable(stateObj)}`, an unknown lock included.
+        setShape(icon, color, s != null && s.state != "unavailable")
         setSecondary(s?.let { titleCase(it.state) } ?: "…")
         val supportsOpen = ((s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and 1 != 0
         lockButton.visibility = if (state == "locked" || state == "locking") GONE else VISIBLE
@@ -1830,7 +1843,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val iconColor: Int? = if (iconColorSet) mushroomRgbColor(ctx, config.raw.optString("icon_color")) else null
     // ha-control-select-menu: --control-select-menu-background-color (the disabled color) at 20%, the value 14 px
     // regular 20 px in, a 20 px arrow 10 px from the end, both in the text color.
-    // The fill draws over the value and the arrow, as HA's `.select-anchor:before` does ([HaSelectMenuBox]).
+    // The fill draws over the value, as HA's `.select-anchor:before` does, and the arrow over the fill ([HaSelectMenuBox]).
     // ha-control-select-menu's value (`overflow: hidden; text-overflow: ellipsis`): in a narrow horizontal card, where no
     // letter fits before the ellipsis, GeckoView cuts the first letters at the box ("Ec"), not a lone "…" ([CutNameText]).
     private val current = label(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
@@ -1888,10 +1901,13 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     override fun render(s: EntityState?) {
         // `--rgb-state-entity`: Mushroom's blue. The state shows under the name as well as in the dropdown.
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:format-list-bulleted"
-        setShape(icon, BLUE, s != null && !s.isUnavailable)
-        // `icon_color` styles mushroom-shape-icon inline, over its own `disabled` look: the icon in the color, its disc
-        // at 20 %. A color `rgb(...)` can't read drops both: the icon inherits the text color, and the disc is clear.
-        if (iconColorSet) setShapeColor(iconColor)
+        // select-card.ts `renderIcon`: `.disabled=${!isActive(stateObj)}` (unavailable, unknown or off).
+        val active = s != null && !s.isUnavailable && s.state != "off"
+        setShape(icon, BLUE, active)
+        // `icon_color` styles mushroom-shape-icon inline (`--icon-color`, `--shape-color`): the icon in the color, its
+        // disc at 20 %. A color `rgb(...)` can't read drops both: the icon inherits the text color, and the disc is
+        // clear. `.shape.disabled` reads `--icon-color-disabled` and `--shape-color-disabled`, which it doesn't set.
+        if (iconColorSet && active) setShapeColor(iconColor)
         // `icon_type: entity-picture`: the entity's picture (`entity_picture_local`, else `entity_picture`) in a
         // mushroom-shape-avatar instead of the icon, when it has one.
         if (appearance.iconType == "entity-picture") {

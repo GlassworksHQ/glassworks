@@ -123,6 +123,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   of a heat/cool range side by side. Names and states in a narrow card show their first letters instead of a lone
   "…", the icon and controls sit where Home Assistant puts them, and a template card with nothing to show takes no
   room.
+- **Vitro's Mushroom icons match Mushroom's size and dimmed look.** With Vitro on, the icon in a Mushroom light, fan,
+  cover, climate, vacuum, number, select or alarm card is as large as in Home Assistant. A number, select, lock,
+  media player or humidifier card whose entity is off or unavailable dims its icon the way Mushroom does, and the
+  arrow on a select menu is as bright as in Home Assistant. Template cards in a grid or a stack are exactly as tall
+  as Home Assistant draws them, so the cards under them no longer sit a pixel or two low.
 - **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
   half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
   until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
