@@ -97,12 +97,16 @@ RULES = {
     # Vitro's device parity run on an emulator (tools/vitro-parity/README.md, "On the device"): Vitro, the engines and the
     # corpus under engines/, the core it draws in and the build files its APK is made with, the harness and the fake HA
     # it runs against. Its 12 shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
-    # 2026-11-29): Markdown, the modules' JVM unit tests (the device run builds androidTest and reads the parity corpus
-    # and HA frontend under src/test, which still count), the engine conformance module and the harness's own tests.
+    # 2026-11-29): Markdown, the modules' JVM unit tests (the device run builds androidTest and reads the parity corpus,
+    # device-known.json included, and HA frontend under src/test, which still count; so does its comparison, below), the
+    # engine conformance module and the harness's own tests.
     'vitro_parity': Rule('vitro-parity: GeckoView and Vitro on an emulator', when=(
         'engines', 'core/src/main', 'core/build.gradle.kts', 'build-logic', 'tools/vitro-parity', 'tools/perf/fakeha.py',
         'tools/perf/hafrontend.py', 'tools/perf/dashboards.py',
-        '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test')),
+        '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test',
+        # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
+        # list's rules and the gates it scores with.
+        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt')),
     'root': Rule('root', when=('frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio')),
     'size': Rule('size', when=ANDROID + APK_INPUTS + (
         'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',

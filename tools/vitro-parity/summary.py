@@ -6,6 +6,7 @@ network, no HA, no device. Shared by pr.yml's app-tests and the device parity wo
 
     python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity [--artifact-url URL] [--max 20]
     python3 tools/vitro-parity/summary.py <report dir> --strip s1/tile-light     # the strip's path, for an issue's --attach
+    python3 tools/vitro-parity/summary.py <device report dir> --strip w320/tile-light   # a device card at a width
 
 A failing case is a regression (new, or an open case worse than open.json records), an error or a missing reference.
 GitHub's job summary doesn't render images it doesn't host (a `data:` image is stripped), so each case names its strip
@@ -20,15 +21,20 @@ import sys
 FAILING = ("regression", "error", "no_reference")
 
 
+def key(r):
+    """A result's key: `<frame>/<case>` on the host, `<width>/<case>` on the device run (w320, or view)."""
+    return f"{r.get('frame') or r.get('width')}/{r['case']}"
+
+
 def failing(report):
     return [r for r in report["results"] if r["status"] in FAILING]
 
 
-def strip(report_dir, key):
-    """The HA | Vitro | diff strip of `frame/case` in a report folder, or None."""
+def strip(report_dir, want):
+    """The HA | Vitro | diff strip of `frame/case` (the device run's `width/case`) in a report folder, or None."""
     with open(os.path.join(report_dir, "report.json"), encoding="utf-8") as fh:
         for r in json.load(fh)["results"]:
-            if f"{r['frame']}/{r['case']}" == key and r.get("image"):
+            if key(r) == want and r.get("image"):
                 p = os.path.join(report_dir, r["image"])
                 return p if os.path.isfile(p) else None
     return None
@@ -48,7 +54,7 @@ def markdown(report, artifact_url=None, limit=20):
               "| Case | Status | What differs | Strip |", "|---|---|---|---|"]
     for r in bad[:limit]:
         why = "; ".join(x for x in r.get("reasons", []) if "baseline.json" not in x)[:240].replace("|", "\\|")
-        lines.append(f"| `{r['frame']}/{r['case']}` | {r['status'].replace('_', ' ')} | {why} | `{r.get('image') or '-'}` |")
+        lines.append(f"| `{key(r)}` | {r['status'].replace('_', ' ')} | {why} | `{r.get('image') or '-'}` |")
     if len(bad) > limit:
         lines.append(f"| … | | {len(bad) - limit} more in the report | |")
     return "\n".join(lines) + "\n"
@@ -59,7 +65,7 @@ def main(argv=None):
     ap.add_argument("report", help="the report folder (report.json, img/)")
     ap.add_argument("--artifact-url", help="where the uploaded report is")
     ap.add_argument("--max", type=int, default=20, help="cases listed at most (default 20)")
-    ap.add_argument("--strip", metavar="FRAME/CASE", help="print the path of one case's strip instead")
+    ap.add_argument("--strip", metavar="FRAME/CASE or WIDTH/CASE", help="print the path of one case's strip instead")
     a = ap.parse_args(argv)
     if a.strip:
         p = strip(a.report, a.strip)
