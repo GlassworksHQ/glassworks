@@ -1,0 +1,209 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.ui.Inter
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
+ * person's user, named as the person, then for an administrator `config/auth/list` for the rest and the system users.
+ * The logbook card and the More Info dialog's Activity section both read them; [onChange] runs on the main thread when
+ * who's who changed.
+ *
+ * `_getLogBookData` names an entry's user from every person in `hass.states`, which HA's frontend always holds; the
+ * dashboard's store has only the entities it follows (a non-admin has no `config/auth/list` to fall back on). So every
+ * person HA's entity registry lists is followed while the logbook shows, as an island's runtime read is
+ * ([VitroCardContext.watchEntity]).
+ */
+internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val onChange: () -> Unit) {
+    var users: HaLogbook.Users = HaLogbook.Users.NONE
+        private set
+    private var authList: JSONArray? = null
+    private var generation = 0
+    private val watchedPersons = HashSet<String>()
+    private val personWatches = ArrayList<() -> Unit>()
+
+    fun start() {
+        val gen = ++generation
+        refresh()
+        watchPersons(gen)
+        // HA's registry can land after the logbook opened: the persons it lists are followed then.
+        personWatches += ctx.store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post { if (gen == generation) watchPersons(gen) } }
+        if (ctx.haUser().optBoolean("is_admin", false)) {
+            ctx.callWs(JSONObject().put("type", "config/auth/list")) { ok, result, _ ->
+                ctx.main.post {
+                    if (gen != generation) return@post
+                    if (ok) authList = result as? JSONArray
+                    refresh()
+                    onChange()
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        generation++
+        personWatches.forEach { it() }
+        personWatches.clear()
+        watchedPersons.clear()
+    }
+
+    /** Names the users again from the persons in the store; true when that changed who's who. */
+    fun refresh(): Boolean {
+        val next = HaLogbook.Users.of(ctx.store.all().values, authList)
+        val changed = next.names != users.names || next.persons != users.persons || next.system != users.system
+        users = next
+        return changed
+    }
+
+    private fun watchPersons(gen: Int) {
+        for (id in HaDisplay.registry.keys) {
+            if (!id.startsWith("person.") || !watchedPersons.add(id)) continue
+            personWatches += ctx.store.subscribe(id) { _ ->
+                ctx.main.post { if (gen == generation && refresh()) onChange() }
+            }
+            if (ctx.store[id] == null) ctx.watchEntity(id)
+        }
+    }
+}
+
+/**
+ * `renderLogbookCauseIcon` at 20 px (`--cause-icon-size`, logbook-entry-templates.ts 33-48): the cause's icon in the
+ * secondary text color, or a user's `ha-user-badge`: the person's picture, else their initials on
+ * `--light-primary-color`. [fallbackIcon] stands in for an icon [HaLogbook.causeIcon] can't name (an integration's
+ * brand image), for a view that draws the row anyway.
+ */
+internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, fallbackIcon: String? = null): View {
+    val theme = ctx.theme
+    val icon = HaLogbook.causeIcon(c).let { if (it == HaLogbook.UNSUPPORTED && fallbackIcon != null) fallbackIcon else it }
+    if (icon != null) {
+        return MdiIconView(ctx.context).apply {
+            setIcon(icon, theme.secondaryTextColor)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+    val radius = USER_BADGE_RADIUS * ctx.dp
+    val picture = c.userId?.let { HaLogbook.userPicture(it, users) { id -> ctx.store[id] } }
+    if (picture != null) {
+        val image = ImageView(ctx.context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            background = GradientDrawable().apply { cornerRadius = radius; setColor(Color.TRANSPARENT) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        ctx.loadImage(picture, image) { bmp -> if (bmp != null) image.setImageBitmap(bmp) }
+        return image
+    }
+    val initials = HaLogbook.initials(c.name)
+    return TextView(ctx.context).apply {
+        text = initials
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        maxLines = 1
+        // .initials (9 px at the cause's size; `.long`, three letters, `--ha-font-size-s`).
+        val size = if (initials.length > 2) 12f else 9f
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
+        cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        setTextColor(ThemeResolver.parseColor(theme.vars["text-light-primary-color"]) ?: TEXT_LIGHT_PRIMARY)
+        background = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(ThemeResolver.parseColor(theme.vars["light-primary-color"]) ?: LIGHT_PRIMARY)
+        }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+}
+
+/** `--ha-picture-border-radius` (`--ha-border-radius-lg`). */
+private const val USER_BADGE_RADIUS = 12f
+private const val LIGHT_PRIMARY = 0xFFB3E5FC.toInt()
+private const val TEXT_LIGHT_PRIMARY = 0xFF212121.toInt()
+
+/**
+ * An inline `ha-logbook-entry`'s body (`layout-inline`, ha-logbook-entry.ts 382-760): `.content` (`flex: 1;
+ * min-width: 0`) holding `.primary`, then the chevron 8 px after it. `.primary` is a centered flex row: the value
+ * (`flex: 1; min-width: 0; overflow-wrap: anywhere`), 8 px, and `.trailing` (`flex-shrink: 0`: the cause badge, 8 px,
+ * the time chip). So the value takes what the trailing block leaves, down to nothing: on a narrow card it wraps a
+ * letter a line, and the trailing block runs on past the content, over the chevron and on to the card's edge, which
+ * clips it. The row is as tall as the value's lines, at least 40 px ([MIN_HEIGHT], `grid-auto-rows: minmax(40px,
+ * auto)`).
+ *
+ * Children, in order: the value, the cause badge (optional), the time chip and the chevron; the view leaves them
+ * unclipped, so a parent that doesn't clip lets the trailing block run on as HA's does.
+ */
+internal class LogbookInlineLine(
+    context: Context,
+    private val dp: Float,
+    private val value: TextView,
+    private val badge: View?,
+    private val time: TextView,
+    private val chevron: View,
+) : ViewGroup(context) {
+    init {
+        addView(value)
+        badge?.let { addView(it) }
+        addView(time)
+        addView(chevron)
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    private fun px(css: Float) = (css * dp).roundToInt()
+
+    /** `.content`'s width: the body less the chevron and its 8 px. */
+    private fun contentWidth(w: Int) = w - px(8f) - px(24f)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        badge?.measure(MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY))
+        time.measure(unspecified, unspecified)
+        chevron.measure(MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY))
+        val trailing = (if (badge != null) px(20f) + px(8f) else 0) + time.measuredWidth
+        // At least one pixel: a TextView laid out 0 wide draws nothing, where the browser still sets one letter a line.
+        val valueW = max(1, contentWidth(w) - px(8f) - trailing)
+        value.measure(MeasureSpec.makeMeasureSpec(valueW, MeasureSpec.EXACTLY), unspecified)
+        val h = max(max(px(MIN_HEIGHT), value.measuredHeight), max(time.measuredHeight, badge?.measuredHeight ?: 0))
+        val mode = MeasureSpec.getMode(heightMeasureSpec)
+        setMeasuredDimension(w, if (mode == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else h)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val h = b - t
+        val w = r - l
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        fun place(v: View, x: Int) {
+            val left = if (rtl) w - x - v.measuredWidth else x
+            val top = (h - v.measuredHeight) / 2
+            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+        }
+        place(value, 0)
+        var x = value.measuredWidth + px(8f)
+        badge?.let { place(it, x); x += it.measuredWidth + px(8f) }
+        place(time, x)
+        place(chevron, contentWidth(w) + px(8f))
+    }
+
+    companion object {
+        const val MIN_HEIGHT = 40f
+    }
+}

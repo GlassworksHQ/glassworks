@@ -1,0 +1,130 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.LogbookCardView
+import dev.glassworks.engine.vitro.cards.LogbookInlineLine
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * HA's logbook card as `ha-logbook-entry` draws its inline rows (frontend 20261125.1): the cause badge names the person
+ * who made a change, and a narrow card wraps the value and lets the time run on past the row, as HA's flex row does.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LogbookCardTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    /** 2026-11-12 10:08 in Chicago, as the parity harness's fixed instant. */
+    private val now = 1_794_499_680_000L
+    private val nowSec = now / 1000.0
+    private val calls = ArrayList<JSONObject>()
+
+    private fun card(rows: JSONArray, admin: Boolean = true): LogbookCardView {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { JSONObject().put("is_admin", admin) },
+            callWs = { msg, done ->
+                calls += msg
+                done(true, JSONArray().put(JSONObject().put("id", "user-alex").put("name", "Alex Doe").put("system_generated", false)), null)
+            },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", rows)); {} },
+            now = { now },
+        )
+        return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["light.accent"]}""")))
+    }
+
+    private fun row(state: String, agoSec: Double, vararg extra: Pair<String, Any?>) =
+        JSONObject().put("entity_id", "light.accent").put("state", state).put("when", nowSec - agoSec).apply {
+            extra.forEach { (k, v) -> put(k, v) }
+        }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
+
+    private fun show(c: View, widthCss: Int) {
+        activity.setContentView(c)
+        val dp = activity.resources.displayMetrics.density
+        repeat(2) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun aChangeAPersonMadeShowsTheirInitialsWhereTheIntegrationsIconWas() {
+        val c = card(JSONArray().put(row("on", 600.0, "context_user_id" to "user-alex", "context_event_type" to "call_service",
+            "context_domain" to "light", "context_service" to "turn_on")))
+        show(c, 324)
+        // computeRowCause: the user before the context (a light service call); ha-user-badge's initials.
+        assertTrue(calls.isNotEmpty() && calls.all { it.getString("type") == "config/auth/list" })
+        assertTrue(texts(c).toString(), "AD" in texts(c))
+    }
+
+    @Test
+    fun aNonAdminWithoutPersonsSeesTheContextsIcon() {
+        val c = card(JSONArray().put(row("on", 600.0, "context_user_id" to "user-alex", "context_event_type" to "call_service",
+            "context_domain" to "light", "context_service" to "turn_on")), admin = false)
+        show(c, 324)
+        assertTrue(calls.isEmpty())
+        assertFalse(texts(c).toString(), "AD" in texts(c))
+    }
+
+    @Test
+    fun aNarrowCardWrapsTheValueAndTheTimeRunsOnPastTheRow() {
+        val c = card(JSONArray().put(row("off", 600.0)))
+        show(c, 150)
+        val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+        val value = all(line).filterIsInstance<TextView>().first()
+        val time = all(line).filterIsInstance<TextView>().last()
+        val dp = activity.resources.displayMetrics.density
+        // 150 px less 32 of padding, the 28 px node and 8 px: an 82 px body. Its content (50 px, the chevron's 32 off)
+        // holds the time chip (72 px) and the 8 px gap before it, so the value keeps nothing and sets a letter a line.
+        assertEquals("Off", value.text.toString())
+        assertEquals(3, value.lineCount)
+        assertTrue("${line.height} px tall", line.height >= (3 * 22.4f * dp).toInt() - 1)
+        assertTrue("the time ends at ${time.right}, past the ${line.width} px line", time.right > line.width)
+    }
+
+    @Test
+    fun aWideCardKeepsTheValueOnOneLineInA40PxRow() {
+        val c = card(JSONArray().put(row("off", 600.0)))
+        show(c, 498)
+        val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+        val value = all(line).filterIsInstance<TextView>().first()
+        assertEquals(1, value.lineCount)
+        assertEquals((40 * activity.resources.displayMetrics.density).toInt(), line.height)
+    }
+}
