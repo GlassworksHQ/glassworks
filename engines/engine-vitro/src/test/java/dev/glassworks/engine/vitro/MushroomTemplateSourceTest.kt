@@ -221,13 +221,13 @@ class MushroomTemplateSourceTest {
         for (json in listOf(
             """{"type": "custom:mushroom-template-card", "entity": "light.a", "primary": ""}""",
             """{"type": "custom:mushroom-template-card", "entity": "light.a"}""",
-        )) assertEquals(json, grid(6, 1, 0.0), grid.of(card(json), element = null))
+        )) assertEquals(json, dev.glassworks.engine.vitro.ui.HaGridSize(6, 1, 0.0), grid.of(card(json), element = null))
         // Anything to show is a row of its own: a secondary, an icon, or a feature.
         for (json in listOf(
             """{"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "", "secondary": "On"}""",
             """{"type": "custom:mushroom-template-card", "entity": "light.a", "icon": "mdi:lamp"}""",
             """{"type": "custom:mushroom-template-card", "entity": "light.a", "features": [{"type": "toggle"}]}""",
-        )) assertEquals(json, grid(6, 1), grid.of(card(json), element = null))
+        )) assertEquals(json, dev.glassworks.engine.vitro.ui.HaGridSize(6, 1), grid.of(card(json), element = null))
         // A `min_rows` of the config's own is a bound HA clamps to.
         assertEquals(1, grid.of(card("""{"type": "custom:mushroom-template-card", "primary": "", "grid_options": {"min_rows": 1}}"""), element = null).rows)
 

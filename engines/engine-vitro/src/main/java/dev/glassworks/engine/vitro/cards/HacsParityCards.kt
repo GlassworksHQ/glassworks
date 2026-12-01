@@ -694,9 +694,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 
 /**
  * mushroom-input-number's `.container`: a row of − (the first child), the value (the second) and + (the third),
- * `justify-content: center` with the value `flex: 1 0 [valueBasis]`. With room, the value's box takes what the
+ * `justify-content: center` with the value `flex: 1 0 [valueBasis]`. A flex item's automatic minimum size keeps the
+ * value's box at least as wide as its text, so it's the wider of the two. With room, the value's box takes what the
  * buttons leave; without (a 150 px card's range), the three overflow both sides equally and the box clips them. The
- * value's text is centered on its box and may run past it, as CSS text does. The buttons are as tall as the content box.
+ * buttons are as tall as the content box.
  */
 internal class MushroomInputNumberLayout(context: Context, private val valueBasis: Int) : ViewGroup(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -717,10 +718,12 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
         val value = getChildAt(1)
         val plus = getChildAt(2)
         val inner = right - left - paddingLeft - paddingRight
-        val free = inner - minus.measuredWidth - valueBasis - plus.measuredWidth
+        // `min-width: auto`: the value's box never narrower than its text.
+        val base = maxOf(valueBasis, value.measuredWidth)
+        val free = inner - minus.measuredWidth - base - plus.measuredWidth
         // Overflowing, the items start half the overflow before the content box (a browser snaps it half up).
         var x = paddingLeft + if (free >= 0) 0 else Math.floorDiv(free + 1, 2)
-        val box = valueBasis + maxOf(free, 0)
+        val box = base + maxOf(free, 0)
         val innerH = bottom - top - paddingTop - paddingBottom
         minus.layout(x, paddingTop, x + minus.measuredWidth, paddingTop + minus.measuredHeight)
         x += minus.measuredWidth
@@ -1824,7 +1827,9 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     // ha-control-select-menu: --control-select-menu-background-color (the disabled color) at 20%, the value 14 px
     // regular 20 px in, a 20 px arrow 10 px from the end, both in the text color.
     // The fill draws over the value and the arrow, as HA's `.select-anchor:before` does ([HaSelectMenuBox]).
-    private val current = label(ctx, 14f, ctx.theme.primaryTextColor).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
+    // ha-control-select-menu's value (`overflow: hidden; text-overflow: ellipsis`): in a narrow horizontal card, where no
+    // letter fits before the ellipsis, GeckoView cuts the first letters at the box ("Ec"), not a lone "…" ([CutNameText]).
+    private val current = label(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
     private val dropdown = HaSelectMenuBox(ctx.context, GradientDrawable().apply {
         cornerRadius = ctx.px(12f).toFloat()
         val menuColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(
