@@ -1481,7 +1481,7 @@ class VitroEngineTest {
         assertEquals(ctx.px(10f), island.islandHeightPx(10))
         val screenCss = activity.resources.displayMetrics.heightPixels / ctx.dp
         val cap = maxOf(WebIslandCardView.MIN_CAP_CSS.toFloat(), screenCss * WebIslandCardView.MAX_SCREENS).toInt()
-        assertEquals(ctx.px(cap.toFloat()), island.islandHeightPx(100_000))
+        assertEquals(Math.round(cap * ctx.dp), island.islandHeightPx(100_000))
         assertTrue("past the old 1200 px cap where the screen allows", island.islandHeightPx(cap) >= ctx.px(1200f))
     }
 
@@ -1496,8 +1496,9 @@ class VitroEngineTest {
     }
 
     @Test
-    fun anInlineIslandOnAPlainViewPaintsTheViewsColorAndOnAPictureStaysTransparent() {
-        // A transparent island's half-transparent edges came out light on the panel (Bubble Card's slider ends).
+    fun anInlineIslandOnAPlainViewPaintsTheViewsColorAndOnAPicturePaintsThePicture() {
+        // A transparent island's half-transparent edges came out light on the panel (Bubble Card's slider ends), and on
+        // a picture the page showed Gecko's white canvas: it paints what lies under it itself.
         val plain = WebIslandCardView.themeCss(cardContext(), fillViewport = false)
         assertTrue(plain, plain.contains("html:root { background-color: #111111; }"))
         val picture = VitroCardContext(
@@ -1506,7 +1507,8 @@ class VitroEngineTest {
             resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        assertFalse(WebIslandCardView.themeCss(picture, fillViewport = false).contains("html:root { background-color"))
+        val css = WebIslandCardView.themeCss(picture, fillViewport = false)
+        assertTrue(css, css.contains("background: center / cover no-repeat url('/local/wall.jpg') fixed; background-attachment: scroll;"))
     }
 
     @Test

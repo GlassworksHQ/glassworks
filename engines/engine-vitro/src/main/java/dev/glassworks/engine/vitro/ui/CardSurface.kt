@@ -1156,6 +1156,19 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         super.setPadding(left + b, top + b, right + b, bottom + b)
     }
 
+    /**
+     * The one color the card's surface fills with now, its alpha included (transparent: no fill), or null when it isn't
+     * one color (a gradient, background layers) or can't be read (a GradientDrawable's fill before Android 7). An
+     * island inside the card paints it under its own card ([dev.glassworks.engine.vitro.cards.WebIslandCardView]).
+     */
+    internal fun surfaceFill(): Int? = when (val d = background) {
+        null -> Color.TRANSPARENT
+        is android.graphics.drawable.ColorDrawable -> withAlpha(d.color, Color.alpha(d.color) * d.alpha / 255f / 255f)
+        is GradientDrawable -> if (!Platform.hasGradientDrawableGetters || d.colors != null) null
+            else (d.color?.defaultColor ?: Color.TRANSPARENT).let { withAlpha(it, Color.alpha(it) * d.alpha / 255f / 255f) }
+        else -> null
+    }
+
     /** Fills the card with [color] from a cascade that knows its content, keeping its radius and border. */
     protected fun fillFromCascade(color: Int) {
         (background as? GradientDrawable)?.let { (it.mutate() as GradientDrawable).setColor(color) }

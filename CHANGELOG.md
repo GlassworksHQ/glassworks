@@ -116,6 +116,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   pixel lower and further right than in Home Assistant, and cards are no longer a pixel taller on panels that scale
   the screen by 1.5, such as the S1. The "Configuration error" and "Entity not found" cards now tint their text with
   the card's color, as Home Assistant does, so the text no longer looks bolder.
+- **Custom cards in Vitro's browser views look as they do in Home Assistant, inside stacks and grids too.** With Vitro
+  on, a custom card drawn by its own script no longer shows a second outline around it or sits a pixel lower than in
+  Home Assistant. On a dashboard with a gradient or picture background, the card shows that background around it
+  instead of a white box, and in a stack-in-card it takes the stack's own background.
 - **Vitro's button cards match Home Assistant's.** With Vitro on, a Bubble Card button's icon and name no longer sit a
   pixel off from where Home Assistant draws them. A button card with no entity and no icon is blank, as in Home
   Assistant, instead of showing a house icon, and a short button card with its name hidden draws its small icon as low
