@@ -3,15 +3,17 @@ topic: method
 evidence: verified
 ---
 
-# Vitro parity on the device: which of the host harness's differences are real
+# Vitro parity on the device: which of the host harness's differences are real, and why the device run judges alone
 
-**Status (2026-11-28): working.** The device run draws HA's frontend in GeckoView and Vitro on one API 29 emulator.
-On a 60-card slice it confirms that the host harness's heavier text is an artefact of the host. It also finds real
-differences that the host had accepted as drift.
+**Status (2026-11-29): working, and the device run is the visual judge.** It draws HA's frontend in GeckoView and Vitro
+on one API 29 emulator, every card at four card widths (150, 324, 498 and 672 CSS px) on one canvas, tied to no panel,
+and fails on a difference its known list (`device-known.json`) doesn't link to an issue. The host harness (Chromium
+against Robolectric) checks structure only. The 2026-11-28 slice below is how we learned the host's pixels and text
+couldn't be trusted; [The device run as the judge](#the-device-run-as-the-judge-2026-11-29) is the redesign.
 
-Device: Android emulator, API 29 `google_apis` arm64-v8a with SwiftShader (this Mac), 1440×3600 px at 240 dpi (the
-S1's 960 CSS px width at 1.5). CI runs the API 29 `default` x86_64 image. Tools: `tools/vitro-parity/device.sh`,
-`device.mjs`, `DeviceParityReportTest`.
+Device: Android emulator, API 29 `google_apis` arm64-v8a with SwiftShader (this Mac); CI runs the API 29 `default`
+x86_64 image with `swangle_indirect`. 1620×8100 px at 240 dpi since 2026-11-29 (1440×3600, the S1's width, before).
+Tools: `tools/vitro-parity/device.sh`, `device.mjs`, `lib/batches.mjs`, `DeviceParityReportTest`.
 
 ## Question
 
@@ -91,6 +93,157 @@ ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases "$SLICE" --ho
 ```
 
 The corpus has grown since (#1057's `s-*` cases, HA's 2026.12 frontend), so a rerun now measures today's references.
+These are the 2026-11-28 tools: since the redesign below, `device.sh` takes neither `--host-report` nor
+`--frames`, and draws every card at four widths instead of the S1's.
+
+## The device run as the judge (2026-11-29)
+
+### Question
+
+The slice above showed the host harness can't judge how a card looks: Robolectric's text is heavier than any device
+draws it, and Chromium cuts long text by its own rules. Its answer was a growing list of exceptions: `baseline.json`
+held 85 entries of drift that was really the two hosts' rendering (38 of them island pages drawn by CI's Linux
+Chromium, #1107), and `open.json` 139 entries that only a pixel or region check had found. The maintainer's decision
+(2026-11-29): comparing against an S1, a Mirror or a tablet is performative, and exceptions for how one engine renders
+text are finicky. What matters is that a card renders the same in Vitro as in Home Assistant whatever the device. So:
+compare against Android rendering, tie nothing to a frame or an Android version, and make the device run the visual
+judge, with a known list of real bugs only.
+
+### How we got here
+
+The split follows from what each half can see truly. The host sees structure the same as any device would (where a
+card sits, how many there are, which texts it holds and at what size), so it keeps those checks and drops its pixel,
+ink, region-color and text weight/width gates. The emulator sees what Android draws, so it judges everything visual,
+and since both engines draw on the same Android, nothing it finds is platform drift.
+
+Without a frame, the run needed another reason for its card sizes. A card's layout changes with its own width, not
+the screen's, so the run draws every card at a spread of widths chosen from where layouts change. We read every width
+breakpoint from HA's frontend (2026.12) and the pinned community cards (`offsetWidth`, `clientWidth`, container
+queries): the weather forecast at 180, 300 and 375 px, the media control card at 300 and 350, entity rows at 300, the
+energy period selector at 275 and 425, the thermostat dial at 130, 190 and 250, the calendar at 870. The aim was one
+width in each band that matters, each at least 20 px from every breakpoint.
+
+The first layout put a case's four widths in one row of a 37-column Sections view on a theme that pins the columns
+to 32 px. HA drew it (40 slots for 10 cases), but two things ruled it out. A section of span n is a 12n-column grid
+with 8 px gaps, so a span-5 section needs 472 px of gaps alone, and its card overflowed under its neighbours. And
+Vitro's compat rule hands any view with `max_columns` over 6 to HA's frontend ("Vitro clamps to 1-6 whole columns"),
+so the driver split every screen down to single cards. Six columns with spans 2/3/4/6 failed the same way: the rule
+caps a section's `column_span` at 4. Within six columns and four-column sections the widths are a series of one
+step, so the run uses a 150 px column with 24 px gaps: 150, 324, 498 and 672 px. These are HA's own common widths as
+well: a half-width tile in the narrowest column (156), a full card there (320), a full card in the default column (500)
+and a card two columns wide. Three cases' twelve sections fill five whole rows.
+
+The canvas is then narrow (six columns, 1068 CSS px) and as tall as the emulator draws: 2700×6000 px and 1620×8100 px
+drew, but a 1140×12000 px window came out black (every pixel 0, no card in 42 s), past the GPU emulation's texture
+size. At 1080×5400 CSS px and density 1.5 the corpus plans into 124 screens.
+
+Islands came out blank on the new canvas: every island slot one flat color (pixel standard deviation 0.0, against
+about 51 for HA's render of the same card). Vitro's page says it's ready once its views are laid out, but each island
+is a web page of its own that loads its card's code and draws later, and a blank island is as stable as a drawn one,
+so two identical screenshots captured it empty. The run now waits, after Vitro is ready, until every island slot
+shows more than a flat fill (up to 20 s).
+
+Three more things made the first full runs slow or wrong, each fixed in the driver:
+
+- **The test app ran out of heap.** The result carried its screenshot as base64 inside the JSON it posted, a few
+  times the PNG's size in strings; on the local `google_apis` image (a 48 MB growth limit) that threw
+  `OutOfMemoryError` in `JSONStringer` on the tall canvas. The screenshot now goes up raw in a request of its own, and
+  the driver raises the image's growth limit to its heap, as CI's `default` image has it.
+- **Screens with too many islands went to HA's frontend.** Vitro hands a view with more island pages than its budget
+  (12 on a device with 2 GiB or more, `IslandBudget.LARGE`) to HA's frontend, and the driver then split the screen in
+  halves until each card was alone: 58 such cascades in one run, about two thirds of its screens. A screen now holds 12
+  island pages at most, and an island card is drawn at 150 and 498 only (an island runs the card's own code, so its
+  width behaviour is the card's).
+- **One card sent its whole screen to HA's frontend.** Vitro logs why (``Vitro doesn't draw a row
+  `custom:auto-entities` matched…``); the driver reads that line and gives the cards it names a screen of their own at
+  once, instead of halving.
+
+## What the full run found (2026-11-29)
+
+### Calibrating the gates
+
+The first full run on the new layout (6,193 cards) failed 3,860 on gates set from the 60-card S1 slice. Most of them
+were the two engines rasterizing the same icon: Gecko draws HA's icons from SVG, Android from its vector paths, and a
+narrow card's icon is a large share of its ink. The run's own distributions set the device gates (verified 2026-11-29,
+on `/tmp/gw-vp-full`'s report):
+
+| Gate | Before | After | Why |
+|---|---|---|---|
+| Shape (worst square's SSIM) | ≥ 0.80 | ≥ 0.50 | Two groups: another shape under 0.2 (910 cards), the same shape antialiased 0.6 and up; 131 between 0.2 and 0.5 |
+| Ink share | ≤ 5% | ≤ 15% | Icon edges alone reach about 15% of a narrow card's ink (a lamp, a fan, the date card's digits, checked by eye) |
+| Region color | none | Δ ≤ 0.10 | A 16 px square's mean color: blind to antialiasing, not to an icon in the wrong color, which a larger ink share would hide |
+
+Text weight and width keep their gates: below their breaks (about ±12% weight, 6–10% width) sat Vitro's own
+typesetting, which #1156 then fixed (width failures went from 756 cards to 118 on the next run). Runs of one to three
+glyphs get a weight gate that fits their size (±24/12/8%), where #1156 found identical crops failing ±6%.
+
+### The run the known list comes from
+
+On this branch merged with exp/vitro after #1185, #1187, #1200, #1214 and #1215, with the calibrated gates and every
+readiness fix below (verified 2026-11-30, `/tmp/gw-vp-final`): 151 screens in 97 minutes on one emulator, 0 screens
+failed. `t-*` transitions are skipped (#1187): the device run draws their state before the change on both sides, so
+their results say nothing. Four cards that errored were drawn again and matched; two cases fixed by #1214 and #1215
+(`s-mushroom-fan-entity-unset`, `route-tile-double-tap`) were drawn again after the merge.
+
+| | Cards |
+|---|---:|
+| Drawn | 5,123 (1,396 cases) |
+| Differing (in the known list) | 1,476 (601 cases): 1,107 past a gate by the clear margin, 369 nearer it |
+| Unsettled (moved, an island that never drew, a live camera): not judged | 101 |
+| Differing only at the 150 px width | 213 cases |
+| Text only (text, weight, width) | 487, of which 56 only cut at another character |
+| Look only (ink, shape, region, size, card count) | 653 |
+| Both | 336 |
+| A shape under SSIM 0.2 (another shape, or a card drawn blank) | 496 |
+
+By check: ink 780, shape 557, region 530, weight 397, size 378, text cut 233, text missing 191, other characters
+165, extra text 127, line count 79, width 63, card count 8. By width: 558 at 150, 299 at 324, 334 at 498, 275 at 672,
+10 whole views.
+
+The ten card types with the most differing cards (not counting cards that differ only in text weight or width):
+Entities 132, Mushroom chips 101, Statistics graph 100, History graph 80, Weather forecast 76, Tile 65, Mushroom in an
+island 48, Calendar 48, Glance 41, Logbook 32. One issue per card type (maintainer, 2026-11-30) makes 90 families:
+5 of text weight or width across card types, already filed (#1109, #1110, #1116, #1121, #1128; 320 cards), and 85
+card types (1,051 native cards, 105 in islands) whose issue CI's reporter files after the merge, closing 97 older
+per-check issues as their duplicates. Until then, the list's 3,508 checks read `"pending"`. After the CI fixes below (the size gate, the glance and lamp-chip offsets listed at every width) and #1247's graphs drawn again, the list holds 1,567 cards and 3,506 checks.
+
+The narrowest width finds the most: at 150 px HA's own layout often runs a name into its value (an entities row's
+"Frid3.4 °C") where Vitro cuts it with an ellipsis. That is a real difference, and the reason the width is in the set.
+
+### A gate CI and a desk agree on (2026-11-30)
+
+The first CI run of this design (46351740914) flagged cards the local run hadn't, mostly in two screens of shard 0 and
+a few others. Read from its artifacts (verified 2026-11-30):
+
+| What CI showed | Why | Now |
+|---|---|---|
+| A whole screen's web capture near black (mean luma 17), its cards laid out in the page | GeckoView's surface not composited when two identical (black) screenshots said "stable" | A flat capture while the page holds cards is taken again, then the screen is drawn once more, then it's an error |
+| A dark batch drawn light by HA, dark by Vitro | Every screen opens a new tab on the same origin: HA read the previous screen's `selectedTheme` before the extension wrote this one's | The extension sends HA's `settheme` until HA's state has the screen's mode; the web side waits for it |
+| Islands blank at 20 s ("2 of 4 drawn after 20,878 ms") | CI's emulator draws islands slower | 40 s, and a card whose island never drew is unsettled, not judged |
+| A Bubble Card's name at another point of its scroll | An animation | A card that changed between the last two screenshots is unsettled |
+| HA's page half drawn: no icons, no graph lines, no forecast, cards still empty (shard 1 of run 46360459892: 42 cards on one screen; locally shard 0's `m-light-*` and `s-date-*`) | HA loads icons, charts and some cards in lazy chunks and holds still meanwhile: two equal captures 400 ms apart called it stable | The probe counts icons not drawn, Lit updates queued, undefined elements and charts not drawn; the web side waits for each to reach 0 (or hold 3 s), at least 5 s, then three equal captures a second apart. Shards 0 and 1 locally: 0 regressions, twice the same counts |
+| Vitro's cards 23 px off their crops, under an island still sizing itself (shard 10 of run 46374659283: the Glass tiles, the Mushroom chips) | The dump of where the cards are was read after the stable screenshots, and an island that grew in between moved every card below it | Each screenshot is taken between two dumps, and counts only when both agree with each other and with the last round's; the report pairs the screenshot with that dump |
+| `clock` and `clock-date` texts, and a quiet sensor graph's ink, differing at some widths only (run 46393481695) | The clock was set to the fake's instant when each engine started a screen; HA's page now settles for up to a minute, so one side read 10:09 and the other 10:08, and a graph's time axis moved with it | The clock goes back to the fake's instant right before each engine's capture |
+| Mushroom fan and sensor cards' captures one flat color on the web side, called blank and failed as an error | A blank capture was any flat one, but a card HA draws as nothing leaves HA's own background, which is flat too | Blank is only the pure black or white the page opened with |
+| A live camera card's picture different on each side | Two streams never show the same frame | A `camera_view: live` card is unsettled, not judged |
+| 41 chip and heading cards in one shard 10 screen at ink near 100%, their Vitro crops empty (run 46420839844, job 141855410541) | Vitro's dump and screenshot were from different moments: the dump had the islands at their final 60 px, the screenshot still showed them at their placeholder height, so every card below sat about 930 px lower than its crop. On CI's emulator the render thread lagged the layout, and two equal stale screenshots between two equal dumps passed as settled | Each Vitro screenshot waits for a frame the window commits after the dump before it (`registerFrameCommitCallback`, API 29); a round with no fresh frame within 5 s isn't settled |
+| Five cards in one shard 0 screen (b000b: `button` at w498 and w150, the Bubble Card button, separator and empty column) at ink near 100%, each crop about a card off (run 46492000414, job 142162439104) | Vitro's window handed the screen no frame after its last layout: the Bubble Card slider's island had grown from its placeholder, the dumps (in agreement) had every card below it where it now sits, and the screen still showed them about 160 px higher. All 16 rounds waited out the 5 s frame wait, and the last screenshot went with the last dump anyway: the check made the screen "not stable" but still judged its crops | The run records whether its capture followed a fresh frame (`framed`). An unframed Vitro capture gets a forced layout pass and a 15 s wait for a frame; still unframed, the driver draws the screen again in halves until the card that stops the frames is alone, and the report marks a card left unframed unsettled with the reason and prints a warning naming it, instead of judging another card's pixels. **Untested** on CI until the next run |
+| `clock` "08" against "09", a Bubble Card's "36 minutes ago" against "35" (shards 1 and 7 of the same run) | Both screens never held still, so each side's 16 rounds ran half a minute past the pin, and the minute turned on one side only | After the rounds, the clock is pinned again and the capture taken once more 1.5 s later, on both sides, kept if the layout is the one the rounds paired |
+| "size Δ3.0 px" on cards whose boxes were 0.7 px apart | Inside `buildList`, a bare `size` was the list's own size: any card failing three other gates also failed size, and a card off only in size never did | The card's own size. This drops 188 false size checks and finds 43 cards whose box really is 2.7 CSS px off (4 device px), plus `s-alert-vertical-true` at 16.7 px (#1101) |
+| `s-glance-show_icon-true` at w498, ink 21.1% on CI, 11.7% here | Real: every glance card is 2 px taller in Vitro (203 against 201) with its content about 1 px lower, on both machines; how much ink that makes depends on sub-pixel placement, so it lands on either side of the 15% gate | Listed: every glance case at every width with the offset, under the Glance card type's issue. The same holds for the lamp chips (`s-chip-*-icon-mdi-lamp`): every chip is 1 device px taller in Vitro, and the lamp's ink swings between 11.6% and 28% with sub-pixel placement, here as on CI. `ha2611-sensor-graph-quiet` too: its ink failed at w672 (38.2%) on one CI run and at w498 (28.9%) on the next (run 46492000414, shard 11), so it is listed at all four widths |
+| Entities rows at w150 reading "…" on the web where GeckoView shows "Ru" (found by the Entities work, #1269) | The probe modelled Blink's ellipsis: where not even one letter fits before the "…", GeckoView draws no lone ellipsis but the first letters, clipped at the padding box | The probe does the same. Drawn again on the Entities and row cases (2026-11-30): no new difference; the rows that differ now are already listed, and #1269 makes Vitro draw the letters too |
+| A "°" 55% heavier | A single glyph's ink is a few pixels' noise | Runs under 6 CSS px of ink aren't weighed |
+| The same card failing other checks than locally (`s-media-control-base`: shape here, ink, shape, region and size there) | Which checks a differing card trips moves near the gates | A listed card is known whatever it fails; an unlisted one fails only past a gate by 1.3× |
+
+### Time
+
+| | Cards | Screens | One emulator | A CI shard |
+|---|---:|---:|---:|---|
+| The S1's width (before) | 1,185 compared | 157 | about 40 min of drawing | 10–14 min a job, 12 shards (measured on CI) |
+| Four widths (after) | 5,123 compared | 151 | 97 min (this Mac, under other sessions' load) | about 13 screens, 12 shards (CI measures it) |
+
+A screen now holds about 34 cards where the S1's held 8, so four widths cost a little over twice the drawing time
+for four times the cards. The readiness waits above (HA's page settling, three equal captures) are most of the rest. Two screens that crashed were redrawn card by card, the run's slowest stretch.
 
 ## Transition cases on the device (2026-11-29)
 
@@ -136,9 +289,8 @@ test's inputs (a history graph built without its entity has no recorded history 
 
 ## Open questions
 
+- More Info cases, cases with their own stylesheets and `route: frontend` cases aren't drawn on the device yet, so
+  nothing judges how they look since the host stopped judging pixels (#1012's Mirror More Info centering, for one).
+- The calendar card's desktop toolbar (870 px and up) is out of the widths' reach: a fifth width would need a
+  section wider than Vitro lays out.
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
-
-- The whole corpus: CI's `vitro-parity` shards run it on every PR. Its triage goes into issues and `open.json`,
-  and the host-only artefacts (text weight) into the host harness's gates.
-- The tablet and Mirror sizes: the driver takes `--frames tablet`. The Mirror runs Android 6 and the legacy Gecko,
-  so it needs an API 23 image to be like for like.
