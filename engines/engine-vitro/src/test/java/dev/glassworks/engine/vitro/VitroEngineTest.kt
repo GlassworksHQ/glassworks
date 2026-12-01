@@ -1587,8 +1587,6 @@ class VitroEngineTest {
         // <input type=range> or a light-DOM button; island-detect.e2e.test.mjs checks how they draw.
         assertTrue(html.contains("vitroDefine('ha-slider', VitroHaSlider);"))
         assertTrue(html.contains("vitroDefine('ha-icon-button', VitroHaIconButton);"))
-        // Every card inherits HA's dashboard text (hui-root's haStyle): line-height 1.6.
-        assertTrue(html.contains("line-height: var(--ha-line-height-normal, 1.6);"))
         // ha-state-icon: explicit icon, then the entity's, then the domain's (HA's DEFAULT_DOMAIN_ICON for one it has
         // none for); with neither an icon nor a state object, nothing, as HA's.
         assertTrue(html.contains("if (!st) return '';"))

@@ -3,7 +3,8 @@
 // the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
 // text gate can take [pageProbe] as it is).
 //
-// Touches: nothing. Runs inside HA's page (its source is sent as a string): it must stay self-contained, no imports
+// Touches: HA's page only, and only when asked: `freeze` finishes its animations, `align` moves each card's cell by
+// under a device pixel (an inline `position: relative` offset). Nothing outside the page. Runs inside HA's page (its source is sent as a string): it must stay self-contained, no imports
 // and nothing from this module's scope. [topLevelViewCards] (lib/slots.mjs) is passed in.
 
 /**
@@ -12,7 +13,8 @@
  * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
  * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko and Blink cut:
  * the characters that end past the content edge less the ellipsis's width go), `lines` (line boxes shown), `box` (the
- * shown characters' bounds) and its font. `loaded`: whether HA has drawn the view at all.
+ * shown characters' bounds) and its font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is
+ * first moved to a whole device pixel, and `alignedCards` counts the cards that sit offset for it.
  */
 export async function pageProbe(opts, topLevelViewCards) {
   if (opts && opts.freeze) {
@@ -65,6 +67,42 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (cfg && hasInput(cfg.card_mod) && (!mods || !mods.length || mods.some((m) => !m.isConnected))) cardModPending++;
     } else if (e.localName === 'card-mod') {
       if (hasInput(e.card_mod_input) && !e._rendered_styles && !e._styles && !Object.keys(e.card_mod_children || {}).length) cardModPending++;
+    }
+  }
+  // Every card at a whole device pixel (`align`, the device run's captures). Gecko snaps what a card draws to device
+  // pixels where it lands on the page, so a card whose cell sits at y + 0.6 device px draws its icon or label a pixel
+  // off from the same card at a whole pixel, where Vitro's views always sit (a Mushroom chip's icon at the card's top
+  // + 14 instead of + 15). Where a card lands on a dashboard is arbitrary, and the crop that compares it is rounded to
+  // a whole pixel, so each cell is moved to its nearest whole device pixel with `position: relative` offsets: they
+  // move the card's paint and nothing else's layout (HA's grid `.card` is relative already). Each call takes the cell
+  // from where it is now, so a layout that changed is aligned again (the run probes before and after every
+  // screenshot, and keeps one only when they agree).
+  let alignedCards = 0;
+  if (opts && opts.align) {
+    const dpr = window.devicePixelRatio || 1;
+    const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
+    const cells = [];
+    for (const sec of all) if (sec.localName === 'hui-grid-section' && sec.shadowRoot) cells.push(...sec.shadowRoot.querySelectorAll('.container > .card'));
+    if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
+    for (const el of cells) {
+      const s = getComputedStyle(el);
+      if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
+      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
+      const was = moved.get(el);
+      if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
+      const r = el.getBoundingClientRect();
+      // CSS px to the nearest whole device pixel. Under 0.02 device px is whole already: Gecko's smallest step is
+      // 1/60 CSS px (0.025 device px at 1.5), and Blink's 1/64 px can't hit every device pixel at 1.5 (the e2e test).
+      const by = (v) => (Math.abs(Math.round(v * dpr) - v * dpr) < 0.02 ? 0 : (Math.round(v * dpr) - v * dpr) / dpr);
+      const dx = by(r.x); const dy = by(r.y);
+      const at = { x: ((was && was.x) || 0) + dx, y: ((was && was.y) || 0) + dy };
+      if (dx || dy) {
+        moved.set(el, at);
+        if (s.position === 'static') el.style.position = 'relative';
+        el.style.left = at.x ? `${at.x}px` : '';
+        el.style.top = at.y ? `${at.y}px` : '';
+      }
+      if (at.x || at.y) alignedCards++;
     }
   }
   const slots = [];
@@ -290,10 +328,13 @@ export async function pageProbe(opts, topLevelViewCards) {
       const got = String(hass.formatEntityState({ entity_id: 'sensor.gw_format_probe', state: '1234.5', attributes: { unit_of_measurement: 'W' }, last_changed: '', last_updated: '', context: { id: '' } }));
       if (!got.includes(want)) formatsPending = 1;
       if (formatLocale) formatLocale.sample = got;
+      // Whether HA formats through formatjs's Intl.NumberFormat polyfill (it does on Gecko), which formats a language
+      // whose data hasn't loaded in its default English (content.js's gw_lang).
+      if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
   return {
-    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

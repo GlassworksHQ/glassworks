@@ -1592,14 +1592,14 @@ html {
   --wa-form-control-border-style: var(--wa-border-style); --wa-form-control-border-width: var(--wa-border-width-s);
   --wa-form-control-height: 40px; --wa-form-control-padding-inline: var(--ha-space-3);
 }
+/* What every card inherits in HA's dashboard: hui-root's haStyle :host (src/resources/styles.ts, haStyle; hui-root.ts
+   styles), HA's body text at 14 px, its normal weight and its 1.6 line height. A card that sets none of its own takes
+   them: Bubble Card's empty column (an empty inline-block) is one 22.4 px line in HA, and was the browser's normal
+   line in an island. */
+body { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-normal, 1.6); }
 /* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
    smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
 html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
-/* HA's dashboard text, which every card inherits: hui-root takes haStyle (src/panels/lovelace/hui-root.ts styles,
-   src/resources/styles.ts haStyle `:host`), so a card's ancestors set HA's body size, weight and line-height 1.6
-   (--ha-line-height-normal), in a masonry or a sections view alike. The island had the browser's `normal` line-height:
-   mini-media-player's media line was 16 px tall where HA's is 22.4. */
-#mount { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-normal, 1.6); }
 #mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""}${grid?.let { gridSlotCss(it) } ?: ""} }
 ha-card.vitro-fallback { padding: 12px 16px; }
 .vitro-title { font-size: 1.15em; font-weight: 500; padding-bottom: 8px; }
