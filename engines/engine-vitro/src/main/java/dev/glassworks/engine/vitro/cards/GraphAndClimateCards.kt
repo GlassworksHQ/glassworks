@@ -848,6 +848,9 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private val dialFrame = FrameLayout(ctx.context)
     private var showModes = false
 
+    /** The title's gravity now: centered, or from the start while the name overflows ([measureCard]). */
+    private var shownTitleGravity = Gravity.CENTER
+
     /** The title row (`p.title`, 8 px above and below a 32 px line); [setTitle] sizes it. */
     private val header = FrameLayout(ctx.context)
 
@@ -856,12 +859,17 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
      * of padding, so the dial's container below takes the 32 px back.
      */
     private fun setTitle(name: String) {
+        val renamed = titleView.text.toString() != name
         titleView.text = name
         val rowPx = if (name.isEmpty()) ctx.px(16f) else ctx.px(48f)
         val lp = header.layoutParams as? LinearLayout.LayoutParams ?: return
         if (lp.height != rowPx) {
             lp.height = rowPx
             header.requestLayout()
+        } else if (renamed) {
+            // A new name at the same row height: a fixed-size TextView only redraws, so ask for a measure to let
+            // [measureCard] pick the title's gravity for the new name (centered, or from the start if it overflows).
+            requestLayout()
         }
     }
 
@@ -875,6 +883,15 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val w = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            // `.title { text-align: center; text-overflow: ellipsis }`: a name that overflows its line isn't centered
+            // but starts at the line's start, as any overflowing line does, cut with "…" after the last letter that fits.
+            val titleRoom = w - 2 * ctx.px(12f) - 2 * ctx.px(18f)
+            val titleGravity = if (titleView.paint.measureText(titleView.text.toString()) > titleRoom) Gravity.START or Gravity.CENTER_VERTICAL
+                else Gravity.CENTER
+            if (titleGravity != shownTitleGravity) {
+                shownTitleGravity = titleGravity
+                titleView.gravity = titleGravity
+            }
             val fixed = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
             val bar = if (showModes) ctx.px(66f) else 0
             val containerH = if (fixed) {
@@ -892,6 +909,15 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 if (lp.bottomMargin != m) lp.bottomMargin = m
             }
             dialSize = DialSize.of(dialPx / ctx.dp)
+            // Below the large size the slider has `margin-bottom: -16px`, so the control HA centers in the container is
+            // 16 px shorter than the dial and the dial sits 8 px below the container's middle (FrameLayout's centering
+            // adds the top margin as it is).
+            (dial.layoutParams as? LayoutParams)?.let { lp ->
+                val m = if (dialSize == DialSize.LG) 0 else ctx.px(8f)
+                if (lp.topMargin != m) lp.topMargin = m
+            }
+            // FrameLayout floors an odd leftover's half pixel; GeckoView keeps it.
+            dial.centerShiftY = if ((containerH - dialPx) % 2 != 0) 0.5f else 0f
             showSteppers()
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
@@ -908,20 +934,24 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         val col = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(12f), 0, ctx.px(12f), if (showModes) ctx.px(12f) else 0)
+            // The dial's container spans the card and clips only at the card's edges (`.container { overflow:
+            // hidden }`): a small dial's ring and glow reach into the 12 px padding.
+            clipToPadding = false
         }
         val eid = config.entity
 
-        // Header: the name centred; the ⋮ button for more-info sits over the card's top-right corner (`.more-info`:
-        // `position: absolute; top: 0; right: 0`), whatever the title row's height.
+        // Header: the name centred in `.title`'s 30 px padding (18 px in from the column's 12), under the ⋮ button for
+        // more-info, which sits over the card's top-right corner (`.more-info`: `position: absolute; top: 0; right: 0`,
+        // in the secondary text color, a 24 px icon in its 48 px), whatever the title row's height.
         header.addView(titleView, LayoutParams(MATCH_PARENT, ctx.px(48f)).apply {
-            leftMargin = ctx.px(40f); rightMargin = ctx.px(40f)
+            leftMargin = ctx.px(18f); rightMargin = ctx.px(18f)
         })
         val dots = FrameLayout(ctx.context).apply {
             isClickable = true
             applyHaRipple(this, 999f, ctx.theme.dark)
             contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.primaryTextColor) },
-                LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
+            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.secondaryTextColor) },
+                LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setOnClickListener { eid?.let { ctx.performAction(ActionConfig("more-info"), it) } }
         }
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(48f)))
@@ -964,8 +994,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         if (showModes) col.addView(modeBar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(46f)).apply { topMargin = ctx.px(8f) })
         this.steppers = steppers
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // Where it sat in the title row: the column's 12 px padding, 11 px out of it.
-        addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.TOP).apply { rightMargin = ctx.px(12f) - ctx.px(11f) })
+        // `top: 0; right: 0` of ha-card's padding box: the card's own corner, inside its border.
+        addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.TOP))
 
         if (eid != null) {
             bindHoldAction(holdFor(config.raw, eid), eid)
@@ -1022,7 +1052,9 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                     target = targets.value,
                     mode = mode,
                     action = action,
-                    stateLabel = s?.let { HaDisplay.stateLabel(it) } ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
+                    // HA's formatEntityState: "Unavailable" and "Unknown" are the frontend's own words.
+                    stateLabel = s?.let { if (it.isUnavailable) it.formattedState() else HaDisplay.stateLabel(it) }
+                        ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
                     low = targets.low,
                     high = targets.high,
                     hvacModes = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
@@ -1315,7 +1347,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         // The 100 px box is the card's border box: the text centers in what's inside the border.
-        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * (ctx.theme.cardBorderWidthDp * ctx.dp).toInt(), Gravity.TOP))
+        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp), Gravity.TOP))
 
         val eid = config.entity
         if (eid != null) {

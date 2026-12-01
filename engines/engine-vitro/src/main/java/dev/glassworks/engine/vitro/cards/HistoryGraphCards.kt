@@ -566,6 +566,19 @@ internal class CardHeaderRow(
     private var titleWidth = 0
     private var linkInRow = true
 
+    /**
+     * The link's top in the title's first line box, px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
+     * with `vertical-align: middle` in the link's line, which is the title's: its middle sits half the font's x-height
+     * above the baseline. For HA's 24 px Roboto in a 28.8 px line that's 4.3 px down, where centering the 24 px icon in
+     * the line puts it at 2.4 px, a device pixel or two high.
+     */
+    private fun linkTopInLine(): Float {
+        val baseline = title.baseline.takeIf { it >= 0 } ?: return (firstLine - linkSize) / 2f
+        val x = android.graphics.Path().also { title.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+        val bounds = android.graphics.RectF().also { @Suppress("DEPRECATION") x.computeBounds(it, true) }
+        return baseline + bounds.top / 2f - linkSize / 2f
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measureText()
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -585,7 +598,7 @@ internal class CardHeaderRow(
         fun x(start: Int, width: Int) = if (rtl) w - start - width else start
         title.layout(x(paddingLeft, titleWidth), paddingTop, x(paddingLeft, titleWidth) + titleWidth, paddingTop + title.measuredHeight)
         val linkStart = if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth
-        val top = paddingTop + if (centerLink) (title.measuredHeight - linkSize) / 2 else (firstLine - linkSize) / 2
+        val top = paddingTop + if (centerLink) (title.measuredHeight - linkSize) / 2 else Math.round(linkTopInLine())
         link.layout(x(linkStart, linkSize), top, x(linkStart, linkSize) + linkSize, top + linkSize)
     }
 }
@@ -770,20 +783,8 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         return rows
     }
 
-    /**
-     * The enclosing card: HA's legend list is laid out in its content box as GeckoView draws it, a pixel wider than
-     * this view in a card whose border GeckoView snaps thinner (CardSurface.geckoContentExtra) and starting a pixel
-     * before it, so a name cut to fit gets the room HA's has.
-     */
-    private fun card(): CardSurface? {
-        var p = parent
-        while (p != null && p !is CardSurface) p = p.parent
-        return p as? CardSurface
-    }
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val viewW = MeasureSpec.getSize(widthMeasureSpec)
-        val w = viewW + (card()?.geckoContentExtra ?: 0)
+        val w = MeasureSpec.getSize(widthMeasureSpec)
         val itemSpec = MeasureSpec.makeMeasureSpec(itemH, MeasureSpec.EXACTLY)
         val entrySpec = MeasureSpec.makeMeasureSpec(entryH, MeasureSpec.EXACTLY)
         for (sh in shrinks) {
@@ -811,7 +812,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         // Each row is as high as its tallest item (`align-items: center`): a row of only the chip is 24 px.
         val natural = if (rowList.isEmpty()) (if (padWhenEmpty) topPad else 0) else topPad + rowList.sumOf { r -> r.maxOf { it.measuredHeight } } + Math.round((rowList.size - 1) * rowGap)
         // A fixed slot caps the legend (`max-height: 60%`): the rows past it are cut off, as HA's scroll out of view.
-        setMeasuredDimension(viewW, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else natural)
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else natural)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -828,13 +829,11 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             }
         }
         var y = topPad.toFloat()
-        val card = card()
-        val w = (r - l) + (card?.geckoContentExtra ?: 0)
-        val start = (card?.geckoContentShift ?: 0).toFloat()
+        val w = r - l
         for (row in rows(w)) {
             val total = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
             val rowH = row.maxOf { it.measuredHeight }
-            var x = start + (w - total) / 2f
+            var x = (w - total) / 2f
             for (c in row) {
                 val top = Math.round(y + (rowH - c.measuredHeight) / 2f)
                 c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
@@ -1839,7 +1838,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The charts' width (CSS px): the card's less its border, as GeckoView draws it, and the content's 16 px sides. */
     private fun chartWidthCss(): Double =
-        (width.takeIf { it > 0 }?.let { (it - 2 * geckoBorderPx) / ctx.dp.toDouble() - 32.0 }) ?: 466.0
+        (width.takeIf { it > 0 }?.let { (it - 2 * drawnBorderPx) / ctx.dp.toDouble() - 32.0 }) ?: 466.0
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -2125,13 +2124,13 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private var preparedWidth = Float.NaN
 
     /**
-     * The chart's width (CSS px) as HA lays it out in GeckoView: its own once laid out and shown (and the pixel more
-     * GeckoView's thinner border leaves it), else the card's less its border and 16 px sides.
+     * The chart's width (CSS px) as HA lays it out in GeckoView: its own once laid out and shown, else the card's less
+     * its border ([CardSurface.borderPx], GeckoView's) and 16 px sides.
      * A hidden chart ("No statistics found.") keeps the width of its last layout, which a resize since has outdated.
      */
     private fun chartWidthCss(): Float? =
-        chart.width.takeIf { it > 0 && chart.visibility != GONE }?.let { (it + geckoContentExtra) / ctx.dp }
-            ?: width.takeIf { it > 0 }?.let { (it - 2 * geckoBorderPx) / ctx.dp - 32f }
+        chart.width.takeIf { it > 0 && chart.visibility != GONE }?.let { it / ctx.dp }
+            ?: width.takeIf { it > 0 }?.let { (it - 2 * drawnBorderPx) / ctx.dp - 32f }
 
     /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
     private fun defaultChartHeight(widthCss: Float): Float = min(max(widthCss / 2f, 200f), 350f)

@@ -67,6 +67,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -497,7 +498,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // Mushroom 5's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the variable, not the
             // border drawn. With the theme's border the content covers it; with `border: none` (card-mod) it runs past
             // each edge by the variable, and the card is that much shorter than its 56 px content (the S1's alarm row).
-            val m = drawnBorderPx - (ctx.theme.cardBorderWidthDp * ctx.dp).toInt()
+            val m = drawnBorderPx - borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
             val lp = row.layoutParams as MarginLayoutParams
             if (lp.topMargin != m || lp.leftMargin != m) lp.setMargins(m, m, m, m)
         }
@@ -581,7 +582,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun buildTile() {
         val pad = ctx.px(10f)
-        val vertical = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+        val vertical = verticalInfo
         // HA's own vertical tile (ha-tile-container `.vertical`), not a Mushroom card drawn with the tile's parts.
         val tileVertical = vertical && isTile
         // hui-tile-card's `fixedInfoHeight` (`layout === "grid" && grid_options.rows !== "auto"`, HA 2026.8+): a vertical
@@ -1702,7 +1703,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val interactiveIcon = iconAction.action != "none" || iconHold.action != "none" || iconDoubleTap != null
         // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
         // top and bottom border, and holds its grid slot.
-        minimumHeight = (2 * ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
+        minimumHeight = 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
 
         val avatarBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -3446,7 +3447,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
                 // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
                 // Without a title the `.name` div is empty, with no line box: the header is as tall as its toggle.
-                if (title != null) minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                if (title != null) {
+                    minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                    // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
+                    // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
+                    // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
+                    // bottom padding gives the pixel back, so the header keeps its height.
+                    val line = ceil(28.8f * ctx.dp).toInt()
+                    setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
+                }
             }
             header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()
@@ -4204,16 +4213,26 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }.apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
+        // `ha-card { overflow: hidden }` clips at the card's padding edge, not inside its 4% padding: an icon drawn
+        // lower than its box ([iconDrop]) runs into that padding uncut.
+        clipToPadding = false
     }
     private val iconLp = LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f))
+
+    /**
+     * `ha-state-icon` draws nothing: no `icon` and no entity (`render` returns `nothing`). It stays in the column, as
+     * wide as ever and 0 px tall, so the name keeps its 8 px margin under it.
+     */
+    private var iconEmpty = false
+
+    // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
+    // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry).
+    private val label = textView(ctx, 16f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
 
     init {
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", false)
         val showIcon = config.raw.optBoolean("show_icon", true)
-        // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
-        // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry).
-        val label = textView(ctx, 16f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
         val state = textView(ctx, 12.6f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
         if (showIcon) col.addView(icon, iconLp)
         if (showName) col.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -4254,15 +4273,34 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 contentDescription = if (name.isEmpty()) s?.displayName ?: eid else null
             }
         } else {
-            icon.setIcon(config.icon ?: "mdi:home", ctx.theme.stateIconColor)
+            // No entity: `ha-state-icon` shows the card's `icon`, and without one nothing at all.
+            val iconName = config.icon?.takeIf { it.isNotBlank() }
+            if (iconName != null) icon.setIcon(iconName, ctx.theme.stateIconColor) else iconEmpty = true
             label.line(config.name(null).orEmpty(), 16f)
         }
+    }
+
+    /**
+     * How far below its box GeckoView draws the icon, device px. `ha-svg-icon` is an inline-flex box with
+     * `vertical-align: middle` on a line of `ha-card`'s font (16 px, `line-height: 1.2`): its middle sits half the
+     * font's x-height over the baseline, and the line reaches as far above the baseline as the font's strut does.
+     * An icon at least that tall fills the line from its top. A smaller one (`max-height: 80%` in a short card: a
+     * one-row button without its name) is drawn lower, by what the strut reaches above the icon: about 5 px for a
+     * 12 px icon, though `ha-state-icon` itself, the box the name follows, is centered as before.
+     */
+    private fun iconDrop(size: Float): Float {
+        val p = label.paint
+        val fm = p.fontMetrics
+        val line = 1.2f * 16f * ctx.dp * ctx.theme.fontScale
+        val strutAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, line)
+        val x = android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }
+        return (strutAbove - (x.height() / 2f + size / 2f)).coerceAtLeast(0f)
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > 0) {
-            val border = (ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
+            val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
             val pad = (w * 0.04f).roundToInt()
             col.setPadding(0, pad, 0, pad)
             var size = (0.4f * (w - 2 * border)).roundToInt()
@@ -4270,7 +4308,15 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val content = MeasureSpec.getSize(heightMeasureSpec) - 2 * border - 2 * pad
                 size = minOf(size, (0.8f * content).roundToInt())
             }
-            if (iconLp.width != size) { iconLp.width = size; iconLp.height = size }
+            val height = if (iconEmpty) 0 else size
+            // The glyph drawn lower than its box ([iconDrop]), the box where it was: the name still follows the box.
+            val drop = if (iconEmpty) 0 else iconDrop(size.toFloat()).roundToInt()
+            if (iconLp.width != size || iconLp.height != height || iconLp.topMargin != drop) {
+                iconLp.width = size
+                iconLp.height = height
+                iconLp.topMargin = drop
+                iconLp.bottomMargin = -drop
+            }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }

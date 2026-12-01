@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -14,7 +13,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import kotlin.math.roundToInt
 
 /**
  * HA's error card (hui-error-card) for a card it can't make: one whose build threw, or whose config HA's own card
@@ -70,15 +68,17 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
     runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
 
 /**
- * The inside of hui-error-card: the card washed with the [severity]'s color at 12%, and a 16 px padded row (a flex
- * box, its items centered vertically, 8 px apart) with the icon (24 px, in that color) and the bold one-line [title].
+ * The inside of hui-error-card: a 16 px padded row (a flex box, its items centered vertically, 8 px apart) with the icon
+ * (24 px, in the [severity]'s color) and the bold one-line [title], all washed with that color at 12%. The wash is
+ * `ha-card::after`, a positioned box over the card's content, so it tints the title and the icon too: the title is HA's
+ * text color 12% of the way to the color, as GeckoView draws it, not the text color over a tinted card.
  * The title shows only to an administrator ([showsErrorTitle]); anyone else sees the icon alone, where it is for an
  * administrator: the card's `no-title` class sets `justify-content: center` on ha-card, a block box, so it moves
  * nothing.
  *
  * Laid over a card that stays in place (a tile whose entity is missing: HA draws hui-warning instead of the card),
- * [over] is that card's background: the wash is then opaque, that background with the color 12% over it, and covers the
- * card's border, as hui-error-card has `border-width: 0`.
+ * [over] is that card's background: the warning fills with it, covering the card's border as hui-error-card has
+ * `border-width: 0`, and the wash lies over it.
  */
 internal fun errorCardContent(
     ctx: VitroCardContext,
@@ -94,10 +94,9 @@ internal fun errorCardContent(
     val vars = ctx.theme.vars
     val color = vars[severity.colorVar]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
         ?: severity.fallback
-    background = GradientDrawable().apply {
-        cornerRadius = ctx.theme.cardBorderRadiusDp * ctx.dp
-        setColor(if (over != null) washOver(over, color) else CardSurface.withAlpha(color, 0.12f))
-    }
+    val radius = ctx.theme.cardBorderRadiusDp * ctx.dp
+    if (over != null) background = GradientDrawable().apply { cornerRadius = radius; setColor(over) }
+    foreground = GradientDrawable().apply { cornerRadius = radius; setColor(CardSurface.withAlpha(color, 0.12f)) }
     val showTitle = showsErrorTitle(ctx)
     // TalkBack reads what HA shows: the title to an administrator, the card's generic name to anyone else.
     contentDescription = when {
@@ -119,20 +118,4 @@ internal fun errorCardContent(
             ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
-}
-
-/**
- * [color] at 12% over [under] (`ha-card::after`, `opacity: 0.12`), composited once ("over"): an opaque [under] stays
- * opaque, and a transparent one leaves the wash as HA draws it, the color at 12%.
- */
-internal fun washOver(under: Int, color: Int): Int {
-    val a = 0.12f
-    val ua = Color.alpha(under) / 255f
-    val outA = a + ua * (1 - a)
-    if (outA <= 0f) return Color.TRANSPARENT
-    fun mix(u: Int, o: Int) = ((o * a + u * ua * (1 - a)) / outA).roundToInt().coerceIn(0, 255)
-    return Color.argb(
-        (outA * 255).roundToInt(),
-        mix(Color.red(under), Color.red(color)), mix(Color.green(under), Color.green(color)), mix(Color.blue(under), Color.blue(color)),
-    )
 }

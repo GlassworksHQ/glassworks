@@ -72,10 +72,6 @@ private fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, col
         ellipsize = TextUtils.TruncateAt.END
     }
 
-/** A [cssPx] text on a line box of [lineHeight] (a CSS `line-height` factor), the text centered in it. */
-private fun lineBoxHeight(ctx: VitroCardContext, cssPx: Float, lineHeight: Float): Int =
-    (cssPx * lineHeight * ctx.dp * ctx.theme.fontScale).roundToInt()
-
 /**
  * HA's state colors (`stateColorCss`, `common/entity/state_color.ts`): for a state-colored domain the first of
  * `--state-<domain>-<device_class>-<state>-color`, `--state-<domain>-<state>-color`,
@@ -457,7 +453,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     init {
         // `ha-card::before { inset: 0 }`: the padding box, inside the card's border.
-        val border = (ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
+        val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
         wash.cornerRadius = (ctx.theme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
         addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
         val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "more-info")
@@ -1086,12 +1082,16 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         }
         val hasPicture = s.entityPicture != null
         val banner = FrameLayout(ctx.context)
-        // `.header` holds the name alone: an empty one (`name: ""`) leaves no line box, only the header's padding.
-        val nameLine = if ((config.name(s) ?: s.displayName).isEmpty()) 0
-            else if (hasPicture) (16f * ctx.dp).roundToInt() else lineBoxHeight(ctx, 24f, 1.6f)
-        val header = smallText(ctx, if (hasPicture) 16f else 24f, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
+        // `.header` holds the name alone, and wraps (no `white-space` rule): each line a `--ha-line-height-normal`
+        // (1.6) box at 24 px, or 16 px lines on a picture. An empty one (`name: ""`) leaves no line box, only the
+        // header's padding.
+        val name = config.name(s) ?: s.displayName
+        val headerSize = if (hasPicture) 16f else 24f
+        val header = smallText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
             if (hasPicture) Inter.MEDIUM else Inter.REGULAR).apply {
-            text = config.name(s) ?: s.displayName
+            wraps()
+            text = name
+            lineBox(ctx, this, headerSize, if (hasPicture) 1f else 1.6f)
             gravity = Gravity.CENTER_VERTICAL
             if (hasPicture) {
                 val p = ctx.px(16f)
@@ -1114,22 +1114,21 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             // A new picture view per build: the last one stays in the band that was just dropped.
             val picture = android.widget.ImageView(ctx.context).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
             band.addView(picture, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            band.addView(header, LayoutParams(MATCH_PARENT, nameLine + ctx.px(32f), Gravity.BOTTOM))
+            band.addView(header, LayoutParams(MATCH_PARENT, if (name.isEmpty()) ctx.px(32f) else WRAP_CONTENT, Gravity.BOTTOM))
             banner.addView(band, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // A CSS background in HA's card: fetched with no bearer, as the browser fetches it.
             ctx.loadImage(s.entityPicture!!, owner = picture, public = true) { bmp -> if (bmp != null) picture.setImageBitmap(bmp) }
         } else {
             banner.setPadding(0, ctx.px(12f), 0, 0)
-            banner.addView(header, LayoutParams(MATCH_PARENT, nameLine + ctx.px(16f)))
+            banner.addView(header, LayoutParams(MATCH_PARENT, if (name.isEmpty()) ctx.px(16f) else WRAP_CONTENT))
         }
         root.addView(banner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val content = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val content = PlantReadingsRow(ctx.context).apply {
             setPadding(ctx.px(32f), ctx.px(16f), ctx.px(32f), ctx.px(if (hasPicture) 16f else 24f))
         }
         val shown = ATTRIBUTES.filter { it in s.attributes }
         val problems = s.attributes["problem"]?.toString().orEmpty()
-        shown.forEachIndexed { i, item ->
+        shown.forEach { item ->
             val cell = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -1144,19 +1143,23 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val icon = MdiIconView(ctx.context)
             cell.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { bottomMargin = ctx.px(8f) })
             val problem = problems.contains(item)
+            // `.attributes div { text-align: center }`: the value and the unit wrap where CSS breaks a line, each line
+            // centered in the reading's column.
             val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.theme.primaryTextColor, if (problem) 700 else Inter.REGULAR).apply {
-                gravity = Gravity.CENTER
+                gravity = Gravity.CENTER_HORIZONTAL
+                wraps()
             }
-            cell.addView(value, LinearLayout.LayoutParams(WRAP_CONTENT, lineBoxHeight(ctx, 14f, 1.6f)))
+            cell.addView(value, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val uom = smallText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
-                gravity = Gravity.CENTER
+                gravity = Gravity.CENTER_HORIZONTAL
+                wraps()
                 text = ((s.attributes["unit_of_measurement_dict"] as? Map<*, *>)?.get(item) as? String).orEmpty()
+                lineBox(ctx, this, 14f, 1.6f)
             }
-            cell.addView(uom, LinearLayout.LayoutParams(WRAP_CONTENT, lineBoxHeight(ctx, 14f, 1.6f)))
+            cell.addView(uom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             values += Triple(item, icon, value)
-            // `justify-content: space-between`.
-            if (i > 0) content.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
-            content.addView(cell, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            content.addView(cell, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            content.texts += listOf(value, uom)
         }
         root.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         fillValues(s)
@@ -1180,8 +1183,12 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 icon.setIcon(ICONS.getValue(item), ctx.theme.stateIconColor)
             }
             val sensor = sensorOf(s, item)?.let { ctx.store[it] }
-            value.text = if (sensor != null) EntityCardView.valueAndUnit(JSONObject(), sensor).first
+            val text = if (sensor != null) EntityCardView.valueAndUnit(JSONObject(), sensor).first
                 else s.attributes[item]?.let { HaDisplayValue.plain(it) }.orEmpty()
+            if (value.text.toString() != text) {
+                value.text = text
+                lineBox(ctx, value, 14f, 1.6f)
+            }
         }
     }
 
@@ -1199,6 +1206,142 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             if (v <= 5) return "mdi:battery-alert-variant-outline"
             val round = (Math.round(v / 10) * 10).toInt()
             return if (round >= 100) "mdi:battery" else "mdi:battery-$round"
+        }
+    }
+}
+
+/** A text that wraps as CSS's `white-space: normal` does: every line, greedy breaks, no hyphens. */
+private fun TextView.wraps() {
+    maxLines = Int.MAX_VALUE
+    ellipsize = null
+    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+}
+
+/**
+ * hui-plant-status-card's `.content`: a flex row with `justify-content: space-between`. Each reading is a flex item
+ * with CSS's defaults (`flex: 0 1 auto`, `min-width: auto`): it starts at its max-content width and shrinks, in
+ * proportion to that width, no further than its min-content width, the widest piece of it a line can't break (the
+ * icon, the value, a word of the unit). Space left over goes between the readings. When even the min-content widths
+ * don't fit (four readings in a 150 px card), the readings sit side by side from the start and the last runs into
+ * the row's padding: ha-card doesn't clip, so GeckoView draws it there, and the unit that no longer fits its column
+ * wraps ("µS/" over "cm").
+ */
+internal class PlantReadingsRow(context: android.content.Context) : ViewGroup(context) {
+    /** Each reading's wrapping texts, in order, two per reading: they set its min-content width. */
+    val texts = ArrayList<TextView>()
+    private var widths = FloatArray(0)
+
+    init {
+        clipToPadding = false
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val avail = (width - paddingLeft - paddingRight).toFloat()
+        val n = childCount
+        val basis = FloatArray(n)
+        val min = FloatArray(n)
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (i in 0 until n) {
+            // Measured from the texts: a vertical LinearLayout with no width to fill leaves its MATCH_PARENT texts
+            // out of its own width.
+            val icon = (getChildAt(i) as? ViewGroup)?.getChildAt(0)?.layoutParams?.width?.toFloat() ?: 0f
+            val a = texts.getOrNull(2 * i)
+            val b = texts.getOrNull(2 * i + 1)
+            basis[i] = maxOf(icon, maxContent(a), maxContent(b))
+            min[i] = maxOf(icon, minContent(a), minContent(b)).coerceAtMost(basis[i])
+        }
+        widths = flexShrink(basis, min, avail)
+        var height = 0
+        for (i in 0 until n) {
+            val child = getChildAt(i)
+            child.measure(MeasureSpec.makeMeasureSpec(Math.round(widths[i]), MeasureSpec.EXACTLY), unspecified)
+            height = max(height, child.measuredHeight)
+        }
+        setMeasuredDimension(width, resolveSize(height + paddingTop + paddingBottom, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val n = childCount
+        val free = (r - l - paddingLeft - paddingRight) - widths.sum()
+        val gap = if (n > 1 && free > 0f) free / (n - 1) else 0f
+        var x = paddingLeft.toFloat()
+        for (i in 0 until n) {
+            val child = getChildAt(i)
+            val left = Math.round(x)
+            child.layout(left, paddingTop, left + child.measuredWidth, paddingTop + child.measuredHeight)
+            x += widths[i] + gap
+        }
+    }
+
+    companion object {
+        /** A text's max-content width: all of it on one line, as many whole px as it covers. */
+        fun maxContent(tv: TextView?): Float {
+            val text = tv?.text ?: return 0f
+            return if (text.isEmpty()) 0f else kotlin.math.ceil(android.text.Layout.getDesiredWidth(text, tv.paint))
+        }
+
+        /** A text's min-content width: its widest run between two line-break opportunities, trailing spaces left out. */
+        fun minContent(tv: TextView?): Float {
+            val text = tv?.text?.toString().orEmpty()
+            if (text.isEmpty()) return 0f
+            var widest = 0f
+            val ends = lineBreaks(text)
+            var start = 0
+            for (end in ends) {
+                widest = max(widest, tv!!.paint.measureText(text.substring(start, end).trimEnd()))
+                start = end
+            }
+            return kotlin.math.ceil(widest)
+        }
+
+        /**
+         * Where [text]'s line-break opportunities end each run: ICU's line breaker (Unicode's rules, as Android lays text
+         * out) from Android 7, java.text's below it for the legacy build. On a device both are ICU; only a JVM test
+         * host's java.text differs (it keeps "µS/cm" whole).
+         */
+        private fun lineBreaks(text: String): List<Int> {
+            val out = ArrayList<Int>()
+            if (dev.glassworks.platform.Platform.hasIcuBreakIterator) {
+                val it = android.icu.text.BreakIterator.getLineInstance()
+                it.setText(text)
+                it.first()
+                var end = it.next()
+                while (end != android.icu.text.BreakIterator.DONE) { out += end; end = it.next() }
+            } else {
+                val it = java.text.BreakIterator.getLineInstance()
+                it.setText(text)
+                it.first()
+                var end = it.next()
+                while (end != java.text.BreakIterator.DONE) { out += end; end = it.next() }
+            }
+            return out
+        }
+
+        /**
+         * CSS's flexible lengths (css-flexbox §9.7) for items that only shrink (`flex-grow: 0; flex-shrink: 1`): when
+         * the [basis] widths overflow [avail], each unfrozen item gives up the overflow in proportion to its basis; an
+         * item that would go under its [min] is frozen there, and the rest share what's left, until none would.
+         */
+        fun flexShrink(basis: FloatArray, min: FloatArray, avail: Float): FloatArray {
+            val out = basis.copyOf()
+            if (basis.sum() <= avail) return out
+            val frozen = BooleanArray(basis.size)
+            while (true) {
+                val used = basis.indices.sumOf { (if (frozen[it]) out[it] else basis[it]).toDouble() }.toFloat()
+                val overflow = used - avail
+                val scaled = basis.indices.filter { !frozen[it] }.sumOf { basis[it].toDouble() }.toFloat()
+                if (overflow <= 0f || scaled <= 0f) break
+                var violated = false
+                for (i in basis.indices) {
+                    if (frozen[i]) continue
+                    val target = basis[i] - overflow * basis[i] / scaled
+                    if (target < min[i]) { out[i] = min[i]; frozen[i] = true; violated = true } else out[i] = target
+                }
+                if (!violated) break
+            }
+            return out
         }
     }
 }
