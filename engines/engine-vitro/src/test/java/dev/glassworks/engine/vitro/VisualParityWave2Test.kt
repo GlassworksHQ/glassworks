@@ -340,6 +340,46 @@ class VisualParityWave2Test {
         assertEquals(listOf(15, 1, 15, Math.round(45.64f * d)), todo.completedSectionPx)
     }
 
+    @Test @Config(qualifiers = "hdpi")
+    fun aNarrowTodoListWrapsADueItemsSummaryAndDueLineAsHasRowsDo() {
+        // HA 2026.12's `.multiline .column { white-space: normal }`: a row with a due date (or a description) wraps its
+        // summary and its due line, and grows by each line; a plain row stays one line, cut at the card's edge.
+        val todo = dev.glassworks.engine.vitro.cards.TodoListCardView(
+            context(haConfig = JSONObject().put("version", "2026.12.0")),
+            card("""{"type": "todo-list", "entity": "todo.chores", "hide_create": true}"""),
+        )
+        activity.setContentView(todo)
+        todo.setItemsForTest(listOf(
+            dev.glassworks.engine.vitro.cards.TodoItem("1", "Replace the hallway bulb", false, due = "2030-01-15"),
+            dev.glassworks.engine.vitro.cards.TodoItem("2", "Wipe the oven door and the hob", false),
+        ))
+        val d = activity.resources.displayMetrics.density
+        fun layoutAt(css: Int) {
+            todo.measure(View.MeasureSpec.makeMeasureSpec(Math.round(css * d), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            todo.layout(0, 0, todo.measuredWidth, todo.measuredHeight)
+        }
+        val texts = todo.all().filterIsInstance<TextView>()
+        val summary = texts.single { it.text.toString() == "Replace the hallway bulb" }
+        val plain = texts.single { it.text.toString() == "Wipe the oven door and the hob" }
+        val column = summary.parent as android.view.ViewGroup
+        val due = (column.getChildAt(1) as android.view.ViewGroup).getChildAt(1) as TextView
+        val row = column.parent as View
+        layoutAt(498)
+        assertEquals(1, summary.layout.lineCount)
+        assertEquals(1, due.layout.lineCount)
+        assertEquals((40f + 22.4f + 19.2f) * d, row.height.toFloat(), 1f)
+        val wideCard = todo.measuredHeight
+        val wideRow = row.height
+        layoutAt(150)
+        val lines = summary.layout.lineCount
+        assertTrue("the summary wraps: $lines line(s)", lines > 1)
+        assertEquals("nothing cut", 0, summary.layout.getEllipsisCount(lines - 1))
+        assertTrue("the due line wraps", due.layout.lineCount > 1)
+        assertEquals((40f + 22.4f * lines + 19.2f * due.layout.lineCount) * d, row.height.toFloat(), 1f)
+        assertEquals("the card grows by the row", (wideCard + row.height - wideRow).toFloat(), todo.measuredHeight.toFloat(), 2f)
+        assertEquals(1, plain.layout.lineCount)
+    }
+
     @Test
     fun aTodoListFollowsItsItemsNotJustTheCount() {
         // Another client renames an item: the entity's count stays, the item subscription carries the new name.

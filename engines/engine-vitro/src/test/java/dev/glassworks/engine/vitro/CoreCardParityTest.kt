@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
@@ -103,6 +104,41 @@ class CoreCardParityTest {
         // Disarmed has no color of its own: the card's `--state-inactive-color`.
         assertEquals(0xFF9E9E9E.toInt(), chip("disarmed"))
         assertEquals(0xFFBDBDBD.toInt(), AlarmPanelCardView.chipColor(ctx(dark = false), EntityState("alarm_control_panel.house", "unavailable", emptyMap())))
+    }
+
+    @Test
+    fun alarmButtonsAreHasFilledButtons() {
+        // hui-alarm-panel-card's ha-button `appearance="filled"`: brand (arm) and danger (disarm), the label in
+        // `--ha-color-on-<variant>-normal` on `--ha-color-fill-<variant>-normal-resting` (color/wa.globals.ts).
+        put("alarm_control_panel.house", "disarmed", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        fun label(dark: Boolean, text: String): TextView {
+            val card = show(AlarmPanelCardView(ctx(dark), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house"}"""))))
+            return all(card).filterIsInstance<TextView>().single { it.text.toString() == text }
+        }
+        fun fill(tv: TextView): Int = (tv.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        // Dark: primary 60 on primary 10; light: primary 40 on primary 90.
+        label(true, "Arm away").let { assertEquals(0xFF37C8FD.toInt(), it.currentTextColor); assertEquals(0xFF002E3E.toInt(), fill(it)) }
+        label(false, "Arm away").let { assertEquals(0xFF009AC7.toInt(), it.currentTextColor); assertEquals(0xFFDFF3FC.toInt(), fill(it)) }
+        put("alarm_control_panel.house", "armed_away", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        // Danger: red 60 on red 10 dark, red 40 on red 90 light.
+        label(true, "Disarm").let { assertEquals(0xFFF3676C.toInt(), it.currentTextColor); assertEquals(0xFF3E0913.toInt(), fill(it)) }
+        label(false, "Disarm").let { assertEquals(0xFFB30532.toInt(), it.currentTextColor); assertEquals(0xFFFFDEDC.toInt(), fill(it)) }
+    }
+
+    // ------------------------------------------------------------------ entity card
+
+    @Test
+    fun anUnavailableLightsIconOnTheEntityCardIsTheUnavailableColor() {
+        // hui-entity-card colors a light by default; `_computeColor` ends in `stateColorCss`, which gives an unavailable
+        // entity `--state-unavailable-color` (#6f6f6f dark), not the card's inactive `--state-icon-color`.
+        put("light.kitchen", "unavailable", "friendly_name" to "Kitchen Pendant")
+        put("light.hall", "off", "friendly_name" to "Hall")
+        fun icon(id: String): Int {
+            val card = show(EntityCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "$id"}"""))))
+            return all(card).filterIsInstance<MdiIconView>().single().tintColor
+        }
+        assertEquals(0xFF6F6F6F.toInt(), icon("light.kitchen"))
+        assertEquals(ctx().theme.stateIconColor, icon("light.hall"))
     }
 
     // ------------------------------------------------------------------ buttons row (#1051)

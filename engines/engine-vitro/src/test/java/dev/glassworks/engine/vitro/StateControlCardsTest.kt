@@ -86,6 +86,30 @@ class StateControlCardsTest {
     }
 
     @Test
+    fun theLightSliderIsAsWideAsTheCardLeavesItBetweenAHundredAndTwoHundredPx() {
+        // hui-light-card's #slider: `width: 100%` of #controls (16 px padding), `min-width: 100px`, `max-width: 200px`,
+        // and the slider in it is square. In HA's narrowest column (150 px) the card is 82 px shorter than at 324.
+        val store = EntityStore()
+        store.putLocal(EntityState("light.desk", "on", dimmable + mapOf("brightness" to 128, "friendly_name" to "Desk")))
+        val ctx = context(store)
+        val card = LightCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}""")))
+        val dial = all(card).filterIsInstance<BrightnessDialView>().single()
+        fun at(css: Float): Pair<Int, Int> {
+            card.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(css), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals("the slider is square", dial.measuredWidth, dial.measuredHeight)
+            return dial.measuredWidth to card.measuredHeight
+        }
+        val (wide, wideHeight) = at(324f)
+        assertEquals(ctx.px(200f), wide)
+        assertEquals(ctx.px(200f), at(672f).first)
+        val (narrow, narrowHeight) = at(150f)
+        // The width the card leaves inside its border and #controls' padding.
+        assertEquals(ctx.px(150f) - card.paddingLeft - card.paddingRight - 2 * ctx.px(16f), narrow)
+        assertEquals("the card loses what the slider does", wideHeight - narrowHeight, wide - narrow)
+        assertEquals(ctx.px(100f), at(110f).first)
+    }
+
+    @Test
     fun theLightDialRunsOneToAHundredOnEveryPath() {
         // HA's ha-control-circular-slider for the light: min 1, max 100. A quarter sweep is 26 %, the start 1 %.
         assertEquals(26, BrightnessDialView.percentAt(0.25f))

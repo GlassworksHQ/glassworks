@@ -66,6 +66,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -207,7 +208,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 
     /**
      * HA's `_computeColor`: an explicit `color` (a theme color name or any CSS color) while the entity is active, else
-     * none; `color: state` (or no color) the state's own color.
+     * none; `color: state` (or no color) the state's own color, which `stateColorCss` makes `--state-unavailable-color`
+     * for an unavailable entity (an unavailable light's icon is grey, not the card's inactive blue).
      */
     private fun stateColor(s: EntityState?): Int? {
         if (s == null) return null
@@ -216,6 +218,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             if (!s.isActive) return null
             return ThemeResolver.parseColor(ctx.theme.vars["$cfg-color"]) ?: MushroomColors.parse(cfg, ctx.theme)
         }
+        if (s.state == "unavailable") return unavailableIconColor()
         // A domain HA doesn't color by state (a plain sensor; a battery sensor is) has no state color.
         if (!HaTimelineChart.isStateColored(s)) return null
         // The reported color comes before the domain's (`rgb_color`, as a light reports it).
@@ -223,6 +226,9 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (rgb != null && rgb.size >= 3) return android.graphics.Color.rgb(rgb[0], rgb[1], rgb[2])
         return iconColorFor(ctx, s)
     }
+
+    private fun unavailableIconColor(): Int =
+        HaStateColor.property(ctx, "state-unavailable-color") ?: ctx.theme.disabledTextColor
 
     private fun render(s: EntityState?) {
         // The same text isn't set again: setText lays the text out again, and asks for a layout, even then.
@@ -233,7 +239,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         // `--state-icon-color`, whether or not the card colors the icon by state.
         val unavailable = s?.state == "unavailable"
         val iconColor = color?.let { stateColorBrightness(s, it) }
-            ?: if (unavailable) HaStateColor.property(ctx, "state-unavailable-color") ?: ctx.theme.disabledTextColor else ctx.theme.stateIconColor
+            ?: if (unavailable) unavailableIconColor() else ctx.theme.stateIconColor
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor)
         val (value, unit) = valueAndUnit(config.raw, s)
         valueView.setTextIfChanged(value)
@@ -274,8 +280,9 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Native HA `light` card (`hui-light-card`): full width; a 200 px `ha-control-circular-slider` (brightness, in the
- * primary color) around a 120 px light button with the entity's icon (no dial for a light that doesn't dim), the ⋮
+ * Native HA `light` card (`hui-light-card`): full width; an `ha-control-circular-slider` (brightness, in the primary
+ * color) as wide as the card leaves it, 100 to 200 px, around a light button 60% of it with the entity's icon (no dial
+ * for a light that doesn't dim), the ⋮
  * more-info button top right, and under them a line that is hidden but while a drag shows the brightness, or the state
  * while unavailable or unknown, and the name, 16.8 px, pulled up 56 px over the controls. The light button runs
  * `tap_action` (toggle by default) and `hold_action` (more-info); the name has none.
@@ -290,16 +297,19 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
     }
-    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.disabledTextColor, ctx.theme.stateIconColor, ctx.theme.primaryColor)
+    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.disabledTextColor, ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
+        minSide = ctx.px(100f)
+        maxSide = ctx.px(200f)
+    }
     private val hideBrightness = Runnable { if (showsBrightness) brightnessView.visibility = INVISIBLE }
     private var showsBrightness = false
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        // #controls: 16 px around the 200 px slider.
+        // #controls: 16 px around the slider, which sizes itself to the width left ([BrightnessDialView.onMeasure]).
         col.addView(FrameLayout(ctx.context).apply {
             setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
-            addView(dial, FrameLayout.LayoutParams(ctx.px(200f), ctx.px(200f), Gravity.CENTER_HORIZONTAL))
+            addView(dial, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // #info: margin-top -56 px, 16 px padding, the brightness then the name.
         val labels = LinearLayout(ctx.context).apply {
@@ -555,6 +565,23 @@ internal class BrightnessDialView(
         if (dragFraction == null) invalidate()
     }
 
+    /**
+     * hui-light-card's `#slider` (hui-light-card.ts, its styles): `width: 100%` of `#controls`, between `min-width: 100px`
+     * and `max-width: 200px`, and the slider in it is square. In a 150 px card that's 118 px, and the card is 83 px
+     * shorter than at 200. A width the parent leaves open (UNSPECIFIED) gets the 200 px maximum. [minSide] and [maxSide]
+     * are those bounds in the card's px (`ctx.px`); without them, the display's density.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val min = minSide ?: (100f * dp).roundToInt()
+        val max = maxSide ?: (200f * dp).roundToInt()
+        val side = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) max
+            else MeasureSpec.getSize(widthMeasureSpec).coerceIn(min, max)
+        setMeasuredDimension(side, side)
+    }
+
+    var minSide: Int? = null
+    var maxSide: Int? = null
+
     /** The dial's size in px (the view is square). */
     private val size: Float get() = minOf(width, height).toFloat()
     private val radius: Float get() = size * 145f / 320f
@@ -586,7 +613,8 @@ internal class BrightnessDialView(
             canvas.drawCircle(hx, hy, 8.8f * u, fillPaint)
         }
         val lit = on || (dragFraction ?: sentFraction ?: 0f) > 0f
-        // The light button's icon: 118 px of the 200 px dial.
+        // The light button's icon: 118 px of the 200 px dial, in proportion at every size (the button is 60% of the
+        // slider, under its `max-width: calc(100% - 40px)` from 100 px up).
         val scale = (118f / 200f) * size / 24f
         iconMatrix.reset()
         iconMatrix.setScale(scale, scale)
@@ -936,10 +964,11 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         // hui-alarm-panel-card: the arm buttons only while disarmed, Disarm in any other state (unavailable too).
         val buttons = if (state == "disarmed" || s == null) shownArmStates(s) else listOf("disarm")
         buttons.forEach { action ->
-            // ha-button: a 32 px tonal pill, 14 px / 500, 12 px padding (disarm in HA's danger colors).
+            // ha-button `appearance="filled" size="s"`: a 32 px pill, 14 px / 500, 12 px padding, `variant="brand"`, or
+            // `"danger"` for disarm (hui-alarm-panel-card.ts, `#armActions`).
             val danger = action == "disarm"
-            val fg = if (danger) 0xFFF3676C.toInt() else ctx.theme.primaryColor
-            val bg = if (danger) 0xFF3E0913.toInt() else CardSurface.withAlpha(ctx.theme.primaryColor, 0.2f)
+            val fg = buttonColor(ctx, if (danger) "danger" else "primary", on = true)
+            val bg = buttonColor(ctx, if (danger) "danger" else "primary", on = false)
             val b = extLabel(ctx, 14f, fg, Inter.MEDIUM).apply {
                 text = actionLabel(action)
                 gravity = Gravity.CENTER
@@ -998,6 +1027,24 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
         /** HA's default `states` for the alarm panel card. */
         val DEFAULT_STATES = listOf("arm_home", "arm_away")
+
+        /**
+         * A filled `ha-button`'s colors (ha-button.ts, `:host([appearance~="filled"]) .button`): the label in
+         * `--wa-color-on-normal`, `--ha-color-on-<variant>-normal`, on `--wa-color-fill-normal`,
+         * `--ha-color-fill-<variant>-normal-resting` ([on] false), as color/wa.globals.ts maps the brand and danger
+         * variants. From the theme, else HA's defaults
+         * (semantic.globals.ts): primary 40 on primary 90 light, primary 60 on primary 10 dark; red likewise.
+         */
+        fun buttonColor(ctx: VitroCardContext, variant: String, on: Boolean): Int {
+            val key = if (on) "ha-color-on-$variant-normal" else "ha-color-fill-$variant-normal-resting"
+            val themed = ctx.theme.vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, ctx.theme.vars, 0)) }
+            if (themed != null) return themed
+            val dark = ctx.theme.dark
+            return when (variant) {
+                "danger" -> if (on) (if (dark) 0xFFF3676C else 0xFFB30532) else (if (dark) 0xFF3E0913 else 0xFFFFDEDC)
+                else -> if (on) (if (dark) 0xFF37C8FD else 0xFF009AC7) else (if (dark) 0xFF002E3E else 0xFFDFF3FC)
+            }.toInt()
+        }
 
         /** The card's `states`, as HA uses them: an empty list shows no arm buttons; no `states`, HA's defaults. */
         fun readStates(arr: JSONArray?): List<String> {
@@ -1482,6 +1529,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun renderItems() {
         activeBox.removeAllViews()
         completedBox.removeAllViews()
+        rowTexts.clear()
         val active = items.filter { !it.completed }
         val done = items.filter { it.completed }
         val shown = if (maxItems > 0) active.take(maxItems) else active
@@ -1548,30 +1596,91 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             row.addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             return row
         }
-        // A multiline row: the summary and each extra line 21 px tall (14 / 12 px text), 8 px above and below.
+        // A multiline row: the summary and each extra line 21 px tall (14 / 12 px text), 8 px above and below. From HA
+        // 2026.12, `.multiline .column { white-space: normal }` (hui-todo-list-card.ts, its styles): the summary and the
+        // due line wrap on the row's 1.6 line height, and the description shows up to 3 lines (`-webkit-line-clamp: 3`),
+        // so in a narrow card the row is as tall as its lines ([wrapRows]).
+        val wraps = modern
+        if (wraps) {
+            text.maxLines = Int.MAX_VALUE
+            text.ellipsize = null
+            lineBox(ctx, text, 14f, 1.6f)
+        }
+        val lineLp = { sizeCss: Float -> LinearLayout.LayoutParams(MATCH_PARENT, if (wraps) WRAP_CONTENT else linePx(sizeCss)) }
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(text, LinearLayout.LayoutParams(MATCH_PARENT, linePx(14f)))
+        column.addView(text, lineLp(14f))
+        var descView: TextView? = null
         item.description?.let { d ->
-            column.addView(extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+            descView = extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
                 this.text = d
-                maxLines = 1
+                maxLines = if (wraps) 3 else 1
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
-            }, LinearLayout.LayoutParams(MATCH_PARENT, linePx(12f)))
+                if (wraps) lineBox(ctx, this, 12f, 1.6f)
+            }
+            column.addView(descView, lineLp(12f))
         }
+        var dueView: TextView? = null
         dueText(item)?.let { (label, overdue) ->
             // `.due`: a 14 px clock, then the time, in the secondary color (`--warning-color` once overdue, unless
-            // the item is done: `.completed .due.overdue` is the secondary color again).
+            // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
+            // items: the clock stays in the middle of a time that wraps.
             val color = if (overdue && !item.completed) ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: WARNING else ctx.theme.secondaryTextColor
+            val time = extLabel(ctx, 12f, color).apply {
+                this.text = label
+                if (wraps) lineBox(ctx, this, 12f, 1.6f) else maxLines = 1
+            }
+            dueView = time
             column.addView(LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }, LinearLayout.LayoutParams(ctx.px(14f), ctx.px(14f)).apply { marginEnd = ctx.px(4f) })
-                addView(extLabel(ctx, 12f, color).apply { this.text = label; maxLines = 1 })
-            }, LinearLayout.LayoutParams(MATCH_PARENT, linePx(12f)))
+                addView(time)
+            }, lineLp(12f))
         }
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (wraps) rowTexts[row] = RowTexts(text, descView, dueView)
         return row
+    }
+
+    /** A wrapping row's texts ([itemRow]), whose lines [wrapRows] counts once they're measured. */
+    private class RowTexts(val summary: TextView, val description: TextView?, val due: TextView?)
+
+    private val rowTexts = HashMap<View, RowTexts>()
+
+    /**
+     * Each wrapping row's height from the lines its texts take at the card's width, as HA's rows grow with their wrapped
+     * lines: 24 + 16 px around a 22.4 px line per summary line and 19.2 px per description or due line. Run after a
+     * measure, when the texts have their layouts; true when a row's height changed (the card measures again).
+     */
+    private fun wrapRows(): Boolean {
+        if (rowTexts.isEmpty()) return false
+        fun lines(tv: TextView?): Int = if (tv == null) 0 else (tv.layout?.lineCount ?: 1).coerceAtLeast(1)
+        fun update(box: LinearLayout, css: FloatArray): Boolean {
+            var changed = false
+            for (i in css.indices) {
+                val row = box.getChildAt(i) ?: continue
+                val t = rowTexts[row] ?: continue
+                val h = 40f + 14f * 1.6f * lines(t.summary) + 12f * 1.6f * (lines(t.description) + lines(t.due))
+                if (abs(css[i] - h) <= 0.01f) continue
+                css[i] = h
+                changed = true
+                // Its own rounded height, for a list [snapList] doesn't walk (one with a "+ N more" line); a walk
+                // snaps it after.
+                (row.layoutParams as LinearLayout.LayoutParams).height = (h * ctx.dp).roundToInt()
+            }
+            return changed
+        }
+        val a = update(activeBox, activeRowsCss)
+        val d = completedBox.visibility == VISIBLE && update(completedBox, doneRowsCss)
+        if (!a && !d) return false
+        snapList()
+        return true
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        if (wrapRows()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun isMultiline(item: TodoItem) = item.due != null || item.description != null
@@ -1710,6 +1819,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private var pictureUrl: String? = null
 
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val tileRowView: LinearLayout
 
     init {
         if (displayType != "compact") {
@@ -1719,7 +1829,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             header.addView(alerts, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
-        col.addView(tileRow(), LinearLayout.LayoutParams(MATCH_PARENT, if (displayType == "compact") 0 else WRAP_CONTENT,
+        tileRowView = tileRow()
+        col.addView(tileRowView, LinearLayout.LayoutParams(MATCH_PARENT, if (displayType == "compact") 0 else WRAP_CONTENT,
             if (displayType == "compact") 1f else 0f))
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -1768,6 +1879,13 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val colLp = col.layoutParams as LayoutParams
             if (colLp.bottomMargin != over) colLp.bottomMargin = over
             clipToPadding = !grid
+        }
+        // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row runs over the
+        // card's side borders, as Vitro's tile and alert rows do (they lay out from the card's outer edge). Inset by the
+        // border, the icon and name sat a device px right of HA's at 1.5 (s-area-display_type-compact).
+        val side = -drawnBorderPx
+        (tileRowView.layoutParams as LinearLayout.LayoutParams).takeIf { it.leftMargin != side || it.rightMargin != side }?.let {
+            it.leftMargin = side; it.rightMargin = side
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
