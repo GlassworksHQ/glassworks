@@ -144,6 +144,14 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
 internal class CssLinesColumn(context: Context) : LinearLayout(context) {
     private val lineHeights = HashMap<View, Float>()
 
+    /** The gravity last set: [LinearLayout.getGravity] is API 24, and the legacy build runs on API 23. */
+    private var cssGravity = Gravity.START or Gravity.TOP
+
+    override fun setGravity(gravity: Int) {
+        super.setGravity(gravity)
+        cssGravity = gravity
+    }
+
     /** [v]'s CSS line box, [px] device px tall. */
     fun line(v: View, px: Float) {
         lineHeights[v] = px
@@ -174,7 +182,7 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val ls = lines() ?: return super.onLayout(changed, l, t, r, b)
         val inner = r - l - paddingLeft - paddingRight
-        val centered = gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.CENTER_HORIZONTAL
+        val centered = cssGravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.CENTER_HORIZONTAL
         var top = 0f
         for ((c, lh) in ls) {
             val y = paddingTop + Math.round(top)
