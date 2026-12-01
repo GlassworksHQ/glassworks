@@ -339,7 +339,8 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/probe/request') {
         const b = JSON.parse(await body(req) || '{}');
         const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze })})` };
+        // The capture's probes (freeze) also put every card at a whole device pixel (align, lib/devicepage.mjs).
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {

@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
+  than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
+  and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home
+  Assistant.
 - **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
   alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
   does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its
