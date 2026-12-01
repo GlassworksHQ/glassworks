@@ -279,14 +279,46 @@ var Paint.cssTypeface: Typeface?
  * `0.4px` on a 12 px state line (0.6 px) becomes 1. The name then measures narrower than HA's and its ellipsis falls a
  * character later, while the state line measures wider and cuts a character earlier. Vitro's text is linear whatever
  * its spacing ([CSS_TEXT_FLAGS]), which keeps the spacing as given.
+ *
+ * Any spacing but zero also turns the font's optional ligatures off ([cssFontFeatures]), as Gecko does. Set a text's
+ * own `fontFeatureSettings` (a `tnum`) before its spacing: assigning them after drops what the spacing turned off.
  */
 fun TextView.setCssLetterSpacing(em: Float) {
     setCssText()
     letterSpacing = em
+    // TextView compares the settings by reference, and lays the text out again on any new string.
+    val features = cssFontFeatures(fontFeatureSettings, em)
+    if (features != fontFeatureSettings) fontFeatureSettings = features
 }
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
 fun Paint.setCssLetterSpacing(em: Float) {
     setCssText()
     letterSpacing = em
+    val features = cssFontFeatures(fontFeatureSettings, em)
+    if (features != fontFeatureSettings) fontFeatureSettings = features
+}
+
+/** The font features [cssFontFeatures] puts ahead of a text's own while its letter spacing isn't zero. */
+const val NO_OPTIONAL_LIGATURES = "'liga' 0, 'clig' 0"
+
+/**
+ * A text's font feature [settings] for a CSS letter spacing of [em]: with any spacing but zero, its optional
+ * ligatures off ([NO_OPTIONAL_LIGATURES]) ahead of the text's own settings, which still win where they name the same
+ * feature; with none, the text's own settings alone.
+ *
+ * Gecko turns `liga` and `clig` off whenever `letter-spacing` isn't zero, however small (gfxFont.cpp,
+ * `disableOptionalLigatures`), as CSS Text asks. Minikin turns them off only past 0.03 em (Android 10's
+ * LayoutCore.cpp), so HA's `letter-spacing: 0.1px` on a 16 px heading title (0.006 em), on a tile's or Mushroom's
+ * 14 px name and the card header's -0.012em all kept Roboto's "ffi": "Office" drew 1.3 CSS px narrower in Vitro than
+ * HA's 43.5 px, its "fi" 0.6 px narrower. Roboto's ligatures are `liga` only, so HA's text without spacing ligates on
+ * both engines alike.
+ */
+fun cssFontFeatures(settings: String?, em: Float): String? {
+    val own = settings?.removePrefix(NO_OPTIONAL_LIGATURES)?.removePrefix(",")?.trim()?.takeIf { it.isNotEmpty() }
+    return when {
+        em == 0f -> own
+        own == null -> NO_OPTIONAL_LIGATURES
+        else -> "$NO_OPTIONAL_LIGATURES, $own"
+    }
 }
