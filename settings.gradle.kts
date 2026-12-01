@@ -81,3 +81,8 @@ include(":aqara-s1-plus-wall-base")
 project(":aqara-s1-plus-wall-base").projectDir = file("frames/aqara-s1-plus/panes/wall-base")
 include(":pane-zigbee-thread")
 project(":pane-zigbee-thread").projectDir = file("panes/zigbee-thread")
+// The Shelly Wall Display XL (frames/shelly-wall-display-xl): its app, and its relay pane.
+include(":shelly-xl")
+project(":shelly-xl").projectDir = file("frames/shelly-wall-display-xl/android")
+include(":pane-xl-relay")
+project(":pane-xl-relay").projectDir = file("frames/shelly-wall-display-xl/panes/relay")

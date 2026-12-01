@@ -113,6 +113,9 @@ dependencies {
     testImplementation("org.json:json:20250517")
     // Mock-up screenshots of the real settings/setup views (RadioMockups, only with -Ps1MockupDir=<dir>).
     testImplementation("org.robolectric:robolectric:4.17")
+    // PaneCatalogTest finds every Pane class on this classpath: another frame's own pane (the Shelly XL's relay) is
+    // here so its pane.json counts as registered. Tests only: the S1 APK never carries it.
+    testImplementation(project(":pane-xl-relay"))
     // The panes' blueprints parsed as YAML (BlueprintCatalogTest): the version GeckoView already puts in the APK.
     testImplementation("org.yaml:snakeyaml:2.2")
 }
