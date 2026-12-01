@@ -270,15 +270,10 @@ class MediaControlCardTest {
         val name = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Living Room Speaker" }
         assertTrue("lines: ${name.lineCount}", name.lineCount >= 2)
         assertEquals(0, name.layout.getEllipsisCount(name.lineCount - 1))
+        // The first button starts 12 px left of the name, at no negative offset anything could clip it at.
         val play = all(c).single { it.contentDescription == "Play" }
-        val controls = play.parent.parent as View
-        assertTrue((controls.layoutParams as ViewGroup.MarginLayoutParams).marginStart < 0)
-        var p = controls.parent as ViewGroup
-        while (p !== c) {
-            assertFalse("${p.javaClass.simpleName} clips the controls", p.clipChildren)
-            assertFalse("${p.javaClass.simpleName} clips the controls to its padding", p.clipToPadding && p.paddingLeft > 0)
-            p = p.parent as ViewGroup
-        }
+        fun leftIn(v: View): Int { var x = 0; var p: View = v; while (p !== c) { assertTrue("${p.javaClass.simpleName} at ${p.left}", p.left >= 0); x += p.left; p = p.parent as View }; return x }
+        assertEquals((12 * dp).toInt(), leftIn(name.parent as View) - leftIn(play))
     }
 
     @Test

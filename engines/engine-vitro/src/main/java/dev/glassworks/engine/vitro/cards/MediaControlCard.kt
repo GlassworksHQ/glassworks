@@ -114,7 +114,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
         }
-        player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
 
         titleView.letterSpacing = 0f
         // `.media-info`: hui-marquee (`font-size: 1.2em`, 1em tall: 20.16 px), `margin-bottom: 4px`, then the 22.4 px
@@ -126,20 +126,16 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, titlePx).apply { bottomMargin = titleGapPx })
         mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
         titleControls.setPadding(0, ctx.px(16f), 0, 0)
-        titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
         controls.addView(start, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         controls.addView(end, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name. Its
-        // left 12 px reach into the player's 16 px padding, where nothing clips it in HA. Android clips a child to its
-        // parent's padding by default (`clipToPadding`), so a narrow card's power icon (28 px in a 40 px button, 6 px
-        // of it left of the row) lost its left edge; nor may the rows around it clip it to their bounds.
-        titleControls.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = -ctx.px(12f) })
-        titleControls.clipChildren = false
-        lower.clipChildren = false
-        player.clipChildren = false
-        player.clipToPadding = false
+        // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name, 12 px
+        // into the player's 16 px padding, where nothing clips it in HA. Laid out here as the player's start padding
+        // less those 12 px, with the other rows 12 px in: a negative margin put the controls left of their row, which
+        // cut a narrow card's power icon (28 px in a 40 px button, 6 px of it left of the row) at the row's edge.
+        titleControls.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         lower.addView(titleControls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        lower.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(8f)))
+        lower.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(8f)).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.more-info { position: absolute; top: 4px; inset-inline-end: 4px }`. Added before the player, so TalkBack
         // reads it in HA's order (top row first); the player's rows take no touches, so taps still reach it.
@@ -293,7 +289,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
         // `.player { padding: 16px }`, no bottom padding when there are controls but no progress bar.
         val p = ctx.px(16f)
-        player.setPadding(p, p, p, if (!showProgress && showControls && showLower) 0 else p)
+        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), p, p, if (!showProgress && showControls && showLower) 0 else p)
         contentDescription = listOfNotNull(nameView.text?.toString(), title, description.ifEmpty { null }).joinToString(", ")
     }
 
@@ -595,6 +591,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
     companion object {
         /** hui-marquee's height: 1em of its 1.2em (16.8 px) font. */
+        /** `.controls { margin-inline-start: -12px }`: how far the controls reach left of the player's other rows. */
+        private const val CONTROLS_REACH_CSS = 12f
         private const val MARQUEE_CSS = 20.16f
         /** The artist line's: HA's 1.6 line height at 14 px. */
         private const val DESCRIPTION_LINE_CSS = 22.4f
