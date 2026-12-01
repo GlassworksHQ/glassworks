@@ -272,6 +272,7 @@
  "w150/s-glance-title-empty": {"ink": "pending"},
  "w150/s-glance-title-living-room": {"ink": "pending", "region": "pending", "shape": "pending", "size": "pending", "text-cut": "pending"},
  "w150/s-grid-cards-unset": {"weight": "pending"},
+ "w150/s-heading-icon-mdi-lamp": {"ink": "pending"},
  "w150/s-history-graph-base": {"ink": "pending", "region": "pending", "shape": "pending", "size": "pending", "text-chars": "pending", "text-cut": "pending"},
  "w150/s-history-graph-entities-empty-list": {"weight": "pending"},
  "w150/s-history-graph-entities-unset": {"weight": "pending"},

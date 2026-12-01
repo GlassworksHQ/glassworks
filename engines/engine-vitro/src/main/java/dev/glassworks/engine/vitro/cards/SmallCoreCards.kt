@@ -244,6 +244,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     protected val secondary: TextView = smallText(ctx, 12f, ctx.theme.primaryTextColor)
     private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     protected val row = LinearLayout(ctx.context)
+    private val info = LinearLayout(ctx.context)
+    private var fixedInfoApplied = false
 
     init {
         val pad = ctx.px(10f)
@@ -260,7 +262,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         row.addView(iconFrame, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply {
             if (vertical) bottomMargin = pad else marginEnd = pad
         })
-        val info = LinearLayout(ctx.context).apply {
+        info.apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             primary.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
@@ -292,11 +294,30 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     protected open val fixedInfoHeight: Boolean get() = false
 
     /**
+     * ha-tile-container's `.vertical.fixed-info-height` (frontend 20261125.1): a 2 px gap under the icon instead of
+     * 10 px, and ha-tile-info's `--_tile-info-fixed-*` sizes: the info at least `--ha-space-12` (48 px) tall with its
+     * lines centered in it (`justify-content: center`) 2 px apart, the primary line at least `--ha-space-8` (32 px)
+     * with its text centered (`align-items: center`). Every tile in the grid reserves the same height, so the icon
+     * sits where HA's does whatever the lines hold. Applied on the first [setLines], once the subclass has its config.
+     */
+    private fun applyFixedInfoHeight() {
+        fixedInfoApplied = true
+        (iconFrame.layoutParams as LinearLayout.LayoutParams).bottomMargin = ctx.px(2f)
+        info.minimumHeight = ctx.px(48f)
+        info.gravity = Gravity.CENTER
+        primary.layoutParams = (primary.layoutParams as LinearLayout.LayoutParams).apply {
+            height = maxOf(height, ctx.px(32f))
+        }
+        secondary.layoutParams = (secondary.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ctx.px(2f) }
+    }
+
+    /**
      * The info's two lines. An empty [first] takes no room, as ha-tile-info's empty `<span slot="primary">` (a flex
      * item with no text) has no height: a shortcut with only a `description`, an alert with `name: ""`, shows its
      * second line alone, centered. A vertical card with a fixed info height keeps the line.
      */
     protected fun setLines(first: String, second: String?) {
+        if (vertical && fixedInfoHeight && !fixedInfoApplied) applyFixedInfoHeight()
         primary.text = first
         primary.visibility = if (first.isNotEmpty()) VISIBLE else if (vertical && fixedInfoHeight) INVISIBLE else GONE
         secondary.text = second.orEmpty()
