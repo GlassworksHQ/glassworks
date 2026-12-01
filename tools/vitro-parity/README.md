@@ -401,6 +401,8 @@ What each side reports as text is what the reader sees. The web probe measures e
 
 A card's slot is its grid cell, except where the cell has no height or width while the card still draws (a card that asks for 0 rows, whose 2 px frame HA draws anyway, or one card-mod pins with `position: fixed`): then it's the card's own box, as the host capture reads it, and as Vitro's dump reads its card.
 
+Both dumps also say where each chart draws (`charts`): the web side gives every ECharts canvas's box (CSS px) and its bitmap (`canvas.width` and `height`, device px), and Vitro gives every chart view's box (device px), each with its section. ECharts sizes its canvas from its container's `clientWidth` and `clientHeight`, which round the box to whole CSS px, and GeckoView shows the truncated bitmap over the canvas's box snapped to device pixels. So a chart's lines can sit a device pixel off while its card lines up, and these show why ([vitro-device-parity.md](../../docs/research/vitro-device-parity.md#history-graphs-a-canvas-a-device-pixel-wider-1306-2026-12-01)).
+
 HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/inter.mjs`, the same pinned file): the parity extension adds it as a font face from `device.mjs`. Android has no Inter, so without it GeckoView drew a theme that names Inter (Vitro Glass) in Roboto, and every text of those cases differed by the font alone.
 
 ### The strict gates

@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's history and statistics graphs draw their lines where Home Assistant does.** With Vitro on, a graph's
+  grid lines and plotted values used to sit up to a couple of pixels off Home Assistant's, more so toward the right
+  and bottom of the chart. Vitro now sizes the chart and scales it as the panel's dashboard does, so the lines and the
+  chart's right edge land in the same places.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a

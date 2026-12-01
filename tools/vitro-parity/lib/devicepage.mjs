@@ -295,8 +295,23 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
+  // Each ECharts canvas: its box (CSS px in the viewport), the bitmap zrender gave it (`canvas.width`/`height`, device
+  // px) and the section it is in, so a chart's own placement and scale can be read next to Vitro's (#1306).
+  const charts = [];
+  for (const e of all) {
+    if (e.localName !== 'ha-chart-base' || !e.shadowRoot) continue;
+    let si = -1;
+    for (let p = e; p; p = up(p)) {
+      if (p.localName === 'hui-grid-section') { si = sections.indexOf(p); break; }
+    }
+    for (const c of e.shadowRoot.querySelectorAll('canvas')) {
+      const r = c.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height });
+    }
+  }
   return {
-    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, charts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

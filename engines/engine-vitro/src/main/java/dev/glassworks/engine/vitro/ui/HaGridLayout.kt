@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -46,7 +47,15 @@ class HaGridLayout(
      * [span] columns and [rowSpan] rows (`grid-row: span var(--row-size, 1)`); [fixedHeight] px for a card with a fixed
      * number of grid rows (`.fit-rows`), else its own height.
      */
-    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1) : ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1) : ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT) {
+        /**
+         * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
+         * (1/60 CSS px), so a 3-column section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). The child is
+         * still laid out in whole device px; what it draws from its exact size (an ECharts chart's clientWidth) reads it.
+         */
+        var exactWidthCss: Float = Float.NaN
+            internal set
+    }
 
     private var rowOf = IntArray(0)
     private var colOf = IntArray(0)
@@ -128,6 +137,10 @@ class HaGridLayout(
         contentLeft = paddingLeft + (avail - content) / 2
         gap = if (columns > 1 && (columns - 1) * colGap > content) content.toFloat() / (columns - 1) else colGap.toFloat()
         colWidth = (content - (columns - 1) * gap).coerceAtLeast(0f) / columns
+        // GeckoView's tracks are whole app units (1/60 CSS px), cut down from the fraction ([LayoutParams.exactWidthCss]).
+        val density = resources.displayMetrics.density
+        // Within a thousandth of an app unit is whole: 7.75 px / 1.5 * 60 is 309.99998 in Float, and 310 in CSS.
+        val trackCss = (floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0).toFloat()
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
         val spans = shown.map { span(getChildAt(it)) to rowSpan(getChildAt(it)) }
@@ -148,7 +161,9 @@ class HaGridLayout(
             // borders (its minimum height), which overflow the cell into the gap below; the row stays 0 px.
             val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            guard(child, "measure") { child.measure(MeasureSpec.makeMeasureSpec(cellWidth(col, spans[k].first), MeasureSpec.EXACTLY), hs) }
+            val span = spans[k].first
+            (child.layoutParams as? LayoutParams)?.exactWidthCss = span * trackCss + (span - 1) * gap / density
+            guard(child, "measure") { child.measure(MeasureSpec.makeMeasureSpec(cellWidth(col, span), MeasureSpec.EXACTLY), hs) }
             items += HaCssGrid.Item(row, spans[k].second, fixed ?: child.measuredHeight)
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
