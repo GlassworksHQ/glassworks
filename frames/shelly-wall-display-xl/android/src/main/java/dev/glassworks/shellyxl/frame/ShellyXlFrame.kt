@@ -78,8 +78,8 @@ class ShellyXlFrame(
          */
         const val DEVICE = "Blake"
 
-        /** The relay pane's settings: a file of its own ([PaneFiles]), since no panel has ever kept them anywhere else. */
-        fun relayFile(context: Context): SharedPreferences = PaneFiles.open(context, "relay")
+        /** The relay pane's settings: a file of its own ([PaneFiles.openFile]), since no panel has ever kept them anywhere else. */
+        fun relayFile(context: Context): SharedPreferences = PaneFiles.openFile(context, "relay")
 
         /** The XL's frame on the XL ([device] is `Build.DEVICE`), else [generic]. */
         fun orElse(device: String, context: Context, generic: () -> Frame): Frame =
