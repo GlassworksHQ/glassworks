@@ -45,6 +45,39 @@ class ParityGatesTest {
         assertNull(ParityGates.inkProfile(bars(40, 10, 5, 15), 40, 10, intArrayOf(50, 0, 10, 10)))
     }
 
+    /** [bars] with [ink] for the bars and [ground] around them, and one column of [fringe] on each side of them. */
+    private fun greyBars(ink: Int, ground: Int, fringe: Int, w: Int = 40, h: Int = 10, x0: Int = 5, x1: Int = 15) =
+        IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y !in 2 until h - 2 -> ground
+                x in x0 until x1 -> ink
+                x == x0 - 1 || x == x1 -> fringe
+                else -> ground
+            }
+        }
+
+    private fun grey(v: Int) = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+
+    @Test
+    fun faintTextIsWeighedAsPlainTextIs() {
+        val box = intArrayOf(0, 0, 40, 10)
+        // HA's dark card (#1c1c1c) under white text and under a disabled label (#5e5e5e), each with a fringe column at
+        // 35% of the way to its ink: ink for both, so the two weigh the same and are as wide. (A fixed 12% cut kept the
+        // white text's fringe, at 31% contrast, and dropped the label's, at 9%.)
+        val plain = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) * 35 / 100)), 40, 10, box)!!
+        val faint = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) * 35 / 100)), 40, 10, box)!!
+        assertEquals(plain.width, faint.width)
+        assertEquals(plain.weight, faint.weight, 0.01)
+        // A fringe at 10% of the way to its ink is fringe for both.
+        val plainSoft = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) / 10)), 40, 10, box)!!
+        val faintSoft = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) / 10)), 40, 10, box)!!
+        assertEquals(10, plainSoft.width)
+        assertEquals(10, faintSoft.width)
+        // A box over the bare card holds no ink.
+        assertEquals(0, ParityGates.inkProfile(IntArray(400) { grey(0x1c) }, 40, 10, box)!!.width)
+    }
+
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
 

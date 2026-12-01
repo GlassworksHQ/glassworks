@@ -131,8 +131,24 @@ object ParityGates {
     }
 
     /**
+     * A pixel is ink when its contrast is at least this share of its run's strongest (the run's own peak), and below it
+     * it's antialiasing fringe or a gradient, not a stroke. Relative, so faint text is weighed as plain text is: a
+     * disabled label (`#5e5e5e` on HA's dark card) peaks near 26% contrast, and a fixed 12% cut fell in the middle of
+     * its antialiased edges, where each engine's subpixel placement moved more ink across it than its strokes held. For
+     * HA's plain text (about 77% white on its dark card, 87% black on its light one) 15% of the peak is the 12% the cut
+     * was.
+     */
+    const val INK_CUT = 0.15
+
+    /** A run whose strongest pixel is below this contrast holds no ink at all (a box over the card's background). */
+    const val NO_INK = 0.03
+
+    /**
      * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
-     * (its most common color), summed, and the extent of the columns and rows that hold ink.
+     * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
+     * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
+     * and not its color: a lighter grey weighs what the same strokes in white weigh, and a wrong color is the region
+     * gate's ([MAX_REGION]).
      */
     fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
@@ -142,13 +158,15 @@ object ParityGates {
         var k = 0
         for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
         val bg = luma(background(sub))
+        val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
+        val peak = contrast.maxOrNull() ?: 0.0
+        if (peak < NO_INK) return Profile(0.0, 0, 0)
         var mass = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
-            val c = abs(luma(sub[k++]) - bg) / 255.0
-            // Below 12% contrast it's antialiasing fringe or a gradient, not a stroke.
-            if (c < 0.12) continue
+            val c = contrast[k++] / peak
+            if (c < INK_CUT) continue
             mass += c
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
