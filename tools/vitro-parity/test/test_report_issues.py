@@ -739,7 +739,7 @@ class CloseTest(unittest.TestCase):
         self.fx = Fixture(self.tmp.name, open_json, issues)
         return self.fx
 
-    def shards(self, by_shard, n=None, failures=None, name="run", errors=()):
+    def shards(self, by_shard, n=None, failures=None, name="run", errors=(), partial=None):
         """The device run as CI's artifacts hold it: vitro-parity-<i>/ with the shard's manifest (build/…) and report
         (engines/…), every card keyed by its width. [by_shard]: shard -> {case: 'match' or a device_card(...)}; a shard
         not in it is missing."""
@@ -753,7 +753,7 @@ class CloseTest(unittest.TestCase):
             os.makedirs(os.path.join(rd, "img", "w320"))
             write(os.path.join(man, f"run-{i}-of-{n}.json"), json.dumps(
                 {"canvas": {}, "widths": [320], "shard": f"{i}/{n}", "skipped": {}, "frontend": {}, "screenMs": {"b000": 1},
-                 "failures": (failures or {}).get(i, {})}))
+                 "failures": (failures or {}).get(i, {}), **({"partial": partial} if partial else {})}))
             results, cards = [], []
             for case, c in cases.items():
                 if c == "match":
@@ -815,6 +815,15 @@ class CloseTest(unittest.TestCase):
         _, md = self.run_(os.path.join(rd, "vitro-parity-0", "engines"), "--apply")
         self.assertEqual(self.closed(), [])
         self.assertIn("no shard manifest", md)
+
+    def test_a_run_of_selected_cases_closes_nothing(self):
+        # A pull request's run (affected.py's selection): every shard there and every recorded case a match, but only
+        # part of the corpus drawn.
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
+        rd = self.shards({0: {"tile-a": "match"}}, partial={"cases": 7, "corpus": 2004})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("a run of selected cases (7 of the corpus's 2004), not the whole corpus", md)
 
     def test_a_case_that_did_not_run_or_still_differs_keeps_it_open(self):
         self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-c"]),

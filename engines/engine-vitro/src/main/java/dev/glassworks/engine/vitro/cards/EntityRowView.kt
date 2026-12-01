@@ -122,17 +122,26 @@ internal class EntityRowView(
     /** Whether the name was squeezed out by the end (tests). */
     internal val nameSqueezed: Boolean get() = squeezed
 
-    /** A text the row draws: its words, its layout, and where the layout sits in the row, px (tests, the parity harness). */
-    internal class DrawnText(val text: CharSequence, val layout: Layout, val left: Int, val top: Int, val paint: TextPaint)
+    /**
+     * A text the row draws: its words, its layout, where the layout sits in the row, px, and the box it's clipped to from
+     * there, [clipWidth] x [clipHeight] ([RowText.draw]) (tests, the parity harness).
+     */
+    internal class DrawnText(
+        val text: CharSequence, val layout: Layout, val left: Int, val top: Int, val paint: TextPaint,
+        val clipWidth: Int, val clipHeight: Int,
+    )
 
     /** The name and the state as drawn, once laid out. */
     internal fun drawnTexts(): List<DrawnText> {
         if (placedFor != width) place(width)
         return listOfNotNull(
-            name.laidOut()?.let { DrawnText(name.text, it, nameLeft, nameTop, it.paint) },
-            state?.laidOut()?.let { DrawnText(state.text, it, endLeft, endTop, it.paint) },
+            name.laidOut()?.let { DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight) },
+            state?.laidOut()?.let { DrawnText(state.text, it, endLeft, endTop, it.paint, endWidth, endHeight) },
         )
     }
+
+    /** How wide the name is drawn: a squeezed name keeps its 8 px, as the TextView was laid out that wide from where it starts. */
+    private val nameShown: Int get() = if (squeezed) nameWidth + nameMarginEnd else nameWidth
 
     fun setIcon(name: String, color: Int) {
         val mayBeStandIn = MdiIcons.isLoading
@@ -282,8 +291,6 @@ internal class EntityRowView(
     override fun onDraw(canvas: Canvas) {
         if (placedFor != width) place(width)
         drawIcon(canvas)
-        // A squeezed name keeps its 8 px: the TextView was laid out that wide, from where the name starts.
-        val nameShown = if (squeezed) nameWidth + nameMarginEnd else nameWidth
         name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight)
         state?.draw(canvas, endLeft, endTop, endWidth, endHeight)
     }

@@ -213,6 +213,12 @@ class EntityRowViewTest {
         val rows = all(card).filterIsInstance<EntityRowView>()
         assertTrue("the toggle row's name is cut, not ellipsized", rows[0].nameSqueezed)
         assertFalse(rows[0].drawnTexts().first().layout.text.contains('\u2026'))
+        // The cut name's clip, as the device run's dump reads its shown letters: from where the name starts, across its
+        // box and the 8 px after it up to the toggle, far narrower than its unbounded line.
+        val cut = rows[0].drawnTexts().single()
+        assertEquals(all(rows[0]).filterIsInstance<HaSwitchView>().single().left - cut.left, cut.clipWidth)
+        assertTrue(cut.clipWidth < cut.layout.getLineWidth(0))
+        assertTrue(cut.clipHeight > 0)
         val state = rows[1].drawnTexts().last()
         assertTrue("the long state runs past the row's padding", state.left + state.layout.width > rows[1].width - rows[1].paddingRight)
         assertEquals("…and is drawn whole", "Unavailable now", state.text.toString())

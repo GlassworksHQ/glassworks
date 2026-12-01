@@ -36,7 +36,8 @@ family with most of them keeps the issue (the reporter adds its marker in a comm
 
 It closes what a run shows fixed, as completed with a comment that links the run: an issue the reporter filed for a
 device family once every case it recorded draws as a match in a complete device run (every shard's manifest and report
-there, none with a card that failed or couldn't be compared), and a "Vitro parity" issue open.json pointed at in its
+there, none with a card that failed or couldn't be compared, and the whole corpus drawn: a pull request's run of
+selected cases never closes one), and a "Vitro parity" issue open.json pointed at in its
 git history but no longer does (nor baseline.json names it). Nothing closes that this run's families still link to, or
 when more than --max-close would (a broken run). A closed reporter-filed issue whose family fails again is reopened
 with a comment instead of filed twice; one closed as not planned or a duplicate is left alone.
@@ -849,6 +850,11 @@ def _incomplete(manifests, reports, broken):
         paired.setdefault(near[0], []).append(d)
     if any(len(v) > 1 for v in paired.values()):
         return "two reports beside one shard's manifest"
+    partial = [o["partial"] for _, _, _, _, o in manifests if o.get("partial")]
+    if partial:
+        # A pull request's run draws the cases its change can affect (affected.py): the rest of the corpus wasn't drawn.
+        p = partial[0]
+        return f"a run of selected cases ({p.get('cases', '?')} of the corpus's {p.get('corpus', '?')}), not the whole corpus"
     for _, _, i, _, o in sorted(manifests, key=lambda m: m[2]):
         if i not in paired:
             return f"shard {i} of {n} has no report (its comparison didn't finish)"
