@@ -307,6 +307,37 @@ class StateControlCardsTest {
         val gone = thermostat("climate.hall", "unavailable", emptyMap())
         assertEquals(0, steppersShown(gone))
         assertEquals("Unavailable", all(gone).filterIsInstance<ThermostatDialView>().single().contentDescription.toString())
+        // …and draws it as HA's formatEntityState writes it, capitalized.
+        val drawn = ThermostatDialView::class.java.getDeclaredField("stateLabel").apply { isAccessible = true }
+        assertEquals("Unavailable", drawn.get(all(gone).filterIsInstance<ThermostatDialView>().single()))
+    }
+
+    @Test
+    fun aSmallDialSitsAsHasDoesInAFixedCell() {
+        // A 150 px card in a five-row sections cell (312 px): HA's sm dial, as wide as the card less the control's
+        // 8 px padding, 8 px below the container's middle (the slider's `margin-bottom: -16px`), and drawn past the
+        // card column's 12 px padding.
+        val store = EntityStore()
+        store.putLocal(EntityState("climate.hall", "heat", heat + ("friendly_name" to "Hallway Thermostat")))
+        val card = ThermostatCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "thermostat", "entity": "climate.hall"}""")))
+        val d = activity.resources.displayMetrics.density
+        card.measure(View.MeasureSpec.makeMeasureSpec((150 * d).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((312 * d).toInt(), View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val dial = all(card).filterIsInstance<ThermostatDialView>().single()
+        val frame = dial.parent as View
+        assertEquals(8f, ((dial.top + dial.bottom) / 2f - frame.height / 2f) / d, 1f)
+        assertFalse((frame.parent as ViewGroup).clipToPadding)
+        assertEquals(0, steppersShown(card))
+        // `.title`: 30 px of padding each side, so "Hallway T…" fits where 52 px insets cut it to "Hall…".
+        val title = all(card).filterIsInstance<TextView>().single { it.text == "Hallway Thermostat" }
+        val left = IntArray(2).also { title.getLocationInWindow(it) }[0] - IntArray(2).also { card.getLocationInWindow(it) }[0]
+        assertEquals(30f, (left - card.paddingLeft) / d, 1.5f)
+
+        // A large dial stays in the middle.
+        val big = thermostat("climate.hall", "heat", heat)
+        val bigDial = all(big).filterIsInstance<ThermostatDialView>().single()
+        assertEquals(0f, ((bigDial.top + bigDial.bottom) / 2f - (bigDial.parent as View).height / 2f) / d, 1f)
     }
 
     @Test

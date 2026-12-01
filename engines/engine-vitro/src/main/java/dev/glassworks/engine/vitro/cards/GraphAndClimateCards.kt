@@ -892,6 +892,13 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 if (lp.bottomMargin != m) lp.bottomMargin = m
             }
             dialSize = DialSize.of(dialPx / ctx.dp)
+            // Below the large size the slider has `margin-bottom: -16px`, so the control HA centers in the container is
+            // 16 px shorter than the dial and the dial sits 8 px below the container's middle (FrameLayout's centering
+            // adds the top margin as it is).
+            (dial.layoutParams as? LayoutParams)?.let { lp ->
+                val m = if (dialSize == DialSize.LG) 0 else ctx.px(8f)
+                if (lp.topMargin != m) lp.topMargin = m
+            }
             showSteppers()
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
@@ -908,20 +915,24 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         val col = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(12f), 0, ctx.px(12f), if (showModes) ctx.px(12f) else 0)
+            // The dial's container spans the card and clips only at the card's edges (`.container { overflow:
+            // hidden }`): a small dial's ring and glow reach into the 12 px padding.
+            clipToPadding = false
         }
         val eid = config.entity
 
-        // Header: the name centred; the ⋮ button for more-info sits over the card's top-right corner (`.more-info`:
-        // `position: absolute; top: 0; right: 0`), whatever the title row's height.
+        // Header: the name centred in `.title`'s 30 px padding (18 px in from the column's 12), under the ⋮ button for
+        // more-info, which sits over the card's top-right corner (`.more-info`: `position: absolute; top: 0; right: 0`,
+        // in the secondary text color, a 24 px icon in its 48 px), whatever the title row's height.
         header.addView(titleView, LayoutParams(MATCH_PARENT, ctx.px(48f)).apply {
-            leftMargin = ctx.px(40f); rightMargin = ctx.px(40f)
+            leftMargin = ctx.px(18f); rightMargin = ctx.px(18f)
         })
         val dots = FrameLayout(ctx.context).apply {
             isClickable = true
             applyHaRipple(this, 999f, ctx.theme.dark)
             contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.primaryTextColor) },
-                LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
+            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.secondaryTextColor) },
+                LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setOnClickListener { eid?.let { ctx.performAction(ActionConfig("more-info"), it) } }
         }
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(48f)))
@@ -1022,7 +1033,9 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                     target = targets.value,
                     mode = mode,
                     action = action,
-                    stateLabel = s?.let { HaDisplay.stateLabel(it) } ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
+                    // HA's formatEntityState: "Unavailable" and "Unknown" are the frontend's own words.
+                    stateLabel = s?.let { if (it.isUnavailable) it.formattedState() else HaDisplay.stateLabel(it) }
+                        ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
                     low = targets.low,
                     high = targets.high,
                     hvacModes = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
