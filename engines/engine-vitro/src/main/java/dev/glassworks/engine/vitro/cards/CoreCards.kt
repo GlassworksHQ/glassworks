@@ -4028,9 +4028,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val showState = config.raw.optBoolean("show_state", true)
         val showIcon = config.raw.optBoolean("show_icon", true)
         // Where the grid starts in the browser, device px under the card's content top: under the header's exact
-        // height (its lines are 28.8 px), or under the 16 px `.no-header` padding.
+        // height (its lines are 28.8 px, scaled by the theme's font scale as [lineBox] scales them), or under the 16 px
+        // `.no-header` padding.
         val grid = GlanceGrid(ctx, showName, showIcon, showState) {
-            if (header != null) (20f + 24f + 28.8f * header.lineCount.coerceAtLeast(1)) * ctx.dp else 16f * ctx.dp
+            if (header != null) (20f + 24f + 28.8f * ctx.theme.fontScale * header.lineCount.coerceAtLeast(1)) * ctx.dp else 16f * ctx.dp
         }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(4f))
