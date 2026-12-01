@@ -313,7 +313,33 @@ Two dead ends, kept here so nobody tries them again:
   Stunden"), first with card-mod first on every screen, then only on screens whose cases use it. The same code
   drawing only the card-mod screen and the German one, and the 22 flagged cases in another order, read German
   formats, and the code without it read them in 3 subset runs of 3. Nothing in card-mod reads the language, so it
-  moved a race in HA's number formats on a later screen; the cause wasn't found, and the load order stays HA's.
+  moved a race in HA's number formats on a later screen, and the load order stays HA's. The race itself showed up on
+  CI after this merged with no card-mod on the screen or before it (below).
+
+### The German numbers (2026-12-01)
+
+After the above merged, CI (run 46637635737, shard 4) read `locale-de-entities` at 324, 498 and 672 with English
+number formats ("3.4 °C", "1,249 W", "1,019.3 hPa") and German everything else, on the shard's second screen, with
+no card_mod case on it or before it and `cardModPending` 0. So it wasn't card-mod.
+
+- **Hypothesis, read from HA's built app (2026.12's `app.*.js`):** `home-assistant` rebuilds its formatters
+  (`_updateFormatFunctions`, async: it waits on two lazy chunks) whenever `hass.locale` changes, from the locale of
+  that moment. The page starts in the browser's `en` and gets the profile's `de` and `decimal_comma` later, so a page
+  can end up with formatters built for the locale before.
+- **Verified, 2026-12-01:** the probe now reports `formatLocale` and `formatsPending`: HA's own `formatEntityState` on
+  a made-up 1234.5 W sensor against the same number formatted as `hass.locale` says. In the screen order that
+  reproduced it (card-mod loaded first on every screen, a local experiment only), the German screen held
+  `{"language": "de", "number_format": "decimal_comma"}` and formatted "1,234.5 W": stale formatters, which never
+  caught up (the flag held at 1, so the readiness rule took the page after 3 s).
+- **Fix:** the capture waits on `formatsPending`, and the extension calls HA's `_updateFormatFunctions()` again when
+  it's set, at most every 2 s. The same experiment then read "3,4 °C" and "1.019,3 hPa", and no screen of 21 kept
+  stale formatters.
+- **A throttle on the wrong clock:** the next run without the experiment kept `locale-fr-entities` in English
+  ("1,234.5 W" under `fr` and `space_comma`). The extension throttled the rebuild with `Date.now()`, and the run sets
+  the emulator's clock back to the fake's instant every 20 s, so the time since the last rebuild went negative and
+  held the next one off through the capture. It's timed by `performance.now()` now. With it (verified
+  2026-12-01, the 343 cases on `gw_readout_api29`): `locale-de-entities` and `locale-fr-entities` read their own
+  formats at every width, no screen was captured with `formatsPending` set, and no other card changed.
 
 What the new readout found that's real, and stays listed under the card's issue: Mushroom's narrow horizontal
 layout, where GeckoView clips the first letters ("H", "O") and Vitro draws a lone "…" (the 11 `m-mushroom-*-horizontal-*`

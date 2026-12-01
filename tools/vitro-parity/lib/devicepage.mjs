@@ -275,8 +275,25 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
   // the theme the page's storage held for the screen before (DeviceParityRun).
   const hass = document.querySelector('home-assistant')?.hass;
+  // Whether HA's number formatters agree with its own locale. HA builds them asynchronously each time its locale
+  // changes (its profile's language and number format arrive after the page starts), from the locale at that moment,
+  // and a page can keep formatters built for the locale before (CI: "3.4 °C" in a German profile whose other texts
+  // were German). A made-up sensor's 1234.5 W formatted by HA, against the same number formatted as that locale says
+  // (HA's numberFormatToLocale): 1 while they differ.
+  let formatsPending = 0;
+  const formatLocale = hass?.locale ? { language: hass.locale.language, number_format: hass.locale.number_format } : null;
+  try {
+    const loc = hass?.locale;
+    if (loc && typeof hass.formatEntityState === 'function' && loc.number_format !== 'none') {
+      const byFormat = { comma_decimal: ['en-US', 'en'], decimal_comma: ['de', 'es', 'it'], space_comma: ['fr', 'sv', 'cs'], quote_decimal: ['de-CH'], system: undefined };
+      const want = new Intl.NumberFormat(loc.number_format in byFormat ? byFormat[loc.number_format] : loc.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(1234.5);
+      const got = String(hass.formatEntityState({ entity_id: 'sensor.gw_format_probe', state: '1234.5', attributes: { unit_of_measurement: 'W' }, last_changed: '', last_updated: '', context: { id: '' } }));
+      if (!got.includes(want)) formatsPending = 1;
+      if (formatLocale) formatLocale.sample = got;
+    }
+  } catch (e) { /* no formatters yet: HA isn't up */ }
   return {
-    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

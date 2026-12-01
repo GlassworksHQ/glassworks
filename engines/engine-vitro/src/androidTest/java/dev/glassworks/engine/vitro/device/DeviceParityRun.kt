@@ -194,8 +194,10 @@ class DeviceParityRun {
                 // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
                 // Nor while a card's card-mod styles haven't landed (cardModPending): until then the card stands in its
                 // plain look, a pinned one in the flow, and can hold still meanwhile.
+                // Nor while HA's number formatters disagree with its own locale (formatsPending): HA builds them again
+                // whenever its locale changes, and a page can still hold the ones for the locale before.
                 // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
-                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending").map { last.optInt(it) }
+                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending").map { last.optInt(it) }
                 if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
                 if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                 // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
