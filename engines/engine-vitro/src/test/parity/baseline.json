@@ -53,14 +53,6 @@
   "missingText": 0,
   "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
  },
- "mirror/history-graph-legend-expanded": {
-  "pixel": 0.048,
-  "bounds": 31.8,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.39,
-  "reason": "the expanded legend's rows: Vitro lays the legend out in HA's content box as GeckoView draws it, a device pixel wider than Chrome's at 1.5x (CardSurface.borderPx), and at the Mirror's width Hallway and Balcony then fit one row, where Chrome's narrower row wraps them onto two (the card one row taller); the device run matches this card at 324, 498 and 672 px (2026-11-30, fake HA)"
- },
  "mirror/history-graph-legend-more": {
   "pixel": 0.02,
   "bounds": 0.2,
@@ -318,6 +310,14 @@
   "missingText": 0,
   "region": 0.39,
   "reason": "GeckoView's 1 px card border, not Chromium's (#1284): with the border at GeckoView's 1 device px the legend's box is a hair wider than Chrome's, so 'Hallway' and 'Balcony' share a row where Chrome wraps them and the card is one legend row (32 px) shorter; on the device the legend matches at 324, 498 and 672 px (#1283) (2026-11-30, fake HA)"
+ },
+ "s1/history-graph-legend-expanded": {
+  "pixel": 0.0201,
+  "bounds": 0.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "GeckoView's 1 px card border and its chevron, not Chromium's (#1284): the header's chevron sits where GeckoView puts HA's inline icon (vertical-align: middle in the title's line) and the content a device px up and left of the Chrome-drawn reference, just past 2% of pixels; on the device the card matches at every width (2026-11-30, fake HA)"
  },
  "s1/history-graph-legend-more": {
   "pixel": 0.0206,
