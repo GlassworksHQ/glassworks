@@ -280,7 +280,12 @@ class ScreenPolicy(
 
     val isAdmin: Boolean get() = started && dpm.isAdminActive(adminComponent)
 
+    @Suppress("DEPRECATION")
     fun removeAdmin() {
+        if (started && dpm.isDeviceOwnerApp(ctx.packageName)) {
+            runCatching { dpm.clearDeviceOwnerApp(ctx.packageName) }
+                .onFailure { Log.w(logTag, "clearDeviceOwnerApp failed", it) }
+        }
         if (isAdmin) dpm.removeActiveAdmin(adminComponent)
     }
 

@@ -146,21 +146,21 @@ class RelayPaneTest {
         assertTrue(e.all { it.category == EntityCategory.NONE && !it.disabledByDefault })
     }
 
-    @Test fun thePaneSwitchIsOffByDefaultAndAConfigEntityHomeAssistantStartsDisabled() {
+    @Test fun thePaneSwitchIsOnByDefaultAndAConfigEntityHomeAssistantStartsDisabled() {
         val file = RuntimeEnvironment.getApplication().getSharedPreferences("relay-test", Context.MODE_PRIVATE)
         file.edit().clear().commit()
         val d = RelayDefinition(file)
         assertEquals("relay", d.id)
         assertEquals(setOf(dev.glassworks.frame.Capability.RELAY), d.requires)
-        assertFalse(d.switch.on)
+        assertTrue(d.switch.on)
         val entity = d.switch.entity()
         assertEquals("relay_pane", entity.objectId)
         assertEquals(EntityCategory.CONFIG, entity.category)
         assertTrue(entity.disabledByDefault)
-        d.switch.on = true
-        assertTrue(file.getBoolean(RelayDefinition.KEY_ENABLED, false))
         d.switch.on = false
-        assertFalse(d.switch.on)
+        assertFalse(file.getBoolean(RelayDefinition.KEY_ENABLED, true))
+        d.switch.on = true
+        assertTrue(d.switch.on)
         assertTrue("no page while the pane doesn't run", d.settings(null).isEmpty())
     }
 

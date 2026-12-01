@@ -46,6 +46,13 @@ class PaneSwitch(
         // and an async write dies with the process (#185).
         set(v) { file.edit().putBoolean(key, v).commit() }
 
+    /** Listens to changes in this switch's settings file (so a pane with its own file still toggles live). */
+    fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
+        file.registerOnSharedPreferenceChangeListener(l)
+
+    fun unregisterListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
+        file.unregisterOnSharedPreferenceChangeListener(l)
+
     /** Its card on setup's Panes step, and the switch at the top of its settings page. */
     fun choice() = PaneChoice(title, detail, on = { on }, apply = { on = it; null })
 

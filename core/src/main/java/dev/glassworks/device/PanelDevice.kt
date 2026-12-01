@@ -243,6 +243,7 @@ class PanelDevice(
     fun stop() {
         synchronized(lifecycle) { stopped = true }
         prefs.unregisterListener(prefListener)
+        switches.values.forEach { it.unregisterListener(prefListener) }
         // A newer device may have set its own already.
         if (volume.onChange === volumeListener) volume.onChange = null
         screen.removeListener(screenListener)
@@ -316,6 +317,7 @@ class PanelDevice(
         startServerWhenKeyed(SystemClock.elapsedRealtime())
         unlessStopped {
             prefs.registerListener(prefListener)
+            switches.values.forEach { it.registerListener(prefListener) }
             // A key stored after the server started and before the listener above: no event came for it.
             exec.execute { onApiKeyPrefChanged() }
             screen.addListener(screenListener)

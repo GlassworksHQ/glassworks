@@ -11,15 +11,15 @@ import dev.glassworks.pane.SettingsSection
 import java.util.concurrent.ScheduledExecutorService
 
 /**
- * The relay pane ([RelayPane]) for the whole process: its on/off and its page. Off until someone turns it on, on the
- * panel, on the Manage page or in Home Assistant: a pane that can switch mains power starts off.
+ * The relay pane ([RelayPane]) for the whole process: its on/off and its page. On by default: starting the pane only
+ * reads the latching relay and listens to the wall switch and buttons; it never switches the load on its own.
  */
 class RelayDefinition(file: SharedPreferences) : PaneDefinition {
     override val id = "relay"
     override val requires = setOf(Capability.RELAY)
 
     override val switch = PaneSwitch(
-        file, KEY_ENABLED, default = false, title = TITLE, detail = "Mains relay, wall switch and buttons",
+        file, KEY_ENABLED, default = true, title = TITLE, detail = "Mains relay, wall switch and buttons",
         objectId = "relay_pane", entityName = "Relay pane", icon = "mdi:electric-switch", inSetup = true,
         offNote = OFF_NOTE,
     )

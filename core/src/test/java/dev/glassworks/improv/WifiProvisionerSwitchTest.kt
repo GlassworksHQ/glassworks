@@ -117,4 +117,13 @@ class WifiProvisionerSwitchTest {
         assertTrue("asked, and Robolectric's Wi-Fi says yes", wm.isWifiEnabled)
         assertEquals(listOf("Turning Wi-Fi on…"), progress)
     }
+
+    @Test
+    @Config(sdk = [30])
+    fun android11SuggestionDoesNotAskToApproveANotification() {
+        @Suppress("DEPRECATION") wm.setWifiEnabled(true)
+        ShadowSettings.setCanDrawOverlays(true)
+        val progress = join()
+        assertEquals(listOf("Waiting for Android to join…"), progress)
+    }
 }
