@@ -68,7 +68,7 @@ export function Connect({ s, session, frame }: P) {
               <Dialog.Content className="sheet" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
                 <Dialog.Title asChild><h3>The recovery button</h3></Dialog.Title>
                 <img className="photo" src={frame.photo.src} width={frame.photo.width} height={frame.photo.height} alt={frame.photoAlt} />
-                <Dialog.Description>Look for {frame.recovery.button?.what}, rather than the reset button on the outside of the case.</Dialog.Description>
+                <Dialog.Description>Look for {frame.recovery.button?.what}{frame.recovery.cover ? ', rather than the reset button on the outside of the case' : ''}.</Dialog.Description>
                 <Dialog.Close className="btn ghost">Close</Dialog.Close>
               </Dialog.Content>
             </Dialog.Portal>

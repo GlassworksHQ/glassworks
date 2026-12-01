@@ -4,7 +4,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import { wifiSsid } from '@glassworks/app-adb';
 import { frameWords, webRockUsb, type AppPhase, type AppSettings, type KilnFrame, type RecoveryData } from '@glassworks/kiln-core';
-import photo from '../../design/render.webp';
+import photo from '../../../../docs/img/shelly-xl-recovery-button.webp';
 import design from '../../design/frame.json';
 import installer from '../../design/installer.json';
 import recovery from '../../design/recovery.json';

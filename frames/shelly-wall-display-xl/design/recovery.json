@@ -13,6 +13,6 @@
   "button": { "at": [255.9, 9.6], "what": "the top end of the upper bezel rocker (Button 1, by the top LED dot)" },
   "port": { "edge": "bottom", "at": 136, "kind": "usb-c" },
   "steps": ["hold", "plug"],
-  "labels": { "hold": "Hold the top end of the upper bezel button", "plug": "Plug in the USB-C cable" },
+  "labels": { "hold": "Hold the top end of the upper bezel button", "plug": "Plug in the USB-C to USB-A cable" },
   "ready": { "seconds": 2, "says": "In the installer. Let go." }
 }
