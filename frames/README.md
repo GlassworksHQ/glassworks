@@ -20,6 +20,7 @@ and glassworks.dev read them from here.
 | [`generic-android`](generic-android) | Stable | yes (`/android`): the app over adb | `frame.json` only. Any Android device as an app, no root. It has no `display`: there is no one screen size |
 | [`google-pixel-tablet`](google-pixel-tablet) | Stable | none of its own: it installs as `generic-android` | `frame.json` only. A tested device: the generic app as it is |
 | [`samsung-galaxy-tab-a-10-1-2016`](samsung-galaxy-tab-a-10-1-2016) | Stable | none of its own: it installs as `generic-android` | `frame.json` only. A tested device, tested by the community on LineageOS |
+| [`shelly-wall-display-xl`](shelly-wall-display-xl) | Under development | none yet: Kiln's recipe is planned (RockUSB Loader, then a patched boot image) | `frame.json` only. A full frame: its own app, frame agent, and hardware pane once the recipe lands |
 
 ### Three kinds of device
 
@@ -29,7 +30,7 @@ the frame's page.
 | `kind` | Shown as | What | Frames |
 |---|---|---|---|
 | `full` | Full frame | Its own app and a Kiln recipe (FEL, boot patch, root) | `aqara-s1-plus` |
-| `device` | Device frame | The generic app, with a recipe or settings picked at runtime; no code of its own | `lululemon-mirror`, `generic-android` |
+| `device` | Device frame | The generic app, with a recipe or settings picked at runtime; no code of its own | `lululemon-mirror`, `generic-android`, `shelly-wall-display-xl` |
 | `tested` | Tested device | The generic app as it is, installed like on any Android device. No recipe, no code. `base` names the frame it installs as | `google-pixel-tablet`, `samsung-galaxy-tab-a-10-1-2016` |
 
 `kindProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) checks it: a tested device has a

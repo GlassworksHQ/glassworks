@@ -243,6 +243,7 @@ describe('the frames', () => {
     expect(Object.fromEntries(ids.map((id) => [id, of(id).word]))).toEqual({
       'aqara-s1-plus': 'good', 'generic-android': 'good', 'google-pixel-tablet': 'good', 'lululemon-mirror': 'good',
       'samsung-galaxy-tab-a-10-1-2016': 'good',
+      'shelly-wall-display-xl': null,
     });
     expect(of('aqara-s1-plus').items.filter((i) => i.state !== 'yes').map((i) => i.key)).toEqual(['hardware']);
   });

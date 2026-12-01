@@ -95,6 +95,11 @@ export function DeviceModel({ id, model, label, aspect = 2, screen, priority = f
             <div className={s.front}>
               <div className={s.screen} aria-hidden={open && !live ? 'true' : undefined}>{live ? children : (screen ? <img className={s.render} src={screen} alt="" decoding="async" loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} /> : <Dashboard layout={g.layout} />)}</div>
               <div className={s.glare} />
+              {g.buttons.map((b, i) => (
+                <div key={`b${i}`} className={s.button} style={{ left: b.left, top: b.top, width: b.width, height: b.height, borderRadius: b.radius, backgroundColor: b.color }} aria-hidden="true">
+                  {b.dots.map((d, j) => <span key={`d${j}`} className={s.buttonDot} style={{ left: d.left, top: d.top }} />)}
+                </div>
+              ))}
               {face}
             </div>
           </div>

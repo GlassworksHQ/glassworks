@@ -72,7 +72,7 @@ describe('frame designs', () => {
     if (f.kiln) expect(f.install.href, 'install.href on a frame Kiln installs').toBeUndefined();
     const sides = (s?: { dark: string; light: string }) => (s ? [s.dark, s.light] : []);
     const partColours = (f.model.parts ?? []).flatMap((p) =>
-      p.kind === 'tube' ? [p.color, ...(p.dark ? [p.dark.color] : [])] : [...sides(p.sides), ...sides(p.dark?.sides)]);
+      p.kind === 'tube' || p.kind === 'button' ? [p.color, ...(p.dark ? [p.dark.color] : [])] : [...sides(p.sides), ...(p.dark ? sides(p.dark.sides) : [])]);
     const night = f.model.dark;
     const darkColours = [...(night?.face ? [night.face] : []), ...sides(night?.sides)];
     expect([...sides(f.model.sides), ...(f.model.face ? [f.model.face] : []), ...partColours, ...darkColours].filter((c) => !COLOUR.test(c)), 'colours').toEqual([]);
