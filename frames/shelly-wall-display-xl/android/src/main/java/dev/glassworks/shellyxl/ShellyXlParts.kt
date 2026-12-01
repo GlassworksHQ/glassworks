@@ -42,7 +42,9 @@ import dev.glassworks.diagnostics.DiagnosticsPane
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.frame.Input
+import dev.glassworks.manage.AgentAdbComputers
 import dev.glassworks.manage.AppManage
+import java.io.File
 import dev.glassworks.notifications.HaImages
 import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.notifications.NotificationScreen
@@ -211,7 +213,7 @@ class ShellyXlParts : AppParts {
     }
 
     override fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage =
-        AppManage(context, runtime, signIn, tokens, prefs)
+        AppManage(context, runtime, signIn, tokens, prefs, own = XL_MANAGE)
 
     /** A voice event (main thread): the overlay, the voice state and the screen follow it. */
     private fun onVoiceEvent(runtime: GlassworksRuntime, e: VoiceEvent) {
@@ -299,5 +301,25 @@ class ShellyXlParts : AppParts {
 
         /** The panes this app has settings for. */
         val PANES = setOf("assist", "sendspin", "timers", "notifications", "bluetooth-proxy", "diagnostics", RELAY)
+
+        /** Manage page extras: USB ADB computer management through the frame agent, Relay log label, and root diagnostics. */
+        internal val XL_MANAGE = AppManage.Own(
+            diagnostics = {
+                appendLine()
+                appendLine("Root side:")
+                for (k in listOf(
+                    "ro.glassworks.frame.id", "ro.glassworks.frame.version",
+                    "sys.glassworks.agent.version", "sys.glassworks.agent.source",
+                    "sys.glassworks.adb.status", "sys.glassworks.adb.auth",
+                    "ro.adb.secure", "service.adb.tcp.port",
+                    "sys.glassworks.portal.status", "sys.glassworks.hotspot_name.status",
+                    "sys.glassworks.timezone.status", "sys.glassworks.update.version",
+                )) appendLine("  $k = ${AppManage.prop(k)}")
+            },
+            logSource = { tag -> if (tag == "Glassworks.Relay") "Relay" else null },
+            usb = { context, dir, event ->
+                AgentAdbComputers(File(AgentAdbComputers.PUB), File(context.filesDir, AgentAdbComputers.REQUEST), File(dir, "adb-notes.json"), event)
+            },
+        )
     }
 }

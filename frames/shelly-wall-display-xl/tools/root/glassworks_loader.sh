@@ -337,6 +337,27 @@ boot)
   if [ -n "$z" ] && [ -f "$ANIM" ]; then
     mount -o bind "$z" "$ANIM" || say "cannot mount the boot animation"
   fi
+  # Stock build.prop sets ro.adb.secure=0 (no key check). Seed the installer's key before adbd starts and
+  # enforce ro.adb.secure=1 via Magisk's resetprop unless persist.glassworks.adb_auth=off.
+  if [ "$(getprop persist.glassworks.adb_auth)" != off ]; then
+    adb_keys=${GW_ADB_KEYS:-/data/misc/adb/adb_keys}
+    boot_keys=$HERE/glassworks_adb_keys
+    revoked=$ROOT/agent/adb-revoked
+    if [ -s "$boot_keys" ] && [ ! -f "$revoked" ]; then
+      mkdir -p "${adb_keys%/*}" 2>/dev/null
+      [ -e "$adb_keys" ] || : > "$adb_keys"
+      while IFS= read -r ak_ || [ -n "$ak_" ]; do
+        [ -n "$ak_" ] || continue
+        grep -qxF "$ak_" "$adb_keys" 2>/dev/null || echo "$ak_" >> "$adb_keys"
+      done < "$boot_keys"
+      chown 1000:2000 "$adb_keys" 2>/dev/null; chmod 0640 "$adb_keys" 2>/dev/null; restorecon "$adb_keys" 2>/dev/null
+    fi
+    if [ -n "$GW_RESETPROP" ]; then "$GW_RESETPROP" ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    elif [ -x "$HERE/resetprop" ]; then "$HERE/resetprop" ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    elif [ -x "$HERE/magisk" ]; then "$HERE/magisk" resetprop ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    elif command -v resetprop >/dev/null 2>&1; then resetprop ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    else say "boot: resetprop not found; ro.adb.secure left as $(getprop ro.adb.secure)"; fi
+  fi
   say "boot: done: frame $fv, bundle $state${why:+ ($why)}, boot animation ${z:-stock}"
   exit 0 ;;
 

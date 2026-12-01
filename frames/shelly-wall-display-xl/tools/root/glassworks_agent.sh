@@ -28,14 +28,15 @@
 #
 # Off-device tests: frames/shelly-wall-display-xl/tools/root/test/run.sh. The GWA_* variables are for them only.
 CONTRACT=1
-BOOT=${0%/*}
+BOOT=${GW_BOOT:-${0%/*}}
 DIR=${GWA_DIR:-/data/glassworks/agent}     # root 0700: stages and developer copies
 PUB_DIR=${GWA_PUB:-/data/glassworks-pub}   # root 0755, app-readable
 APP_DATA=${GWA_APP_DATA:-/data/data/dev.glassworks.shelly_xl}
+VERIFY=${GWA_VERIFY:-$BOOT/glassworks_verify}
 RBUNDLE=${GW_BUNDLE:-}
 SOURCE=${GW_SOURCE:-boot}
 DEV=${GW_DEV:-}
-APP_UID=""
+APP_UID=""; TAKE_MTIME=0
 
 say() { log -t glassworks_agent "$*" 2>/dev/null; }
 setp() { # name value: setprop refuses values over 91 bytes (PROP_VALUE_MAX) and keeps the old one
@@ -431,13 +432,318 @@ bt_publish() {
   BT_DONE=1; say "bluetooth address published for the app"
 }
 
+# --- files the app hands over --------------------------------------------------------------------
+# take_app_file <path relative to files/> <N|max:N> <dest> [move]: copies a file the kiosk wrote into a
+# root-only place. Uses glassworks_verify when present; otherwise checks every path component is not a
+# symlink and is owned by APP_UID, regular, 1 link, and within the size limit. Returns 1 when absent,
+# 2 with WHY when refused; sets TAKE_MTIME.
+take_app_file() {
+  [ -n "$APP_UID" ] || APP_UID=$(stat -c %u "$APP_DATA" 2>/dev/null)
+  case "$APP_UID" in ''|*[!0-9]*) WHY="kiosk not installed"; return 2 ;; esac
+  [ "$APP_UID" -ge 10000 ] || { WHY="kiosk data dir has a system owner"; return 2; }
+  rm -f "$3"
+  if [ -x "$VERIFY" ]; then
+    o_=$("$VERIFY" "--${4:-copy}" "$APP_DATA" "files/$1" "$APP_UID" "$2" "$3" 2>&1); r_=$?
+    case $r_ in
+      0) set -- $o_; TAKE_MTIME=${2:-0}; return 0 ;;
+      3) return 1 ;;
+      4) o_=${o_#*_verify: }; WHY="${1##*/} refused: ${o_%%: *}" ;;
+      *) WHY="cannot copy ${1##*/}" ;;
+    esac
+    rm -f "$3"; return 2
+  fi
+  src_=$APP_DATA/files/$1
+  [ -e "$src_" ] || [ -L "$src_" ] || return 1
+  p_=$APP_DATA
+  for seg_ in files $(printf '%s' "$1" | tr '/' ' '); do
+    p_=$p_/$seg_
+    [ ! -L "$p_" ] || { WHY="${1##*/} refused: symlink"; return 2; }
+    [ "$(stat -c %u "$p_" 2>/dev/null)" = "$APP_UID" ] || { WHY="${1##*/} refused: wrong owner"; return 2; }
+  done
+  [ -f "$src_" ] || { WHY="${1##*/} refused: not a regular file"; return 2; }
+  [ "$(stat -c %h "$src_" 2>/dev/null)" = 1 ] || { WHY="${1##*/} refused: extra hard links"; return 2; }
+  sz_=$(stat -c %s "$src_" 2>/dev/null)
+  case "$2" in
+    max:*) max_=${2#max:}; [ -n "$sz_" ] && [ "$sz_" -le "$max_" ] || { WHY="${1##*/} refused: too large"; return 2; } ;;
+    *) [ "$sz_" = "$2" ] || { WHY="${1##*/} refused: wrong size"; return 2; } ;;
+  esac
+  TAKE_MTIME=$(stat -c %Y "$src_" 2>/dev/null || echo 0)
+  ( umask 077; cp "$src_" "$3" ) || { rm -f "$3"; WHY="cannot copy ${1##*/}"; return 2; }
+  [ "$4" = move ] && rm -f "$src_"
+  return 0
+}
+
+# --- USB ADB hardening & allowed computers (Manage's Security page) ------------------------------
+# Stock Blake firmware ships with ro.adb.secure=0 (no key check) and init.rc sets service.adb.tcp.port=5555
+# (unauthenticated ADB over Wi-Fi). glassworks.rc closes TCP 5555 on boot and glassworks_loader.sh enforces
+# ro.adb.secure=1 via Magisk's resetprop before adbd starts; this section enforces both as a belt-and-suspenders
+# check and manages /data/misc/adb/adb_keys for Manage's Security page (same contract as S1).
+ADB_KEYS=${GWA_ADB_KEYS:-/data/misc/adb/adb_keys}
+ADB_STATUS=sys.glassworks.adb.status
+ADB_AUTH=sys.glassworks.adb.auth
+ADB_AUTH_PROP=persist.glassworks.adb_auth
+APP_ADB_REQ=adb/request
+ADB_ASK=$DIR/adb-asking
+ADB_REVOKED=$DIR/adb-revoked
+ADB_ONCE=$DIR/adb-once
+ADB_TTL=${GWA_ADB_TTL:-600}
+ADB_PID=""; ADB_LISTED=""; ADB_WHY=""; ADB_AUTH_SHOWN=""
+adb_say() { [ "$1" = "$(getprop $ADB_STATUS)" ] && return 0; setp $ADB_STATUS "$1"; say "adb: $1"; }
+adb_auth_say() { [ "$1" = "$ADB_AUTH_SHOWN" ] && return 0; ADB_AUTH_SHOWN=$1; setp $ADB_AUTH "$1"; say "adb auth: $1"; }
+adb_resetprop() {
+  if [ -n "$GWA_RESETPROP" ]; then "$GWA_RESETPROP" "$@"
+  elif [ -x "$BOOT/resetprop" ]; then "$BOOT/resetprop" "$@"
+  elif [ -x "$BOOT/magisk" ]; then "$BOOT/magisk" resetprop "$@"
+  elif command -v resetprop >/dev/null 2>&1; then resetprop "$@"
+  else return 1; fi
+}
+adb_harden() { # closes TCP ADB and enforces ro.adb.secure=1 unless persist.glassworks.adb_auth=off
+  restart_=""
+  tp_=$(getprop service.adb.tcp.port)
+  case "$tp_" in ''|-1|0) ;; *) setprop service.adb.tcp.port -1; restart_=1; say "adb: closed network port $tp_" ;; esac
+  want_=$(getprop $ADB_AUTH_PROP); [ "$want_" = off ] || want_=on
+  live_=$(getprop ro.adb.secure)
+  if [ "$want_" = on ] && [ "$live_" != 1 ]; then
+    if adb_resetprop ro.adb.secure 1 2>/dev/null; then
+      live_=$(getprop ro.adb.secure); restart_=1
+    fi
+  fi
+  [ -n "$restart_" ] && setprop ctl.restart adbd
+  if [ "$want_" = off ]; then
+    if [ "$live_" = 1 ]; then adb_auth_say "off after a restart"; else adb_auth_say off; fi
+  else
+    if [ "$live_" = 1 ]; then adb_auth_say on; else adb_auth_say "on after a restart"; fi
+  fi
+}
+adb_fp() { # key line -> its fingerprint (AA:BB:..., 16 pairs), or 1 when it isn't a key adb makes (524 bytes)
+  b_=${1%% *}
+  case "$b_" in ''|*[!A-Za-z0-9+/=]*) return 1 ;; esac
+  [ ${#b_} = 700 ] || return 1
+  [ $(( $(printf '%s' "$b_" | base64 -d 2>/dev/null | wc -c) + 0 )) -eq 524 ] || return 1
+  h_=$(printf '%s' "$b_" | base64 -d 2>/dev/null | md5sum) || return 1
+  h_=${h_%% *}; [ ${#h_} = 32 ] || return 1
+  printf '%s\n' "$h_" | tr a-f A-F | sed 's/../&:/g; s/:$//'
+}
+adb_line_ok() { # a key line as adb writes it: the key, then an optional printable name of up to 64 bytes
+  case "$1" in *[!\ -~]*) return 1 ;; esac
+  ln_=${1#* }; [ "$ln_" = "$1" ] && return 0
+  [ ${#ln_} -le 64 ]
+}
+adb_has() { # fingerprint -> 0 when a key with it is in $ADB_KEYS
+  [ -n "$1" ] || return 1
+  [ -f "$ADB_KEYS" ] || return 1
+  while IFS= read -r hk_ || [ -n "$hk_" ]; do [ "$(adb_fp "$hk_")" = "$1" ] && return 0; done < "$ADB_KEYS"
+  return 1
+}
+adb_put() { # name: stdin to $PUB_DIR/<name>, root 0644, atomically
+  if [ -L "$PUB_DIR" ] || { [ -e "$PUB_DIR" ] && [ ! -d "$PUB_DIR" ]; }; then rm -rf "$PUB_DIR"; fi
+  { mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR"; } || { cat > /dev/null; return 1; }
+  rm -f "$PUB_DIR/.$1.tmp"
+  cat > "$PUB_DIR/.$1.tmp" && chmod 644 "$PUB_DIR/.$1.tmp" && mv -f "$PUB_DIR/.$1.tmp" "$PUB_DIR/$1"
+}
+adb_installer() { # fingerprint -> 0 when it is the boot image's key
+  [ -n "$1" ] || return 1
+  [ -s "$BOOT/glassworks_adb_keys" ] || return 1
+  while IFS= read -r ik_ || [ -n "$ik_" ]; do [ "$(adb_fp "$ik_")" = "$1" ] && return 0; done < "$BOOT/glassworks_adb_keys"
+  return 1
+}
+adb_list() { # publishes $PUB_DIR/adb-keys when $ADB_KEYS changed (or [force])
+  s_=$(stat -c %Y:%s:%i "$ADB_KEYS" 2>/dev/null)
+  [ -z "$1" ] && [ "$s_" = "$ADB_LISTED" ] && [ -f "$PUB_DIR/adb-keys" ] && return 0
+  { [ -f "$ADB_KEYS" ] && sn_=" " && while IFS= read -r lk_ || [ -n "$lk_" ]; do
+      adb_line_ok "$lk_" || continue
+      f_=$(adb_fp "$lk_") || continue
+      case "$sn_" in *" $f_ "*) continue ;; esac; sn_="$sn_$f_ "
+      if adb_installer "$f_"; then echo "installer $f_ $lk_"; else echo "added $f_ $lk_"; fi
+    done < "$ADB_KEYS"; } | adb_put adb-keys && ADB_LISTED=$s_
+  read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && adb_has "$af_" && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+  return 0
+}
+adb_write() { # file: replaces $ADB_KEYS with it, keeping owner, mode and label
+  own_=$(stat -c %u:%g "$ADB_KEYS" 2>/dev/null); mode_=$(stat -c %a "$ADB_KEYS" 2>/dev/null)
+  chown "${own_:-1000:2000}" "$1" && chmod "${mode_:-640}" "$1" && mv -f "$1" "$ADB_KEYS" || { rm -f "$1"; return 1; }
+  restorecon "$ADB_KEYS" 2>/dev/null; return 0
+}
+adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp
+  n_=0; b_=0
+  mkdir -p "${ADB_KEYS%/*}" || return 1
+  { if [ -f "$ADB_KEYS" ]; then
+      while IFS= read -r bk_ || [ -n "$bk_" ]; do
+        [ -n "$1" ] && [ "$(adb_fp "$bk_")" = "$1" ] && continue
+        printf '%s\n' "$bk_" || b_=1; n_=$((n_ + 1))
+      done < "$ADB_KEYS"
+    fi
+    if [ -n "$2" ]; then printf '%s\n' "$2" || b_=1; n_=$((n_ + $(printf '%s\n' "$2" | grep -c ''))); fi
+  } > "$ADB_KEYS.gw.tmp" && [ $b_ = 0 ] && [ "$(grep -c '' "$ADB_KEYS.gw.tmp")" = "$n_" ] ||
+    { rm -f "$ADB_KEYS.gw.tmp"; return 1; }
+}
+adb_revoked() { [ -n "$1" ] && grep -qxF "$1" "$ADB_REVOKED" 2>/dev/null; }
+adb_revoke() { # fingerprint add|drop
+  { grep -vxF "$1" "$ADB_REVOKED" 2>/dev/null; [ "$2" != add ] || echo "$1"; } > "$ADB_REVOKED.tmp" &&
+    if [ "$2" = add ]; then grep -qxF "$1" "$ADB_REVOKED.tmp"; else ! grep -qxF "$1" "$ADB_REVOKED.tmp"; fi &&
+    chmod 600 "$ADB_REVOKED.tmp" && mv -f "$ADB_REVOKED.tmp" "$ADB_REVOKED" || { rm -f "$ADB_REVOKED.tmp"; return 1; }
+}
+adb_restore() { # once per start: boot image keys missing from $ADB_KEYS go back, unless removed on Manage
+  [ -s "$BOOT/glassworks_adb_keys" ] || return 0
+  rs_=""
+  while IFS= read -r bk_ || [ -n "$bk_" ]; do
+    adb_line_ok "$bk_" || continue
+    bf_=$(adb_fp "$bk_") || continue
+    adb_has "$bf_" || adb_revoked "$bf_" || rs_="$rs_$bk_
+"
+  done < "$BOOT/glassworks_adb_keys"
+  [ -n "$rs_" ] || return 0
+  adb_build "" "${rs_%?}" && adb_write "$ADB_KEYS.gw.tmp" && say "adb: the installer's key is back in the adb key list" || say "adb: couldn't put the installer's key back"
+}
+adb_heard() { # one line of logcat (-v epoch) from AdbDebuggingManager
+  case "$1" in *"Received public key: "*|*"Received connected key message: "*) ;; *) return 0 ;; esac
+  l_=${1#"${1%%[! ]*}"}; t_=${l_%%.*}; ms_=${l_%% *}; ms_=${ms_#*.}; l_=${l_#* }; l_=${l_#"${l_%%[! ]*}"}; p_=${l_%% *}
+  case "$t_" in ''|*[!0-9]*) return 0 ;; esac
+  case "$ms_" in [0-9][0-9][0-9]) ;; *) ms_=000 ;; esac
+  [ "$p_" = "$(pidof system_server 2>/dev/null)" ] || return 0
+  case "$1" in
+    *"Received connected key message: "*)
+      f_=$(adb_fp "$(printf '%s' "${1#*Received connected key message: }" | tr -d '\r')") || return 0
+      read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && [ "$af_" = "$f_" ] && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+      return 0 ;;
+  esac
+  nk_=$(printf '%s' "${1#*Received public key: }" | tr -d '\r')
+  adb_line_ok "$nk_" || return 0
+  f_=$(adb_fp "$nk_") || return 0
+  [ $(( $(date +%s) - t_ )) -le "$ADB_TTL" ] || return 0
+  adb_has "$f_" && return 0
+  while read -r ot_ of_; do
+    [ "$of_" = "$f_" ] || continue
+    case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
+    { [ "$t_" -lt "${ot_%.*}" ] || { [ "$t_" = "${ot_%.*}" ] && [ "1$ms_" -le "1${ot_#*.}" ]; }; } 2>/dev/null && return 0
+  done < "$ADB_ONCE" 2>/dev/null
+  ( umask 077; printf '%s %s %s\n' "$t_.$ms_" "$f_" "$nk_" > "$ADB_ASK.tmp" ) && mv -f "$ADB_ASK.tmp" "$ADB_ASK" || return 0
+  printf '%s %s %s\n' "$t_" "$f_" "$nk_" | adb_put adb-asking
+  say "adb: a computer is asking to connect over USB"
+}
+adb_timeout() { # turn off Android's 7-day adb authorization timeout
+  v_=$(timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings get global adb_allowed_connection_time 2>/dev/null | tr -d '\r') || return 1
+  [ "$v_" = 0 ] && return 0
+  timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings put global adb_allowed_connection_time 0 >/dev/null 2>&1 || return 1
+  [ "$(timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings get global adb_allowed_connection_time 2>/dev/null | tr -d '\r')" = 0 ] || return 1
+  say "adb: Android's 7-day adb key timeout turned off (was ${v_:-unset})"
+}
+adb_start() { # background follower: disables 7-day timeout, watches AdbDebuggingManager log lines
+  adb_say starting
+  parent_=$$
+  ( adb_nap() { n_=$1; while [ $n_ -gt 0 ]; do kill -0 "$parent_" 2>/dev/null || exit 0; sleep 1; n_=$((n_ - 1)); done; }
+    i_=0
+    until adb_timeout; do
+      i_=$((i_ + 1)); [ $i_ -ge ${GWA_ADB_TRIES:-20} ] && { adb_say "error Android's adb key timeout couldn't be turned off"; break; }
+      adb_nap ${GWA_ADB_RETRY:-30}
+    done
+    [ $i_ -lt ${GWA_ADB_TRIES:-20} ] && adb_say ok
+    from_=time
+    while kill -0 "$parent_" 2>/dev/null; do
+      fs_=$(date +%s)
+      if [ $from_ = time ]; then ft_="$((fs_ - ADB_TTL)).000"; else ft_=1; fi
+      logcat -b system -v epoch -T "$ft_" -s AdbDebuggingManager:D 2>/dev/null |
+        while IFS= read -r l_; do kill -0 "$parent_" 2>/dev/null || exit 0; adb_heard "$l_"; done
+      [ $(( $(date +%s) - fs_ )) -lt 5 ] && from_=newest
+      adb_nap ${GWA_ADB_RETRY:-30}
+    done ) &
+  ADB_PID=$!
+}
+adb_stop() { alive "$ADB_PID" && { pkill -P "$ADB_PID" 2>/dev/null; kill "$ADB_PID"; }; ADB_PID=""; }
+adb_answer() { printf '%s %s %s\n' "$1" "$2" "$3" | adb_put adb-result; say "adb: $2: $3"; }
+adb_request() { # one request from the app, if present
+  take_app_file "$APP_ADB_REQ" max:128 "$DIR/adb-request" move; r_=$?
+  [ $r_ = 1 ] && return 0
+  [ $r_ = 2 ] && { [ "$WHY" = "$ADB_WHY" ] || say "adb: request refused: $WHY"; ADB_WHY=$WHY; return 0; }
+  ADB_WHY=""
+  read -r id_ op_ fp_ rest_ < "$DIR/adb-request"; rm -f "$DIR/adb-request"
+  case "$id_" in ''|*[!0-9a-z]*) say "adb: request refused: bad id"; return 0 ;; esac
+  [ ${#id_} -le 32 ] || { say "adb: request refused: bad id"; return 0; }
+  age_=$(( $(date +%s) - TAKE_MTIME ))
+  [ $age_ -le 120 ] || { adb_answer "$id_" error "too old (${age_} s), ignored"; return 0; }
+  case "$fp_" in [0-9A-F][0-9A-F]:*) ;; *) adb_answer "$id_" error "not a fingerprint"; return 0 ;; esac
+  [ ${#fp_} = 47 ] && [ -z "$(printf '%s' "$fp_" | tr -d '0-9A-F:')" ] || { adb_answer "$id_" error "not a fingerprint"; return 0; }
+  case "$op_" in
+    allow) adb_allow "$id_" "$fp_" ;;
+    once) adb_allow "$id_" "$fp_" once ;;
+    remove) adb_remove "$id_" "$fp_" ;;
+    *) adb_answer "$id_" error "unknown request" ;;
+  esac
+  adb_list force
+}
+ADB_DIALOG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity
+ADB_DLG=$DIR/adb-dialog
+adb_focus() {
+  fo_=$(timeout 5 dumpsys window displays 2>/dev/null | grep -m1 'mCurrentFocus=')
+  [ -n "$fo_" ] || fo_=$(timeout 5 dumpsys window 2>/dev/null | grep -m1 'mCurrentFocus=')
+  printf '%s' "$fo_"
+}
+adb_dialog_want() { ( umask 077; printf '%s %s 0\n' "$(date +%s)" "$1" > "$ADB_DLG" ); }
+adb_dialog_close() {
+  read -r dt_ df_ dn_ < "$ADB_DLG" 2>/dev/null || return 0
+  case "$dt_$dn_" in ''|*[!0-9]*) rm -f "$ADB_DLG"; return 0 ;; esac
+  [ $(( $(date +%s) - dt_ )) -le "$ADB_TTL" ] || { rm -f "$ADB_DLG"; return 0; }
+  [ -s "$ADB_ASK" ] && { rm -f "$ADB_DLG"; return 0; }
+  timeout 5 dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake' || return 0
+  case "$(adb_focus)" in *"$ADB_DIALOG}"*) ;; *) rm -f "$ADB_DLG"; return 0 ;; esac
+  [ "$dn_" -lt 3 ] || { rm -f "$ADB_DLG"; say "adb: Android's dialog is still open"; return 0; }
+  timeout 5 input keyevent 4 >/dev/null 2>&1
+  printf '%s %s %s\n' "$dt_" "$df_" $((dn_ + 1)) > "$ADB_DLG"
+}
+adb_allow() { # id fingerprint [once] (IAdbManager.TRANSACTION_allowDebugging = 1 on Android 11 Blake)
+  if ! read -r atm_ af_ ak_ < "$ADB_ASK" 2>/dev/null; then adb_answer "$1" error "none-asking"; return 0; fi
+  case "$atm_" in [0-9]*.[0-9][0-9][0-9]) ;; *) adb_answer "$1" error "none-asking"; return 0 ;; esac
+  at_=${atm_%.*}
+  case "$at_" in ''|*[!0-9]*) adb_answer "$1" error "none-asking"; return 0 ;; esac
+  [ $(( $(date +%s) - at_ )) -le "$ADB_TTL" ] || { adb_answer "$1" error "none-asking"; return 0; }
+  [ "$af_" = "$2" ] || { adb_answer "$1" error "changed"; return 0; }
+  if adb_has "$2"; then
+    adb_revoked "$2" && adb_revoke "$2" drop
+    rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_want "$2"; return 0
+  fi
+  if [ "$3" = once ]; then
+    timeout 10 service call adb 1 i32 0 s16 "$ak_" >/dev/null 2>&1 || { adb_answer "$1" error "Android's allowDebugging call failed"; return 0; }
+    now_=$(date +%s)
+    ( umask 077; { while read -r ot_ of_; do
+        case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
+        [ "$of_" != "$2" ] && [ $((now_ - ${ot_%.*})) -le "$ADB_TTL" ] && printf '%s %s\n' "$ot_" "$of_"
+      done < "$ADB_ONCE" 2>/dev/null; printf '%s %s\n' "$atm_" "$2"; } > "$ADB_ONCE.tmp" && mv -f "$ADB_ONCE.tmp" "$ADB_ONCE" )
+    rm -f "$ADB_ASK"; : | adb_put adb-asking
+    adb_answer "$1" ok "once"; adb_dialog_want "$2"; return 0
+  fi
+  timeout 10 service call adb 1 i32 1 s16 "$ak_" >/dev/null 2>&1 || say "adb: Android's allowDebugging call failed"
+  sleep ${GWA_ADB_SETTLE:-2}
+  if ! adb_has "$2"; then
+    adb_build "" "$ak_" && adb_write "$ADB_KEYS.gw.tmp" ||
+      { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
+  fi
+  if ! adb_has "$2"; then adb_answer "$1" error "the key isn't in the adb key list after writing it"; return 0; fi
+  adb_revoked "$2" && { adb_revoke "$2" drop || say "adb: couldn't clear the installer key's removal"; }
+  rm -f "$ADB_ASK"; : | adb_put adb-asking
+  adb_answer "$1" ok "allowed"; adb_dialog_want "$2"
+}
+adb_remove() { # id fingerprint
+  adb_has "$2" || { adb_answer "$1" error "not-listed"; return 0; }
+  if adb_installer "$2"; then adb_revoke "$2" add || { adb_answer "$1" error "couldn't record the removal"; return 0; }; fi
+  adb_build "$2" "" && adb_write "$ADB_KEYS.gw.tmp" || { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
+  if adb_has "$2"; then adb_answer "$1" error "the key is still in the adb key list"; return 0; fi
+  adb_answer "$1" ok "removed"
+}
+
 # --- main ------------------------------------------------------------------------------------
-loops_stop() { tz_stop; portal_stop; }
+loops_stop() { tz_stop; portal_stop; adb_stop; }
 tz_start
 portal_start
 ov_apply
+adb_harden
+adb_restore
+adb_start
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE   # tests: run this many loops, then exit
 while true; do
+  adb_harden
+  adb_request
+  adb_dialog_close
+  adb_list
   bt_publish
   if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { loops_stop; exit 0; }; fi
   sleep ${GWA_SLEEP:-5}

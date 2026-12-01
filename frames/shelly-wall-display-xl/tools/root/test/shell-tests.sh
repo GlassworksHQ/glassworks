@@ -42,15 +42,25 @@ fresh() {
   mock settings 'case "$1 $2 $3" in
     "get secure bluetooth_address") cat "$T/bt" 2>/dev/null ;;
     "get global auto_time_zone") echo 0 ;;
+    "get global adb_allowed_connection_time") cat "$T/adb-timeout" 2>/dev/null || echo 604800000 ;;
+    "put global adb_allowed_connection_time") printf "%s" "$4" > "$T/adb-timeout" ;;
     put*) : ;;
   esac'
-  # AlarmManager.setTimeZone: Android takes any id but "Bad/Zone"
-  mock service 'z=$5; [ "$z" = Bad/Zone ] || printf "%s" "$z" > "$T/props/persist.sys.timezone"'
+  # AlarmManager.setTimeZone & IAdbManager.allowDebugging
+  mock service 'case "$2" in
+    alarm) z=$5; [ "$z" = Bad/Zone ] || printf "%s" "$z" > "$T/props/persist.sys.timezone" ;;
+    adb) printf "%s %s %s\n" "$3" "$5" "$7" >> "$T/adb-calls" ;;
+  esac'
+  mock logcat 'cat "$T/logcat" 2>/dev/null; sleep 1'
+  mock dumpsys 'exit 0'
+  mock pkill ':'
+  mock resetprop 'printf "%s" "$2" > "$T/props/$1"'
   mock cmd 'cat "$T/overlay-list" 2>/dev/null; exit 0'
-  # stat -c %u|%s|%h <path> (BSD stat has no -c). The test's own files are the app's: uid 10999.
+  # stat -c %u|%s|%h|%Y|%Y:%s:%i|%u:%g|%a <path> (BSD stat has no -c). The test's own files are uid 10999.
   mock stat 'f=$2; p=$3; python3 -c "import os,sys
 s=os.lstat(sys.argv[2]); u=10999 if s.st_uid==os.getuid() else s.st_uid
-print({\"%u\":u,\"%s\":s.st_size,\"%h\":s.st_nlink}[sys.argv[1]])" "$f" "$p"'
+m={\"%u\":u,\"%s\":s.st_size,\"%h\":s.st_nlink,\"%Y\":int(s.st_mtime),\"%Y:%s:%i\":f\"{int(s.st_mtime)}:{s.st_size}:{s.st_ino}\",\"%u:%g\":f\"{u}:{s.st_gid}\",\"%a\":oct(s.st_mode&0o777)[2:]}
+print(m[sys.argv[1]])" "$f" "$p"'
   # pm: list packages [-U] [--show-versioncode] [pkg]; install -r -S <size> (stdin); uninstall <pkg>
   mock pm 'case "$1" in
     list) want=""; for a in "$@"; do case "$a" in list|packages|-U|--show-versioncode) ;; *) want=$a ;; esac; done
@@ -66,8 +76,9 @@ print({\"%u\":u,\"%s\":s.st_size,\"%h\":s.st_nlink}[sys.argv[1]])" "$f" "$p"'
 
 agent() { # runs the agent for one loop
   GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" GWA_MAGISK_BB="$T/busybox" GWA_OV_LIVE="$T/live" \
-  GWA_APP_DATA="$T/data" GWA_PROC_NET="$T/net" GWA_ONCE=1 GWA_SLEEP=0 GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
-  GW_BUNDLE="${BUNDLE-}" GW_SOURCE="${SOURCE:-boot}" "$SH" "$ROOT_DIR/glassworks_agent.sh" >/dev/null 2>&1
+  GWA_APP_DATA="$T/data" GWA_PROC_NET="$T/net" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 \
+  GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP=0 GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
+  GW_BOOT="${GW_BOOT:-$T/boot}" GW_BUNDLE="${BUNDLE-}" GW_SOURCE="${SOURCE:-boot}" "$SH" "$ROOT_DIR/glassworks_agent.sh" >/dev/null 2>&1
 }
 
 echo "# shell: $SH"
@@ -81,7 +92,7 @@ eq "time zone: nothing chosen" "$(prop sys.glassworks.timezone.status)" "none: n
 eq "portal: off without a hotspot" "$(prop sys.glassworks.portal.status)" off
 eq "overlays: no bundle, no module" "$(ls "$T/mods")" ""
 eq "hotspot name: Android's without the bundle's overlay" "$(prop sys.glassworks.hotspot_name.status)" android
-eq "bluetooth: nothing published before Android knows the address" "$(ls "$T/pub")" ""
+eq "bluetooth: nothing published before Android knows the address" "$(ls "$T/pub/bluetooth-address" 2>/dev/null || true)" ""
 rm -rf "$T"
 
 fresh
@@ -104,7 +115,7 @@ rm -rf "$T"
 fresh
 echo "02:00:00:00:00:00" > "$T/bt"
 agent
-eq "bluetooth: a placeholder is never published" "$(ls "$T/pub")" ""
+eq "bluetooth: a placeholder is never published" "$(ls "$T/pub/bluetooth-address" 2>/dev/null || true)" ""
 echo "00:00:5e:00:53:01" > "$T/bt"
 agent
 eq "bluetooth: the real address, upper case, root 0644" "$(cat "$T/pub/bluetooth-address")" "00:00:5E:00:53:01"
@@ -161,6 +172,48 @@ fresh
 printf '#!/bin/sh\nexit 1\n' > "$T/bin/ip6tables-save"; chmod +x "$T/bin/ip6tables-save"
 GWA_IP6_NAT=0 agent
 eq "portal (no ip6 nat): off without error" "$(prop sys.glassworks.portal.status)" off
+rm -rf "$T"
+
+# ADB hardening + USB computer management
+fresh
+mkdir -p "$T/boot" "$T/adb" "$T/data/files/adb"
+K1="$(python3 -c 'import base64; print(base64.b64encode(b"\x40\x00\x00\x00" + bytes(range(256))*2 + b"\x01\x02\x03\x04\x05\x06\x07\x08").decode())') kiln@test"
+K2="$(python3 -c 'import base64; print(base64.b64encode(b"\x40\x00\x00\x00" + bytes((i+1)%256 for i in range(512)) + b"\x01\x02\x03\x04\x05\x06\x07\x08").decode())') laptop@test"
+F1="$(python3 -c 'import base64,hashlib,sys; h=hashlib.md5(base64.b64decode(sys.argv[1])).hexdigest().upper(); print(":".join(h[i:i+2] for i in range(0,32,2)))' "${K1%% *}")"
+F2="$(python3 -c 'import base64,hashlib,sys; h=hashlib.md5(base64.b64decode(sys.argv[1])).hexdigest().upper(); print(":".join(h[i:i+2] for i in range(0,32,2)))' "${K2%% *}")"
+printf '%s\n' "$K1" > "$T/boot/glassworks_adb_keys"
+setp ro.adb.secure 0
+setp service.adb.tcp.port 5555
+agent
+eq "adb harden: closes tcp:5555" "$(prop service.adb.tcp.port)" -1
+eq "adb harden: enforces ro.adb.secure=1" "$(prop ro.adb.secure)" 1
+eq "adb harden: restarts adbd" "$(prop ctl.restart)" adbd
+eq "adb harden: reports auth on" "$(prop sys.glassworks.adb.auth)" on
+eq "adb restore: seeds installer key into adb_keys" "$(grep -cxF "$K1" "$T/adb/adb_keys")" 1
+has "adb list: publishes installer key" "$(cat "$T/pub/adb-keys")" "installer $F1 $K1"
+eq "adb timeout: 7-day timeout disabled" "$(cat "$T/adb-timeout")" 0
+
+# asking computer -> allow -> remove
+NOW=$(date +%s)
+printf '%s.123   100   101 D AdbDebuggingManager: Received public key: %s\n' "$NOW" "$K2" > "$T/logcat"
+GWA_ONCE=1 agent
+has "adb asking: published from system_server log" "$(cat "$T/pub/adb-asking")" "$F2 $K2"
+printf 'req1 allow %s\n' "$F2" > "$T/data/files/adb/request"
+: > "$T/logcat"
+agent
+eq "adb allow: answered ok allowed" "$(cat "$T/pub/adb-result")" "req1 ok allowed"
+eq "adb allow: wrote key to adb_keys" "$(grep -cxF "$K2" "$T/adb/adb_keys")" 1
+has "adb allow: called IAdbManager.allowDebugging(true)" "$(cat "$T/adb-calls")" "1 1 $K2"
+has "adb list: added key appears" "$(cat "$T/pub/adb-keys")" "added $F2 $K2"
+printf 'req2 remove %s\n' "$F1" > "$T/data/files/adb/request"
+agent
+eq "adb remove: installer key removed" "$(cat "$T/pub/adb-result")" "req2 ok removed"
+eq "adb remove: installer key gone from adb_keys" "$(grep -cxF "$K1" "$T/adb/adb_keys" || true)" 0
+agent
+eq "adb remove: revoked installer key does not return on restart" "$(grep -cxF "$K1" "$T/adb/adb_keys" || true)" 0
+setp persist.glassworks.adb_auth off
+agent
+eq "adb auth off: reports off after a restart while live is 1" "$(prop sys.glassworks.adb.auth)" "off after a restart"
 rm -rf "$T"
 
 # --- the update service ------------------------------------------------------------------------------------------

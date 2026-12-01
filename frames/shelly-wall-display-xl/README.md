@@ -129,9 +129,9 @@ Plus ([`tools/root/`](tools/root)):
 
 | Part | What it does |
 |---|---|
-| `glassworks.rc` | Starts the loader, the agent and the services at boot. Shelly's own startup scripts run as before |
-| `glassworks_loader.sh` | Loads a signed frame bundle, sets the frame's version, and shows the Glassworks boot animation over Shelly's |
-| `glassworks_agent.sh` | Keeps the time zone, publishes the Bluetooth address for the proxy, opens the setup page on phones that join the setup hotspot, and installs the overlays below |
+| `glassworks.rc` | Starts the loader, the agent and the services at boot, and closes stock firmware's open TCP ADB port (`5555`). Shelly's own startup scripts run as before |
+| `glassworks_loader.sh` | Loads a signed frame bundle, sets the frame's version, seeds the installer's ADB key and enforces `ro.adb.secure=1` before `adbd` starts, and shows the Glassworks boot animation over Shelly's |
+| `glassworks_agent.sh` | Keeps the time zone, publishes the Bluetooth address for the proxy, opens the setup page on phones that join the setup hotspot, manages authorized USB ADB computers for Settings → Security, and installs the overlays below |
 | `glassworks_update.sh` | Installs app updates without a tap, and only as an update of `dev.glassworks.shelly_xl` |
 | `overlays/` | Two resource overlays: the setup hotspot is called `Glassworks_NNNN`, and the boot screen says "Glassworks is starting…" and "Glassworks is updating…" |
 
