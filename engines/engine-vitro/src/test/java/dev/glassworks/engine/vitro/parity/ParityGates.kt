@@ -131,24 +131,77 @@ object ParityGates {
     }
 
     /**
-     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
-     * (its most common color), summed, and the extent of the columns and rows that hold ink.
+     * A pixel is ink when its contrast is at least this share of its run's strongest (the run's own peak), and below it
+     * it's antialiasing fringe or a gradient, not a stroke. Relative, so faint text is weighed as plain text is: a
+     * disabled label (`#5e5e5e` on HA's dark card) peaks near 26% contrast, and a fixed 12% cut fell in the middle of
+     * its antialiased edges, where each engine's subpixel placement moved more ink across it than its strokes held. For
+     * HA's plain text (about 77% white on its dark card, 87% black on its light one) 15% of the peak is the 12% the cut
+     * was.
      */
-    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray): Profile? {
+    const val INK_CUT = 0.15
+
+    /** A run whose strongest pixel is below this contrast holds no ink at all (a box over the card's background). */
+    const val NO_INK = 0.03
+
+    /**
+     * With the run's text color known, a pixel is its ink only when its difference from the background points the way
+     * the text color's does: at least this cosine between the two, in RGB. A glyph's antialiased edge is a blend of the
+     * background and the text color, so it lies on the line between them; an image under the text (a picture-elements
+     * label over its picture: a blue sky behind a light grey "74%") or the blend of the image's edge into the background
+     * points elsewhere.
+     */
+    const val INK_DIRECTION = 0.85
+
+    /**
+     * ... and when its contrast is at most this many times the text color's own: a pixel past it is something drawn
+     * under or around the text, not a blend of the text into its background.
+     */
+    const val INK_OVER = 1.5
+
+    /**
+     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
+     * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
+     * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
+     * and not its color: a lighter grey weighs what the same strokes in white weigh, and a wrong color is the region
+     * gate's ([MAX_REGION]).
+     *
+     * With the run's [color] (ARGB; its alpha isn't used, since a translucent color or a faded view blends along the
+     * same line), only the pixels between the background and that color count ([INK_DIRECTION], [INK_OVER]), and the
+     * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
+     * ink nor the peak the ink is measured against.
+     */
+    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
         if (x1 <= x0 || y1 <= y0) return null
         val sub = IntArray((x1 - x0) * (y1 - y0))
         var k = 0
         for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
-        val bg = luma(background(sub))
+        val bgColor = background(sub)
+        val bg = luma(bgColor)
+        val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
+        val peak = if (color != null) {
+            val tc = abs(luma(color) - bg) / 255.0
+            if (tc < NO_INK) return Profile(0.0, 0, 0)
+            val dr = (r(color) - r(bgColor)).toDouble(); val dg = (g(color) - g(bgColor)).toDouble(); val db = (b(color) - b(bgColor)).toDouble()
+            val dn = sqrt(dr * dr + dg * dg + db * db)
+            for (i in sub.indices) {
+                val p = sub[i]
+                val vr = (r(p) - r(bgColor)).toDouble(); val vg = (g(p) - g(bgColor)).toDouble(); val vb = (b(p) - b(bgColor)).toDouble()
+                val vn = sqrt(vr * vr + vg * vg + vb * vb)
+                if (vn == 0.0 || (vr * dr + vg * dg + vb * db) / (vn * dn) < INK_DIRECTION || contrast[i] > tc * INK_OVER) contrast[i] = 0.0
+            }
+            min(tc, contrast.maxOrNull() ?: 0.0)
+        } else {
+            contrast.maxOrNull() ?: 0.0
+        }
+        if (peak < NO_INK) return Profile(0.0, 0, 0)
         var mass = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
-            val c = abs(luma(sub[k++]) - bg) / 255.0
-            // Below 12% contrast it's antialiasing fringe or a gradient, not a stroke.
-            if (c < 0.12) continue
+            val c = min(1.0, contrast[k++] / peak)
+            if (c < INK_CUT) continue
             mass += c
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
@@ -156,8 +209,11 @@ object ParityGates {
         return Profile(mass, maxX - minX + 1, maxY - minY + 1)
     }
 
-    /** One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px). */
-    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int)
+    /**
+     * One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px), and its
+     * text [color] (ARGB) when the dump gives one ([inkProfile]).
+     */
+    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int, val color: Int? = null)
 
     /**
      * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run
