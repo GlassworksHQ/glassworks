@@ -449,10 +449,6 @@ class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run) : Line
             val d = kotlin.math.ceil(descent)
             return (lineHeight - a - d) / 2f + a
         }
-
-        /** `line-height: normal` in device px: the font's ascent, descent and line gap, each rounded to whole CSS px. */
-        fun normalLineHeight(ascent: Float, descent: Float, gap: Float, dp: Float): Float =
-            ((ascent / dp).roundToInt() + (descent / dp).roundToInt() + (gap / dp).roundToInt()) * dp
     }
 }
 
