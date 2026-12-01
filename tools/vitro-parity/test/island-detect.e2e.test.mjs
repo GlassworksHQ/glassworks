@@ -137,3 +137,67 @@ test('the island draws HA\'s icon elements as HA does, and its rem is HA\'s', { 
     rem: '14px',
   });
 });
+
+// HA's ha-slider and ha-icon-button as the island defines them (frontend 20261125.1: ha-slider.ts on Web Awesome's
+// slider, ha-icon-button.ts on its button), and the dashboard text every card inherits (hui-root's haStyle):
+// - ha-slider is as tall as its 4 px track, 200 px wide by default, with a 16 px round thumb at the value, the part up to
+//   it in --ha-slider-indicator-color and the rest in --ha-slider-track-color, as mini-media-player sets them; a press
+//   on the track sets the value there and fires input, and the release fires change;
+// - ha-icon-button is a 48 px round box with its slotted icon centered, and a card's own display wins;
+// - with a `path` attribute, it draws an ha-svg-icon with that path;
+// (HA's frontend in Chromium gives the same numbers for the same elements, 2026-12-01)
+// - a card's text has HA's line-height 1.6 (22.4 px at 14 px).
+test('the island draws HA\'s slider and icon button as HA does, and HA\'s dashboard line-height', { skip: !lib && !required ? why : false }, async () => {
+  assert.ok(lib, why);
+  const r = await lib.probeIsland(ROOT, join(CASES, 'test-plain.json'), {
+    evaluate: `async (c) => {
+      const box = document.createElement('div');
+      box.style.cssText = 'width:300px;--ha-slider-indicator-color:rgb(255, 152, 0);--ha-slider-track-color:rgb(0, 0, 255);--ha-slider-thumb-color:rgb(255, 152, 0)';
+      box.innerHTML = '<ha-slider min="0" max="100" value="31"></ha-slider><ha-icon-button style="display:block"><ha-icon icon="mdi:volume-high"></ha-icon></ha-icon-button><ha-icon-button path="M1 2h3"></ha-icon-button>';
+      document.getElementById('mount').appendChild(box);
+      const s = box.querySelector('ha-slider');
+      s.value = 31;
+      const [b1, b2] = box.querySelectorAll('ha-icon-button');
+      const sr = s.shadowRoot;
+      const rect = (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height].map((n) => Math.round(n * 10) / 10).join('x'); };
+      const track = sr.getElementById('track');
+      const thumb = sr.getElementById('thumb');
+      const t = track.getBoundingClientRect();
+      const th = thumb.getBoundingClientRect();
+      const ind = sr.getElementById('indicator');
+      const indicator = Math.round(ind.getBoundingClientRect().width) + ' ' + getComputedStyle(ind).backgroundColor;
+      const events = [];
+      s.addEventListener('input', () => events.push('input ' + s.value));
+      s.addEventListener('change', () => events.push('change ' + s.value));
+      const at = t.left + t.width * 0.5;
+      const opts = { bubbles: true, composed: true, clientX: at, clientY: t.top + 2, pointerId: 1, buttons: 1 };
+      sr.getElementById('slider').dispatchEvent(new PointerEvent('pointerdown', opts));
+      document.dispatchEvent(new PointerEvent('pointerup', opts));
+      const inner = b1.shadowRoot.querySelector('button');
+      const icon = b1.querySelector('ha-icon').shadowRoot.querySelector('ha-svg-icon').getBoundingClientRect();
+      const ib = b1.getBoundingClientRect();
+      return {
+        slider: rect(s) + ' ' + getComputedStyle(s).display + ' size=' + s.getAttribute('size'),
+        track: rect(track) + ' ' + getComputedStyle(track).backgroundColor,
+        indicator,
+        thumb: rect(thumb) + ' ' + getComputedStyle(thumb).backgroundColor + ' ' + getComputedStyle(thumb).borderTopStyle + ' centered=' + (Math.round(th.left + th.width / 2 - t.left) === Math.round(t.width * 0.31)),
+        events,
+        button: rect(b1) + ' ' + getComputedStyle(b1).display + ' inner=' + rect(inner) + ' radius=' + getComputedStyle(inner).borderTopLeftRadius,
+        iconCentered: Math.round(icon.left - ib.left) + ',' + Math.round(icon.top - ib.top) + ' ' + icon.width + 'x' + icon.height,
+        pathButton: rect(b2) + ' ' + getComputedStyle(b2).display + ' ' + (b2.shadowRoot.querySelector('ha-svg-icon')?.path || ''),
+        lineHeight: getComputedStyle(c).lineHeight,
+      };
+    }`,
+  });
+  assert.deepEqual(r.evaluated, {
+    slider: '200x4 flex size=s',
+    track: '200x4 rgb(0, 0, 255)',
+    indicator: '62 rgb(255, 152, 0)',
+    thumb: '16x16 rgb(255, 152, 0) none centered=true',
+    events: ['input 50', 'change 50'],
+    button: '300x48 block inner=48x48 radius=50%',
+    iconCentered: '12,12 24x24',
+    pathButton: '48x48 inline-block M1 2h3',
+    lineHeight: '22.4px',
+  });
+});

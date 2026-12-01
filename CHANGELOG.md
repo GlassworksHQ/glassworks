@@ -118,6 +118,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   sits a few pixels low, and icons named the old `hass:` way, such as mini-graph-card's thermometer, show up instead
   of an empty space. modern-circular-gauge shows its icon inside the gauge, and a narrow Bubble Card separator keeps
   its icon at full size.
+- **Sliders and round buttons in community cards look like Home Assistant's.** With Vitro on, a community card drawn
+  in a browser island, such as mini-media-player, shows Home Assistant's thin slider with a round handle in the
+  card's own colors instead of a blue browser slider. Its round buttons are full size, so the player is as tall as
+  on Home Assistant's dashboard, and card text gets Home Assistant's line spacing.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
