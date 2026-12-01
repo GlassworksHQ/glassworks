@@ -220,8 +220,7 @@ class IslandBackdropTest {
         go.countDown()
         bridge.join(5000)
         idle()
-        assertTrue(newer.joinToString("
-"), newer.any { it.optString("type") == "backdrop" })
+        assertTrue(newer.joinToString(" | "), newer.any { it.optString("type") == "backdrop" })
     }
 
     @Test
