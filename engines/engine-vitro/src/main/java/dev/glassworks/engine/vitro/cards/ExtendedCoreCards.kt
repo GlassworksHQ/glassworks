@@ -2331,7 +2331,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // hui-logbook-card's `h1.card-header`: ha-card's header with no bottom padding, and a chevron that opens
             // the logbook panel for the card's entities from yesterday (`_showMoreUrl`): parity case
             // s-logbook-title-living-room, #1044.
-            col.addView(cardHeader(ctx, t, dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.show_more")) {
+            col.addView(cardHeader(ctx, t, dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.show_more"), centerLink = true) {
                 ctx.navigate(logbookPath(ids, ctx.now()))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }

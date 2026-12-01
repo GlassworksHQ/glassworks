@@ -24,6 +24,14 @@
   "region": 0.77,
   "reason": "clock-weather-card 3.1.0 isn't drawn: Vitro renders it as HA's weather-forecast card (condition, 0.4 mm, five day columns), without the big clock, the date or the per-day temperature bars, so the card is ~108 px shorter (2026-11-25, fake HA; 1.4 px more since the stand-in's line under the temperature keeps HA's 16.8 px without an icon, 2026-11-30)"
  },
+ "mirror/history-graph-legend-expanded": {
+  "pixel": 0.048,
+  "bounds": 31.8,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.39,
+  "reason": "the expanded legend's rows: Vitro lays the legend out in HA's content box as GeckoView draws it, a device pixel wider than Chrome's at 1.5x (CardSurface.geckoContentExtra), and at the Mirror's width Hallway and Balcony then fit one row, where Chrome's narrower row wraps them onto two (the card one row taller); the device run matches this card at 324, 498 and 672 px (2026-11-30, fake HA)"
+ },
  "mirror/logbook-user": {
   "pixel": 0.0071,
   "bounds": 0,
