@@ -4,16 +4,10 @@ date: 2026-12-01
 author: "Eduardo"
 summary: "Introducing Glassworks 1.0: why we built an open-source Home Assistant panel core, what ships in 1.0, and where it goes next."
 cover_alt: "The Glassworks app icon, three stacked glass plates with the top one lit sky to violet, glowing on a dark dot grid above the words Glassworks 1.0 and the line: Open Home Assistant wall panels."
-draft: true
+draft: false
 ---
 
-<!--
-Draft. Text in [brackets] waits on the release; fill it from CHANGELOG.md, each frame's frame.json,
-and each pane's pane.json on the day it goes out. The date in the folder name and `date:` is a
-placeholder too.
--->
-
-Today, I'm super excited to share **Glassworks 1.0** [version, link to the release].
+Today, I'm super excited to share **[Glassworks 1.0](https://github.com/GlassworksHQ/glassworks/releases)** (`v1.0.0`).
 
 Glassworks is an open-source panel core that turns wall switches, smart mirrors, and Android tablets into dedicated Home Assistant devices. It boots straight into your own Home Assistant dashboard full screen and shows up in Home Assistant as a single native ESPHome device—with local voice, synced multi-room audio, built-in Zigbee/Thread radios, and updates right under *Settings → Updates*. Nothing to install in Home Assistant, no cloud, and no account with us.
 
@@ -139,6 +133,6 @@ And if you enjoy cracking open hardware and want to bring up a new device, come 
 
 Head to **[Kiln](https://kiln.glassworks.dev)** to install Glassworks, or read the [project principles](../../../docs/principles.md) if you want the full design philosophy behind it.
 
-Huge thanks to everyone who ran early test builds on real walls, filed bugs, or helped reverse-engineer hardware along the way. [Credits.] This is only the beginning, and I'm so glad you're here for it—put your dashboard on the wall and let me know what you think!
+Huge thanks to everyone who ran early test builds on real walls, filed bugs, or helped reverse-engineer hardware along the way—especially **fiveighteen** for helping build and test the first-ever stock-in-place Mirror image, **git-nimrod** for his support and Glass Panes work, **Muddycow** for the candid feedback, and **Urbanninja1** along with everyone who contributed on GitHub. This is only the beginning, and I'm so glad you're here for it—put your dashboard on the wall and let me know what you think!
 
 Eduardo
