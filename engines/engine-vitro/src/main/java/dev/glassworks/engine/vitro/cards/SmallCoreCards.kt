@@ -1286,17 +1286,37 @@ internal class PlantReadingsRow(context: android.content.Context) : ViewGroup(co
         fun minContent(tv: TextView?): Float {
             val text = tv?.text?.toString().orEmpty()
             if (text.isEmpty()) return 0f
-            val it = android.icu.text.BreakIterator.getLineInstance()
-            it.setText(text)
             var widest = 0f
-            var start = it.first()
-            var end = it.next()
-            while (end != android.icu.text.BreakIterator.DONE) {
+            val ends = lineBreaks(text)
+            var start = 0
+            for (end in ends) {
                 widest = max(widest, tv!!.paint.measureText(text.substring(start, end).trimEnd()))
                 start = end
-                end = it.next()
             }
             return kotlin.math.ceil(widest)
+        }
+
+        /**
+         * Where [text]'s line-break opportunities end each run: ICU's line breaker (Unicode's rules, as Android lays text
+         * out) from Android 7, java.text's below it for the legacy build. On a device both are ICU; only a JVM test
+         * host's java.text differs (it keeps "µS/cm" whole).
+         */
+        private fun lineBreaks(text: String): List<Int> {
+            val out = ArrayList<Int>()
+            if (dev.glassworks.platform.Platform.hasIcuBreakIterator) {
+                val it = android.icu.text.BreakIterator.getLineInstance()
+                it.setText(text)
+                it.first()
+                var end = it.next()
+                while (end != android.icu.text.BreakIterator.DONE) { out += end; end = it.next() }
+            } else {
+                val it = java.text.BreakIterator.getLineInstance()
+                it.setText(text)
+                it.first()
+                var end = it.next()
+                while (end != java.text.BreakIterator.DONE) { out += end; end = it.next() }
+            }
+            return out
         }
 
         /**
