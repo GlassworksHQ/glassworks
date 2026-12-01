@@ -331,7 +331,7 @@ class StateControlCardsTest {
         assertEquals(0, steppersShown(card))
         // `.title`: 30 px of padding each side, so "Hallway T…" fits where 52 px insets cut it to "Hall…".
         val title = all(card).filterIsInstance<TextView>().single { it.text == "Hallway Thermostat" }
-        val left = IntArray(2).also { title.getLocationInWindow(it) }[0] - IntArray(2).also { card.getLocationInWindow(it) }[0]
+        val left = generateSequence<View>(title) { (it.parent as? View)?.takeIf { p -> p !== card } }.sumOf { it.left }
         assertEquals(30f, (left - card.paddingLeft) / d, 1.5f)
         // It overflows, so it starts at the line's start as Gecko's overflowing line does; at 500 px it's centered.
         assertEquals(android.view.Gravity.START, title.gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
