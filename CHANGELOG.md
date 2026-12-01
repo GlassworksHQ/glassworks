@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's plant status and media control cards fit narrow columns as Home Assistant's do.** With Vitro on, a narrow
+  plant status card shows all of its readings instead of cutting off the last one, and its unit and name wrap onto a
+  second line where Home Assistant wraps them. A media control card's long name wraps instead of being cut, and its
+  first button's icon is no longer clipped at the left edge.
 - **Vitro's thermostat and humidifier cards fit small spaces as Home Assistant's do.** With Vitro on, the dial in a
   narrow card sits where Home Assistant puts it and is no longer cut off at the sides, and a long name shows as much
   as Home Assistant's does. An unavailable thermostat says "Unavailable", and the ⋮ button, an "Off" thermostat's
