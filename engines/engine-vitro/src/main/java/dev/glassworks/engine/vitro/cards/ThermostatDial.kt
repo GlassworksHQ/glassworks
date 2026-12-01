@@ -211,7 +211,6 @@ internal class ThermostatDialView(
     private val decPaint = textPaint(57f * 0.42f, Inter.REGULAR)
     private val curPaint = textPaint(16f, Inter.MEDIUM)
     private val offPaint = textPaint(36f, Inter.REGULAR).apply { textAlign = Paint.Align.CENTER }
-    private val offCurPaint = textPaint(16f, Inter.MEDIUM)
     private var sizedFor: DialSize? = null
 
     /** CSS px (`sp`, so the font scale applies as HA's `--ha-font-size-scale` does) to device px. */
@@ -234,23 +233,6 @@ internal class ThermostatDialView(
     private val thermometer: Path by lazy { MdiIcons.pathFor(if (humidifier) "mdi:water-percent" else "mdi:thermometer") }
     private val pt = FloatArray(2)
 
-    /** The thermometer and the current temperature, centered on [centerY]. */
-    private fun drawCurrent(canvas: Canvas, cur: Double, color: Int, paint: Paint, iconSize: Float, centerY: Float) {
-        val curText = offCurText(cur)
-        paint.color = color
-        val textW = paint.measureText(curText)
-        val gap = 4f * dp
-        val left = cx - (iconSize + gap + textW) / 2f
-        iconPath.set(thermometer)
-        iconMatrix.setScale(iconSize / 24f, iconSize / 24f)
-        iconMatrix.postTranslate(left, centerY - iconSize / 2f)
-        iconPath.transform(iconMatrix)
-        fill.color = color
-        canvas.drawPath(iconPath, fill)
-        paint.textAlign = Paint.Align.LEFT
-        val fm = fmBuf.also { paint.getFontMetrics(it) }
-        canvas.drawText(curText, left + iconSize + gap, centerY - (fm.ascent + fm.descent) / 2f, paint)
-    }
     private val iconMatrix = Matrix()
     private val iconPath = Path()
     private val oval = RectF()
@@ -729,12 +711,9 @@ internal class ThermostatDialView(
                 drawInfo(canvas, stateLabel, labelColor, null, cur, ctx.theme.primaryTextColor)
                 return
             }
-            // ha-state-control-climate-temperature with no target: the state big (36 px) in the middle, the current
-            // temperature (16 px / 500, primary color) 49 px under it, no label above.
-            offPaint.color = ctx.theme.primaryTextColor
-            val fm = fmBuf.also { offPaint.getFontMetrics(it) }
-            canvas.drawText(stateLabel, cx, cy - (fm.ascent + fm.descent) / 2f - 1.6f * dp, offPaint)
-            if (cur != null && showCurrentInDial) drawCurrent(canvas, cur, ctx.theme.primaryTextColor, offCurPaint, 16f * dp, cy + 48.8f * dp)
+            // ha-state-control-climate-temperature with no target: an empty label, the state (`.primary-state`, 36 px at
+            // every size) and the current temperature, in the info's column as any other.
+            drawInfo(canvas, "", ctx.theme.primaryTextColor, Primary.STATE, cur, ctx.theme.primaryTextColor)
             return
         }
         val tint = actionTint ?: ctx.theme.primaryTextColor
@@ -765,7 +744,8 @@ internal class ThermostatDialView(
         arc(canvas, from, to, CardSurface.withAlpha(color, 0.5f))
     }
 
-    private enum class Primary { SINGLE, RANGE }
+    /** What the info's middle line holds: the target, the two ends of a range, or the state (`.primary-state`). */
+    private enum class Primary { SINGLE, RANGE, STATE }
 
     /** Sets the texts' sizes for the dial's size class (`state-control-circular-slider-style`), once per class. */
     private fun sizeTexts() {
@@ -798,25 +778,31 @@ internal class ThermostatDialView(
      * HA's `.info`: the label, the target (or the two ends of a range) and the current temperature, each a block, the
      * size class's gap between them, centered on the dial (`.container.md .info { margin-top: 12px }` and the slider's
      * `margin-bottom: -16px` below the large size). The label and the current-temperature line keep their
-     * `min-height` when empty.
+     * `min-height: 1.5em` when empty, where a line of text is `--ha-line-height-normal` (1.6) tall.
      */
     private fun drawInfo(canvas: Canvas, label: String, labelColor: Int, primary: Primary?, cur: Double?, curColor: Int) {
         val sc = sizeClass
         val size = minOf(width, height).toFloat()
         val infoLine = 1.6f * labelPaint.textSize
+        val emptyLine = 1.5f * labelPaint.textSize
         val bigLine = 1.12f * bigPaint.textSize
+        val stateLine = 1.6f * offPaint.textSize
         val gap = dp * when (sc) { DialSize.LG -> 8f; DialSize.MD -> 6f; DialSize.SM -> 2f; DialSize.XS -> 8f }
         val dialTop = cy - size / 2f
         val regionTop = dialTop + if (sc == DialSize.LG) 0f else 12f * dp
         val regionBottom = dialTop + if (sc == DialSize.LG) size else size - 16f * dp
         val showLabel = sc != DialSize.XS
-        var total = infoLine + (if (primary != null) gap + bigLine else 0f)
-        if (showLabel) total += infoLine + gap
+        val labelH = if (label.isEmpty()) emptyLine else infoLine
+        // A humidity of 0 % is a reading HA shows; a temperature of exactly 0 isn't (`currentTemperature &&`).
+        val curShown = cur != null && (cur != 0.0 || humidifier) && showCurrentInDial
+        val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> bigLine }
+        var total = (if (curShown) infoLine else emptyLine) + (if (primary != null) gap + primaryH else 0f)
+        if (showLabel) total += labelH + gap
         var y = (regionTop + regionBottom) / 2f - total / 2f
         if (showLabel) {
             labelPaint.color = labelColor
             if (label.isNotEmpty()) canvas.drawText(label, cx, lineBaseline(y, infoLine, labelPaint), labelPaint)
-            y += infoLine + gap
+            y += labelH + gap
         }
         when (primary) {
             Primary.SINGLE -> {
@@ -851,10 +837,14 @@ internal class ThermostatDialView(
                 }
                 y += bigLine + gap
             }
+            Primary.STATE -> {
+                offPaint.color = ctx.theme.primaryTextColor
+                canvas.drawText(stateLabel, cx, lineBaseline(y, stateLine, offPaint), offPaint)
+                y += stateLine + gap
+            }
             null -> Unit
         }
-        // A humidity of 0 % is a reading HA shows; a temperature of exactly 0 isn't drawn (as before).
-        if (cur != null && (cur != 0.0 || humidifier) && showCurrentInDial) drawCurrentRow(canvas, cur, curColor, y, infoLine)
+        if (curShown && cur != null) drawCurrentRow(canvas, cur, curColor, y, infoLine)
     }
 
     /**

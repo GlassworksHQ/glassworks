@@ -975,8 +975,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         if (showModes) col.addView(modeBar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(46f)).apply { topMargin = ctx.px(8f) })
         this.steppers = steppers
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // Where it sat in the title row: the column's 12 px padding, 11 px out of it.
-        addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.TOP).apply { rightMargin = ctx.px(12f) - ctx.px(11f) })
+        // `top: 0; right: 0` of ha-card's padding box: the card's own corner, inside its border.
+        addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.TOP))
 
         if (eid != null) {
             bindHoldAction(holdFor(config.raw, eid), eid)
