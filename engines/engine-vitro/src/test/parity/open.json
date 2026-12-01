@@ -80,16 +80,6 @@
   "region": 0.02,
   "reason": "A vertical alert card now draws as HA's: its ha-card is as tall as its content at the top of the two-row cell (hui-alert-card's host is `display: block`, so `height: 100%` has nothing to fill). What's left is the slot's box: HA's hui-alert-card element still fills the 120 px cell around its 103 px card, while Vitro's card view is the card itself (bounds 16.7 px; the pixels and texts match)"
  },
- "s1/s-button-entity-unset": {
-  "owner": "#799",
-  "issue": "#1035",
-  "pixel": 0.0542,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.32,
-  "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.32 > 0.10 at 120,40)"
- },
  "s1/s-button-show_icon-false": {
   "owner": "#799",
   "issue": "#1045",
