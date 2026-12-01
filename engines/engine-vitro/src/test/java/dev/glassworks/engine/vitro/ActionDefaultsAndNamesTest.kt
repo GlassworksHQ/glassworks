@@ -208,7 +208,8 @@ class ActionDefaultsAndNamesTest {
 
         val whole = name.paint.measureText(nameText)
         assertTrue(whole > 0f)
-        val narrow = (whole * 0.75f).toInt() + bar.paddingLeft + bar.paddingRight
+        // A footer that ends halfway through the name, its end padding included.
+        val narrow = bar.paddingLeft + (whole / 2f).toInt()
         layOut(narrow)
         assertEquals(bar.paddingLeft, name.left)
         assertTrue("the name keeps its whole width: ${name.width} < $whole", name.width >= whole.toInt())

@@ -112,6 +112,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro no longer draws a picture entity card's state over a long name.** With Vitro on, a narrow picture entity
+  card whose name doesn't fit next to its state now shows the name cut at the card's edge and leaves the state out
+  of view, as Home Assistant does, instead of shortening the name with "…" under the state.
 - **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
   than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
   and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home
