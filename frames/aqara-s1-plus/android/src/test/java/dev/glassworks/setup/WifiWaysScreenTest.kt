@@ -293,8 +293,33 @@ class WifiWaysScreenTest {
         }
     }
 
+    @Test fun expiredBluetoothShowsRestartActionAndTimedOutHint() {
+        val expired = ImprovFacts(expired = true)
+        val asked = mutableListOf<WifiStep.Action>()
+        // Hotspot available: hotspot leads with a quiet timeout hint, and Other ways offers Restart Bluetooth.
+        val hs = screen(expired, offer)
+        hs.onImprovAction = { asked += it }
+        assertTrue(texts(hs).toString(), texts(hs).any { "timed out" in it })
+        button(hs, LINK).performClick()
+        relayout(hs)
+        button(hs, "Restart Bluetooth").performClick()
+        assertEquals(listOf(WifiStep.Action.START), asked)
+        // No hotspot (Wi-Fi off): Bluetooth tile leads with timed out title and Restart Bluetooth button.
+        val bt = screen(expired, wifiOff)
+        bt.onImprovAction = { asked += it }
+        assertTrue(texts(bt).toString(), "Bluetooth setup timed out" in texts(bt))
+        button(bt, "Restart Bluetooth").performClick()
+        assertEquals(listOf(WifiStep.Action.START, WifiStep.Action.START), asked)
+    }
+
+    @Test fun authorizedShowsLiveCountdownInCardLabel() {
+        val allowed = btOn.copy(state = ImprovState.AUTHORIZED, authLeftMs = 119_001)
+        val s = screen(allowed, offer)
+        assertTrue(texts(s).toString(), texts(s).any { it.contains("allowed for 2:00", ignoreCase = true) })
+    }
+
     private companion object {
-        const val LINK = "Other ways to set up ›"
+        const val LINK = "Other ways to connect ›"
     }
 
     @Test fun fitsTheS1() = fits("S1") { TestFrames.s1() }

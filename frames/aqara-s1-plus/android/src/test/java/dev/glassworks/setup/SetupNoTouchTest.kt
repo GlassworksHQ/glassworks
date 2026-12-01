@@ -95,8 +95,8 @@ class SetupNoTouchTest {
     @Test fun signedInTheHomeAssistantStepWaitsForHomeAssistantInsteadOfTheCode() {
         val s = screen(SetupFlow.HA, theMirror(), done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN), signedIn = true)
         val texts = shown(s).map { it.first }
-        assertTrue(texts.toString(), "Waiting for Home Assistant to add it…" in texts)
-        assertTrue(texts.toString(), texts.any { "Devices & services" in it && "discovered" in it && "re-authenticate" in it })
+        assertTrue(texts.toString(), "Waiting for Home Assistant…" in texts)
+        assertTrue(texts.toString(), texts.any { "Devices & services" in it && "Discovered" in it && "re-authenticate" in it })
         assertTrue(texts.toString(), "Scan to set it up" !in texts)
         assertTrue("the address stays, for a second computer: $texts", texts.any { "http://$ip:8099/setup" in it })
         assertTrue("no QR code", views(s).none { it is ImageView && it.isShown && it.drawable is BitmapDrawable })

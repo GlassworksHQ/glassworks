@@ -57,12 +57,12 @@ class RadioSetupScreen(
         }
         when (phase) {
             Phase.CHOOSE, Phase.APPLYING -> {
-                card.title("What should the radio do?")
+                card.title("Choose a radio mode")
                 card.body(null)
                 card.content(picker)
                 picker.isEnabled = phase == Phase.CHOOSE
                 when {
-                    phase == Phase.APPLYING -> card.status("Starting the radio…", SetupCard.Tone.AMBER)
+                    phase == Phase.APPLYING -> card.status("Starting radio…", SetupCard.Tone.AMBER)
                     problem != null -> card.status(problem, SetupCard.Tone.ROSE)
                     else -> card.status(null)
                 }
@@ -76,7 +76,7 @@ class RadioSetupScreen(
                 card.content(followUp)
                 card.tightButtons()
                 card.primary("Continue") { finish() }
-                card.secondary("Change the mode") {
+                card.secondary("Change mode") {
                     phase = Phase.CHOOSE
                     // Live only: the step stays until a mode is applied and its card closed. A preview's
                     // tap must not end the live step (verifier 6d0f2cd7).
@@ -132,7 +132,7 @@ class RadioSetupScreen(
     companion object {
         /** RadioDefinition.setMode waits up to 25 s for the controller; past this, setup says so. */
         const val BUDGET_MS = 30_000L
-        const val DIDNT_ANSWER = "The radio didn't answer. Try again, or turn it off on Panes."
+        const val DIDNT_ANSWER = "The radio didn't respond. Try again, or turn it off in the Panes step."
         const val PREVIEW_INERT = "Nothing changes in a preview."
     }
 }

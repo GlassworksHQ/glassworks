@@ -28,9 +28,9 @@ class SetupHaOrderTest {
     private val s1 = mapOf(
         "neither" to Triple(SetupFlow.SIGNIN, "Home Assistant · Sign in", "Scan to sign in"),
         "neither-page-loading" to Triple(SetupFlow.SIGNIN, "Home Assistant · Sign in", "Scan to sign in"),
-        "signed-in-not-added" to Triple(SetupFlow.HA, "Home Assistant · Add it", "Add it in Home Assistant"),
+        "signed-in-not-added" to Triple(SetupFlow.HA, "Home Assistant · Add panel", "Add to Home Assistant"),
         "added-not-signed-in" to Triple(SetupFlow.SIGNIN, "Home Assistant · Sign in", "Scan to sign in"),
-        "both" to Triple(SetupFlow.PANES, "Panes · Choose", "What should it do?"),
+        "both" to Triple(SetupFlow.PANES, "Panes · Choose", "Choose your panes"),
         "moved" to Triple(SetupFlow.SIGNIN, "Home Assistant · Sign in", "Scan to sign in"),
         "not-found" to Triple(SetupFlow.SIGNIN, "Home Assistant · Sign in", "Find Home Assistant"),
     )
@@ -59,7 +59,7 @@ class SetupHaOrderTest {
             val decided = SetupState.decide(HaOrderCases.inputs(i, f.input))
             assertEquals(name, step, decided.step)
             val rows = views(s).filterIsInstance<GroupedRail>().single().rows
-            assertEquals("$name: the order", listOf("Sign in", "Add it"), rows.filter { it.group == SetupFlow.HA }.map { it.title })
+            assertEquals("$name: the order", listOf("Sign in", "Add panel"), rows.filter { it.group == SetupFlow.HA }.map { it.title })
             assertEquals("$name: one marker, on the current step", listOf(step), rows.filter { it.mark == GroupedRail.Mark.CURRENT }.map { it.id })
             val marks = rows.filter { it.group == SetupFlow.HA }.associate { it.id to it.mark }
             for (id in listOf(SetupFlow.SIGNIN, SetupFlow.HA)) {
@@ -78,7 +78,7 @@ class SetupHaOrderTest {
         // Home Assistant added the panel first: Add it is done but Panes isn't open yet, so Continue returns to Sign in.
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
-        views(s).first { it.contentDescription == "Add it" && it.isClickable }.performClick()
+        views(s).first { it.contentDescription == "Add panel" && it.isClickable }.performClick()
         assertEquals(true, "Added to Home Assistant" in texts(s))
         views(s).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "Continue" }.performClick()
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))

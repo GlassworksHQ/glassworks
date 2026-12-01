@@ -15,7 +15,7 @@ package dev.glassworks.setup
 object WifiWays {
     enum class Way { IMPROV, HOTSPOT, MANUAL }
 
-    /** [lead] fills the card; [others] wait behind "Other ways to set up ›", in this order. */
+    /** [lead] fills the card; [others] wait behind "Other ways to connect ›", in this order. */
     data class Plan(val lead: Way, val others: List<Way>)
 
     /**

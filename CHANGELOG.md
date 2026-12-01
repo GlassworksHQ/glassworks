@@ -50,6 +50,10 @@ The panel keeps its Home Assistant device, entity IDs, and settings.
 - **Softer chimes, Energy-ready wall base, and smoother Kiln.** Voice wake and timers play gentler chimes, the wall
   base's *Base energy* sensor now reports in `Wh` for Home Assistant's Energy dashboard, and Kiln has cleaner
   navigation, resume support, and always installs the newest release.
+- **Warmer, clearer first-boot onboarding.** Rewrote the setup screens across Wi-Fi, Home Assistant sign-in and
+  adoption, pane selection, radio setup, automatic updates, and the first-run settings hint with friendlier wording,
+  concrete Home Assistant steps, a live countdown while Bluetooth Wi-Fi setup is allowed, and a clear restart prompt
+  when Bluetooth setup times out.
 
 ### Fixed
 - **First-try sign-in and simpler addresses.** Bare addresses (`192.0.2.10`, `homeassistant.local`) and standard

@@ -17,7 +17,7 @@ object HotspotStep {
 
     /** The one action. [OPEN] asks for the hotspot, [ALLOW] asks Android for the permission first. */
     enum class Action(val label: String) {
-        OPEN("Set up from a phone"), ALLOW("Allow"), STOP("Close it"), RETRY("Try again"),
+        OPEN("Set up from a phone"), ALLOW("Allow"), STOP("Close setup Wi-Fi"), RETRY("Try again"),
         /** The radio is off and the panel can't turn it on: Android's Wi-Fi panel or settings. */
         WIFI_SETTINGS("Turn on Wi-Fi"),
     }
@@ -50,22 +50,22 @@ object HotspotStep {
             label = label(view),
             title = "Open the setup page",
             // The address on its own line, as on the join card; the network stays written for a second phone.
-            body = "Scan it on the phone, or open\n$setupUrl\nWi-Fi “${view.network.ssid}”\nPassword ${view.network.passphrase}",
+            body = "Scan with your phone, or open\n$setupUrl\nWi-Fi “${view.network.ssid}”\nPassword ${view.network.passphrase}",
             qr = setupUrl,
             action = Action.STOP,
         ) else Card(
             label = label(view),
             title = "Join the panel's Wi-Fi",
             // Short lines that fit beside the QR code; the address alone on one, as Android would break it at a dot.
-            body = "Scan it with a phone, then open\n" + (setupUrl ?: "the address that shows here") +
+            body = "Scan with your phone, then open\n" + (setupUrl ?: "the address that shows here") +
                 "\nWi-Fi “${view.network.ssid}”\nPassword ${view.network.passphrase}",
             qr = view.network.qrText(),
             action = Action.STOP,
         )
         SetupHotspot.View.Starting -> Card(
-            title = "Starting the setup Wi-Fi…",
-            body = "Join it from your phone to finish setup. The QR code will appear here in a few seconds.",
-            waiting = "Looking for Wi-Fi networks, then opening it…",
+            title = "Starting setup Wi-Fi…",
+            body = "Join this temporary network from your phone to send your home Wi-Fi. A QR code will appear in a few seconds.",
+            waiting = "Scanning nearby Wi-Fi networks…",
             action = Action.STOP,
         )
         is SetupHotspot.View.Off -> when {
@@ -80,11 +80,11 @@ object HotspotStep {
             view.error == HotspotFailure.WIFI_OFF -> Card(status = view.error.text, tone = Tone.ROSE, action = Action.WIFI_SETTINGS)
             view.error != null && view.error != HotspotFailure.NO_PERMISSION -> Card(status = view.error.text, tone = Tone.ROSE, action = Action.RETRY)
             view.stopped == Stop.ANDROID -> Card(
-                status = "Android closed the setup Wi-Fi because no device joined for a while. It will open again if Wi-Fi stays disconnected.",
+                status = "Android closed the setup Wi-Fi because no device joined. It will reopen if Wi-Fi stays disconnected.",
                 action = Action.OPEN,
             )
             view.stopped == Stop.TIMED_OUT -> Card(
-                status = "The setup Wi-Fi closed after 15 minutes, and the panel is trying your Wi-Fi again.", action = Action.OPEN,
+                status = "The setup Wi-Fi closed after 15 minutes. The panel is checking for your Wi-Fi again.", action = Action.OPEN,
             )
             else -> Card(action = Action.OPEN)
         }
