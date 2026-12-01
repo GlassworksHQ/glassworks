@@ -192,8 +192,10 @@ class DeviceParityRun {
                 if (engine == "web" && last.has("dark") && !last.isNull("dark") && last.optBoolean("dark") != dark) continue
                 // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
                 // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
+                // Nor while a card's card-mod styles haven't landed (cardModPending): until then the card stands in its
+                // plain look, a pinned one in the flow, and can hold still meanwhile.
                 // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
-                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending").map { last.optInt(it) }
+                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending").map { last.optInt(it) }
                 if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
                 if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                 // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a

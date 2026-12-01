@@ -474,7 +474,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     init {
         // `ha-card::before { inset: 0 }`: the padding box, inside the card's border.
-        val border = (ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
+        val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
         wash.cornerRadius = (ctx.theme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
         addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
         val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "more-info")
