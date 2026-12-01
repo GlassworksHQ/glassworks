@@ -212,7 +212,7 @@ class EntityRowControlsTest {
         assertTrue(EntityRowControls.showsSlider(n("number", "mode" to "auto", "min" to 1, "max" to 5, "step" to 1)))
         assertFalse("more than 256 steps", EntityRowControls.showsSlider(n("number", "mode" to "auto", "min" to 0, "max" to 1000, "step" to 1)))
         assertFalse(EntityRowControls.showsSlider(n("number", "mode" to "box")))
-        // Chrome's number input: digits of min/max (a sign counts), a point and the decimals.
+        // A number input's columns: digits of min/max (a sign counts), a point and the decimals.
         assertEquals(4, EntityRowControls.inputChars(n("number", "min" to 10, "max" to 25, "step" to 0.5)))
         assertEquals(3, EntityRowControls.inputChars(n("number", "min" to 0, "max" to 120, "step" to 5)))
         assertEquals(4, EntityRowControls.inputChars(n("number", "min" to 0, "max" to 1000, "step" to 1)))
@@ -222,6 +222,18 @@ class EntityRowControlsTest {
         assertEquals("15", EntityRowControls.jsNumberText(15.0))
         assertEquals("-1.25", EntityRowControls.jsNumberText(-1.25))
         assertEquals("NaN", EntityRowControls.jsNumberText(Double.NaN))
+    }
+
+    @Test fun numberBoxIsAsWideAsGeckoViewMakesIt() {
+        // The device run's GeckoView fields (entities-number, Roboto 14 px, 1 px a CSS px here): 16 + input + unit + 16,
+        // with no spin-button gap. Roboto's column is its xAvgCharWidth, 1159 of 2048 units (the "0" is 1150).
+        val column = 1159f / 2048f * 14f
+        fun field(chars: Int, unit: Float) = 16f + EntityRowControls.geckoInputWidthPx(chars, column, 1f) + unit + 16f
+        val degC = 14.342f; val min = 23.393f // Roboto's advances of "°C" and "min" at 14 px
+        assertEquals(90.67f, field(4, degC), 1f) // 16.5 °C, 10–25 step 0.5
+        assertEquals(91.33f, field(3, min), 1f) // 15 min, 0–120 step 5
+        assertEquals(76.0f, field(4, 0f), 1f) // 250, 0–1000, no unit
+        assertEquals(106.67f, field(6, degC), 1f) // -1.25 °C, -10–10 step 0.25
     }
 
     // ---- dropdowns ----
