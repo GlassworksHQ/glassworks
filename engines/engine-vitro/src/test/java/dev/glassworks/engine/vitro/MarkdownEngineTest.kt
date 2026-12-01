@@ -399,15 +399,15 @@ class MarkdownEngineTest {
     }
 
     @Test
-    fun bulletsArePaintedSymbolsHangingBeforeTheText() {
-        // Chromium paints disc / circle / square as shapes sized from the font's ascent, hanging `2a/3 + 8` px
-        // before the item; ordered lists keep their number text.
+    fun bulletsArePaintedShapesHangingBeforeTheText() {
+        // GeckoView paints disc / circle / square as shapes 0.8 × ascent / 2 across, half an em before the item;
+        // ordered lists keep their number text.
         val view = MarkdownCardView(context(), card("""{"type": "markdown", "content": "- a\n  - b\n\n1. c"}"""))
         val symbols = view.body.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MdListSymbol>()
         assertEquals(2, symbols.size)
         val dp = activity.resources.displayMetrics.density
-        val ascent = -android.graphics.Paint().apply { textSize = 14f; typeface = android.graphics.Typeface.DEFAULT }.fontMetrics.ascent
-        assertEquals((((Math.round(ascent) * 2 / 3) + 8) * dp).toInt().toFloat(), symbols[0].boxWidth.toFloat(), 1f)
+        val ascent = kotlin.math.ceil(-android.graphics.Paint().apply { textSize = 14f * dp; typeface = android.graphics.Typeface.DEFAULT }.fontMetrics.ascent - 1f / 64f)
+        assertEquals(kotlin.math.ceil(0.4f * ascent + 7f * dp), symbols[0].boxWidth.toFloat(), 1f)
         assertTrue(view.body.all().filterIsInstance<TextView>().any { it.text.toString() == "1." })
         assertTrue(view.body.all().filterIsInstance<TextView>().none { it.text.toString() == "•" })
     }
@@ -544,15 +544,19 @@ class MarkdownEngineTest {
         for (dp in listOf(1.5f, 2f)) {
             assertEquals(47f * dp, span.above(59.375f * dp, 15.625f * dp, 51.2f * dp, dp), 1e-3f)
             assertEquals(18f * dp, span.above(22.27f * dp, 5.86f * dp, 21.6f * dp, dp), 1e-3f)
-            // `normal` is the rounded ascent and descent: 28 px for 24 px Roboto, so no leading at all.
-            assertEquals(28f * dp, span.normalLineHeight(22.27f * dp, 5.86f * dp, 0f, dp), 1e-3f)
+            // `normal` is GeckoView's (the panels' engine): Android's Roboto's 1.32 em typo line, rounded to a device
+            // px, over FreeType's rounded-out 0.928 + 0.244 em: 47 px at 1.5x for 24 px Roboto, the glyphs 2 px down.
+            val normal = span.normalLine(22.27f * dp, 5.86f * dp, 24f * dp)
+            assertEquals(if (dp == 1.5f) 47f else 63f, normal[0], 1e-3f)
+            assertEquals(if (dp == 1.5f) 34f + 2f else 45f + 3f, normal[1], 1e-3f)
         }
     }
 
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real font metrics
     fun normalLineHeightIsTheFontsOwn() {
-        // `line-height: normal` (HA's headings) is the drawn font's ascent + descent: Inter's 1.21 em, not Roboto's 1.17.
+        // `line-height: normal` (HA's headings) is the drawn font's own: Inter's 1.21 em typo line (or its rounded
+        // ascent + descent, when taller), as GeckoView takes it.
         val ctx = context()
         val cfg = card(
             """{"type": "markdown", "content": "# Hi\nplain",
@@ -572,9 +576,7 @@ class MarkdownEngineTest {
         val fm = paint.fontMetrics
         val own = fm.descent - fm.ascent + fm.leading
         assertTrue("Inter's normal line is taller than Roboto's: $own", own > 40f * ctx.dp * 1.19f)
-        // Its ascent and descent each rounded to whole CSS px, as Blink takes them.
-        val dp = ctx.dp
-        assertEquals(Math.round((Math.round(-fm.ascent / dp) + Math.round(fm.descent / dp) + Math.round(fm.leading / dp)) * dp), h1.height)
+        assertEquals(dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, paint.textSize)[0].toInt(), h1.height)
     }
 
     @Test

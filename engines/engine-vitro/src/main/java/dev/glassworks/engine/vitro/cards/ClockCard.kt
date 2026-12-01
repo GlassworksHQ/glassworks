@@ -295,13 +295,79 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
     /**
      * One line of the date: `.date { overflow: hidden; white-space: nowrap; text-align: center }` around HA's
-     * `ha-marquee-text`. A line that fits is centered. A longer one scrolls in HA, and rests with its end at the box's
-     * end and its start cut off (the large clock's "onday November 23"): Vitro draws that resting position, without
-     * the scroll. The box is the font's normal line height, the line box (`line-height: 1.1`) at its bottom.
+     * `ha-marquee-text` (`speed="10" pause-duration="1500"`). A line that fits is centered. A longer one starts at the
+     * box's start (an inline box too long for its line is start-aligned) and scrolls as the marquee does: left at
+     * 10 CSS px a second until its end meets the box's end, a 1.5 s pause, back to the start, a pause, and again.
+     * The box is the font's normal line height, the line box (`line-height: 1.1`) at its bottom.
      */
     private class DateLine(context: Context, val text: TextView) : ViewGroup(context) {
+        private val dp = context.resources.displayMetrics.density
+
+        /** How far the text has moved left, in device px (the marquee's `-_position`), and where it's heading. */
+        private var offset = 0f
+        private var maxOffset = 0
+        private var leftward = true
+        private var lastFrame = 0L
+        private var pausedUntil = 0L
+
+        private val frame = Runnable { step() }
+
         init {
             addView(text)
+        }
+
+        /** HA's `_animate`: one frame of the scroll, at the marquee's 10 px a second, pausing at either end. */
+        private fun step() {
+            // Hidden (a cached tab behind another): no frames; shown again, it carries on from where it was.
+            if (!isAttachedToWindow || !isShown || maxOffset <= 0) return
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now < pausedUntil) {
+                lastFrame = 0L
+                postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+                return
+            }
+            val dt = if (lastFrame == 0L) 1f / 60f else ((now - lastFrame) / 1000f).coerceAtMost(0.1f)
+            lastFrame = now
+            val px = SPEED * dp * dt
+            var reachedEnd = false
+            if (leftward) {
+                offset += px
+                if (offset >= maxOffset) { offset = maxOffset.toFloat(); leftward = false; reachedEnd = true }
+            } else {
+                offset -= px
+                if (offset <= 0f) { offset = 0f; leftward = true; reachedEnd = true }
+            }
+            text.translationX = -offset
+            if (reachedEnd) pausedUntil = now + PAUSE_MS
+            postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+        }
+
+        /** HA's `_setupAnimation`: back to the start, and scrolling when the text is wider than its box. */
+        private fun restart() {
+            removeCallbacks(frame)
+            offset = 0f
+            leftward = true
+            lastFrame = 0L
+            pausedUntil = 0L
+            text.translationX = 0f
+            if (isAttachedToWindow && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            restart()
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(frame)
+            super.onDetachedFromWindow()
+        }
+
+        override fun onVisibilityChanged(changedView: View, visibility: Int) {
+            super.onVisibilityChanged(changedView, visibility)
+            removeCallbacks(frame)
+            lastFrame = 0L
+            if (isAttachedToWindow && isShown && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
         }
 
         // `overflow: hidden`: the line is cut at the box (clipChildren only cuts a child at its own bounds).
@@ -323,9 +389,29 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
             val tw = text.measuredWidth
-            val x = if (tw <= w) (w - tw) / 2 else w - tw
+            val x = if (tw <= w) (w - tw) / 2 else 0
             val y = (b - t) - text.measuredHeight
             text.layout(x, y, x + tw, y + text.measuredHeight)
+            // The marquee measures again when its text changes (once a minute at most, the date's own pace).
+            val max = (tw - w).coerceAtLeast(0)
+            if (max != maxOffset || changed) {
+                maxOffset = max
+                restart()
+            }
+        }
+
+        private companion object {
+            /** `speed="10"`: CSS px a second. */
+            const val SPEED = 10f
+
+            /** `pause-duration="1500"`. */
+            const val PAUSE_MS = 1500L
+
+            /**
+             * Each frame asks for the next with a short delay: still one step per frame on a 60 Hz panel, and never a
+             * frame already due, so code that runs the main looper until it's idle (a screenshot's settle) finishes.
+             */
+            const val FRAME_DELAY_MS = 10L
         }
     }
 

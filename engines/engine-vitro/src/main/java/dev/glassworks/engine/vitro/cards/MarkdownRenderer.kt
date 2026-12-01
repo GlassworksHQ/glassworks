@@ -377,6 +377,67 @@ class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run) : Line
         }
 
         /**
+         * `line-height: normal` as GeckoView, the panels' web engine, lays it out (gfxFT2FontBase::InitMetrics and
+         * nsLayoutUtils' normal line height): the font's ascent and descent as FreeType gives them, rounded out to whole
+         * device px (or its OS/2 typo ones, rounded, when the font sets USE_TYPO_METRICS), and a line as tall as the
+         * OS/2 typo ascent + descent + gap, or those two when they're taller, rounded to a device px. The leading is
+         * split evenly around them. HA's headings (`h1`…`h6 { line-height: initial }`) are the case that shows it.
+         *
+         * Android's Roboto (2.138) has a 1.32 em typo line (2146 + 555 units of 2048), well over its 1.17 em hhea
+         * ascent + descent, which is what Blink takes: a 28 px h1 is 37 CSS px in GeckoView, not Blink's 33. Inter,
+         * which Vitro bundles, has typo = hhea and USE_TYPO_METRICS. Another face is taken at its own hhea, as typo.
+         * [ascent] and [descent] are the face's (Android's are its hhea), [sizePx] its size, all in device px.
+         * Returns the line's height and how far it reaches above the baseline, in device px.
+         */
+        fun normalLine(ascent: Float, descent: Float, sizePx: Float): FloatArray {
+            val face = GECKO_FACES.firstOrNull { sizePx > 0f && kotlin.math.abs(ascent / sizePx - it.hheaAscent) < 0.003f }
+            // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
+            // 64th of a pixel over a whole one is that whole one).
+            fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
+            val a: Int
+            val d: Int
+            val typo: Float
+            if (face == null) {
+                a = out(ascent)
+                d = out(descent)
+                typo = ascent + descent
+            } else {
+                a = if (face.useTypo) (face.typoAscent * sizePx).roundToInt() else out(ascent)
+                d = if (face.useTypo) (face.typoDescent * sizePx).roundToInt() else out(descent)
+                typo = face.typoLine * sizePx
+            }
+            val line = kotlin.math.floor(max(typo, (a + d).toFloat()) + 0.5f)
+            return floatArrayOf(line, a + (line - a - d) / 2f)
+        }
+
+        /**
+         * How far a line box of [lineHeight] device px reaches above its baseline in GeckoView: the face's ascent and
+         * descent as FreeType rounds them out (see [normalLine]), the leading split evenly around them, unrounded. The
+         * baseline lands on the device px nearest the line's top plus this. For HA's 16 px title on its 25.6 px line at
+         * 1.5x: 23 + (38.4 - 29) / 2 = 27.7, so 28 px down, where Blink's whole-CSS-px split ([above]) gives 27.
+         */
+        fun geckoAbove(ascent: Float, descent: Float, sizePx: Float, lineHeight: Float): Float {
+            val face = GECKO_FACES.firstOrNull { sizePx > 0f && kotlin.math.abs(ascent / sizePx - it.hheaAscent) < 0.003f }
+            fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
+            val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
+            val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
+            return a + (lineHeight - a - d) / 2f
+        }
+
+        /** A face's metrics in em (units over unitsPerEm), as GeckoView reads them from its tables. */
+        private class GeckoFace(val hheaAscent: Float, val typoAscent: Float, val typoDescent: Float, val typoLine: Float, val useTypo: Boolean)
+
+        private val GECKO_FACES = listOf(
+            // Android 10's /system/fonts/Roboto-*.ttf (2.138): hhea 1900/-500/0, typo 2146/-555/0, no USE_TYPO_METRICS.
+            GeckoFace(1900f / 2048f, 2146f / 2048f, 555f / 2048f, 2701f / 2048f, useTypo = false),
+            // core's inter.ttf: hhea and typo 1984/-494/0, USE_TYPO_METRICS.
+            GeckoFace(1984f / 2048f, 1984f / 2048f, 494f / 2048f, 2478f / 2048f, useTypo = true),
+        )
+
+        /**
+         * (#1300's narrower cousin of the four-argument [geckoAbove] above: FreeType's rounding without the face's typo
+         * metrics, which the button cards were measured with. TODO: fold the two into one.)
+         *
          * [above] as GeckoView lays text out: `nsFontMetrics::MaxAscent` and `MaxDescent` round the font's [ascent] and
          * [descent] up to whole device px, and `nsLineLayout` splits the rest of the [lineHeight] evenly, unrounded (a
          * half px is kept). GeckoView then draws the text with its baseline snapped to the nearest device px, which
@@ -388,10 +449,6 @@ class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run) : Line
             val d = kotlin.math.ceil(descent)
             return (lineHeight - a - d) / 2f + a
         }
-
-        /** `line-height: normal` in device px: the font's ascent, descent and line gap, each rounded to whole CSS px. */
-        fun normalLineHeight(ascent: Float, descent: Float, gap: Float, dp: Float): Float =
-            ((ascent / dp).roundToInt() + (descent / dp).roundToInt() + (gap / dp).roundToInt()) * dp
     }
 }
 
@@ -914,7 +971,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val frame = FrameLayout(ctx.context).apply { clipChildren = false; clipToPadding = false }
         frame.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         if (!s.listStyleNone && !ordered) {
-            // Disc, circle, square: Chromium paints a shape, not the bullet character ([MdListSymbol]).
+            // Disc, circle, square: GeckoView paints a shape, not the bullet character ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
             val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, typefaceFor(s), s.fontSize * dp, dp)
             frame.addView(symbol, FrameLayout.LayoutParams(symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = -symbol.boxWidth })
@@ -1243,9 +1300,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 
     /** The CSS inline box of text in style [s]: its line height split evenly around the glyphs. */
     private fun lineBox(s: MdStyle, start: Int, end: Int): CssLineBoxSpan.Run {
-        val (ascent, descent, gap) = fontMetrics(s)
-        val lh = s.lineHeightPx(dp, CssLineBoxSpan.normalLineHeight(ascent, descent, gap, dp))
-        val above = CssLineBoxSpan.above(ascent, descent, lh, dp)
+        val (ascent, descent, _) = fontMetrics(s)
+        val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp) else null
+        val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
+        val above = normal?.get(1) ?: CssLineBoxSpan.above(ascent, descent, lh, dp)
         return CssLineBoxSpan.Run(start, end, above, lh - above)
     }
 
@@ -1281,8 +1339,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
             val fm = p.fontMetrics
-            val lh = s.lineHeightPx(dp, CssLineBoxSpan.normalLineHeight(-fm.ascent, fm.descent, fm.leading, dp))
-            val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)
+            val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize) else null
+            val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
+            val above = normal?.get(1) ?: CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)
             val strut = CssLineBoxSpan.Run(0, 0, above, lh - above)
             val sb = SpannableStringBuilder(text)
             sb.setSpan(CssLineBoxSpan(emptyList(), strut), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
@@ -1327,9 +1386,11 @@ object MdFonts {
 }
 
 /**
- * A `disc` / `circle` / `square` list marker as Chromium paints it (`ListMarker`'s symbol geometry): with the font's
- * whole-pixel ascent `a` and `o = 2a/3` (integer division), a `(o + 1) / 2` px shape whose box starts `o + 8` px before
- * the content, 1 px in, `3 (a - o) / 2` px below the top of the first line's ascent. A circle is a 1 px outline.
+ * A `disc` / `circle` / `square` list marker as GeckoView, the panels' web engine, paints it: a shape, not the
+ * bullet character (Roboto's "•" is half its size). With the font's ascent `a` as GeckoView takes it (FreeType's,
+ * rounded up to a device px), the shape is `0.8 a / 2` across, its bottom `a / 8` above the first line's baseline, and
+ * half an em of the item's font between it and the content. A circle is a 1 px outline. Measured on the device run
+ * (API 29, 14 px Roboto at 1.5x): an 8 px disc, 2.5 px over the baseline, 10.5 px before the text.
  */
 class MdListSymbol(
     context: Context,
@@ -1341,16 +1402,19 @@ class MdListSymbol(
     textSizePx: Float,
     private val dp: Float,
 ) : View(context) {
-    private val ascent: Int
-    private val offset: Int
+    private val ascent: Float
+    private val size: Float
+    private val gap: Float
+
     /** The marker box's width in device px: it hangs this far before the content. */
     val boxWidth: Int
 
     init {
-        val p = Paint().apply { cssTypeface = typeface; textSize = textSizePx / dp }
-        ascent = (-p.fontMetrics.ascent).roundToInt()
-        offset = ascent * 2 / 3
-        boxWidth = ((offset + 8) * dp).roundToInt()
+        val p = Paint().apply { cssTypeface = typeface; textSize = textSizePx }
+        ascent = kotlin.math.ceil(-p.fontMetrics.ascent - 1f / 64f)
+        size = max(dp, 0.8f * ascent / 2f)
+        gap = 0.5f * textSizePx
+        boxWidth = kotlin.math.ceil(size + gap).toInt()
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1362,19 +1426,20 @@ class MdListSymbol(
     override fun onDraw(canvas: Canvas) {
         // The content and this view share the list item's frame.
         val baseline = (baselineIn(content) ?: return) + content.top - top
-        val size = (offset + 1) / 2 * dp
-        val left = 1f * dp
-        val top = baseline - ascent * dp + 3 * (ascent - offset) / 2 * dp
+        val right = width - gap
+        val left = right - size
+        val bottom = baseline - ascent / 8f
+        val top = bottom - size
         paint.color = color
         when (kind) {
-            0 -> { paint.style = Paint.Style.FILL; canvas.drawOval(left, top, left + size, top + size, paint) }
+            0 -> { paint.style = Paint.Style.FILL; canvas.drawOval(left, top, right, bottom, paint) }
             1 -> {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = dp
                 val h = dp / 2f
-                canvas.drawOval(left + h, top + h, left + size - h, top + size - h, paint)
+                canvas.drawOval(left + h, top + h, right - h, bottom - h, paint)
             }
-            else -> { paint.style = Paint.Style.FILL; canvas.drawRect(left, top, left + size, top + size, paint) }
+            else -> { paint.style = Paint.Style.FILL; canvas.drawRect(left, top, right, bottom, paint) }
         }
     }
 
