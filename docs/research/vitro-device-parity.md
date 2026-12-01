@@ -271,7 +271,7 @@ draws, read the same way, and nothing else.
 | `m-tile-vertical-light-long-name` at w324: Vitro "pstairs Guest Bedroom…" | The "U" is drawn, a pixel past the line's left edge | Vitro's dump: it kept a character only when its whole advance was inside the clip, where the web keeps one whose middle is | Both sides keep a character whose middle is inside the clip |
 | Tile, glance and entities timestamps: "In 3 hours" extra in Vitro | GeckoView draws it | The web probe: `hui-timestamp-display` renders its text straight into its shadow root, a text node with no parent element, which the probe skipped | The host of a shadow root is the box of a text node in it |
 | `s-mushroom-template-primary-empty` and `-unset`, every width: a card in Vitro, none on the web | HA draws the empty card's 2 px frame in a grid cell that asks for 0 rows | The web probe: it read the cell, 0 px tall | A cell with no height or width while its card draws is read by the card's own box, as the host capture reads it |
-| `view/view-layout-fixed`: 3 tiles in the flow on the web, 2 in Vitro, on one CI run and in 2 of 3 local runs | The pinned tile without its card-mod `position: fixed` | The harness: card-mod is a Lovelace resource on the fake, loaded after the dashboard's config, and a card made before it patches `hui-card` never gets its styles on that load (a panel loads card-mod first, with `extra_module_url`) | The page reports `cardModPending` and the capture waits on it; once card-mod is in, the extension runs card-mod's own `hui-card` hook (`_add_card_mod`) on a card made before it: FIXED_RESULT |
+| `view/view-layout-fixed`: 3 tiles in the flow on the web, 2 in Vitro, on one CI run and in 2 of 3 local runs | The pinned tile without its card-mod `position: fixed` | The harness: card-mod is a Lovelace resource on the fake, loaded after the dashboard's config, and a card made before it patches `hui-card` never gets its styles on that load (a panel loads card-mod first, with `extra_module_url`) | The page reports `cardModPending` and the capture waits on it; once card-mod is in, the extension runs card-mod's own `hui-card` hook (`_add_card_mod`) on a card made before it: 5 runs of 5 drew 2 tiles on both sides |
 
 Two dead ends, kept here so nobody tries them again:
 
@@ -298,7 +298,37 @@ node for the web probe, so a text field's value isn't read on either side.
 
 ### Result
 
-RESULT_TABLE
+Measured on `gw_readout_api29` (API 29 `default` arm64 image, CI's skin, density, heap and time zone), 2026-11-30 and
+12-01: 343 cases (1,107 cards at their widths), the before run from #1199's head and the after run on the merged
+branch, fresh captures each time.
+
+| | Cards matching | Open (listed) | Unlisted failures | Text problems |
+|---|---:|---:|---:|---:|
+| Before | 823 | 250 | 17 | 335 |
+| After | 882 | 192 | 16 | 189 |
+
+58 listed cards and `view/view-layout-fixed` went to match; none that matched before differs. The 16 unlisted
+failures are the same cards before and after (a weblink row's "Help" and "/config" weight, `w672/entities`'s
+"Closed"); they fail on this image and not on CI's, so they're the emulator's, not Vitro's. The rest of the corpus,
+drawn after the change in three shards, flagged 28 more unlisted cards (weight and width of short runs, mostly at
+w672). Those cases drawn again by the before code and by the after code, in the same batches, failed the same 21 on
+both: none is the change's.
+
+`device-known.json` loses only what the fixes account for: a listed check that failed in the before run and passes
+in both after runs, a text check or `cards` (or a width or weight check whose card now fails a text check instead).
+27 entries go and 42 lose a check; ink, shape, region and size entries CI sees stay as they are.
+
+| Fix | Entries dropped | Entries trimmed |
+|---|---:|---:|
+| The space before an ellipsis | 11 (tile and Mushroom lock and vacuum names, `s-glance-show_state-false`, `s-row-text-base`, `w324/s-mushroom-select-layout-horizontal`, `w498/m-mushroom-entity-sensor-long-name`) | 13 text checks (glance, media control) and 19 width or weight checks now named as the text difference they are (Mushroom select, `w324/m-glance-sensor`, `w150/mushroom-template-empty-parts`) |
+| Cut lines, each text in its own clip | 2 (`m-tile-vertical-light-long-name` at 150 and 324) | 4 (entities rows, `mushroom-template-vertical-grid`) |
+| `hui-timestamp-display` | 6 (`tile-timestamp` at every width, `entities-timestamp` at 324 and 672) | 6 (glance timestamps, `entities-timestamp` at 150 and 498) |
+| The card's own box in a 0 px cell | 8 (`s-mushroom-template-primary-empty` and `-unset` at every width) | |
+| card-mod pending | `view/view-layout-fixed` wasn't listed; it matches in 5 runs of 5 | |
+
+Two system overlays covered captures during this work and weren't caught by the run: Android's "System UI isn't
+responding" dialog over every screen of one run, and the "Viewing full screen" hint over a clock card on a fresh
+AVD's first start. Both make a card fail on pixels that aren't either engine's.
 
 ## Transition cases on the device (2026-11-29)
 
