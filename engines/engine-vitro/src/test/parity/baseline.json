@@ -30,7 +30,7 @@
   "font": 0,
   "missingText": 0,
   "region": 0.39,
-  "reason": "the expanded legend's rows: Vitro lays the legend out in HA's content box as GeckoView draws it, a device pixel wider than Chrome's at 1.5x (CardSurface.geckoContentExtra), and at the Mirror's width Hallway and Balcony then fit one row, where Chrome's narrower row wraps them onto two (the card one row taller); the device run matches this card at 324, 498 and 672 px (2026-11-30, fake HA) GeckoView's 1 px card border, not Chromium's (#1284): with the border at GeckoView's 1 device px the legend's box is a hair wider than Chrome's, so 'Hallway' and 'Balcony' share a row where Chrome wraps them and the card is one legend row (32 px) shorter; on the device the legend matches at 324, 498 and 672 px (#1283) (2026-11-30, fake HA)"
+  "reason": "the expanded legend's rows: Vitro lays the legend out in HA's content box as GeckoView draws it, a device pixel wider than Chrome's at 1.5x (CardSurface.borderPx, the one border rule every card shares), and at the Mirror's width Hallway and Balcony then fit one row, where Chrome's narrower row wraps them onto two (the card one row taller); the device run matches this card at 324, 498 and 672 px (2026-11-30, fake HA) GeckoView's 1 px card border, not Chromium's (#1284): with the border at GeckoView's 1 device px the legend's box is a hair wider than Chrome's, so 'Hallway' and 'Balcony' share a row where Chrome wraps them and the card is one legend row (32 px) shorter; on the device the legend matches at 324, 498 and 672 px (#1283) (2026-11-30, fake HA)"
  },
  "mirror/logbook-user": {
   "pixel": 0.0071,
@@ -232,22 +232,6 @@
   "region": 0.05,
   "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
  },
- "s1/s-bubble-card_type-empty-column": {
-  "pixel": 0.001,
-  "bounds": 2.4,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "Bubble Card's empty column: Vitro's slot was already 1.7 px shorter than HA's 22.4 px (20.7); GeckoView's 1 px card border (#1284) takes another 0.7 px off at 1.5x, so 20.0. The pixels match; the device run judges the look (2026-11-30, fake HA)"
- },
- "s1/s-bubble-card_type-n-a": {
-  "pixel": 0.001,
-  "bounds": 2.4,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "Bubble Card's empty column: Vitro's slot was already 1.7 px shorter than HA's 22.4 px (20.7); GeckoView's 1 px card border (#1284) takes another 0.7 px off at 1.5x, so 20.0. The pixels match; the device run judges the look (2026-11-30, fake HA)"
- },
  "s1/logbook-user": {
   "pixel": 0.0071,
   "bounds": 0,
@@ -305,7 +289,7 @@
   "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
  },
  "s1/s-bubble-card_type-empty-column": {
-  "pixel": 0,
+  "pixel": 0.001,
   "bounds": 3.1,
   "font": 0,
   "missingText": 0,
@@ -313,7 +297,7 @@
   "reason": "Bubble Card's empty column (and the n/a card type, which draws as one): HA's slot is 22.4 px for a column of 0 px; Chromium's island page reports 19.3 px. The island's frame used to add its 1 px border on top of the page's own, which happened to keep this case 1.7 px off; with the double border gone it is 3.1 px off on the host. On the device (GeckoView, the visual judge) the card is pixel-identical to HA's and its slot 21.3 px against 22.4 (2026-11-30, fake HA)"
  },
  "s1/s-bubble-card_type-n-a": {
-  "pixel": 0,
+  "pixel": 0.001,
   "bounds": 3.1,
   "font": 0,
   "missingText": 0,

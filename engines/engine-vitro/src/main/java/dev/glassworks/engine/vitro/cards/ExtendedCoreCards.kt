@@ -1419,7 +1419,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * `round(bottom) - round(top)` tall: 81.6 px rows (122.4 device px at 1.5) come out 122 and 123 in turn, not 122
      * each, which put the last rows up to 3 device px above HA's. Gives each header, row and the divider its snapped
      * height (and the divider its margins) from one fractional cursor down the card. A box with another line in it
-     * ("+ 2 more", "No unchecked items") ends the walk: the boxes after it keep their own rounded heights.
+     * ("+ 2 more", "No unchecked items") ends the walk: the boxes after it go back to their own rounded heights, which an
+     * earlier walk over a list without that line may have snapped otherwise.
      */
     private fun snapList() {
         val d = ctx.dp
@@ -1442,7 +1443,11 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             return true
         }
         header(activeHeader)
-        if (!rows(activeBox, activeRowsCss) || completedDivider.visibility != VISIBLE) return
+        if (!rows(activeBox, activeRowsCss)) {
+            roundedCompletedSection()
+            return
+        }
+        if (completedDivider.visibility != VISIBLE) return
         val lp = completedDivider.layoutParams as LinearLayout.LayoutParams
         val above = Math.round(y)
         y += 10f * d
@@ -1457,6 +1462,21 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         header(completedHeader)
         rows(completedBox, doneRowsCss)
+    }
+
+    /** The divider's and the completed header's own rounded sizes, as [snapList] leaves them when its walk ends early. */
+    private fun roundedCompletedSection() {
+        val lp = completedDivider.layoutParams as LinearLayout.LayoutParams
+        val h = ctx.px(1f).coerceAtLeast(1)
+        val m = ctx.px(10f)
+        if (lp.topMargin != m || lp.height != h || lp.bottomMargin != m) {
+            lp.topMargin = m; lp.height = h; lp.bottomMargin = m
+            completedDivider.layoutParams = lp
+        }
+        val px = if (completedHeader.getChildAt(1).visibility == VISIBLE) maxOf(ctx.px(48f), headerPx()) else headerPx()
+        (completedHeader.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let {
+            it.height = px; completedHeader.layoutParams = it
+        }
     }
 
     private fun renderItems() {
@@ -1601,6 +1621,12 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     /** Test hooks: whether the add row shows, and the active box's rows (items plus any "+ N more" line). */
     internal val addRowVisible: Boolean get() = addRow.visibility == VISIBLE
     internal val activeRowCount: Int get() = activeBox.childCount
+
+    /** Test hook: the divider's top margin, height and bottom margin, and the completed header's height, px. */
+    internal val completedSectionPx: List<Int> get() {
+        val lp = completedDivider.layoutParams as LinearLayout.LayoutParams
+        return listOf(lp.topMargin, lp.height, lp.bottomMargin, completedHeader.layoutParams.height)
+    }
     internal fun setItemsForTest(list: List<TodoItem>) {
         items = list
         renderItems()
