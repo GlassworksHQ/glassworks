@@ -4073,30 +4073,36 @@ private class EntityRowLayout(context: android.content.Context, private val endP
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
 class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
     /**
-     * hui-glance-card as measured: the entities card's header (20 / 16 / 24, 24 px title), then items in a
-     * `0 16px 4px` box (16 px on top without a header), each `0 4px` wide with 12 px under it: the name on a 22.4 px
-     * line, the 40 px state badge 8 px above and below, the state (as HA formats it, no tile extras) on 22.4 px.
+     * hui-glance-card (frontend 20261028.5): ha-card's `.card-header` (20 / 16 / 24 px padding, a 24 px title on
+     * 28.8 px lines that wraps, as a block does), then items in a `0 16px 4px` box (16 px on top without a header),
+     * each `0 4px` wide with 12 px under it: the name on a 22.4 px line, the 40 px state badge 8 px above and below,
+     * the state (as HA formats it, no tile extras) on 22.4 px. [GlanceGrid] puts each edge where the browser does.
      */
     init {
         val root = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val title = config.title
-        if (title != null) {
-            root.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-                text = title
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
+        val header = title?.let {
+            cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+                text = it
+                setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(20f + 28.8f + 24f)))
+                lineBox(ctx, this, 24f, 1.2f)
+            }
         }
-        val grid = LinearLayout(ctx.context).apply {
+        if (header != null) root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val showName = config.raw.optBoolean("show_name", true)
+        val showState = config.raw.optBoolean("show_state", true)
+        val showIcon = config.raw.optBoolean("show_icon", true)
+        // Where the grid starts in the browser, device px under the card's content top: under the header's exact
+        // height (its lines are 28.8 px, scaled by the theme's font scale as [lineBox] scales them), or under the 16 px
+        // `.no-header` padding.
+        val grid = GlanceGrid(ctx, showName, showIcon, showState) {
+            if (header != null) (20f + 24f + 28.8f * ctx.theme.fontScale * header.lineCount.coerceAtLeast(1)) * ctx.dp else 16f * ctx.dp
+        }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(4f))
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val showName = config.raw.optBoolean("show_name", true)
-        val showState = config.raw.optBoolean("show_state", true)
-        val showIcon = config.raw.optBoolean("show_icon", true)
         val entities = config.entities().filter { it.isEntity }
         val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceIn(1, 6)
         val line = (22.4f * ctx.dp).roundToInt()
@@ -4115,12 +4121,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     applyHaRipple(this, 8f * ctx.dp, ctx.theme.dark)
                 }
                 val icon = MdiIconView(ctx.context)
-                val name = textView(ctx, 14f, ctx.theme.primaryTextColor).apply {
-                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER
-                }
-                val state = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER
-                }
+                val name = GlanceLine(ctx)
+                val state = GlanceLine(ctx)
                 if (showName) cell.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, line))
                 if (showIcon) cell.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
                     topMargin = ctx.px(16f); bottomMargin = ctx.px(16f)
@@ -4134,6 +4136,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 cell.bindHoldAction(ctx, e.holdAction ?: ActionConfig("more-info"), e.entity)
                 cell.bindDoubleTapAction(ctx, e.doubleTapAction, e.entity)
                 val cellLp = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(12f) }
+                val glanceCell = GlanceGrid.Cell(cellLp, name.takeIf { showName }, icon.takeIf { showIcon }, state.takeIf { showState })
+                grid.cells += glanceCell
                 val cellRipple = cell.background
                 var warned = false
                 // The cell's tap and hold as built, put aside while it warns and given back as they were.
@@ -4148,6 +4152,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 fun warn(missing: Boolean) {
                     if (missing == warned) return
                     warned = missing
+                    glanceCell.warned = missing
                     if (missing) {
                         actionsAside = cell.isClickable to cell.isLongClickable
                         cell.isClickable = false
@@ -4193,6 +4198,118 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             grid.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+}
+
+/**
+ * hui-glance-card's grid of `.entity` items, laid out as the browser lays it: every edge (a 22.4 px line's end, the
+ * badge's, a row's) at its exact position from the card's top, rounded once, so the lines are 34 and 33 device px at
+ * 1.5x, not 34 each, and nothing drifts down a row at a time. [start] is where the grid's first row starts in the
+ * browser, device px under the card's content top (it changes with the header's line count).
+ */
+internal class GlanceGrid(
+    private val ctx: VitroCardContext,
+    private val showName: Boolean,
+    private val showIcon: Boolean,
+    private val showState: Boolean,
+    private val start: () -> Float,
+) : LinearLayout(ctx.context) {
+    /** One item: its layout params in its row, and the views it shows. A [warned] item lays itself out. */
+    class Cell(val lp: LinearLayout.LayoutParams, val name: View?, val icon: View?, val state: View?) {
+        var warned = false
+    }
+
+    val cells = ArrayList<Cell>()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        place()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun place() {
+        val dp = ctx.dp
+        val line = 22.4f * dp
+        var y = start()
+        for (r in 0 until childCount) {
+            val row = getChildAt(r) as? ViewGroup ?: continue
+            val rowCells = cells.filter { c -> (c.name ?: c.icon ?: c.state)?.parent?.parent === row }
+            // The item's edges, top to bottom: the name's line, the badge's 8 px margin and 8 px inside it, the 24 px
+            // icon, the same under it, the state's line and the item's 12 px margin.
+            val nameEnd = y + if (showName) line else 0f
+            val iconTop = nameEnd + if (showIcon) 16f * dp else 0f
+            val iconEnd = iconTop + if (showIcon) 24f * dp else 0f
+            val badgeEnd = iconEnd + if (showIcon) 16f * dp else 0f
+            val stateEnd = badgeEnd + if (showState) line else 0f
+            val end = stateEnd + 12f * dp
+            fun px(f: Float) = Math.round(f)
+            for (c in rowCells) {
+                if (c.warned) {
+                    // A warning lays itself out (8 px all round, centered in its row): the same lines however it came
+                    // to warn, so an entity that goes missing draws what a card built without it draws.
+                    (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(line)
+                    (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(line)
+                    (c.icon?.layoutParams as? LinearLayout.LayoutParams)?.height = px(24f * dp)
+                    continue
+                }
+                (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(nameEnd) - px(y)
+                (c.icon?.layoutParams as? LinearLayout.LayoutParams)?.let {
+                    it.topMargin = px(iconTop) - px(nameEnd)
+                    it.height = px(iconEnd) - px(iconTop)
+                    it.bottomMargin = px(badgeEnd) - px(iconEnd)
+                }
+                (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(stateEnd) - px(badgeEnd)
+                c.lp.bottomMargin = px(end) - px(stateEnd)
+            }
+            // A row of warnings only: each 8 px all round its name, its 24 px icon and its entity id, no margin.
+            y = if (rowCells.any { !it.warned }) {
+                end
+            } else {
+                y + 16f * dp + (if (showName) line else 0f) + (if (showIcon) 24f * dp else 0f) + (if (showState) line else 0f)
+            }
+        }
+    }
+}
+
+/**
+ * One of hui-glance-card's `.entity div` lines: 14 px, centered on one line, `overflow: hidden; text-overflow:
+ * ellipsis`. Where not even its first character fits before the "…" ([EntityRowView.squeezes]), GeckoView drops the
+ * marker: the line is start-aligned, as CSS aligns a line that overflows, and clipped at the div's box, so its first
+ * letters show cut ("Liv" and "21" in a 150 px card's five columns).
+ */
+internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
+    private var squeezed = false
+
+    init {
+        val scaled = ctx.scaledSp(14f)
+        textSize = scaled
+        setTextColor(ctx.theme.primaryTextColor)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
+        includeFontPadding = false
+        maxLines = 1
+        squeeze(false)
+    }
+
+    private fun squeeze(on: Boolean) {
+        squeezed = on
+        ellipsize = if (on) null else TextUtils.TruncateAt.END
+        setHorizontallyScrolling(on)
+        gravity = if (on) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
+    }
+
+    private fun check(width: Int) {
+        val on = EntityRowView.squeezes(text, paint, width - compoundPaddingLeft - compoundPaddingRight, layoutDirection == LAYOUT_DIRECTION_RTL)
+        if (on != squeezed) squeeze(on)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) check(MeasureSpec.getSize(widthMeasureSpec))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        // A fixed-size line isn't measured again for new text.
+        if (width > 0) check(width)
     }
 }
 
