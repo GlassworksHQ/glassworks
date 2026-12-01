@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.Backdrop
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -33,6 +34,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * What an island's page paints under its card, and where it sits in its card. The page draws the card's whole
@@ -171,6 +174,74 @@ class IslandBackdropTest {
         val css = themeCssSent()
         assertNotEquals("the light theme's card and view differ", ctx.theme.cardBackgroundColor, ctx.theme.backgroundColor)
         assertTrue(css, css.contains("html:root { background-color: ${ctx.theme.hex(ctx.theme.cardBackgroundColor)}; }"))
+    }
+
+    @Test
+    fun theFirstPaintOfAnIslandInAStackInCardIsTheStacksFill() {
+        // The page's HTML (its first paint) had the view's color, and only the theme message on connect had the
+        // stack's: the HTML takes the island's backdrop too, known as the stack takes the card, before it's attached.
+        val ctx = context(dark = false)
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type": "custom:stack-in-card", "cards": [{"type": "custom:acme-lock-card", "entity": "lock.front_door"}]}"""))
+        val stack = StackInCardView(ctx, cfg, build = { WebIslandCardView(ctx, it) })
+        val card = "html:root { background-color: ${ctx.theme.hex(ctx.theme.cardBackgroundColor)}; }"
+        val view = "html:root { background-color: ${ctx.theme.hex(ctx.theme.backgroundColor)}; }"
+        val before = slot().html
+        assertTrue(before, before.contains(card))
+        assertFalse(before.contains(view))
+        show(stack)
+        assertTrue("and once placed", slot().html.contains(card))
+    }
+
+    @Test
+    fun aPageThatConnectsWhileAnotherIsOpenGetsWhereTheIslandSits() {
+        // A replacement socket connects while the old one is open. Its placement was posted while the bridge was still
+        // seeding it: it could run before the socket was a sender, reach only the old page, and mark the place sent.
+        val ctx = context(viewBackground = "radial-gradient(900px 600px at 110% 120%, rgba(167, 139, 250, 0.14), transparent 60%), #0a0b0f")
+        val island = WebIslandCardView(ctx, lockCard())
+        show(island)
+        val handler = slot()
+        handler.onConnected { }
+        idle()
+        val newer = CopyOnWriteArrayList<JSONObject>()
+        val seeding = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val bridge = Thread {
+            handler.onConnected { m ->
+                newer += m
+                if (m.optString("type") == "auth") {
+                    seeding.countDown()
+                    go.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+        bridge.start()
+        assertTrue(seeding.await(5, TimeUnit.SECONDS))
+        idle() // what the main thread has queued runs while the bridge is still seeding the new socket
+        go.countDown()
+        bridge.join(5000)
+        idle()
+        assertTrue(newer.joinToString(" | "), newer.any { it.optString("type") == "backdrop" })
+    }
+
+    @Test
+    fun fillsAreCompositedOntoTheFirstOpaqueOneOrKeptOverAViewThatIsntOneColor() {
+        val solid = context()
+        val view = solid.theme.backgroundColor
+        assertEquals(Backdrop(view, emptyList()), WebIslandCardView.backdropOf(solid, emptyList()))
+        assertEquals(Backdrop(Color.RED, emptyList()), WebIslandCardView.backdropOf(solid, listOf(Color.RED, Color.BLUE)))
+        assertEquals(
+            Backdrop(WebIslandCardView.over(Color.argb(128, 255, 255, 255), Color.RED), emptyList()),
+            WebIslandCardView.backdropOf(solid, listOf(Color.argb(128, 255, 255, 255), Color.RED)),
+        )
+        val gradient = context(viewBackground = "radial-gradient(900px 600px at 110% 120%, rgba(167, 139, 250, 0.14), transparent 60%), #0a0b0f")
+        val glass = Color.argb(12, 255, 255, 255)
+        assertEquals(Backdrop(null, listOf(glass)), WebIslandCardView.backdropOf(gradient, listOf(glass, Color.TRANSPARENT)))
+    }
+
+    /** The island server's slot (the last registered). */
+    private fun slot(): VitroIslandServer.SlotHandler {
+        @Suppress("UNCHECKED_CAST")
+        return (islands.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(islands) as Map<String, VitroIslandServer.SlotHandler>).values.last()
     }
 
     @Test

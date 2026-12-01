@@ -265,7 +265,10 @@ class WebIslandCardView(
             lateinit var idRef: String
             val handler = object : VitroIslandServer.SlotHandler {
                 override val html: String
-                    get() = buildIslandHtml(ctx, config, fillViewport, slotId = idRef, base = server.capPath, inherited = inheritedVars, grid = gridNow)
+                    get() = buildIslandHtml(
+                        ctx, config, fillViewport, slotId = idRef, base = server.capPath, inherited = inheritedVars, grid = gridNow,
+                        backdrop = backdrop,
+                    )
 
                 override fun onConnected(send: (JSONObject) -> Unit) {
                     // The snapshot goes first: no patch for this socket can be queued before it (the observer
@@ -274,8 +277,6 @@ class WebIslandCardView(
                     documentRan = true
                     synchronized(seedLock) {
                         send(themeMessage())
-                        // Where the island sits on a view background the page paints: read on the main thread.
-                        ctx.main.post { sendPlace(force = true) }
                         send(authMessage(currentToken(), currentUser()))
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
                         // grid answer resized while this socket was down, takes it before the card draws.
@@ -290,6 +291,11 @@ class WebIslandCardView(
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
                         senders += send
+                        // Where the island sits on a view background the page paints, read on the main thread: posted
+                        // only now that this socket is one of the senders. Posted before, it could run while this
+                        // thread was still seeding, reach only an older socket of the slot, and leave this page without
+                        // it until the island moved.
+                        ctx.main.post { sendPlace(force = true) }
                     }
                 }
 
@@ -970,15 +976,12 @@ class WebIslandCardView(
         while (p is android.view.View) {
             if (p is CardSurface) {
                 val fill = p.surfaceFill() ?: break
-                if (android.graphics.Color.alpha(fill) > 0) fills += fill
-                if (android.graphics.Color.alpha(fill) == 0xFF) {
-                    return Backdrop(fills.dropLast(1).asReversed().fold(fill) { under, f -> over(f, under) }, emptyList())
-                }
+                fills += fill
+                if (android.graphics.Color.alpha(fill) == 0xFF) break
             }
             p = p.parent
         }
-        val view = viewBackdrop(ctx) ?: return Backdrop(null, fills)
-        return Backdrop(fills.asReversed().fold(view) { under, f -> over(f, under) }, emptyList())
+        return backdropOf(ctx, fills)
     }
 
     /**
@@ -1028,6 +1031,10 @@ class WebIslandCardView(
     override fun onMadeSeamless(keepBackground: Boolean, keepRadius: Boolean, keepBoxShadow: Boolean, keepMargin: Boolean) {
         stackKeep = JSONObject().put("background", keepBackground).put("border_radius", keepRadius)
             .put("box_shadow", keepBoxShadow).put("margin", keepMargin)
+        // The stack builds its cards before it holds them, and before the island is attached, which is where the
+        // backdrop is read ([updateBackdrop]): until then it is the stack's own card fill, the theme's, so the page's
+        // first paint (its HTML) already shows that, not the view's color. The stack's card_mod is read on attach.
+        if (!fillViewport && !isAttachedToWindow) backdrop = backdropOf(ctx, listOf(ctx.theme.cardBackgroundColor))
         // A page already connected (one handed over from an earlier build) is told now; a new one hears it on connect.
         if (senders.isNotEmpty()) {
             val msg = themeMessage()
@@ -1310,6 +1317,18 @@ class WebIslandCardView(
             return JSONObject().put("type", "backdrop").put("x", -css(dx)).put("y", -css(dy)).put("w", css(w)).put("h", css(h))
         }
 
+        /**
+         * What lies under an island under the [fills] of the cards round it (nearest first): composited onto the first
+         * opaque one, else onto the view's color, or kept as layers over the view's own background when the view isn't
+         * one color.
+         */
+        internal fun backdropOf(ctx: VitroCardContext, fills: List<Int>): Backdrop {
+            val opaque = fills.indexOfFirst { android.graphics.Color.alpha(it) == 0xFF }
+            val above = (if (opaque >= 0) fills.subList(0, opaque) else fills).filter { android.graphics.Color.alpha(it) > 0 }
+            val base = if (opaque >= 0) fills[opaque] else viewBackdrop(ctx) ?: return Backdrop(null, above)
+            return Backdrop(above.asReversed().fold(base) { under, f -> over(f, under) }, emptyList())
+        }
+
         /** The view's background when it is one opaque color, which an inline island paints under its card; else null. */
         internal fun viewBackdrop(ctx: VitroCardContext): Int? =
             (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
@@ -1494,7 +1513,7 @@ function vitroSeedStorage(store, origin, seed) {
          * The island page for [config]. [base]: the island server's capability (`VitroIslandServer.capPath`), which
          * every address the page builds for the server's proxy and bridge starts with ("" in tests without a server).
          */
-        fun buildIslandHtml(
+        internal fun buildIslandHtml(
             ctx: VitroCardContext,
             config: CardConfig,
             fillViewport: Boolean = false,
@@ -1502,9 +1521,11 @@ function vitroSeedStorage(store, origin, seed) {
             base: String = "",
             inherited: Map<String, String> = emptyMap(),
             grid: IslandGrid? = null,
+            /** What the page paints under its card ([themeCss]), as the theme message will: the island's own. */
+            backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList()),
         ): String {
             val tag = config.type.removePrefix("custom:")
-            val themeCss = themeCss(ctx, fillViewport, inherited)
+            val themeCss = themeCss(ctx, fillViewport, inherited, backdrop)
             val resourceScripts = ctx.resources.joinToString("\n") { r ->
                 val inlineJs = decodeInlineModule(r.url)
                 val src = resourceUrl(r.url, base)
