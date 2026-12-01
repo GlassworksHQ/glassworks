@@ -112,6 +112,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's calendar and logbook cards fit narrow columns as Home Assistant's do.** With Vitro on, a calendar in a
+  narrow column shows one-letter weekday names, dots for timed events and short "+2" links, and on the narrowest
+  columns its title wraps and the month scrolls to this week, as in Home Assistant. A logbook entry made by someone
+  shows their badge instead of the integration's icon, and in a narrow column the entries and day headings wrap
+  instead of being cut off.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
