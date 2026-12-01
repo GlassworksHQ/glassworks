@@ -428,7 +428,6 @@
  "w150/tile-light": {"text-cut": "pending"},
  "w150/tile-number": {"ink": "pending"},
  "w150/tile-scene-relative": {"text-extra": "pending"},
- "w150/tile-state-content": {"text-cut": "pending", "text-missing": "pending"},
  "w150/tile-state-content-weather": {"text-cut": "pending", "text-missing": "pending"},
  "w150/tile-timer-finishes-at": {"ink": "pending", "shape": "pending", "text-extra": "pending"},
  "w150/tile-update-installing": {"ink": "pending"},
