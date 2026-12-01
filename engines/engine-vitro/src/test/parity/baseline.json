@@ -8,14 +8,6 @@
   "region": 0.61,
   "reason": "Vitro's bar-card isn't bar-card 3.2.0's look: HA draws a 20 px title row, square-ended 50 px bars with the name and value inside and a tinted unfilled part, and a white drop icon; Vitro draws rounded 40 px bars, the icon in the severity color, a smaller title, so the card is ~45 px shorter (2026-11-25, fake HA)"
  },
- "mirror/calendar-month-bars": {
-  "pixel": 0.0431,
-  "bounds": 0,
-  "font": 1,
-  "missingText": 2,
-  "region": 0.43,
-  "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
- },
  "mirror/clock-weather-card": {
   "pixel": 0.1811,
   "bounds": 108.4,
@@ -110,7 +102,7 @@
   "font": 1,
   "missingText": 5,
   "region": 0.59,
-  "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
+  "reason": "the card is 870 px or wider here, HA's desktop calendar (hui-calendar-card's narrow under 870): its toolbar on one row (Today, arrows, title, view buttons) and each timed event a dot with its time and title; Vitro draws the narrow calendar every panel column gets (two-row toolbar, dots without their text), so five times and titles are missing. The bars, levels and '+N more' match (2026-12-01, fake HA)"
  },
  "s1/clock-weather-card": {
   "pixel": 0.1811,
@@ -374,7 +366,7 @@
   "font": 1,
   "missingText": 5,
   "region": 0.59,
-  "reason": "the tall month grid: HA puts the toolbar on one row (Today, arrows, title, view buttons) and draws timed events as a dot, time and title, all-day and multi-day ones as bars (School holiday spans 25-27); Vitro keeps the two-row toolbar, draws timed events as bars without their time, and splits the multi-day event per day with '+2 more' on the 26th (2026-11-25, fake HA)"
+  "reason": "the card is 870 px or wider here, HA's desktop calendar (hui-calendar-card's narrow under 870): its toolbar on one row (Today, arrows, title, view buttons) and each timed event a dot with its time and title; Vitro draws the narrow calendar every panel column gets (two-row toolbar, dots without their text), so five times and titles are missing. The bars, levels and '+N more' match (2026-12-01, fake HA)"
  },
  "tablet/clock-weather-card": {
   "pixel": 0.1772,
