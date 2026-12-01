@@ -102,10 +102,19 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(stateIcon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-            addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, (22.4f * ctx.dp).roundToInt()))
+            addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            // The row is at least 24.3 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
+            // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
+            // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
+            minimumHeight = (24.3f * ctx.dp).roundToInt()
         }
-        // The row is 24.3 px: the 22.4 px name line in a 24 px icon's line box.
-        player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, (24.3f * ctx.dp).roundToInt()))
+        nameView.apply {
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        }
+        player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         titleView.letterSpacing = 0f
         // `.media-info`: hui-marquee (`font-size: 1.2em`, 1em tall: 20.16 px), `margin-bottom: 4px`, then the 22.4 px
@@ -120,8 +129,13 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         controls.addView(start, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         controls.addView(end, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name.
+        // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name. Its
+        // left 12 px reach into the player's padding, where nothing clips it in HA: the rows around it don't either,
+        // or a narrow card's power icon (28 px in a 40 px button, 6 px of it left of the row) lost its left edge.
         titleControls.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = -ctx.px(12f) })
+        titleControls.clipChildren = false
+        lower.clipChildren = false
+        player.clipChildren = false
         lower.addView(titleControls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         lower.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(8f)))
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -203,7 +217,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
         stateIcon.setIcon(if (s != null) MdiIcons.resolveIconName(null, s) else "mdi:cast", fg)
         nameView.setTextColor(fg)
-        nameView.text = config.name(s) ?: s?.displayName ?: eid.orEmpty()
+        val name = config.name(s) ?: s?.displayName ?: eid.orEmpty()
+        if (nameView.text.toString() != name) {
+            nameView.text = name
+            lineBox(ctx, nameView, 14f, 1.6f)
+        }
         moreIcon.setIcon("mdi:dots-vertical", fg)
 
         val buttons = if (s != null && !unavailableLook) cardControls(s, HaRelease.is202612(ctx.haConfig())) else null

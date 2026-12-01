@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** HA 2026's media control card: its controls, its text, and the artwork colors (node-vibrant's MMCQ + HA's pick). */
 @RunWith(RobolectricTestRunner::class)
@@ -255,6 +256,28 @@ class MediaControlCardTest {
         assertEquals(100f, held.current, 0f)
         bar.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MOVE_END))
         assertTrue(calls.toString(), calls.single().contains("\"seek_position\":100"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLongNameWrapsAndTheFirstButtonKeepsItsLeftEdge() {
+        // hui-media-control-card's name div has no `white-space` rule: in a 150 px card "Living Room Speaker" wraps
+        // instead of being cut. `.controls` reaches 12 px left into the player's padding, and nothing around it clips.
+        val c = card(player("idle", 8321599, mapOf("friendly_name" to "Living Room Speaker", "media_content_type" to "music")))
+        val dp = activity.resources.displayMetrics.density
+        c.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        val name = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Living Room Speaker" }
+        assertTrue("lines: ${name.lineCount}", name.lineCount >= 2)
+        assertEquals(0, name.layout.getEllipsisCount(name.lineCount - 1))
+        val play = all(c).single { it.contentDescription == "Play" }
+        val controls = play.parent.parent as View
+        assertTrue((controls.layoutParams as ViewGroup.MarginLayoutParams).marginStart < 0)
+        var p = controls.parent as ViewGroup
+        while (p !== c) {
+            assertFalse("${p.javaClass.simpleName} clips the controls", p.clipChildren)
+            p = p.parent as ViewGroup
+        }
     }
 
     @Test
