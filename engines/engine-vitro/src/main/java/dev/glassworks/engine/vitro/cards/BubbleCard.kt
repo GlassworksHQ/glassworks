@@ -182,12 +182,12 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val backgroundLayer = View(ctx.context)
         container.addView(backgroundLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        val row = LinearLayout(ctx.context).apply {
+        val row = BubbleRow(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         // `.bubble-icon-container`: 38 px (42 px large, 8 px from the start), 6 px around, round, on the icon
-        // background color.
+        // background color. The row places it and its glyph as GeckoView snaps them ([BubbleRow]).
         val iconSize = if (large) 42f else 38f
         val iconContainer = FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply {
@@ -206,6 +206,8 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         iconContainer.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         this.picture = picture
         iconView = icon
+        row.iconBox = iconContainer
+        row.glyph = icon
         if (showIcon) {
             row.addView(iconContainer, LinearLayout.LayoutParams(dpx(iconSize), dpx(iconSize)).apply {
                 setMargins(dpx(if (large) 8f else 6f), dpx(6f), dpx(6f), dpx(6f))
@@ -695,14 +697,14 @@ internal class BubbleTextLine(
         val scaled = ctx.scaledSp(size)
         textSize = scaled
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        text?.toString()?.let { if (it.isNotEmpty()) lineBox(ctx, this, cssSize, 18f / cssSize) }
+        text?.toString()?.let { if (it.isNotEmpty()) geckoLineBox(ctx, this, cssSize, 18f / cssSize) }
     }
 
     fun setLine(value: String) {
         if (text?.toString() == value) return
         text = value
         // Each line of text on an 18 px line box; an empty line has no box at all (a flex item with no content).
-        if (value.isNotEmpty()) lineBox(ctx, this, cssSize, 18f / cssSize)
+        if (value.isNotEmpty()) geckoLineBox(ctx, this, cssSize, 18f / cssSize)
         updateVisibility()
         startedAt = -1L
         invalidate()
@@ -766,6 +768,48 @@ internal class BubbleTextLine(
         canvas.restoreToCount(save)
         if (isAttachedToWindow) postInvalidateOnAnimation()
     }
+}
+
+/**
+ * [lineBox] with GeckoView's split of the line ([CssLineBoxSpan.geckoAbove]): Bubble's 13 px name on its 18 px line
+ * sits where the device draws it, a px lower than Blink's split put it (device parity run: m-bubble-state-sensor-power,
+ * m-bubble-switch-switch-off). The 12 px state line lands where it did.
+ */
+private fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float) {
+    val fm = tv.paint.fontMetrics
+    val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
+    val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, total)
+    val text = android.text.SpannableString(tv.text)
+    text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    tv.text = text
+}
+
+/**
+ * Bubble's button row (`.bubble-content-container`, `align-items: center`), with its icon circle ([iconBox]) and glyph
+ * ([glyph]) placed as GeckoView places them: at their exact CSS offsets, each edge snapped to the nearest device px, half
+ * up. Android's gravity floors each centred offset instead, so in the 84 px row at density 1.5 the 63 px circle sat at
+ * 10 (GeckoView: 10.5, drawn from 11) and its 36 px glyph a px up and left (13 into the circle, where GeckoView's
+ * 10.5 + 13.5 is 24, and 12 + 13.5 is 25.5, drawn at 26).
+ */
+internal class BubbleRow(context: android.content.Context) : LinearLayout(context) {
+    var iconBox: View? = null
+    var glyph: View? = null
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val box = iconBox?.takeIf { it.parent === this && it.visibility != GONE } ?: return
+        val lp = box.layoutParams as LayoutParams
+        val inner = height - paddingTop - paddingBottom
+        val top = paddingTop + lp.topMargin + (inner - lp.topMargin - lp.bottomMargin - box.measuredHeight) / 2f
+        val boxTop = snap(top)
+        box.offsetTopAndBottom(boxTop - box.top)
+        val g = glyph?.takeIf { it.parent === box && it.visibility != GONE } ?: return
+        val x = snap(box.left + (box.width - g.measuredWidth) / 2f) - box.left
+        val y = snap(top + (box.height - g.measuredHeight) / 2f) - boxTop
+        g.layout(x, y, x + g.measuredWidth, y + g.measuredHeight)
+    }
+
+    private fun snap(v: Float): Int = floor(v + 0.5f).toInt()
 }
 
 /** [dev.glassworks.engine.vitro.ui.TimestampText] for a Bubble line: the card's own relative form, ticking each second. */

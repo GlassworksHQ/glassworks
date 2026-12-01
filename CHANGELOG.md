@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's button cards match Home Assistant's.** With Vitro on, a Bubble Card button's icon and name no longer sit a
+  pixel off from where Home Assistant draws them. A button card with no entity and no icon is blank, as in Home
+  Assistant, instead of showing a house icon, and a short button card with its name hidden draws its small icon as low
+  as Home Assistant does, without cutting it off.
 - **Vitro's plant status and media control cards fit narrow columns as Home Assistant's do.** With Vitro on, a narrow
   plant status card shows all of its readings instead of cutting off the last one, and its unit and name wrap onto a
   second line where Home Assistant wraps them. A media control card's long name wraps instead of being cut, and its
