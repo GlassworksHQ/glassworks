@@ -132,6 +132,52 @@ test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", 
   }
 });
 
+test('align: every card moved to a whole device pixel, and nothing else', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    // The canvas's density, with two sections' cells below spacers whose heights put them at fractional device px.
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      document.querySelectorAll('hui-grid-section').forEach((sec, i) => {
+        const root = sec.attachShadow({ mode: 'open' });
+        root.innerHTML = `<style>.card{position:relative;display:block}</style><div class="container"><div style="height:${i ? 7.9 : 0}px"></div>
+          <div class="card"><hui-card><x-card style="display:block;height:${i ? 40.2 : 55.4}px"></x-card></hui-card></div></div>`;
+      });
+    });
+    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+    // Whole within Blink's layout unit (1/64 CSS px), which can't hit every device pixel at 1.5; Gecko's 1/60 can.
+    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+    const before = await probe({});
+    assert.equal(before.slots.length, 2);
+    assert.ok(before.slots.every((s) => frac(s.y) > 0.01), `fractional before: ${before.slots.map((s) => s.y * 1.5)}`);
+    assert.equal(before.alignedCards, 0, 'no align, nothing moved');
+    const heights = before.slots.map((s) => s.h);
+    const after = await probe({ align: true });
+    assert.ok(after.slots.every((s) => frac(s.y) < 0.02 && frac(s.x) < 0.02), `whole after: ${after.slots.map((s) => s.y * 1.5)}`);
+    assert.equal(after.alignedCards, 2);
+    // Under a device pixel each, the cards' sizes as they were, and the second section where it was: the offsets move
+    // a card's paint, not the layout around it.
+    after.slots.forEach((s, i) => assert.ok(Math.abs(s.y - before.slots[i].y) * 1.5 <= 0.5 + 1e-6, `moved ${(s.y - before.slots[i].y) * 1.5} px`));
+    assert.deepEqual(after.slots.map((s) => s.h), heights);
+    const spacer = await page.evaluate(() => document.querySelectorAll('hui-grid-section')[1].getBoundingClientRect().y);
+    assert.equal(spacer, before.slots[0].y + heights[0]);
+    // Probed again: already whole, nothing moves; then a layout above changes, and the next probe aligns again.
+    const again = await probe({ align: true });
+    assert.deepEqual(again.slots.map((s) => s.y), after.slots.map((s) => s.y));
+    await page.evaluate(() => { document.querySelector('div').style.height = '11.1px'; });
+    const moved = await probe({ align: true });
+    assert.ok(moved.slots.every((s) => frac(s.y) < 0.02), `whole after a change: ${moved.slots.map((s) => s.y * 1.5)}`);
+    // A cell pinned out of the flow (card-mod's position: fixed) isn't moved.
+    await page.evaluate(() => { document.querySelector('hui-grid-section').shadowRoot.querySelector('.card').style.position = 'fixed'; });
+    const pinned = await probe({ align: true });
+    assert.equal(pinned.alignedCards, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("formatsPending: HA's number formatter against its own locale", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
