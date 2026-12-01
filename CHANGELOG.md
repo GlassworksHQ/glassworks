@@ -116,6 +116,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   plant status card shows all of its readings instead of cutting off the last one, and its unit and name wrap onto a
   second line where Home Assistant wraps them. A media control card's long name wraps instead of being cut, and its
   first button's icon is no longer clipped at the left edge.
+- **Vitro's thermostat and humidifier cards fit small spaces as Home Assistant's do.** With Vitro on, the dial in a
+  narrow card sits where Home Assistant puts it and is no longer cut off at the sides, and a long name shows as much
+  as Home Assistant's does. An unavailable thermostat says "Unavailable", and the ⋮ button, an "Off" thermostat's
+  temperature and a water heater's "Currently" line now look like Home Assistant's.
 - **Vitro's tile cards line up with Home Assistant's.** With Vitro on, a tile with a feature under it, such as cover
   buttons, a brightness slider or a number's − and + buttons, no longer draws its icon, name and controls a hair higher
   than Home Assistant does. The − and + sit where Home Assistant puts them, and a percentage reads "40%" instead of
