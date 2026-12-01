@@ -394,24 +394,34 @@ No step here writes `boot`, `recovery`, `vbmeta`, `trust`, `security`, `misc`, `
 
 ## Open questions
 
-- **Live boot of a patched `boot.img`.** The dumped `boot.img` ramdisk and `arm64-v8a` / header-v2
-  patching in `@glassworks/bootpatch` were audited and verified offline on 2026-11-30 (see
-  [`hardware-interfaces.md`](hardware-interfaces.md) and
-  [`bootpatch-spec.md`](../../../docs/research/kiln-cleanroom/bootpatch-spec.md)); a live boot on a
-  real panel is still pending.
 - **Fastboot read-only recon**, now that we can reach the whole image another way — worth rechecking
   whether any fastboot `getvar partition-*` or OEM command is actually safe to call in isolation
   (the `getvar all` stall is confirmed; narrower calls are not).
-- **A live `generic-android` test**: GeckoView, audio, and a Clarity run on real hardware — this
-  session never booted anything but stock Android and the patched Loader.
-- **Unverified hardware details from `super.img` / `Stargate.apk`**: live verification of
-  `/sys/class/strelay/relay1` inverted polarity (`0` = on, `1` = off), button LED polarity on
-  GPIO 147–150, whether the CHT8305 temperature/humidity sensor (`0x40`, `sht3x_access`) is
-  populated on this unit, and whether `/sys/class/graphics/fb0/blank` or `bl_power` cleanly blanks
-  the panel.
-- **Automatic Loader re-entry**: `uboot` checks `PMU_GRF_OS_REG0` (`0xFDC20200`) against
-  `0x5242C301` (`BOOT_LOADER`) at `ub+0x2e34..0x2e40` (`b.ne #52`), while `f_rockusb`'s `RD` handler
-  (`ub+0x8b644`) writes `0x5242C300` (`BOOT_NORMAL`) for any subcode other than `3`. Patching
-  `ub+0x2e40` to `nop` (`1f 20 03 d5`) in temporary Copy A lets a normal `reset(0)` drop straight
-  back into unlocked Loader without a second button hold — verified offline in `@glassworks/rockusb`,
-  live panel test pending.
+- **Clarity perf run and live hardware-toggle checks**: `generic-android-debug.apk` installed and
+  launched cleanly at native `1280×800` on 2026-11-30 (verified; Stargate's floating
+  `GoBackHomeService` overlay appeared until Stargate is disabled), `relay1` read `1` while off
+  (consistent with Stargate's inverted `0 = on`, `1 = off`), `6-0040` showed `px30-cht8305` bound
+  (with no `/sys/devices/platform/sht3x-user` node), and `SensorManager` exposed active `Light`,
+  `Proximity`, and `Accelerometer` sensors. Still pending: live toggle of `/sys/class/strelay/relay1`
+  and button LEDs GPIO 147–150, `fb0/blank` / `bl_power` blanking check, and a full Clarity run.
+
+## Follow-up live verifications (2026-11-30, verified)
+
+1. **Hands-free `autoLoader: true` Loader re-entry (`@glassworks/rockusb`):**
+   Flashed Copy A produced by `patchUbootReadLimit(copyA, { autoLoader: true })` (flips `ub+0x127dc`
+   `b.ls #40` → `b #40` and `ub+0x2e40` `b.ne #52` → `nop`, leaving Copy B untouched stock, sha256
+   `35088340f96547da870947c6ed14eb09611b624b609e964fa4c89cdf5d279126`), verified Copy A & Copy B by
+   read-back, and ran `rkdeveloptool rd` with no button press or cable replug. The panel
+   automatically re-enumerated in unlocked Loader (`2207:350a`) in < 5 s and read `ANDROID!` at
+   `LBA 133120` (`recovery`), then restored stock Copy A byte-for-byte (`6c8b8134…`).
+2. **Live `arm64-v8a` Magisk v31.1 boot (`@glassworks/bootpatch`):**
+   Flashed the 40 MiB boot image patched with `patchBoot({ abi: 'arm64-v8a', preinitDevice: 'cache' })`
+   (`af762d16…91620`), verified all 40 MiB by read-back, and rebooted. Android booted cleanly in 12 s
+   (`sys.boot_completed=1`) with `magiskd` running as root and `/debug_ramdisk` mounted.
+3. **Live `1280×800` Glassworks boot animation bind-mount:**
+   Generated `bootanimation.zip` (`7.3 MiB`) via `branding/boot/generate.py --frame shelly-wall-display-xl`,
+   packed it with `arm64-v8a` `magisk-busybox` and an `overlay.d/glassworks.rc` (`on post-fs-data`
+   `mount -o bind ${MAGISKTMP}/glassworks_bootanimation.zip /odm/media/bootanimation.zip`) into
+   `boot.img` (`38.33 MiB` used / `1.67 MiB` free), flashed via the hands-free `autoLoader` cycle
+   with 40 MiB read-back verify + stock Copy-A restore, and rebooted. Android booted in 13 s with
+   `magisk on /odm/media/bootanimation.zip` live-mounted (`7.2M`).

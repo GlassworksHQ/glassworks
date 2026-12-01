@@ -29,8 +29,8 @@ the frame's page.
 
 | `kind` | Shown as | What | Frames |
 |---|---|---|---|
-| `full` | Full frame | Its own app and a Kiln recipe (FEL, boot patch, root) | `aqara-s1-plus` |
-| `device` | Device frame | The generic app, with a recipe or settings picked at runtime; no code of its own | `lululemon-mirror`, `generic-android`, `shelly-wall-display-xl` |
+| `full` | Full frame | Its own app and a Kiln recipe (FEL/RockUSB, boot patch, root) | `aqara-s1-plus`, `shelly-wall-display-xl` |
+| `device` | Device frame | The generic app, with a recipe or settings picked at runtime; no code of its own | `lululemon-mirror`, `generic-android` |
 | `tested` | Tested device | The generic app as it is, installed like on any Android device. No recipe, no code. `base` names the frame it installs as | `google-pixel-tablet`, `samsung-galaxy-tab-a-10-1-2016` |
 
 `kindProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) checks it: a tested device has a

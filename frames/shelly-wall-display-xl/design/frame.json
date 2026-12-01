@@ -1,6 +1,6 @@
 {
   "id": "shelly-wall-display-xl",
-  "kind": "device",
+  "kind": "full",
   "name": "Shelly Wall Display XL",
   "brand": "Shelly",
   "status": "development",
