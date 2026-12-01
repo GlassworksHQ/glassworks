@@ -133,7 +133,7 @@ class IslandBackdropTest {
         // stack-in-card takes its cards' backgrounds off: HA shows the stack's own ha-card under them.
         val ctx = context(dark = false)
         val cfg = LovelaceParser.parseCard(JSONObject("""{"type": "custom:stack-in-card", "cards": [{"type": "custom:acme-lock-card", "entity": "lock.front_door"}]}"""))
-        val stack = StackInCardView(ctx, cfg) { WebIslandCardView(ctx, it) }
+        val stack = StackInCardView(ctx, cfg, build = { WebIslandCardView(ctx, it) })
         show(stack)
         val css = themeCssSent()
         assertNotEquals("the light theme's card and view differ", ctx.theme.cardBackgroundColor, ctx.theme.backgroundColor)
