@@ -41,5 +41,15 @@ class SummaryTest(unittest.TestCase):
             self.assertIsNone(S.strip(d, "s1/clock"))
 
 
+    def test_a_device_card_is_keyed_by_its_width(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "img", "w324"))
+            open(os.path.join(d, "img", "w324", "tile.png"), "wb").write(b"png")
+            rep = {"source": "device", "results": [
+                {"width": "w324", "case": "tile", "status": "regression", "reasons": ["ink 9.0%"], "image": "img/w324/tile.png"}]}
+            json.dump(rep, open(os.path.join(d, "report.json"), "w"))
+            self.assertIn("`w324/tile`", S.markdown(rep))
+            self.assertTrue(S.strip(d, "w324/tile").endswith("tile.png"))
+
 if __name__ == "__main__":
     unittest.main()

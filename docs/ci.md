@@ -52,7 +52,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | refract | `kiln/workers` |
 | scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e` |
 | perf-webrtc | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity` |
-| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py`, `!**/*.md`, `!engines/*/src/test/{java,kotlin}/**`, `!engines/conformance`, `!tools/vitro-parity/test` |
+| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py`, `!**/*.md`, `!engines/*/src/test/{java,kotlin}/**`, `!engines/conformance`, `!tools/vitro-parity/test`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt` |
 | root | `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio` |
 | size | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json` |
 | size-generic | `frames/generic-android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `testing`, `build-logic`, `LICENSE`, `LICENSES`, `THIRD-PARTY-NOTICES.md`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh` |
@@ -94,8 +94,9 @@ Android PR in a shared pool (see above).
 One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's device parity run
 ([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
 free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws the whole corpus on API 29
-emulators, in twelve shards that each build, draw and compare on their own, behind the `changes` job like every PR
-job. It runs on `main` and nightly with the rest of `pr.yml`. Nothing else starts an emulator outside this workflow
+emulators, every card at four card widths on one canvas, in twelve shards that each build, draw and compare on their own,
+behind the `changes` job like every PR job. A shard fails on a card it couldn't compare and on a difference its known
+list (`device-known.json`) doesn't hold. It runs on `main` and nightly with the rest of `pr.yml`. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23
