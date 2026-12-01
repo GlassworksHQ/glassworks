@@ -183,3 +183,25 @@ test("loaded: HA's view drawn, with or without cards", { skip: !run && 'GW_VITRO
     await browser.close();
   }
 });
+
+test("mediaPending: a media control card's measure against the card it draws", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<hui-media-control-card></hui-media-control-card>');
+    // As hui-media-control-card's _measureCard leaves it after measuring a 200 px card: 498 px wide now.
+    await page.evaluate(() => {
+      const el = document.querySelector('hui-media-control-card');
+      el.attachShadow({ mode: 'open' }).innerHTML = '<ha-card style="display:block;width:498px;height:150px"></ha-card>';
+      Object.assign(el, { _narrow: true, _veryNarrow: true, _cardHeight: 210 });
+    });
+    assert.equal((await page.evaluate(probe)).mediaPending, 1);
+    // Measured again: 498 x 150, neither narrow nor very narrow.
+    await page.evaluate(() => Object.assign(document.querySelector('hui-media-control-card'), { _narrow: false, _veryNarrow: false, _cardHeight: 150 }));
+    assert.equal((await page.evaluate(probe)).mediaPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
