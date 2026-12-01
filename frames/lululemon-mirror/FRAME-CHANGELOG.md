@@ -11,15 +11,17 @@ is the release notes, and its first line is what Home Assistant's Frame update c
 
 ## [Unreleased]
 
-### Added
+## [1.0.0] - 2026-12-01
 
-- **The first Mirror frame.** Kiln flashes Glass Panes' newest image (image 3) with Glassworks built in as a system
-  app, so it updates itself from Home Assistant without asking. Kiln also adds the Glassworks boot animation and the
-  frame version, leaves out the image's own kiosk app and the phone, demo and test apps the Mirror doesn't need, and
-  lets in only Kiln's own adb key in place of the one the image names. Installing plain Glass Panes from Kiln does
-  the same for who it lets in over USB: your browser's key replaces the one built into their system image, and the
-  shared key in their userdata.
-- **The screen goes fully dark when Glassworks turns the backlight off.** The image's lowest backlight level
-  used to leave a faint glow; Kiln now adds a small overlay that lets the backlight reach zero, as the stock
-  software does. While the screen is awake, Glassworks keeps it visible even with the brightness slider all the
-  way down.
+**The first lululemon Mirror frame release: Glassworks built into Glass Panes image 3 for silent updates, with true-black screen sleep.**
+
+**Upgrading.** A Mirror flashed before 1.0.0 shows an older frame version (or none). Home Assistant's **Frame update**
+card offers 1.0.0 and directs you to flash the Mirror again with Kiln. The Glassworks app updates independently on its
+own update card either way.
+
+### Added
+- **First stable Mirror frame.** Kiln flashes Glass Panes image 3 with Glassworks built in as a system app (for silent
+  updates from Home Assistant), adds the Glassworks boot animation, trims unused apps, and replaces the image's default
+  ADB key with your browser's own key.
+- **True-black backlight sleep.** A small overlay lets the backlight reach zero when the screen sleeps—just like
+  lululemon's stock software—while keeping the display visible whenever it's awake.

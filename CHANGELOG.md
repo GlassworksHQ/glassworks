@@ -8,111 +8,56 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
+**Glassworks 1.0 is here — the first stable release for the Aqara S1 Plus. Requires Home Assistant 2026.11 or newer for notifications and radio controls.**
+
+Glassworks 1.0 brings everything from 0.9.0 together into our first stable release: your own Home Assistant dashboard full screen, one native ESPHome device, local Assist voice, Sendspin multi-room audio, Zigbee and Thread radio modes, rich notifications, Bluetooth proxy, browser Manage page, and over-the-air frame updates.
+
+**Upgrading from 0.4.x**
+
+1. Check the panel's *Radio helper* sensor in Home Assistant. If it says the boot image needs refreshing, run a full
+   Kiln install once more in place of step 3, and still do steps 2 and 4 ([the frame's
+   notes](https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/FRAME-CHANGELOG.md) explain why).
+2. Update Home Assistant to 2026.11 or newer so it can set the panel's encryption key.
+3. Install 1.0.0 from the panel's update card. A panel on 0.4.1 to 0.4.3 gets 0.4.4 first, then 1.0.0. A panel on
+   0.4.0 or older updates once with Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up), and
+   Home Assistant takes over from there.
+4. Follow the two steps from [0.9.0](https://github.com/GlassworksHQ/glassworks/blob/main/CHANGELOG.md#090---2026-11-24):
+   reload the ESPHome integration and turn off Expose for the panel's *Screen* light, and import the Panel night mode
+   blueprint if you used the built-in night window.
+
+The panel keeps its Home Assistant device, entity IDs, and settings.
+
 ### Added
-- **Find the settings after setup.** When setup finishes, a short hint next to the top-left corner shows that
-  tapping it five times opens the panel's settings. It goes away when you tap **Got it** or use the corner, and
-  doesn't come back.
-- **USB debugging now checks which computer is connecting.** The S1's adb used to let any computer in, whatever its
-  key. From the panel's next restart after this update, only allowed computers get in. Kiln, or the computer that
-  installed Glassworks, stays allowed. Any other computer can be let in on the panel's screen or from the Manage page.
-- **Allow a new computer over USB from the Manage page.** When a computer you haven't used before asks for USB
-  debugging, the **Security** page shows its fingerprint with **Allow this computer**, for this connection or each
-  time it connects, and lists the computers already allowed with **Remove**. You need to be signed in with a Home Assistant administrator account. Allowed
-  computers now stay allowed until you remove them, instead of Android forgetting them after a week without a
-  connection. Kiln is on the list too, and comes back if Android had already forgotten it, unless you remove it.
-  Android's own question on the panel's screen closes once you answer on the Manage page. Needs the next S1 frame
-  update.
-- **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
-- **One volume for everything the panel plays.** The new **Sound** page in the panel's settings and on the Manage
-  page sets the volume of voice replies, timers, notifications, Music Assistant, and the dashboard's own sound,
-  with a mute switch. Home Assistant's *Speaker* volume and mute now control the same thing, so turning the panel
-  down in Home Assistant quiets all of it, not only announcements. The Music page's slider is now called
-  **Music volume** and sets Music Assistant's level under it.
-- **Nothing on the S1 reaches Aqara.** With **Block Aqara cloud** on (the default), the panel now keeps all of
-  Aqara's own software off the internet, not only its cloud service. That includes the analytics Aqara's settings
-  app was queueing with the panel's ID. No app on the panel can look up an Aqara address either, and Home Assistant
-  works as before. The S1 Plus settings page shows it under **Aqara's internet access**. Comes with the next frame
-  bundle.
-- **Critical alerts play at full volume.** A critical notification's alert tone now plays at full volume, even
-  when the panel is turned down or muted, and the volume goes back to where it was after each tone.
+- **Pick your dashboard anywhere.** Glassworks fetches your Home Assistant dashboards right after sign-in—choose one
+  during setup, switch anytime from Settings or Manage without restarting, or use the **Dashboard** select entity in
+  Home Assistant.
+- **One volume for everything the panel plays.** A new **Sound** page (and Home Assistant's *Speaker* volume and mute)
+  controls voice replies, timers, notifications, Music Assistant, and dashboard sound together. **Critical alerts**
+  still play at full volume even when the panel is turned down or muted.
+- **Nothing on the S1 reaches Aqara.** With **Block Aqara cloud** on (the default), all Aqara software and analytics
+  stay off the internet (comes with the 1.0.0 frame update).
+- **Approve USB computers from Manage.** USB debugging now checks each computer's key; approve or remove computers from
+  the Manage page's **Security** tab with a Home Assistant admin account (comes with the 1.0.0 frame update).
+- **First-run settings hint.** A short one-time hint after setup shows where the 5-tap settings corner lives.
 
 ### Changed
-- **Base energy now reads in Wh.** The wall base's *Base energy* sensor carries its unit and Home
-  Assistant's energy device class, so the Energy dashboard and long-term statistics read it
-  correctly; it had been a raw, unitless number. The base's settings page still shows power only.
-- **Softer voice chimes.** The wake word and finished timers now play a soft, rounded chime that swells in and
-  rings out, instead of electronic beeps. The timer chime is the wake chime followed by a higher one, so it still
-  stands out as an alert.
-- **Kiln is easier to move around in.** Every installer screen has a Back button in the same place when going back is
-  safe, and says why when it isn't. Done steps on the side rail are links back to them. Reopening Kiln partway through
-  an install shows where you stopped and what's already on the device, with Continue and a way out. Start over asks
-  first, in a dialog that says what starts again and what stays. On a phone, a slim step bar opens the full list of
-  steps, and the main button stays at the bottom of the screen.
+- **Stronger local security by default.** Sensitive Home Assistant controls (notifications, radio controls,
+  **Dashboard URL**, **Sign out**, **Start Wi-Fi setup**, and **Open device settings**) now require an encrypted
+  ESPHome connection (set automatically by Home Assistant 2026.11+). Only your Home Assistant and configured secure
+  hosts get microphone and camera access, and another device on your network can no longer replace sign-in.
+- **Softer chimes, Energy-ready wall base, and smoother Kiln.** Voice wake and timers play gentler chimes, the wall
+  base's *Base energy* sensor now reports in `Wh` for Home Assistant's Energy dashboard, and Kiln has cleaner
+  navigation, resume support, and always installs the newest release.
 
 ### Fixed
-- **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
-  microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
-- **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
-  saving an address with an explicit `:80` or `:443` used to mismatch the browser's normalized page origin, causing
-  the panel to refuse dashboard authentication tokens, dashboard lists, theme updates, and permissions. Default ports
-  are now stripped from origins and omitted for port 80 discovery.
-- **Home Assistant addresses entered without `http://` or a port now work.** Typing a bare address such as
-  `192.0.2.10` or `homeassistant.local` in Settings or manual setup now fills in `http://` and port `8123`
-  automatically, while explicit `http://` and `https://` addresses keep their scheme and port. Invalid addresses
-  are rejected with an inline error instead of being saved.
-- **Sign-in errors and loading timeouts no longer trap the panel on the connecting screen or leave a blank dark screen.**
-  If Home Assistant rejects authentication without revoking the panel's token (for example during a temporary error or
-  IP ban), the panel now stops bouncing between the dashboard and the login page, hides the connecting screen right
-  away, and reveals Home Assistant's launch screen on auth failure or fallback timeout so any error is visible.
-- **Changing Screen settings to stay on wakes a sleeping panel right away.** Setting *Turn off when idle* to *Never*
-  or turning *Wake when someone's near* off from Manage or Settings now wakes the display immediately instead of
-  leaving a sleeping screen dark until restart.
-- **Manage sign-in clarifies how to show a panel code and keeps the screen awake while it is displayed.** On the
-  Manage sign-in page, the fallback link now reads *Show a code on the panel* so it is clear you need to click it to
-  display a code, and the panel keeps its screen awake for the full 5 minutes while a code is on screen instead of
-  dimming on its idle timeout.
-- **Another device on your network can no longer replace the panel's Home Assistant sign-in.** Once the panel is
-  signed in, its sign-in page only lets you sign in again from a browser signed in to the panel's Manage page. To use
-  another account, sign the panel out first. The panel's web pages also answer only to the panel's own address now,
-  which blocks pages on other sites from reaching them.
-- **Changing the language from Kiln no longer leaves the old dashboard running.** When Kiln sets the panel's
-  language, or the system font size changes, the panel now closes the old dashboard page before it opens the new
-  one, so the two don't both hold memory.
-- **App updates fail fast when Android blocks unknown-source installs, and S1 Plus setup allows them for fallback updates.** On a panel without the root update service, starting an update when "Install unknown apps" is off used to open a dead-end Android dialog and wait 10 minutes to time out. Glassworks now reports the missing permission right away, and both Kiln and `install.sh` allow "Install unknown apps" on the S1 Plus so fallback updates can show Android's confirmation screen.
-- **Radio firmware sensor says `none` instead of `v1` when no root helper is installed.** Panels without a root helper previously showed `(installed: v1)` in the Radio firmware sensor alongside the Radio helper sensor saying no helper was installed.
-- **The first Home Assistant sign-in after an install works on the first try.** Entering Home Assistant's address
-  restarts the app once, and a sign-in started just then, like Kiln's, was forgotten by the time Home Assistant sent
-  you back, so the panel said "This link has expired" until you signed in again. The panel now remembers a sign-in
-  in progress across the restart.
-- **The first sign-in no longer fails with "Can't reach Home Assistant" when you enter a `.local` address.**
-  Android 11 and older can't look up names like `homeassistant.local`, so the panel reaches Home Assistant through
-  the address it finds on your network. A sign-in started before the panel had found that address kept the name and
-  failed, and it only worked when you tried again. The panel now finishes the sign-in through the address it has
-  found by then, waiting a few seconds for it if needed.
-- **The dashboard no longer keeps drawing behind another app after Android closes it.** When Android closed the
-  dashboard's page to free memory while another app was in front, the page the panel opened in its place kept
-  running as if it were on screen until you came back to the panel. It now waits in the background, as the page did
-  before Android closed it.
-- **The panel's address never comes from a hotspot.** The address the panel shows and hands to Home Assistant (setup page, sign-in code, Thread join, the radio's ZHA and Thread addresses, *IP address*) now comes only from the Wi-Fi network Android is connected to. While the setup Wi-Fi or Android's tethering was up, it could show the hotspot's own address instead.
-- **Kiln installs the newest S1 release.** A fresh install from Kiln's S1 page now downloads the app from the newest
-  release at the moment you install, so a panel no longer starts out one version behind and offers an update right
-  away.
-- **Only Home Assistant gets the microphone and the camera.** The panel used to hand the microphone, the camera and
-  every other page permission to any page it showed, without asking. Now only pages on your Home Assistant and on the
-  secure hosts in the panel's settings get them. A link that leads off your dashboard, or another site framed inside it,
-  is refused, and the panel's log says so. An `allow` attribute on the frame doesn't change that: a site framed in
-  your dashboard needs to be one of the secure hosts too. Permissions an older version saved for other sites, including
-  framed ones, are forgotten when the app starts.
-- **Some Home Assistant controls need the encryption key.** Until Home Assistant gives the panel its key, anyone on
-  your network can reach the panel's ESPHome connection. **Dashboard URL**, **Sign out**, **Start Wi-Fi setup
-  (Bluetooth)** and **Open device settings** now work only over the encrypted connection, so once Home Assistant has
-  set the key, no other device can point the panel at its own page. Home Assistant 2026.11 or newer sets the key by
-  itself when you add the panel; do that from a network you trust. On an older Home Assistant, change these on the
-  panel or on the Manage page. The speaker, reload, restart and the other everyday controls work as before.
-  Notifications sent with the `notify` action and every radio control (**Radio mode**, **Radio allowed clients**,
-  **Join** and **Leave Zigbee network**, **Thread dataset**) need the key too, so a stranger on your network can't
-  put an alert on the screen or move the panel's radio to another network. On an older Home Assistant, `notify`
-  calls fail until you update it.
+- **First-try sign-in and simpler addresses.** Bare addresses (`192.0.2.10`, `homeassistant.local`) and standard
+  `:80`/`:443` origins sign in cleanly on the first try without `.local` lookup failures, expired links, or auth error
+  loops.
+- **Screen wake, memory, and reliability.** Turning off screen sleep wakes a sleeping panel right away, Manage pairing
+  codes keep the screen awake, hidden dashboards stop drawing behind other apps, the panel never advertises a hotspot
+  address, and missing update permissions or voice mic stops are handled cleanly.
 
 ## [0.9.0] - 2026-11-24
 
