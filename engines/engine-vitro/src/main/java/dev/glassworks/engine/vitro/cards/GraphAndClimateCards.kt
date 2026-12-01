@@ -859,12 +859,17 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
      * of padding, so the dial's container below takes the 32 px back.
      */
     private fun setTitle(name: String) {
+        val renamed = titleView.text.toString() != name
         titleView.text = name
         val rowPx = if (name.isEmpty()) ctx.px(16f) else ctx.px(48f)
         val lp = header.layoutParams as? LinearLayout.LayoutParams ?: return
         if (lp.height != rowPx) {
             lp.height = rowPx
             header.requestLayout()
+        } else if (renamed) {
+            // A new name at the same row height: a fixed-size TextView only redraws, so ask for a measure to let
+            // [measureCard] pick the title's gravity for the new name (centered, or from the start if it overflows).
+            requestLayout()
         }
     }
 
