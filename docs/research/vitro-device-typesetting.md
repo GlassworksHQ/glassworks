@@ -9,6 +9,11 @@ evidence: verified
 of HA's in GeckoView on every run, and its weight within 1% at the median. Four causes, two in Vitro and two in
 the harness, made up the reporter's three text families (#1109, #1110, #1116).
 
+**Update (2026-12-01):** across the whole four-width corpus, text of every size, weight and kind matches within
+±1.4% (p10 to p90). One more cause was in Vitro: a letter spacing under 0.03 em kept Roboto's "ffi" ligature, which
+Gecko drops for any spacing ([below](#ligatures-under-letter-spacing-and-whats-left-2026-12-01)). What else the six
+text families hold is color, clipping and harness measurement, listed there.
+
 Device: Android emulator, API 29 `google_apis` arm64-v8a (SwiftShader), 1440 px wide at 240 dpi (the S1's 960 CSS
 px at 1.5). Tools: `tools/vitro-parity/device.sh`, `device.mjs`, `DeviceParityReportTest`, and a script that
 measures every text run the way `ParityGates.inkProfile` does (below).
@@ -120,8 +125,104 @@ families.
 `tools/vitro-parity/README.md`, "On the device", has the setup and what the run changes on the emulator. The case
 list is the three issues' cases (each issue's hidden `vitro-parity-state` block) and the six controls above.
 
+## Ligatures under letter spacing, and what's left (2026-12-01)
+
+### Question
+
+The four-width device run kept six text families open (#1109, #1110, #1116, #1121, #1128, #1173): text clearly,
+slightly or far wider, narrower, bolder or lighter across card types. Was any of it still a shared typesetting
+cause, after the fixes above?
+
+### How we got here
+
+The candidates were the same as before (font files, weight mapping, tabular numbers, letter spacing, size rounding,
+density), now measured on the whole corpus rather than the issues' cases. The data was the full `exp/vitro` push run
+[46671479930](https://github.com/GlassworksHQ/glassworks/actions/runs/46671479930) (1f60b68c9, 12 shards): each
+batch's `web.json`, `vitro.json` and screenshots. A script paired every web run with Vitro's by slot and visible text
+and measured each side's ink as `ParityGates.inkProfile` does (13,132 runs). Its first table already answered the
+broad question:
+
+| Runs (one line both sides, ≥ 30 CSS px of ink, not cut) | n | Width, Vitro vs HA: median (p10, p90) | Weight: median (p10, p90) |
+|---|---|---|---|
+| 14 px | 3,887 | 0 (−0.5%, +0.7%) | −0.2% (−1.0%, +0.7%) |
+| 12 px | 1,566 | 0 (−1.0%, +1.3%) | −0.2% (−1.4%, +0.7%) |
+| 16 px | 493 | 0 (−0.5%, 0) | −0.1% (−0.6%, +0.2%) |
+| 24 px | 259 | +0.5% (0, +2.2%) | −0.4% (−2.1%, +0.1%) |
+| CSS weight 400 / 500 / 700 / 600 (Bold on both) | 4,229 / 2,473 / 354 / 152 | 0 / 0 / 0 / 0 | −0.2% / −0.1% / −0.8% / +0.9% |
+| Digits only / letters only | 3,226 / 7,386 (all lengths) | 0 / 0 | −0.1% / −0.2% |
+
+No size, weight, family or kind of text is off as a whole: font files, weight mapping, tabular numbers, size rounding
+and density are all ruled out for HA's Roboto text (Light, Regular, Medium and Bold; no corpus text asks for 100,
+200, 800 or 900). The one systematic pattern left was in words with "ffi": every "Office" was 2 to 3 px narrower in
+Vitro, in the heading card (−4.7%, past the gate), tile, Mushroom, glance, button and gauge cards, while "fi" alone
+(`Configuration`, `Humidifier`) matched within a pixel. Zoomed, Vitro drew Roboto's "ffi" ligature and GeckoView
+drew f, f and i apart.
+
+**Read** (Android 10's `frameworks/minikin` `libs/minikin/LayoutCore.cpp`, lines 366–371, branch `android10-release`):
+Minikin turns `liga` and `clig` off only when `fabs(paint.letterSpacing) > 0.03` (em). **Read** (Gecko's
+`gfx/thebes/gfxFont.cpp`, `disableOptionalLigatures`, `master` on 2026-12-01): Gecko turns `liga`, `clig`, `dlig` and
+`hlig` off whenever `letter-spacing` isn't zero, as CSS Text asks. HA's heading title has `letter-spacing: 0.1px`
+(`hui-heading-card.ts`, frontend 20261125.1, line 230), 0.006 em at 16 px; the tile's and Mushroom's names have
+0.1 px at 14 px, the card header −0.012em. Vitro sets each of those spacings, all under Minikin's 0.03 em, so
+Minikin kept the ligature.
+
+**Verified** (2026-12-01, desktop Firefox headless, HA's own `Roboto-Regular.woff2` from frontend 20261125.1,
+Roboto 2.137): "Office" at 16 px measures 41.52 px without spacing (the ligature), 43.45 px with
+`letter-spacing: 0.1px` (no ligature, plus 6 × 0.1 px), and 42.85 px with `font-variant-ligatures: none`. HA's
+heading box on the device run was 43.48 px. The font's `uniFB03` ("ffi") advance is 1748 units against 1919 for f,
+f and i (2048 to the em): 1.34 px at 16 px, 2 device px at 1.5, which is the gap the run measured.
+
+```sh
+firefox -no-remote -profile <empty dir> -headless -screenshot shot.png -window-size=900,700 file:///<dir>/t.html
+# t.html: @font-face from HA's woff2; spans "Office" at 80 and 16 px with and without letter-spacing: 0.1px;
+# a script writes each span's getBoundingClientRect().width into the page once document.fonts.ready
+```
+
+### The fix
+
+`setCssLetterSpacing` (`ui/VitroFonts.kt`), which every letter-spaced text in Vitro takes its spacing through, now
+also turns `liga` and `clig` off for any spacing but zero (`cssFontFeatures`), ahead of the text's own feature
+settings so those still win, and back on when the spacing returns to 0. Each text drawn with spacing now ligates as
+GeckoView's does. `dlig` and `hlig` are off by default on both engines, so they need nothing.
+
+| Text (CSS size, weight) | Cards | Width before (Vitro vs HA) | After (each ligature's advance added back) |
+|---|---|---|---|
+| "Office" (16 px, 400) | heading (`heading-badges`, 3 widths fail) | −4.7% | −1.6%, inside the 1.5 CSS px slack |
+| "Office" (14 px, 500) | Mushroom template | −3.5% | −0.4% |
+| "Office Blind" (14 px, 500) | tile, Mushroom cover, layout-card, stacks | −1.8% | −0.2% |
+| "Office Blind" (14 px, 400) | glance | −1.9% | −0.2% |
+
+The "after" column is the run's own Vitro width plus the ligature's saving, for texts whose view sets a spacing.
+**Verified** on the host: `TileSourcePortTest.aSmallLetterSpacingStillDrawsNoLigature` (native graphics) measures
+"Office" at 0.1 px / 16 px spacing as its glyphs apart plus the spacing, and `VitroFontsTest` the settings.
+
+### What's left in these families, and why it isn't typesetting
+
+The run's report has 86 cards that fail only the text weight or width gates. Each cluster's crop and dump:
+
+| Cluster | Cards | Measure | Cause | Where it belongs |
+|---|---|---|---|---|
+| Alarm panel: "Arm away", "Arm home" | 21 (alarm-panel, `s-alarm-panel-*`, `m-alarm-panel-*-disarmed*`) | weight −51% | Color: HA's action button draws in `rgb(55, 200, 253)`, Vitro's in `#009ac7` on another fill | The alarm panel card's buttons |
+| Alarm panel keypad digits "1", "5" | 12 (`*-armed-away`, `-arming`, `-triggered`) | weight +27–31% | Color: HA's digits draw dimmer than the `rgb(225, 225, 225)` its dump reports (an ancestor's opacity), Vitro's at full | The alarm panel card's keypad |
+| Logbook "Today · November 12, 2026" | 21 (logbook, `s-logbook-*`) | weight −11% | Both sides draw the header twice, 8 CSS px apart; the second box cuts its glyphs at a fractional row, which rounds a pixel apart. The first copy matches (−0.2%) | Harness (run boxes that cut glyphs) |
+| Entities rows' disabled "Press", "Lock" | 3 (`entities-buttons`, `entities-lock`) | weight +15–17% | Same `#5e5e5e` on both sides, 26% contrast at most: the strokes straddle the gate's 12% cut, and the web side's own weight moves 0.42 to 0.47 between widths with the glyphs' subpixel place | Harness (weight on low-contrast text) |
+| A weblink's "Help" in Inter | 3 (`entities-special-rows-theme-primary`) | weight +8.7% | The underline: GeckoView's skips the "p" descender (`text-decoration-skip-ink: auto`, its default) and sits a pixel higher; Android's runs through it. In Roboto (`entities-special-rows`, `s-row-weblink-*`) the same row is +1.7% | Vitro's underline (weblink row, markdown links): not fixed here |
+| Clock "08", "01" | 6 (`clock-date`, `s-clock-show_seconds-true`) | width −4 to −19% | The web box (114 px tall against Vitro's 77) takes in the next line's "Novemb…", and the seconds case reads a second apart between dump and screenshot | Harness: #1354's probe fix |
+| Heading "Office" | 3 | width −4.7% | Ligature (above) | **Fixed here** |
+| Bubble names at 150 px | 8, all *unsettled* | width −9 to −38% | Bubble Card's scrolling name moves between screenshots | Not judged |
+| Short or cut runs ("74%", "R…", "P…", "On", "12:") | 6 | weight ±12–45% | One or two glyphs on an image, or a clip rather than the font | Card types (picture elements, entities button row, glance, heading badges) |
+| "Bins go out tonight", "Partly cloudy", "21.4 °" | 3 | ±3–8% | HA cuts the row's text with an ellipsis where Vitro has room; the weather card clips its "y" earlier in Vitro; markdown's card-mod spacing | Card layout, not type |
+
+The calendar's "+1 more" draws at 11 px in Vitro against HA's 12 (−7.6% width); its cards fail other checks too, so
+it sits in the calendar's own family. **What's still open in typesetting is the underline** (its skip-ink and its
+position). The rasterizers agree within the gates wherever the text, its color and its box agree, so no part of
+these families is a GeckoView vs Android difference Vitro can't match.
+
 ## Open questions
 
+- Underlines: GeckoView skips a descender's ink and places the line from the font's metrics; Vitro's links
+  (`Paint.UNDERLINE_TEXT_FLAG`, `UnderlineSpan`) draw one solid line. It shows past the gate only in the Inter theme's
+  weblink row so far.
 - Chart text (`HaChart`, the history and statistics graphs) still draws with a hinted paint (`VitroFonts.system`),
   left to the graph work in progress. The device run doesn't measure it: chart labels aren't text runs on the web
   side.
