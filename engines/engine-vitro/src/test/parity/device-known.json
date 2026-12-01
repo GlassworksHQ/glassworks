@@ -679,6 +679,7 @@
  "w324/m-mushroom-light-light-on-low": {"shape": "pending"},
  "w324/m-thermostat-climate-off": {"ink": "pending"},
  "w324/m-thermostat-climate-unavailable": {"ink": "pending", "text-missing": "pending"},
+ "w324/m-tile-vertical-light-long-name": {"text-extra": "pending", "text-missing": "pending"},
  "w324/m-weather-current-weather-clear-night": {"ink": "pending", "shape": "pending", "text-chars": "pending"},
  "w324/m-weather-current-weather-rainy": {"shape": "pending", "text-chars": "pending"},
  "w324/m-weather-current-weather-sunny": {"shape": "pending", "text-chars": "pending"},
