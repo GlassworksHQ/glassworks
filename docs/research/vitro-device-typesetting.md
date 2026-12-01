@@ -218,6 +218,41 @@ it sits in the calendar's own family. **What's still open in typesetting is the 
 position). The rasterizers agree within the gates wherever the text, its color and its box agree, so no part of
 these families is a GeckoView vs Android difference Vitro can't match.
 
+### The ellipsis one character early (2026-12-01)
+
+The Mushroom work (#1358) counted 68 cards, of many types, whose text Vitro cuts one character earlier than HA. The
+question was whether that's an engine-wide ellipsis rule, such as Android counting letter spacing in the "…".
+
+**The two engines' rules are the same** (**read**). Android 10 cuts in `TextUtils.ellipsize` (BoringLayout) or
+`StaticLayout.calculateEllipsis`: it keeps a character while the widths so far, plus `paint.measureText("…")`, fit the
+TextView's whole-pixel width. Gecko's `nsTextFrame::MeasureCharClippedText` keeps a cluster while its advance fits the
+content box less the marker, in 1/60 px. Both count letter spacing in each character. The one difference is the "…":
+Gecko measures its marker with no letter spacing (`TextOverflow::Marker::SetupString`, `GetEllipsisTextRun`), and
+Android's `measureText` adds the spacing to it. That's 0.15 device px on a 0.1 px name and 0.6 px on a tile's 0.4 px
+state line, and no case below turned on it.
+
+**Measured** on run 46671479930: of 688 runs that either side cut, 631 cut at the same character, 56 a character or
+two earlier in Vitro, and 1 later. Comparing each side's drawn ink split the 56 in two:
+
+| What GeckoView drew | Runs | Cases |
+|---|---|---|
+| The same letters as Vitro (ink widths equal within 3 px) | 26 | the thermostat title at 150 (7), card-mod tiles (11), shortcut (2), entities rows and numbers (4), glance, a Mushroom vertical name |
+| One letter more than Vitro | 30 | history graph legend at 150 (14), card-mod tiles at 150 (5, their crops overlap another text), Mushroom entity and template at 150 (4), picture glance title (2), entities rows at 324 (2), the entities title at 150, glance |
+
+**The first half is the probe** (**verified** against the screenshots: GeckoView draws "Hallway T…", the probe reads
+"Hallway Th…"). `lib/devicepage.mjs` keeps a character whose right edge is up to **0.5 CSS px past** (edge − ellipsis
+width) (`const limit = ell.right - ell.width + 0.5`), where Gecko keeps none past it. The thermostat's title has
+88.67 px (150 less its 30 px sides and a 1 px border that Gecko snaps to one device pixel), and "Hallway Th…" needs
+88.77: 0.1 px over, so the probe keeps the "h" that GeckoView doesn't draw. That's a harness fix, in the file #1354
+changes too.
+
+**The second half is per card** (**read**, not yet fixed). Each one's room for the text comes from its card's own
+arithmetic in whole pixels. For example, the history graph's legend rounds its value up
+(`ceil(measureText(value))`) and its margins to pixels before giving the name what's left. The history graph doesn't
+add up from the dump alone: Vitro's label view is about 50 device px wide, where Android's own rule keeps "Livin…"
+(49.1 px), and it still drew "Livi…". So the cause is in that view, not in a shared rule. **Untested** whether one
+helper that ellipsizes against the CSS (fractional) width would close several cards at once.
+
 ## Open questions
 
 - Underlines: GeckoView skips a descender's ink and places the line from the font's metrics; Vitro's links
