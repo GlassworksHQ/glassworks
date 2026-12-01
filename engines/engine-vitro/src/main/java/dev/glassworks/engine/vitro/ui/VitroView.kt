@@ -2780,7 +2780,7 @@ class VitroView(
         }
         // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
         val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
-            WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid, WebIslandCardView.seeThroughFor(ctx, fillViewport))))
+            WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
         } else if (HaConfigErrors.of(card) != null) {
             // The card's setConfig throws for this config: HA draws hui-error-card in its place.
             HaErrorCardView(ctx, HaConfigErrors.of(card)!!)
@@ -2893,7 +2893,7 @@ class VitroView(
             "custom:swipe-card" -> SwipeCardView(ctx, card, childBuilder)
             "custom:weather-card" -> LegacyWeatherCardView(ctx, card)
             // Tier 3: Arbitrary unrecognized custom cards -> stripped Micro-Web Island
-            else -> WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid, WebIslandCardView.seeThroughFor(ctx, fillViewport))))
+            else -> WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
         }
         (built as? CardSurface)?.let { surface ->
             // A conditional's child keeps its own type.

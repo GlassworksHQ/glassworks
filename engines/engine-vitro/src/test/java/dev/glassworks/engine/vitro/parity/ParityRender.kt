@@ -442,7 +442,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     resources = if (islands) case.resources + ParityIslands.resources else case.resources,
                     accessToken = { if (islands) ParityIslands.TOKEN else null },
                     islandServer = islandServer,
-                    openIslandPage = if (islands) ({ _, _ -> ParityIslands.page(activity) }) else null,
+                    openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
                     // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
                     haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", "Harness") },

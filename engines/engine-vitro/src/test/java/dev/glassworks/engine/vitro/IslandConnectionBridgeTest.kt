@@ -76,7 +76,7 @@ class IslandConnectionBridgeTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { token },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} },
-        islandServer = islands, openIslandPage = { _, _ -> RecordingPage(activity) },
+        islandServer = islands, openIslandPage = { RecordingPage(activity) },
         subscribeWsStarted = { msg, onStarted, onEvent, onError ->
             val sub = Sub(msg, onStarted, onEvent, onError)
             subs += sub

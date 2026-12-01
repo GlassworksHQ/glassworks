@@ -66,7 +66,7 @@ class MasonrySlicesTest {
         metrics: MutableList<VitroMetrics> = ArrayList(),
         layers: VitroView.CardLayers? = null,
         store: EntityStore = EntityStore(),
-        islands: Pair<dev.glassworks.engine.vitro.island.VitroIslandServer, (String, Int) -> dev.glassworks.engine.Page?>? = null,
+        islands: Pair<dev.glassworks.engine.vitro.island.VitroIslandServer, (String) -> dev.glassworks.engine.Page?>? = null,
         realScheduler: Boolean = false,
         beforeLoad: (VitroView) -> Unit = {},
     ): VitroView {
@@ -370,7 +370,7 @@ class MasonrySlicesTest {
         val server = dev.glassworks.engine.vitro.island.VitroIslandServer(session = { FakeHaServer.BASE to FakeHaServer.TOKEN })
         val pages = ArrayList<RecordingPage>()
         try {
-            val vv = vitroView(config, sliced = true, store = store, islands = server to { _, _ -> RecordingPage(activity).also { pages += it } })
+            val vv = vitroView(config, sliced = true, store = store, islands = server to { _ -> RecordingPage(activity).also { pages += it } })
             assertTrue("the rest of the view waits for its chunks", vv.buildInProgress && queued.isNotEmpty())
             assertEquals("the iframe's page is open, with the view's first pass", 1, pages.size)
             assertTrue("the camera follows its entity", store.listenerCount("camera.porch") > 0)
@@ -454,7 +454,7 @@ class MasonrySlicesTest {
         val server = dev.glassworks.engine.vitro.island.VitroIslandServer(session = { FakeHaServer.BASE to FakeHaServer.TOKEN })
         val pages = ArrayList<RecordingPage>()
         try {
-            val vv = vitroView(config, sliced = true, store = store, islands = server to { _, _ -> RecordingPage(activity).also { pages += it } })
+            val vv = vitroView(config, sliced = true, store = store, islands = server to { _ -> RecordingPage(activity).also { pages += it } })
             while (vv.buildInProgress && pages.isEmpty() && queued.isNotEmpty()) chunk()
             assertEquals("the iframe was made in a chunk", 1, pages.size)
             assertTrue(vv.buildInProgress)

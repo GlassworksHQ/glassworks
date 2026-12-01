@@ -703,7 +703,7 @@ class IslandSessionsTest {
         context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), dark),
         resources = emptyList(), accessToken = token, callService = { d, s, _, _ -> calls += "$d.$s" }, navigate = {},
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        islandServer = server, openIslandPage = { _, _ -> RecordingPage(activity).also { pages += it } },
+        islandServer = server, openIslandPage = { RecordingPage(activity).also { pages += it } },
         watchAllEntities = { calls += "watchAll"; onWatchAll() },
         watchRegistries = { _ -> calls += "registries"; { calls += "registries released" } },
         watchToken = { onChange -> tokenWatchers += onChange; { tokenWatchers -= onChange } },
@@ -1009,7 +1009,7 @@ class IslandSessionsTest {
             context = activity, haBase = base, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
             resources = emptyList(), accessToken = { token }, haUser = { user }, callService = { _, _, _, _ -> },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            islandServer = islands, openIslandPage = { _, _ -> RecordingPage(activity) },
+            islandServer = islands, openIslandPage = { RecordingPage(activity) },
             watchToken = { onChange -> watchers += onChange; { watchers -= onChange } },
         )
         WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject(cardJson)))

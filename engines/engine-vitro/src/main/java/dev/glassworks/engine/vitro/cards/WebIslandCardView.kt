@@ -238,20 +238,16 @@ class WebIslandCardView(
     private var registries: JSONObject? = null
 
     /**
-     * The page is see-through: the view under the island isn't one opaque color (a gradient, a picture), so the page
-     * leaves its card's surroundings transparent and the views under the island show there, as HA's view shows round
-     * a card's `ha-card`. Decided as the page opens, from the card's theme (part of [keyOf]).
+     * What the page paints under its card ([backdropHere]): what lies under the island on the panel. Written on the main
+     * thread, read by the bridge's.
      */
-    private val seeThrough: Boolean = seeThroughFor(ctx, fillViewport)
+    @Volatile private var backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList())
 
-    /**
-     * The one opaque color the page paints under its card ([backdropHere]): the view's, or a stack-in-card's own fill
-     * under the cards it holds. Null on a see-through page. Written on the main thread, read by the bridge's.
-     */
-    @Volatile private var backdrop: Int? = if (seeThrough || fillViewport) null else viewBackdrop(ctx)
+    /** Where the island sat on the view's background when the page was last told ([sendPlace]). Main thread. */
+    private var placeSent: String? = null
 
-    /** The frame under a see-through page paints nothing ([setBackground]); its rounded outline still clips. */
-    private var frameHidden = false
+    /** Tells the page where the island sits on a view background it paints itself, on every frame it moved. */
+    private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); true }
 
     // An inline island sits in Vitro's vertical scroller: a vertical drag belongs to the scroller, while taps and
     // horizontal drags (sliders, carousels, charts) stay inside the island.
@@ -262,12 +258,6 @@ class WebIslandCardView(
 
     init {
         if (fillViewport) dropSurface()
-        // The page draws the card's whole ha-card, fill and border. Where the page is opaque it covers this frame; a
-        // see-through one would show the frame's fill and border under its own, twice as strong.
-        if (seeThrough) {
-            frameHidden = true
-            background?.mutate()?.alpha = 0
-        }
 
         val server = ctx.islandServer
         val opener = ctx.openIslandPage
@@ -284,6 +274,8 @@ class WebIslandCardView(
                     documentRan = true
                     synchronized(seedLock) {
                         send(themeMessage())
+                        // Where the island sits on a view background the page paints: read on the main thread.
+                        ctx.main.post { sendPlace(force = true) }
                         send(authMessage(currentToken(), currentUser()))
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
                         // grid answer resized while this socket was down, takes it before the card draws.
@@ -328,10 +320,7 @@ class WebIslandCardView(
             // parked slot's empty page).
             if (kept != null) documentRan = kept.loaded
 
-            // A full-view island paints the view's color itself (themeCss): opaque, as before. An inline one opens over
-            // its backdrop, or see-through where there is no one color to paint.
-            val under = if (fillViewport) ctx.theme.backgroundColor or 0xFF000000.toInt() else backdrop ?: android.graphics.Color.TRANSPARENT
-            val page = kept?.page ?: opener(url, under)
+            val page = kept?.page ?: opener(url)
             if (page != null) {
                 islandPage = page
                 val h = if (fillViewport) LayoutParams.MATCH_PARENT
@@ -711,7 +700,7 @@ class WebIslandCardView(
         slotId = null
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
-            keyOf(config, fillViewport, ctx.viewType, grid, seeThrough), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
+            keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
             islandUrl, documentRan,
         )
     }
@@ -815,6 +804,7 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(releaseIfDetached)
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
+        if (!fillViewport) viewTreeObserver.addOnPreDrawListener(placeWatch)
         // Into a card that already has a layer (a child made later in a card of fixed size): off it, or it's blank.
         dev.glassworks.engine.vitro.ui.VitroView.liftLayersAbove(this)
         // Back from a move (the observer was off while detached): the page catches up on what changed meanwhile.
@@ -829,6 +819,8 @@ class WebIslandCardView(
     private var attachedOnce = false
 
     override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(placeWatch)
+        placeSent = null
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
         // that moves its cards between columns detaches and attaches them at once): then it keeps its island.
@@ -967,41 +959,58 @@ class WebIslandCardView(
      */
     override val contentInsideBorder: Boolean get() = false
 
-    override fun setBackground(background: android.graphics.drawable.Drawable?) {
-        if (frameHidden) background?.mutate()?.alpha = 0
-        super.setBackground(background)
-    }
-
     /**
-     * The one opaque color under the island where it sits now (main thread): the view's ([viewBackdrop]) under the
-     * fills of the cards round the island. stack-in-card takes its cards' own backgrounds off, so HA shows the stack's
-     * `ha-card` under them, not the view. A fill that isn't one color (a gradient) leaves the view's. Null on a
-     * see-through page, where the views under it show themselves.
+     * What lies under the island where it sits now (main thread): the view's background, under the fills of the cards
+     * round the island. stack-in-card takes its cards' own backgrounds off, so HA shows the stack's `ha-card` under
+     * them, not the view. A fill that isn't one color (a gradient) ends the walk: what's under it stays the view's.
      */
-    private fun backdropHere(): Int? {
-        if (seeThrough || fillViewport) return null
-        val view = viewBackdrop(ctx) ?: return null
-        val fills = ArrayList<Int>()
+    private fun backdropHere(): Backdrop {
+        val fills = ArrayList<Int>() // nearest first
         var p = parent
         while (p is android.view.View) {
             if (p is CardSurface) {
-                val fill = p.surfaceFill() ?: return view
+                val fill = p.surfaceFill() ?: break
                 if (android.graphics.Color.alpha(fill) > 0) fills += fill
-                if (android.graphics.Color.alpha(fill) == 0xFF) break
+                if (android.graphics.Color.alpha(fill) == 0xFF) {
+                    return Backdrop(fills.dropLast(1).asReversed().fold(fill) { under, f -> over(f, under) }, emptyList())
+                }
             }
             p = p.parent
         }
-        return fills.asReversed().fold(view) { under, fill -> over(fill, under) }
+        val view = viewBackdrop(ctx) ?: return Backdrop(null, fills)
+        return Backdrop(fills.asReversed().fold(view) { under, f -> over(f, under) }, emptyList())
+    }
+
+    /**
+     * Tells the page where the island sits on the view's background, when the page paints that background itself (it
+     * isn't one color): its offset from the view's top left corner and the view's size, in CSS px. Only when it moved,
+     * unless [force]. Main thread.
+     */
+    private fun sendPlace(force: Boolean = false) {
+        if (fillViewport || backdrop.color != null || senders.isEmpty() || !isAttachedToWindow) return
+        val root = generateSequence(parent) { it.parent }.firstOrNull { it is dev.glassworks.engine.vitro.ui.VitroView } as? android.view.View
+            ?: rootView ?: return
+        val mine = IntArray(2)
+        val its = IntArray(2)
+        getLocationInWindow(mine)
+        root.getLocationInWindow(its)
+        val msg = placeMessage(mine[0] - its[0], mine[1] - its[1], root.width, root.height, ctx.dp)
+        val key = msg.toString()
+        if (!force && key == placeSent) return
+        placeSent = key
+        senders.forEach { it(msg) }
     }
 
     /** Takes the island's backdrop where it sits now, and restyles a connected page when it changed. Main thread. */
     private fun updateBackdrop() {
+        if (fillViewport) return
         val now = backdropHere()
         if (now == backdrop) return
         backdrop = now
         if (senders.isNotEmpty()) {
             val msg = themeMessage()
             senders.forEach { it(msg) }
+            sendPlace(force = true)
         }
     }
 
@@ -1223,12 +1232,10 @@ class WebIslandCardView(
          * only changed the theme, or other cards, hands the island over ([handOff]) instead of opening a new page. A
          * Bubble card's page built for a sections view is never handed to a masonry one (Greptile on #799), nor a page
          * built for a grid slot ([IslandGrid]: hui-card's `layout = "grid"`) to a card outside one. The slot's height
-         * isn't part of it: the card that takes the page tells it its own ([gridMessage]) as the page reconnects. Nor
-         * is a see-through page ([seeThroughFor]) handed to a card on a view of one color, or the other way round.
+         * isn't part of it: the card that takes the page tells it its own ([gridMessage]) as the page reconnects.
          */
-        fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?, grid: IslandGrid? = null, seeThrough: Boolean = false): String =
-            (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid:" } ?: "") + (if (seeThrough) "clear:" else "") +
-                islandConfig(config.raw, viewType)
+        fun keyOf(config: CardConfig, fillViewport: Boolean, viewType: String?, grid: IslandGrid? = null): String =
+            (if (fillViewport) "fill:" else "card:") + (grid?.let { "grid:" } ?: "") + islandConfig(config.raw, viewType)
 
         /**
          * The card's own `card_mod` style that its island page applies itself, as card-mod puts a plain style in the
@@ -1267,27 +1274,45 @@ class WebIslandCardView(
             ctx: VitroCardContext,
             fillViewport: Boolean,
             inherited: Map<String, String> = emptyMap(),
-            backdrop: Int? = viewBackdrop(ctx),
+            backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList()),
         ): String {
             val vars = ctx.theme.toCssRootBlock(inherited)
             if (fillViewport) return vars + "html:root { background-color: ${ctx.theme.hex(ctx.theme.backgroundColor)}; }\n"
-            // An inline island over one opaque color ([backdrop]: the view's, or a stack-in-card's fill) paints that
-            // color itself: what it shows at its edges (a card's rounded corners and ends) is then drawn by the page,
-            // never left half transparent for the panel to blend. Translucent edges came out light on the panel
-            // (Bubble Card's slider ends). On a picture or a gradient it stays transparent and opens see-through
-            // ([seeThroughFor]), so the view's background shows through.
-            return if (backdrop != null) vars + "html:root { background-color: ${ctx.theme.hex(backdrop)}; }\n" else vars
+            // An inline island paints what lies under it on the panel itself: Gecko gives a page an opaque canvas (white
+            // where the page is transparent), so a page can't show the views under it. Over one opaque color (the
+            // view's, or a stack-in-card's fill) it paints that color. Translucent edges came out light on the panel
+            // (Bubble Card's slider ends), and a card on a gradient or a picture showed as a white box.
+            backdrop.color?.let { return vars + "html:root { background-color: ${ctx.theme.hex(it)}; }\n" }
+            // On a view that isn't one color, the view's own background as HA's view draws it (fixed to the screen),
+            // on a box the size of the view placed where the island sits on it ([placeMessage]: the page's
+            // `--vitro-backdrop-*`), with the translucent fills of the cards round the island over it.
+            val base = vars + "html:root { background-color: ${ctx.theme.hex(ctx.theme.backgroundColor)}; }\n"
+            val css = ctx.theme.backgroundCss?.takeIf { c -> c.none { it == '<' || it == '{' || it == '}' || it == ';' } } ?: return base
+            val layers = backdrop.fills.joinToString("") { "linear-gradient(${rgba(it)}, ${rgba(it)}), " }
+            return base + "html:root::before { content: ''; position: fixed; z-index: -1; pointer-events: none; " +
+                "left: var(--vitro-backdrop-x, 0px); top: var(--vitro-backdrop-y, 0px); " +
+                "width: var(--vitro-backdrop-w, 100vw); height: var(--vitro-backdrop-h, 100vh); " +
+                "background: $layers$css; background-attachment: scroll; }\n"
+        }
+
+        /** A color as CSS `rgba()`, its alpha to a thousandth. */
+        private fun rgba(c: Int): String = String.format(
+            java.util.Locale.ROOT, "rgba(%d, %d, %d, %.3f)",
+            android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c), android.graphics.Color.alpha(c) / 255f,
+        )
+
+        /**
+         * The bridge message that places the island on a view background its page paints ([themeCss]): the island's
+         * offset ([dx], [dy] device px from the view's top left corner) and the view's size ([w] x [h]), in CSS px.
+         */
+        internal fun placeMessage(dx: Int, dy: Int, w: Int, h: Int, dp: Float): JSONObject {
+            fun css(v: Int) = Math.round(v / dp * 100.0) / 100.0
+            return JSONObject().put("type", "backdrop").put("x", -css(dx)).put("y", -css(dy)).put("w", css(w)).put("h", css(h))
         }
 
         /** The view's background when it is one opaque color, which an inline island paints under its card; else null. */
         internal fun viewBackdrop(ctx: VitroCardContext): Int? =
             (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
-
-        /**
-         * Whether an inline island's page opens see-through ([dev.glassworks.engine.Engine.open] with a transparent
-         * background): on a view that isn't one opaque color, which the page can't paint under its card itself.
-         */
-        fun seeThroughFor(ctx: VitroCardContext, fillViewport: Boolean): Boolean = !fillViewport && viewBackdrop(ctx) == null
 
         /** [top] drawn over the opaque [under], as the browser composites a translucent fill. */
         internal fun over(top: Int, under: Int): Int {
@@ -3062,6 +3087,14 @@ function connectBridge() {
           vitroThemeListeners.forEach((cb) => setTimeout(() => cb(event), 0));
         }
         vitroThemeSeen = true;
+      } else if (m.type === 'backdrop') {
+        // Where the island sits on the view's background, which the page paints itself (themeCss): its offset and the
+        // view's size, CSS px.
+        const root = document.documentElement.style;
+        for (const k of ['x', 'y', 'w', 'h']) {
+          const v = Number(m[k]);
+          if (Number.isFinite(v)) root.setProperty('--vitro-backdrop-' + k, v + 'px');
+        }
       } else if (m.type === 'grid') {
         // The card's slot in the sections grid (hui-grid-section's fit-rows height), which the card fills: it follows
         // what the card answered to getGridOptions. Null: the row is as tall as the card.
@@ -3624,3 +3657,10 @@ data class IslandGrid(
     val rowSize: Double? = null,
     val columns: Int? = null,
 )
+
+/**
+ * What an island's page paints under its card: one opaque [color] (the view's, or a card's fill round the island over
+ * it), or, on a view that isn't one color (null), the view's own background with the translucent [fills] of the cards
+ * round the island over it, nearest first.
+ */
+internal data class Backdrop(val color: Int?, val fills: List<Int>)

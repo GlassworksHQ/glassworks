@@ -73,12 +73,7 @@ class VitroCardContext(
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,
-    /**
-     * Opens an island's page for [url] over [background]: the one opaque color under the island, or transparent where
-     * the view under it isn't one color (a gradient, a picture), which makes the page see-through
-     * ([dev.glassworks.engine.Engine.open]).
-     */
-    val openIslandPage: ((url: String, background: Int) -> Page?)? = null,
+    val openIslandPage: ((url: String) -> Page?)? = null,
     /**
      * `weather/subscribe_forecast` (`daily`, `hourly` or `twice_daily`), held open as HA's weather card holds it: every
      * list the integration pushes reaches `onForecast` (any thread), across reconnects, until the returned handle is

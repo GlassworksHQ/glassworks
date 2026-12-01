@@ -1635,7 +1635,7 @@ class VitroEngineTest {
                 context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
                 resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
                 openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-                islandServer = server, openIslandPage = { _, _ -> RecordingPage(activity) }, watchEntity = { watched += it },
+                islandServer = server, openIslandPage = { RecordingPage(activity) }, watchEntity = { watched += it },
             )
             val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "light.lounge_lamp"}""")))
             @Suppress("UNCHECKED_CAST")
@@ -1691,7 +1691,7 @@ class VitroEngineTest {
                 context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
                 resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
                 openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-                islandServer = server, openIslandPage = { _, _ -> RecordingPage(activity) },
+                islandServer = server, openIslandPage = { RecordingPage(activity) },
             )
             WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "light.lounge_lamp"}""")))
             @Suppress("UNCHECKED_CAST")
@@ -1777,7 +1777,7 @@ class VitroEngineTest {
             context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
             resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
             openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            islandServer = server, openIslandPage = { _, _ -> RecordingPage(activity) },
+            islandServer = server, openIslandPage = { RecordingPage(activity) },
             watchAllEntities = watchAll, watchRegistries = watchRegistries,
         )
         val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject(card)))

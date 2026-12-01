@@ -35,19 +35,17 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * What an island's page lies on, and where it sits in its card. The page draws the card's whole `ha-card`, so it fills
- * the card from its outer edge; it paints the one color under the island (the view's, or a stack-in-card's own fill
- * under the cards it holds), and on a view that isn't one color (a gradient) it opens see-through, with the frame
- * under it painting nothing. Found by the device parity run's island cards in containers (#1226, #1255, #1211).
+ * What an island's page paints under its card, and where it sits in its card. The page draws the card's whole
+ * `ha-card`, so it fills the card from its outer edge. Gecko gives the page an opaque canvas, so the page paints what
+ * lies under the island itself: the one color there (the view's, or a stack-in-card's own fill under the cards it
+ * holds), or on a view that isn't one color (a gradient) the view's own background, placed where the island sits.
+ * Found by the device parity run's island cards in containers (#1226, #1255, #1211).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class IslandBackdropTest {
     private lateinit var activity: Activity
     private val islands = VitroIslandServer(haBase = { "http://192.0.2.10:8123" }, accessToken = { null })
-
-    /** The background each page was opened over, in order. */
-    private val openedOver = CopyOnWriteArrayList<Int>()
 
     @Before fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -64,19 +62,23 @@ class IslandBackdropTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), dark, viewBackground = viewBackground), resources = emptyList(),
         accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        islandServer = islands, openIslandPage = { _, background -> openedOver += background; RecordingPage(activity) },
+        islandServer = islands, openIslandPage = { RecordingPage(activity) },
     )
 
     private fun lockCard() = LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-lock-card", "entity": "lock.front_door"}"""))
 
-    /** The theme message a page connecting now gets: its `css`. */
-    private fun themeCssSent(): String {
+    /** What a page connecting now is sent, the main thread's part included. */
+    private fun connect(): List<JSONObject> {
         @Suppress("UNCHECKED_CAST")
         val handler = (islands.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(islands) as Map<String, VitroIslandServer.SlotHandler>).values.last()
         val sent = CopyOnWriteArrayList<JSONObject>()
         handler.onConnected { sent += it }
-        return sent.first { it.optString("type") == "theme" }.getString("css")
+        idle()
+        return sent
     }
+
+    /** The theme message a page connecting now gets: its `css`. */
+    private fun themeCssSent(): String = connect().first { it.optString("type") == "theme" }.getString("css")
 
     private fun show(v: View, widthPx: Int = 600) {
         val root = FrameLayout(activity)
@@ -102,30 +104,45 @@ class IslandBackdropTest {
     }
 
     @Test
-    fun onAViewOfOneColorThePageOpensOverItAndPaintsIt() {
+    fun onAViewOfOneColorThePagePaintsIt() {
         val ctx = context()
-        WebIslandCardView(ctx, lockCard())
-        val view = ctx.theme.backgroundColor
-        assertEquals(listOf(view), openedOver.toList())
-        assertEquals(0xFF, Color.alpha(openedOver.single()))
-        assertTrue(themeCssSent().contains("html:root { background-color: ${ctx.theme.hex(view)}; }"))
+        val island = WebIslandCardView(ctx, lockCard())
+        show(island)
+        val sent = connect()
+        val css = sent.first { it.optString("type") == "theme" }.getString("css")
+        assertTrue(css.contains("html:root { background-color: ${ctx.theme.hex(ctx.theme.backgroundColor)}; }"))
+        assertFalse(css.contains("::before"))
+        assertTrue("nothing to place on one color", sent.none { it.optString("type") == "backdrop" })
     }
 
     @Test
-    fun onAGradientViewThePageIsSeeThroughAndTheFrameUnderItPaintsNothing() {
-        val ctx = context(viewBackground = "radial-gradient(900px 600px at 110% 120%, rgba(167, 139, 250, 0.14), transparent 60%), #0a0b0f")
+    fun onAGradientViewThePagePaintsTheViewsBackgroundWhereTheIslandSits() {
+        // Gecko's canvas is opaque: a transparent page showed white, not the view under it.
+        val gradient = "radial-gradient(900px 600px at 110% 120%, rgba(167, 139, 250, 0.14), transparent 60%), #0a0b0f"
+        val ctx = context(viewBackground = gradient)
         val island = WebIslandCardView(ctx, lockCard())
-        assertEquals(Color.TRANSPARENT, openedOver.single())
-        assertFalse(themeCssSent().contains("html:root { background-color"))
-        assertEquals("the frame's fill and border would show under the page's own", 0, island.background?.alpha ?: 0)
-        // card_mod restyling the frame later keeps it invisible too.
-        island.applyStyleCss("ha-card { background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.07); }")
-        assertEquals(0, island.background?.alpha ?: 0)
-        // A see-through page is never handed to a card on a view of one color, nor the other way round.
-        assertNotEquals(
-            WebIslandCardView.keyOf(lockCard(), false, "sections", seeThrough = true),
-            WebIslandCardView.keyOf(lockCard(), false, "sections", seeThrough = false),
-        )
+        val root = FrameLayout(activity)
+        root.addView(island, FrameLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = 60; topMargin = 90 })
+        activity.setContentView(root)
+        idle()
+        val sent = connect()
+        val css = sent.first { it.optString("type") == "theme" }.getString("css")
+        assertTrue(css, css.contains("html:root::before {"))
+        assertTrue(css, css.contains("background: $gradient; background-attachment: scroll;"))
+        val place = sent.last { it.optString("type") == "backdrop" }
+        assertEquals(-60 / ctx.dp, place.getDouble("x").toFloat(), 0.01f)
+        assertEquals(-90 / ctx.dp, place.getDouble("y").toFloat(), 0.01f)
+        assertEquals(root.width / ctx.dp, place.getDouble("w").toFloat(), 0.01f)
+    }
+
+    @Test
+    fun thePlaceIsInCssPixels() {
+        val m = WebIslandCardView.placeMessage(30, 45, 1620, 900, 1.5f)
+        assertEquals("backdrop", m.getString("type"))
+        assertEquals(-20.0, m.getDouble("x"), 0.0)
+        assertEquals(-30.0, m.getDouble("y"), 0.0)
+        assertEquals(1080.0, m.getDouble("w"), 0.0)
+        assertEquals(600.0, m.getDouble("h"), 0.0)
     }
 
     @Test
