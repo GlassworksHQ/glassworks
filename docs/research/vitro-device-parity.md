@@ -543,16 +543,54 @@ two runs' `report.json` and strips):
 |---|---|---|---|
 | `t-alarm-panel-*` (5) | 150: ink, shape, region, size, "House Alarm" missing, "A rm"; 324–672: weight −50.8/−51.5% on "Arm home" | `s-alarm-panel-base` / `m-alarm-panel-*` in the same end state: the same checks, the same numbers (weight −51.5%, size Δ65.3 px, region Δ0.56) | Static. One number differs: `removed-to-added` at 150 has ink 50.3% against 25.6%, because Vitro's card is 65 px shorter (the static size difference) and its crop takes in the next row's card |
 | `t-shopping-list-*` at 150 (3) | ink 92.7–96.5%, size Δ256 px, the rows' texts | `s-shopping-list-base` at 150: ink 96.4%, size Δ256 px, same texts | Static |
-| `t-shopping-list-{available-to-unavailable,unavailable-to-available}` at 324–672 | ink 58.5–59%, region Δ0.19–0.23 | `s-shopping-list-base` matches there | **Transition only, on the web side.** GeckoView's HA keeps the completed checkboxes as they were before the change (bright after the entity goes unavailable, dimmed after it comes back); Vitro draws the end state, as HA's fresh render (the static case) and HA in Chromium (the host capture) do. `removed-to-added`, a fresh render of the card, matches |
+| `t-shopping-list-{available-to-unavailable,unavailable-to-available}` at 324–672 | ink 58.5–59%, region Δ0.19–0.23 | `s-shopping-list-base` matches there | **HA quirk** (maintainer, 2026-12-01): GeckoView's HA keeps the completed checkboxes from before the change; Vitro draws the end state, as a fresh HA render and desktop Chromium do. Vitro is not changed to copy it. Listed in `device-known.json` with the gates that fail (ink, region). The cause is Gecko's, below |
 | `t-logbook-unavailable-to-available` | 150: ink 88.2% and the cut header; 324–672: weight −11.1 to −11.3% on the header | `s-logbook-base`: ink 86.9%, weight −11.1 to −11.3% | Static (the probe reading the header twice) |
 | `t-picture-elements-*` at 150 (4) | weight −11.7/−11.8% on "74%" | `s-picture-elements-base`: −11.7% | Static |
 | `t-alert-{removed-to-added,unavailable-to-available}` at 150 | "Open · 5 min.…" against "Open" | `s-alert-base` at 150: the same text | Static |
-| `t-alert-available-to-unavailable` at 150 | ink 32.7%, "Unavailable ·…" against "Unavailable" | No static unavailable alert | Transition only (no static case to hold it against): the same narrow secondary line as `s-alert-base`, and the strips look alike |
-| `t-alert-added-to-removed` at 150 | ink 100%, region Δ0.56 | (both sides draw nothing for the card) | **Not the alert.** HA's alarm panel in the section to the left overflows its 150 px card with its "Disarmed" chip into the alert's empty cell; Vitro's doesn't. The alarm panel's own 150 px difference, seen in its neighbour's crop |
+| `t-alert-available-to-unavailable` at 150 | ink 32.7%, "Unavailable ·…" against "Unavailable" | No static unavailable alert | The same narrow alert text issue as `s-alert-base` (maintainer, 2026-12-01), to be fixed with it: listed with `s-alert-base`'s gates at 150 (`text-cut`, `text-missing`). Its ink (32.7%) is past those gates, so the card stays a failure until that fix |
+| `t-alert-added-to-removed` at 150 | ink 100%, region Δ0.56 | (both sides draw nothing for the card) | **Not the alert.** HA's alarm panel in the section to the left overflows its 150 px card with its "Disarmed" chip into the alert's empty cell; Vitro's doesn't. The alarm panel's own 150 px difference, seen in its neighbour's crop, which #1364 ports. Not listed: the device run stays red on it until #1364 merges |
 | `t-statistic-added-to-removed` at 150 | "Average to…" against "Average today", region Δ0.14 | `s-statistic-base` matches | **Transition only, a Vitro bug, fixed here.** `ha-state-icon` renders nothing without a state or an icon, so its box takes no width; Vitro kept a 24 px invisible icon, which cut the name. It's `GONE` now |
 
 The static ones got `device-known.json` entries copied from their static case at the same width (`pending`, as
-those are); the transition-only ones got none.
+those are). Of the transition-only ones, the shopping list and `t-alert-available-to-unavailable` were listed after
+the maintainer's call (above), and `t-alert-added-to-removed` waits on #1364.
+
+### The shopping list's checkboxes: Gecko's `:has()` inside a shadow root (2026-12-01)
+
+**Question.** Why does GeckoView's HA keep a to-do list's checkboxes as they were before the entity's availability
+changes, when HA in Chromium and a fresh render both draw the new state?
+
+**How we got here.** The card is HA's to-do list card (`hui-shopping-list-card.ts` only picks the entity and extends
+`hui-todo-list-card.ts`). Read at frontend 20261125.1, `hui-todo-list-card.ts`: `render()` computes
+`unavailable = stateObj.state === UNAVAILABLE || stateObj.state === UNKNOWN` (line 473) and `_renderItems` (line
+721) lays the items out with a keyed `repeat(items, (item) => item.uid, …)` (line 723), each with
+`<ha-checkbox .checked=${item.status === Completed} .disabled=${unavailable || !supportsUpdate} …>` (lines 753–768).
+Everything is a property binding, the items keep their keys, so the same `ha-checkbox` elements get
+`disabled` flipped in place. Lit does that correctly in every browser: the probe below reads `disabled` true, then
+false. `ha-checkbox` (`src/components/ha-checkbox.ts`) extends Web Awesome's `WaCheckbox`, whose template puts the
+property on its own `<input ?disabled=${this.disabled}>` and whose stylesheet draws the disabled look as
+`:host [part~=base]:has(input:disabled){opacity:.5;cursor:not-allowed}` (read: the pinned build's
+`frontend_latest/12622.651bcf31b8e247e9.js`). Nothing restores form state here (no navigation, no `autocomplete`);
+the stale value is the style, not the input.
+
+**What we tried** (verified 2026-12-01, desktop Firefox 160 and Chrome on this Mac):
+
+- HA's card on the parity fake in desktop Firefox (`tools/vitro-parity/debug/firefox-transition.mjs --case
+  t-shopping-list-unavailable-to-available`): before the change every `ha-checkbox` is `disabled` with its base at
+  opacity 0.5; after it, every one is enabled and still at 0.5. The other direction (`…-available-to-unavailable`):
+  enabled at 1, then disabled and still at 1. So desktop Firefox has the quirk too; it isn't GeckoView's or the
+  device run's.
+- A page with no HA at all (`tools/vitro-parity/debug/has-disabled.html`): a shadow root with
+  `:host [part~=base]:has(input:disabled){opacity:.5}` and `<label part=base><input type=checkbox></label>`. Toggling
+  the input's `disabled` (attribute or property) never changes the label's computed opacity in Firefox, whichever
+  state it started in: the first style is right, no later change reaches it. The same selector without `:host`,
+  and the light-DOM `.b:has(input:disabled)`, update. Chrome updates all of them.
+
+**Result.** A Gecko style-invalidation bug: a `:has()` whose subject compound sits after `:host` in a shadow tree
+isn't invalidated when its relative selector's state (`:disabled`) changes. Web Awesome's checkbox is the first
+place HA's cards meet it. Vitro draws the end state, as HA means it to look, and isn't changed to copy the quirk
+(maintainer). Upstream: Mozilla (style invalidation), with Web Awesome as a possible workaround
+(`[part~=base]:has(input:disabled)` without `:host`, which Gecko invalidates). Not filed from here.
 
 ### How to reproduce
 
