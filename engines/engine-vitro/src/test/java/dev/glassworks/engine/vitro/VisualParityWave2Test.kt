@@ -332,7 +332,10 @@ class VisualParityWave2Test {
         assertTrue(todo.all().filterIsInstance<TextView>().any { it.text.toString() == "+ 1 more" })
         val d = activity.resources.displayMetrics.density
         assertEquals(1.5f, d)
-        val fresh = todoCard().apply { setItemsForTest(listOf(item(1, false), item(2, false), item(3, false)) + done) }
+        // Attached as the first was, so it reads the list's features (no menus) the same way.
+        val fresh = todoCard()
+        activity.setContentView(fresh)
+        fresh.setItemsForTest(listOf(item(1, false), item(2, false), item(3, false)) + done)
         assertEquals(fresh.completedSectionPx, todo.completedSectionPx)
         assertEquals(listOf(15, 1, 15, Math.round(45.64f * d)), todo.completedSectionPx)
     }
