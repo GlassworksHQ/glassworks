@@ -256,6 +256,11 @@ class MushroomShellLayoutTest {
         // Each value centered on its input.
         assertEquals(lowBox.width / 2f, low.left + low.width / 2f, 1f)
         assertEquals(null, low.ellipsize)
+        // `min-width: auto`: the value's box is at least its text, so the − sits before the text, not under it; the
+        // buttons overflow to the input's edge, clipped there and not at its padding.
+        val minus = all(card).first { it.contentDescription == "Decrease lower target temperature" }
+        assertTrue(minus.right <= low.left)
+        assertEquals(false, (lowBox as ViewGroup).clipToPadding)
     }
 
     private fun drawAll(v: View) {

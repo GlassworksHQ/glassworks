@@ -700,6 +700,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
  * buttons are as tall as the content box.
  */
 internal class MushroomInputNumberLayout(context: Context, private val valueBasis: Int) : ViewGroup(context) {
+    // `overflow: hidden` clips at the box's edge, not inside its 6 px padding: an overflowing − and + show to the edge
+    // (device run: m-mushroom-climate-climate-heat-cool at 150 px, the glyphs cut at the box as GeckoView cuts them).
+    init { clipToPadding = false }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) 0 else MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
