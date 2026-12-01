@@ -403,6 +403,27 @@ A card's slot is its grid cell, except where the cell has no height or width whi
 
 HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/inter.mjs`, the same pinned file): the parity extension adds it as a font face from `device.mjs`. Android has no Inter, so without it GeckoView drew a theme that names Inter (Vitro Glass) in Roboto, and every text of those cases differed by the font alone.
 
+### Every card at a whole device pixel
+
+Before each screenshot, the capture moves every card on HA's page to the nearest whole device pixel (`align` in `lib/devicepage.mjs`, which `device.mjs` sends with every capture probe). The offset is less than a device pixel. It's an inline `position: relative` offset on the card's grid cell (HA's `.card`, already relative) or on a masonry view's card. That moves where the card paints and leaves every other box where it was.
+
+Why: GeckoView snaps what it draws to device pixels where it lands on the page. A card whose cell sits at y + 0.6 device px (the canvas is at density 1.5, and the cards above it can be any height) draws its icon or label a pixel off from the same card at a whole pixel. Vitro's views always sit at whole pixels. The comparison crops each side at its card's box, rounded to a whole pixel, so the content that snapped the other way showed up as a difference in Vitro.
+
+The full `exp/vitro` push run of 2026-12-01 (5,110 compared cards) shows it. In 2,016 of them the web card's y was fractional (in steps of 0.025 device px, Gecko's 1/60 CSS px at 1.5). The x was whole in every card, since the widths and gaps are whole on this canvas.
+
+| Cases | At a whole y | At a fractional y |
+|---|---|---|
+| Mushroom entity chips (`m-mushroom-chip-entity-*`, 88 cards) | 24 cards, ink 0 in every one | 64 cards at y + 0.575, 0.6 or 0.85, ink 2.3–30%; 24 failed ink. Vitro's icon 1 px low and its label 1 px high in every one |
+| `s-heading-icon-mdi-lamp` | w498, ink 0 | w150, w324, w672 (y + 0.75, 0.6, 0.6): ink 27% |
+| `markdown-cardmod-has` | none | w324, w672 (y + 0.65) failed, ink 25–29%; w150, w498 (y + 0.375, 0.725) matched |
+| `ha2611-sensor-graph-quiet` | none | w324, w672 (y + 0.7) failed, ink 27–37%; w150, w498 (y + 0.55, 0.45) matched |
+
+Not every fraction fails. Whether it does depends on where each element inside the card lands, as each one snaps to its own position. But every card that differed only by its position matched at a whole pixel. On an emulator, seven of these cases (28 cards) were drawn twice on one screen. Without the alignment, 8 cards sat at y + 0.2 or 0.8, and `ha2611-sensor-graph-quiet` at w498 failed with 29.7% ink. With it, all 28 sat at whole pixels, the same 8 were the ones moved, and that card drew ink 0. Every card matched. A fair comparison needs both sides at a whole pixel, since where a card lands on a dashboard is arbitrary.
+
+How the offset holds: the probe runs before and after every screenshot, and the run keeps a screenshot only when both probes agree on where the cards are and the screenshot matches the one before it. A card moved by the probe before a screenshot changes that screenshot, so the run waits for the next ones. Each probe takes each card from where it is at that moment, so a layout that changes later (an island growing above) is aligned again. A card pinned out of the flow (card-mod's `position: fixed`) or given an offset by its own styles isn't moved.
+
+The history graph cards (`history-graph-*`, `s-history-graph-*`) aren't this. In the same run, the 34 at a whole y had a median ink of 23.5% (24 over the gate), and the 46 at a fractional y 16% (33 over). Whatever offsets their lines, it isn't the card's position.
+
 ### The strict gates
 
 `ParityGates` holds them, as pure functions the host harness can use too:
@@ -412,7 +433,7 @@ HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/int
 | Ink share | 15% | The share of the ink that differs (after the 1 px shift tolerance): the union of the pixels either side draws on its background, never the blank around the card. Text runs' boxes are left out, since the text gates judge text and the two engines place glyphs at different subpixel offsets by design; the report shows the share with text too. The edges of one icon, rasterized by Gecko from HA's SVG and by Android from its vector path, reach about 15% of a narrow card's ink with nothing else different |
 | Region color | Δ 0.10 | The worst 16 CSS px square's mean color, pixelmatch's YIQ distance (0 to 1), with Vitro's square up to 2 CSS px away. A mean over a square ignores antialiasing but not a color: an icon blue where HA's is grey, which the ink share of a large card can't see |
 | Visible text | exact | Every web text, as shown, found in a Vitro text as shown: the same characters, the ellipsis in the same place, the same number of lines |
-| Weight | ±6% | A text run's ink per column (its stroke weight), Vitro's against the web's, for runs that show the same text. A run of one to three glyphs (°C, 74%, a fan's "3") gets ±24%, ±12% or ±8%: where each engine puts its first glyph within a pixel moves a few percent of so short a run's ink across the profile's contrast cutoff, though the two look the same. A run under 6 CSS px of ink (a "°" on its own) isn't weighed or measured at all |
+| Weight | ±6% | A text run's ink per column (its stroke weight), Vitro's against the web's, for runs that show the same text. A pixel is ink at 15% or more of its run's strongest contrast, so a faint disabled label is weighed as plain text is and a lighter color doesn't read as lighter strokes (color is the region gate's). With the run's text color (both dumps give it), only pixels between the background and that color count: their difference from the background points the text color's way (cosine 0.85 or more, RGB) and is at most 1.5 times its contrast, and the peak is at most the text color's own contrast. So a label over a picture (picture-elements' "74%") is weighed by its strokes, not by how much of the picture each engine's box holds. A run of one to three glyphs (°C, 74%, a fan's "3") gets ±24%, ±12% or ±8%: where each engine puts its first glyph within a pixel moves a few percent of so short a run's ink across the profile's contrast cutoff, though the two look the same. A run under 6 CSS px of ink (a "°" on its own) isn't weighed or measured at all |
 | Width | ±3% | The same runs' ink width, past 1.5 CSS px (one glyph's rounding on a short run such as "On") |
 | Shape | SSIM ≥ 0.50 | The worst 16 CSS px square that holds ink outside the text runs, compared by structural similarity with Vitro's square up to 2 CSS px away: a clipped badge or a wrong icon keeps a square's mean color but not its shape. On the full run the squares split in two: another shape scores under 0.2, the same shape antialiased by the two engines 0.6 and up, and few fall between |
 | Size | 2 CSS px | The card's width and height |

@@ -56,7 +56,8 @@ test('the made-up cases hand off exactly when they draw an HA element the island
 
 // HA's own elements as the island defines them, checked on the plain made-up card (tablet Vitro run 3):
 // - ha-card has HA's look in its own shadow root, so it holds inside the card's shadow root too (no rule of the page
-//   reaches there): the card's background, 12 px corners, a 1 px border in --ha-card-border-color, and no header;
+//   reaches there): the card's background, 12 px corners, a 1 px border in --ha-card-border-color (HA's dark
+//   --divider-color, from ha-root-vars.json), and no header;
 // - ha-state-icon with neither an icon nor a state object draws nothing, as HA's (a house before);
 // - the island reports the card's getCardSize (2), which HA's masonry view places it by.
 test('the island draws ha-card and ha-state-icon as HA does, and reports the card size', { skip: !lib && !required ? why : false }, async () => {
@@ -70,13 +71,72 @@ test('the island draws ha-card and ha-state-icon as HA does, and reports the car
         background: cs.backgroundColor, radius: cs.borderTopLeftRadius,
         border: [cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor, cs.borderLeftWidth, cs.borderBottomWidth].join(' '),
         header: card.shadowRoot.querySelectorAll('h1').length,
-        stateIcon: c.shadowRoot.querySelector('ha-state-icon').childElementCount,
+        stateIcon: c.shadowRoot.querySelector('ha-state-icon').shadowRoot?.childElementCount ?? 0,
       };
     }`,
   });
   assert.deepEqual(r.evaluated, {
-    background: 'rgb(28, 28, 28)', radius: '12px', border: '1px solid rgb(44, 44, 44) 1px 1px', header: 0, stateIcon: 0,
+    background: 'rgb(28, 28, 28)', radius: '12px', border: '1px solid rgba(225, 225, 225, 0.12) 1px 1px', header: 0, stateIcon: 0,
   });
   const sizes = r.bridge.filter((m) => m.type === 'cardSize');
   assert.deepEqual(sizes, [{ type: 'cardSize', size: 2 }], JSON.stringify(r.bridge));
+});
+
+// HA's icon elements as the island defines them (frontend 20261125.1: ha-state-icon.ts, ha-icon.ts, ha-svg-icon.ts),
+// and HA's root font size (typography.globals.ts):
+// - ha-state-icon > #shadow > ha-icon > #shadow > ha-svg-icon > #shadow > svg > g > path, which modern-circular-gauge
+//   walks and takes the g out of; the path still lands in that g once it loads;
+// - mdi, hass, hassio and hademo all name an MDI icon (mini-graph-card's `hass:thermometer`); another prefix draws
+//   nothing, as iron-icon, which HA's page doesn't define;
+// - ha-svg-icon sits on the line as HA's does (vertical-align: middle), and its look is on :host, so a card's own rule
+//   for ha-icon wins;
+// - the page's root font size is HA's 14 px, so a card's rem is HA's, and a card inherits what hui-root's haStyle
+//   gives it in HA: 14 px, weight 400, line height 1.6 (22.4 px).
+test('the island draws HA\'s icon elements as HA does, and its rem is HA\'s', { skip: !lib && !required ? why : false }, async () => {
+  assert.ok(lib, why);
+  const r = await lib.probeIsland(ROOT, join(CASES, 'test-plain.json'), {
+    evaluate: `async () => {
+      const asked = [];
+      window.fetch = async (u) => { asked.push(String(u)); return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 2h3"/></svg>'); };
+      const settle = () => new Promise((res) => setTimeout(res, 50));
+      const si = document.createElement('ha-state-icon');
+      si.icon = 'hass:thermometer';
+      document.body.appendChild(si);
+      const icon = si.shadowRoot.querySelector('ha-icon');
+      await icon.updateComplete;
+      const svgIcon = icon.shadowRoot.querySelector('ha-svg-icon');
+      const g = svgIcon.shadowRoot.querySelector('svg').querySelector('g');
+      const own = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      own.appendChild(g);
+      await settle();
+      const other = document.createElement('ha-icon');
+      other.icon = 'phu:custom';
+      const plain = document.createElement('ha-icon');
+      plain.style.verticalAlign = 'top';
+      plain.icon = 'mdi:lamp';
+      document.body.append(other, plain);
+      await settle();
+      const cs = getComputedStyle(svgIcon);
+      return {
+        asked: asked.map((u) => u.replace(/^.*\\/__vitro\\/icon\\//, '')),
+        moved: own.innerHTML,
+        svgIcon: [cs.display, cs.verticalAlign, cs.position, cs.width, cs.height].join(' '),
+        stateIconDisplay: getComputedStyle(si).display,
+        other: other.shadowRoot.querySelectorAll('ha-svg-icon').length,
+        cardRuleWins: getComputedStyle(plain).verticalAlign,
+        rem: getComputedStyle(document.documentElement).fontSize,
+        body: [getComputedStyle(document.body).fontSize, getComputedStyle(document.body).fontWeight, getComputedStyle(document.body).lineHeight].join(' '),
+      };
+    }`,
+  });
+  assert.deepEqual(r.evaluated, {
+    asked: ['thermometer', 'lamp'],
+    moved: '<g><path class="primary-path" d="M1 2h3"></path></g>',
+    svgIcon: 'inline-flex middle relative 24px 24px',
+    stateIconDisplay: 'inline',
+    other: 0,
+    cardRuleWins: 'top',
+    rem: '14px',
+    body: '14px 400 22.4px',
+  });
 });
