@@ -112,6 +112,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro draws Home Assistant's own logo icons, and Markdown tables that don't wrap.** With Vitro on, an icon set to
+  `mdi:home-assistant` shows Home Assistant's current logo instead of an older house, and `mdi:esphome`,
+  `mdi:matter`, `mdi:mqtt` and `mdi:music-assistant` show their logos instead of a plain house, as on Home
+  Assistant's own dashboard. A Markdown table whose cells are styled not to wrap keeps each cell on one line in a
+  narrow column, and the card cuts it at its edge as Home Assistant does, instead of breaking the words letter by
+  letter.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a

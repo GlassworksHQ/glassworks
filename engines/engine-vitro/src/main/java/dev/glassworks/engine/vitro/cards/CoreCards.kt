@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -4851,6 +4852,34 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         clipToPadding = false
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        syncSideClip()
+    }
+
+    /**
+     * HA's markdown card is `ha-card { overflow-y: auto }` (hui-markdown-card.ts), which makes `overflow-x` auto too:
+     * content wider than the card (a table whose `white-space: nowrap` cells don't fit) is cut at the card's sides, its
+     * padding included. Only while something spills sideways does the card clip, and only across: its content keeps
+     * overflowing past its top and bottom as before. A clip bound, unlike drawing code, is also what Android's
+     * visible-rect walk (the device run's text reading) clips to.
+     */
+    private fun syncSideClip() {
+        val want = if (spillsSideways(this, 0)) Rect(0, -SIDE_CLIP_REACH, width, height + SIDE_CLIP_REACH) else null
+        if (want != clipBounds) clipBounds = want
+    }
+
+    private fun spillsSideways(group: android.view.ViewGroup, x: Int): Boolean {
+        for (i in 0 until group.childCount) {
+            val c = group.getChildAt(i)
+            if (c.visibility == GONE) continue
+            val l = x + c.left
+            if (l < 0 || l + c.width > width) return true
+            if (c is android.view.ViewGroup && spillsSideways(c, l)) return true
+        }
+        return false
+    }
+
     private fun dropSurfaceIfTextOnly() {
         // HA's `.text-only { background: none; border: none; box-shadow: none }` outranks card-mod's `ha-card`.
         if (textOnly) {
@@ -4924,6 +4953,9 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
     }
 
     private companion object {
+        /** How far past its top and bottom the side clip reaches ([syncSideClip]): overflow there stays visible. */
+        const val SIDE_CLIP_REACH = 100_000
+
         /** `ha-card`'s own `:host` styles: below anything card-mod says about `ha-card`. */
         val CARD_HOST = MdSheet.parse("ha-card { color: var(--primary-text-color); display: block }")
 

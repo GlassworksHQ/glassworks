@@ -579,8 +579,11 @@ class MdTableView(
         val spacing = sH * (ncol + 1)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
 
-        // Each column's max-content width and any width its cells ask for.
+        // Each column's max-content width, its min-content width as far as Vitro knows it, and any width its cells
+        // ask for. A `white-space: nowrap` cell can't break, so its min-content is its max-content; a cell that wraps
+        // counts 0, which leaves its column's share as it was.
         val maxC = IntArray(ncol)
+        val minC = IntArray(ncol)
         val px = arrayOfNulls<Int>(ncol)
         val pct = arrayOfNulls<Float>(ncol)
         val firstRowOnly = style.tableLayoutFixed && style.width != null
@@ -591,6 +594,7 @@ class MdTableView(
                     if (!firstRowOnly) {
                         cell.view.measure(unspecified, unspecified)
                         maxC[c] = max(maxC[c], cell.view.measuredWidth)
+                        if (cell.style.noWrap) minC[c] = max(minC[c], cell.view.measuredWidth)
                     }
                     if (!firstRowOnly || ri == 0) {
                         cell.style.width?.let { w ->
@@ -624,40 +628,26 @@ class MdTableView(
             }
         }
 
-        val tableW = style.width?.let { w ->
+        var tableW = style.width?.let { w ->
             if (w.percent && mode == MeasureSpec.UNSPECIFIED) null else (w.resolve(avail / dp) * dp).roundToInt()
         }?.coerceAtMost(avail) ?: run {
             val want = maxC.sum() + spacing
             minOf(avail, want)
         }
         val inner = (tableW - spacing).coerceAtLeast(0)
-        val widths = FloatArray(ncol)
-        var fixedSum = 0f
-        val autos = ArrayList<Int>()
-        for (c in 0 until ncol) {
-            val w = pct[c]?.let { it * inner / 100f } ?: px[c]?.toFloat()
-            if (w != null) { widths[c] = w; fixedSum += w } else autos += c
-        }
-        var rest = inner - fixedSum
-        if (autos.isNotEmpty()) {
-            if (firstRowOnly) {
-                autos.forEach { widths[it] = (rest / autos.size).coerceAtLeast(0f) }
-            } else {
-                val sumMax = autos.sumOf { maxC[it] }.toFloat()
-                autos.forEach { c -> widths[c] = (if (sumMax > 0f) rest * maxC[c] / sumMax else rest / autos.size).coerceAtLeast(0f) }
-            }
-        } else if (rest > 0.5f && fixedSum > 0f) {
-            // Every column is sized but they don't fill the table: share the rest in proportion.
-            for (c in 0 until ncol) widths[c] += rest * widths[c] / fixedSum
-            rest = 0f
-        }
+        val fromMins = !firstRowOnly && minC.any { it > 0 }
+        val widths = if (fromMins) autoWidthsFromMins(inner, maxC, minC, px, pct) else sharedWidths(inner, maxC, px, pct, firstRowOnly)
+        // A table is as wide as its columns' min-content at least (CSS auto table layout), wider than its container
+        // when they don't fit: HA's page lets it overflow, and the card clips it.
+        if (fromMins) tableW = max(tableW, kotlin.math.ceil(widths.sum() + spacing - 0.01f).toInt())
         colW = IntArray(ncol)
         colX = IntArray(ncol)
         var x = sH.toFloat()
         for (c in 0 until ncol) {
             colX[c] = x.roundToInt()
             val next = x + widths[c]
-            colW[c] = next.roundToInt() - colX[c]
+            // Never a pixel under what the column's cells can't break, whichever way its edges round.
+            colW[c] = max(next.roundToInt() - colX[c], minC[c])
             x = next + sH
         }
 
@@ -699,6 +689,71 @@ class MdTableView(
             }
         }
         setMeasuredDimension(tableW, totalH)
+    }
+
+    /**
+     * The column widths Vitro gave before it knew any min-content: sized columns (`width` in px or %) take their width,
+     * the auto columns share the rest in proportion to their max-content.
+     */
+    private fun sharedWidths(inner: Int, maxC: IntArray, px: Array<Int?>, pct: Array<Float?>, firstRowOnly: Boolean): FloatArray {
+        val widths = FloatArray(ncol)
+        var fixedSum = 0f
+        val autos = ArrayList<Int>()
+        for (c in 0 until ncol) {
+            val w = pct[c]?.let { it * inner / 100f } ?: px[c]?.toFloat()
+            if (w != null) { widths[c] = w; fixedSum += w } else autos += c
+        }
+        val rest = inner - fixedSum
+        if (autos.isNotEmpty()) {
+            if (firstRowOnly) {
+                autos.forEach { widths[it] = (rest / autos.size).coerceAtLeast(0f) }
+            } else {
+                val sumMax = autos.sumOf { maxC[it] }.toFloat()
+                autos.forEach { c -> widths[c] = (if (sumMax > 0f) rest * maxC[c] / sumMax else rest / autos.size).coerceAtLeast(0f) }
+            }
+        } else if (rest > 0.5f && fixedSum > 0f) {
+            // Every column is sized but they don't fill the table: share the rest in proportion.
+            for (c in 0 until ncol) widths[c] += rest * widths[c] / fixedSum
+        }
+        return widths
+    }
+
+    /**
+     * Auto table layout once some column has a min-content Vitro knows (a `white-space: nowrap` cell), in the order
+     * Gecko's `BasicTableLayoutStrategy::DistributeISizeToColumns` hands out the table's width: every column its
+     * min-content first; then the sized columns (`width` in px or %) up to that width; then the auto columns up to
+     * their max-content; what's left to the auto columns in proportion to their max-content (to the sized ones when
+     * there are none). A `width` in px raises a column's preferred width, never its minimum (standards mode), so when
+     * the mins don't fit, a 32 px column whose icon is 20 px gets 20, and the table is the sum of its mins.
+     */
+    private fun autoWidthsFromMins(inner: Int, maxC: IntArray, minC: IntArray, px: Array<Int?>, pct: Array<Float?>): FloatArray {
+        val widths = FloatArray(ncol) { minC[it].toFloat() }
+        var room = inner - widths.sum()
+        if (room <= 0f) return widths
+
+        fun grow(cols: List<Int>, target: (Int) -> Float) {
+            if (room <= 0f) return
+            val need = cols.associateWith { (target(it) - widths[it]).coerceAtLeast(0f) }
+            val total = need.values.sum()
+            if (total <= 0f) return
+            val share = minOf(1f, room / total)
+            need.forEach { (c, n) -> widths[c] += n * share }
+            room -= total * share
+        }
+
+        val sized = (0 until ncol).filter { pct[it] != null || px[it] != null }
+        val autos = (0 until ncol).filter { pct[it] == null && px[it] == null }
+        grow(sized) { c -> pct[c]?.let { it * inner / 100f } ?: px[c]!!.toFloat() }
+        grow(autos) { c -> maxC[c].toFloat() }
+        if (room > 0f) {
+            val takers = autos.ifEmpty { sized }
+            val sum = takers.sumOf { if (autos.isEmpty()) widths[it].toDouble() else maxC[it].toDouble() }.toFloat()
+            takers.forEach { c ->
+                val weight = if (autos.isEmpty()) widths[c] else maxC[c].toFloat()
+                widths[c] += if (sum > 0f) room * weight / sum else room / takers.size
+            }
+        }
+        return widths
     }
 
     private fun cellWidth(col: Int, span: Int): Int {

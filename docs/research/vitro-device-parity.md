@@ -572,6 +572,55 @@ log shows "its surface is gone: asking for a new one" and the screen is framed. 
 `am instrument -w -e class dev.glassworks.engine.vitro.ui.SurfaceRecoveryDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 
+## The last card types' known checks (2026-12-01)
+
+### Question
+
+Twelve open device issues (Markdown, heading, sensor, shortcut, humidifier, plant status, picture elements, picture
+glance, Mushroom chips) held 230 `device-known.json` checks, all `pending`. Which still differ, and why?
+
+### How we got here
+
+Each case at each width was read from the two latest full `exp/vitro` push runs (46657752120 and 46671479930, all 12
+shards). 139 matched in both with at least half of every gate to spare (ink ≤ 7.5%, SSIM ≥ 0.75, region ≤ Δ 0.05,
+weight and width within half their tolerance, size ≤ 1 px, no text problem) and left the list. Of the rest, most fail
+only on text width, weight or an ellipsis one letter apart (`heading-badges`, `picture-elements`, `picture-glance`,
+`shortcut`, `markdown-cardmod`): the typesetting work's. Three causes were left.
+
+**Fractional page positions.** Every failing Mushroom entity chip (ink 18–30%, all four widths, both runs) has Vitro's
+icon one device px below HA's and its label one px above. The web dump has the card at a fractional device y
+(`b025`: y = 1503.233 CSS px, 2254.85 device px). GeckoView snaps the chip's edge to 2255 but its icon at 2254.85 + 1
+(border) + 13.5 (centered in the 54 px row) = 2269.35 to 2269: 14 px under the chip's top, where Vitro, at a whole
+pixel, draws 15. The chips at fraction 0 (`person-zone`, both conditional chips) draw with ink 0; every failing one
+sits at 0.575, 0.6 or 0.85 (**verified**, both runs). `s-heading-icon-mdi-lamp`, `markdown-cardmod-has` and the quiet
+sensor graphs follow the same split: they fail only where the web side's y fraction is 0.5 or more. That's the
+batch's layout, not the card: left to the harness.
+
+**`mdi:home-assistant`.** `m-mushroom-chip-action` sits at fraction 0 and still fails (SSIM 0.6): Vitro drew MDI 7.4.47's
+house with a chimney, HA the current logo. HA's `ha-icon` replaces five names before MDI (`CUSTOM_ICONS` in
+`src/components/ha-icon.ts`, frontend 20261125.1): `home-assistant`, `music-assistant`, `esphome`, `matter` and
+`mqtt`, the last four not in MDI at all (Vitro drew its `home` fallback). `HaBrandIcons` now holds those paths
+(**read**, from the source).
+
+**A Markdown table that can't wrap.** `markdown-table` at w150 failed every check: its `td { white-space: nowrap }`
+cells broke letter by letter in Vitro. The web dump shows Gecko's auto table layout: "Living Room" starts 20 px after
+the content edge (the `width: 32px` icon column gets its 20 px icon, not 32), and each text column is exactly its
+text's width, so the table is 185 px in a 114 px box, cut at the card's edge (`hui-markdown-card.ts`:
+`ha-card { overflow-y: auto }`, so overflow-x is auto too). That is Gecko's `BasicTableLayoutStrategy` in standards
+mode: a length raises a column's preferred width, never its minimum. `MdTableView` now knows a nowrap cell's
+min-content and hands out the width in Gecko's order (mins, then sized columns, then auto columns to max-content, then
+the rest by max-content); the Markdown card clips across only, while something spills past its sides (**read**; the
+device run on the pull request is the check).
+
+### Dead end: the list bullet
+
+`markdown-basic` keeps 17–21% ink at every fraction: its three discs. Gecko's disc is 7.2 device px across (area 40.0
+px², centered 0.26 px lower than Vitro's), Vitro's 8.0 (the old `nsBulletFrame` rule, `0.8 × ascent / 2`, #1301).
+Current Gecko has no shape path for markers: `CounterStyleManager.cpp` gives `disc` the text U+2022, and the UA sheet
+gives `::marker` no font of its own. But the API 29 image's `Roboto-Regular.ttf` (2.138) draws "•" 4.2 × 4.5 px at 21
+px, too small to be it (**verified**: the font read from the emulator's system image with `debugfs`, offset 3 MiB).
+Where Gecko's 7.2 px comes from is open, so the bullet stays as it is.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
