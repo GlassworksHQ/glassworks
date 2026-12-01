@@ -220,7 +220,7 @@ This page is the index of every note. Notes about one device live with its frame
 
 | File | What's in it |
 |---|---|
-| [bringup.md](bringup.md) | The method: how to break into a device step by step, and what the S1 taught us about FEL, U-Boot, fastboot and Android 10 |
+| [bringup.md](bringup.md) | The end-to-end generic bring-up playbook: recon, backup, boot patch, branding/RROs, app/agent/panes, Kiln recipe, stacked PRs, and Allwinner/Rockchip platform lessons |
 | [TEMPLATE.md](TEMPLATE.md) | Start a new note from this |
 | [microwakeword.md](microwakeword.md) | Replacing openWakeWord with microWakeWord: the Kotlin port of TFLite Micro's audio frontend, the models, test speech, and what is left for the panel |
 | [android-ca-roots.md](android-ca-roots.md) | Which CA roots Android 6 and 7.0 lack for GitHub's download hosts (ISRG Root X1), checked against AOSP's stores, and the bundled root that fixes the wake word download and updates there (#456) |
