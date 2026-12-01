@@ -53,6 +53,14 @@
   "missingText": 0,
   "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
  },
+ "mirror/history-graph-legend-expanded": {
+  "pixel": 0.048,
+  "bounds": 31.8,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.39,
+  "reason": "the expanded legend's rows: Vitro lays the legend out in HA's content box as GeckoView draws it, a device pixel wider than Chrome's at 1.5x (CardSurface.geckoContentExtra), and at the Mirror's width Hallway and Balcony then fit one row, where Chrome's narrower row wraps them onto two (the card one row taller); the device run matches this card at 324, 498 and 672 px (2026-11-30, fake HA)"
+ },
  "mirror/history-graph-legend-more": {
   "pixel": 0.02,
   "bounds": 0.2,
@@ -60,6 +68,14 @@
   "missingText": 0,
   "region": 0.03,
   "reason": "sub-pixel text: the title and legend texts are the same, up to 1.9 px apart since Vitro lays the letter-spaced header out on linear advances (2026-11-29, fake HA)"
+ },
+ "mirror/history-graph-timeline": {
+  "pixel": 0.0399,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "the timeline's canvas sits at HA's content box in GeckoView, a device pixel up and left of where Chrome composites it at 1.5x (CardSurface.geckoContentShift; the device run judges it and matches at every width): the bar's hard edges are a pixel off Chrome's here; the tablet's 2x border is whole and matches (2026-11-30, fake HA)"
  },
  "mirror/logbook-user": {
   "pixel": 0.0071,
@@ -222,6 +238,14 @@
   "font": 0,
   "missingText": 0,
   "reason": "Vitro draws HA's warning card as HA does (size, wash, icon, title, place); the only difference is the long 14 px bold title, which Robolectric's host Roboto Bold sets ~1.3% wider than HA's web Roboto, so its glyphs miss by a few px (the short 'Entity not found' of tile-missing-entity stays under 2%) (2026-11-26, fake HA)"
+ },
+ "s1/history-graph-timeline": {
+  "pixel": 0.0402,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "the timeline's canvas sits at HA's content box in GeckoView, a device pixel up and left of where Chrome composites it at 1.5x (CardSurface.geckoContentShift; the device run judges it and matches at every width): the bar's hard edges are a pixel off Chrome's here; the tablet's 2x border is whole and matches (2026-11-30, fake HA)"
  },
  "s1/layout-card": {
   "pixel": 0.0261,
