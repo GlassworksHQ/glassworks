@@ -3114,8 +3114,12 @@ class VitroView(
         postDelayed(periodicTick, delay)
     }
 
+    /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
+    private val surfaceRecovery = SurfaceRecovery(this)
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        surfaceRecovery.attach()
         tidyMoreInfo()
         scheduleTick()
         // Back on screen after fonts changed elsewhere, or after another dashboard took the font loader (which drops
@@ -3125,6 +3129,7 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        surfaceRecovery.detach()
         removeCallbacks(periodicTick)
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.

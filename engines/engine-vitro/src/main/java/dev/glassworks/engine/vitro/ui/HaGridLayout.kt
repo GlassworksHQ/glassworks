@@ -143,10 +143,13 @@ class HaGridLayout(
             colOf[i] = col
             rowSpanOf[i] = spans[k].second
             val lp = child.layoutParams as? LayoutParams
-            val hs = lp?.fixedHeight?.let { MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY) }
+            val fixed = lp?.fixedHeight
+            // A 0 px slot (`rows: 0`): the `.card` cell is 0 px, but `ha-card` inside it can't be shorter than its own
+            // borders (its minimum height), which overflow the cell into the gap below; the row stays 0 px.
+            val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             guard(child, "measure") { child.measure(MeasureSpec.makeMeasureSpec(cellWidth(col, spans[k].first), MeasureSpec.EXACTLY), hs) }
-            items += HaCssGrid.Item(row, spans[k].second, child.measuredHeight)
+            items += HaCssGrid.Item(row, spans[k].second, fixed ?: child.measuredHeight)
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
         rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
@@ -383,6 +386,12 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 is Number -> rows.toInt().let { v -> v.coerceAtLeast(minRows ?: 1).let { maxRows?.let { m -> minOf(it, m) } ?: it } }
                 else -> null
             }
+            // No rows at all (a Mushroom template card with no icon, picture, primary, secondary or feature: it renders
+            // only its `ha-card`, and `getGridOptions` answers `rows: 0` and no `min_rows`): hui-grid-section's
+            // `.fit-rows` height is `0 * (row + gap) - gap`, which CSS clamps to 0, and `grid-row: span 0` isn't valid,
+            // so the card spans one auto row: a 0 px cell between two gaps, with the card's two borders drawn over it
+            // ([HaGridLayout]). HA's computeCardGridSize clamps only to the bounds the card gives.
+            if ((rows as? Number)?.toDouble() == 0.0 && minRows == null) return HaGridSize(c, 1, 0.0)
             return HaGridSize(c, r?.takeIf { it > 0 })
         }
 
@@ -653,7 +662,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                         }
                     }
                     if (raw.has("multiline_secondary") && raw.optBoolean("multiline_secondary")) HaGridSize(columns, null)
-                    else HaGridSize(columns, (rows + if (extra) 1 else 0).takeIf { it > 0 })
+                    // `rows: 0` with nothing to show: a 0 px slot ([of]).
+                    else HaGridSize(columns, rows + if (extra) 1 else 0)
                 }
                 in MUSHROOM_BASE_CARDS -> mushroomGrid(card.type, raw, state).let { (cols, rows, _) -> HaGridSize(cols, rows) }
                 else -> HaGridSize(12, null)

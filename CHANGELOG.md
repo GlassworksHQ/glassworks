@@ -117,6 +117,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
   few pixels high. A vertical shortcut in a sections view puts its icon where Home Assistant does, and a clock's
   date that's too long for the card starts at its beginning and scrolls, as Home Assistant's does.
+- **Vitro's Mushroom cards line up with Home Assistant's.** With Vitro on, an armed alarm card's Disarm button fills
+  the row instead of leaving a gap where the arm buttons were. A light card's brightness bar fills as far as
+  Mushroom's does (a 5 % light shows a sliver, not a twentieth), and a climate card in a narrow space shows both ends
+  of a heat/cool range side by side. Names and states in a narrow card show their first letters instead of a lone
+  "…", the icon and controls sit where Home Assistant puts them, and a template card with nothing to show takes no
+  room.
+- **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
+  half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
+  until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
+  drawing again within a moment.
 - **Vitro's cards line up with Home Assistant's to the pixel.** With Vitro on, a card's contents no longer sit one
   pixel lower and further right than in Home Assistant, and cards are no longer a pixel taller on panels that scale
   the screen by 1.5, such as the S1. The "Configuration error" and "Entity not found" cards now tint their text with
@@ -157,6 +167,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   colors, with a lighter dot on a darker track. In a narrow card, a name with no room left shows its first letters
   instead of a lone "…", and a long state runs to the card's edge instead of being cut short. A button you can't
   press, such as an unavailable lock's, is dimmed.
+- **Vitro's glance cards line up more closely with Home Assistant's.** With Vitro on, a glance card's rows of names,
+  icons and states no longer creep a pixel lower than Home Assistant's. A long title wraps onto a second line instead
+  of being cut short, and in a narrow card a name or state with no room shows its first letters instead of a lone
+  "…".
 - **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
   a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
   separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
