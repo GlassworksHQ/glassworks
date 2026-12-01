@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Custom cards in Vitro's browser views look as they do in Home Assistant, inside stacks and grids too.** With Vitro
+  on, a custom card drawn by its own script no longer shows a second outline around it or sits a pixel lower than in
+  Home Assistant. On a dashboard with a gradient or picture background, the card shows that background around it
+  instead of a white box, and in a stack-in-card it takes the stack's own background.
 - **Vitro's button cards match Home Assistant's.** With Vitro on, a Bubble Card button's icon and name no longer sit a
   pixel off from where Home Assistant draws them. A button card with no entity and no icon is blank, as in Home
   Assistant, instead of showing a house icon, and a short button card with its name hidden draws its small icon as low
