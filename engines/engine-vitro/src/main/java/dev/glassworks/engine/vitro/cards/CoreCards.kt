@@ -4204,6 +4204,9 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }.apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
+        // `ha-card { overflow: hidden }` clips at the card's padding edge, not inside its 4% padding: an icon drawn
+        // lower than its box ([iconDrop]) runs into that padding uncut.
+        clipToPadding = false
     }
     private val iconLp = LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f))
 

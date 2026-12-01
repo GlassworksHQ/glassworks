@@ -122,6 +122,8 @@ class ButtonCardsDeviceTest {
         val center = (top + icon.height / 2f) / dp
         // GeckoView: ha-state-icon centered (28 px), its 12 px glyph on the strut's line about 5 px lower.
         assertEquals(33f, center, 1f)
+        // Drawn into the card's padding, uncut: ha-card clips at its padding edge.
+        assertTrue((icon.parent as ViewGroup).clipToPadding.not())
         // A full-size icon fills its line from the top: no drop.
         val big = show(ButtonCardView(ctx("sections"), LovelaceParser.parseCard(JSONObject(
             """{"type": "button", "entity": "light.desk"}""",
