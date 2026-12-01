@@ -132,6 +132,34 @@ test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", 
   }
 });
 
+test("slots: a text belongs to the cell that holds it, wherever it starts", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 200 } });
+    await page.setContent('<style>body{margin:0;font:64px/64px sans-serif}</style><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // Two 150 px cells 24 px apart, as a Sections view's narrowest columns. Each card centers text wider than
+      // itself, as HA's large clock does there: it spills past both edges, the second's into the first's cell, and
+      // the first's left of every cell.
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      const card = (text) => `<div class="card" style="width:150px;height:80px"><hui-card><spill-card style="display:flex;justify-content:center;width:150px">
+        <div style="white-space:nowrap">${text}</div></spill-card></hui-card></div>`;
+      root.innerHTML = `<div class="container" style="display:flex;gap:24px;padding-left:60px">${card('10:08:42')}${card('11:42:07')}</div>`;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.slots.length, 2);
+    const first = r.texts.find((t) => t.text === '10:08:42');
+    const second = r.texts.find((t) => t.text === '11:42:07');
+    assert.ok(first && first.box.x < r.slots[0].x, `the first card's text starts left of it: ${JSON.stringify(first)}`);
+    assert.equal(first.slot, 0);
+    assert.ok(second && second.box.x < r.slots[0].x + r.slots[0].w, `the second card's text starts in the first's cell: ${JSON.stringify(second)}`);
+    assert.equal(second.slot, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("formatsPending: HA's number formatter against its own locale", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

@@ -828,11 +828,36 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private var outlineClip: Boolean = false
         set(v) {
             field = v
-            // Decided now ([OutlineClip.needsClip]: a surface painted past its rounded fill, a card_mod gradient's, always
-            // clips) and again as the card records, when its content is laid out. Only a real change is passed on:
-            // setClipToOutline damages the parent every time.
-            val clip = v && (!ScrollPath.contentClip || OutlineClip.needsClip(this) != null)
-            if (clipToOutline != clip) clipToOutline = clip
+            applyOutlineClip()
+        }
+
+    /**
+     * Decided when [outlineClip] or [contentSpills] is set ([OutlineClip.needsClip]: a surface painted past its rounded
+     * fill, a card_mod gradient's, always clips) and again as the card records, when its content is laid out. Only a
+     * real change is passed on: setClipToOutline damages the parent every time.
+     */
+    private fun applyOutlineClip() {
+        val clip = outlineClip && when {
+            contentSpills -> OutlineClip.surfaceNeedsClip(this) != null
+            else -> !ScrollPath.contentClip || OutlineClip.needsClip(this) != null
+        }
+        if (clipToOutline != clip) clipToOutline = clip
+    }
+
+    /**
+     * HA's `ha-card` has no `overflow: hidden` (`src/components/ha-card.ts`), so where a card's own styles don't add one,
+     * content wider than the card spills past its edges and shows there: a large clock's digits in a narrow column, a
+     * long weather condition in a `very-very-narrow` card. A card that ports such a layout sets this as it's built: its
+     * surface then clips only for its own fill ([OutlineClip.surfaceNeedsClip]), never its content, and the view gives
+     * it no hardware layer, whose bounds would cut what spills ([VitroView.spillsPastCard]).
+     */
+    // Declared before init, as outlineClip is.
+    var contentSpills: Boolean = false
+        protected set(v) {
+            field = v
+            // Nor are its children cut at the card's bounds.
+            if (v) clipChildren = false
+            applyOutlineClip()
         }
 
     init {
@@ -1047,10 +1072,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * every frame it's drawn without a layer. Run as the card records, which every change inside it (a state, a layout,
      * a background) leads to, so the test sees what draws.
      */
-    private fun updateOutlineClip() {
-        val clip = OutlineClip.needsClip(this) != null
-        if (clipToOutline != clip) clipToOutline = clip
-    }
+    private fun updateOutlineClip() = applyOutlineClip()
 
     /** The card's whole draw, its children's included ([setWillNotDraw] false sends every draw here). */
     override fun draw(canvas: Canvas) {

@@ -1292,6 +1292,11 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private var unavailable = false
 
     init {
+        // hui-weather-forecast-card's ha-card has no `overflow: hidden` (only `.info`, `.name-state` and `.forecast`
+        // clip, at their own boxes): a `very-very-narrow` card's condition, centered and wider than the card, shows past
+        // both its edges in HA (hui-weather-forecast-card.ts, the ha-card, `.info` and `[class*="very-very-narrow"]`
+        // styles). clock-weather-card, drawn by this view too, keeps its clip.
+        contentSpills = warnsUnavailable
         // hui-weather-forecast-card: 16 px around; the current conditions centered in the card's height.
         val col = body.apply {
             orientation = LinearLayout.VERTICAL

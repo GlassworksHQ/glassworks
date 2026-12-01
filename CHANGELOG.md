@@ -112,6 +112,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro no longer cuts off a big clock or a long weather condition in a narrow card.** With Vitro on, a large clock
+  in a narrow column shows all of its digits and its AM or PM, running past the card's edges as Home Assistant's
+  does, and a narrow weather card shows the whole condition, such as "Partly cloudy", instead of stopping at the
+  card's edge.
 - **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
   a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
   Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
