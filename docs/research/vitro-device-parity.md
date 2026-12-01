@@ -618,6 +618,62 @@ log shows "its surface is gone: asking for a new one" and the screen is framed. 
 `am instrument -w -e class dev.glassworks.engine.vitro.ui.SurfaceRecoveryDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 
+## Special rows: a button 1 px short, and text that fits by a pixel (2026-12-01)
+
+### Question
+
+`device-known.json` held 101 card-widths of `s-row-*` cases, the entities card with one special row (button,
+call-service, perform-action, conditional, entity, sensor, text, weblink). Which still differ, and why?
+
+### How we got here
+
+The list came from the device run's first full pass, and fixes since then (the row name cut at its box, #1269; the
+error card in place of a row HA can't make) had already changed most of these cases. So the first step was the two
+latest completed exp/vitro push runs, 46657752120 (fa60b6608) and 46671479930 (1f60b68c9), all twelve shards
+(`gh run download <run> -n vitro-parity-<n>`). Of the 220 `s-row-*` card-widths, 218 matched in both runs. Two
+differed, each on the weight check alone:
+
+| Card | GeckoView | Vitro |
+|---|---|---|
+| `w150/s-row-button-action_name-go` (name "Run", button "Go") | "Ru", cut under the button | "R…" |
+| `w324/s-row-text-icon-mdi-lamp` (text "Bins go out tonight") | "Bins go out tonig…" | "Bins go out tonight" |
+
+The button row looked like a squeeze rule gone wrong, since `EntityRowView.squeezes` decides between "R…" and a
+cut name. Measuring the strips pointed elsewhere first. At every width and in all 20 button-row cases, GeckoView's
+pill was 1 device px wider than Vitro's (fill coverage on a row 6 px into the pill: 48.88 px against 47.82 for "Go",
+58.88 against 57.82 for "Run"), with the right ends in the same place. HA's `ha-button` is Web Awesome's button:
+12 px in (`size="s"`, ha-button.ts:98-105) inside a transparent border of `--wa-form-control-border-width`
+(wa.globals.ts:46 and 24, core.globals.ts:6: 1 px), with its fill painted under the border. Gecko floors a border to
+whole device px, so at 1.5 the pill is the label + 24 px + 2 device px. Vitro's other `ha-button` ports already count
+that border (13 px sides for the plain buttons, 17 px for the 40 px one). The button row left it out, so its pills were
+1 px short. **Read** (frontend 20261125.1) and **verified** against the strips.
+
+That doesn't settle "R…" against "Ru", though. To isolate GeckoView's layout, the rows went into desktop Firefox
+(the same Gecko layout) at `layout.css.devPixelsPerPx` 1.5, with HA's CSS for both rows and the emulator's own
+Roboto 2.138 (`/system/fonts` of the API 29 `default` image, read with `debugfs` at the system partition's offset in
+`super`), measured through Marionette after `document.fonts.ready`:
+
+| | Desktop Gecko, Roboto 2.138 |
+|---|---|
+| Name box beside the "Go" button | 28.75 device px (button 64.25: 26.25 + 36 + 2 of border) |
+| "R" + "…" | 12.95 + 14.05 = 27.00 |
+| Text row's text box at w324 | 177.00 |
+| "Bins go out tonight" | 176.03 |
+
+Desktop Gecko draws "R…" and the whole text, as Vitro does, and Gecko's marker logic agrees: `TextOverflow.cpp`
+keeps a character whose advance fits before the marker (`nsTextFrame::MeasureCharClippedText`), and drops the marker
+only when none does. GeckoView on the API 29 emulator cuts both strings, so there its text measures 1-2 px wider than
+on desktop Gecko or Android's own text stack, with the same font files. Rounding each glyph to a whole pixel would
+explain the text row (178) but not the button row (13 + 14 = 27, still under 28.75). **Untested** beyond that: it
+needs a measurement inside GeckoView on the emulator. It's the family of the ellipsis that cuts at another character
+(#1070), not a row's port, so both cards stay in `device-known.json`.
+
+### Result
+
+- The button row's pill counts its 1 px border (`SpecialRows.buttonRow`, `CardSurface.borderPx`).
+- 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
+  stay.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
@@ -630,3 +686,5 @@ dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 - The calendar card's desktop toolbar (870 px and up) is out of the widths' reach: a fifth width would need a
   section wider than Vitro lays out.
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
+- Why GeckoView on the API 29 emulator measures "R…" and "Bins go out tonight" 1-2 px wider than desktop Gecko
+  with the same Roboto files ([Special rows](#special-rows-a-button-1-px-short-and-text-that-fits-by-a-pixel-2026-12-01)).
