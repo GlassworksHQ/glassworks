@@ -34,12 +34,18 @@ describe('the overlay', () => {
     ]);
   });
 
-  it('adds the boot animation and the runtime resource overlays when given', () => {
+  it('adds the installer adb key, the boot animation and the runtime resource overlays when given', () => {
     const files = xlOverlay({
-      ...base, bootAnimation: zip('desc.txt', enc.encode('1280 800 30\n')),
+      ...base, adbKeys: enc.encode('QAAAAfakekey kiln@test\n'),
+      bootAnimation: zip('desc.txt', enc.encode('1280 800 30\n')),
       rros: { 'hotspot-name': zip('AndroidManifest.xml', enc.encode('<m/>')), 'boot-strings': zip('AndroidManifest.xml', enc.encode('<m/>')) },
     });
-    expect(files.slice(6).map((f) => f.path)).toEqual([XL_OVERLAY.bootAnimation, `${XL_OVERLAY.rro}/hotspot-name.apk`, `${XL_OVERLAY.rro}/boot-strings.apk`]);
+    expect(files.slice(6).map((f) => [f.path, f.mode.toString(8)])).toEqual([
+      [XL_OVERLAY.adbKeys, '600'],
+      [XL_OVERLAY.bootAnimation, '644'],
+      [`${XL_OVERLAY.rro}/hotspot-name.apk`, '644'],
+      [`${XL_OVERLAY.rro}/boot-strings.apk`, '644'],
+    ]);
   });
 
   it('refuses what the panel couldn\'t use', () => {
@@ -47,6 +53,7 @@ describe('the overlay', () => {
     expect(() => xlOverlay({ ...base, agentSh: enc.encode('echo') })).toThrow(/glassworks_agent.sh is not a script/);
     const arm32 = ARM64_BUSYBOX.slice(); arm32[18] = 0x28;
     expect(() => xlOverlay({ ...base, magiskBusybox: arm32 })).toThrow(/not an arm64 ELF/);
+    expect(() => xlOverlay({ ...base, adbKeys: enc.encode('ssh-rsa AAAA') })).toThrow(/QAAAA/);
     expect(() => xlOverlay({ ...base, bootAnimation: zip('part0/0.png', enc.encode('x'), 8) })).toThrow(/must be STORED/);
     expect(() => xlOverlay({ ...base, rros: { 'hotspot-name': zip('classes.dex', enc.encode('x')) } })).toThrow(/hotspot-name.apk has no AndroidManifest.xml/);
   });

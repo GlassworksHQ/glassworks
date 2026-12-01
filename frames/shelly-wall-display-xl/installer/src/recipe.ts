@@ -98,6 +98,7 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       const overlay = xlOverlay({
         rc, loaderSh, agentSh, updateSh, firstbootSh, rros,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
+        adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding ? await asset('xl-bootanimation') : undefined,
       });
       let boot = backup.get('boot')!;

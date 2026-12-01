@@ -12,6 +12,7 @@ export const XL_OVERLAY = {
   updateSh: 'overlay.d/sbin/glassworks_update.sh',
   firstbootSh: 'overlay.d/sbin/glassworks_firstboot.sh',
   magiskBusybox: 'overlay.d/sbin/magisk-busybox',
+  adbKeys: 'overlay.d/sbin/glassworks_adb_keys',
   bootAnimation: 'overlay.d/sbin/glassworks_bootanimation.zip',
   /** Android 11 runtime resource overlays, staged by glassworks_agent.sh from $BOOT into its Magisk overlay module. */
   rro: 'overlay.d/sbin',
@@ -34,6 +35,8 @@ export interface XlOverlayInputs {
   firstbootSh: Uint8Array;
   /** lib/arm64-v8a/libbusybox.so from the Magisk APK (`magiskBusybox(apk, 'arm64-v8a')`): Magisk loads no module without it. */
   magiskBusybox: Uint8Array;
+  /** The installer's adb public key line (`QAAAA... name`), authorized before `adbd` starts with `ro.adb.secure=1`. */
+  adbKeys?: Uint8Array;
   /** The boot animation (every entry STORED); omit for stock. */
   bootAnimation?: Uint8Array;
   /** Runtime resource overlay APKs, by name; each optional. */
@@ -66,6 +69,10 @@ export function xlOverlay(i: XlOverlayInputs): OverlayFile[] {
     { path: XL_OVERLAY.firstbootSh, mode: 0o755, data: i.firstbootSh },
     { path: XL_OVERLAY.magiskBusybox, mode: 0o755, data: i.magiskBusybox },
   ];
+  if (i.adbKeys?.length) {
+    if (!/^QAAAA/m.test(text(i.adbKeys))) throw new Error('adbKeys does not look like an adb public key (must start with QAAAA)');
+    files.push({ path: XL_OVERLAY.adbKeys, mode: 0o600, data: i.adbKeys });
+  }
   if (i.bootAnimation) {
     const bad = [...zipEntries(i.bootAnimation).values()].filter((e) => e.method !== 0).map((e) => e.name);
     if (bad.length) throw new Error(`bootanimation.zip entries must be STORED, not compressed: ${bad.slice(0, 3).join(', ')}`);
