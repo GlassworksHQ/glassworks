@@ -230,6 +230,23 @@ object ECharts {
      * 233 px tall history graph at 1.5x is a 349-row bitmap shown 349.5 rows tall, so everything ECharts draws sits
      * lower in proportion to its height, half a device pixel at the bottom. 1 where the size is whole pixels.
      */
+    /**
+     * `createGridClipPath`: a line series is clipped to its grid grown by half its line width on every side, so a line
+     * on the grid's edge keeps its whole width; the width is rounded up, and a fractional left edge floored with a
+     * pixel more width.
+     */
+    fun lineClip(grid: android.graphics.RectF, lineWidth: Float): android.graphics.RectF {
+        var x = grid.left - lineWidth / 2f
+        val y = grid.top - lineWidth / 2f
+        var w = ceil((grid.width() + lineWidth).toDouble()).toFloat()
+        val h = grid.height() + lineWidth
+        if (x != floor(x.toDouble()).toFloat()) {
+            x = floor(x.toDouble()).toFloat()
+            w += 1f
+        }
+        return android.graphics.RectF(x, y, x + w, y + h)
+    }
+
     fun canvasStretch(cssSize: Float, dpr: Float): Float {
         val box = cssSize.toDouble() * dpr
         // Within a thousandth of a pixel is whole: a Float size times the density may land a hair under it.
@@ -510,7 +527,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     private fun ensureScene() {
         val b = build ?: return
         if (width <= 0 || (builtWidth == width && builtHeight == hCss)) return
-        val sc = b(width / density, hCss)
+        val sc = b(widthCss(), hCss)
         scene = sc
         builtWidth = width
         builtHeight = hCss
@@ -525,11 +542,12 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         ensureScene()
         val s = scene ?: return
         canvas.save()
-        // HA's chart is a canvas composited where its box falls, a fraction of a pixel off the grid at 1.5x.
-        val shift = cardSurface()?.contentSubpixel ?: 0f
-        if (shift != 0f) canvas.translate(shift, shift)
+        // HA's chart is a canvas at its box in GeckoView, which starts a pixel before this view in a card whose border
+        // GeckoView snaps thinner than this card's padding (CardSurface.geckoContentShift).
+        val shift = cardSurface()?.geckoContentShift ?: 0
+        if (shift != 0) canvas.translate(shift.toFloat(), shift.toFloat())
         // The bitmap HA's canvas draws into is whole pixels, stretched over the chart's box (#1038).
-        canvas.scale(density * ECharts.canvasStretch(width / density, density), density * ECharts.canvasStretch(hCss, density))
+        canvas.scale(density * ECharts.canvasStretch(widthCss(), density), density * ECharts.canvasStretch(hCss, density))
         for (item in s.order) when (item) {
             is ChartScene.Fill -> {
                 paint.style = Paint.Style.FILL
@@ -562,6 +580,12 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         canvas.restore()
     }
 
+    /**
+     * The chart's width as HA lays it out, CSS px: this view's, and the pixel more HA's content box has in GeckoView
+     * (CardSurface.geckoContentExtra).
+     */
+    private fun widthCss(): Float = (width + (cardSurface()?.geckoContentExtra ?: 0)) / density
+
     private fun cardSurface(): dev.glassworks.engine.vitro.ui.CardSurface? {
         var p = parent
         while (p != null && p !is dev.glassworks.engine.vitro.ui.CardSurface) p = p.parent
@@ -575,8 +599,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         var text = t.text
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
-        val fm = textPaint.fontMetrics
-        canvas.drawText(text, t.x, t.cy - (fm.ascent + fm.descent) / 2f, textPaint)
+        canvas.drawText(text, t.x, t.cy + middleBaseline(textPaint), textPaint)
     }
 
     /** ECharts' `overflow: 'truncate'`: cut to fit with an ellipsis. */
@@ -590,6 +613,20 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         /** HA's `measureTextWidth(text, size)`: the width of [text] in its chart font, rounded up (CSS px). */
+        /**
+         * How far below a label's center its baseline sits: where GeckoView's canvas puts `textBaseline: 'middle'`,
+         * which zrender draws every label with. Gecko takes the middle of the em box, split as the font's ascent and
+         * descent split its height (`emAscent = emHeight * ascent / (ascent + descent)`), so Roboto's baseline sits
+         * size * (A - D) / (2 * (A + D)) under the center, 3.5 px at 12 px. Chrome's middle, (A - D) / 2 = 4.1 px,
+         * put Vitro's labels 1 device px under HA's on the device.
+         */
+        fun middleBaseline(paint: Paint): Float {
+            val fm = paint.fontMetrics
+            val a = -fm.ascent
+            val d = fm.descent
+            return if (a + d <= 0f) 0f else paint.textSize * (a - d) / (2f * (a + d))
+        }
+
         fun measure(text: String, size: Float = 12f, bold: Boolean = false): Float =
             ceil(width(text, size, bold).toDouble()).toFloat()
 
