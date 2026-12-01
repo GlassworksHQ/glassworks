@@ -3566,7 +3566,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                         null,
                     )
                 }
-                header.addView(masterSwitch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+                // `.card-header` is a space-between flex row of the `.name` and `hui-entities-toggle` (a flex box of the
+                // 38 px `ha-switch`), with no gap or margin between them (hui-entities-card.ts and
+                // hui-entities-toggle.ts styles, 20261125.1): a long title is cut right at the toggle.
+                header.addView(masterSwitch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
             col.addView(header)
             headerView = header
