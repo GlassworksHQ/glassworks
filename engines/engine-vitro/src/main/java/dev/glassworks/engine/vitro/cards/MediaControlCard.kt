@@ -590,9 +590,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     data class Control(val icon: String, val action: String)
 
     companion object {
-        /** hui-marquee's height: 1em of its 1.2em (16.8 px) font. */
         /** `.controls { margin-inline-start: -12px }`: how far the controls reach left of the player's other rows. */
         private const val CONTROLS_REACH_CSS = 12f
+        /** hui-marquee's height: 1em of its 1.2em (16.8 px) font. */
         private const val MARQUEE_CSS = 20.16f
         /** The artist line's: HA's 1.6 line height at 14 px. */
         private const val DESCRIPTION_LINE_CSS = 22.4f
