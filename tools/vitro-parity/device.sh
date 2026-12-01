@@ -10,7 +10,7 @@
 # own first, with USB and mDNS off, e.g.
 #   export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=5099
 #
-#   tools/vitro-parity/device.sh [--cases 'tile-*,m-entities-*'] [--shard 0/4] [--out DIR] [--apk PATH]
+#   tools/vitro-parity/device.sh [--cases 'tile-*,m-entities-*'] [--cases-file FILE] [--shard 0/4] [--out DIR] [--apk PATH]
 #                                [--compare-only] [--no-compare] [--update-known]
 #
 # --update-known: rewrites device-known.json from this run (DeviceParityReportTest, -PvitroDeviceKnownUpdate): keeps
@@ -32,7 +32,7 @@ while [ $# -gt 0 ]; do
     --update-known) known=1; shift ;;
     --compare-only) draw=0; shift ;;
     --no-compare) compare=0; shift ;;
-    --cases|--shard|--max-cards|--max-islands|--timeout) pass+=("$1" "$2"); shift 2 ;;
+    --cases|--cases-file|--shard|--max-cards|--max-islands|--timeout) pass+=("$1" "$2"); shift 2 ;;
     -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac

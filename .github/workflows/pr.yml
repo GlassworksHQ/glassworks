@@ -930,17 +930,75 @@ jobs:
       - name: Pinned device-bins artifacts match the Refract allowlist
         run: python3 tools/check-device-bins.py
 
+  # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). On a
+  # pull request: the cases its change can affect, picked from what changed (Vitro's code by the card types it reaches,
+  # the corpus case by case), plus a fixed smoke set, in as few shards as they need (about 120 cases a shard); none
+  # when nothing drawn changed. The whole corpus in 12 shards when the change reaches every card (Vitro's view, the
+  # device harness, the fake HA, the core, the workflow) or the pull request has the `device-full` label (add it, then
+  # push or re-run all jobs). Pushes to main and exp/vitro and the nightly always draw the whole corpus: the issue
+  # reporter files and closes from those. It fails closed: unless this job succeeds, the whole corpus runs. No required
+  # check waits on it or on the device run (app, web, scripts, root and wake-word are main's).
+  vitro-parity-select:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # pull-requests: read for the PR's labels as they are now (a re-run's event still holds the labels of its push).
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.pick.outputs.mode }}
+      shards: ${{ steps.pick.outputs.shards }}
+      count: ${{ steps.pick.outputs.count }}
+      cases: ${{ steps.pick.outputs.cases }}
+      affected: ${{ steps.pick.outputs.affected }}
+      smoke: ${{ steps.pick.outputs.smoke }}
+    steps:
+      # A pull request checks out its merge commit: its first parent is the base it merges into.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Pick the cases
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          full() { printf 'mode=full\nshards=[0,1,2,3,4,5,6,7,8,9,10,11]\ncount=12\ncases=\naffected=0\nsmoke=0\n'; }
+          if [ "$EVENT" != pull_request ]; then
+            full >> "$GITHUB_OUTPUT"
+            echo "Device parity: the whole corpus in 12 shards (a $EVENT run)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, - || true)
+          set --
+          case ",${labels:-$LABELS}," in *,device-full,*) set -- --full-label ;; esac
+          out="$RUNNER_TEMP/select.out"
+          if python3 tools/vitro-parity/affected.py --base HEAD^1 --head HEAD "$@" --github-output "$out" --summary "$GITHUB_STEP_SUMMARY"; then
+            cat "$out" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Device parity::the case selection failed: the whole corpus runs"
+            full >> "$GITHUB_OUTPUT"
+          fi
+
   # Vitro's device parity run (tools/vitro-parity/README.md, "On the device"): every corpus card drawn on an API 29
   # emulator (Android 10, the S1's) by HA's frontend in GeckoView, the web engine panels run, and by Vitro, many
   # cards per screenshot, then compared with the strict gates (ink share, the visible text exactly, each text's
   # weight and width, the worst ink square's shape). The one emulator job on pull requests: the maintainer's call
-  # (2026-11-29), CI minutes are free. Twelve shards, each building its APK, drawing a twelfth of the corpus' screens
-  # and comparing them, so no shard waits on another. API 29 with SwiftShader: the panel's HWUI, Skia, Minikin and
-  # Roboto, and text is rasterized on the CPU either way. A difference past a gate is reported (each shard's summary
-  # and report artifact), not failed; a card the run couldn't draw or compare fails its shard.
+  # (2026-11-29), CI minutes are free. Twelve shards on pushes and the nightly, each building its APK, drawing a twelfth
+  # of the corpus' screens and comparing them, so no shard waits on another; a pull request draws only the cases
+  # vitro-parity-select picks, in its shards. API 29 with SwiftShader: the panel's HWUI, Skia, Minikin and Roboto, and
+  # text is rasterized on the CPU either way. A difference past a gate is reported (each shard's summary and report
+  # artifact), not failed; a card the run couldn't draw or compare fails its shard.
   vitro-parity:
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
+    needs: [changes, vitro-parity-select]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     # 50: a batch whose Vitro screen stops drawing is split until the card is alone, and each split draws again.
     timeout-minutes: 50
@@ -951,8 +1009,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    name: vitro-parity (${{ matrix.shard }} of 12)
+        # The whole corpus' 12 when the selection didn't succeed (it fails closed).
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11]') }}
+    name: vitro-parity (${{ matrix.shard }} of ${{ needs.vitro-parity-select.outputs.count || 12 }})
+    env:
+      SHARDS: ${{ needs.vitro-parity-select.outputs.count || 12 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -982,6 +1043,17 @@ jobs:
           python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
           python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
           python3 tools/vitro-parity/cards.py fetch
+      # A pull request's selection (vitro-parity-select): the cases this shard's run picks its screens from.
+      - name: The selected cases
+        if: needs.vitro-parity-select.outputs.mode == 'selected'
+        env:
+          CASES: ${{ needs.vitro-parity-select.outputs.cases }}
+          AFFECTED: ${{ needs.vitro-parity-select.outputs.affected }}
+          SMOKE: ${{ needs.vitro-parity-select.outputs.smoke }}
+        run: |
+          printf '%s\n' "$CASES" | tr ',' '\n' > "$RUNNER_TEMP/device-cases.txt"
+          echo "DEVICE_CASES=--cases-file $RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
+          echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). Pushes and the nightly draw the whole corpus." >> "$GITHUB_STEP_SUMMARY"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -1006,7 +1078,7 @@ jobs:
           # even `adb reboot` unanswered) on three shards of #1064's first full runs.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
           # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
-          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --shard ${{ matrix.shard }}/12 --out build/vitro-parity-device
+          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk $DEVICE_CASES --shard ${{ matrix.shard }}/$SHARDS --out build/vitro-parity-device
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
@@ -1022,15 +1094,24 @@ jobs:
           import json, sys
           for path in sys.argv[1:]:
               d = json.load(open(path))
-              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"])))
+              p = d.get("partial")
+              of = " (a pull request's selection: %d of the corpus's %d cases)" % (p["cases"], p["corpus"]) if p else ""
+              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of))
           PY
           d=engines/engine-vitro/build/reports/vitro-parity-device
           if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
+      # Over this shard's cards only, and on a pull request's selection only the cases it picked: the reporter reads the
+      # report alone here (no manifest), so it closes nothing either way.
       - name: Vitro parity issues (dry run)
         if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity-device/report.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
+          MODE: ${{ needs.vitro-parity-select.outputs.mode }}
+        run: |
+          if [ "$MODE" = selected ]; then
+            echo "The dry run below covers this shard's share of the pull request's selected cases, not the whole corpus." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

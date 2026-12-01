@@ -339,7 +339,37 @@ export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a p
 ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--update-known]
 ```
 
-`device.sh` builds engine-vitro's androidTest APK for the emulator's ABI, runs `device.mjs`, and then the comparison (`DeviceParityReportTest`). The report is `engines/engine-vitro/build/reports/vitro-parity-device/index.html`, with the web render, Vitro's and the diff side by side for every card at every width (`w324/tile-light`), and `report.md` and `report.json` next to it. CI runs it in `pr.yml`'s `vitro-parity` job, twelve shards that each build, draw and compare, on every PR that touches Vitro, the engines, the corpus or this harness, and on `main` and nightly. The job fails on a difference its known list doesn't hold ([The gate](#the-gate-device-knownjson)).
+`device.sh` builds engine-vitro's androidTest APK for the emulator's ABI, runs `device.mjs`, and then the comparison (`DeviceParityReportTest`). The report is `engines/engine-vitro/build/reports/vitro-parity-device/index.html`, with the web render, Vitro's and the diff side by side for every card at every width (`w324/tile-light`), and `report.md` and `report.json` next to it. CI runs it in `pr.yml`'s `vitro-parity` job, shards that each build, draw and compare: twelve for the whole corpus on pushes to `main` and `exp/vitro` and nightly, and on a pull request only the cases its change can affect ([On a pull request](#on-a-pull-request)). The job fails on a difference its known list doesn't hold ([The gate](#the-gate-device-knownjson)).
+
+### On a pull request
+
+A pull request draws the cases its change can affect, plus a fixed smoke set, in as few shards as they need. `affected.py` picks them in `pr.yml`'s `vitro-parity-select` job, in about 5 seconds, from the change against the base it merges into:
+
+| What changed | What runs |
+|---|---|
+| Vitro's Kotlin (`engines/engine-vitro/src/main/java`) | The cases of the card types the change reaches. Each changed line belongs to a top-level declaration (a class, an object, a function); the climb goes from it to every declaration that names it (in its file, its package or by import), up to the card views Vitro's card switch (`when (card.type)` in `VitroView`) builds for each card type. A case is picked when its card or view holds one of those types, nested cards included; `WebIslandCardView` stands for every case Vitro draws in islands. Code only a More Info sheet, a dialog, a toast or Clarity's hooks runs is never on a device screen, so the climb stops there |
+| Code every card runs | The whole corpus, in 12 shards: VitroView itself, what VitroView uses outside its card switch (`CardSurface`, `HaConfigErrors`, the view layouts), and a declaration nothing in Vitro names (an entry point, such as `VitroEngine`). The job summary names the chain that got there |
+| `native-options.json` | The cases of the card types whose entry changed; anything shared (`defs`, `common`, `view`), everything |
+| The island page (`resources/…/island`) | Every case drawn in islands |
+| The corpus | A changed case or its references; the cases whose `device-known.json` entries changed; the cases that name a changed fixture file (everything, for one no case names). The host harness's own lists (`open.json`, `baseline.json`, `layout.json`, …) draw nothing |
+| The device harness, the fake HA, the engines' other code, the core, the build, the workflow, `affected.py` | The whole corpus, in 12 shards |
+| The harness's host-only parts (capture, sweep, combinations, the reporter, `summary.py`) | The smoke set alone: it still runs the job's summary and the reporter's dry run |
+| Nothing the device draws | No device run: the job is skipped, and the selection's summary says so |
+
+The smoke set (`SMOKE` in `affected.py`) is five cases every selection adds, so the device harness always runs: a tile (a native card), an entities card (rows), a vertical stack (a container), a bar card (an island) and `d-sections-home` (a whole Sections view). Transitions aren't drawn on the device yet ([What it doesn't draw yet](#what-it-doesnt-draw-yet)), so none is in it. The shards follow the case count, about 120 a shard (the full run's share: 1,405 drawn cases over 12), so one shard draws for about as long as a full run's: 1 shard up to 119 cases, 12 at most. Each shard's name says how many there are (`vitro-parity (0 of 2)`).
+
+The climb is by names, so it picks more than it must, never less: a change anywhere in a class reaches everything that names the class, even when that code only reads a constant of it. On the last 60 merges into `exp/vitro` (2026-12-01), 9 would have drawn a selection (5 to 544 cases, 1 to 5 shards), 5 nothing, and 46 the whole corpus, 27 of those for a workflow, harness, core or build change ([vitro-device-parity.md](../../docs/research/vitro-device-parity.md#time)).
+
+Two ways to the whole corpus on a pull request: the `device-full` label (add it, then push or re-run all jobs: the job reads the labels the pull request has when it runs), and any change the table above sends there. If `affected.py` fails, the whole corpus runs. A selection's run is partial, and the rest follows from that:
+
+- Each shard's manifest says so (`partial`: the cases drawn of the corpus's), and its summary line too.
+- `DeviceParityReportTest` judges the screens the shards drew and nothing else: a `device-known.json` entry for a case that didn't run is neither checked nor reported as passing. It checks the list's own rules (an issue on every entry, cases and widths that exist) whatever ran.
+- `report_issues.py` never closes an issue from a partial run (the manifest's `partial` makes it incomplete), and on a pull request it only ever prints a dry run over the shard's own cards. It files, comments and closes only on pushes to `main` and `exp/vitro` and the nightly, which always draw the whole corpus.
+- None of this gates a merge: no required check waits on `vitro-parity` or `vitro-parity-select` (`main` requires `app`, `web`, `scripts`, `root` and `wake-word`; `exp/vitro` none), and a skipped job reports success.
+
+```sh
+python3 tools/vitro-parity/affected.py --base origin/exp/vitro --head HEAD   # what a pull request of this branch would draw
+```
 
 ### The canvas and the widths
 
