@@ -80,16 +80,6 @@
   "region": 0.32,
   "reason": "a config HA refuses draws a stand-in card instead of HA's \"Configuration error\" (found by the generated cases: pixels 5.4% > 2.0%; a 16 px region differs in color: Δ0.32 > 0.10 at 120,40)"
  },
- "s1/s-button-show_icon-false": {
-  "owner": "#799",
-  "issue": "#1045",
-  "pixel": 0.1036,
-  "bounds": 127,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
  "s1/s-calendar-title-living-room": {
   "owner": "#799",
   "issue": "#1044",
@@ -99,86 +89,6 @@
   "missingText": 0,
   "region": 0.37,
   "reason": "card titles on calendar, logbook, to-do and entities cards (found by the generated cases: pixels 4.2% > 2.0%; a 16 px region differs in color: Δ0.37 > 0.10 at 320,196)"
- },
- "s1/s-date-base": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.046,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
- "s1/s-date-date_format-empty-list": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.046,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
- "s1/s-date-date_size-large": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.0416,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
- "s1/s-date-date_size-medium": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.0275,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
- "s1/s-date-date_size-small": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.046,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
- "s1/s-date-no_background-false": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.046,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
- "s1/s-date-time_zone-empty": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.046,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
- },
- "s1/s-date-time_zone-europe-berlin": {
-  "owner": "#799",
-  "issue": "#1043",
-  "pixel": 0.046,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.01,
-  "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
  "s1/s-date-title-living-room": {
   "owner": "#799",
@@ -190,16 +100,6 @@
   "region": 0.02,
   "reason": "Date card: its text now sits where HA's does (the line box, the empty title's gap, a size too big for the card clipped from the top); what's left is the 20 px medium date's glyphs, drawn heavier by the host's rasterizer than Chromium draws them (not yet checked on the device run)"
  },
- "s1/s-entity-button-show_icon-false": {
-  "owner": "#799",
-  "issue": "#1045",
-  "pixel": 0.1036,
-  "bounds": 127,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.2,
-  "reason": "button card with `show_name: false` or `show_icon: false` (found by the generated cases: pixels 10.4% > 2.0%; a 16 px region differs in color: Δ0.20 > 0.10 at 68,28; bounds Δ127.0 px > 2.0)"
- },
  "s1/t-alert-added-to-removed": {
   "owner": "#799",
   "issue": "#1072",
@@ -210,16 +110,6 @@
   "region": 0,
   "slotDelta": -1,
   "reason": "a card whose entity disappears keeps drawing it instead of HA's \"Entity not found\" (found by the generated cases: bounds Δ∞ px > 2.0; HA shows 1 card slot(s), Vitro 0)"
- },
- "s1/t-entity-available-to-unavailable": {
-  "owner": "#799",
-  "issue": "#1073",
-  "pixel": 0.029,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.05,
-  "reason": "the card differs from HA's after its entity becomes unavailable (found by the generated cases: pixels 2.9% > 2.0%)"
  },
  "s1/t-humidifier-removed-to-added": {
   "owner": "#799",
