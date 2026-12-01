@@ -9,6 +9,7 @@
 //   - picks HA's default theme, dark or light as the URL's `gw_dark` says (1 or 0);
 //   - hides HA's header as the kiosk's own extension does (HUI_CSS, as in engines/engine-gecko's content.js);
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
+//   - has card-mod style a card made before card-mod arrived (below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -42,6 +43,27 @@
       localStorage.setItem('dockedSidebar', '"always_hidden"');
       localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: ${dark} }));
     } catch (e) {}
+    // card-mod is a Lovelace resource on the fake, which HA loads after the dashboard's config: a card made before
+    // card-mod patched hui-card never gets its card_mod styles on that load (CI drew a \`position: fixed\` tile in the
+    // flow), where a panel loads it first (\`frontend: extra_module_url\`) and the host capture does too. Loading it
+    // first here moved a race in HA's number formats on a later screen, so the load order stays HA's: once card-mod is
+    // in, a card that has a card_mod config and no card-mod attached gets card-mod's own hook (the one its patched
+    // hui-card runs for every card made after it loads), once. The probe's cardModPending waits for it.
+    const modded = new WeakSet();
+    setInterval(() => {
+      if (!customElements.get('card-mod')) return;
+      const roots = [document];
+      for (let i = 0; i < roots.length; i++) {
+        for (const e of roots[i].querySelectorAll('*')) {
+          if (e.shadowRoot) roots.push(e.shadowRoot);
+          if (e.localName !== 'hui-card' || modded.has(e) || typeof e._add_card_mod !== 'function' || !e._element) continue;
+          const cfg = e._element.config || e._element._config || e.config;
+          if (!cfg || !cfg.card_mod || (e._element._cardMod && e._element._cardMod.length)) continue;
+          modded.add(e);
+          try { e._add_card_mod(); } catch (err) { /* card-mod's to handle */ }
+        }
+      }
+    }, 500);
     const css = ${JSON.stringify(HUI_CSS)};
     setInterval(() => {
       const sr = (el) => el && el.shadowRoot;

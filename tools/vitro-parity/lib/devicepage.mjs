@@ -51,6 +51,22 @@ export async function pageProbe(opts, topLevelViewCards) {
   // cards still blank on a screen that held still).
   const undefinedElements = all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length;
   const chartsPending = all.filter((e) => e.localName === 'ha-chart-base' && !(e.shadowRoot && e.shadowRoot.querySelector('canvas, svg'))).length;
+  // A card whose card-mod styles haven't landed yet: card-mod attaches its `card-mod` element to the card after the card
+  // has drawn (a timer), then works out and renders the styles, so a card can stand in its plain look, in the flow,
+  // between two screenshots that agree (CI once caught a `position: fixed` tile still in the flow). Pending: a card
+  // whose config has `card_mod` and no `card-mod` element attached yet, one not in the page yet, or a `card-mod`
+  // element given styles that has rendered none of them yet (neither its own nor its children's).
+  const hasInput = (v) => (typeof v === 'string' ? v.trim() !== '' : !!v && typeof v === 'object' && Object.keys(v).length > 0);
+  let cardModPending = 0;
+  for (const e of all) {
+    if (e.localName === 'hui-card' && e._element) {
+      const cfg = e._element.config || e._element._config || e.config;
+      const mods = e._element._cardMod;
+      if (cfg && hasInput(cfg.card_mod) && (!mods || !mods.length || mods.some((m) => !m.isConnected))) cardModPending++;
+    } else if (e.localName === 'card-mod') {
+      if (hasInput(e.card_mod_input) && !e._rendered_styles && !e._styles && !Object.keys(e.card_mod_children || {}).length) cardModPending++;
+    }
+  }
   const slots = [];
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
   sections.forEach((sec, si) => {
@@ -59,7 +75,15 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (cell.classList.contains('hidden')) continue;
       const card = cell.querySelector('hui-card');
       const inner = card && [...card.children].find((c) => c.localName !== 'style');
-      const r = cell.getBoundingClientRect();
+      let r = cell.getBoundingClientRect();
+      // A cell with no height or width while its card draws (a card asking for 0 rows, whose frame still shows; one
+      // card-mod pins with `position: fixed`): the card's own box is the slot, as the host capture reads it
+      // (capture.mjs, slotsInPage), and as Vitro's dump reads its card.
+      if ((r.width < 1 || r.height < 1) && inner) {
+        const ir = inner.getBoundingClientRect();
+        const ha = inner.shadowRoot && inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
       if (r.width < 1 || r.height < 1) continue;
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
@@ -102,8 +126,10 @@ export async function pageProbe(opts, topLevelViewCards) {
   const onText = (n) => {
     const raw = n.textContent;
     const text = raw.replace(/\s+/g, ' ').trim();
-    if (!text || !n.parentElement) return;
-    const box = n.assignedSlot || n.parentElement;
+    // A text node straight in a shadow root (a Lit template that is only text, as hui-timestamp-display draws "In 3
+    // hours") has no parent element: its box is the shadow root's host.
+    const box = n.assignedSlot || n.parentElement || (n.parentNode && n.parentNode.host);
+    if (!text || !box) return;
     const whole = document.createRange();
     whole.selectNodeContents(n);
     const wr = whole.getBoundingClientRect();
@@ -212,7 +238,10 @@ export async function pageProbe(opts, topLevelViewCards) {
           bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
         }
         if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
-          out = out.replace(/\s+$/, '') + '…';
+          // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character
+          // that ends before the ellipsis's place, so "Front Door Lock" cut after its space reads "Front Door …" (and
+          // Android's ellipsis does the same where the space fits, VitroDump). A collapsed space has no box to keep.
+          out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
           // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
           // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
           const r = c.r;
@@ -247,7 +276,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   // the theme the page's storage held for the screen before (DeviceParityRun).
   const hass = document.querySelector('home-assistant')?.hass;
   return {
-    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
