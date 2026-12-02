@@ -79,7 +79,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private val titleControls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private val progress = MediaProgressBar()
     private val lower = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-    private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    // `.player` clips nothing (only `ha-card` is `overflow: hidden`): a 150 px idle player's join button, past the
+    // controls row's end (play 56 + browse 44 + join 44 in a 130 px row), draws into the player's 16 px padding, where
+    // a LinearLayout's clipping to its padding cut its icon 3 device px short.
+    private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
 
     private var last: EntityState? = null
     private var narrow = false
@@ -226,7 +229,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         val name = config.name(s) ?: s?.displayName ?: eid.orEmpty()
         if (nameView.text.toString() != name) {
             nameView.text = name
-            lineBox(ctx, nameView, 14f, 1.6f)
+            // A name that wraps (a 150 px card's "Living Room" over "Speaker") stacks its 22.4 px lines unrounded, each
+            // baseline where GeckoView snaps it: 33.6 px lines at 1.5x are 34 + 33 px, the second baseline 33 px under
+            // the first, and the controls under them a px higher than 34 + 34 put them.
+            lineBox(ctx, nameView, 14f, 1.6f, geckoBaselines = true)
         }
         moreIcon.setIcon("mdi:dots-vertical", fg)
         sizeMoreInfo(narrow && !veryNarrow)
@@ -276,7 +282,12 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 }, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
             if (features and GROUPING != 0) {
-                val join = button(MdiIconView(ctx.context).apply { setIcon("mdi:speaker-multiple", fg) }, endSize, 24f).apply {
+                // `ha-icon-button.browse-media, ha-icon-button.join-media { --mdc-icon-size: 24px }`, then
+                // `.narrow ha-icon-button { --mdc-icon-size: 28px }`, as specific and later, and only
+                // `.narrow ha-icon-button.browse-media` takes browse back to 24: a narrow player's join icon is 28 px
+                // (its <ha-svg-icon>, slotted into the button, reads the button's size), 42 device px tall at w324.
+                val joinIcon = if (narrow && !veryNarrow) 28f else 24f
+                val join = button(MdiIconView(ctx.context).apply { setIcon("mdi:speaker-multiple", fg) }, endSize, joinIcon).apply {
                     contentDescription = HaText.ui("ui.card.media_player.join")
                     setOnClickListener { eid?.let(ctx.openMoreInfo) }
                 }

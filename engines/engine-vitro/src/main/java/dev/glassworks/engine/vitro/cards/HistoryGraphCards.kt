@@ -487,14 +487,25 @@ internal fun cssText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: 
 
 /**
  * Makes [tv]'s text (set before) one CSS line box [lineHeight] times its font size, its leading split as Blink does. With
- * [cumulative] a text of several lines stacks them as GeckoView does, unrounded ([CssLineBoxSpan]).
+ * [cumulative] a text of several lines stacks them as GeckoView does, unrounded ([CssLineBoxSpan]). With
+ * [geckoBaselines] too, each line's baseline is where GeckoView snaps it: the device px nearest the line's exact top
+ * plus GeckoView's split ([CssLineBoxSpan.geckoAbove]), so a second line's baseline can sit a px nearer the first's.
  */
-internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false) {
+internal fun lineBox(
+    ctx: VitroCardContext,
+    tv: TextView,
+    sizeCss: Float,
+    lineHeight: Float,
+    cumulative: Boolean = false,
+    geckoBaselines: Boolean = false,
+) {
     val fm = tv.paint.fontMetrics
     val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
     val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
+    val baseline = if (geckoBaselines) CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, total) else Float.NaN
     val text = android.text.SpannableString(tv.text)
-    text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    val span = CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || geckoBaselines, baseline)
+    text.setSpan(span, 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
 }
 

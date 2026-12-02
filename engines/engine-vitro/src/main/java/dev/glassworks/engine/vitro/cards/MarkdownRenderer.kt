@@ -352,7 +352,17 @@ class MdSpacerSpan(private val widthPx: Int) : ReplacementSpan() {
  * contributing its own `line-height` split evenly above and below its glyphs (half-leading), plus the block's
  * strut. Android's own line spacing can't express that, so this span sets each line's ascent and descent.
  */
-class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run, private val cumulative: Boolean = false) : LineHeightSpan {
+class CssLineBoxSpan(
+    private val runs: List<Run>,
+    private val strut: Run,
+    private val cumulative: Boolean = false,
+    /**
+     * With [cumulative]: how far GeckoView puts each line's baseline under the line's exact top ([geckoAbove], device px,
+     * unrounded), so a line's baseline lands on the device px nearest its exact place, as GeckoView snaps it, and not a
+     * whole line's height under the one before. NaN keeps every line's own rounded split.
+     */
+    private val baselineAbove: Float = Float.NaN,
+) : LineHeightSpan {
     /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
     /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
     class Run(val start: Int, val end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
@@ -383,10 +393,23 @@ class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run, privat
             // running total to a px adds.
             if (start <= lastStart) { laidOut = 0f; laidOutPx = 0 }
             lastStart = start
+            val lineTop = laidOut
+            val lineTopPx = laidOutPx
             laidOut += above + below
             val end2 = laidOut.roundToInt()
             val height = (end2 - laidOutPx).coerceAtLeast(1)
             laidOutPx = end2
+            // And its baseline on the px nearest the line's exact top plus [baselineAbove]: a 150 px media control's
+            // "Living Room" over "Speaker" (14 px Roboto on 33.6 px lines, 23.8 px down) has its second baseline 57 px
+            // under the first line's top, 33 under the first baseline, where a line's own rounding put it 34 under.
+            if (!baselineAbove.isNaN()) {
+                val asc = ((lineTop + baselineAbove).roundToInt() - lineTopPx).coerceIn(0, height)
+                fm.ascent = -asc
+                fm.descent = height - asc
+                fm.top = fm.ascent
+                fm.bottom = fm.descent
+                return
+            }
             fm.descent = height - top
             fm.top = fm.ascent
             fm.bottom = fm.descent
