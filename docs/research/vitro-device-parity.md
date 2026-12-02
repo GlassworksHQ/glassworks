@@ -3257,6 +3257,87 @@ tested off the device (Robolectric and node); not run on the S1.
   when it was cut (`GeckoWrap.Shown.cut`), not when its own text ends in "…"; the heading badges' fade gradient is
   made once per width.
 
+## `s-sensor-graph-line`: a viewBox measured alone left HA's line in 149 px (run 46917921912, 2026-12-02)
+
+### Question
+
+In batch 6's device run (`edu/vitro-batch-6` at 1e915199b, run 46917921912, shard 3) `s-sensor-graph-line` fails at w324 (ink
+76.1%, shape SSIM -0.08, weight -10.8%) and w498 (84.3%, -0.08, -12.0%), where `exp/vitro`'s green run (46891349949) had it
+at ink 0.0%. Which side changed, HA's or Vitro's, and which batch-6 lane did it: `graphSettle`, the narrowed line-box cut, or
+the held clock?
+
+### How we got here
+
+**Which side.** Both runs' strips and dumps (shard 3, screen b075). Vitro's side is the same picture in both runs. The web's
+isn't: in the green run HA's line and fill span the card; in the failing run the fill ends partway across, and the line is a
+different shape (the wave seen over part of the card, at another scale). The dump's other fields (`ready`, `stable`, `moving`,
+`chartsPending`) are the same and the card's text matches, so the line-box cut isn't involved: the failures are the line's
+ink, and "hPa" weighs less only because the line crosses it.
+
+**Where the fill ends.** The rightmost fill-colored pixel on the card's bottom row of the web panel, per width (strip
+pixels; **verified** from the two artifacts, 2026-12-02):
+
+| Width | green run | failing run |
+|---|---|---|
+| w150 | 241 | 241 |
+| w324 | 502 | 247 |
+| w498 | 763 | 248 |
+| w672 | 1024 | 247 |
+
+In the failing run the fill's right edge sits at the same distance from the card's left at all three wider cards, 148-149
+CSS px: 46%, 30% and 22% of 324, 498 and 672 px, which is `149 / width`. 149 is the footer's width in the 150 px card. So
+HA's points in those three cards are laid out for a footer 149 px wide.
+
+**Why that is a state HA can be in.** `hui-graph-header-footer._computeCoordinates` (frontend 20261125.1, **read**) lays its
+points out in its own `clientWidth`: `x = (lu - minX) / (maxX - minX) * width`, and the last point is `[width, y]`. It runs
+when the history arrives and from a timer every minute (`_redrawGraph`). The base measures its size (`_measureSize`) when
+its points change. A footer that took its points while its card was 149 px wide (the screen draws a 150 px section and three
+wider ones, and a section may not be at its width yet) has points in 149 px *and* a viewBox of 149 x 30, and the svg
+stretches that viewBox over the card as it is (`preserveAspectRatio="none"`): the line still fills the card, at about a
+fifth of its width in height. That is what the green run drew, and it is the stale viewBox the section above chased as 1-2
+px of height.
+
+**What batch 6 changed.** `graphSettle` measured the base again whenever its viewBox wasn't `round(w) x round(w / 5)`. A
+149 x 30 viewBox in a 323 px footer isn't, so it was measured again at 323 x 65 while the points stayed in 149 px: the line
+now fills 46% of the card. The settle loop's last dump (`graphs`) shows `was` equal to `now` and `reset: false` for all four
+footers, because by then they had been measured again and a later probe finds nothing to do; it can't show the earlier step,
+and it had no field for the points' width. The rule was written for a footer whose *height* differs, on the assumption that
+HA's points are right as they stand, which fails whenever the width differs.
+
+**Ruled out.** The held clock: `minX`, `maxX` and the history request all read the held `Date`, and the fake's history is
+relative to the same instant, so the x axis is the same; the other graph cases of that run (the w672 `sensor-graph-quiet`
+the settle was made for among them) are fine under the same clock. The line-box cut (it changes a text's box, not a path).
+Vitro (the same picture in both runs).
+
+### Fix
+
+- `lib/devicepage.mjs` (`graphSettle`): a footer whose points were laid out for another width than it has (the largest x of
+  `b.coordinates` differs from its `clientWidth` by more than 1 px) has its `hui-graph-header-footer` lay them out again with
+  HA's own `_computeCoordinates`, as its next minute's redraw does, and then goes through the same fresh-measure steps as
+  before (hidden svg, measure, show, measure, the glide ended on the same points). The result carries the width the points
+  were laid out for (`graphs[].points`) and `recomputed`. A capture's probe (`freeze`) still only reads. A footer whose points
+  are in the card's width and only its height was stale (the w672 `sensor-graph-quiet` case) takes the old path, unchanged.
+
+### What is not confirmed
+
+- **Untested on the device run.** The cause fits the artifacts (the fill's edge at 149 px on every width, the viewBox right in
+  the dump, the green run drawing the stretched version), but nothing recorded the points' width, so that the footers' points
+  were 149 wide in the failing run is inferred from the picture. The next web dump says (`graphs[].points`, `recomputed`).
+- **Why the three footers took their points at 149 px** isn't known: a section laid out at the first screen's width, or a
+  card measured before the grid theme applied, are the guesses. The fix doesn't depend on it, since it settles whatever the
+  width was.
+- With the points laid out at the card's width, HA's line has Vitro's shape (the same history, `minX` and `maxX`;
+  `GraphFooterRowsTest` pins Vitro's rows). The green run's line came from a stretched 149 x 30 viewBox, so a px or so of
+  difference from the green run's rows at w324 and w498 is possible; Vitro's rows are the ones this is for.
+
+### Tests
+
+- `graphsettle.e2e.test.mjs` ("points laid out for another width"; `GW_VITRO_DEVICEPAGE_E2E=1`, Chrome; **verified**
+  2026-12-02): a footer with points for 149 px and a 149 x 30 viewBox, in a 670 px card. A `freeze` probe leaves it. The
+  settle probe has the footer lay the points out again (last x 670), the base measures 670 x 134 and shows, `graphs` carries
+  `points: 149` and `recomputed`, and the next probe does nothing. Against the old `graphSettle` the test fails (the points
+  stay at 149).
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

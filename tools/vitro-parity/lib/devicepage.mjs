@@ -703,6 +703,9 @@ export async function masonrySettle(opts) {
  * than the settled one and never correct it (the device run's `sensor-graph-quiet` at 498 and 672 px: the web's line
  * 1 and 2 px above the same line on a page that measured once, desktop Gecko at the same size and density).
  *
+ * A footer whose points were laid out for another width than it has (the last point's x isn't its width) lays them out
+ * again first, by HA's own `_computeCoordinates`: measuring the base alone would leave them in a part of the card.
+ *
  * A footer whose viewBox isn't that settled one is measured again from the start, by HA's own `_setCoordinates` and
  * the page's own render: the svg hidden (the empty base's `clientHeight` 0), measured, shown and drawn, measured
  * again. Coordinates are never recomputed (the line's points are HA's, and the same). Never on a capture's probe
@@ -710,7 +713,8 @@ export async function masonrySettle(opts) {
  * `pending`.
  *
  * Returns `pending` (footers not drawn yet), `reset` (footers measured again now) and each footer's `width`, the
- * viewBox `was` and `now`. Runs inside HA's page: self-contained, as [pageProbe].
+ * viewBox `was` and `now`, the width its `points` were laid out for and whether they were `recomputed`. Runs inside
+ * HA's page: self-contained, as [pageProbe].
  */
 export async function graphSettle(opts) {
   const bases = [];
@@ -730,8 +734,28 @@ export async function graphSettle(opts) {
     }
     info.now = info.was;
     const w = b.clientWidth;
-    if (b._size.width === w && b._size.height === Math.round(w / 5)) continue;
+    // Points computed for another width than the footer has now: `hui-graph-header-footer` lays its points out in its own
+    // `clientWidth` (the last point's x is that width), when its history arrives and every minute. A footer that took its
+    // points while its card was narrower (a section not at its width yet) keeps them, and its base, measuring in the same
+    // moment, drew them in a viewBox of that narrow width, which the svg stretches over the card as it is: a line that
+    // fills it. Measuring the base again at the card's width alone would leave those points in a fraction of the card
+    // (the device run's `s-sensor-graph-line` at 324 and 498 px: HA's line and fill ended 149 px in, the width of the
+    // 150 px card). So the footer lays its points out again first, by HA's own `_computeCoordinates`, as its next
+    // minute's redraw does; they are never recomputed by us.
+    const host = b.getRootNode && b.getRootNode().host;
+    const xs = b.coordinates.map((c) => c && c[0]).filter((x) => Number.isFinite(x));
+    const laidOutFor = xs.length ? Math.max(...xs) : w;
+    info.points = Math.round(laidOutFor);
+    const wrongWidth = Math.abs(laidOutFor - w) > 1 && !!host && typeof host._computeCoordinates === 'function';
+    if (!wrongWidth && b._size.width === w && b._size.height === Math.round(w / 5)) continue;
     if (opts && opts.freeze) continue;
+    if (wrongWidth) {
+      host._computeCoordinates();
+      await host.updateComplete;
+      await b.updateComplete;
+      await frame();
+      info.recomputed = true;
+    }
     // The first measure, on an empty base: hidden, the svg leaves the host no height. HA's own method, then its own
     // render at that size.
     if (b._cancelAnimation) b._cancelAnimation();

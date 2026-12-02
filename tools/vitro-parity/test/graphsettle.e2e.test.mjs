@@ -51,9 +51,17 @@ const PAGE = `<style>body{margin:0}.card{position:relative;overflow:hidden;box-s
       this.render();
     }
   });
+  // The footer lays its points out in its own clientWidth (frontend 20261125.1's _computeCoordinates: the last point is
+  // [clientWidth, y]) and hands them to its base, which measures when they change.
   customElements.define('hui-graph-header-footer', class extends HTMLElement {
-    constructor() { super(); this.attachShadow({ mode: 'open' }).appendChild(document.createElement('hui-graph-base')); }
+    constructor() { super(); this.attachShadow({ mode: 'open' }).appendChild(document.createElement('hui-graph-base')); this.updateComplete = Promise.resolve(); }
+    _computeCoordinates() {
+      const w = this.clientWidth;
+      const base = this.shadowRoot.querySelector('hui-graph-base');
+      base.mount(window.gwPointsFor(w));
+    }
   });
+  window.gwPointsFor = (w) => [[0, 60], [w * 0.45, 40], [w, 50]];
   window.gwBase = () => document.querySelector('hui-graph-header-footer').shadowRoot.querySelector('hui-graph-base');
   window.gwState = () => {
     const b = window.gwBase();
@@ -114,6 +122,36 @@ test('graph footer: a viewBox measured at another moment is measured again from 
     r = await probe(page, {});
     assert.equal(r.graphsReset, 0);
     assert.equal(r.graphsPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('graph footer: points laid out for another width are laid out again at the card width, then the viewBox is measured', { skip }, async () => {
+  const { browser, page } = await open();
+  try {
+    // The device run's s-sensor-graph-line: the footer took its points while its card was 149 wide (a section not at its
+    // width yet), and its base measured in the same moment, so the svg stretched 149-wide points over the card as it is
+    // and the line filled it. Measuring the base alone at the card's width would leave them in 149 of its 670 px.
+    const NARROW = [[0, 60], [67, 40], [149, 50]];
+    await page.evaluate((c) => { const b = window.gwBase(); b.coordinates = c; b._size = { width: 149, height: 30 }; b._displayCoordinates = c; b.requestUpdate(); }, NARROW);
+    // A capture's probe only reads.
+    let r = await probe(page, { freeze: true });
+    assert.equal(r.graphsReset, 0);
+    assert.deepEqual(await page.evaluate(() => window.gwBase().coordinates), NARROW);
+    // The settle loop's probe has the footer lay its points out at 670, then measures the base as a fresh mount does.
+    r = await probe(page, {});
+    assert.equal(r.graphsReset, 1);
+    assert.equal(r.graphsPending, 1);
+    assert.deepEqual(r.graphs.map((g) => [g.width, g.points, g.was, g.now, g.reset, g.recomputed]), [[670, 149, [149, 30], [670, 134], true, true]]);
+    assert.deepEqual(await page.evaluate(() => window.gwState()), { size: [670, 134], svgH: 134, same: true });
+    assert.deepEqual(await page.evaluate(() => window.gwBase().coordinates), await page.evaluate(() => window.gwPointsFor(670)));
+    assert.equal(await page.evaluate(() => window.gwBase().shadowRoot.querySelector('svg').style.display), '');
+    // Settled: the last point is the card's width, so nothing more happens.
+    r = await probe(page, {});
+    assert.equal(r.graphsReset, 0);
+    assert.equal(r.graphsPending, 0);
+    assert.deepEqual(r.graphs.map((g) => [g.points, g.reset, g.recomputed]), [[670, false, undefined]]);
   } finally {
     await browser.close();
   }
