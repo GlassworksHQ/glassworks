@@ -954,3 +954,46 @@ test('formatEntityState is HA\'s computeStateDisplay: precision, numbers, money,
   assert.equal(f({ entity_id: 'input_datetime.alarm', state: '2026-11-20', attributes: {} }), 'November 20, 2026');
   assert.match(f({ entity_id: 'input_datetime.alarm', state: '07:30:00', attributes: {} }), /^7:30\sAM$/u);
 });
+
+test('a state update is measured once the card has drawn it, not on a timer that reads the old one', async () => {
+  // A card whose update lands 120 ms after its hass (Lit renders later than the setter): its overflow grows only then.
+  // A measure on a timer from the setter would read the card before it drew and see nothing new.
+  let over = 0;
+  let pendingOver = 0;
+  const slowCard = (el) => {
+    el.got = [];
+    el.setConfig = () => {};
+    el.updateComplete = Promise.resolve(true);
+    Object.defineProperty(el, 'hass', {
+      set(h) {
+        el.got.push(h);
+        el.drawn = true;
+        el.textContent = 'Lounge';
+        const next = pendingOver;
+        el.updateComplete = new Promise((r) => setTimeout(() => { over = next; r(true); }, 120));
+      },
+      get() { return el.got[el.got.length - 1]; },
+    });
+  };
+  const page = await openPage({ card: slowCard, overflow: () => over });
+  await tick(300);
+  const before = page.sent('resize').length;
+  pendingOver = 12;
+  page.ws().push({ type: 'patch', states: { 'light.lounge': { entity_id: 'light.lounge', state: 'off', attributes: {} } } });
+  await tick(200);
+  const after = page.sent('resize');
+  assert.ok(after.length > before, 'measured after the update');
+  assert.equal(after.at(-1).overflowEnd, 12);
+});
+
+test('a page tells the panel its card is opaque only when it can be sure, once it drew', async () => {
+  // The fake page has no getComputedStyle: the page can't tell, so it says its card lets the spill through.
+  const page = await openPage({ card: plainCard });
+  await tick(1200);
+  const covers = page.sent('cover');
+  assert.ok(covers.length >= 1);
+  assert.ok(covers.every((m) => m.x === undefined), 'no box it can\'t vouch for');
+  // Said once, not again while nothing changes.
+  await tick(2000);
+  assert.equal(page.sent('cover').length, covers.length);
+});

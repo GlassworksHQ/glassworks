@@ -63,12 +63,29 @@ class IslandSpillTest {
     private val islands = VitroIslandServer(haBase = { "http://192.0.2.10:8123" }, accessToken = { null })
     private val store = EntityStore()
 
+    /** The threads the spill's encodes ran on. */
+    private val encodeThreads = java.util.Collections.synchronizedList(ArrayList<Thread>())
+    private val defaultEncoder = IslandSpill.encoder
+    private val defaultAllocate = IslandSpill.allocate
+
+    /** What [VitroFailures] was told, as it was told. */
+    private val reported = java.util.Collections.synchronizedList(ArrayList<Throwable>())
+
     @Before fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        // Each encode on a thread of its own, waited for: off the main thread, as the panel's, and done by the time a
+        // test looks at what the page was sent.
+        IslandSpill.encoder = java.util.concurrent.Executor { r ->
+            Thread { encodeThreads += Thread.currentThread(); r.run() }.apply { start(); join() }
+        }
+        VitroFailures.listener = { _, _, e -> reported += e }
     }
 
     @After fun tearDown() {
         runCatching { islands.stop() }
+        IslandSpill.encoder = defaultEncoder
+        IslandSpill.allocate = defaultAllocate
+        VitroFailures.listener = null
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -172,10 +189,24 @@ class IslandSpillTest {
         root.layout(0, 0, w, h)
         root.viewTreeObserver.dispatchOnPreDraw()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(RENDER_WAIT_MS))
+        // The encode's result, back on the main thread.
+        idle()
     }
 
-    /** The last spill message the page was sent, or null when it was sent none. */
-    private fun lastSpill(sent: List<JSONObject>): JSONObject? = synchronized(sent) { sent.lastOrNull { it.optString("type") == "spill" } }
+    /** The last spill message the page was sent, as the page reads it, or null when it was sent none. */
+    private fun lastSpill(sent: List<JSONObject>): JSONObject? = synchronized(sent) {
+        sent.lastOrNull { it.optString("type") == "spill" }?.let { (it as? VitroIslandServer.Line)?.parsed() ?: it }
+    }
+
+    /** The page says where its own card is opaque (CSS px), or that it isn't ([box] null). */
+    private fun cover(island: WebIslandCardView, box: List<Double>?, radius: Double = 0.0) {
+        val msg = JSONObject().put("type", "cover")
+        if (box != null) {
+            msg.put("x", box[0]).put("y", box[1]).put("w", box[2]).put("h", box[3])
+                .put("r", org.json.JSONArray(listOf(radius, radius, radius, radius)))
+        }
+        island.handleIslandMessage(msg) {}
+    }
 
     /** The spill the page was last given, as the bitmap it paints; null when it has none. */
     private fun spillOf(sent: List<JSONObject>): Bitmap? {
@@ -210,7 +241,7 @@ class IslandSpillTest {
         assertEquals(RED, spill.getPixel(99, 99))
         // Its size in CSS px, which the page lays it out at (1 CSS px is [VitroCardContext.dp] device px).
         val dp = context().dp.toDouble()
-        assertEquals(Math.round(100 / dp * 100.0) / 100.0, lastSpill(sent)!!.getDouble("w"), 0.001)
+        assertEquals(Math.round(100 / dp * 1000.0) / 1000.0, lastSpill(sent)!!.getDouble("w"), 0.0)
     }
 
     @Test
@@ -371,10 +402,156 @@ class IslandSpillTest {
         val sent = connect(island)
         settle(root, 500, 100)
         val spill = spillOf(sent)!!
-        assertEquals(300, spill.width)
+        // Cropped to where the tiles reach: the island's left 200 px, from its corner.
+        assertEquals(200, spill.width)
+        assertEquals(0.0, lastSpill(sent)!!.getDouble("x"), 0.0)
         assertEquals(RED, spill.getPixel(50, 50))
         assertEquals(RED, spill.getPixel(150, 50))
-        assertEquals("nothing past the tiles", 0, Color.alpha(spill.getPixel(250, 50)))
+    }
+
+    // ------------------------------------------------------------------ what it costs (the batch 7 review)
+
+    @Test
+    fun theSpillIsCroppedToWhereTheCardsReachAndThePageIsToldWhere() {
+        // A tile 200 x 40, 30 px down its section: over the 100 x 100 island it covers x 0..100, y 30..70. The bitmap is
+        // that part, 100 x 40, not the island's 100 x 100, and the page places it 30 px (20 CSS px at 1.5) down.
+        val ctx = context()
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        val spiller = Spiller(ctx).apply { addView(Tile(ctx), FrameLayout.LayoutParams(200, 40).apply { topMargin = 30 }) }
+        val island = WebIslandCardView(ctx, lockCard()).also { it.applyStyleCss("ha-card { background: none; }") }
+        root.addView(spiller, LinearLayout.LayoutParams(100, 100))
+        root.addView(island, LinearLayout.LayoutParams(100, 100))
+        activity.setContentView(root)
+        val sent = connect(island)
+        settle(root, 200, 100)
+        assertEquals(android.graphics.Rect(0, 30, 100, 70), island.spill.crop)
+        val spill = spillOf(sent)!!
+        assertEquals(100, spill.width)
+        assertEquals(40, spill.height)
+        assertEquals(RED, spill.getPixel(0, 0))
+        assertEquals(RED, spill.getPixel(99, 39))
+        val m = lastSpill(sent)!!
+        val dp = ctx.dp.toDouble()
+        assertEquals(0.0, m.getDouble("x"), 0.0)
+        assertEquals(Math.round(30 / dp * 1000.0) / 1000.0, m.getDouble("y"), 0.0)
+        assertEquals(Math.round(40 / dp * 1000.0) / 1000.0, m.getDouble("h"), 0.0)
+    }
+
+    @Test
+    fun underAnOpaquePageCardOnlyItsRoundedCornersAreDrawn() {
+        // HA paints the island's ha-card over the earlier tile: opaque, it hides the tile but at its rounded corners,
+        // where the tile shows past the curve. The tile reaches the island's left 50 px; the card (the whole island,
+        // 8 CSS px corners: 12 device px, and one antialiased) leaves its two left corners open: a 13 px strip.
+        val ctx = context()
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        val spiller = Spiller(ctx).apply { addView(Tile(ctx), FrameLayout.LayoutParams(150, 100)) }
+        val island = WebIslandCardView(ctx, lockCard())
+        root.addView(spiller, LinearLayout.LayoutParams(100, 100))
+        root.addView(island, LinearLayout.LayoutParams(100, 100))
+        activity.setContentView(root)
+        val sent = connect(island)
+        settle(root, 200, 100)
+        assertEquals("before the page says, the whole reach", 50, spillOf(sent)!!.width)
+        val side = 100 / ctx.dp.toDouble()
+        cover(island, listOf(0.0, 0.0, side, side), radius = 8.0)
+        settle(root, 200, 100)
+        assertEquals(android.graphics.Rect(0, 0, 13, 100), island.spill.crop)
+        assertEquals(13, spillOf(sent)!!.width)
+        // Square corners: nothing of the tile shows, and nothing is drawn or kept for it.
+        val allocated = island.spill.allocations
+        val renders = island.spill.recordings
+        cover(island, listOf(0.0, 0.0, side, side), radius = 0.0)
+        settle(root, 200, 100)
+        assertEquals("the page's spill is taken away", null, spillOf(sent))
+        assertEquals(renders, island.spill.recordings)
+        // The page says its card lets it through again (card_mod's `background: none` landed): drawn whole.
+        cover(island, null)
+        settle(root, 200, 100)
+        assertEquals(50, spillOf(sent)!!.width)
+        assertTrue(island.spill.allocations >= allocated)
+    }
+
+    @Test
+    fun aRenderWithNothingToShowAllocatesNoBitmap() {
+        // The page's card is opaque and square over the whole island: the tile that reaches it shows nowhere, and the
+        // tile's redraws cost nothing.
+        val ctx = context()
+        val s = scene(ctx)
+        val side = 100 / ctx.dp.toDouble()
+        val sent = connect(s.island)
+        cover(s.island, listOf(0.0, 0.0, side, side))
+        settle(s.root)
+        repeat(3) {
+            s.tile.invalidate()
+            s.island.spill.render()
+            settle(s.root)
+        }
+        assertEquals(0, s.island.spill.allocations)
+        assertEquals(0, s.island.spill.recordings)
+        assertEquals(null, spillOf(sent))
+        assertTrue("nothing encoded", encodeThreads.isEmpty())
+    }
+
+    @Test
+    fun eachRenderPaintsIntoABitmapItReuses() {
+        // The tile moves down a pixel at a time: each render's pixels differ, and the two bitmaps (the one the page has,
+        // the one the next render paints) are all it ever allocates.
+        val s = scene(context()) { it.applyStyleCss("ha-card { background: none; }") }
+        val sent = connect(s.island)
+        settle(s.root)
+        for (step in 1..5) {
+            (s.tile.layoutParams as FrameLayout.LayoutParams).topMargin = step
+            s.tile.requestLayout()
+            settle(s.root)
+        }
+        assertEquals("each one sent", 6, synchronized(sent) { sent.count { it.optString("type") == "spill" } })
+        assertEquals("two bitmaps, reused", 2, s.island.spill.allocations)
+    }
+
+    @Test
+    fun theEncodeRunsOffTheMainThreadOnABitmapTheMainThreadLeavesAlone() {
+        // The PNG, its base64 and the bridge line are made on the encoder: the main thread hands it the bitmap and goes on.
+        val queued = ArrayList<Runnable>()
+        IslandSpill.encoder = java.util.concurrent.Executor { queued += it }
+        val s = scene(context()) { it.applyStyleCss("ha-card { background: none; }") }
+        val sent = connect(s.island)
+        settle(s.root)
+        assertEquals("handed to the encoder", 1, queued.size)
+        assertEquals("nothing sent from the main thread", null, lastSpill(sent))
+        // The tile moves while the encode is out: rendered into another bitmap, encoded once the first is back.
+        (s.tile.layoutParams as FrameLayout.LayoutParams).topMargin = 10
+        s.tile.requestLayout()
+        settle(s.root)
+        assertEquals("one encode at a time", 1, queued.size)
+        var ranOn: Thread? = null
+        Thread { ranOn = Thread.currentThread(); queued.removeAt(0).run() }.apply { start(); join() }
+        idle()
+        assertTrue(ranOn !== Looper.getMainLooper().thread)
+        // The first encode is older than what the page is to have: not sent, and the newer one is encoded now.
+        assertEquals(null, lastSpill(sent))
+        assertEquals(1, queued.size)
+        Thread { queued.removeAt(0).run() }.apply { start(); join() }
+        idle()
+        val spill = spillOf(sent)!!
+        assertEquals("the tile 10 px down", Math.round(10 / context().dp * 1000.0) / 1000.0, lastSpill(sent)!!.getDouble("y"), 0.0)
+        assertEquals(90, spill.height)
+        assertEquals(RED, spill.getPixel(50, 50))
+    }
+
+    @Test
+    fun aHeapWithNoRoomForTheBitmapShowsNoSpillAndIsReportedOnce() {
+        val s = scene(context()) { it.applyStyleCss("ha-card { background: none; }") }
+        IslandSpill.allocate = { _, _ -> throw OutOfMemoryError("test heap") }
+        val sent = connect(s.island)
+        settle(s.root)
+        assertEquals(null, spillOf(sent))
+        assertEquals(1, reported.count { it is OutOfMemoryError })
+        // More frames, and the tile moving: no more tries, no more reports.
+        (s.tile.layoutParams as FrameLayout.LayoutParams).topMargin = 10
+        s.tile.requestLayout()
+        settle(s.root)
+        assertEquals(1, reported.count { it is OutOfMemoryError })
+        assertEquals(null, s.island.failure)
     }
 
     @Test

@@ -356,10 +356,11 @@ class VitroIslandServer(
         // Sending only queues: the card's store observer calls this on HA's event thread, under the store's write
         // lock, and a socket write has no deadline. One writer thread per bridge drains the queue. A browser that
         // stops reading fills it; then the bridge is dropped (the island reconnects and gets a fresh snapshot) rather
-        // than queueing without bound or blocking Home Assistant's events.
-        val outbox = java.util.concurrent.ArrayBlockingQueue<ByteArray>(MAX_QUEUED_MESSAGES)
+        // than queueing without bound or blocking Home Assistant's events. A spill (a PNG, up to megabytes) is kept
+        // once, its newest only ([Outbox]).
+        val outbox = Outbox(MAX_QUEUED_MESSAGES)
         val send: (JSONObject) -> Unit = { obj ->
-            if (!outbox.offer((obj.toString() + "\n").toByteArray(Charsets.UTF_8))) {
+            if (!outbox.offer(obj)) {
                 log("island bridge not reading: dropped")
                 runCatching { ws.abort() }
             }
@@ -370,7 +371,7 @@ class VitroIslandServer(
         val writer = Thread({
             try {
                 while (true) {
-                    val bytes = outbox.poll(keepAlive.waitMs(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val bytes = outbox.poll(keepAlive.waitMs())
                     if (bytes != null) {
                         ws.output.write(bytes)
                         ws.output.flush()
@@ -561,6 +562,61 @@ class VitroIslandServer(
         fun pinged() {
             next = clock() + intervalMs
         }
+    }
+
+    /**
+     * A bridge message already written as its line ([bytes], UTF-8 JSON ending in `\n`), for one too big to go through
+     * [JSONObject.toString] on its way (a spill's PNG). Its [type] is readable as any message's. With [coalesce], a
+     * bridge keeps only the newest one of its type that it hasn't written yet ([Outbox]).
+     */
+    class Line(val type: String, val bytes: ByteArray, val coalesce: Boolean = false) : JSONObject() {
+        init {
+            put("type", type)
+        }
+
+        /** The message as the page reads it: tests. */
+        internal fun parsed(): JSONObject = JSONObject(String(bytes, 0, bytes.size - 1, Charsets.UTF_8))
+    }
+
+    /**
+     * One bridge's queue, [capacity] messages long: what the writer thread drains. A [Line] that [Line.coalesce]s takes
+     * the place of the one of its type still waiting, so a page that reads slowly never has more than one of each kind
+     * held for it (a spill is up to a few megabytes); it is written where the first of them was queued. Any thread.
+     */
+    internal class Outbox(capacity: Int) {
+        private val queue = java.util.concurrent.ArrayBlockingQueue<Any>(capacity)
+
+        /** The newest line of each coalescing type not written yet; its type's name is in [queue] where it goes out. */
+        private val latest = ConcurrentHashMap<String, ByteArray>()
+
+        /** False when it is full: the page isn't reading. */
+        fun offer(obj: JSONObject): Boolean {
+            if (obj is Line && obj.coalesce) {
+                // Queued only when none of its type waits: the waiting one's place writes this line instead.
+                if (latest.put(obj.type, obj.bytes) != null) return true
+                return queue.offer(Slot(obj.type))
+            }
+            return queue.offer(if (obj is Line) obj.bytes else (obj.toString() + "\n").toByteArray(Charsets.UTF_8))
+        }
+
+        /** The next line to write, waiting up to [waitMs]; null when none came. */
+        fun poll(waitMs: Long): ByteArray? {
+            val deadline = System.nanoTime() + waitMs * 1_000_000
+            while (true) {
+                val left = (deadline - System.nanoTime()).coerceAtLeast(0L)
+                return when (val next = queue.poll(left, java.util.concurrent.TimeUnit.NANOSECONDS) ?: return null) {
+                    is ByteArray -> next
+                    // Its line went out already (a newer one put after the take): the next message.
+                    is Slot -> latest.remove(next.type) ?: continue
+                    else -> continue
+                }
+            }
+        }
+
+        /** Messages waiting, a coalesced type counting once: tests. */
+        fun size(): Int = queue.size
+
+        private class Slot(val type: String)
     }
 
     companion object {

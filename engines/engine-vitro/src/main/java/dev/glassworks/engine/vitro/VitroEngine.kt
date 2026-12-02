@@ -132,8 +132,9 @@ class VitroEngine(
         portMemory = islandPort,
         // A request Home Assistant refused (401) is tried once more with the token this renews.
         renewSession = { done -> renewIslandSession(done) },
-        // The Inter Vitro's own cards draw, for the island page's `@font-face` (a theme that names Inter).
-        fonts = { name -> if (name == "inter.ttf") appContext?.let { dev.glassworks.ui.Inter.load(it) } else null },
+        // The Inter Vitro's own cards draw, for the island page's `@font-face` (a theme that names Inter): from the copy
+        // those cards' typefaces read, not the file again.
+        fonts = { name -> if (name == "inter.ttf") appContext?.let { dev.glassworks.ui.Inter.fileBytes(it) } else null },
     )
 
     /**

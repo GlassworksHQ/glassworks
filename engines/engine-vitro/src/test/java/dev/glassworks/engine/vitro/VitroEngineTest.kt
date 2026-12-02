@@ -631,6 +631,31 @@ class VitroEngineTest {
      * WebSocket, no external auth, integrations' paths refused). They load from Home Assistant itself now, as with Vitro
      * off; the loopback origin is only the islands' ([VitroEngine.islandOrigin]).
      */
+    /**
+     * The island page's Inter is the copy Vitro's own cards' typefaces read ([dev.glassworks.ui.Inter.fileBytes]): the
+     * font file (about 800 KB) is read once, not again for the island server (batch 7 review).
+     */
+    @Test
+    fun theIslandsInterIsTheCopyTheCardsTypefacesRead() {
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val bytes = byteArrayOf(0, 1, 0, 0, 9, 9, 9)
+        val load = dev.glassworks.ui.Inter.load
+        dev.glassworks.ui.Inter.load = { reads.incrementAndGet(); bytes }
+        val engine = vitro()
+        try {
+            // What a card's typeface reads (Robolectric has no Font.Builder to build one with).
+            assertTrue(dev.glassworks.ui.Inter.fileBytes(activity).contentEquals(bytes))
+            val origin = engine.islandOrigin(activity)
+            val conn = java.net.URL("$origin/__vitro/font/inter.ttf").openConnection() as java.net.HttpURLConnection
+            val body = try { conn.inputStream.use { it.readBytes() } } finally { conn.disconnect() }
+            assertTrue(body.contentEquals(bytes))
+            assertEquals("the file read once", 1, reads.get())
+        } finally {
+            engine.islandServer.stop()
+            dev.glassworks.ui.Inter.load = load
+        }
+    }
+
     @Test
     fun aLockedDownFallbackLoadsHomeAssistantsPagesFromHomeAssistant() {
         val legacy = RecordingEngine(name = "Legacy Gecko 1.0", lockedDown = true)

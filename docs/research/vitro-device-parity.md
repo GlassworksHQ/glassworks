@@ -5838,3 +5838,101 @@ python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <dir>   # HA's 
   GeckoView's canvas picks up a font set's new faces on the next draw (**read**).
 - The `device-known.json` entries for these cases (`w150/media-control`, `w324/media-control`,
   `w498/history-graph-two`) stay until a run prunes them.
+
+## The island spill's cost: a crop, a reused bitmap, an encode off the main thread (batch 7 review, 2026-12-02)
+
+### Question
+
+An independent review of batch 7 found that the spill under an island's card (the section "Island cards: Inter in the
+page, and the spill under the card") cost too much on the main thread. Every render, up to 10 a second, allocated an
+ARGB bitmap as big as the island, drew the spilling cards into it in software, ran `sameAs`, then PNG-encoded it,
+base64-encoded it, put it in a `JSONObject` (which escapes every `/`), turned that into a string and then UTF-8 bytes:
+five copies of a string of about 1 MB. Islands whose card is opaque paid too, since the old `letsThrough()` skip had been
+taken out for #1221. A 1440 × 2000 island allocated 11 MB, an `OutOfMemoryError` wasn't caught, and the bridge's
+queue was capped at 512 messages, not at a number of bytes. Can the spill keep HA's paint order (under the island's
+card) and cost a fraction of that?
+
+### How we got here
+
+- **Where the pixels can show.** HA paints the earlier card's spill first and the island's `ha-card` over it. The
+  pixels can only show where the island's page leaves them open, so only that part needs drawing. Two things bound it:
+  the planned cards' extents, clamped to the island (a tile running 50 px into a 150 px island needs a 50 px wide
+  bitmap), and the island's card.
+- **Do an opaque card's corners matter?** Yes. An opaque `ha-card` hides the spill except outside its rounded corners,
+  where HA shows the earlier tile past the curve (and anywhere outside the card's box). Dropping them would be a
+  difference of a few pixels at each corner a spill reaches. Keeping them is cheap: the crop shrinks to the corner
+  squares, so a tile entering an opaque island from the left costs a strip about 13 px wide (8 CSS px corners at 1.5x,
+  plus one antialiased pixel), not the island. A spill that reaches no open part draws and allocates nothing, and its
+  card can move without a render (`check()` skips it).
+- **Who knows the card is opaque?** Not Vitro. The theme reads Bubble Card's empty `ha-card` as the opaque card color
+  (#1221). That misreading is why the old skip went, and bringing `letsThrough()` back would break #1221 again. The page
+  knows, so it says so: `cover`, sent once the card has drawn and again whenever it changes. A box goes with it only
+  when the page is sure: one solid `rgb()` or alpha-1 color, `background-clip: border-box` (so the border doesn't let the
+  spill through), no background image, transform, clip-path or mask, px radii only, and nothing translucent (opacity,
+  filter, blend) between the `ha-card` and the page. Anything else says "no box", and the panel draws the whole spill,
+  as before. The page checks again after each update, the theme, card-mod's styles, stack-in-card's late
+  `background: transparent`, and 0.5, 1.5 and 4 s after the card settles. Until a page says anything, it gets the
+  whole spill. Wrongly saying "opaque" would lose pixels, and wrongly saying "not opaque" only costs a render, so every
+  doubt goes to "not opaque".
+- **Off the main thread without a race.** The main thread paints into one scratch bitmap and compares it with the last
+  one sent. When they differ, the two swap: the encoder reads the sent one, and the main thread never paints into a
+  bitmap the encoder holds. Only one encode runs at a time. A newer spill waits for it and is encoded next. A result
+  older than what the page should have (a `generation` counter) is dropped, so a stale PNG can't land after a newer
+  spill or a "no spill". The encode builds the bridge line as bytes directly (base64 needs no JSON escaping), so the
+  PNG's text is copied once, not five times.
+- **One spill per bridge.** The bridge's queue now keeps a coalescing message once per type (`VitroIslandServer.Outbox`):
+  a newer spill takes the place of the one still waiting, at its position, and so does a "no spill". A page that reads
+  slowly holds at most one spill line, and the count cap still drops a page that reads nothing.
+
+### The fixes
+
+| Finding | Fix | Where |
+|---|---|---|
+| A bitmap the island's size each render | Cropped to the planned cards' extents, clamped to the island, and to the parts an opaque page card leaves open. The page places it at `x`, `y` | `IslandSpill.paint`, `opens`, `piece`, `crop`; the page's `spill` handler (`left`/`top`) |
+| A new bitmap each render | One scratch bitmap, reused (`reconfigure` when it is big enough), swapped with the sent one; never one the encoder holds, and never recycled while it is out (`release`, `encoded`) | `IslandSpill.target`, `render`, `encoded` |
+| PNG, base64 and JSON on the main thread | On one background thread (`IslandSpill.encoder`), from a bitmap the main thread leaves alone; the line built as bytes | `IslandSpill.encode`; `WebIslandCardView.spillLine`, `NO_SPILL`; `VitroIslandServer.Line` |
+| Uncaught `OutOfMemoryError` | Caught at the allocation, the draw and the encode: no spill, reported once, and that island's spill stops. A crop past 1440 × 720 px (`MAX_SPILL_PIXELS`) is no spill, reported once | `IslandSpill.render`, `encode`, `paint`, `fail` |
+| Opaque islands paid too | The page's `cover`: under an opaque card, only the rounded corners and what lies outside its box are drawn; nothing when the spill reaches neither | the page's `vitroCoverOf`/`vitroReportCover`; `WebIslandCardView` `cover` handler, `coverOf`; `IslandSpill.setCover` |
+| Megabytes queued for a slow page | The newest spill only, per bridge | `VitroIslandServer.Outbox` |
+| A full-screen page's pin never answered | Its page never pins (`VITRO_FILL`: no overflow), and the panel answers any pin with 0 | the page's `reportSize`; the `resize` handler |
+| A pin with no page view never answered | Answered with the reach the page has now, and the asked one kept for when a view comes | the `resize` handler |
+| `feedCard` measured before Lit rendered | Measured after the card's `updateComplete` and the next frame, once per frame, read again if an update came meanwhile, and only for min-content or an inline island (a full-screen one has no overflow) | the page's `vitroAfterUpdate`, `resizeMeasure` |
+| Inter read twice | The island server takes its bytes from Inter's own buffer (`Inter.fileBytes`); the file is read once | `core/.../ui/Inter.kt`; `VitroEngine.islandServer` |
+
+On "only when overflow is wanted": an inline island's card can start running past its end on any state change, without
+`#mount` resizing, so every inline island still measures after an update. After `updateComplete` and a frame, that
+measurement is the frame's own layout (`getBoundingClientRect`, `scrollWidth`), not an extra one. The forced layouts of
+the min-content measure run only when a container asked for it.
+
+### Tests
+
+Run on macOS (`./gradlew :engine-vitro:testDebugUnitTest --max-workers=2 --tests …`, **verified** 2026-12-02), all
+passing: `IslandSpillTest` (19), `HardwareRedrawTest` (27), `IslandOverflowTest` (10), `IslandSessionsTest` (35),
+`VitroIslandServerTest` (38), `VitroEngineTest` (84), `IslandHassContractTest` (4, which runs `island-hass.test.mjs`
+under node).
+
+| Test | Checks | Before the fix |
+|---|---|---|
+| `IslandSpillTest.theSpillIsCroppedToWhereTheCardsReachAndThePageIsToldWhere` | a 200 × 40 tile 30 px down: a 100 × 40 bitmap, `y` 20 CSS px | doesn't compile (`crop`) |
+| `IslandSpillTest.underAnOpaquePageCardOnlyItsRoundedCornersAreDrawn` | whole reach before the page says; a 13 × 100 strip under 8 px corners; nothing under square ones; whole again when the card lets it through | doesn't compile |
+| `IslandSpillTest.aRenderWithNothingToShowAllocatesNoBitmap` | an opaque square page card: no allocation, no render, no encode across redraws | doesn't compile (`allocations`) |
+| `IslandSpillTest.eachRenderPaintsIntoABitmapItReuses` | six different spills, two bitmaps | doesn't compile |
+| `IslandSpillTest.theEncodeRunsOffTheMainThreadOnABitmapTheMainThreadLeavesAlone` | nothing sent until the encoder runs, off the main thread; one encode at a time; a stale result dropped, the newer one encoded | doesn't compile (`encoder`) |
+| `IslandSpillTest.aHeapWithNoRoomForTheBitmapShowsNoSpillAndIsReportedOnce` | an `OutOfMemoryError` at the allocation: no spill, one report, the island not failed | doesn't compile (`allocate`) |
+| `VitroIslandServerTest.aBridgeKeepsOnlyTheNewestSpillItHasntWritten` | 100 spills between two messages: three queued, the 100th written in the first spill's place; "no spill" replaces one; a page that reads nothing is still dropped | doesn't compile (`Outbox`) |
+| `IslandOverflowTest.aFullScreenIslandAnswersAPinAndItsPageNeverPins`, `aPinIsAnsweredWhenTheIslandHasNoPageViewAnyMore`, `aStateUpdateIsMeasuredOnceTheCardHasDrawnIt` | the pin answers, `VITRO_FILL`, `feedCard` calling `vitroAfterUpdate` | fail (by reading the old handler and page) |
+| `VitroEngineTest.theIslandsInterIsTheCopyTheCardsTypefacesRead` | Inter's file read once for the cards and the island server | doesn't compile (`fileBytes`) |
+| `island-hass.test.mjs`: "a state update is measured once the card has drawn it" | a card whose update lands 120 ms after its hass: the overflow it then has is reported | fails on the old `feedCard` (**verified**: the built module with only that line put back) |
+| `island-hass.test.mjs`: "a page tells the panel … only when it can be sure" | without `getComputedStyle`, the page says "no box", once | new |
+
+The base wasn't run as a whole. The "before" column above is what the old code can't compile or do.
+
+### What is unconfirmed
+
+- No emulator or device run: this machine's emulator lock was held by another lane. The island cases to watch on the
+  next device run are `x-sections-island-*`, `x-layout-card-island-*`, `s-bubble-*` and `clock-weather-card`.
+- That GeckoView's computed styles for a card-mod `background: none` reach the page before its last cover recheck. If a
+  card-mod style lands later than 4 s after the card settles, without an update, the panel would keep drawing corners
+  only until the next update. `x-sections-island-cardmod-*` on a device run would show it as a missing tile under the
+  lock.
+- That `Bitmap.reconfigure` reuses the scratch bitmap on Android 10's Skia as it does under Robolectric.
