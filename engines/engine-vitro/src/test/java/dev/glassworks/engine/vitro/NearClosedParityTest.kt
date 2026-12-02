@@ -85,21 +85,40 @@ class NearClosedParityTest {
     /**
      * `.date-text` is `white-space: pre-line; overflow: hidden; text-overflow: ellipsis`: a word wider than the card
      * isn't broken in two ("Thurs" over "day,", as Android wraps it) but cut with its own "…", and a line cut like that
-     * starts at the box's start (device parity cases w150/s-date-date_size-large and -medium).
+     * starts at the box's start (device parity cases w150/s-date-date_size-large and -medium). The card is 150 px at
+     * density 1 here: a 116 px box, where each of the date's words at 40 px is wider than the box or close to it.
      */
     @Test
     fun aDateCardCutsAWordWiderThanItItsLineAndNeverBreaksIt() {
-        // 70 px: the box is 36 px wide, narrower than any of the words at 40 px.
-        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 70, 120)
+        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 150, 120)
         val words = (card as DateCardView).textAt(Date()).split(" ")
         val shown = all(card).filterIsInstance<TextView>().first { v -> v.text.isNotEmpty() && words.first().startsWith(v.text.toString().take(2)) }
-        val lines = shown.text.toString().split('\n')
+        val lines = shown.text.toString().split('
+')
         assertEquals("a line to a word: $lines of $words", words.size, lines.size)
+        assertEquals("and Android lays out no more lines than that", words.size, shown.layout.lineCount)
         for (line in lines) {
             val piece = line.removeSuffix("…")
             assertTrue("a line is a whole word or the start of one with its own \"…\", never a piece cut out of a word: '$line' of $words",
                 line in words || (line.endsWith("…") && words.any { it.startsWith(piece) }))
         }
+        assertTrue("at least one word is wider than the box and cut: $lines", lines.any { it.endsWith("…") })
+    }
+
+    /**
+     * A box too narrow for even one letter and the "…" (70 px: 36 px at 40 px): Gecko draws no lone "…" but the text
+     * clipped at the box. A line is still never a word broken in two: each is the start of its word, one line a word.
+     */
+    @Test
+    fun aDateBoxTooNarrowForALetterAndItsEllipsisClipsEachWordOnItsOwnLine() {
+        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 70, 120)
+        val words = (card as DateCardView).textAt(Date()).split(" ")
+        val shown = all(card).filterIsInstance<TextView>().first { v -> v.text.isNotEmpty() && words.first().startsWith(v.text.toString().take(1)) }
+        val lines = shown.text.toString().split('
+')
+        assertEquals("a line to a word: $lines of $words", words.size, lines.size)
+        assertEquals(words.size, shown.layout.lineCount)
+        for ((line, word) in lines.zip(words)) assertTrue("'$line' starts '$word'", word.startsWith(line))
     }
 
     /**
@@ -109,7 +128,7 @@ class NearClosedParityTest {
      */
     @Test
     fun aDateLinesCutEllipsisIsShapedApartFromItsLastLetter() {
-        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 70, 120)
+        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 150, 120)
         val shown = all(card).filterIsInstance<TextView>().first { it.text.contains("…") }
         val text = shown.text as android.text.Spanned
         val cutLines = text.toString().split('\n').count { it.endsWith("…") }
