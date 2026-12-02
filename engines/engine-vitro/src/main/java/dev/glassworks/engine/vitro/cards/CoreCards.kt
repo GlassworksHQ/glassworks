@@ -389,7 +389,7 @@ internal object MushroomColors {
  * `custom:mushroom-light-card`, `custom:mushroom-fan-card`, `custom:mushroom-cover-card`,
  * `custom:mushroom-person-card`, and `custom:mushroom-template-card`.
  */
-class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), CssMinContent {
     // HA's tile and Mushroom's cards lay their content out from the card's outer edge.
     override val contentInsideBorder: Boolean get() = false
     /** Live state binders for the inline features added by [addExtraFeatures]. */
@@ -497,6 +497,40 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
     private var inlineFeatures: View? = null
+
+    private var minContentPx = -1
+
+    /**
+     * The tile's CSS min-content width, what a layout-card grid's `1fr` column never goes below ([CssMinContent]). The
+     * lines of ha-tile-info are `white-space: nowrap` (the ellipsis cuts them, they never wrap), so the narrowest the
+     * tile lays out without overflowing is its natural width: the icon and the longer of its two lines, with the
+     * padding. A horizontal tile's info column takes its width from a weight, which an unspecified measure gives 0, so
+     * the lines' own widths are added to what is left. A card that isn't a tile (Mushroom's, whose lines wrap by their
+     * own rules) tells nothing (0). Measured once per layout pass.
+     */
+    override fun minContentWidthPx(): Int {
+        if (!isTile || mushroom != null || missingWarning != null) return 0
+        if (minContentPx < 0) {
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            measure(unspecified, unspecified)
+            var w = measuredWidth
+            val info = titleView.parent as? View
+            if (info != null) {
+                val lines = listOf(titleView, stateView).filter { it.visibility != GONE }.maxOfOrNull {
+                    it.measure(unspecified, unspecified)
+                    it.measuredWidth
+                } ?: 0
+                w += (lines - info.measuredWidth).coerceAtLeast(0)
+            }
+            minContentPx = w
+        }
+        return minContentPx
+    }
+
+    override fun requestLayout() {
+        minContentPx = -1
+        super.requestLayout()
+    }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         mushroom?.row?.let { row ->
