@@ -115,10 +115,25 @@ class MediaControlCardTest {
     }
 
     @Test
-    fun aFifthTheSizeThroughTwoHalvingsAndBilinear() {
+    fun aFifthTheSize() {
         val (px, w, h) = ArtworkColors.downscale(IntArray(640 * 480) { Color.rgb(10, 20, 30) }, 640, 480)
         assertEquals(128 to 96, w to h)
         assertEquals(Color.rgb(10, 20, 30), px.toSet().single())
+    }
+
+    /**
+     * GeckoView's canvas samples, it doesn't average (`DrawTargetSkia::DrawSurface`, bilinear without mipmaps): at a
+     * whole fifth each small pixel is the source pixel at 5x + 2, and the four others in its 5 px run are never read.
+     * A Chrome-style mipmap would average them in (a box of 2x2, then bilinear).
+     */
+    @Test
+    fun aWholeFifthReadsOneSourcePixelAsGeckoSamplesIt() {
+        val w = 20
+        val h = 10
+        val src = IntArray(w * h) { i -> if ((i % w) % 5 == 2 && (i / w) % 5 == 2) Color.rgb(200, 100, 50) else Color.rgb(0, 0, 0) }
+        val (px, tw, th) = ArtworkColors.downscale(src, w, h)
+        assertEquals(4 to 2, tw to th)
+        assertEquals(setOf(Color.rgb(200, 100, 50)), px.toSet())
     }
 
     private val calls = ArrayList<String>()
