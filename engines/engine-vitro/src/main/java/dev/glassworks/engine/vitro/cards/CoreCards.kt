@@ -650,20 +650,33 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private fun spillIcon() {
         if (!isTile || mushroom != null) return
         val frame = iconFrame ?: return
-        val r = Rect()
-        var spills = false
-        for (v in listOfNotNull(frame, unavailableBadge?.takeIf { it.visibility == VISIBLE })) {
-            if (v.visibility != VISIBLE || v.width == 0 || !isDescendant(v)) continue
-            r.set(0, 0, v.width, v.height)
-            offsetDescendantRectToMyCoords(v, r)
-            if (r.left < 0 || r.top < 0 || r.right > width || r.bottom > height) spills = true
-        }
+        val spills = reachesPastEdge(frame) || unavailableBadge?.let { reachesPastEdge(it) } == true
         if (spills == iconSpills) return
         iconSpills = spills
+        if (spills) clipToPaddingBeforeIconSpill = clipToPadding
         contentSpills = spills
-        if (!spills) clipChildren = true
+        if (!spills) {
+            clipChildren = true
+            // As unspillContent puts it back: the setter above took the padding box's clip off with the spill.
+            clipToPadding = clipToPaddingBeforeIconSpill
+        }
         // The tile's column (its features' and the info row's) clips nothing then either: the row is its child.
         (tileContainer as? ViewGroup)?.clipChildren = !spills
+        // The view's layer budget: a card that spills has no hardware layer, one that doesn't any more may have one.
+        layerHostSpillChanged()
+    }
+
+    /** What [spillIcon] measures each layout, kept: the card's layout runs for every card on every pass. */
+    private val spillRect = Rect()
+    private var clipToPaddingBeforeIconSpill = true
+
+    /** Whether the visible [v] (the icon, its badge) reaches past the card's edges. */
+    private fun reachesPastEdge(v: View): Boolean {
+        if (v.visibility != VISIBLE || v.width == 0 || !isDescendant(v)) return false
+        val r = spillRect
+        r.set(0, 0, v.width, v.height)
+        offsetDescendantRectToMyCoords(v, r)
+        return r.left < 0 || r.top < 0 || r.right > width || r.bottom > height
     }
 
     private fun isDescendant(v: View): Boolean {
@@ -5183,13 +5196,20 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val fade = minOf(w, ctx.px(16f)).toFloat()
             val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
             super.dispatchDraw(canvas)
-            fadePaint.shader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            // The gradient follows the width: made once per width, not every draw.
+            if (fadeShader == null || fadeShaderWidth != w) {
+                fadeShader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                fadeShaderWidth = w
+            }
+            fadePaint.shader = fadeShader
             canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
             canvas.restoreToCount(layer)
         }
 
         /** The mask: only the faded stretch is drawn, keeping the layer's pixels in proportion to the gradient's alpha. */
         private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+        private var fadeShader: LinearGradient? = null
+        private var fadeShaderWidth = -1
     }.apply {
         clipChildren = true
         addView(badgesRow)

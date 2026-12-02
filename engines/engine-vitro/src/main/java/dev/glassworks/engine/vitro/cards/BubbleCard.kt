@@ -768,6 +768,15 @@ internal class BubbleTextLine(
     private var starts = FloatArray(1)
 
     /**
+     * The marquee's draw calls for [startsOf]: run `r` is chars `runEnds[r - 1]` (0 for the first) to `runEnds[r]`, drawn
+     * at `runDx[r]` from the line's start. Null when the text isn't one Gecko's per-glyph rounding was measured for
+     * ([isSimpleText]): it is drawn whole, as Android lays it out.
+     */
+    private var runEnds: IntArray? = null
+    private var runDx = FloatArray(0)
+    private var runCount = 0
+
+    /**
      * Where each char of [t] starts on GeckoView's line, device px from the line's start, and where the line ends (the
      * last of [t]'s length + 1): Gecko's advances ([GeckoTextCut.advances]: each glyph's, at FreeType's 26.6 size,
      * rounded to an app unit), which add up to more than Android's float ones. On the emulator, "Kitchen Pendant" at
@@ -785,17 +794,58 @@ internal class BubbleTextLine(
         for (i in t.indices) { out[i] = acc.toFloat() / au; acc += adv[i] }
         out[t.length] = acc.toFloat() / au
         startsOf = t; startsSize = p.textSize; startsFace = p.typeface; starts = out
+        buildRuns(t, out, p)
         return out
     }
 
-    /** [t] drawn a cluster at a time from [x], each where [geckoStarts] puts it (a cluster's other chars advance 0). */
-    private fun drawGecko(canvas: Canvas, t: String, at: FloatArray, x: Float, baseline: Float, p: Paint) {
-        var i = 0
-        while (i < t.length) {
+    /**
+     * Groups [t] into the fewest draw calls that put every char where [at] (Gecko's starts) does, to [RUN_TOLERANCE]:
+     * a run keeps Android's own advances inside it and ends where they would drift from Gecko's by more than that, and
+     * only at a cluster's edge (a char and every char after it that advances 0: a surrogate's low half, a mark). Gecko's
+     * advances sit within a few hundredths of a px of Android's on Latin text, so a name is a few calls, not one per
+     * char, and the marquee, which draws every frame, doesn't pay twice a char for it.
+     */
+    private fun buildRuns(t: String, at: FloatArray, p: Paint) {
+        val n = t.length
+        if (n == 0 || !isSimpleText(t)) { runEnds = null; return }
+        val w = FloatArray(n)
+        p.getTextWidths(t, 0, n, w)
+        val android = FloatArray(n + 1)
+        for (i in 0 until n) android[i + 1] = android[i] + w[i]
+        fun clusterEnd(i: Int): Int {
             var j = i + 1
-            while (j < t.length && at[j] == at[i]) j++
-            canvas.drawText(t, i, j, x + at[i], baseline, p)
-            i = j
+            while (j < n && at[j + 1] == at[j] && !Character.isWhitespace(t[j])) j++
+            return j
+        }
+        val ends = IntArray(n)
+        val dx = FloatArray(n)
+        var count = 0
+        var i = 0
+        while (i < n) {
+            var end = clusterEnd(i)
+            while (end < n && abs((at[end] - at[i]) - (android[end] - android[i])) <= RUN_TOLERANCE) end = clusterEnd(end)
+            ends[count] = end; dx[count] = at[i]; count++
+            i = end
+        }
+        runEnds = ends; runDx = dx; runCount = count
+    }
+
+    /**
+     * [t] drawn from [x] with each run where [geckoStarts] puts it, on the whole text as the shaping context. Text
+     * with a right-to-left or complex-script char, an emoji or a combining mark is drawn whole instead
+     * ([isSimpleText]): its joins and clusters are Android's to shape, and one call can't split them.
+     */
+    internal fun drawGecko(canvas: Canvas, t: String, x: Float, baseline: Float, p: Paint) {
+        geckoStarts(t)
+        val ends = runEnds
+        if (ends == null) {
+            canvas.drawText(t, 0, t.length, x, baseline, p)
+            return
+        }
+        var i = 0
+        for (r in 0 until runCount) {
+            canvas.drawTextRun(t, i, ends[r], 0, t.length, x + runDx[r], baseline, false, p)
+            i = ends[r]
         }
     }
 
@@ -831,7 +881,7 @@ internal class BubbleTextLine(
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
         var x = shift - port
         repeat(2) {
-            drawGecko(canvas, t, at, x, baseline, p)
+            drawGecko(canvas, t, x, baseline, p)
             x += textWidth + 8f * ctx.dp
             canvas.drawText(sep, x, baseline, sepPaint)
             x += p.measureText(sep) + 6f * ctx.dp
@@ -867,6 +917,29 @@ internal class BubbleTextLine(
         held = true
         invalidate()
     }
+}
+
+/** How far a run's own advances may drift from Gecko's before the marquee starts a new draw call: skia places glyphs on quarter px. */
+private const val RUN_TOLERANCE = 0.125f
+
+/**
+ * Whether the marquee can draw [t] in runs at Gecko's advances: left-to-right Latin, Greek or Cyrillic letters with
+ * digits and punctuation, the scripts the per-glyph rounding was measured for (vitro-gecko-text-advances.md). Anything
+ * that joins, reorders or builds a cluster (Arabic, Hebrew, the Indic scripts, an emoji's surrogates, a combining mark,
+ * a joiner, a bidi control or a variation selector) is outside these ranges and is drawn whole. The ranges, not
+ * `Character.UnicodeScript` or ICU's Bidi, because the engine runs down to API 23.
+ */
+internal fun isSimpleText(t: CharSequence): Boolean {
+    for (i in 0 until t.length) {
+        val c = t[i].code
+        val ok = c < 0x80 ||
+            c in 0xA0..0x2FF && c != 0xAD || // Latin-1, Latin Extended-A and B, IPA, the spacing modifiers
+            c in 0x370..0x52F && c !in 0x483..0x489 || // Greek, Cyrillic and its supplement, less the combining marks
+            c in 0x2010..0x2027 || c in 0x2030..0x205E || // general punctuation, less the format characters
+            c in 0x20A0..0x20BF // currency
+        if (!ok) return false
+    }
+    return true
 }
 
 /**

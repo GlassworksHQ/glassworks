@@ -86,19 +86,44 @@ import assert from 'node:assert/strict';
 const YES = '(min-width: 0px)';
 const NO = '(min-width: 100000000px)';
 
-// A rule list the way CSSOM has it: grouping rules hold a MediaList (mediaText) and their own cssRules.
-const media = (text, inner = []) => ({ media: { mediaText: text }, cssRules: inner });
-const plain = () => ({ selectorText: 'a', style: {} });
-function stubWindow() {
+// A rule list the way CSSOM has it: grouping rules hold a MediaList (mediaText) and their own cssRules. Every rule the
+// script reads `media` of is a visit: the cost of a pass over the page's rules.
+let visits = 0;
+const counted = (r) => new Proxy(r, { get(t, k) { if (k === 'media') visits++; return t[k]; } });
+const media = (text, inner = []) => counted({ media: { mediaText: text }, cssRules: inner });
+const plain = () => counted({ selectorText: 'a', style: {} });
+function stubWindow(doc) {
   const asked = [];
+  const observers = [];
+  const frames = [];
   class CSSStyleSheet { constructor() { this.cssRules = []; } replaceSync(t) { this.cssRules = parse(t); } replace(t) { this.cssRules = parse(t); return Promise.resolve(this); } insertRule(t) { this.cssRules.unshift(...parse(t)); return 0; } }
-  // Enough of a parser for the cases below: each @media block becomes one media rule.
-  function parse(t) { return [...t.matchAll(/@media ([^{]+)\{/g)].map((m) => media(m[1].trim(), [plain()])); }
+  // Enough of a parser for the cases below: each @media block becomes one media rule, an @supports block a group of them.
+  function parse(t) {
+    if (/^@supports/.test(t)) return [counted({ cssRules: parse(t.replace(/^@supports[^{]*\{/, '').replace(/\}\s*$/, '')) })];
+    return [...t.matchAll(/@media ([^{]+)\{/g)].map((m) => media(m[1].trim()));
+  }
   class Element { attachShadow() { return { styleSheets: [], adoptedStyleSheets: [], querySelectorAll: () => [] }; } }
-  class MutationObserver { constructor(cb) { this.cb = cb; } observe() {} }
-  const win = { CSSStyleSheet, Element, MutationObserver, matchMedia: (q) => { asked.push(q); return { media: q }; } };
-  return { win, asked };
+  class MutationObserver { constructor(cb) { observers.push(cb); } observe() {} }
+  // What the stub's matchMedia answers: the rewritten constants only.
+  const matchMedia = (q) => {
+    asked.push(q);
+    const list = new EventTarget();
+    list.media = q;
+    list.matches = q === YES;
+    return list;
+  };
+  const win = { CSSStyleSheet, Element, MutationObserver, matchMedia, Event, requestAnimationFrame: (f) => { frames.push(f); return frames.length; } };
+  if (doc) win.document = doc;
+  // One animation frame: what was queued, once.
+  const runFrame = () => { const todo = frames.splice(0); todo.forEach((f) => f()); return todo.length; };
+  return { win, asked, observers, frames, runFrame };
 }
+const documentOf = (sheets = []) => ({ styleSheets: sheets, adoptedStyleSheets: [], querySelectorAll: () => [] });
+const sheetOf = (n, query = '(max-width: 160px)') => ({ cssRules: Array.from({ length: n }, () => media(query)) });
+const records = {
+  text: () => [{ type: 'childList', target: { nodeName: 'DIV' }, addedNodes: [{ nodeType: 1, nodeName: 'DIV', querySelector: () => null }], removedNodes: [] }, { type: 'characterData', target: { parentNode: { nodeName: 'SPAN' } } }],
+  style: () => [{ type: 'childList', target: { nodeName: 'HEAD' }, addedNodes: [{ nodeType: 1, nodeName: 'STYLE' }], removedNodes: [] }],
+};
 
 test("Bubble Card's media player at 150 px in a 720 px window: HA's buttons stay", () => {
   const { win } = stubWindow();
@@ -154,6 +179,15 @@ test('matchMedia asks for the rewritten query', () => {
   assert.deepEqual(asked, [NO, '(prefers-reduced-motion: reduce)']);
 });
 
+test('matchMedia(q).media is the text the page asked, and a query with no size feature is left alone', () => {
+  const { win } = stubWindow();
+  vitroHostViewport(win, 720, 1600);
+  const list = win.matchMedia('screen and (max-width: 450px)');
+  assert.equal(list.media, 'screen and (max-width: 450px)');
+  assert.equal(list.matches, false);
+  assert.equal(win.matchMedia('(prefers-reduced-motion: reduce)').media, '(prefers-reduced-motion: reduce)');
+});
+
 test("a constructed sheet's media rules are rewritten once each, nested ones too", async () => {
   const { win } = stubWindow();
   vitroHostViewport(win, 720, 1600);
@@ -167,8 +201,7 @@ test("a constructed sheet's media rules are rewritten once each, nested ones too
   assert.equal(s.cssRules[0].media.mediaText, NO);
   // A group inside a group: @supports holding an @media.
   const u = new win.CSSStyleSheet();
-  u.cssRules = [{ cssRules: [media('(max-width: 160px)', [plain()])] }];
-  u.insertRule('.x {}');
+  u.insertRule('@supports (display: grid) { @media (max-width: 160px) { .x {} } }');
   assert.equal(u.cssRules[0].cssRules[0].media.mediaText, NO);
 });
 
@@ -179,6 +212,113 @@ test("a shadow root's own sheets are rewritten when it's attached", () => {
   vitroHostViewport(win, 720, 1600);
   new win.Element().attachShadow({ mode: 'open' });
   assert.equal(sheet.cssRules[0].media.mediaText, NO);
+});
+
+test('a page that redraws non-style content 100 times visits no rule again, and styles coalesce into one frame', () => {
+  visits = 0;
+  const sheet = sheetOf(50);
+  const doc = documentOf([sheet]);
+  const { win, observers, frames, runFrame } = stubWindow(doc);
+  vitroHostViewport(win, 720, 1600);
+  assert.equal(visits, 50, 'the first scan sees each rule once');
+  assert.equal(sheet.cssRules[0].media.mediaText, NO);
+  const seen = visits;
+  const notify = observers[0];
+  for (let i = 0; i < 100; i++) { notify(records.text()); runFrame(); }
+  assert.equal(visits, seen, 'a text redraw asks for no scan and visits nothing');
+  assert.equal(frames.length, 0);
+  // Ten style insertions in one frame: one scan, of the new sheet only.
+  const fresh = sheetOf(3);
+  doc.styleSheets.push(fresh);
+  for (let i = 0; i < 10; i++) notify(records.style());
+  assert.equal(frames.length, 1, 'one animation frame for all of them');
+  runFrame();
+  assert.equal(visits, seen + 3, 'the new sheet is walked, the 50 rules of the first not again');
+  assert.equal(fresh.cssRules[0].media.mediaText, NO);
+});
+
+test('a style whose text changed, and a media attribute that did, are scanned; other attributes and nodes are not', () => {
+  visits = 0;
+  const sheet = sheetOf(4);
+  const doc = documentOf([sheet]);
+  const { win, observers, runFrame } = stubWindow(doc);
+  vitroHostViewport(win, 720, 1600);
+  const seen = visits;
+  const styleEl = { nodeName: 'STYLE', parentNode: null };
+  const text = { parentNode: styleEl };
+  // A <style>'s text node changing makes a new sheet; the old one is left.
+  doc.styleSheets[0] = sheetOf(2);
+  observers[0]([{ type: 'characterData', target: text }]);
+  runFrame();
+  assert.equal(visits, seen + 2);
+  // `<link media>`: the sheet's own list is rewritten, and again after the attribute changes.
+  const linked = { media: { mediaText: '(max-width: 160px)' }, cssRules: [] };
+  doc.styleSheets.push(linked);
+  observers[0]([{ type: 'childList', target: { nodeName: 'HEAD' }, addedNodes: [{ nodeType: 1, nodeName: 'LINK' }], removedNodes: [] }]);
+  runFrame();
+  assert.equal(linked.media.mediaText, NO);
+  linked.media.mediaText = '(min-width: 600px)';
+  observers[0]([{ type: 'attributes', target: { nodeName: 'LINK', sheet: linked } }]);
+  runFrame();
+  assert.equal(linked.media.mediaText, YES);
+  const after = visits;
+  observers[0]([{ type: 'attributes', target: { nodeName: 'DIV' } }]);
+  assert.equal(runFrame(), 0);
+  assert.equal(visits, after);
+});
+
+test('100 insertRule calls visit about 100 rules, not the 5,000 of a pass over the sheet each time', () => {
+  visits = 0;
+  const { win } = stubWindow(documentOf());
+  vitroHostViewport(win, 720, 1600);
+  const s = new win.CSSStyleSheet();
+  s.replaceSync('');
+  const before = visits;
+  for (let i = 0; i < 100; i++) s.insertRule('@media (max-width: 160px) { .r' + i + ' {} }');
+  const n = visits - before;
+  assert.equal(s.cssRules.length, 100);
+  assert.ok(n >= 100 && n <= 110, 'visited ' + n);
+  assert.ok(s.cssRules.every((r) => r.media.mediaText === NO));
+});
+
+test("the page's own words are kept, so a new window size rewrites the rules and fires change where the answer flips", () => {
+  const sheet = sheetOf(2);
+  const linked = { media: { mediaText: '(max-width: 160px)' }, cssRules: [] };
+  const doc = documentOf([sheet, linked]);
+  const { win } = stubWindow(doc);
+  const fix = vitroHostViewport(win, 720, 1600);
+  assert.equal(sheet.cssRules[0].media.mediaText, NO);
+  assert.equal(linked.media.mediaText, NO);
+  const wide = win.matchMedia('(max-width: 160px)');
+  const same = win.matchMedia('(min-width: 600px)');
+  const never = win.matchMedia('(prefers-reduced-motion: reduce)');
+  const heard = [];
+  wide.addEventListener('change', (e) => heard.push(['wide', e.matches, e.media]));
+  same.addEventListener('change', (e) => heard.push(['same', e.matches]));
+  never.addEventListener('change', () => heard.push(['never']));
+  assert.equal(wide.matches, false);
+  assert.equal(same.matches, true);
+  // Rotated to a 150 px wide window: the rules answer for it, from the page's text, and the lists that flipped say so.
+  win.__vitroViewportResize(150, 600);
+  assert.equal(sheet.cssRules[0].media.mediaText, YES);
+  assert.equal(linked.media.mediaText, YES);
+  assert.equal(wide.matches, true);
+  assert.equal(same.matches, false);
+  assert.equal(wide.media, '(max-width: 160px)');
+  assert.deepEqual(heard, [['wide', true, '(max-width: 160px)'], ['same', false]]);
+  // The same size again changes nothing, and back to the first flips them back.
+  heard.length = 0;
+  fix.resize(150, 600);
+  assert.deepEqual(heard, []);
+  win.__vitroViewportResize(720, 1600);
+  assert.equal(sheet.cssRules[0].media.mediaText, NO);
+  assert.equal(wide.matches, false);
+  assert.equal(heard.length, 2);
+  // And the size reaches queries asked after it, and nonsense is ignored.
+  win.__vitroViewportResize(0, NaN);
+  assert.equal(fix('(max-width: 160px)'), NO);
+  win.__vitroViewportResize(150, 600);
+  assert.equal(fix('(max-width: 160px)'), YES);
 });
 """
     }

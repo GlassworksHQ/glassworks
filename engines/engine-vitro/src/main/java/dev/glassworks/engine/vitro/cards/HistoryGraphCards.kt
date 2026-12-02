@@ -654,6 +654,16 @@ internal class CardHeaderRow(
     private val unclipped = ArrayList<ViewGroup>(0)
     private val unclippedFlags = ArrayList<Int>(0)
 
+    /**
+     * A row that leaves the window no longer spills: its card keeps a list of the rows that do ([CardSurface.spillContent]),
+     * and a card whose row was rebuilt (a new config, a card made again) would stay a spilling card, with no hardware
+     * layer, for a row nobody holds. Back in a window, the next measure spills it again if the title still runs over.
+     */
+    override fun onDetachedFromWindow() {
+        unspill()
+        super.onDetachedFromWindow()
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL

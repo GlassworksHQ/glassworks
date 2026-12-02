@@ -919,7 +919,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private var paddingClippedBeforeSpill = true
 
     /** Tells the view this card is in that it spills or doesn't any more, for the layer of the card it's part of. */
-    private fun layerHostSpillChanged() {
+    internal fun layerHostSpillChanged() {
         var p: ViewParent? = parent
         while (p != null) {
             if (p is VitroView) {
