@@ -364,7 +364,7 @@ internal class MoreInfoHistoryView(
             drawn = chart
         }
         for (spec in specs) {
-            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding)
+            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val host = LineChartHost(ctx, padded)
             charts.addView(historyEntry(ctx, host, timeline = false, first = index++ == 0))
             drawn = drawn ?: host.chart

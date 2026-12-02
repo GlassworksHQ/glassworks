@@ -570,7 +570,7 @@ class IslandSessionsTest {
             p.load("$base/wall-test/wall")
             try {
                 awaitCondition("ready, strings in", timeoutMs = 30_000, tick = { idle() }) {
-                    readyCount() == 1 && islandPages().size == 1 && HaText.language != null && indexReads.get() >= 1
+                    readyCount() == 1 && islandPages().isNotEmpty() && HaText.language != null && indexReads.get() >= 1
                 }
             } catch (e: AssertionError) {
                 throw AssertionError("${e.message}: ready ${readyCount()}, island pages ${islandPages().size}, " +
@@ -578,9 +578,13 @@ class IslandSessionsTest {
             }
             Thread.sleep(100)
             idle()
+            // The strings and the dashboard race on the first connection: strings that land after the view was built
+            // build it again once, with a new island page (setLocale, the first words in place of none). That's the
+            // first load, not the reconnect under test, so the baseline is taken once it has settled.
             val view = vitroView(p)
             val card = islandCards(p).single()
             val rebuilds = view.localeRebuilds
+            val pages = islandPages().size
 
             // Counted before the drop: the reconnect's read can't land before the baseline.
             val reads = indexReads.get()
@@ -590,8 +594,8 @@ class IslandSessionsTest {
             idle()
             assertEquals("unchanged strings build nothing", rebuilds, view.localeRebuilds)
             assertSame("the view on screen is the same one", card, islandCards(p).single())
-            assertEquals("the island's page wasn't reloaded", 1, islandPages().size)
-            assertFalse(islandPages().single().closed)
+            assertEquals("the island's page wasn't reloaded", pages, islandPages().size)
+            assertFalse(islandPages().last().closed)
         } finally {
             HaFrontend.reset()
             HaText.reset()

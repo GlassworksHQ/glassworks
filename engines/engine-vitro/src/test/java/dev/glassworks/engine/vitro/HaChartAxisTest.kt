@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.cards.ChartLine
 import dev.glassworks.engine.vitro.cards.ECharts
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.LineChartSpec
+import dev.glassworks.engine.vitro.cards.inWindow
 import dev.glassworks.engine.vitro.cards.timeLabels
 import dev.glassworks.engine.vitro.data.HaLocale
 import org.junit.After
@@ -185,6 +186,41 @@ class HaChartAxisTest {
         assertEquals(1f, ECharts.canvasStretch(466f, 1.5f), 0f)
         assertEquals(1f, ECharts.canvasStretch(699f / 1.5f, 1.5f), 0f)
         assertEquals(283.73, y1013 * 1.5 * ECharts.canvasStretch(233f, 1.5f), 0.01)
+    }
+
+    @Test
+    fun aPointBeforeTheWindowIsDroppedAsEChartsFiltersIt() {
+        // s-history-graph-hours_to_show-6: the window opens at 10:08, and the long-term statistics merged before the
+        // first state end with an hourly mean of 1013.5 at 10:00. HA's dataZoom filter (ECharts 6.1.0 has no
+        // `boundaryFilter`, so `filter`) drops that point, so the line starts at 10:08 at 1014 with no step at the edge,
+        // and 1013.5 doesn't widen the value axis.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val start = 1_794_478_080_000L // 10:08
+        val end = start + 6 * 3_600_000L
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
+            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end },
+        )
+        val line = ChartLine(
+            doubleArrayOf((start - 480_000L).toDouble(), start.toDouble(), (start + 3_600_000L).toDouble(), end.toDouble()),
+            doubleArrayOf(1013.5, 1014.0, 1015.0, 1015.0), Color.BLUE, 1.5f, step = true,
+        )
+        val kept = line.inWindow(start.toDouble(), end.toDouble())
+        assertEquals(listOf(start.toDouble(), start + 3_600_000.0, end.toDouble()), kept.xs.toList())
+        assertEquals(listOf(1014.0, 1015.0, 1015.0), kept.ys.toList())
+        val spec = LineChartSpec(listOf(line), start, end, "hPa", 233f, false)
+        val (scale, _, _) = HaLineChart.yAxis(spec)
+        // 1014 to 1015 and 2% either side, nice: 1013.8 to 1015.2 would hold 1013.5 only if the point counted.
+        assertTrue("min ${scale.min}", scale.min > 1013.5)
+        val path = HaLineChart.scene(spec, 466f, ctx).strokes.single { it.color == Color.BLUE }.path
+        val raw = path.approximate(0.1f)
+        val xs = (raw.indices step 3).map { raw[it + 1] }
+        // Nothing left of the window's first state: the line's first point is at the grid's left edge.
+        assertEquals(xs.minOrNull()!!, raw[1], 1e-3f)
+        val ys = (raw.indices step 3).map { raw[it + 2] }.distinct()
+        assertEquals("one step, 1014 to 1015: $ys", 2, ys.size)
     }
 
     @Test

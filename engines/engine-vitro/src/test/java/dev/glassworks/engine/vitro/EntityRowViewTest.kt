@@ -187,7 +187,7 @@ class EntityRowViewTest {
 
     @Test
     fun longNamesAndStatesDrawAsTheirViewsDid() {
-        put("sensor.long_state", "a state long enough to push the name all the way out of the row and then some more", "friendly_name" to "Squeezed out")
+        put("sensor.long_state", "AStateLongEnoughToPushTheNameAllTheWayOutOfTheRowAndThenSomeMore", "friendly_name" to "Squeezed out")
         put("sensor.long_name", "on", "friendly_name" to "A sensor name far too long for its column, cut with an ellipsis at its end")
         put("switch.long_name", "off", "friendly_name" to "A switch name far too long for its column, cut with an ellipsis at its end")
         put("sensor.wide", "1234567.89", "friendly_name" to "Energy used this year so far", "unit_of_measurement" to "kWh")
@@ -205,7 +205,7 @@ class EntityRowViewTest {
         // letter and the ellipsis, so GeckoView draws "Kitc" cut, not "…"; a state wider than what's left runs on
         // past the row's padding, as HA's row overflows.
         put("light.kitchen", "on", "friendly_name" to "Kitchen Pendant")
-        put("sensor.washer", "Unavailable now", "friendly_name" to "Laundry Washer")
+        put("sensor.washer", "UnavailableForNow", "friendly_name" to "Laundry Washer")
         put("sensor.temp", "21.4", "friendly_name" to "Living Room", "unit_of_measurement" to "°C")
         val json = """{"type": "entities", "entities": ["light.kitchen", "sensor.washer", "sensor.temp"]}"""
         val width = (150 * activity.resources.displayMetrics.density).roundToInt()
@@ -222,7 +222,72 @@ class EntityRowViewTest {
         assertTrue(cut.clipHeight > 0)
         val state = rows[1].drawnTexts().last()
         assertTrue("the long state runs past the row's padding", state.left + state.layout.width > rows[1].width - rows[1].paddingRight)
-        assertEquals("…and is drawn whole", "Unavailable now", state.text.toString())
+        assertEquals("…and is drawn whole", "UnavailableForNow", state.text.toString())
+    }
+
+    @Test
+    fun aStateWithBlanksWrapsAsHaFlexShrinksIt() {
+        // The device run's `m-entities-alarm` and `entities-timestamp` at 150 px: the state's `div` shrinks with `.info`
+        // (`flex: 1 1 30%`) down to its widest word and wraps at its blanks, 22.4 px a line, so "Armed away" makes a
+        // 44.8 px row ("Armed" 41.5 px wide in GeckoView) and "2 days ago" three lines, a 67.2 px one.
+        put("sensor.alarm", "Armed away", "friendly_name" to "House Alarm")
+        put("sensor.when", "2 days ago", "friendly_name" to "Last boot")
+        put("sensor.temp", "21.4", "friendly_name" to "Living Room Temperature", "unit_of_measurement" to "°C")
+        put("sensor.door", "Open", "friendly_name" to "Back Door")
+        val d = activity.resources.displayMetrics.density
+        val (card, _) = render("""{"type": "entities", "entities": ["sensor.alarm", "sensor.when", "sensor.temp", "sensor.door"]}""", widthPx = (150 * d).roundToInt())
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        val paint = EntityRowView.paint(ctx())
+        fun widest(text: String) = Math.ceil(text.split(' ').maxOf { android.text.Layout.getDesiredWidth(it, paint).toDouble() }).toInt()
+        val armed = rows[0].drawnTexts().last()
+        assertEquals("Armed away wraps in two lines", 2, armed.layout.lineCount)
+        assertEquals("…at its widest word", widest("Armed away"), armed.clipWidth)
+        assertEquals("…a 44.8 px row", Math.round(2 * 22.4f * d), rows[0].height)
+        val ago = rows[1].drawnTexts().last()
+        assertEquals(3, ago.layout.lineCount)
+        assertEquals(Math.round(3 * 22.4f * d), rows[1].height)
+        assertEquals("a number and its unit stay together", 1, rows[2].drawnTexts().last().layout.lineCount)
+        assertEquals("21.4 °C", rows[2].stateText.toString())
+        assertEquals("one word keeps its line", 1, rows[3].drawnTexts().last().layout.lineCount)
+        assertEquals(Math.round(40 * d), rows[3].height)
+        // A wide row has room for all of it.
+        val (wide, _) = render("""{"type": "entities", "entities": ["sensor.alarm"]}""", widthPx = (500 * d).roundToInt())
+        val one = all(wide).filterIsInstance<EntityRowView>().single()
+        assertEquals(1, one.drawnTexts().last().layout.lineCount)
+        assertEquals(Math.round(40 * d), one.height)
+    }
+
+    @Test
+    fun theEndOfANumberRowIsClippedAtTheRowAsHaClipsItsBlockHost() {
+        // `#states > div > * { overflow: clip visible }` on `hui-input-number-entity-row` (`display: block`): a slider
+        // that runs past the row's end is cut there, so the card's right padding stays the card's color.
+        put("input_number.vol", "35", "min" to 0, "max" to 100, "step" to 5, "mode" to "slider", "friendly_name" to "Speaker volume")
+        val d = activity.resources.displayMetrics.density
+        val (card, px) = render("""{"type": "entities", "entities": ["input_number.vol"]}""", widthPx = (150 * d).roundToInt())
+        val row = all(card).first { it.javaClass.simpleName == "EntityRowLayout" }
+        var y = 0
+        var p: View = row
+        while (p !== card) { y += p.top; p = p.parent as View }
+        val centerY = y + row.height / 2
+        val x = card.width - (8 * d).roundToInt()
+        assertEquals("the slider stops at the row's content edge", px[(y - 2) * card.width + x], px[centerY * card.width + x])
+    }
+
+    @Test
+    fun aButtonLabelWrapsAtItsBlanksWhenTheRowIsTight() {
+        // The device run's `entities-buttons` at 150 px: "Cancel 2" over two lines, "Activate" (one word) on one.
+        put("script.chime", "on", "mode" to "queued", "current" to 2, "friendly_name" to "Chime")
+        put("scene.movie", "scening", "friendly_name" to "Movie night")
+        val json = """{"type": "entities", "entities": ["script.chime", "scene.movie"]}"""
+        val d = activity.resources.displayMetrics.density
+        fun lines(card: View, label: String) = all(card).filterIsInstance<android.widget.TextView>().first { it.text.toString() == label }
+        val (tight, _) = render(json, widthPx = (150 * d).roundToInt())
+        val cancel = lines(tight, "Cancel 2")
+        assertEquals(2, cancel.lineCount)
+        assertTrue("two 14 px lines and 4 px above and below: ${cancel.height}", cancel.height >= (36 * d).roundToInt() - 1)
+        assertEquals(1, lines(tight, "Activate").lineCount)
+        val (wide, _) = render(json, widthPx = (500 * d).roundToInt())
+        assertEquals(1, lines(wide, "Cancel 2").lineCount)
     }
 
     @Test
@@ -268,6 +333,46 @@ class EntityRowViewTest {
         }
     }
 
+    /**
+     * The switch's pixels as GeckoView draws ha-switch at 1.5 (device run 46832386994, `d-masonry-home`, dark, on; the
+     * track's top-left corner is (0, 0), the strip's column 3 and row 158): the border is one device px (floored from
+     * 1.5), the thumb is 21 px across snapped to whole px (columns 32 to 52, rows 5 to 25), and `--ha-box-shadow-s`
+     * darkens the track's green channel (46) to 22, 28 and 35 in the three rows under the thumb and 41, 44 and 45 in
+     * the three above it. A centered circle and a 1.5 px border blended half a pixel into the next column and row.
+     */
+    @Test
+    fun theSwitchSitsOnWholePixelsAsGeckoDrawsIt() {
+        dark = true
+        val sw = HaSwitchView(ctx())
+        sw.setOn(true)
+        idle()
+        sw.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        sw.layout(0, 0, sw.measuredWidth, sw.measuredHeight)
+        assertEquals("a 38 x 20 css px track at 1.5", 57 to 30, sw.width to sw.height)
+        val bmp = Bitmap.createBitmap(sw.width, sw.height, Bitmap.Config.ARGB_8888)
+        sw.draw(Canvas(bmp))
+        fun rgb(x: Int, y: Int) = bmp.getPixel(x, y) and 0xFFFFFF
+        fun channel(x: Int, y: Int, shift: Int) = (bmp.getPixel(x, y) shr shift) and 0xFF
+        // The border: one solid row (the web's 158 is (0, 154, 199)), then the track's own fill.
+        assertEquals("the border row", 0x009AC7, rgb(20, 0))
+        assertEquals("the track under it", 0x002E3E, rgb(20, 1))
+        assertEquals("the border's far row", 0x009AC7, rgb(20, 29))
+        // The thumb's whole-pixel columns and rows: its edge pixels are the thumb's own color, the pixels beside them are not.
+        assertTrue("the thumb's first column", channel(32, 15, 0) >= 0xF0 && channel(32, 15, 8) >= 0xBE)
+        assertTrue("not a half-blended column before it: ${rgb(31, 15).toString(16)}", channel(31, 15, 0) < 0x50)
+        assertTrue("the thumb's last column", channel(52, 15, 0) >= 0xF0)
+        assertTrue("not a half-blended column after it", channel(53, 15, 0) < 0x50)
+        assertTrue("the thumb's first row", channel(42, 5, 0) >= 0xF0)
+        assertTrue("not a half-blended row above it", channel(42, 4, 0) < 0x50)
+        assertTrue("the thumb's last row", channel(42, 25, 0) >= 0xF0)
+        // The shadow rows (green channel): web 22, 28, 35 below the thumb and 41, 44, 45 above it, within 2.
+        val column = (0..29).map { channel(42, it, 8) }
+        val below = (26..28).map { channel(42, it, 8) }
+        val above = listOf(2, 3, 4).map { channel(42, it, 8) }
+        for ((i, want) in listOf(22, 28, 35).withIndex()) assertEquals("below the thumb, row ${26 + i}: $below, the column $column", want.toDouble(), below[i].toDouble(), 2.0)
+        for ((i, want) in listOf(45, 44, 41).withIndex()) assertEquals("above the thumb, row ${2 + i}: $above", want.toDouble(), above[i].toDouble(), 2.0)
+    }
+
     @Test
     fun otherScriptsDrawAsTheirViewsDid() {
         put("sensor.cjk", "开", "friendly_name" to "客厅温度传感器")
@@ -282,7 +387,7 @@ class EntityRowViewTest {
     @Test
     fun aRightToLeftPageDrawsAsItsViewsDid() {
         plainHome()
-        put("sensor.long_state", "a state long enough to push the name all the way out of the row", "friendly_name" to "Squeezed")
+        put("sensor.long_state", "AStateLongEnoughToPushTheNameAllTheWayOutOfTheRow", "friendly_name" to "Squeezed")
         assertSamePixels("""{"type": "entities", "title": "Home", "entities": ["light.desk", "switch.fan", "sensor.temp", "binary_sensor.door", "sensor.long_state"]}""", rtl = true)
     }
 

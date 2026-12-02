@@ -112,6 +112,15 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **A new entity no longer redraws the whole Vitro view.** With Vitro on, when Home Assistant adds an entity a view
+  names (one you just created, or one that comes back), the cards take it in place as Home Assistant's do, instead of
+  the whole view being built again from scratch. A Mushroom chip whose entity is missing keeps its spacing in the row,
+  so the chips after it sit where Home Assistant puts them.
+- **Vitro's glance, logbook and warning cards draw as Home Assistant does after an entity comes or goes.** With Vitro
+  on, a glance item too long for its column starts at its left edge with the "…" at the end, as in Home Assistant,
+  instead of sitting off-center. A card whose entity is missing keeps its whole warning icon in a narrow grid cell
+  instead of half of it. A logbook card that opened before Home Assistant had sent the panel its entities now draws
+  its entries again once it has, so an entity Home Assistant doesn't have shows no colored dots, as in Home Assistant.
 - **Vitro's layout-card grid sizes its columns as Home Assistant does.** With Vitro on, a column of a layout-card
   grid such as `1fr 1fr` is never narrower than the card in it needs, as in Home Assistant, so a card that runs in its
   own browser view, such as Mushroom's lock card, keeps its layout in a narrow column instead of being squeezed into
@@ -121,8 +130,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   and making the card taller. A to-do item with a due date wraps its name and due time onto more lines in a narrow
   card instead of cutting them short. The alarm panel's arm and disarm buttons use Home Assistant's lighter button
   colors, its keypad digits are as soft as Home Assistant's, and its clear key turns red once you enter a code. In a
-  narrow column the alarm panel's name wraps, its buttons stack, and its keypad stays whole past the card's edges, as
-  in Home Assistant. An
+  narrow column the alarm panel's name wraps, its buttons stack, and its state chip and keypad stay whole past the
+  card's edges, as in Home Assistant. An
   unavailable light's icon on an entity card turns grey, and a compact area card's icon sits where Home Assistant puts
   it.
 - **Vitro no longer cuts off a big clock or a long weather condition in a narrow card.** With Vitro on, a large clock
@@ -190,6 +199,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   of a heat/cool range side by side. Names and states in a narrow card show their first letters instead of a lone
   "…", the icon and controls sit where Home Assistant puts them, and a template card with nothing to show takes no
   room.
+- **Vitro's Mushroom icons match Mushroom's size and dimmed look.** With Vitro on, the icon in a Mushroom light, fan,
+  cover, climate, vacuum, number, select or alarm card is as large as in Home Assistant. A number, select, lock,
+  media player or humidifier card whose entity is off or unavailable dims its icon the way Mushroom does, and the
+  arrow on a select menu is as bright as in Home Assistant. Template cards in a grid or a stack are exactly as tall
+  as Home Assistant draws them, so the cards under them no longer sit a pixel or two low, and the icon of a padded
+  vertical template card sits where Home Assistant puts it.
 - **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
   half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
   until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
@@ -282,6 +297,23 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
   didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
   warning, as it already did when an entity went away later.
+- **Vitro draws a card's change the way Home Assistant does when an entity comes or goes.** With Vitro on, a picture
+  glance card shows Home Assistant's warning triangle for an entity that is gone, instead of a bookmark, and a button
+  row keeps its icon and name, as Home Assistant's does. A name or state that changes in a card, such as a Mushroom
+  card's when its entity comes back, is cut to fit exactly as a freshly opened card cuts it, not a letter off. A
+  glance card's warning beside another item has Home Assistant's width and height, and a logbook in a narrow column
+  shows its time all the way to the card's edge.
+- **Vitro drops a section whose cards are all hidden, as Home Assistant does.** With Vitro on, a Sections view no
+  longer keeps an empty cell, and a row gap, for a section whose only card a conditional hides. The sections after it
+  move up into its place, and the columns count only the sections that show, again as a card is shown or hidden.
+- **Vitro's logbook puts each entry's icon and time where Home Assistant does.** With Vitro on, the cause icon and the
+  time of a logbook entry sat a pixel off in a narrow column, and in a card with a two-line title every entry sat a pixel
+  high. They now land on the pixel Home Assistant's page puts them.
+- **Vitro's date card and Bubble Card names wrap in a narrow card as Home Assistant's do.** With Vitro on, a date card
+  too narrow for its words keeps each word whole and ends it with "…" ("Thur…", "Nov…"), instead of breaking
+  "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that
+  wraps ends its second line with "…" right after that line's own words ("Guest…"), not after as many letters of the
+  next word as fit.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

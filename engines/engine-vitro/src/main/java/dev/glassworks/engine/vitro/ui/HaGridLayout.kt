@@ -33,21 +33,53 @@ import kotlin.math.roundToInt
  */
 class HaGridLayout(
     context: Context,
-    private val columns: Int,
+    columns: Int,
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
 ) : ViewGroup(context) {
     var maxContentWidth: Int = Int.MAX_VALUE
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
+    /**
+     * The number of columns. HA's sections view changes it as sections come and go (`--content-column-count` follows the
+     * span of the sections still shown), and a section's own grid follows the span it gets: a child that spans the whole
+     * grid ([LayoutParams.full]) and a span past the new count follow it.
+     */
+    var columns: Int = columns
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
+    /**
+     * Called after a child's visibility changed from a card's conditions ([childVisibilityChanged]): the sections view
+     * drops a section whose cards are all hidden, and counts its columns again.
+     */
+    var onChildVisibilityChanged: (() -> Unit)? = null
+
+    /** A child was shown or hidden (`hidden` on a card, `display: none`): what depends on which children show re-checks. */
+    fun childVisibilityChanged() {
+        onChildVisibilityChanged?.invoke()
+    }
 
     // CSS `overflow: visible`: a card's content may paint past its cell (the clock's digits do), so cells don't clip.
     init { clipChildren = false; clipToPadding = false }
 
     /**
      * [span] columns and [rowSpan] rows (`grid-row: span var(--row-size, 1)`); [fixedHeight] px for a card with a fixed
-     * number of grid rows (`.fit-rows`), else its own height.
+     * number of grid rows (`.fit-rows`), else its own height. A [full]-width child (`columns: full`) spans every
+     * column the grid has, whatever its [span] was when it was added.
      */
-    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1) : ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT) {
+    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
+        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT) {
         /**
          * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
          * (1/60 CSS px), so a 3-column section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). The child is
@@ -112,7 +144,10 @@ class HaGridLayout(
         failedChildren.remove(child)
     }
 
-    private fun span(child: View): Int = ((child.layoutParams as? LayoutParams)?.span ?: columns).coerceIn(1, columns)
+    private fun span(child: View): Int {
+        val lp = child.layoutParams as? LayoutParams
+        return if (lp == null || lp.full) columns else lp.span.coerceIn(1, columns)
+    }
 
     private fun cellWidth(col: Int, span: Int): Int {
         val left = (col * (colWidth + gap)).roundToInt()

@@ -157,7 +157,11 @@ internal class LogbookInlineLine(
     private val badge: View?,
     private val time: TextView,
     private val chevron: View,
-) : ViewGroup(context) {
+    /** One of the value's lines, unrounded (22.4 CSS px, `--ha-line-height-normal`), in px. */
+    private val valueLinePx: Float = 22.4f * dp,
+    /** `.body`'s `border-bottom` the row's track holds under its content, in px: 0 on a day's last row. */
+    private val borderPx: Int = 0,
+) : ViewGroup(context), FractionalHeight {
     init {
         addView(value)
         badge?.let { addView(it) }
@@ -186,13 +190,42 @@ internal class LogbookInlineLine(
         // Its lines break at its flex width; a flex item shrunk to nothing still sets one letter a line, overflowing
         // its box ([LogbookValueText] keeps a box its lines fit in).
         value.measure(MeasureSpec.makeMeasureSpec(max(1, valueFlex), MeasureSpec.EXACTLY), unspecified)
-        val h = max(max(px(MIN_HEIGHT), value.measuredHeight), max(time.measuredHeight, badge?.measuredHeight ?: 0))
+        val h = max(max(px(MIN_HEIGHT), value.measuredHeight + borderPx), max(time.measuredHeight, badge?.measuredHeight ?: 0))
         val mode = MeasureSpec.getMode(heightMeasureSpec)
         setMeasuredDimension(w, if (mode == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else h)
     }
 
+    /**
+     * The row's track as Gecko lays it out, unrounded (`grid-auto-rows: minmax(40px, auto)`): the value's lines at their
+     * 22.4 CSS px and `.body`'s border under them, at least 40 CSS px. [LogbookList] rounds the running total.
+     */
+    override fun fractionalHeight(): Float =
+        max(max(px(MIN_HEIGHT).toFloat(), value.lineCount * valueLinePx + borderPx), max(time.measuredHeight, badge?.measuredHeight ?: 0).toFloat())
+
+    /**
+     * Where Gecko puts the cause badge and the time chip, which [onLayout]'s whole-px centering misses by a px. Each is a
+     * flex item centered in `.body`'s content box ([fractionalHeight] less the border), at a fractional offset from the
+     * row's exact top ([exactTop], in the list's px), and Gecko snaps it where it falls: a box to the nearest device
+     * px, a text's baseline down to one (the two measured in the device run's w150 logbook, 2026-12-02). Centering
+     * inside the row's rounded top and height instead put the badges of the first three rows a px high and the time of
+     * the fourth a px low (w150), and the time of two rows a px low at 324. [top] is the row's top in the list, in px.
+     */
+    override fun placeAt(exactTop: Float, top: Int) {
+        if (height == 0) return
+        val content = fractionalHeight() - borderPx
+        fun round(v: Float) = kotlin.math.floor(v + 0.5f + SNAP_EPSILON).toInt()
+        badge?.let { b ->
+            b.offsetTopAndBottom(round(exactTop + (content - b.measuredHeight) / 2f) - top - b.top)
+        }
+        val fm = time.paint.fontMetrics
+        val (lineHeight, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, time.textSize).let { it[0] to it[1] }
+        val baseline = kotlin.math.floor(exactTop + (content - lineHeight) / 2f + above + SNAP_EPSILON).toInt()
+        time.offsetTopAndBottom(baseline - time.baseline - top - time.top)
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val h = b - t
+        // `.content` is centered in `.body`'s content box: above its border.
+        val h = b - t - borderPx
         val w = r - l
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         fun place(v: View, x: Int) {
@@ -209,6 +242,9 @@ internal class LogbookInlineLine(
 
     companion object {
         const val MIN_HEIGHT = 40f
+
+        /** Layout arithmetic in floats lands a hair under a whole px that Gecko's app units hit exactly. */
+        private const val SNAP_EPSILON = 1e-3f
     }
 }
 
@@ -225,4 +261,113 @@ internal class LogbookValueText(context: Context) : TextView(context) {
         val w = widest + totalPaddingLeft + totalPaddingRight
         if (w > measuredWidth) setMeasuredDimension(w, measuredHeight)
     }
+}
+
+/** A view whose height HA's layout leaves unrounded, which [LogbookList] places to the device px the running total rounds to. */
+internal interface FractionalHeight {
+    fun fractionalHeight(): Float
+
+    /**
+     * The view has been laid out at [top] px in the list, where Gecko's top is the unrounded [exactTop]: what is placed
+     * inside it by its own fractional offsets settles here.
+     */
+    fun placeAt(exactTop: Float, top: Int) {}
+}
+
+/**
+ * A day header (`.date`): its text on 22.4 CSS px lines ([lineBox] with `cumulative`) under its padding. Its height is
+ * the padding and the lines unrounded, as [LogbookList] needs it.
+ */
+internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
+    // The padding itself: `totalPaddingBottom` adds the room a taller view leaves under its text (the px the list rounded up
+    // to), which would grow this height by what it was given and put every row under it a px low.
+    override fun fractionalHeight(): Float = paddingTop + paddingBottom + lineCount * linePx
+}
+
+/**
+ * The logbook's rows and day headers, one under another as HA's flex column stacks them: Gecko keeps each block's height
+ * unrounded (a three-line value is 101.8 device px with its border) and snaps every edge to a device px where it falls,
+ * so an edge is off by half a px at most however many rows lie above it. A [LinearLayout] gives each child a whole number
+ * of px, and rows of 102 or 100.8 each added a pixel: three rows put the next day's header 3 px low. Each
+ * [FractionalHeight] child is given the difference between the running total rounded now and one child before.
+ */
+internal class LogbookList(context: Context) : android.widget.LinearLayout(context) {
+    init { orientation = VERTICAL }
+
+    /**
+     * How far the list's own top lies below the whole px Vitro placed it at, in px (-0.5 to 0.5 or more): the card's
+     * header is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a
+     * two-line title starts its list 0.4 px lower than the px it sits on. Gecko snaps an edge where its unrounded
+     * position falls, so every row's rounding starts from that offset: in the device run's titled w150 logbook all of the
+     * rows lay a px high without it (`s-logbook-title-living-room`).
+     */
+    var originOffset: () -> Float = { 0f }
+
+    /**
+     * [originOffset] as the last layout read it. The card measures its header more than once a pass, and the list can be
+     * measured between those (one line of a title that has two, a 0.2 px offset for 0.4), so a measure takes the answer a
+     * layout found, once the header was settled; a layout that finds another asks for one more pass.
+     */
+    private var offset = 0f
+
+    /** The child [FractionalHeight] places by its running total; a listed row's fixed height and anything else is its own. */
+    private fun exact(c: View): FractionalHeight? = (c as? FractionalHeight)?.takeUnless { it is LogbookRow && it.line == null }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (exact(c) != null) (c.layoutParams as? LayoutParams)?.height = LayoutParams.WRAP_CONTENT
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        var total = offset
+        var prev = 0
+        var changed = false
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as LayoutParams
+            val exact = exact(c)
+            if (exact == null) {
+                total += c.measuredHeight + lp.topMargin + lp.bottomMargin
+                prev = Math.round(total)
+                continue
+            }
+            total += exact.fractionalHeight()
+            val end = Math.round(total)
+            val h = (end - prev).coerceAtLeast(0)
+            prev = end
+            if (h != c.measuredHeight) { lp.height = h; changed = true }
+        }
+        if (changed) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val settled = originOffset()
+        if (kotlin.math.abs(settled - offset) > 0.01f) {
+            offset = settled
+            requestLayout()
+        }
+        // The rows' own contents settle where Gecko's fractional offsets put them, now the rows have their tops.
+        var total = offset
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as LayoutParams
+            val exact = exact(c)
+            if (exact == null) {
+                total += c.height + lp.topMargin + lp.bottomMargin
+                continue
+            }
+            exact.placeAt(total, c.top)
+            total += exact.fractionalHeight()
+        }
+    }
+}
+
+/** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */
+internal class LogbookRow(context: Context) : android.widget.LinearLayout(context), FractionalHeight {
+    var line: FractionalHeight? = null
+    override fun fractionalHeight(): Float = line?.fractionalHeight() ?: measuredHeight.toFloat()
+    override fun placeAt(exactTop: Float, top: Int) { line?.placeAt(exactTop, top) }
 }

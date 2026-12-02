@@ -8,6 +8,9 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
+import android.text.Layout
+import android.text.Spanned
+import android.text.style.AlignmentSpan
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -31,6 +34,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -172,6 +176,9 @@ class CoreCardParityTest {
         assertEquals(2, title.layout.lineCount)
         val chip = all(narrow).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
         assertTrue("the chip runs past the card", chip.leftIn(narrow) + chip.width > narrow.width)
+        // ... and isn't cut at the header's 16 px of padding on its way (`h1.card-header` has no overflow): drawn to the card's
+        // edge and past it, over the card next door's margin.
+        assertFalse("the header clips the chip at its padding", (chip.parent as android.view.ViewGroup).clipToPadding)
         assertEquals("right after the name", title.leftIn(narrow) + title.width, chip.leftIn(narrow))
         val home = texts.single { it.text.toString() == "Arm home" }
         val away = texts.single { it.text.toString() == "Arm away" }
@@ -181,6 +188,21 @@ class CoreCardParityTest {
         assertEquals(((3 * 56 + 2 * 16 + 2 * 12) * dp).roundToInt().toFloat(), keypad.width.toFloat(), 2f)
         assertTrue("past the start", keypad.leftIn(narrow) < 0)
         assertEquals("centered", narrow.width / 2f, keypad.leftIn(narrow) + keypad.width / 2f, 2f)
+        // And they draw whole: no view between them and the card, the card included, cuts them at its children's
+        // bounds or at its padding (the header's 16 px, the card's border inset), where GeckoView draws the chip over
+        // the next column (device parity run, w150/s-conditional-base beside this panel).
+        fun assertUncut(v: View) {
+            var p = v.parent as ViewGroup
+            while (true) {
+                val padded = p.paddingLeft != 0 || p.paddingTop != 0 || p.paddingRight != 0 || p.paddingBottom != 0
+                assertFalse("${p.javaClass.simpleName} clips its children", p.clipChildren)
+                assertFalse("${p.javaClass.simpleName}'s padding clips", padded && p.clipToPadding)
+                if (p === narrow) return
+                p = p.parent as ViewGroup
+            }
+        }
+        assertUncut(chip)
+        assertUncut(keypad)
 
         // With room, as before: one line for the name, the chip at the end, the buttons side by side.
         val wide = at(324)
@@ -249,6 +271,42 @@ class CoreCardParityTest {
         assertEquals((40f + 22.4f * lines + 19.2f * due.layout.lineCount) * dp, row.height.toFloat(), 1f)
         assertEquals("the card grows by the row", (wideCard + row.height - wideRow).toFloat(), todo.measuredHeight.toFloat(), 2f)
         assertEquals(1, plain.layout.lineCount)
+    }
+
+    @Test
+    fun aDueLinesClockShrinksWithItsTimeInANarrowCardAsInHa() {
+        // HA's `.due` is a flex row: in a 150 px card (a 64.6 px column; the parity cases s-todo-list-*, #1337 and #1339) the
+        // 14 px clock (`ha-svg-icon`, flex-shrink 1) gives up width as well as the time, so "10 hours ago" keeps "10 hours"
+        // on one line (2 lines in HA, with the clock at 10.1 px), where a fixed clock wrapped it to 3.
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject().put("version", "2026.12.0") }, now = { NOW },
+        )
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores", "hide_create": true}""")))
+        show(todo)
+        fun at(offsetMs: Long) = java.time.Instant.ofEpochMilli(NOW + offsetMs).toString()
+        todo.setItemsForTest(listOf(
+            TodoItem("1", "Replace the hallway bulb", false, due = at(2 * 86_400_000L)),
+            TodoItem("2", "Clean the dryer filter", true, due = at(-3 * 86_400_000L)),
+            TodoItem("3", "Water the plants", true, due = at(-10 * 3_600_000L)),
+        ))
+        todo.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).roundToInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        todo.layout(0, 0, todo.measuredWidth, todo.measuredHeight)
+        val dues = all(todo).filterIsInstance<TextView>().filter { (it.parent as? ViewGroup)?.getChildAt(0) is MdiIconView }.associateBy { it.text.toString() }
+        assertEquals(setOf("In 2 days", "3 days ago", "10 hours ago"), dues.keys)
+        // HA's device run (w150/s-todo-list-base): the column is 64.6 px, the times take 2 lines each, and the clock of
+        // "10 hours ago" shrinks to 10.1 px ("3 days ago"'s to 11.8, "In 2 days"'s to 13.8), where Vitro kept 14 px and wrapped it to 3.
+        val column = (dues.getValue("10 hours ago").parent as ViewGroup).width / dp
+        assertEquals(64.6f, column, 0.5f)
+        for ((text, lines) in mapOf("In 2 days" to 2, "3 days ago" to 2, "10 hours ago" to 2)) {
+            assertEquals(text, lines, dues.getValue(text).layout.lineCount)
+        }
+        val clock = { text: String -> ((dues.getValue(text).parent as ViewGroup).getChildAt(0).width) / dp }
+        assertEquals(13.8f, clock("In 2 days"), 0.7f)
+        assertEquals(11.8f, clock("3 days ago"), 0.7f)
+        assertEquals(10.1f, clock("10 hours ago"), 0.7f)
     }
 
     // ------------------------------------------------------------------ buttons row (#1051)
@@ -426,6 +484,69 @@ class CoreCardParityTest {
         assertTrue("the text wraps", text.lineCount >= 2)
         assertEquals(column.paddingTop, text.top)
         assertEquals(column.height - column.paddingTop - column.paddingBottom, text.height)
+    }
+
+    private fun dateIn(json: String, widthDp: Int, heightDp: Int): Pair<DateCardView, List<GeckoWrapText>> {
+        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject(json))), widthDp, heightDp)
+        return card to all(card).filterIsInstance<GeckoWrapText>()
+    }
+
+    private fun alignments(text: TextView): List<Layout.Alignment> =
+        (text.text as Spanned).let { t -> t.getSpans(0, t.length, AlignmentSpan.Standard::class.java).sortedBy { t.getSpanStart(it) }.map { it.alignment } }
+
+    @Test
+    fun aDateWordWiderThanItsCardIsCutByItsEllipsisNotBroken() {
+        // Parity cases s-date-date_size-large and -medium (#1405) at 150 px: HA's `.date-text` is `white-space: pre-line;
+        // overflow: hidden; text-overflow: ellipsis`, so "Thursday," and "November" (wider than the 116.67 px box at 40 px)
+        // stay whole on their lines, each cut with its own "…" ("Thur…", "Nov…" on the device), and start at the box's
+        // start; "12" fits, so it's centered. Android broke the words ("Thurs" / "day,").
+        val (_, texts) = dateIn("""{"type": "date", "date_size": "large"}""", 150, 120)
+        val date = texts.single()
+        val shown = date.text.toString().split('\n')
+        val words = date.wholeText.toString().split(' ')
+        assertEquals(words.size, shown.size)
+        for (line in shown.dropLast(1)) {
+            assertTrue("$line is a word's start and an ellipsis", line.endsWith("…") && words.any { it.startsWith(line.dropLast(1)) })
+            assertTrue("no letter is left of the cut word's first: $line", line.length > 1)
+        }
+        assertEquals(words.last(), shown.last())
+        assertEquals(listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_CENTER), alignments(date))
+        // What the user reads, whole, is the whole date.
+        assertEquals(date.wholeText.toString(), date.contentDescription.toString())
+    }
+
+    @Test
+    fun aDateThatFitsItsCardDrawsWholeAndCentered() {
+        val (_, texts) = dateIn("""{"type": "date", "date_size": "large"}""", 900, 120)
+        val date = texts.single()
+        assertEquals(date.wholeText.map { it.code }, date.text.map { it.code })
+        assertEquals(listOf(Layout.Alignment.ALIGN_CENTER), alignments(date))
+    }
+
+    @Test
+    fun theDateColumnFlexesItsItemsOnTheirExactHeightsAndSnapsEachEdge() {
+        // Parity case date-large-title (#1405) at 150 px: the card is 180 device px tall, its column 178 inside the
+        // border, 130 inside the padding. The title (one 43.2 px line) and the date (three 72 px lines) and the 18 px gap
+        // between them overflow it by 147.2 px, and both shrink by their share: 43.2 to 18.67 and 216 to 93.33. The
+        // title spans 24 to 42.67 (43) and the date 60.67 to 154 (61 to 154), where an integer split (41, 71) put the date 1 px up.
+        val (_, texts) = dateIn("""{"type": "date", "date_size": "large", "title": "Today"}""", 150, 120)
+        val title = texts.first { it.wholeText.toString() == "Today" }
+        val date = texts.first { it.wholeText.toString().contains("November") }
+        val column = date.parent as ViewGroup
+        assertEquals(3, date.lineCount)
+        assertEquals((16 * dp).roundToInt(), column.paddingTop)
+        assertEquals(24, title.top)
+        assertEquals(43, title.bottom)
+        assertEquals(61, date.top)
+        assertEquals(154, date.bottom)
+    }
+
+    @Test
+    fun aDateTitleTooLongForItsCardIsCutOnOneLine() {
+        val (_, texts) = dateIn("""{"type": "date", "title": "Living Room Temperature Upstairs", "date_format": ["day-numeric"]}""", 100, 56)
+        val title = texts.first { it.wholeText.toString().startsWith("Living") }
+        assertEquals(1, title.lineCount)
+        assertTrue(title.text.toString(), title.text.toString().let { it.endsWith("…") && it.length > 2 })
     }
 
     // ------------------------------------------------------------------ logbook (#1044)

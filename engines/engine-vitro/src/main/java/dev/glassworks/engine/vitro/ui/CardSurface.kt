@@ -28,6 +28,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -437,10 +438,12 @@ class VitroCardContext(
      * Loads an HA-hosted image asynchronously on a shared daemon pool and delivers on the main thread.
      * Images are downsampled to at most [MAX_IMAGE_DIM] px on the long edge and decoded as RGB_565, and kept
      * in a shared 12 MB LRU cache. URLs carrying a `t=` query parameter (live camera polls) are never cached.
-     * A [public] image (one of HA's static assets) goes without the panel's token.
+     * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
+     * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
+     * the media control card scales up and draws big) into steps a browser's picture doesn't have.
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, done) else whenShown(owner) { fetchImage(rawUrl, public, done) }
+    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, done: (Bitmap?) -> Unit) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner) { fetchImage(rawUrl, public, fullColor, done) }
     }
 
     /**
@@ -480,9 +483,11 @@ class VitroCardContext(
         view.addOnAttachStateChangeListener(detach)
     }
 
-    private fun fetchImage(rawUrl: String, public: Boolean, done: (Bitmap?) -> Unit) {
+    private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         val fullUrl = absoluteUrl(rawUrl)
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
+        // The same picture at the two depths is two cache entries.
+        val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
         pendingImageLoads.incrementAndGet()
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card.
@@ -497,7 +502,7 @@ class VitroCardContext(
             }
         }
         if (cacheable) {
-            IMAGE_CACHE.get(fullUrl)?.takeIf { !it.isRecycled }?.let { hit ->
+            IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled }?.let { hit ->
                 deliver(hit)
                 return
             }
@@ -511,13 +516,13 @@ class VitroCardContext(
                 }
                 try {
                     // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
-                    if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }) else null
+                    if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
                 } finally {
                     conn.disconnect()
                 }
             }.getOrNull()
             if (bmp != null && cacheable) {
-                synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(fullUrl, bmp) }
+                synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, bmp) }
             }
             deliver(bmp)
         }
@@ -743,7 +748,7 @@ class VitroCardContext(
             return Embedded(bmp, w, h)
         }
 
-        private fun decodeDownsampled(bytes: ByteArray): Bitmap? {
+        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val longest = max(bounds.outWidth, bounds.outHeight)
@@ -752,12 +757,18 @@ class VitroCardContext(
             while (longest / sample > MAX_IMAGE_DIM) sample *= 2
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565
+                inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
             }
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
         }
     }
 }
+
+/**
+ * A card view that isn't a [CardSurface] but paints past its own bounds as HA's `overflow: visible` box does (layout-card's
+ * grid and columns): the view gives it no hardware layer, whose bounds would cut what spills ([VitroView.spillsPastCard]).
+ */
+interface SpillsPastEdges
 
 /**
  * Base rounded surface for every native Lovelace card, styled directly from [ResolvedTheme]
@@ -859,6 +870,20 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             if (v) clipChildren = false
             applyOutlineClip()
         }
+
+    /**
+     * [contentSpills], once the card's content turns out wider than the card as it lays out: a history graph's title
+     * whose longest word is wider than a narrow card ([CardHeaderRow]). Takes the card off its hardware layer, which the
+     * view only otherwise reconsiders when the card's size changes, and its children off its padding box (the border's
+     * inset), which clipped the word's last letter at the card's edge on the device run.
+     */
+    internal fun spillContent() {
+        if (contentSpills) return
+        contentSpills = true
+        // Nor at its padding box: the border inset, which a ViewGroup clips to whatever clipChildren says.
+        clipToPadding = false
+        if (layerType == LAYER_TYPE_HARDWARE) setLayerType(LAYER_TYPE_NONE, null)
+    }
 
     init {
         applyTheme(ctx.theme)
@@ -1074,6 +1099,18 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     private fun updateOutlineClip() = applyOutlineClip()
 
+    /**
+     * What to run when the card records itself again, set by the islands that draw it over their page
+     * ([IslandSpill]): their recording of it is old. Null for nearly every card. Main thread.
+     */
+    internal var replayWatchers: ArrayList<Runnable>? = null
+
+    /**
+     * Drawing this card over an island's page threw ([IslandSpill]): it isn't drawn there again, whichever island asks and
+     * however often the tree is laid out. Main thread.
+     */
+    internal var replayFailed = false
+
     /** The card's whole draw, its children's included ([setWillNotDraw] false sends every draw here). */
     override fun draw(canvas: Canvas) {
         if (failure != null) {
@@ -1091,6 +1128,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         try {
             if (outlineClip && ScrollPath.contentClip) updateOutlineClip()
             super.draw(canvas)
+            // Recorded again (anything in the card changed): the islands that draw this card over their page record again.
+            replayWatchers?.let { w -> if (!IslandSpill.replaying) for (i in w.indices) w[i].run() }
         } catch (e: Exception) {
             canvas.restoreToCount(saved)
             fail("draw", e)
@@ -1592,6 +1631,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        IslandSpill.treeChanged()
         if (!subscriptionsDropped) return
         subscriptionsDropped = false
         // A cached card back on screen: what it subscribed to in its setup follows again, from the current state.
@@ -1603,6 +1643,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        IslandSpill.treeChanged()
         animate().cancel()
         scaleX = 1f
         scaleY = 1f

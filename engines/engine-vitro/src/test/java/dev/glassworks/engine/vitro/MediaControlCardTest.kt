@@ -115,10 +115,25 @@ class MediaControlCardTest {
     }
 
     @Test
-    fun aFifthTheSizeThroughTwoHalvingsAndBilinear() {
+    fun aFifthTheSize() {
         val (px, w, h) = ArtworkColors.downscale(IntArray(640 * 480) { Color.rgb(10, 20, 30) }, 640, 480)
         assertEquals(128 to 96, w to h)
         assertEquals(Color.rgb(10, 20, 30), px.toSet().single())
+    }
+
+    /**
+     * GeckoView's canvas samples, it doesn't average (`DrawTargetSkia::DrawSurface`, bilinear without mipmaps): at a
+     * whole fifth each small pixel is the source pixel at 5x + 2, and the four others in its 5 px run are never read.
+     * A Chrome-style mipmap would average them in (a box of 2x2, then bilinear).
+     */
+    @Test
+    fun aWholeFifthReadsOneSourcePixelAsGeckoSamplesIt() {
+        val w = 20
+        val h = 10
+        val src = IntArray(w * h) { i -> if ((i % w) % 5 == 2 && (i / w) % 5 == 2) Color.rgb(200, 100, 50) else Color.rgb(0, 0, 0) }
+        val (px, tw, th) = ArtworkColors.downscale(src, w, h)
+        assertEquals(4 to 2, tw to th)
+        assertEquals(setOf(Color.rgb(200, 100, 50)), px.toSet())
     }
 
     private val calls = ArrayList<String>()
@@ -274,6 +289,80 @@ class MediaControlCardTest {
         val play = all(c).single { it.contentDescription == "Play" }
         fun leftIn(v: View): Int { var x = 0; var p: View = v; while (p !== c) { assertTrue("${p.javaClass.simpleName} at ${p.left}", p.left >= 0); x += p.left; p = p.parent as View }; return x }
         assertEquals((12 * dp).toInt(), leftIn(name.parent as View) - leftIn(play))
+    }
+
+    private fun measureAt(c: View, cssWidth: Int) {
+        val dp = activity.resources.displayMetrics.density
+        c.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+    }
+
+    /**
+     * hui-media-control-card.ts: `.narrow ha-icon-button { --ha-icon-button-size: 40px; --mdc-icon-size: 28px }` has no
+     * `.controls` in front of it, so it reaches the More info button too: 40 px with 28 px dots (the device run's
+     * w324 and the masonry view's media card measure 7 css px between the dots, not 6). The `narrow` class is
+     * `narrow && !veryNarrow`: a 150 px card keeps the 48 px button, and so does one of 350 px and more.
+     */
+    @Test
+    fun theMoreInfoButtonShrinksOnlyInANarrowPlayer() {
+        val dp = activity.resources.displayMetrics.density
+        fun px(css: Float) = Math.round(css * dp)
+        for ((width, size, icon) in listOf(Triple(324, 40f, 28f), Triple(349, 40f, 28f), Triple(350, 48f, 24f), Triple(150, 48f, 24f), Triple(299, 48f, 24f), Triple(300, 40f, 28f), Triple(498, 48f, 24f))) {
+            val c = card(player("playing", 8321599, mapOf("media_title" to "Song", "media_artist" to "Band", "media_duration" to 200, "media_position" to 50)))
+            measureAt(c, width)
+            val more = all(c).single { it.contentDescription == "More info" }
+            assertEquals("button at $width", px(size), more.layoutParams.width)
+            assertEquals("button at $width", px(size), more.layoutParams.height)
+            val dots = (more as ViewGroup).getChildAt(0)
+            assertEquals("icon at $width", px(icon), dots.layoutParams.width)
+            // `top: 4px; inset-inline-end: 4px`: the box hangs from the card's top right corner.
+            val lp = more.layoutParams as android.widget.FrameLayout.LayoutParams
+            assertEquals(px(4f), lp.topMargin)
+            assertEquals(px(4f), lp.rightMargin)
+        }
+        // The size follows the card when it is measured again at another width.
+        val c = card(player("idle", 8321599))
+        measureAt(c, 324)
+        assertEquals(px(40f), all(c).single { it.contentDescription == "More info" }.layoutParams.width)
+        measureAt(c, 498)
+        assertEquals(px(48f), all(c).single { it.contentDescription == "More info" }.layoutParams.width)
+    }
+
+    /**
+     * `.controls > .start { flex-grow: 1 }` can't shrink under its buttons, so a 150 px idle player (play 56, browse 44
+     * and join 44 in a 130 px row, which reaches 12 px into the 16 px padding) lays browse and join out past the row's
+     * right edge instead of squeezing the play button: the device run's w150 idle card put browse 15 px too far left.
+     */
+    @Test
+    fun theEndButtonsOverflowAFullRowInsteadOfShrinkingTheStartOnes() {
+        val dp = activity.resources.displayMetrics.density
+        fun px(css: Float) = Math.round(css * dp)
+        val c = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+        measureAt(c, 150)
+        fun leftIn(v: View): Int { var x = 0; var p: View = v; while (p !== c) { x += p.left; p = p.parent as View }; return x }
+        val play = all(c).single { it.contentDescription == "Play" }
+        val browse = all(c).single { it.contentDescription == "Browse media" }
+        val join = all(c).single { it.contentDescription == "Join" }
+        assertEquals(px(56f), play.width)
+        assertEquals(px(44f), browse.width)
+        // Play's own 56 px, then browse, then join, side by side from play's left edge.
+        assertEquals(leftIn(play) + px(56f), leftIn(browse))
+        assertEquals(leftIn(browse) + px(44f), leftIn(join))
+        // Past the row's width, so no parent clips them where HA's card (overflow: hidden on the card only) doesn't.
+        assertTrue(leftIn(join) + join.width > c.measuredWidth - px(16f))
+        // The row and the rows around it, up to the player (the card's width), keep what spills out.
+        var p: View = (browse.parent as View).parent as View
+        while (p.parent !== c) {
+            assertFalse("${p.javaClass.simpleName} clips its children", (p as ViewGroup).clipChildren)
+            p = p.parent as View
+        }
+        // With room to spare the end buttons sit at the row's right edge, as `.start { flex-grow: 1 }` puts them.
+        val wide = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+        measureAt(wide, 498)
+        fun wideLeft(v: View): Int { var x = 0; var q: View = v; while (q !== wide) { x += q.left; q = q.parent as View }; return x }
+        val wideJoin = all(wide).single { it.contentDescription == "Join" }
+        // Inside the card's 1 px border and the player's 16 px padding.
+        assertEquals((wide.measuredWidth - px(16f) - 1).toLong(), (wideLeft(wideJoin) + wideJoin.width).toLong())
     }
 
     @Test

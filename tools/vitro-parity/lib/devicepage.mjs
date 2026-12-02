@@ -49,7 +49,11 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
   // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
   // hold still between two screenshots, so the run waits for both to reach 0 (DeviceParityRun).
-  const iconsPending = all.filter((e) => e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path)).length;
+  // An `ha-state-icon` with a state and no icon of its own draws nothing at all until HA's icon data for that state
+  // has loaded (its `_iconTask`, frontend 20261125.1: `nothing` while the task runs), so there's no `ha-icon` to count
+  // yet: one with a state object and neither an `ha-icon` nor its fallback `ha-svg-icon` drawn is waiting too.
+  const iconsPending = all.filter((e) => (e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path))
+    || (e.localName === 'ha-state-icon' && e.stateObj && e.hasUpdated && !(e.shadowRoot && e.shadowRoot.querySelector('ha-icon, ha-svg-icon')))).length;
   const updating = all.filter((e) => e.isUpdatePending === true).length;
   // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
   // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
@@ -211,6 +215,23 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+  // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
+  // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
+  // that isn't inline; a flex item such as that span is blockified) and reaches only the text its first letter is in.
+  const BLOCK_CONTAINERS = new Set(['block', 'inline-block', 'list-item', 'flow-root', 'table-cell', 'table-caption']);
+  const firstLetter = (n, box) => {
+    let e = box;
+    while (e && e.nodeType === 1 && ['inline', 'contents'].includes(getComputedStyle(e).display)) e = e.parentElement;
+    if (!e || e.nodeType !== 1 || !BLOCK_CONTAINERS.has(getComputedStyle(e).display)) return null;
+    const how = getComputedStyle(e, '::first-letter').textTransform;
+    if (how !== 'uppercase' && how !== 'lowercase' && how !== 'capitalize') return null;
+    const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      if (/\S/.test(t.textContent)) return t === n ? how : null;
+    }
+    return null;
+  };
+  const transformFirstLetter = (t, how) => how ? t.replace(/[\p{L}\p{N}]/u, (c) => how === 'lowercase' ? c.toLowerCase() : c.toUpperCase()) : t;
 
   const texts = [];
   const onText = (n) => {
@@ -254,7 +275,12 @@ export async function pageProbe(opts, topLevelViewCards) {
         const cr = e.getBoundingClientRect();
         clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
       }
-      if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
+      // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
+      // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
+      // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
+      // have no `:host { display }`), whose state and button run on past the card's padding: GeckoView draws "Unavailable"
+      // and "Activate" whole there, where a clip at that edge would read "Unavaila" and "Activa".
+      if ((es.overflowX !== 'visible' || es.overflowY !== 'visible') && es.display !== 'inline' && es.display !== 'contents') {
         const er = e.getBoundingClientRect();
         const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
         if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
@@ -328,6 +354,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     } else if (cutLine >= 0) {
       ellipsized = true;
     }
+    // Under a negative letter-spacing each character's box is its advance less the spacing, so the last one ends short
+    // of the glyph it holds: Gecko's range for the "4" of "21.4" at -0.02em stops 1.1 px before the digit's own edge, and
+    // the run's ink, measured inside this box, lost its last column or two (markdown-cardmod's text width +3.9%, the
+    // ink of a run the box cut). The box takes the spacing back, so it holds what the run draws.
+    const overhang = Math.max(0, -(parseFloat(st.letterSpacing) || 0));
     let out = '';
     let bx = null;
     let lastLine = -1;
@@ -341,7 +372,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         out += c.ch;
         if (!/\s/.test(c.ch)) {
           const r = c.r;
-          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
         }
         if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
           // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character
@@ -359,10 +390,11 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     });
     if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
-    const vis = transform(out.replace(/\s+/g, ' ').trim(), st.textTransform);
+    const letter = firstLetter(n, box);
+    const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
     if (!vis) return;
     texts.push({
-      slot, text: transform(text, st.textTransform), visible: vis, lines, ellipsized,
+      slot, text: transformFirstLetter(transform(text, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
     });

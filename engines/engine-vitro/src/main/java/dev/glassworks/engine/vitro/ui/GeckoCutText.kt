@@ -61,7 +61,64 @@ open class GeckoCutText(context: Context) : TextView(context) {
     /** Whether [clip] has turned Android's horizontal scrolling on (TextView has no getter before API 29). */
     private var clipScrolling = false
 
+    /** True while [onMeasure] runs: a text it sets itself (a new cut) mustn't ask for another layout pass. */
+    private var measuring = false
+
+    /**
+     * A new text takes its own cut: Gecko's choice depends on the text, so it is made again at the next measure. TextView
+     * skips that measure when the text's height doesn't change in a view whose width is fixed (`match_parent`, or an
+     * exact spec), and the view would keep the old text's cut for the new one: a Mushroom card's name drew "Bedroom
+     * Cei" and a cut "…" out of the box once its entity came back, where a card built with it draws "Bedroom C…"
+     * (parity cases `t-mushroom-fan-removed-to-added`, `t-mushroom-vacuum-added-to-removed` at 150 px).
+     */
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        // The same text again (TextView says so for every setText) keeps its cut, and its layout pass.
+        val now = text?.toString()
+        val changed = now != lastText
+        lastText = now
+        if (changed && !measuring && !clip && oneLine()) recut()
+    }
+
+    /** The specs of the last measure, so [recut] can measure again where the parent last did. */
+    private var lastWidthSpec = 0
+    private var lastHeightSpec = 0
+
+    /**
+     * Cuts a new text again in place. When TextView has asked for a layout pass itself (the text's size may change),
+     * that pass cuts it. Otherwise the view measures and lays itself out again at its last specs, and asks its parents
+     * for a pass only when its size changes: a requestLayout() would walk up the tree, and every card and stack around
+     * it would record its display list again for one changed state (HardwareRedrawTest).
+     */
+    private fun recut() {
+        if (isLayoutRequested || !isLaidOut) return
+        val w = width
+        val h = height
+        forceLayout()
+        measure(lastWidthSpec, lastHeightSpec)
+        if (measuredWidth != w || measuredHeight != h) {
+            requestLayout()
+            return
+        }
+        layout(left, top, right, bottom)
+        invalidate()
+    }
+
+    /** The text [onTextChanged] last saw, to tell a new one from the same again. */
+    private var lastText: String? = null
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        lastWidthSpec = widthMeasureSpec
+        lastHeightSpec = heightMeasureSpec
+        measuring = true
+        try {
+            measureText(widthMeasureSpec, heightMeasureSpec)
+        } finally {
+            measuring = false
+        }
+    }
+
+    private fun measureText(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (clip) {
             // The whole line, never Android's "…": a view that sets `ellipsize = END` after [clip] loses it here.
             if (ellipsize != null) ellipsize = null

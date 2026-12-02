@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -664,14 +665,18 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
  * One of Bubble's text lines (`.bubble-name`, `.bubble-state`) on its 18 px line. A text wider than its box scrolls as
  * Bubble's marquee (`text-scrolling.js`): the text, a 30% " | " (8 px before, 6 px after), the text again and another
  * separator, moving left by half its width every `width / 16` seconds, faded over 8 px at both edges. With
- * `scrolling_effect: false` it wraps onto two lines and ends with an ellipsis instead.
+ * `scrolling_effect: false` it wraps onto two lines and ends with an ellipsis instead (`text-scrolling.js`'s
+ * `applyNonScrollingLayout`: `white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; text-overflow:
+ * ellipsis`), laid out as GeckoView does ([GeckoWrapText]): the lines break at spaces, and the "…" goes after the second
+ * line's own words ("Upstairs / Guest…" in a 150 px card), not after as many characters as fill it ("Guest Bed…",
+ * which Android's END ellipsis gave: parity case m-bubble-state-wrap-sensor-long-name, #1311).
  */
 internal class BubbleTextLine(
     private val ctx: VitroCardContext,
     size: Float,
     private val weight: Int,
     private val scrolling: Boolean,
-) : TextView(ctx.context) {
+) : GeckoWrapText(ctx.context) {
     private var cssSize = size
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -685,9 +690,10 @@ internal class BubbleTextLine(
         if (scrolling) {
             maxLines = 1
             setHorizontallyScrolling(true)
+            gecko = false
         } else {
             maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
+            clampLines = 2
         }
     }
 
@@ -700,11 +706,11 @@ internal class BubbleTextLine(
         val scaled = ctx.scaledSp(size)
         textSize = scaled
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        text?.toString()?.let { if (it.isNotEmpty()) geckoLineBox(ctx, this, cssSize, 18f / cssSize) }
+        wholeText.toString().let { if (it.isNotEmpty()) geckoLineBox(ctx, this, cssSize, 18f / cssSize) }
     }
 
     fun setLine(value: String) {
-        if (text?.toString() == value) return
+        if (wholeText.toString() == value) return
         text = value
         // Each line of text on an 18 px line box; an empty line has no box at all (a flex item with no content).
         if (value.isNotEmpty()) geckoLineBox(ctx, this, cssSize, 18f / cssSize)
@@ -714,7 +720,7 @@ internal class BubbleTextLine(
     }
 
     private fun updateVisibility() {
-        visibility = if (shown && !text.isNullOrEmpty()) VISIBLE else GONE
+        visibility = if (shown && wholeText.isNotEmpty()) VISIBLE else GONE
     }
 
     /** Keeps a relative time current each second while shown. */
@@ -782,7 +788,7 @@ private fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, li
     val fm = tv.paint.fontMetrics
     val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
     val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, total)
-    val text = android.text.SpannableString(tv.text)
+    val text = android.text.SpannableString((tv as? GeckoWrapText)?.wholeText ?: tv.text)
     text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
 }

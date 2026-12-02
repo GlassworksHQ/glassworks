@@ -114,6 +114,26 @@ class HaCardDrawable : GradientDrawable() {
         super.setShape(shape)
     }
 
+    /**
+     * The px the card's box stops short of its view's bottom edge: HA's `hui-card` host can be taller than the `ha-card`
+     * in it (a block host in a grid cell taller than its card), and the surface is only the card's. 0 for a card that
+     * fills its view.
+     */
+    var bottomInset = 0
+        set(v) {
+            if (field == v) return
+            field = v
+            if (!viewBounds.isEmpty) setBounds(viewBounds.left, viewBounds.top, viewBounds.right, viewBounds.bottom)
+        }
+
+    /** The bounds the view last gave, before [bottomInset] took its share. */
+    private val viewBounds = Rect()
+
+    override fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
+        viewBounds.set(left, top, right, bottom)
+        super.setBounds(left, top, right, (bottom - bottomInset).coerceAtLeast(top))
+    }
+
     override fun onBoundsChange(r: Rect) {
         pathsDirty = true
         super.onBoundsChange(r)

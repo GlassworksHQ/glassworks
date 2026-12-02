@@ -166,7 +166,12 @@ internal object SpecialRows {
         button.bindHoldAction(ctx, row.holdAction ?: ActionConfig("more-info"), entity)
         button.bindDoubleTapAction(ctx, row.doubleTapAction, entity)
         var iconBox: Boolean? = null
+        var drawn = false
         fun render(s: EntityState?) {
+            // hui-button-row's `hass` isn't reactive, so once HA has rendered the row, nothing makes it render again:
+            // an entity that goes after that leaves the row as it was drawn, icon and name included (parity case
+            // t-row-button-added-to-removed). Until the store has answered the row is still being drawn ([answered]).
+            if (drawn && s == null && entity != null && ctx.store.isMissing(entity)) return
             // hui-button-row names an entity-less row by its `name`; with an entity, HA's entity name.
             name.text = row.nameFor(s) ?: s?.displayName ?: entity.orEmpty()
             // ha-state-icon: the row's icon, else its entity's; with neither (no entity, or one HA doesn't have), none.
@@ -184,6 +189,7 @@ internal object SpecialRows {
             icon.visibility = if (boxed && iconName != null) View.VISIBLE else View.INVISIBLE
             if (boxed) iconName?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
             button.contentDescription = "$label ${name.text}".trim()
+            if (answered) drawn = true
         }
         if (entity != null) observe(entity, ::render) else render(null)
         return layout

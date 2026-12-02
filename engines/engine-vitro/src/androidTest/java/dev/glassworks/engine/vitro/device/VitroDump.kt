@@ -15,6 +15,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
@@ -140,11 +141,11 @@ object VitroDump {
      * EntityRowView.squeezes) shows its first letters, the last of them clipped. Whitespace collapses as HTML's does,
      * so both sides' strings compare as they read.
      */
-    private fun run(d: Drawn, slotIndex: Int, density: Float): JSONObject? {
+    private fun run(d: Drawn, slot: View, slotIndex: Int, density: Float): JSONObject? {
         val layout = d.layout ?: return null
         val text = layout.text ?: d.text
-        val clip = Rect()
-        if (!d.view.getGlobalVisibleRect(clip)) return null
+        // Up to the card and no further, as the web probe reads it: the window's edge isn't a clip there (SlotClip).
+        val clip = SlotClip.visibleRect(d.view, slot) ?: return null
         val at = screen(d.view)
         if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
@@ -153,6 +154,7 @@ object VitroDump {
         var lines = 0
         var ellipsized = false
         var box: Rect? = null
+        val fm = d.paint.fontMetrics
         for (line in 0 until layout.lineCount) {
             val top = oy + layout.getLineTop(line)
             val bottom = oy + layout.getLineBottom(line)
@@ -194,7 +196,15 @@ object VitroDump {
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(s)
             if (lineRight > lineLeft) {
-                val r = Rect(lineLeft.toInt(), top.toInt(), kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(bottom).toInt())
+                // The box is what Gecko's range rects give (lib/devicepage.mjs): each line's glyph box, the font's ascent
+                // and descent each rounded up to a device pixel, around the baseline. Not the line's own height, which
+                // holds the leading too (a 22.4 px line of 14 px text is 33.6 device px; its glyph box is 26): a box
+                // that tall takes in whatever sits under the text, and the weight gate counts that as ink (#1116).
+                val baseline = oy + layout.getLineBaseline(line)
+                val r = Rect(
+                    lineLeft.toInt(), kotlin.math.floor(baseline - kotlin.math.ceil(-fm.ascent)).toInt(),
+                    kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(baseline + kotlin.math.ceil(fm.descent)).toInt(),
+                )
                 box = box?.apply { union(r) } ?: r
             }
         }
@@ -264,11 +274,14 @@ object VitroDump {
                 val (v, section) = pair
                 val at = screen(v)
                 // A card in an island is drawn by its own web page (GeckoView inside Vitro): its texts aren't views.
-                val island = all(v).any { it.javaClass.simpleName == "WebIslandCardView" }
+                val islands = all(v).filterIsInstance<WebIslandCardView>().toList()
+                val island = islands.isNotEmpty()
+                // Each island page's slot id, which its report to the run names (DeviceParityRun.waitForIslands).
+                val islandIds = JSONArray().also { a -> islands.mapNotNull { it.islandSlotId }.forEach { a.put(it) } }
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
-                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island)
+                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island).put("islandIds", islandIds)
                     .apply { columns[v]?.let { put("column", it) } })
-                val runs = drawnTexts(v).mapNotNull { d -> run(d, i, density)?.let { d.view to it } }
+                val runs = drawnTexts(v).mapNotNull { d -> run(d, v, i, density)?.let { d.view to it } }
                 val under = covered(runs)
                 runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).

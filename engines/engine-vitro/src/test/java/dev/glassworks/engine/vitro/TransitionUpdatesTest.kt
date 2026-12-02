@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.MushroomHumidifierCardView
+import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,6 +93,34 @@ class TransitionUpdatesTest {
 
     private fun light(state: String = "on") =
         EntityState("light.kitchen", state, mapOf("friendly_name" to "Kitchen", "brightness" to 166))
+
+    @Test fun aChipWhoseEntityGoesRendersNothingButKeepsItsGapInTheRow() {
+        store.putLocal(light())
+        store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio")))
+        answered("light.kitchen", "switch.patio")
+        val chips = dev.glassworks.engine.vitro.cards.MushroomChipsCardView(ctx, card(
+            """{"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": "light.kitchen"}, {"type": "entity", "entity": "switch.patio"}]}""",
+        ))
+        fun lay() {
+            chips.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            chips.layout(0, 0, chips.measuredWidth, chips.measuredHeight)
+        }
+        lay()
+        val (first, second) = (0 until chips.childCount).map { chips.getChildAt(it) }
+        assertEquals(0, first.left)
+        remove("light.kitchen")
+        lay()
+        // Mushroom's chip renders `nothing`, its element stays a flex item: 0 x 0, the row's 8 px gap after it.
+        assertEquals(View.INVISIBLE, first.visibility)
+        assertEquals(0, first.width)
+        assertEquals(Math.round(8 * activity.resources.displayMetrics.density), second.left)
+        // Back: the chip draws again where it was.
+        store.putLocal(light())
+        idle()
+        lay()
+        assertEquals(View.VISIBLE, first.visibility)
+        assertEquals(0, first.left)
+    }
 
     @Test fun aButtonBuiltWithItsEntityWarnsOnceHaRemovesItAndComesBackWithIt() {
         answered("light.kitchen")
@@ -198,6 +228,60 @@ class TransitionUpdatesTest {
         assertTrue("the icon's own toggle is back", card.iconView.isClickable)
         card.iconView.performClick()
         assertEquals(listOf("humidifier.toggle"), calls)
+    }
+
+    @Test fun aButtonRowKeepsWhatItDrewWhenItsEntityGoes() {
+        answered("light.kitchen")
+        store.putLocal(light())
+        val entities = EntitiesCardView(ctx, card("""{"type": "entities", "entities": [{"type": "button", "entity": "light.kitchen"}]}"""))
+        idle()
+        fun icon() = all(entities).filterIsInstance<MdiIconView>().single { it.shownIn(entities) }
+        val before = icon().icon
+        assertEquals(listOf("Kitchen", "Run"), texts(entities))
+
+        remove("light.kitchen")
+        // hui-button-row's `hass` isn't reactive: HA never renders the row again, so the icon (the bulb) and the name
+        // stay (t-row-button-added-to-removed). Its button still shows.
+        assertEquals(before, icon().icon)
+        assertEquals(listOf("Kitchen", "Run"), texts(entities))
+
+        store.putLocal(light())
+        idle()
+        assertEquals(before, icon().icon)
+        assertEquals(listOf("Kitchen", "Run"), texts(entities))
+    }
+
+    @Test fun aPictureGlanceIconWarnsInsteadOfDrawingTheDefaultIconWhileItsEntityIsGone() {
+        answered("light.kitchen", "switch.patio")
+        store.putLocal(light())
+        store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio")))
+        val glance = PictureCardView(ctx, card("""{"type": "picture-glance", "image": "/local/floor.png", "entities": ["light.kitchen", "switch.patio"]}"""))
+        idle()
+        val icons = all(glance).filterIsInstance<MdiIconView>().filter { it.shownIn(glance) }
+        assertEquals(2, icons.size)
+        val bulb = icons[0].icon
+        assertTrue(bulb != "mdi:alert-outline")
+        // The icon is tappable: the light toggles.
+        (icons[0].parent as View).performClick()
+        assertEquals(listOf("light.toggle"), calls)
+
+        calls.clear()
+        remove("light.kitchen")
+        // `_renderEntity`: hui-warning-element (mdi:alert-outline, no action) for an entity HA doesn't have, not the
+        // default icon HA's state icon would pick for no state (t-picture-glance-added-to-removed).
+        assertEquals("mdi:alert-outline", icons[0].icon)
+        (icons[0].parent as View).performClick()
+        assertTrue("no call while the warning shows: $calls", calls.isEmpty())
+        // At the row's top, not centered in the 40 px button (the neighbour's icon stays centered).
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, (icons[0].layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
+        assertEquals(android.view.Gravity.CENTER, (icons[1].layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
+
+        store.putLocal(light())
+        idle()
+        assertEquals(bulb, icons[0].icon)
+        assertEquals(android.view.Gravity.CENTER, (icons[0].layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
+        (icons[0].parent as View).performClick()
+        assertEquals(listOf("light.toggle"), calls)
     }
 
     @Test fun aPictureElementTakesNoTapOrHoldWhileItsEntityIsMissing() {

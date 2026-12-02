@@ -14,8 +14,9 @@
 #                                [--compare-only] [--no-compare] [--update-known | --prune-known] [--affected FILE]
 #
 # --update-known: rewrites device-known.json from this run (DeviceParityReportTest, -PvitroDeviceKnownUpdate): keeps
-# every entry's issue, drops what matches now, and adds new differences without one (the gate fails on those until
-# report_issues.py --write-device-known links them).
+# every entry's issue, drops what matches now, and adds new differences without one, which backfill_known.py then
+# numbers from the open issues' markers (the gate fails on a check with none until one is linked: also
+# report_issues.py --write-device-known).
 # --prune-known: drops only the stale checks from device-known.json, the ones this run passes by a clear margin
 # (-PvitroDeviceKnownPrune), and the entries left with none; adds nothing.
 # --affected FILE: the cases a pull request can affect, one per line (affected.py's): a stale check of one of them fails
@@ -69,4 +70,10 @@ if [ "$compare" = 1 ]; then
     props+=("-PvitroDeviceAffected=$affected")
   fi
   "${gradle[@]}" :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' "${props[@]}"
+  if [ "$known" = 1 ]; then
+    # The new checks name no issue yet: number them from the open issues' markers (reads GitHub; best effort, so a
+    # desk without gh or a network leaves them for report_issues.py --write-device-known).
+    python3 "$here/backfill_known.py" --reports "$repo/engines/engine-vitro/build/reports/vitro-parity-device" ||
+      echo "device.sh: couldn't number the new checks; run tools/vitro-parity/backfill_known.py later" >&2
+  fi
 fi

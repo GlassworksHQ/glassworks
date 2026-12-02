@@ -67,7 +67,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private val stateIcon = MdiIconView(ctx.context)
     private val nameView = label(14f, Inter.REGULAR)
     private val moreIcon = MdiIconView(ctx.context)
-    private val more = button(moreIcon, 48f, 24f).apply { contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info") }
+    private val more = button(moreIcon, MORE_CSS, MORE_ICON_CSS).apply { contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info") }
     // `.media-info`: `text-overflow: ellipsis; white-space: nowrap; overflow: hidden` (hui-media-control-card.ts:804-808),
     // the title in hui-marquee's `.marquee-inner` (`text-overflow: ellipsis; overflow: hidden`, hui-marquee.ts:70-76).
     private val titleView = label(16.8f, Inter.REGULAR, cut = true)
@@ -75,10 +75,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private val mediaInfo = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val start = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val end = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val titleControls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL }
+    private val titleControls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private val progress = MediaProgressBar()
-    private val lower = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val lower = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
 
     private var last: EntityState? = null
@@ -88,6 +88,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private var colors: ArtworkColors.Result? = null
     private var placeholder: Bitmap? = null
     private var ticking = false
+    private var moreNarrow: Boolean? = null
 
     private val progressTick = object : Runnable {
         override fun run() {
@@ -130,7 +131,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
         titleControls.setPadding(0, ctx.px(16f), 0, 0)
         titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
-        controls.addView(start, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        // `.controls > .start { flex-grow: 1 }`: a flex item can't shrink under its buttons (`min-width: auto`), so in
+        // a row too narrow for them and the end buttons (a 150 px idle player: 44 + 56 + 44 in 130 px) the end buttons
+        // overflow the row's edge. A weighted LinearLayout child would shrink instead; the filler takes the spare room.
+        controls.addView(start, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        controls.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
         controls.addView(end, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         // `.controls { margin-inline-start: -12px }`: the first button's ripple lines up its icon with the name, 12 px
         // into the player's 16 px padding, where nothing clips it in HA. Laid out here as the player's start padding
@@ -142,7 +147,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.more-info { position: absolute; top: 4px; inset-inline-end: 4px }`. Added before the player, so TalkBack
         // reads it in HA's order (top row first); the player's rows take no touches, so taps still reach it.
-        addView(more, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END).apply {
+        addView(more, LayoutParams(ctx.px(MORE_CSS), ctx.px(MORE_CSS), Gravity.TOP or Gravity.END).apply {
             topMargin = ctx.px(4f); rightMargin = ctx.px(4f)
         })
         addView(player, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -224,6 +229,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             lineBox(ctx, nameView, 14f, 1.6f)
         }
         moreIcon.setIcon("mdi:dots-vertical", fg)
+        sizeMoreInfo(narrow && !veryNarrow)
 
         val buttons = if (s != null && !unavailableLook) cardControls(s, HaRelease.is202612(ctx.haConfig())) else null
         val showControls = !unavailableLook && buttons != null &&
@@ -296,6 +302,22 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         contentDescription = listOfNotNull(nameView.text?.toString(), title, description.ifEmpty { null }).joinToString(", ")
     }
 
+    /**
+     * `.narrow ha-icon-button { --ha-icon-button-size: 40px; --mdc-icon-size: 28px }` reaches every icon button in the
+     * player, the More info button too (an absolutely placed box: `top: 4px; inset-inline-end: 4px`, so a 40 px one
+     * puts its 28 px dots 4 px higher and 2 px further right than the 48 px button's 24 px dots). A very narrow card
+     * isn't `.narrow` (`narrow && !veryNarrow`), and keeps the 48 px button.
+     */
+    private fun sizeMoreInfo(narrowButtons: Boolean) {
+        if (moreNarrow == narrowButtons) return
+        moreNarrow = narrowButtons
+        val size = if (narrowButtons) MORE_NARROW_CSS else MORE_CSS
+        val icon = if (narrowButtons) MORE_NARROW_ICON_CSS else MORE_ICON_CSS
+        more.layoutParams = (more.layoutParams as LayoutParams).apply { width = ctx.px(size); height = ctx.px(size) }
+        moreIcon.layoutParams = (moreIcon.layoutParams as LayoutParams).apply { width = ctx.px(icon); height = ctx.px(icon) }
+        applyHaRipple(more, size / 2f * ctx.dp, ctx.theme.dark)
+    }
+
     private fun groupBadge(count: Int): TextView = label(12f, Inter.REGULAR).apply {
         text = count.toString()
         gravity = Gravity.CENTER
@@ -320,7 +342,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             colors = null
             return
         }
-        ctx.loadImage(url, this) { bmp ->
+        ctx.loadImage(url, this, fullColor = true) { bmp ->
             if (bmp == null || imageUrl != url) return@loadImage
             EXTRACTOR.execute {
                 val result = runCatching { ArtworkColors.extract(bmp) }.getOrNull()
@@ -595,6 +617,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     companion object {
         /** `.controls { margin-inline-start: -12px }`: how far the controls reach left of the player's other rows. */
         private const val CONTROLS_REACH_CSS = 12f
+        /** The More info `ha-icon-button`: 48 px with a 24 px icon, 40 px with a 28 px one in a `.narrow` player. */
+        internal const val MORE_CSS = 48f
+        internal const val MORE_ICON_CSS = 24f
+        internal const val MORE_NARROW_CSS = 40f
+        internal const val MORE_NARROW_ICON_CSS = 28f
         /** hui-marquee's height: 1em of its 1.2em (16.8 px) font. */
         private const val MARQUEE_CSS = 20.16f
         /** The artist line's: HA's 1.6 line height at 14 px. */
@@ -755,26 +782,18 @@ object ArtworkColors {
 
     /**
      * node-vibrant's `quality: 5`: a canvas a fifth the size (its width and height truncated) with the picture drawn
-     * scaled into it. Chrome draws that through mipmaps: halved with a 2x2 box until the next halving would go under
-     * the target, then bilinear. Done here on the pixels, the same on every device. The background color this feeds
-     * is robust to the resampling; the foreground can land on a neighboring swatch when two are nearly tied.
+     * scaled into it (`drawImage(img, 0, 0, w, h)`). GeckoView, the engine HA's page runs in next to Vitro, draws that
+     * with plain bilinear sampling and no mipmaps (`DrawTargetSkia::DrawSurface`: `SkSamplingOptions(kLinear)`): each
+     * pixel of the small canvas reads the 2x2 source pixels around its center, the rest of the picture unread. At a
+     * whole fifth that's one source pixel (5x + 2). Done here on the pixels, the same on every device.
+     *
+     * Chrome halves through mipmaps first, which reads every pixel. On the corpus's album cover the three biggest
+     * swatches are near-tied (dark purple, mauve, orange): Chrome's average and Gecko's sample put a different one
+     * first, so this has to be Gecko's to draw HA's dark purple behind gold where GeckoView's HA does.
      */
-    internal fun downscale(argb: IntArray, width: Int, height: Int): Triple<IntArray, Int, Int> {
-        val tw = max(1, (width * 0.2).toInt())
-        val th = max(1, (height * 0.2).toInt())
-        var px = argb
-        var w = width
-        var h = height
-        while (w / 2 >= tw && h / 2 >= th) {
-            val nw = w / 2
-            val nh = h / 2
-            val out = IntArray(nw * nh)
-            for (y in 0 until nh) for (x in 0 until nw) {
-                val i = 2 * y * w + 2 * x
-                out[y * nw + x] = average4(px[i], px[i + 1], px[i + w], px[i + w + 1])
-            }
-            px = out; w = nw; h = nh
-        }
+    internal fun downscale(px: IntArray, w: Int, h: Int): Triple<IntArray, Int, Int> {
+        val tw = max(1, (w * 0.2).toInt())
+        val th = max(1, (h * 0.2).toInt())
         if (w == tw && h == th) return Triple(px, tw, th)
         val out = IntArray(tw * th)
         for (y in 0 until th) {
@@ -787,11 +806,6 @@ object ArtworkColors {
             }
         }
         return Triple(out, tw, th)
-    }
-
-    private fun average4(a: Int, b: Int, c: Int, d: Int): Int {
-        fun ch(shift: Int) = (((a ushr shift) and 0xFF) + ((b ushr shift) and 0xFF) + ((c ushr shift) and 0xFF) + ((d ushr shift) and 0xFF) + 2) / 4
-        return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     private fun bilinear(a: Int, b: Int, c: Int, d: Int, fx: Double, fy: Double): Int {

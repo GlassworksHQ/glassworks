@@ -33,6 +33,16 @@
   };
   const dark = keep("gw_dark") !== "0";
   const control = keep("gw_control");
+  // Vitro's island pages (WebIslandCardView's, on Vitro's own island server, also 127.0.0.1) report where they are
+  // with their card to the run's control server, which an island page's address doesn't name: HA's page keeps it in
+  // the extension's storage, and the web side of every screen draws before its Vitro side.
+  const island = /\/__vitro\/island\/([A-Za-z0-9]+)$/.exec(location.pathname);
+  if (control && !island) browser.storage.local.set({ gw_control: control }).catch(() => {});
+  if (island) {
+    browser.storage.local.get("gw_control").then((got) => {
+      if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
+    }, () => {});
+  }
   // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
   const lang = keep("gw_lang");
   const origin = location.origin;
@@ -147,6 +157,20 @@
         ha.dispatchEvent(new CustomEvent('settheme', { detail: { theme: 'default', dark: ${dark} }, bubbles: true, composed: true }));
       }
     }, 100);
+    // HA's Roboto, loaded before HA's code can draw a chart. HA's \`@font-face\` rules (src/resources/roboto.ts) ask for
+    // \`local()\` Roboto and then their woff2, and a face loads when something first uses it, so a canvas drawn in the
+    // meantime takes the next family of "Roboto, Noto, sans-serif": the system Roboto by name, which GeckoView puts a
+    // label's middle baseline 0.2 of a device pixel higher than the web font does (the same chart on one page drew its
+    // y labels by one rule or the other, run 46832386994). Faces added here come after the page's own, with the same
+    // sources, so they're the ones every Roboto text and canvas takes, and they load now.
+    try {
+      const faces = [[100, 'Thin'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [700, 'Bold'], [900, 'Black']];
+      for (const [weight, name] of faces) {
+        const face = new FontFace('Roboto', 'local("Roboto ' + name + '"), local("Roboto-' + name + '"), url(' + origin + '/static/fonts/roboto/Roboto-' + name + '.woff2) format("woff2")', { weight: String(weight), style: 'normal' });
+        document.fonts.add(face);
+        face.load().catch(() => {});
+      }
+    } catch (e) {}
     const control = ${JSON.stringify(control)};
     if (!control) return;
     // Inter, as Vitro bundles it, for a theme that names it (device.mjs serves the pinned file): Android has no
@@ -173,8 +197,64 @@
       busy = false;
     }, 300);
   })();`;
-  const s = document.createElement("script");
-  s.textContent = boot;
-  (document.head || document.documentElement).appendChild(s);
-  s.remove();
+  inject(boot);
+
+  /** Runs [src] in the page's own world, where its elements' properties (Lit's, the island's) are readable. */
+  function inject(src) {
+    const s = document.createElement("script");
+    s.textContent = src;
+    (document.head || document.documentElement).appendChild(s);
+    s.remove();
+  }
+
+  /**
+   * An island page's report, in its own world: where its card is (the page's `window.__vitroIsland`: settled, or HA's
+   * error card, a script still on its way, a card handed to HA's frontend), its stand-in icons still loading (an
+   * `ha-icon` naming an MDI icon whose `ha-svg-icon` has no path yet: the page fetches each from Vitro's island
+   * server after the card has drawn, so a card shows its shape without its icon meanwhile, and can hold still like
+   * that between two screenshots), Lit updates queued and elements not defined yet. Posted to the control server
+   * (POST /island/state) when it changes, and every 2 s; DeviceParityRun waits on it (waitForIslands).
+   */
+  function islandReport(controlUrl, id) {
+    return `(() => {
+    const control = ${JSON.stringify(controlUrl)};
+    const id = ${JSON.stringify(id)};
+    const MDI = ['mdi', 'hass', 'hassio', 'hademo'];
+    let sent = '';
+    let sentAt = 0;
+    let busy = false;
+    const state = () => {
+      const all = [];
+      const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+      walk(document);
+      const iconsPending = all.filter((e) => {
+        if (e.localName !== 'ha-icon') return false;
+        const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
+        if (!prefix || !name || !MDI.includes(prefix)) return false;
+        const svg = e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon');
+        return !(svg && svg.path);
+      }).length;
+      const s = window.__vitroIsland;
+      return {
+        card: !!s, settled: !!(s && s.settled), error: !!(s && s.error), waiting: !!(s && s.waiting),
+        needsFrontend: !!(s && s.needsFrontend), iconsPending,
+        updating: all.filter((e) => e.isUpdatePending === true).length,
+        undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
+      };
+    };
+    setInterval(async () => {
+      if (busy) return;
+      let now;
+      try { now = JSON.stringify(state()); } catch (e) { return; }
+      if (now === sent && performance.now() - sentAt < 2000) return;
+      busy = true;
+      try {
+        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: JSON.parse(now) }), headers: { 'Content-Type': 'text/plain' } });
+        sent = now;
+        sentAt = performance.now();
+      } catch (e) { /* the run's server is between batches */ }
+      busy = false;
+    }, 400);
+  })();`;
+  }
 })();

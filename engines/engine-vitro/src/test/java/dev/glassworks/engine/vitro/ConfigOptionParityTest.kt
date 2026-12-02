@@ -332,12 +332,30 @@ class ConfigOptionParityTest {
     // --- alert vertical and pulse (#1050) ---
 
     @Test
-    fun aVerticalAlertIsAsTallAsItsContentAtTheTopOfItsCell() {
+    fun aVerticalAlertsCardIsAsTallAsItsContentAtTheTopOfItsCellWhichItsHostFills() {
         val a = AlertCardView(ctx(), card("""{"type": "alert", "entity": "binary_sensor.back_door", "vertical": true}"""))
         a.measureAt(px(a, 246f), px(a, 120f))
-        // hui-alert-card's `display: block` host: 10 + 36 + 10 + 22.4 + 14.4 + 10 px, not the cell's 120.
-        assertTrue("${a.measuredHeight}", a.measuredHeight < px(a, 120f))
-        assertEquals(px(a, 102.8f).toFloat(), a.measuredHeight.toFloat(), 2f)
+        // hui-alert-card's `display: block` host fills its 120 px cell (the slot HA's page reports), and the `ha-card` in it is
+        // as tall as its content: 10 + 36 + 10 + 22.4 + 14.4 + 10 px.
+        assertEquals(px(a, 120f), a.measuredHeight)
+        assertTrue("${a.cardBoxHeight}", a.cardBoxHeight < px(a, 120f))
+        assertEquals(px(a, 102.8f).toFloat(), a.cardBoxHeight.toFloat(), 2f)
+        a.layout(0, 0, a.measuredWidth, a.measuredHeight)
+        a.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(a.measuredWidth, a.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)))
+        // Its surface, border and shadow are the card's, not the host's.
+        assertEquals(a.cardBoxHeight, a.background.bounds.height())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun anAlertsInfoIsAPixelWiderThanTheCardsContentLeavesIt() {
+        // 150 px at 1.5x is 225 px; the 1 px border GeckoView draws (1.5 floored) leaves ha-tile-container's `margin:
+        // calc(-1 * var(--ha-card-border-width, 1px))` of 1.5 px running half a px past each edge, snapped to a px past the far
+        // one: the container is 226 px wide, so the info is 226 - 30 (padding) - 54 (icon) - 15 (gap) = 127 px where the card's
+        // content alone would leave 126. HA's page shows "Locked · 3 hr.…" there, and "Locked · 3 hr…" at 126.
+        val a = AlertCardView(ctx(), card("""{"type": "alert", "entity": "binary_sensor.back_door"}"""))
+        a.measureAt(225, px(a, 56f))
+        val secondary = all(a).filterIsInstance<TextView>().last()
+        assertEquals(127, secondary.width)
     }
 
     @Test

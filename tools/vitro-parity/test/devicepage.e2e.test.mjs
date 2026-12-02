@@ -80,6 +80,26 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes a raw state", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's `.primary-text:first-letter { text-transform: capitalize }` on a span its flex row blockifies; an inline
+    // span with the same rule (no first letter: not a block container); a block whose first letter is in an inline
+    // child, and the text after it (not its first).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}</style>
+      <masonry-layout><hui-card><div><div class="row"><span class="f">off</span></div><div><span class="f">on</span></div>
+      <div class="f"><b>idle</b> then on</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const read = r.texts.map((t) => t.visible);
+    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on']);
+    assert.equal(r.texts[0].text, 'Off');
+  } finally {
+    await browser.close();
+  }
+});
+
 test('visible text: cut on any overflow, only on its own block\'s lines, and read once where drawn twice', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -270,6 +290,47 @@ test("loaded: HA's view drawn, with or without cards", { skip: !run && 'GW_VITRO
   }
 });
 
+test("iconsPending: an ha-icon with no path yet, and an ha-state-icon still waiting on HA's icon data", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<ha-state-icon id="s"></ha-state-icon><ha-state-icon id="none"></ha-state-icon>');
+    // HA's ha-state-icon (frontend 20261125.1) with a state and no icon of its own: rendered, and nothing in its
+    // shadow root while its icon task runs. One with no state draws nothing for good: not pending.
+    await page.evaluate(() => {
+      const s = document.getElementById('s');
+      s.stateObj = { entity_id: 'alarm_control_panel.house', state: 'disarmed', attributes: {} };
+      s.hasUpdated = true;
+      s.attachShadow({ mode: 'open' });
+      const none = document.getElementById('none');
+      none.hasUpdated = true;
+      none.attachShadow({ mode: 'open' });
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 1);
+    // The task resolved: its ha-icon is in, and that ha-icon's path isn't yet.
+    await page.evaluate(() => {
+      const icon = document.createElement('ha-icon');
+      icon.icon = 'mdi:shield-off';
+      icon.attachShadow({ mode: 'open' }).appendChild(document.createElement('ha-svg-icon'));
+      document.getElementById('s').shadowRoot.appendChild(icon);
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 1);
+    // The path is in: nothing pending.
+    await page.evaluate(() => { document.querySelector('#s').shadowRoot.querySelector('ha-icon').shadowRoot.querySelector('ha-svg-icon').path = 'M0 0'; });
+    assert.equal((await page.evaluate(probe)).iconsPending, 0);
+    // The fallback HA draws with no icon data: an ha-svg-icon straight in the shadow root.
+    await page.evaluate(() => {
+      const s = document.getElementById('s');
+      s.shadowRoot.replaceChildren(document.createElement('ha-svg-icon'));
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("mediaPending: a media control card's measure against the card it draws", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -320,3 +381,55 @@ test("slots: a text belongs to the cell that holds it, wherever it starts", { sk
   }
 });
 
+
+test('visible text: a negative letter-spacing leaves the glyph its box, not the shortened advance', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // markdown-cardmod's `h1 { font-size: 56px; letter-spacing: -0.02em }`, with one run spaced the other way: each
+    // character's range is its advance plus the spacing, so under -0.04em the last glyph ends 2.24 px past its range.
+    await page.setContent(`<style>body{margin:0;font:56px/1 sans-serif}.n{letter-spacing:-0.04em}.p{letter-spacing:0.04em}</style>
+      <masonry-layout><hui-card><div><div class="n">21.4</div><div class="p">21.4</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [neg, pos] = r.texts;
+    const last = await page.evaluate(() => {
+      const out = {};
+      for (const k of ['n', 'p']) {
+        const t = document.querySelector(`.${k}`).firstChild;
+        const rg = document.createRange();
+        rg.setStart(t, t.textContent.length - 1);
+        rg.setEnd(t, t.textContent.length);
+        out[k] = rg.getBoundingClientRect().right;
+      }
+      return out;
+    });
+    const spacing = 56 * 0.04;
+    assert.ok(Math.abs(neg.box.x + neg.box.w - (last.n + spacing)) < 0.05, `${neg.box.x + neg.box.w} against ${last.n + spacing}`);
+    // A positive spacing adds to the range, which already holds the glyph: the box is as it was.
+    assert.ok(Math.abs(pos.box.x + pos.box.w - last.p) < 0.05, `${pos.box.x + pos.box.w} against ${last.p}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: `overflow` clips a block host and not an inline one', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's `#states > div > * { overflow: clip visible }` on an entity row's host: `hui-input-number-entity-row` is
+    // `display: block` and clips at its box; `hui-sensor-entity-row` and the script, scene and lock rows have no
+    // `:host { display }`, stay inline, and `overflow` doesn't apply to them: their state and button run past the card's
+    // padding (the device run draws "Unavailable" and "Activate" whole, a clip would read "Unavaila" and "Activa").
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.row{width:60px}.row > *{overflow:clip visible}.block{display:block}</style>
+      <masonry-layout><hui-card><div class="row"><span class="inline"><span style="white-space:nowrap">Unavailable state</span></span></div>
+      <div class="row"><div class="block"><span style="white-space:nowrap">Unavailable state</span></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inline, block] = r.texts;
+    assert.equal(inline.visible, 'Unavailable state');
+    assert.ok(block.visible.length < 'Unavailable state'.length, block.visible);
+  } finally {
+    await browser.close();
+  }
+});

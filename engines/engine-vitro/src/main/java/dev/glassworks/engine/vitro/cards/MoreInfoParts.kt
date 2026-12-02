@@ -189,7 +189,7 @@ internal fun selectMenuFill(ctx: VitroCardContext): GradientDrawable = GradientD
 /**
  * `ha-control-select-menu` (no arrow): a 48 px row with `--ha-border-radius-lg` corners on `--disabled-color` at 20 %,
  * padded 6 × 10 px, its 20 px icon, then the label (12 px) over the selected option's label (14 px), 10 px apart. The
- * fill draws over the icon and the text, as HA's `.select-anchor::before` does ([HaSelectMenuBox]). A tap lists the
+ * fill draws over the text, as HA's `.select-anchor::before` does, and the icon over the fill ([HaSelectMenuBox]). A tap lists the
  * options ([PopupMenu], as HA's dropdown lists them), the selected one checked; picking one calls [onPick].
  */
 internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) :

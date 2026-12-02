@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.ui.Inter
@@ -269,7 +270,11 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             clipChildren = false
             clipToPadding = false
         }
-        shape.addView(shapeIcon, FrameLayout.LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
+        // `--icon-symbol-size: 0.667em` of the shape's 36 px font size (`utils/theme.ts`, `shared/shape-icon.ts`'s
+        // `.shape { font-size: var(--icon-size) }`): a 24 px symbol, as GeckoView draws it (device parity run: a
+        // 30 device px bulb in HA, 27 at 22 px).
+        val symbol = ctx.px(36f * 0.667f)
+        shape.addView(shapeIcon, FrameLayout.LayoutParams(symbol, symbol, Gravity.CENTER))
         shape.addView(shapePicture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         shape.clipToOutline = true
         val texts = LinearLayout(ctx.context).apply {
@@ -496,9 +501,17 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** Draws the state: the shape, [secondary] and the controls. */
     protected abstract fun render(s: EntityState?)
 
-    /** Tints the shape icon: [color] at full strength on a 20% disc while [active], muted otherwise. */
+    /**
+     * Tints the shape icon: [color] at full strength on a 20% disc while [active], else Mushroom's `.shape.disabled`
+     * ([setShapeDisabled]): every card's `renderIcon` sets `.disabled=${!active}` (`isActive`, `isAvailable` for
+     * the lock), whose `--icon-color-disabled` and `--shape-color-disabled` no inline color reaches.
+     */
     protected fun setShape(iconName: String, color: Int, active: Boolean) {
-        val tint = if (active) color else ctx.theme.secondaryTextColor
+        if (!active) {
+            setShapeDisabled(iconName)
+            return
+        }
+        val tint = color
         shapeIcon.setIcon(config.icon ?: iconName, tint)
         val radius = mushIconRadiusPx(ctx)
         shape.background = GradientDrawable().apply {
@@ -508,7 +521,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             } else {
                 shape = GradientDrawable.OVAL
             }
-            setColor(CardSurface.withAlpha(tint, if (active) 0.2f else 0.08f))
+            setColor(CardSurface.withAlpha(tint, 0.2f))
         }
     }
 
@@ -888,7 +901,8 @@ class MushroomLockCardView(ctx: VitroCardContext, config: CardConfig) : Mushroom
             "locking", "unlocking", "opening" -> iconOr("mdi:lock-clock", "mdi:lock") to PENDING_ORANGE
             else -> "mdi:lock" to ctx.theme.secondaryTextColor
         }
-        setShape(icon, color, s != null && !s.isUnavailable)
+        // lock-card.ts `renderIcon`: `.disabled=${!isAvailable(stateObj)}`, an unknown lock included.
+        setShape(icon, color, s != null && s.state != "unavailable")
         setSecondary(s?.let { titleCase(it.state) } ?: "…")
         val supportsOpen = ((s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and 1 != 0
         lockButton.visibility = if (state == "locked" || state == "locking") GONE else VISIBLE
@@ -1831,7 +1845,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val iconColor: Int? = if (iconColorSet) mushroomRgbColor(ctx, config.raw.optString("icon_color")) else null
     // ha-control-select-menu: --control-select-menu-background-color (the disabled color) at 20%, the value 14 px
     // regular 20 px in, a 20 px arrow 10 px from the end, both in the text color.
-    // The fill draws over the value and the arrow, as HA's `.select-anchor:before` does ([HaSelectMenuBox]).
+    // The fill draws over the value, as HA's `.select-anchor:before` does, and the arrow over the fill ([HaSelectMenuBox]).
     // ha-control-select-menu's value (`overflow: hidden; text-overflow: ellipsis`): in a narrow horizontal card, where no
     // letter fits before the ellipsis, GeckoView cuts the first letters at the box ("Ec"), not a lone "…" ([CutNameText]).
     private val current = label(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
@@ -1889,10 +1903,13 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     override fun render(s: EntityState?) {
         // `--rgb-state-entity`: Mushroom's blue. The state shows under the name as well as in the dropdown.
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:format-list-bulleted"
-        setShape(icon, BLUE, s != null && !s.isUnavailable)
-        // `icon_color` styles mushroom-shape-icon inline, over its own `disabled` look: the icon in the color, its disc
-        // at 20 %. A color `rgb(...)` can't read drops both: the icon inherits the text color, and the disc is clear.
-        if (iconColorSet) setShapeColor(iconColor)
+        // select-card.ts `renderIcon`: `.disabled=${!isActive(stateObj)}` (unavailable, unknown or off).
+        val active = s != null && !s.isUnavailable && s.state != "off"
+        setShape(icon, BLUE, active)
+        // `icon_color` styles mushroom-shape-icon inline (`--icon-color`, `--shape-color`): the icon in the color, its
+        // disc at 20 %. A color `rgb(...)` can't read drops both: the icon inherits the text color, and the disc is
+        // clear. `.shape.disabled` reads `--icon-color-disabled` and `--shape-color-disabled`, which it doesn't set.
+        if (iconColorSet && active) setShapeColor(iconColor)
         // `icon_type: entity-picture`: the entity's picture (`entity_picture_local`, else `entity_picture`) in a
         // mushroom-shape-avatar instead of the icon, when it has one.
         if (appearance.iconType == "entity-picture") {
@@ -2599,7 +2616,7 @@ class LayoutCardView(
     private val config: CardConfig,
     private val build: CardBuilder,
     widthDp: Int = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt(),
-) : LinearLayout(ctx.context) {
+) : LinearLayout(ctx.context), SpillsPastEdges {
     /** Each built row (grid) or column (horizontal / vertical layouts), for tests. */
     val tracks = ArrayList<LinearLayout>()
 
@@ -2611,7 +2628,8 @@ class LayoutCardView(
      * measured exactly sizes such a row by its fixed-height children only and would shrink the card to them.
      */
     class GridRow(context: Context) : LinearLayout(context) {
-        init { orientation = HORIZONTAL }
+        // CSS `overflow: visible`: a track wider than the grid (a `1fr` column holding a card's min-content) paints past it.
+        init { orientation = HORIZONTAL; clipChildren = false; clipToPadding = false }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -2674,6 +2692,10 @@ class LayoutCardView(
 
     init {
         orientation = VERTICAL
+        // layout-card's grid and columns are plain boxes with `overflow: visible`: a track or column wider than the card
+        // (a `1fr` track at its cards' min-content, a column of `width: 200` in 150 px) draws past the card's edges.
+        clipChildren = false
+        clipToPadding = false
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
         val layout = mergedLayout(config.raw.optJSONObject("layout") ?: JSONObject(), widthDp)
         val gap = parseGap(layout) ?: ctx.theme.cardGapDp
@@ -2710,7 +2732,7 @@ class LayoutCardView(
                 maxCols = layout.optInt("max_cols", 4).coerceIn(1, 12)
                 minHeight = layout.optInt("min_height", 5)
                 for (c in config.childCards) columnCards += c to (if (isBreak(c)) null else build(c))
-                columnRow = LinearLayout(ctx.context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL }
+                columnRow = LinearLayout(ctx.context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
                 addView(columnRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
@@ -2802,7 +2824,7 @@ class LayoutCardView(
         tracks.clear()
         val edge = kotlin.math.max(columnMargin[0], columnMargin[2])
         for (views in used) {
-            val col = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+            val col = LinearLayout(ctx.context).apply { orientation = VERTICAL; clipChildren = false; clipToPadding = false }
             // Pinned slots ([PinnedSlot]) take no space: they go in with no size and no margins (so they attach and
             // detach with the column, and their visibility listener with them), and a slot's margins count only at
             // the edges, on the first and last card.

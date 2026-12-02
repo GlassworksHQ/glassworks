@@ -30,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -854,6 +855,27 @@ class CardModAndOverlayTest {
             as dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)
         val oneRow = lp.fixedHeight!!
         assertTrue("two rows: $oneRow", oneRow > (100 * activity.resources.displayMetrics.density).toInt())
+    }
+
+    @Test
+    fun anEntityHaSaidItDoesntHaveIsNoGuessAndItsArrivalDoesntBuildTheViewAgain() {
+        // HA answered for both lights and has no light.dimmer: the build knows it's missing, it doesn't guess. When HA
+        // adds it later, the cards take it in place (a hass update), and nothing else on the view is drawn fresh.
+        val store = EntityStore()
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.switch_only", "on", mapOf("supported_color_modes" to listOf("onoff"))))
+        store.markSnapshot(setOf("light.switch_only", "light.dimmer"))
+        val vv = vitroView(store, MUSHROOM_LIGHTS)
+        activity.setContentView(vv)
+        ShadowLooper.idleMainLooper()
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        fun cards() = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.CardSurface>().filter { it.isShown }
+        val before = cards()
+        assertTrue(before.isNotEmpty())
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.dimmer", "on", mapOf("supported_color_modes" to listOf("brightness"), "brightness" to 128)))
+        ShadowLooper.idleMainLooper()
+        val after = cards()
+        assertEquals(before.size, after.size)
+        before.zip(after).forEach { (b, a) -> assertSame("the same card, updated in place", b, a) }
     }
 
     @Test

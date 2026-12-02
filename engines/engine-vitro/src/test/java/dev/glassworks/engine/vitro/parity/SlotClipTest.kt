@@ -1,0 +1,94 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.app.Application
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.device.SlotClip
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * The clip a text is read under on the device run: the clipping ancestors up to its card, with no window in them, as
+ * the web probe reads HA's (device run 46832386994: the last column's tile of a layout-card at 324 px, whose "Reading
+ * Lamp Reading" runs past the canvas's right edge, read "Reading Lam" in Vitro and whole in HA).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SlotClipTest {
+    private val context = RuntimeEnvironment.getApplication()
+
+    private fun box(w: Int, h: Int, clipChildren: Boolean = true) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        this.clipChildren = clipChildren
+        layout(0, 0, w, h)
+    }
+
+    /** A 300 px wide window, a card at x = 250 and a text laid out 200 px wide inside it: 150 px of it is past the window. */
+    private fun spill(windowClips: Boolean, cardClips: Boolean): Triple<View, View, TextView> {
+        val window = FrameLayout(context).apply { clipChildren = windowClips; layout(0, 0, 300, 100) }
+        val card = box(100, 50, clipChildren = cardClips).also { it.layout(250, 0, 350, 50) }
+        val text = TextView(context).apply { text = "Reading Lamp Reading"; layout(0, 0, 200, 20) }
+        window.addView(card, FrameLayout.LayoutParams(100, 50))
+        card.addView(text, LinearLayout.LayoutParams(200, 20))
+        // addView lays nothing out: put the boxes where the test says again.
+        card.layout(250, 0, 350, 50)
+        text.layout(0, 0, 200, 20)
+        return Triple(window, card, text)
+    }
+
+    @Test
+    fun aTextSpillingPastTheWindowIsReadWholeWhenTheCardDoesNotClip() {
+        val (_, card, text) = spill(windowClips = false, cardClips = false)
+        val r = SlotClip.visibleRect(text, card)!!
+        assertEquals("its whole width, in card px (the window isn't a clip, nor the card)", 0 to 200, r.left to r.right)
+        assertEquals(0 to 20, r.top to r.bottom)
+    }
+
+    @Test
+    fun aCardThatClipsItsChildrenCutsAtItsOwnEdge() {
+        // The card is a child of a group that clips children: the card's own bounds clip what it draws (AOSP's rule),
+        // as `overflow: hidden` on the card does in HA.
+        val (_, card, text) = spill(windowClips = true, cardClips = true)
+        val r = SlotClip.visibleRect(text, card)!!
+        assertEquals("cut at the card's 100 px", 0 to 100, r.left to r.right)
+    }
+
+    @Test
+    fun aClipBelowTheCardStillCuts() {
+        val (_, card, _) = spill(windowClips = false, cardClips = false)
+        // A track of 80 px inside the card, which clips its children: the text is read to 80 px as an `overflow: hidden` box.
+        val track = box(80, 20, clipChildren = true)
+        val inner = TextView(context).apply { text = "Reading Lamp Reading"; layout(0, 0, 200, 20) }
+        (card as LinearLayout).addView(track, LinearLayout.LayoutParams(80, 20))
+        track.addView(inner, LinearLayout.LayoutParams(200, 20))
+        track.layout(0, 20, 80, 40)
+        inner.layout(0, 0, 200, 20)
+        // The track's parent (the card) doesn't clip children, so AOSP doesn't clip the track's bounds either: it asks the
+        // parent. Make the card clip, as a layout-card's tile row does inside a tile.
+        card.clipChildren = true
+        val r = SlotClip.visibleRect(inner, card)!!
+        assertEquals("cut at the track", 0 to 80, r.left to r.right)
+    }
+
+    @Test
+    fun aTextOutsideAClipIsNotShown() {
+        val (_, card, _) = spill(windowClips = false, cardClips = true)
+        val off = TextView(context).apply { text = "x"; layout(0, 0, 20, 20) }
+        val track = box(80, 20, clipChildren = true).also { it.layout(0, 0, 80, 20) }
+        (card as LinearLayout).addView(track, LinearLayout.LayoutParams(80, 20))
+        track.addView(off, LinearLayout.LayoutParams(20, 20))
+        off.layout(120, 0, 140, 20)
+        assertNull(SlotClip.visibleRect(off, card))
+    }
+}
