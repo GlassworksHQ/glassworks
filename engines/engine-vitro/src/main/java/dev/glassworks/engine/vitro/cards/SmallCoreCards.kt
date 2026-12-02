@@ -803,7 +803,9 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun render(now: Date) {
         val t = textAt(now)
-        if (dateView.text.toString() != t) dateView.setLineBox(t)
+        // The whole text, not getText(): a wrapped or cut date shows other characters than it holds, and would be set
+        // again (and laid out again) on every render.
+        if (dateView.wholeText.toString() != t) dateView.setLineBox(t)
     }
 
     /**

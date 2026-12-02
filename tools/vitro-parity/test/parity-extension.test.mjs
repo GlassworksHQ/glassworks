@@ -20,8 +20,14 @@ function boot({ control = 'http://127.0.0.1:18444' } = {}) {
     load() { loads.push(this); return Promise.resolve(this); }
   }
   const window = {};
+  const stored = {};
   const context = createContext({
-    window, FontFace, URLSearchParams, JSON, Date, Promise, String, Object, Array, Map, Set, Math, console,
+    window, FontFace,
+    // The extension's storage, which content.js reads and writes; never rejects here.
+    browser: { storage: { local: {
+      set: (v) => { Object.assign(stored, v); return Promise.resolve(); },
+      get: () => Promise.resolve({ ...stored }),
+    } } }, URLSearchParams, JSON, Date, Promise, String, Object, Array, Map, Set, Math, console,
     location: { hostname: '127.0.0.1', origin, search: `?gw_dark=1&gw_control=${encodeURIComponent(control)}`, href: origin + '/' },
     sessionStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
