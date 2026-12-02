@@ -234,6 +234,10 @@ export async function pageProbe(opts, topLevelViewCards) {
   const transformFirstLetter = (t, how) => how ? t.replace(/[\p{L}\p{N}]/u, (c) => how === 'lowercase' ? c.toLowerCase() : c.toUpperCase()) : t;
 
   const texts = [];
+  // The characters each cutting block keeps on its lines, from the text nodes read so far (document order): Gecko's
+  // TextOverflow cuts a line box once, across every node on it, so whether a node's line has a character left before
+  // the "…" depends on the nodes before it on that line too ([onText]).
+  const lineMarks = new Map();
   const onText = (n) => {
     const raw = n.textContent;
     const text = raw.replace(/\s+/g, ' ').trim();
@@ -259,10 +263,16 @@ export async function pageProbe(opts, topLevelViewCards) {
     // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
     // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
     // on that box's lines either: it is only clipped.
-    let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    // The screen is the first clip: the screenshot is the viewport, and Vitro's dump reads each text inside the window
+    // (VitroDump: getGlobalVisibleRect). A layout-card in the canvas's last column whose tiles spill past the card ran
+    // past the screen's right edge, where GeckoView and Vitro both draw "Bedroom Strip Acc" and the probe read the
+    // whole name (device parity run, `w150/t-layout-removed-to-added` in the screen's last column).
+    let clip = { l: 0, t: 0, r: window.innerWidth, b: window.innerHeight };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
+    let clampOwner = null;
+    let ellOwner = null;
     let block = null;
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
@@ -274,6 +284,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
         clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
+        clampOwner = e;
       }
       if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
         const er = e.getBoundingClientRect();
@@ -286,6 +297,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           // allowance); `hidden` and `clip` can't scroll, so any overflow cuts there.
           const scrolls = es.overflowX === 'auto' || es.overflowX === 'scroll';
           ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
+          ellOwner = e;
         }
       }
       if (e.localName === 'ha-card') break;
@@ -326,7 +338,9 @@ export async function pageProbe(opts, topLevelViewCards) {
       chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
     }
     // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
-    if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
+    if (!ell && cutLine >= 0 && clampEll) { ell = clampEll; ellOwner = clampOwner; }
+    // Where the "…" goes on a line whose characters before it are all in earlier nodes ([lineMarks]).
+    let markerAt = null;
     if (ell) {
       // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
       // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
@@ -341,8 +355,19 @@ export async function pageProbe(opts, topLevelViewCards) {
         // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
         // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
         // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+        // That is the line's, not this node's: a line HA writes in several nodes (an alert's state, " · " and an
+        // ha-relative-time in one cut span) keeps the characters of the nodes before this one that end before the
+        // "…", and when none of this node's fits, the "…" follows them: "Unavailable · …" in a 150 px alert card,
+        // where this node ("1 min. ago") shows nothing but the marker.
+        const first = on.find(([c]) => c.r)?.[0].r;
+        const before = first ? (lineMarks.get(ellOwner) || []).filter((m) => Math.abs(m.top - first.top) < first.height / 2 && au(m.right) <= limit) : [];
+        const earlier = before.some((m) => m.ink);
+        if (line !== cutLine && !earlier && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
         for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+        if (earlier && !on.some(([c, i]) => keep[i] && c.r)) {
+          const right = Math.max(...before.map((m) => m.right));
+          markerAt = { left: right, top: first.top, right: right + ell.width, bottom: first.bottom };
+        }
         ellipsized = true;
         chars[on[on.length - 1][1]].ellipsisAfter = true;
       }
@@ -380,6 +405,16 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     });
     if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+    // The "…" alone, on its one line: the report joins it to the nodes before it on that line (ParityGates.cutLines).
+    if (markerAt && !bx) { bx = { l: markerAt.left, t: markerAt.top, r: markerAt.right, b: markerAt.bottom }; lines = 1; }
+    if (ellOwner) {
+      // What this node keeps on each line, for the nodes after it on the same line ([lineMarks]).
+      const marks = lineMarks.get(ellOwner) || [];
+      chars.forEach((c, i) => {
+        if (keep[i] === true && c.r && c.r.width > 0.5) marks.push({ top: c.r.top, right: c.r.right, ink: !/\s/.test(c.ch) });
+      });
+      lineMarks.set(ellOwner, marks);
+    }
     const letter = firstLetter(n, box);
     const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
     if (!vis) return;

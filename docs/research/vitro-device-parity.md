@@ -1149,6 +1149,136 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
   stay.
 
+## To-do lists, a layout card, a narrow grid and an alert after a change (2026-12-02)
+
+### Question
+
+PR #1416's full device run (46832386994, the head of `edu/vitro-batch-5`) still had seven transition cases open:
+`t-todo-list-{available-to-unavailable,unavailable-to-available}` and the shopping list's two at every width,
+`t-layout-removed-to-added`, `t-grid-available-to-unavailable` (borderline) and `t-alert-available-to-unavailable` at
+150 px (#1400–#1403, #1334). Which of them is Vitro failing to rebuild what HA rebuilds after the change, and which is
+something else?
+
+### How we got here
+
+Only the four shards that drew these cases were downloaded (1, 5, 9 and 11, found by planning the run's screens with
+`lib/batches.mjs` as `device.mjs` does, `run-*.json`'s screens) and each case's strip, `report.json` entry and both
+dumps were read. There were four causes, and none of them was Vitro failing to rebuild what HA rebuilds after the
+change.
+
+- **The to-do and shopping lists** (verified on the strips, all eight cases and four widths). Every difference is the
+  checkboxes' opacity: GeckoView's page keeps them as they were before the change, at 1 after
+  `available-to-unavailable` and at 0.5 after `unavailable-to-available`, and Vitro draws the end state. That is the
+  Gecko `:has()` invalidation bug [above](#the-shopping-lists-checkboxes-geckos-has-inside-a-shadow-root-2026-12-01),
+  which the maintainer decided Vitro doesn't copy. The only other ink is the rows' texts a device px apart, which the
+  `removed-to-added` cases have too and match with. At 150 the static checks listed for these cases (`size`,
+  `text-chars`, `text-cut`) pass now: the to-do lane's due-line fix (7e4747d13) took them. So nothing Vitro can change
+  closes these cases.
+- **The layout card** (verified on the emulator). Vitro's dump read "Bedroom Strip Acc" and "Reading Lamp Rea" where
+  the web read both names whole. A layout-card's `1fr` track takes its widest tile's min-content (30da9a7fb), so at
+  150 px its tiles are 318 device px wide in a 213 px card and their names run on past it, as HA's do. The first guess
+  was the update: the tile that shows HA's warning before the change has no min-content, and the track might keep the
+  narrower size. The host didn't reproduce it (the grid built missing and then updated, attached or not, laid out as a
+  fresh build), and neither did the emulator with the four layout cases alone: all matched. With PR #1416's own screen
+  (b097's 11 cases) it did, so temporary logs went into `LayoutCardView.onMeasure` and `TileCardView.minContentWidthPx`:
+  the mins were right (`[308, 318, 210, 204]` px after the change, `[0, 318, …]` before) and every tile measured 318 px.
+  The difference was where the card sat: on that screen `removed-to-added` lands in the canvas's last column, its card
+  ends at 1575 px and its tiles at 1680, past the screen's 1620. Both screenshots show the names cut at the screen's
+  edge. Vitro's dump reads each text inside the window (`getGlobalVisibleRect`), and the web probe read every character
+  inside its clipping ancestors with no screen around them, so it read the whole name. A probe reading, not Vitro.
+- **The alert** (verified on the strip and the dumps). GeckoView draws "Unavailable · …", Vitro "Unavailable ·…", and
+  the probe read "Unavailable", "·" and "1". Two causes:
+  - *Vitro's box.* `hui-alert-card` writes its state, " · " and an `ha-relative-time` in one cut span inside
+    `ha-tile-info`, in `ha-tile-container`, whose `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`
+    takes the variable while GeckoView floors the 1 px border to one device px. The container runs half a px past each
+    edge of the card, and the line box with it: 781.67 to 866.33 CSS px in the web dump, 127 device px. Vitro's row
+    gave its lines 126. Gecko keeps a character whose end is at or before the box less the "…": the space after "·"
+    ends 76.18 CSS px in, the box less the marker is about 76.3, so the space stays by about a tenth of a px. One device
+    px less and it goes. `TileCardView` already lays its container out that way, and the Mushroom cards give their
+    lines the exact box (`exactInfoBoxes`); the alert, shortcut and toggle-group cards (`HaTileLikeCardView`) did
+    neither.
+  - *The probe.* Gecko's `TextOverflow` cuts a line box once, across every node on it, and drops the marker only when
+    no character of the whole line fits before it (the `retryEmptyLine` pass). The probe decided that per text node:
+    the time's node had no character left before the "…", so it read it as Gecko's marker-less clip and kept "1".
+- **The narrow grid** (verified on the strip, zoomed). In a grid card's 44 CSS px column at 150 px, HA's tile icon
+  (36 px, `flex: none`, 10 px in) ends 2 px past the card's right edge, and its `ha-tile-badge` (16 px, 3 px out from
+  the icon's corner) 5 px past it, over the gap to the next tile: `ha-card` has no `overflow: hidden`, and
+  `ha-tile-container`'s only clip is its `.background`, the ripple's. Vitro's tile clipped both at its edge, which cut
+  the badge's right third (SSIM 0.40).
+
+### What we tried
+
+- The layout card's update path on the host: `LayoutCardView` with the first tile's entity missing, then added, against
+  a fresh build, measured directly and in an activity's window: identical. Dropped once the emulator showed the cause.
+- A reference that draws the to-do list's end state (verified in desktop Firefox 160, a shadow root styled through
+  `adoptedStyleSheets` with Web Awesome's `:host [part~=base]:has(input:disabled){opacity:.5}`): after the input's
+  `disabled` changes, reassigning the root's `adoptedStyleSheets` to the same sheets, hiding and showing the host, or
+  toggling the label's `part` each makes Gecko restyle it to 0.5; without any, it stays at 1. So the device run's web
+  side could restyle each shadow root once after a transition's change and draw what Chromium and a fresh render draw.
+  Not done: it would change what the judge treats as HA's look on GeckoView, which is the maintainer's call after the
+  2026-12-01 decision. The cases stay in `device-known.json` as they were.
+
+### The fixes
+
+| Case | Cause | Fix | Test |
+|---|---|---|---|
+| `t-alert-available-to-unavailable` (150) | Vitro: the info lines' box 1 px short of `ha-tile-container`'s | `HaTileLikeCardView.exactLineBoxes` gives the lines the container's exact box (the card's width less its padding and the border drawn, plus the variable on each side), as `exactInfoBoxes` does for Mushroom's; the toggle-group card, which lays its container out itself, keeps its row's | `TileLikeLineBoxTest`: 127 device px in a 150 px alert card, the row's 126 + 1 |
+| | Probe: a line's cut decided per node | `devicepage.mjs` keeps what each cutting block's earlier nodes keep on a line (`lineMarks`); a node with no character left before the "…" shows the "…" alone, after them, when they keep one | `devicepage.e2e.test.mjs`: "Unavailable", "·", "…" with the "…" at the kept space's end (read "1 m" before) |
+| `t-layout-removed-to-added` (150, when in the canvas's last column) | Probe: no screen edge | The probe's first clip is the viewport, as the screenshot and Vitro's dump are | `devicepage.e2e.test.mjs`: a name past the viewport's right edge reads up to it (read whole before) |
+| `t-grid-available-to-unavailable` (150) | Vitro: the tile clipped its icon and badge at its edge | `TileCardView.spillIcon`: while the icon or its badge reaches past the card's edge, the card lets its content spill (`contentSpills`); a tile whose icon fits keeps its clip | `TileIconSpillTest`: a 44 px tile spills, a 150 px one doesn't, one that widens takes its clip back |
+| `t-todo-list-*`, `t-shopping-list-*` (availability, every width) | Gecko's `:has()` invalidation (HA quirk, maintainer 2026-12-01) | None in Vitro. A reference-side restyle is possible (above), pending the maintainer | |
+
+### Result
+
+All on this Mac's emulator (`gw_devparity_api29`, API 29 `google_apis` arm64, SwiftShader), 2026-12-02:
+
+- **A selection of 133 cases** (106 drawn on the device, 424 card-widths): the seven cases and every transition of their
+  five card types, their static twins (`s-todo-list-*`, `s-shopping-list-*`, `s-layout-*`, `s-alert-*`, `alert*`,
+  `layout-*`) and the cards the changes reach (`x-layout-card-tile*`, `s-grid-*`, `s-shortcut-*`, `shortcut*`,
+  `s-tile-*`). 418 match, 6 open, none regressed; the 6 are known entries of other cases (`s-alert-vertical-true` at
+  every width, `x-layout-card-tile-plain-glass` at 324) and `t-alert-available-to-unavailable` at 150, which the
+  probe's one-line fix below then closed.
+- **Then the alert and layout cases again** (`t-alert-*`, `s-alert-*`, `alert*`, `t-layout-*`), with the probe giving the
+  lone "…" its line (the report joins a line's runs only when each is on one line, `ParityGates.cutLines`): 96 match,
+  the 4 open are `s-alert-vertical-true`'s known entries.
+- **And PR #1416's own screen** (b097's 11 cases, where `t-layout-removed-to-added` lands in the canvas's last column):
+  the web reads "Bedroom Strip Acc" as Vitro does, and the case matches at every width.
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `t-alert-available-to-unavailable` | match, SSIM 1.00 (was text: 3) | match | match | match |
+| `t-layout-removed-to-added` | match, also in the last column (was text: 2) | match | match | match |
+| `t-grid-available-to-unavailable` | match, SSIM 0.84 (was borderline, 0.40) | match | match | match |
+| `t-todo-list-{available-to-unavailable,unavailable-to-available}` | match | match | match | match |
+| `t-shopping-list-{available-to-unavailable,unavailable-to-available}` | match | match | match | match |
+
+The to-do and shopping rows prove nothing about the fix: nothing here changed how either side draws them. On this
+emulator GeckoView drew the checkboxes' end state after the change (ink 0.8–2.3%), so the Gecko quirk didn't show,
+where CI's GeckoView kept the state before in every run since 2026-12-01. Why it shows on CI and not here is
+**untested** (a guess: whether HA's to-do items had rendered before the change, the subscription's answer racing the
+2 s hold). They keep their `device-known.json` entries for the quirk (`ink`, `region`, and `shape` at 150).
+
+`device-known.json` loses what CI's run and this one both found stale for these cases (`--prune-known`'s rule): the
+alert's three 150 px entries, the layout card's four, the lists' `removed-to-added` at 150, and `size`, `text-chars` and
+`text-cut` of the lists' availability cases at 150 (the to-do lane's due-line fix took those).
+
+Confidence: the causes are **verified** (strips, dumps, the emulator's logs of the layout card's track sizes, desktop
+Firefox for the checkbox restyle) and **read** (`hui-alert-card.ts`, `ha-tile-container.ts`, `ha-tile-icon.ts`,
+`hui-tile-card.ts` at frontend 20261125.1; Gecko's `TextOverflow.cpp` as `GeckoTextCut` cites it). The fixes are
+**verified** on the emulator as above and by the tests named, each failing before its fix. CI's run on the device,
+the judge, is still owed: the probe's changes reach every case (a text past the screen's edge, a line cut across
+nodes), so `affected.py` draws the whole corpus for them.
+
+### How to reproduce
+
+```sh
+# PR #1416's screen b097, with the layout card in the canvas's last column:
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-layout-*,t-light-available-to-unavailable,t-light-removed-to-added,t-light-state-*,t-media-control-added-to-removed,t-media-control-available-to-unavailable,t-mushroom-alarm-control-panel-added-to-removed'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-alert-*,s-alert-*,alert*'
+GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.test.mjs
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*TileLikeLineBoxTest*' --tests '*TileIconSpillTest*'
+```
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
@@ -1163,3 +1293,6 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
 - Why GeckoView on the API 29 emulator measures "R…" and "Bins go out tonight" 1-2 px wider than desktop Gecko
   with the same Roboto files ([Special rows](#special-rows-a-button-1-px-short-and-text-that-fits-by-a-pixel-2026-12-01)).
+- Whether the device run's web side should restyle each shadow root once after a transition's change, so GeckoView
+  draws the to-do list's end state as Chromium and a fresh render do, and why the quirk shows on CI's emulator and not
+  on this Mac's ([To-do lists, a layout card, a narrow grid and an alert](#to-do-lists-a-layout-card-a-narrow-grid-and-an-alert-after-a-change-2026-12-02)).

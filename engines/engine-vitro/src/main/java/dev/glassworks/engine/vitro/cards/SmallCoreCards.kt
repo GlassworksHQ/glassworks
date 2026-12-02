@@ -282,6 +282,48 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         addView(row, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
+    /**
+     * Whether the info lines cut at ha-tile-container's own box ([exactLineBoxes]). The toggle-group card lays its
+     * container out itself (its row's margins), so it keeps the box its layout gives.
+     */
+    protected open val containerLinesExact: Boolean get() = true
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // A box that changed asks for a layout of the lines: they measure again with it.
+        if (exactLineBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * The info lines cut at the box GeckoView gives them, to a fraction of a px ([GeckoCutText.exactBox]).
+     * ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable,
+     * while GeckoView draws the border floored to whole device px (1.5 -> 1 at density 1.5): the container runs half a
+     * px past each edge of the card, and so does the info's box, which Gecko's text-overflow cuts at in app units
+     * (unsnapped). The box is the card's exact width less its padding and the border drawn, plus the variable on each
+     * side, less what the row takes round the lines: 127 px in a 150 px alert card at 1.5, where the row gives 126.
+     * At 126 "Unavailable · 1 min. ago" kept "Unavailable ·" before its "…"; GeckoView keeps the space too,
+     * "Unavailable · …" (device parity run, `w150/t-alert-available-to-unavailable`). The horizontal layout's lines
+     * only (a vertical card's are as wide as their text). True when a box changed.
+     */
+    private fun exactLineBoxes(widthMeasureSpec: Int): Boolean {
+        if (!containerLinesExact || vertical || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) return false
+        if (row.measuredWidth <= 0) return false
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val card = dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
+        val container = card - paddingLeft - paddingRight - 2 * drawnBorderPx + 2 * ctx.theme.cardBorderWidthDp * ctx.dp
+        val delta = container - row.measuredWidth
+        var changed = false
+        for (t in listOf(primary, secondary)) {
+            if (t !is GeckoCutText) continue
+            val box = if (kotlin.math.abs(delta) < 0.001f) null else t.measuredWidth - t.compoundPaddingLeft - t.compoundPaddingRight + delta
+            if (t.exactBox != box) {
+                t.exactBox = box
+                changed = true
+            }
+        }
+        return changed
+    }
+
     /** Colors the icon [color]; [disc] draws its 20% shape behind it, as an `interactive` `ha-tile-icon` does. */
     protected fun paintIcon(icon: String, color: Int, withDisc: Boolean) {
         iconView.setIcon(icon, color)
@@ -351,6 +393,9 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
             }
         }
     }.orEmpty()
+
+    // Its row's margins lay the container out (below), so its lines keep the box the row gives them.
+    override val containerLinesExact: Boolean get() = false
 
     init {
         // `background: none; border: none; box-shadow: none`. The tile container still sits a `--ha-card-border-width`

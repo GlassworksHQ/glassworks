@@ -532,6 +532,52 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         super.requestLayout()
     }
 
+    /** Whether the icon (with its badge) runs past the card's edges, and the card lets it show there ([spillIcon]). */
+    internal var iconSpills = false
+        private set
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        spillIcon()
+    }
+
+    /**
+     * HA's tile clips nothing at its card's edges: `ha-card` has no `overflow: hidden`, and ha-tile-container's only
+     * clip is its `.background` (the ripple's). The 36 px icon doesn't shrink (`flex: none`), so in a cell narrower than
+     * the padding and the icon (a grid card's 44 px column at 150 px) the icon's disc and its `ha-tile-badge` (16 px,
+     * `top: -3px; right: -3px` round the icon) show past the card's right edge, over the gap to the next card. Vitro's
+     * card clipped them at its edge: the badge's right third went (device parity run, `w150/t-grid-available-to-unavailable`,
+     * SSIM 0.40). While the icon reaches past an edge the card lets its content spill ([CardSurface.contentSpills]);
+     * a tile whose icon fits keeps its clip, as every tile wider than about 50 px does.
+     */
+    private fun spillIcon() {
+        if (!isTile || mushroom != null) return
+        val frame = iconFrame ?: return
+        val r = Rect()
+        var spills = false
+        for (v in listOfNotNull(frame, unavailableBadge?.takeIf { it.visibility == VISIBLE })) {
+            if (v.visibility != VISIBLE || v.width == 0 || !isDescendant(v)) continue
+            r.set(0, 0, v.width, v.height)
+            offsetDescendantRectToMyCoords(v, r)
+            if (r.left < 0 || r.top < 0 || r.right > width || r.bottom > height) spills = true
+        }
+        if (spills == iconSpills) return
+        iconSpills = spills
+        contentSpills = spills
+        if (!spills) clipChildren = true
+        // The tile's column (its features' and the info row's) clips nothing then either: the row is its child.
+        (tileContainer as? ViewGroup)?.clipChildren = !spills
+    }
+
+    private fun isDescendant(v: View): Boolean {
+        var p = v.parent
+        while (p is View) {
+            if (p === this) return true
+            p = p.parent
+        }
+        return false
+    }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         mushroom?.row?.let { row ->
             // Mushroom 5's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the variable, not the
