@@ -47,18 +47,45 @@
  "states": {},
  "templates": {},
  "display": {
-  "entities": [],
-  "devices": [],
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Patio"
+   }
+  ],
   "requested": {
-   "domains": [],
+   "domains": [
+    "switch"
+   ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
    "entity": {}
   }
  },

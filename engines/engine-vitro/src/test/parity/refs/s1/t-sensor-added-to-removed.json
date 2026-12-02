@@ -47,18 +47,50 @@
  "states": {},
  "templates": {},
  "display": {
-  "entities": [],
-  "devices": [],
+  "entities": [
+   {
+    "ei": "sensor.living_room_pressure",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-1",
+    "en": "Pressure",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Living Room Sensor"
+   }
+  ],
   "requested": {
-   "domains": [],
+   "domains": [
+    "sensor"
+   ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
    "entity": {}
   }
  },

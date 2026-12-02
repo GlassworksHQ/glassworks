@@ -33,18 +33,44 @@
  "states": {},
  "templates": {},
  "display": {
-  "entities": [],
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   }
+  ],
   "devices": [],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ],
   "requested": {
-   "domains": [],
+   "domains": [
+    "binary_sensor"
+   ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On"
+   },
    "entity": {}
   }
  },

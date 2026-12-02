@@ -30,7 +30,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, culprits, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, culprits, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -153,6 +153,21 @@ function refOf(id) {
   return null;
 }
 
+/**
+ * How many slots a transition case's card shows before its change, read from the reference of the transition the other
+ * way round (`-added-to-removed` and `-removed-to-added`, `-available-to-unavailable` and `-unavailable-to-available`,
+ * whose states after are this one's before), or else its own: the count only says when the first draw is ready, and a
+ * count too high only waits for ScreenReadiness's LATE_MS.
+ */
+function slotsBefore(id) {
+  const pairs = [['-added-to-removed', '-removed-to-added'], ['-available-to-unavailable', '-unavailable-to-available']];
+  const counts = [refOf(id)?.slots?.length ?? 1];
+  for (const [a, b] of pairs) {
+    for (const [from, to] of [[a, b], [b, a]]) if (id.endsWith(from)) counts.push(refOf(id.slice(0, -from.length) + to)?.slots?.length ?? 1);
+  }
+  return Math.max(...counts);
+}
+
 async function main() {
   const [si, sn] = args.shard.split('/').map((x) => parseInt(x, 10));
   if (!(sn >= 1 && si >= 0 && si < sn)) fail(`--shard ${args.shard}: i/n with 0 <= i < n`);
@@ -174,6 +189,8 @@ async function main() {
     if (unknown.length) fail(`no case matches ${unknown.join(', ')}`);
     cases = cases.filter((c) => res.some((r) => r.test(c.id)));
   }
+  // Each transition's changed entities its own, so transitions of one entity can share a screen (lib/batches.mjs).
+  cases = aliasTransitions(cases);
   const skipped = {};
   for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
   const runnable = cases.filter((c) => !skipped[c.id]);
@@ -275,7 +292,9 @@ async function main() {
     const parts = groups.map((ids, k) => {
       const cs = ids.map((id) => byId.get(id));
       const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
-      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs) };
+      // A transition screen's parts push the changes of their own cases only.
+      const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
+      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}) };
     });
     for (const p of parts) views.set(p.id, p);
     await postHome();
@@ -362,6 +381,8 @@ async function main() {
           expect: c0.view_config ? -1 : expect, timeoutMs,
           // The screen's profile language, which GeckoView's page starts in (lib/batches.mjs profileLanguage).
           lang: profileLanguage(views.get(current.id)?.fixture, home),
+          // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
+          ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
         });
       }
       if (req.method === 'POST' && u.pathname === '/begin') {
@@ -373,6 +394,15 @@ async function main() {
         // engine draws so a long batch doesn't drift a minute.
         await setClock(nowEpoch);
         return send(res, 200, {});
+      }
+      if (req.method === 'POST' && u.pathname === '/transition') {
+        // A transition screen, once the engine drew its states before (DeviceParityRun): the fake changes them as HA
+        // does (a removed entity by id, a changed one in full, then each subscribed condition checked again), and the
+        // page draws again. The next engine's /begin sets the states before again.
+        if (!current?.transition) return send(res, 400, 'not a transition screen');
+        const r = await fake.post('/vitro-parity/transition', { states: current.transition });
+        console.log(`  ${current.id} ${stage}: the change pushed (${(r.added || []).length} changed, ${(r.removed || []).length} removed)`);
+        return send(res, 200, r);
       }
       if (req.method === 'POST' && u.pathname === '/clock') {
         // Right before each engine's capture (DeviceParityRun): the clock back to the fake's instant, so a clock card, a
@@ -507,8 +537,10 @@ async function main() {
       const watchdog = setInterval(() => {
         // Each engine has the screen's budget (`--timeout`) inside the app; past both plus a minute, it's stuck.
         // Stopped and still running a minute later: the device doesn't answer, so the instrumentation never ends.
-        if (stopped && Date.now() - currentStart > 2 * timeoutMs + 120000) { try { child.kill('SIGKILL'); } catch {} }
-        if (current && !stopped && Date.now() - currentStart > 2 * timeoutMs + 60000) {
+        // A transition screen waits twice on each side: its states before, then after the change.
+        const budget = (current?.transition ? 2 : 1) * 2 * timeoutMs;
+        if (stopped && Date.now() - currentStart > budget + 120000) { try { child.kill('SIGKILL'); } catch {} }
+        if (current && !stopped && Date.now() - currentStart > budget + 60000) {
           stopped = true;
           // What the stuck screen shows and what the app logged, before it's stopped: the first place to look.
           const dir = join(out, current.id);

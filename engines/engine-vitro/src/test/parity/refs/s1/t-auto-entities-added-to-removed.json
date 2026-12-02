@@ -99,6 +99,11 @@
  "display": {
   "entities": [
    {
+    "ei": "cover.office_blind",
+    "pl": "template",
+    "en": "Office Blind"
+   },
+   {
     "ei": "cover.patio",
     "pl": "template",
     "en": "Patio"

@@ -165,6 +165,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
   and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home
   Assistant.
+- **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
+  alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
+  does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its
+  whole name instead of cutting it short next to an empty icon space.
 - **Community cards that Vitro draws in a browser island match Home Assistant's text and icons.** With Vitro on,
   text a card sizes from the page, such as clock-weather-card's clock and date and bar-card's rows, is no longer about
   an eighth too big, and a card's lines are spaced as on Home Assistant's dashboard. An icon now sits on its line as
