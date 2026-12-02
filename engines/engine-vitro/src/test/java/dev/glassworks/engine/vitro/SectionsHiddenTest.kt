@@ -55,7 +55,7 @@ class SectionsHiddenTest {
         span?.let { put("column_span", it) }
     }
 
-    private fun sectionsView(vararg sections: JSONObject): VitroView {
+    private fun sectionsView(vararg sections: JSONObject, maxColumns: Int? = null): VitroView {
         for (n in listOf("a", "b", "c", "x", "y")) store.putLocal(EntityState("light.$n", "on", mapOf("friendly_name" to n.uppercase())))
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.contextFactory = { theme ->
@@ -66,7 +66,7 @@ class SectionsHiddenTest {
                 haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
             )
         }
-        val view = JSONObject().put("type", "sections").put("title", "Home")
+        val view = JSONObject().put("type", "sections").put("title", "Home").apply { maxColumns?.let { put("max_columns", it) } }
             .put("sections", JSONArray().also { a -> sections.forEach(a::put) })
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
         activity.setContentView(vv)
@@ -182,5 +182,22 @@ class SectionsHiddenTest {
         assertEquals(3, grid.columns)
         val wide = grid.getChildAt(0)
         assertTrue("two columns wide", wide.width > grid.getChildAt(2).width)
+    }
+
+    @Test fun aHiddenSectionLeavesNoRowGapBehind() {
+        // One column: the sections stack, a row gap (24 px at 1 px a dp) apart. The device run's screens had a hidden
+        // conditional's section in each row of a batch, and every row under it sat 24 px low per hidden row.
+        put("input_boolean.gate", "off")
+        val vv = sectionsView(
+            section(tile("light.a")),
+            section(conditional("input_boolean.gate", tile("light.b"))),
+            section(tile("light.c")),
+            maxColumns = 1,
+        )
+        val grid = grid(vv)
+        val (first, hidden, third) = (0 until 3).map { grid.getChildAt(it) }
+        assertEquals(View.GONE, hidden.visibility)
+        assertEquals(1, grid.columns)
+        assertEquals("one row gap between the shown sections", first.bottom + 24, third.top)
     }
 }
