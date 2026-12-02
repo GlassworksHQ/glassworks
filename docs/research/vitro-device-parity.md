@@ -672,7 +672,8 @@ The island pages report where they are, and the run waits on that. Test only, ex
 - `waitForIslands` waits until every island has drawn, its page is done (settled with no icon still loading, or an
   error card, or handed to HA's frontend; Lit updates and undefined elements as the web probe counts them, with a
   count that holds 3 s taken as kept), and every island crop is the same on two screenshots in a row (Gecko composites
-  a change a frame or more after its page makes it). An island that keeps changing gets 5 s more at most. The wait
+  a change a frame or more after its page makes it). An island that keeps changing gets 5 s more at most, and one
+  whose page is done and that stays one flat fill for 5 s draws nothing (it stays unsettled in the report). The wait
   runs up to 60 s, never past the screen's budget less 20 s for the capture. Without a single report the pixels
   decide after 10 s, as they used to. Its log line says when every island first drew and when every page was done.
 - `devicepage.mjs` counts an `ha-state-icon` with a state and nothing drawn yet as an icon pending, on the web side.
@@ -683,7 +684,41 @@ drawing to change.
 
 ### Result
 
-RESULTS_TBD
+The Mushroom alarm panel's cases (`s-mushroom-alarm-control-panel-*` and `mushroom-alarm-*`: 29 cases, 88 cards on 3
+screens, 12 of them islands at w150 and w498) were drawn 5 times on this branch's head, on the API 29 emulator
+(`gw_devparity_api29`, `-gpu swangle_indirect`, 1620×8100), 2026-12-01 (**verified**): twice idle, and three times
+under load (`-cores 1`, two busy loops in the guest). Each island's log line says how long it showed more than a flat
+fill (all the old wait looked for) before its page said it was done:
+
+| Run | Islands drawn but not done, longest (b000, b001, b002) | Island cards | All cards |
+|---|---|---|---|
+| Idle 1 | 0, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Idle 2 | 0, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Load 1 | 3,594, **6,285**, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Load 2 | 2,889, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Load 3 | 0, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+
+So 50 island captures with an icon, none failed and none unsettled. Under load, an island stood drawn for up to 6.3 s
+before its page was done (load 1's b001, the 12 alarm islands: all drawn at 21.7 s, all done at 25.9 s), and the run
+waited it out. That gap is the window the old wait could capture in. The 2 unsettled cards in every run are
+`s-mushroom-alarm-control-panel-entity-empty` at w150 and w498: its card draws nothing, on the web side too, so its
+island stays one flat fill and the run calls it unsettled, as it did before. The wait now gives such an island 5 s
+after its page is done, instead of its whole 40 s: b000's Vitro side took 26 s idle, against 77 s with only the page
+reports and no such limit.
+
+Two things about this Mac's emulator, not the change. Android's framework restart in `lib/emulator.mjs` (`stop`,
+`start`) crashed QEMU on 4 of 5 boots ("Failed to find ColorBuffer", segfault), with `swangle_indirect`,
+`swiftshader_indirect` and `host` alike. For these runs only, zygote alone was restarted (`setprop ctl.restart
+zygote`, which gives the app the same 576 MB heap), and the file was put back after. And macOS's background band for
+the emulator (`taskpolicy -b`) starved it too far to draw one screen in 17 minutes. CI's own runs on this branch are
+the next check (**untested** there).
+
+### How to reproduce
+
+`ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 's-mushroom-alarm-control-panel-*,mushroom-alarm-*'`,
+on an emulator started with `-cores 1` for the load. The test app's log (`logcat-*.txt` in the run's folder) has one
+line per Vitro screen with islands: `islands: 12 of 12 drawn, 12 of 12 pages done after 29505 ms: in and still; all
+drawn at 21699 ms, all pages done at 25946 ms, an island drawn but its page not done for up to 6285 ms`.
 
 ## Open questions
 
