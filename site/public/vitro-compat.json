@@ -1383,6 +1383,36 @@
         ],
         "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value"
       },
+      "buttonColor": {
+        "anyOf": [
+          "@cssColor",
+          {
+            "values": [
+              "",
+              "none"
+            ]
+          }
+        ],
+        "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only",
+        "note": "hui-button-card (frontend 20261125.1) sets --state-color from computeCssColor(color) while the entity is active or there is none; `none` (also what state_color: false means) leaves --state-icon-color, and an empty color is no color"
+      },
+      "buttonIconHeight": {
+        "anyOf": [
+          {
+            "pattern": "^\\s*\\d+(\\.\\d+)?[pP][xX]\\s*$"
+          },
+          {
+            "values": [
+              ""
+            ]
+          },
+          {
+            "pattern": "^\\s*(?![Ii][Nn][Hh][Ee][Rr][Ii][Tt]\\s*$|[Ss][Tt][Rr][Ee][Tt][Cc][Hh]\\s*$)[A-Za-z]+\\s*$"
+          }
+        ],
+        "why": "Vitro reads icon_height in px only",
+        "note": "hui-button-card puts icon_height in ha-state-icon's `height` through styleMap. A px length is drawn; an empty one sets nothing; a bare word CSS rejects for `height` (`Lounge`, `none`) or one that computes to auto (`auto`, `initial`, `unset`, `revert`) leaves the default. `inherit`, `stretch`, other units and calc() fall back"
+      },
       "buttonCard": {
         "by": "show_state",
         "default": "false",
@@ -1391,12 +1421,31 @@
           "false": {
             "keys": {
               "entity": {
-                "entity": [
-                  "*"
+                "anyOf": [
+                  {
+                    "entity": [
+                      "*"
+                    ]
+                  },
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
                 ]
               },
               "name": "@name",
-              "icon": "@icon",
+              "icon": {
+                "anyOf": [
+                  "@icon",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ],
+                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+              },
               "show_name": {
                 "values": [
                   true,
@@ -1412,10 +1461,12 @@
               "show_state": "any",
               "state_color": {
                 "values": [
-                  true
-                ],
-                "why": "Vitro always colors an active entity's icon"
+                  true,
+                  false
+                ]
               },
+              "color": "@buttonColor",
+              "icon_height": "@buttonIconHeight",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -1423,9 +1474,29 @@
           },
           "true": {
             "keys": {
-              "entity": "@stateTextEntity",
+              "entity": {
+                "anyOf": [
+                  "@stateTextEntity",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ],
+                "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value"
+              },
               "name": "@name",
-              "icon": "@icon",
+              "icon": {
+                "anyOf": [
+                  "@icon",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ],
+                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+              },
               "show_name": {
                 "values": [
                   true,
@@ -1441,10 +1512,12 @@
               "show_state": "any",
               "state_color": {
                 "values": [
-                  true
-                ],
-                "why": "Vitro always colors an active entity's icon"
+                  true,
+                  false
+                ]
               },
+              "color": "@buttonColor",
+              "icon_height": "@buttonIconHeight",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
