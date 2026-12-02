@@ -3769,3 +3769,98 @@ REDUCED=1 node tools/vitro-parity/clock-probe.mjs s-history-graph-hours_to_show-
 node --test tools/vitro-parity/test/parity-extension.test.mjs
 GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.test.mjs
 ```
+
+## Batch 6's wide island locks without icons: the island pages' held clock waited behind their card scripts (2026-12-02)
+
+### Question
+
+`w498/x-sections-island-plain-light` and `-cardmod-light` were green on `exp/vitro` (run 46891349949) and fail on batch 6
+(runs 46908809976, 46917921912). The section above narrowed it down to the two wide, direct Mushroom lock islands of
+`b120`, which draw their circle, texts and button with **neither lock icon**, while the pages say they're done
+(`iconsPending` 0). What changed for them?
+
+### How we got here
+
+Only the island side changed: the web strip and dump match the green run. Batch 6 changed three things in an island page.
+`ISLAND_VIEWPORT_JS` is in the page itself, and the parity extension adds two more on the device run: `holdClock`, a
+synchronous `GET /api/vitro-parity/held` at the page's start, and the per-frame `freeze` loop. The leads were the light
+theme (a colour or theme race), the held clock and the cancelled animations, and the slowdown (all pages done at 251 ms
+on green, 2743 ms on batch 6).
+
+**The theme lead doesn't hold.** `b120` is the light screen, but it is also the last screen of shard 0, and the dark and
+glass cases sit on other screens of other shards. The same card at 225 px and inside a layout card, on the same screen in
+the same theme, draws its icons. So "light only" says where the cases landed. It says nothing about colour.
+
+**The slowdown is the held clock's request.** The island server numbers each request as it arrives, so its log orders
+them. On `b120` (logcat of shard 0, read as data):
+
+| | green (46891349949) | batch 6 (46917921912) |
+|---|---|---|
+| island pages | 6 at 00.62 | 8 at 00.32–01.35 |
+| card scripts (`hacsfiles`) | 104 at 00.93–03.43 | 96 at 02.56–05.31, then 8 more at 05.42–06.58 |
+| held clock (`/api/`) | none | 8 at 05.35–05.40, **request ids 711–718, after all 96 scripts (615–710)** |
+| bridges (`/__vitro/ws/`) | 03.59–03.95 | 06.75–08.95 |
+| lock icons | 03.84 | 07.57 |
+
+(Seconds past 10:08 on the emulator's clock, **verified** from the artifacts.) Each island page's first line was the
+extension's synchronous request. Gecko had already preloaded every card script the pages name, and the request for the
+instant reached the island server only after all of them, about 100 (**verified**, the ids). Why it queued there is
+**read**, not measured: Gecko keeps a few connections per server (6 by default), and all island pages share one server. Every island page sat at
+its first line until the answer came back. Its bridge connected 2.4 s later than on green, and on the 12-island screens
+"all pages done" went from 293 and 245 ms to 5172 and 9997 ms.
+
+**The DOM is right, and the island page draws in Gecko.** The page Vitro serves for the card (`IslandPageDumpTest`, light
+theme, `grid` 120) was run in headless desktop Firefox 161 over WebDriver BiDi, with a fake island server and bridge (the
+theme, grid, viewport, `conn` and snapshot messages Vitro sends on connect) and the extension's island scripts injected
+before the page's first script. It drew both lock icons in all four combinations (no extension, the held clock alone with
+a 2.5 s answer, the `freeze` loop alone, both). The page reported the same as the device run: both `ha-svg-icon`s with a
+path, 24 and 21 px, `opacity` 1, `fill` (76,175,80) and (20,20,20) (**verified** 2026-12-02). So a single page's DOM and style
+aren't what loses the icons. The device's screenshot shows a frame of the island drawn before its icons arrived: the
+circle and button are there, and the icon areas hold their background. That points at a frame the island's surface
+never presented after the late load, with eight GeckoView pages loading at once on CI's emulator. This could not be run
+here (no emulator on this machine), so the last step is **untested**.
+
+### The fix
+
+The island page no longer asks for the instant. Vitro holds its own clock for the run already (`VitroClock`, which
+`DeviceParityRun` freezes at the screen's instant before the view is built), and an island is Vitro's page:
+
+- `WebIslandCardView.heldClockScript` writes `vitroHoldClock(window, <VitroClock.now()>)` as the page's first script while
+  `VitroClock` is frozen. It reads like the extension's clock: 1 ms per read, up to 999 ms past the instant. While the
+  clock runs (always, in an app) it writes nothing.
+- The parity extension's `holdClock` runs on HA's page only. An island page makes no request before its first script.
+
+The island pages then load in the order they did on `exp/vitro` (scripts, bridge, icons), with the held clock the screen
+needs.
+
+Ruled out along the way (**read** unless marked): the viewport script has nothing of Mushroom's to rewrite (the section
+above). Mushroom 5.3.0's lock card sets no animation on its icon in any state (the `pulse` class is the alarm panel
+card's), so the `freeze` loop cancels nothing on it. Its only transitions are `color 280ms` on the slotted icon and the
+shape's `background-color`, which the loop finishes to their end values. The held `Date` reaches no icon code: the
+island's `ha-icon` fetches by name, and Mushroom 5.3.0 has no `Date.now()`. The island server's icon count is the same
+as on green (one `lock`, one `lock-open`, from Gecko's cache after that). The spill replay over an island
+(`IslandSpill`) draws only where the card lets the view through, which the plain card's opaque `ha-card` doesn't.
+
+### Tests
+
+| Test | What it checks | Before the fix |
+|---|---|---|
+| `parity-extension.test.mjs`: "an island page … asks for no instant" | the extension makes no request on an island page, injects no held clock there, and still injects the `freeze` loop | fails (it asked `/<cap>/api/vitro-parity/held` synchronously) |
+| `IslandHeldClockTest` (Robolectric) | with `VitroClock` frozen, the page's first script holds the clock at its instant, before the viewport and the card's script, and nothing in the page asks for it; with the clock running, no script | doesn't compile (no `heldClockScript`) |
+| `IslandHeldClockTest.thePageReadsTheInstantAsHasPageDoes` (node) | `Date`, `Date.now()`, `Date()` read the instant, 1 ms per read up to 999 ms; dates with arguments, `parse`, `UTC` and subclasses are real; a missing or bad instant leaves `Date` alone | doesn't compile |
+
+### What is unconfirmed
+
+- That the icons come back. The fix restores the green run's order of loading, which is what changed. That the late load
+  is what left the icons unpainted is inferred, since the page's DOM is right and desktop Gecko draws it. The device
+  run is the judge: `tools/vitro-parity/device.sh --cases 'x-sections-island-*-light'`, then the island report in
+  `b120/islands.json` from the section above.
+- The `freeze` loop still walks every island page's tree on every frame. It wasn't the slowdown (the request order above
+  accounts for it), but it costs a little CPU on a slow emulator.
+
+### How to reproduce
+
+The Firefox probe is a scratch script, not kept in the repo: the island page from `IslandPageDumpTest` (a case's
+`"dark": false` needs a one-line local change there), served by a small Node server with a bridge socket, loaded in
+`firefox -headless --remote-debugging-port` with the extension's `holdClock` and `freeze` sources as a BiDi preload
+script. The request order is in every shard's `logcat-*.txt` (`island: [id] GET …`).

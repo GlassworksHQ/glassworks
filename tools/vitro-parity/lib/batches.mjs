@@ -147,8 +147,8 @@ export function profileLanguage(fixture, home) {
 /**
  * Whether the device run holds both sides' clocks still at the fake's instant for [c]: every case, unless it says
  * `"freeze_clock": false`. HA's page and Vitro's island pages get a `Date` that reads the instant from before their first
- * script, and Vitro's own cards read it from VitroClock (device.mjs, DeviceParityRun). Anything that shows the time then
- * prints the same text on every draw: a clock's digits and seconds, a timer's time left, "5 minutes ago", a graph's time
+ * script, and Vitro's own cards read it from VitroClock (device.mjs, DeviceParityRun; Vitro writes it into its island
+ * pages). Anything that shows the time then prints the same text on every draw: a clock's digits and seconds, a timer's time left, "5 minutes ago", a graph's time
  * axis and a playing media player's position (`media_position` plus the time since `media_position_updated_at`). Held
  * for clock and timer cases only, the media control cards and the home views kept moving between screenshots on both
  * sides; held for all, nothing that had held still before moved, and those did too (docs/research/vitro-device-parity.md,

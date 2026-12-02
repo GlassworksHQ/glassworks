@@ -12,6 +12,7 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.island.IslandStrings
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -1831,6 +1832,51 @@ function vitroHostViewport(win, width, height) {
         private fun cssNumber(v: Float): String = if (v.isFinite() && v > 0f) "%.3f".format(java.util.Locale.ROOT, v) else "0"
 
         /**
+         * The island page's wall clock held at [VitroClock]'s instant, while the device parity run holds it
+         * ([VitroClock.freeze]; nothing in an app does, so an app's island never gets this script). HA's page holds its
+         * `Date` at the same instant through the run's extension (parity-extension's `holdClock`), and Vitro's own cards
+         * read [VitroClock]: the island's card (a relative time, a clock) prints the same text on every draw too.
+         *
+         * Written into the page rather than asked for: the extension used to ask the fake for the instant with a
+         * synchronous request at the island page's start, through the island server. The island pages of a screen had
+         * already asked that server for every card script they preload, and the request reached it only after all of
+         * them (about 100), so every island page stood still at its first line for seconds (CI's `b120`: the page's
+         * bridge connected 2.4 s later than on `exp/vitro`, "all pages done" at 2743 ms instead of 251 ms; 5172 and
+         * 9997 ms instead of 293 and 245 on 12-island screens). Here the page has the instant before its first script
+         * with no request at all.
+         *
+         * As the extension's clock: each read 1 ms after the one before, up to 999 ms past the instant, so two reads of
+         * "now" never fall on the same millisecond (a chart's window start and its axis) and the second never changes.
+         * Only the wall clock: `new Date(x)`, `Date.parse`, `Date.UTC`, `performance.now()`, timers and animations are
+         * the real ones.
+         */
+        internal const val ISLAND_HELD_CLOCK_JS = """
+function vitroHoldClock(win, at) {
+  if (!(typeof at === 'number' && at > 0 && isFinite(at))) return;
+  const RealDate = win.Date;
+  let reads = 0;
+  const read = () => at + (reads < 999 ? reads++ : 999);
+  // Date() without new returns a string of the time now, as the real one does.
+  function HeldDate(...args) {
+    if (!new.target) return new RealDate(read()).toString();
+    return Reflect.construct(RealDate, args.length ? args : [read()], new.target);
+  }
+  HeldDate.prototype = RealDate.prototype;
+  HeldDate.now = read;
+  HeldDate.parse = RealDate.parse;
+  HeldDate.UTC = RealDate.UTC;
+  Object.defineProperty(HeldDate, 'name', { value: 'Date' });
+  win.Date = HeldDate;
+}
+"""
+
+        /** [ISLAND_HELD_CLOCK_JS] at [VitroClock]'s instant, the page's first script; nothing while the clock runs. */
+        internal fun heldClockScript(): String {
+            if (!VitroClock.isFrozen) return ""
+            return "<script>\n$ISLAND_HELD_CLOCK_JS\ntry { vitroHoldClock(window, ${VitroClock.now()}); } catch (e) {}\n</script>"
+        }
+
+        /**
          * The config an island hands its card: [raw], except for what the card reads from HA's page that an island
          * has no part of. Bubble Card 3.4.3 (`setLayout`) takes `card_layout`, else `large` when HA's page shows a view
          * other than masonry (it looks for `hui-sections-view` and the other views under `hui-root`), else `normal`; and
@@ -1919,6 +1965,7 @@ function vitroHostViewport(win, width, height) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin">
+${heldClockScript()}
 ${hostViewportScript(ctx.context.resources.displayMetrics.widthPixels / ctx.dp, ctx.context.resources.displayMetrics.heightPixels / ctx.dp)}
 ${storageSeedScript(ctx)}
 <style id="vitro-theme">

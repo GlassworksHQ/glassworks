@@ -13,8 +13,8 @@ HTTP on 127.0.0.1:
                             registries, history, statistics, to-do items, logbook, forecast, calendar events)
   POST /vitro-parity/held   {"now"}: the instant (ms) the device run holds the current screen's clocks at, or null
                             (device.mjs, as each engine's screen begins); GET /api/vitro-parity/held answers it to
-                            the parity extension, which holds HA's page's `Date` there, and each Vitro island page's
-                            (through Vitro's island proxy), before their first script. A new case clears it
+                            the parity extension, which holds HA's page's `Date` there before its first script (Vitro
+                            writes the same instant into its island pages itself, from VitroClock). A new case clears it
 
 What it answers, all from that fixture and the pinned data next to this file:
   - states (subscribe_entities, get_states), the entity, device and area registries, users (config/auth/list);
