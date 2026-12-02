@@ -285,7 +285,7 @@ class ShellyXlParts : AppParts {
             // Without Bluetooth LE the definition is CantRun, so there is no BluetoothProxyDefinition and no pane.
             runtime.paneDefinitions(ctx).filterIsInstance<BluetoothProxyDefinition>().map { it.pane(paneContext, exec) } +
             // A frame with no CPU thermal zone has no temperature entity.
-            DiagnosticsPane(paneContext, runtime.frame.cpuThermalZone, runtime.engine::isContentProcess, exec)
+            DiagnosticsPane(paneContext, runtime.frame.cpuThermalZone, runtime.frame.mayHaveBattery, runtime.engine::isContentProcess, exec)
         // Timers ride with Assist (their pane.json requires the same).
         if (assist.id in host.cantRun) return panes.filter { it !is TimersPane }
         host.cancelVoice = assist::cancel

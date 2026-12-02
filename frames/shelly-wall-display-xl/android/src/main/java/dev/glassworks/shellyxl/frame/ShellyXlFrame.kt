@@ -51,6 +51,9 @@ class ShellyXlFrame(
     /** RK3566 SoC thermal zone (`/sys/class/thermal/thermal_zone0/type` = `soc-thermal`, verified live). */
     override val cpuThermalZone = "soc-thermal"
 
+    /** The Wall Display XL runs on mains and has no battery. */
+    override val mayHaveBattery = false
+
     /** A wall panel, held landscape. */
     override val orientation = Orientation.LANDSCAPE
 
