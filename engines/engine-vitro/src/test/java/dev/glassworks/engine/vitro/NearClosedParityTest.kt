@@ -93,8 +93,7 @@ class NearClosedParityTest {
         val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 150, 120)
         val words = (card as DateCardView).textAt(Date()).split(" ")
         val shown = all(card).filterIsInstance<TextView>().first { v -> v.text.isNotEmpty() && words.first().startsWith(v.text.toString().take(2)) }
-        val lines = shown.text.toString().split('
-')
+        val lines = shown.text.toString().split('\n')
         assertEquals("a line to a word: $lines of $words", words.size, lines.size)
         assertEquals("and Android lays out no more lines than that", words.size, shown.layout.lineCount)
         for (line in lines) {
@@ -114,8 +113,7 @@ class NearClosedParityTest {
         val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 70, 120)
         val words = (card as DateCardView).textAt(Date()).split(" ")
         val shown = all(card).filterIsInstance<TextView>().first { v -> v.text.isNotEmpty() && words.first().startsWith(v.text.toString().take(1)) }
-        val lines = shown.text.toString().split('
-')
+        val lines = shown.text.toString().split('\n')
         assertEquals("a line to a word: $lines of $words", words.size, lines.size)
         assertEquals(words.size, shown.layout.lineCount)
         for ((line, word) in lines.zip(words)) assertTrue("'$line' starts '$word'", word.startsWith(line))
