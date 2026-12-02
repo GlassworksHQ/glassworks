@@ -9,6 +9,8 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 **First beta release of Glassworks for the Shelly Wall Display XL.**
 
 Turn the Shelly Wall Display XL into an open Home Assistant wall panel over USB without opening the case—with full
