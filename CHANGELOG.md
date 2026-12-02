@@ -297,6 +297,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   card's when its entity comes back, is cut to fit exactly as a freshly opened card cuts it, not a letter off. A
   glance card's warning beside another item has Home Assistant's width and height, and a logbook in a narrow column
   shows its time all the way to the card's edge.
+- **Vitro drops a section whose cards are all hidden, as Home Assistant does.** With Vitro on, a Sections view no
+  longer keeps an empty cell, and a row gap, for a section whose only card a conditional hides. The sections after it
+  move up into its place, and the columns count only the sections that show, again as a card is shown or hidden.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

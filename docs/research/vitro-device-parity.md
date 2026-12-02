@@ -1149,6 +1149,51 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
   stay.
 
+## A section whose cards are all hidden (2026-12-02)
+
+### Question
+
+On the device run's screens, a section holds one card, so a conditional that hides its card should leave no section.
+Does Vitro drop it as HA does, and what moves when it doesn't?
+
+### How we got here
+
+- **The symptom** came from the #1358 lane: `w150/t-conditional-state-on-to-outlet-on` got the alarm panel's chip in
+  its GeckoView crop and not in Vitro's, as if the cards around it sat one cell off.
+- **HA's rule** (read: frontend 20261125.1, and `dev` at the time of writing). `hui-card` sets `hidden` on itself when
+  its conditions fail or the element it holds is `hidden` (a conditional card). `hui-section._updateVisibility`
+  hides the section when `content.length > 0 && content.every((element) => element.hidden)`, and re-runs on every
+  `card-visibility-changed`. `hui-sections-view` has `.section:has(hui-section[hidden]) { display: none }`, so the
+  section's cell is dropped from the grid, and `_computeSectionsCount` adds up `column_span` of the sections that are
+  not `hidden` into `_sectionColumnCount`, which gives `--content-column-count` (and the span a section can take).
+  A section with no cards at all stays (`content.length > 0`).
+- **Vitro's gap.** `buildSectionsLayout` wrapped a section in its own `visibility` conditions only. A conditional card
+  inside went `GONE`, but its section stayed in the grid: an empty cell with a row gap, and a column count that
+  included it.
+- **What the run says** (verified: run 46820072777's `batch.json`, `web.json`, `vitro.json`, 2026-12-02). Of all
+  the screens, only `b091` holds hidden sections: `t-conditional-added-to-removed`, `-available-to-unavailable` and
+  `-state-on-to-off` at all four widths, 12 sections. HA's page has no slot for them, and Vitro's dump has none
+  either. The cards after them are placed differently: 44 of that screen's slots are
+  more than 1.5 px off HA's. The first, `w672/t-conditional-state-on-to-outlet-on`, sits 72 px too low (three hidden
+  rows, 24 px of row gap each), and the 498 and 150 rows after them land in other columns (`w498/t-entity-added-to-removed`
+  at x 30 where HA has it at x 552, beside the card before it). The crops follow each card's own box, so
+  most cases still matched, but a card's overflow lands in the crop of whatever sits beside or below it, so the
+  neighbor of a shifted card can fail on pixels that are not its own.
+
+### Result
+
+- A section hides itself when it has cards and every one is `GONE` (the cards a state change shows or hides, and an
+  error card in a slot), with no fade of its own, and shows again when one comes back. A card's
+  hide or show tells its grid (`HaGridLayout.childVisibilityChanged`), the section's check runs again, and the
+  sections grid counts its columns again from the span of the sections that show (`buildSectionsLayout`). A
+  `full`-width card follows its section's columns (`HaGridLayout.LayoutParams.full`).
+- A section with a `title` stays (the title shows), as a heading card would.
+- `SectionsHiddenTest`: a hidden-only section, one that comes back and goes again on a state change, one with a
+  hidden and a shown card, one with no cards, a wide section, and the row gap.
+- **Untested on the device** here: no emulator run. Expected to change: the 44 shifted slots of `b091` and the
+  `t-conditional-*` cases' neighbors in any screen with a hidden-only section; none of them was in
+  `device-known.json`, so there is nothing to prune yet.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
