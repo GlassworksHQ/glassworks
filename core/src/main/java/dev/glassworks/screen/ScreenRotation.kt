@@ -4,7 +4,10 @@
 
 package dev.glassworks.screen
 
+import android.content.Context
 import android.content.pm.ActivityInfo
+import dev.glassworks.platform.Platform
+import java.io.File
 
 /**
  * User-chosen screen orientation override, saved in `kiosk.xml` (`screen_rotation`) and exposed as a disabled-by-default
@@ -31,8 +34,7 @@ enum class ScreenRotation(
     fun effective(autoRotate: Boolean): ScreenRotation = if (this == AUTO && !autoRotate) DEFAULT else this
 
     companion object {
-        val LABELS: List<String> = entries.map { it.label }
-        val OPTIONS: List<Pair<String, String>> = entries.map { it.id to it.label }
+        private const val BOOT_FILE = "boot_rotation"
 
         /** Rotations supported on a device with [autoRotate] (hides [AUTO] without a functioning accelerometer). */
         fun available(autoRotate: Boolean): List<ScreenRotation> =
@@ -52,5 +54,19 @@ enum class ScreenRotation(
             val s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             return entries.firstOrNull { it.id.equals(s, ignoreCase = true) || it.label.equals(s, ignoreCase = true) }
         }
+
+        /** Mirrors [rotation] to device-protected storage so direct-boot screens can read it before user unlock. */
+        fun writeForBoot(context: Context, rotation: ScreenRotation) {
+            runCatching {
+                val f = File(Platform.deviceProtectedContext(context).filesDir, BOOT_FILE)
+                if (rotation == DEFAULT) f.delete() else f.writeText(rotation.id)
+            }
+        }
+
+        /** Reads the rotation mirrored to device-protected storage ([DEFAULT] if absent or unreadable). */
+        fun readForBoot(context: Context): ScreenRotation = runCatching {
+            val f = File(Platform.deviceProtectedContext(context).filesDir, BOOT_FILE)
+            if (f.isFile) of(f.readText().trim()) else DEFAULT
+        }.getOrDefault(DEFAULT)
     }
 }

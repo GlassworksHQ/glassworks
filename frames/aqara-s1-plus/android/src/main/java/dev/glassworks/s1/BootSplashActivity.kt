@@ -18,6 +18,7 @@ import android.view.View
 import android.view.WindowManager
 import dev.glassworks.platform.Platform
 import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingOverlay
 import sh.edm.s1kiosk.MainActivity
@@ -30,8 +31,10 @@ import sh.edm.s1kiosk.MainActivity
  * loading screen instead (dithered backdrop, "Starting up"), and once the user is unlocked starts the
  * real HOME, MainActivity, and finishes. Rules and the AOSP details: [BootSplash].
  *
- * Runs in its own process (":boot") and touches nothing but the APK's code and resources: no prefs,
- * no files, no GeckoView. After unlock it never stays: it forwards in onCreate/onResume without drawing.
+ * Runs in its own process (":boot") and never touches credential-encrypted storage, prefs, or
+ * GeckoView. It reads only the device-protected `boot_rotation` mirror (so a rotated panel's startup
+ * screen matches its orientation) and the APK's code and resources. After unlock it never stays: it
+ * forwards in onCreate/onResume without drawing.
  */
 class BootSplashActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -51,13 +54,22 @@ class BootSplashActivity : Activity() {
             advance() // after unlock this is never a HOME to stay on
             if (done) return
         }
+        val rotation = ScreenRotation.readForBoot(this).effective(autoRotate = false)
+        rotation.activityOrientation?.let { if (requestedOrientation != it) requestedOrientation = it }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setFormat(PixelFormat.RGBA_8888) // 8 bits per channel for the dithered backdrop
         val real = Point().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealSize(it) }
-        Backdrop.prewarm(maxOf(real.x, real.y), minOf(real.x, real.y))
+        val (long, short) = maxOf(real.x, real.y) to minOf(real.x, real.y)
+        when (rotation) {
+            ScreenRotation.PORTRAIT, ScreenRotation.PORTRAIT_FLIPPED -> Backdrop.prewarm(short, long)
+            else -> Backdrop.prewarm(long, short)
+        }
         // The S1's boot frame, carried on (the user is still locked: no runtime, so the frame directly).
-        // Elsewhere there is no boot frame: the live stack, as MainActivity's first frame has it.
-        val bootRest = AqaraS1Plus.BOOT_REST.takeIf { Platform.hardware == AqaraS1Plus.HARDWARE }
+        // Elsewhere — or when rotated away from normal landscape — show the live stack, as MainActivity does.
+        val bootRest = AqaraS1Plus.BOOT_REST.takeIf {
+            Platform.hardware == AqaraS1Plus.HARDWARE &&
+                (rotation == ScreenRotation.DEFAULT || rotation == ScreenRotation.LANDSCAPE)
+        }
         setContentView(LoadingOverlay(this, bootRest).apply { show(LoadingOverlay.State.Connecting("Starting up", "", host = false)) })
         hideSystemUi()
         receiver = object : BroadcastReceiver() {

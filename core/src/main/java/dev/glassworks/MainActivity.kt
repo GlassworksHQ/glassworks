@@ -287,7 +287,9 @@ open class MainActivity : Activity() {
                 Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
             }
         }
-        loadingOverlay = LoadingOverlay(this, glassworks.frame.bootRest).apply { onAction = ::openWifiSettings }
+        // Only carry on the landscape boot-animation frame when starting in Default or Landscape.
+        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == ScreenRotation.LANDSCAPE }
+        loadingOverlay = LoadingOverlay(this, bootRest).apply { onAction = ::openWifiSettings }
         overlays = runtime.app.overlays(runtime, overlayHost)
         setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this)).apply {
             onUsePanel = ::onUsePanelLogin

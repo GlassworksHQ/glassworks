@@ -27,6 +27,7 @@ class KioskPrefs(
     secrets: SecretStore = SecretStore.keystore(),
     private val platform: PlatformApi = Platform,
 ) : ScreenSettings {
+    private val appContext = context.applicationContext ?: context
     private val sp = SecretFiles.open(context, "kiosk", secrets)
     private val authSp = SecretFiles.open(context, "auth", secrets)
 
@@ -411,7 +412,10 @@ class KioskPrefs(
      */
     var screenRotation: dev.glassworks.screen.ScreenRotation
         get() = dev.glassworks.screen.ScreenRotation.of(sp.getString(KEY_SCREEN_ROTATION, null))
-        set(v) = sp.edit().putString(KEY_SCREEN_ROTATION, v.id).apply()
+        set(v) {
+            sp.edit().putString(KEY_SCREEN_ROTATION, v.id).apply()
+            dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, v)
+        }
 
     // ---- ESPHome native API (see docs/esphome.md)
 
@@ -533,7 +537,9 @@ class KioskPrefs(
         val keys = sp.all.keys + SecretFiles.SECRETS.getValue("kiosk")
         val e = sp.edit()
         for (k in keys) if (!keptByReset(k)) e.remove(k)
-        return e.commit()
+        return e.commit().also { ok ->
+            if (ok) dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, dev.glassworks.screen.ScreenRotation.DEFAULT)
+        }
     }
 
     companion object {

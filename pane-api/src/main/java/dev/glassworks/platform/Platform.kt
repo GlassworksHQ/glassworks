@@ -325,6 +325,10 @@ open class PlatformApi(
     fun intentExtra(intent: Intent, name: String): Intent? =
         if (apiLevel >= 33) intent.getParcelableExtra(name, Intent::class.java)
         else @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(name)
+
+    /** Device-protected storage context (Android 7+), readable before user unlock during Direct Boot. */
+    fun deviceProtectedContext(context: Context): Context =
+        if (apiLevel >= 24) context.createDeviceProtectedStorageContext() else context
 }
 
 /** The ways an ordinary app opens a Wi-Fi hotspot ([PlatformApi.hotspotKind]). */
