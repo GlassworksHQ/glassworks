@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.ui.Inter
@@ -2599,7 +2600,7 @@ class LayoutCardView(
     private val config: CardConfig,
     private val build: CardBuilder,
     widthDp: Int = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt(),
-) : LinearLayout(ctx.context) {
+) : LinearLayout(ctx.context), SpillsPastEdges {
     /** Each built row (grid) or column (horizontal / vertical layouts), for tests. */
     val tracks = ArrayList<LinearLayout>()
 

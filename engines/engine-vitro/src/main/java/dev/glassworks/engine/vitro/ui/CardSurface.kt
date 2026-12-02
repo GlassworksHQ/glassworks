@@ -760,6 +760,12 @@ class VitroCardContext(
 }
 
 /**
+ * A card view that isn't a [CardSurface] but paints past its own bounds as HA's `overflow: visible` box does (layout-card's
+ * grid and columns): the view gives it no hardware layer, whose bounds would cut what spills ([VitroView.spillsPastCard]).
+ */
+interface SpillsPastEdges
+
+/**
  * Base rounded surface for every native Lovelace card, styled directly from [ResolvedTheme]
  * (including `ha-card-background`, border radius/width/color, and container `card-mod` properties).
  */
