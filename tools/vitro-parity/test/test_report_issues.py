@@ -844,6 +844,22 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(self.closed(), [])
         self.assertIn("a run of selected cases (7 of the corpus's 2004), not the whole corpus", md)
 
+    def test_a_case_recorded_at_a_dropped_panel_frame_closes_when_it_matches_at_every_width_it_ran(self):
+        # Issues filed before the run drew every card at a spread of widths record `s1/<case>`: that is the case at
+        # each width the run drew it at now. 1300's case matches at both its widths; 1301's still differs at one;
+        # 1302's case isn't drawn at all.
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["s1/tile-a"]),
+                      reporter_issue(1301, "device · native · glance · shape · far", ["s1/glance-a"]),
+                      reporter_issue(1302, "device · native · gauge · shape · far", ["s1/gauge-a"])])
+        rd = self.shards({0: {"tile-a": "match", "glance-a": device_card("glance-a", status="match", at="w150")},
+                          1: {"tile-a": device_card("tile-a", status="match", at="w150"),
+                              "glance-a": dict(device_card("glance-a", ssim=0.95), status="open")}})
+        self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), ["1300"])
+        [c] = self.fx.calls("comment")
+        self.assertIn("- `w150/tile-a`", c["body"])
+        self.assertIn("- `w320/tile-a`", c["body"])
+
     def test_a_case_that_did_not_run_or_still_differs_keeps_it_open(self):
         self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-c"]),
                       reporter_issue(1301, "device · native · glance", ["w320/glance-a"])])

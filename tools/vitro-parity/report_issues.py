@@ -781,6 +781,16 @@ class DeviceRun:
         self.status = {}    # frame/case -> 'match', 'open', 'regression' or 'error'
         self.complete = {}  # frame -> None (complete) or why it isn't
 
+    def keys_of(self, case_key):
+        """The keys a recorded case stands for in this run: itself, or for a panel frame the run dropped
+        (LEGACY_FRAMES: `s1/<case>`) the case at every width this run drew it at. None drawn: the key itself, which
+        then isn't a match."""
+        fr, _, case = case_key.partition("/")
+        if fr not in LEGACY_FRAMES:
+            return [case_key]
+        return sorted(k for k in self.status if k.partition("/")[2] == case and WIDTH_KEY_RE.match(k.partition("/")[0])) \
+            or [case_key]
+
 
 def device_run(paths):
     """Reads the device run's reports and the manifests device.mjs writes for each shard (run-<i>-of-<n>.json, at the
@@ -932,6 +942,8 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
         cases = i.recorded_cases()
         if not cases or i.number in pointed:
             continue
+        # A case recorded at a panel frame the run no longer draws (`s1/<case>`) is that case at every width it ran at.
+        cases = [k for c in cases for k in run.keys_of(c)]
         frames = sorted({run_of(c.split("/", 1)[0]) for c in cases})
         why = next(((f, run.complete.get(f, NO_DEVICE_RUN)) for f in frames if run.complete.get(f, NO_DEVICE_RUN)), None)
         if why:
