@@ -2796,9 +2796,13 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // hui-logbook-card's `h1.card-header`: ha-card's header with no bottom padding, and a chevron that opens
             // the logbook panel for the card's entities from yesterday (`_showMoreUrl`): parity case
             // s-logbook-title-living-room, #1044.
-            col.addView(cardHeader(ctx, t, dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.show_more"), centerLink = true) {
+            val header = cardHeader(ctx, t, dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.show_more"), centerLink = true) {
                 ctx.navigate(logbookPath(ids, ctx.now()))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // The title's lines are 28.8 CSS px (`--ha-line-height-condensed` on 24 px) in Gecko, whole px here: the list
+            // under them starts where the unrounded lines end ([LogbookList.originOffset]).
+            list.originOffset = { (header as? CardHeaderRow)?.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) ?: 0f }
         }
         // `.content { padding: 16px 0 }` (no top padding under a title), the list scrolling in what's left.
         scroll.apply {
