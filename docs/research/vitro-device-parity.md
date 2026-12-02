@@ -2015,7 +2015,7 @@ two sides' boxes differently, not Vitro's text.
 | `heading-badges-options` w150 "On", w324 "12:" | Weight +39% and width +23% on a run the card's edge cuts. The crop shows the web fading "On" out and Vitro drawing it whole, its "n" cut by the edge | `hui-heading-card.ts:144-145` and `scroll-fade-controller.ts`: `.badges` is `overflow: auto` and gets `scroll-fade-end` while it holds more than it shows, a `mask-image` that fades its last 16 CSS px to nothing. Vitro had no mask | `CoreCards.kt`, `HeadingRow.badges`: while its row is wider than its box, the last 16 px fade through a `DST_IN` gradient |
 | `clock-date` w324 and w672, "08" | Boxes equal (72.77 and 73.33 CSS px, same x) and the digits equal: the web's screenshot read in a box cut to Vitro's height gives 101 device px, Vitro's own gives 101, the web's whole box gives 105 | The web probe reads a character's rect, which is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px; 10,690 of 10,790 one-line Roboto runs in these shards match that to 0.05 px), 76 CSS px tall for 64 px digits. With `line-height: 0.8` the line box is 51.2, Vitro's dump reads that, and the web's box reached 8 CSS px into the date's line, so the tops of "Thursday No…" counted as ink of "08" | `lib/devicepage.mjs`: a one-line run whose `line-height` is at most 0.9 of its box is cut to that line box, about the same center. Runs near the content area (1.2 on 14 px, 1 on 16 px) keep their rects |
 | `markdown-cardmod` w150 "21.4 °" | Line 1 of the h1 is 133 device px of ink on both sides. "Humidity 47%" (15 px) is 145 on the web and 149 in Vitro | `MarkdownRenderer.styleRun` set `AbsoluteSizeSpan(round(15 × 1.5))`: 23 px for GeckoView's 22.5, 2.2% big (the host report says 15.33 CSS px; the dump reads the view's paint, so the device report never showed it). The h1 and the 12 px label are whole px at 1.5x. A desktop Firefox at 1.5x measures "Humidity 47%" in Inter at opsz 15 as 99.90 CSS px, the web's 99.9 exactly | `MarkdownRenderer.kt`, `MdSizeSpan`: keeps the fraction, and stays an `AbsoluteSizeSpan` for what reads the rounded one |
-| `w498/m-button-binary-sensor-door-open` | Ink 16.1% (gate 15%); the icon and the label sit about 1 device px right of the web's, at 498 only (the other three widths match) | **Read, not fixed.** The web card is 497.8 CSS px wide: the section's 36 columns of 6.0556 px round to 363 app units each in Gecko's grid, 29,868 in all. Vitro's views are whole device px, 747 for 746.7, so its centered content lands half a device px away. A fix would have the grid carry the fraction into a card's centering | open |
+| `w498/m-button-binary-sensor-door-open` | Ink 16.1% (gate 15%); the icon and the label sit about 1 device px right of the web's, at 498 only (the other three widths match) | **Read, not fixed.** The web card is 497.8 CSS px wide: the section's 36 columns of 6.0556 px round to 363 app units each in Gecko's grid, 29,868 in all. Vitro's views are whole device px, 747 for 746.7, so its centered content lands half a device px away. A fix would have the grid carry the fraction into a card's centering | open; the name was the part left, and every width's name was a px right ([A button's name on the exact box](#a-buttons-name-on-the-exact-box-1197s-last-case-2026-12-02)) |
 
 The other lane's ligature was checked against the cases that remain: `m-glance-switch` has "Patio Heater" and "Unavailable"
 (no ligature letters), and Roboto's `ff` doesn't turn up in any of the other six. Making "no optional ligatures" the default
@@ -2106,6 +2106,123 @@ branches, so nothing was added or removed there.
   and fails the line-height test, on `edu/vitro-text-widths` alone too, so that result says nothing about the merge.
 - **Untested on a device**: the marker run and the CJK hand-off. The next full exp/vitro device run is the one that
   counts.
+
+## A button's name on the exact box: #1197's last case (2026-12-02)
+
+### Question
+
+`w498/m-button-binary-sensor-door-open` was the one case holding #1197 open (ink 16.1% against 15%). The text-widths
+lane read the cause as "Gecko's grid makes the card 497.8 CSS px, Vitro's views are whole device px, so the centered
+content lands half a px away" and left it unfixed. Which part of the card is off, and does carrying the grid's fraction
+into the card's centering fix it?
+
+### How we got here
+
+Run 46832386994 shard 8, batch `b020` (`gh run download 46832386994 -p vitro-parity-8`): both engines' screenshots and
+dumps for the whole button family at all four widths. The first check was to cut both screenshots at the card
+(x 45, y 3972, 747 x 180 device px) and look for the shift that makes them agree, region by region (mean absolute
+difference over the icon's rows and the name's rows, shifts of -2 to 2 px):
+
+| Region | Zero shift | Best shift | Best error |
+|---|---|---|---|
+| icon | 3.64 | Vitro 1 px right | 2.90 |
+| name "Back Door" | 10.21 | Vitro 1 px right | 4.56 |
+
+Both are a px right, but the run is of `ba931998b`, which doesn't have `d49eea180` (the button's glyph snapped from its
+exact box, `ButtonCardView.glyphShift`), so the icon half of the diagnosis was already fixed on the branch. What was
+left was the name.
+
+**The name is wrong at every width, not only 498.** Joining the dumps' text boxes to the same shift measured on the ink
+for all 116 `hui-button-card` names and states in the five shards downloaded (29 per width), Vitro's name sits a px
+right of the web's in 25 of 29 at 324, 25 of 29 at 672, and 1 of 29 at 150 and at 498. The door-open case is the one at
+498, and its name is a px right at all four widths. The other cases pass their gates (a px of a 16 px name is 2 to 3%
+ink), which is why only this one kept an issue open.
+
+Why: Vitro's name is a `TextView` with `gravity = center_horizontal`, and `android.text.Layout` draws a centered line at
+the integer `(right + left - (int(lineMax) & ~1)) >> 1` (`Layout.drawText`). Gecko centers the span in app units
+(1/60 CSS px, flex `align-items: center`) and draws the run from that position rounded to a device px. The two agree
+only by chance. For "Back Door" (109.97 device px of text):
+
+| Width | Card (device px, exact) | Web start (card-relative) | Vitro's line start | Result |
+|---|---|---|---|---|
+| w672 | 1008 | 449.0 | 450 | a px right |
+| w324 | 486 | 188.0 | 189 | a px right |
+| w498 | 746.7 (view 747) | 318.35 | 319 | a px right |
+| w150 | 225 | 57.5 | 58 | a px right |
+
+The fraction matters at 498 only through rounding (318.35 drawn at 318, where 318.5 from the whole-px view drew at
+319), but the shift is wrong at all four, so carrying the fraction alone wouldn't have made the case match at the
+other widths either.
+
+### The rounding rule, measured
+
+For every button name and state in the shards, the web's text box (`box.x`, the probe's range rect, less the card's left)
+against where the web drew it (Vitro's start from its dump, less the shift the ink needed):
+
+| Fraction of the exact start | Web drew it at | Cases |
+|---|---|---|
+| .00 to .45 | the integer below | 57 |
+| .50 exactly | the integer below | 5 |
+| .55 to .95 | the integer above | 59 |
+
+(A handful of long names ellipsized differently on the two sides fall outside, a separate cause.) So GeckoView rounds a
+half down, which fits Gecko's app-unit arithmetic reaching the font as a float (56300 app units is 938.3333 CSS px,
+and times 1.5 is 1407.4999 in the dump). The card's own left is whole in all 116 cases (the sections' lefts are 30,
+726, 552 and 900 CSS px), so card-relative rounding is the absolute one.
+
+The model that reproduces the web's start: `columnAu` is the card's exact width in app units less the two border px,
+`textAu` is the line's width in app units, and the start is the border plus `trunc((columnAu - textAu) / 2)` app
+units, rounded half down. It gives the web's 363.35 at 498 and the drawn column in all 116.
+
+### The fix
+
+`CoreCards.kt`, `ButtonCardView.Column.snapShift` (called from `place`): for a one-line, center-gravity span in a
+sections-grid cell (where `HaGridLayout.LayoutParams.exactWidthCss` is known), compute that start from the cell's exact
+box (the grid's fraction goes to the column), compute where `Layout` will draw the line, and move the view the whole px
+between the two. Nothing is drawn at a fraction, and the text keeps Android's alignment inside its view. Spans of several
+lines keep Android's centering (each line centers on its own width), and a card outside a grid cell (masonry: the
+column's fraction isn't carried, and none of the shards holds a masonry button case) is untouched.
+
+The grid itself wasn't changed. `HaGridLayout` already carries each cell's exact width, and nothing else needed the cell's
+exact left: the cards' lefts are whole device px in all 116 cases, the tile's and glance's texts don't read the
+cell's fraction (the glance snaps its icons from exact positions in `snapIcons`), and `HaGridLayout.onLayout` places the
+views as it did. A tile and a glance at 498 stay where the run measured them (below).
+
+### Measured positions (card-relative device px, run 46832386994)
+
+| Element | Web (exact) | Vitro before | Vitro after | Test |
+|---|---|---|---|---|
+| door-open name, w498 | 318.35, drawn at 318 | 319 | 318 | `theGridsFractionReachesTheButtonsCentering`, `theDoorOpenButtonsNameStartsWhereGeckoViewRoundsItsExactPosition` (host ink columns) |
+| the same, w672 and w324 | 449.0 and 188.0 | 450 and 189 | 449 and 188 | the same |
+| door-open icon, w498, glyph left | 224 + (298 - side) / 2 | centered, 0.5 px right | `glyphShift` of -0.5 | `theDoorOpenIconIsCenteredOnTheExactBoxAtTheDevicePxGeckoViewPicks` |
+| tile "Kitchen Pendant", w498 | 83.5, drawn at 84 | 84 | 84 | `aTileAndAGlanceInTheSameGridStayWhereTheDeviceRunMeasuredThem` |
+| glance "Next sunrise", w498 | 140.75 | 141 | 141 | the same |
+
+With the shift disabled the host test fails with the name's line at 319 and, at w672, the rendered ink a px right:
+**verified** on the host (2026-12-02).
+
+### What's left
+
+- **Not run on a device.** The host tests read the ink columns of Robolectric's native graphics at API 29, which runs the
+  same `Layout.drawText` as the emulator, but nothing here ran GeckoView against the new Vitro. The expected result is
+  the door-open case's ink dropping under 15% at 498 and the names at 324 and 672 matching to the px; the next full
+  device run decides.
+- **The half-px cases.** w150's "Back Door" starts at 57.5 exactly, and GeckoView drew it at 57. Whether Vitro lands
+  there depends on its text width agreeing with Gecko's to one app unit (0.025 device px). The host's Roboto measured a
+  hair under, so that width isn't pinned by a test.
+- **Masonry cards** keep Android's centering until a masonry run says whether the same px is lost there. The fraction
+  would have to come from the masonry layout.
+- The rounding rule is measured at 1.5x only (the panel's density, and every case of the corpus).
+- The cards in the shards sit at whole device px lefts. A section at a fractional left would need the exact left
+  carried as well (**untested**).
+- `device-known.json` is unchanged: only a run's `--prune-known` drops an entry.
+
+### Tests
+
+`GridFractionParityTest` (host, native graphics): the name's ink column at 1008, 486 and 747 px against the web's start
+plus the glyph's bearing; the 497.8 exact width and the 318 px start `Layout` draws; the icon's drawn left at w498 and
+w672; the tile's and glance's text lefts at 498. `ButtonCardsDeviceTest`, `SectionsHiddenTest`, `CoreParityTest` and
+`GlanceCardTest` pass with it.
 
 ## Open questions
 
