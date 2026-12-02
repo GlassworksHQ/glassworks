@@ -244,9 +244,9 @@ async function main() {
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
-  // EXPERIMENT (held-clock lane): GW_VITRO_HELD_CLOCK=all holds every screen's clock, else only freeze_clock screens.
-  const HELD_ALL = process.env.GW_VITRO_HELD_CLOCK === 'all';
-  const heldNow = (b) => (b && (HELD_ALL || b.freeze_clock) ? nowEpoch * 1000 : null);
+  // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
+  // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
+  const heldNow = (b) => (b && !b.live_clock ? nowEpoch * 1000 : null);
   const fakePort = new URL(fake.origin).port;
 
   // toybox's date (Android 10) sets MMDDhhmmCCYY.ss; -u reads it as UTC. Checked, because a date it can't parse
@@ -298,7 +298,7 @@ async function main() {
       const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       // A transition screen's parts push the changes of their own cases only.
       const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
-      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.freeze_clock ? { freeze_clock: true } : {}) };
+      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}) };
     });
     for (const p of parts) views.set(p.id, p);
     await postHome();

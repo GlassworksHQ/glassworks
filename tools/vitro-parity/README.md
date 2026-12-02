@@ -413,17 +413,6 @@ The web probe decides a cut as Gecko's `TextOverflow` does, in app units (1/60 C
 
 HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/inter.mjs`, the same pinned file): the parity extension adds it as a font face from `device.mjs`. Android has no Inter, so without it GeckoView drew a theme that names Inter (Vitro Glass) in Roboto, and every text of those cases differed by the font alone. The same extension adds HA's six Roboto faces (the `local()` names and woff2 URLs of `src/resources/roboto.ts`) at document start and loads them. A chart that draws before HA's own faces are loaded takes the system Roboto by name, which GeckoView puts a label's baseline up to a device pixel off from the web font's, so the same chart drew its y labels by either rule from page to page.
 
-### Cases that read the clock
-
-A clock card, and a card showing an active timer's time left, print a different text on every draw, so two captures of one never agree. The emulator's clock is set to the fake's instant (`home.json`'s `now`) before each engine draws and again every 20 s, which keeps every *minute* the same but not the seconds. For a case that reads the clock, the run holds time still on both sides instead:
-
-| Side | How | Where |
-|---|---|---|
-| HA's page (GeckoView) | `Date`, `Date.now()` and `new Date()` return the instant, from document start (`new Date(x)`, `Date.parse`, `performance.now()`, timers and animation frames are untouched) | the parity extension's `freezeClock`, switched on by the URL's `gw_now` |
-| Vitro | every wall-clock read (`VitroCardContext.now`, the clock card, relative times, timers, graph windows) goes through `VitroClock`, set to the instant | `DeviceParityRun`, per screen; `VitroClock` is `internal` and no app code sets it |
-
-Which cases: a clock card of any style (also inside a stack or a view), a fixture holding an active timer, and any case that says `"freeze_clock": true` (`false` opts a case out) (`freezesClock` in `lib/batches.mjs`). A frozen case only shares a screen with other frozen cases, and its screen's `now` is the instant in epoch ms. Every other screen keeps the emulator's clock and the 20 s pin: HA's code isn't written for a `Date` that stands still, and a screen that doesn't show the time has no use for it. `node --test tools/vitro-parity/test/parity-extension.test.mjs` checks the page's side and `VitroClockTest` Vitro's.
-
 ### Every card at a whole device pixel
 
 Before each screenshot, the capture moves every card on HA's page to the nearest whole device pixel (`align` in `lib/devicepage.mjs`, which `device.mjs` sends with every capture probe). The offset is less than a device pixel. It's an inline `position: relative` offset on the card's grid cell (HA's `.card`, already relative) or on a masonry view's card. That moves where the card paints and leaves every other box where it was.
@@ -447,14 +436,16 @@ The history graph cards (`history-graph-*`, `s-history-graph-*`) aren't this. In
 
 ### What the capture holds still
 
-A card caught at a different moment in each screenshot never holds still, so the run can't judge it. Before each screenshot, the capture holds both sides still in the same way:
+A card caught at a different moment in each screenshot never holds still, so the run can't judge it. The run holds both sides still in the same way:
 
 | What moves | On HA's page | In Vitro |
 |---|---|---|
-| An endless animation, such as Bubble Card's scrolling name | The probe cancels it, so the element stands where it would without the animation. It finishes every other animation (`freeze` in `lib/devicepage.mjs`) | A view that runs one of its own (`HoldsStill`, Bubble Card's name line) goes back to where the animation starts and stays there. An island's page does what HA's page does, before every frame it paints (the parity extension's `content.js`) |
-| The time a card reads, such as a playing media player's progress (`media_position` plus the time since `media_position_updated_at`, read every second) | The probe holds `Date.now()` at the fake's instant | The clock Vitro's cards read (`VitroEngine`'s `now`) stops at the same instant. An island's page holds its `Date.now()` there once Vitro's capture starts: it asks the fake (`GET /api/vitro-parity/held`) through Vitro's island proxy |
+| The time a card shows: a clock's digits and seconds, a timer's time left, "5 minutes ago", a graph's time axis, a playing media player's position (`media_position` plus the time since `media_position_updated_at`) | `Date`, `Date.now()` and `new Date()` read the fake's instant from before HA's first script. The parity extension's `holdClock` asks the fake for it (`GET /api/vitro-parity/held`, one synchronous request), and `device.mjs` sets it as each engine's screen begins (`POST /vitro-parity/held`). `new Date(x)`, `Date.parse`, `performance.now()`, timers, animation frames and CSS animations run as usual | Every wall-clock read goes through `VitroClock`, which `DeviceParityRun` holds at the same instant for the screen. An island's page holds its `Date` as HA's page does, asking the fake through Vitro's island proxy |
+| An endless animation, such as Bubble Card's scrolling name | Before each capture, the probe cancels it, so the element stands where it would without the animation, and finishes every other animation (`freeze` in `lib/devicepage.mjs`) | A view that runs one of its own (`HoldsStill`, Bubble Card's name line) goes back to where the animation starts and stays there. An island's page does what HA's page does, before every frame it paints (the parity extension's `content.js`) |
 
-`new Date()` still reads the emulator's clock, which the run sets back to that instant every 20 s and before each capture ([How a run works](#how-a-run-works)). Only a live camera's video stays a moment: its card is reported unsettled.
+Every screen's clock is held, not only the screens of cards that show the time. Held for clock and timer cases alone, the media control cards and both home views still moved between screenshots on both sides. Held for every case, they held still, and nothing that held still before moved ([vitro-device-parity.md](../../docs/research/vitro-device-parity.md#one-held-clock-and-bubble-names-at-150-px-2026-12-02)). A case can keep the emulator's running clock with `"freeze_clock": false`, and it then gets a screen of its own kind (`holdsClock` in `lib/batches.mjs`). The emulator's clock is still set to the instant before each engine draws, every 20 s and before each capture ([How a run works](#how-a-run-works)), for what Android itself reads. Only a live camera's video stays a moment: its card is reported unsettled.
+
+`node --test tools/vitro-parity/test/parity-extension.test.mjs` checks the page's side and `VitroClockTest` checks Vitro's.
 
 An island that shows one flat fill inside after its 40 s wait counts as never drawn, unless HA's card shows that same fill there (a Bubble Card with nothing in it but its empty pill). Then the island drew what HA draws, and the card is judged.
 

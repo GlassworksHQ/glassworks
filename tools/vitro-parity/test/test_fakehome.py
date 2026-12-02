@@ -393,15 +393,28 @@ class Home(unittest.TestCase):
         self.assertEqual(H.http_get("/local/vitro-harness-fixtures/../home.json", {})[0], 404)
         self.assertIsNone(H.http_get("/lovelace/0", {}))
 
-    def test_the_held_instant_for_vitros_islands(self):
-        # The device run's capture holds Vitro's clock (POST /vitro-parity/held), and an island page asks for it through
-        # Vitro's proxy (GET /api/vitro-parity/held); before that, and with null, there's none.
+    def test_the_held_instant_a_screen_holds_its_pages_at(self):
+        # The device run holds a screen's clocks (POST /vitro-parity/held as each engine's screen begins), and HA's page
+        # and each island page ask for it before their first script (GET /api/vitro-parity/held, an island through
+        # Vitro's proxy); before that, with null, and once the next case is set, there's none.
         H.HELD["now"] = None
         self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
         self.assertEqual(H.http_post("/vitro-parity/held", json.dumps({"now": 1794499680000}))[0], 200)
         self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {"now": 1794499680000})
         H.http_post("/vitro-parity/held", json.dumps({"now": None}))
         self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
+        import fakeha
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            H.http_post("/vitro-parity/held", json.dumps({"now": 1794499680000}))
+            H.http_post("/vitro-parity/case", json.dumps({"id": "next", "fixture": {}}))
+            self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
+        finally:
+            fakeha.Handler.hub = hub
+        # Garbage holds nothing.
+        for bad in ("x", -5, 0, True):
+            H.http_post("/vitro-parity/held", json.dumps({"now": bad}))
+            self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {}, bad)
 
     def test_community_cards_are_pinned(self):
         res = {r["url"].split("/")[2] for r in H._cards.resources(H.CARDS)}
@@ -545,19 +558,19 @@ class Corpus(unittest.TestCase):
 
     # The device run draws each case on an emulator whose clock is set back to the fake's instant every 20 s, and takes
     # HA's capture and Vitro's a few seconds apart. A card that shows an active timer's time left ("12:34") or the
-    # seconds of a clock reads that clock, so its text moves between the two captures and the case is "unsettled".
-    # These cases hold an active timer on purpose: the first is the countdown itself (the device run freezes both sides'
-    # clocks for it, lib/batches.mjs freezesClock), the other two show `finishes_at` as a date and time, which doesn't move.
-    ACTIVE_TIMERS = {"tile-timer", "tile-timer-finishes-at", "ha2611-tile-timer-finishes-at"}
-
-    def test_no_other_fixture_holds_an_active_timer_that_counts_down(self):
+    # seconds of a clock reads that clock, so its text would move between the two captures and the case would be
+    # "unsettled". The run holds both sides' clocks at the instant for every case (lib/batches.mjs holdsClock), so an
+    # active timer counts down nowhere, unless its case keeps the running clock (`"freeze_clock": false`).
+    def test_no_active_timer_runs_on_a_live_clock(self):
         counting = []
         for cid, doc in self.cases():
+            if doc.get("freeze_clock") is not False:
+                continue
             states = dict((doc.get("fixture") or {}).get("states") or {}, **((doc.get("transition") or {}).get("states") or {}))
             for eid, st in states.items():
-                if st and eid.startswith("timer.") and st.get("state") == "active" and cid not in self.ACTIVE_TIMERS:
-                    counting.append(f"{cid}: {eid} is active: its time left counts down between HA's capture and Vitro's. "
-                                    "Pause it (state paused, `remaining`, no `finishes_at`), as heading-badges-options does")
+                if st and eid.startswith("timer.") and st.get("state") == "active":
+                    counting.append(f"{cid}: {eid} is active on the running clock: its time left counts down between HA's "
+                                    "capture and Vitro's. Hold the case's clock, or pause the timer as heading-badges-options does")
         self.assertEqual(counting, [])
 
     def test_the_heading_badges_options_timer_is_paused_with_a_fixed_time_left(self):

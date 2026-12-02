@@ -11,9 +11,10 @@ HTTP on 127.0.0.1:
   POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
   POST /vitro-parity/case   {"id", "fixture"}: the case whose fixture the home serves from now on (its states,
                             registries, history, statistics, to-do items, logbook, forecast, calendar events)
-  POST /vitro-parity/held   {"now"}: the instant (ms) the device run's capture holds Vitro's clock at, or null;
-                            GET /api/vitro-parity/held answers it, which Vitro's island pages ask through Vitro's
-                            proxy (the device run's parity extension), and a new case clears it
+  POST /vitro-parity/held   {"now"}: the instant (ms) the device run holds the current screen's clocks at, or null
+                            (device.mjs, as each engine's screen begins); GET /api/vitro-parity/held answers it to
+                            the parity extension, which holds HA's page's `Date` there, and each Vitro island page's
+                            (through Vitro's island proxy), before their first script. A new case clears it
 
 What it answers, all from that fixture and the pinned data next to this file:
   - states (subscribe_entities, get_states), the entity, device and area registries, users (config/auth/list);
@@ -59,7 +60,7 @@ CARDS = _cards.load()
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
 CASE = {"id": None, "fixture": {}}
-# The instant (ms) the device run's capture holds Vitro's clock at (POST /vitro-parity/held), or None.
+# The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
 HELD = {"now": None}
 NOW = HOME["now"]
 
@@ -1156,7 +1157,7 @@ def http_post(path, body):
         return 200, json.dumps(transition(json.loads(body)["states"], _hub())).encode(), "application/json"
     if path == "/vitro-parity/held":
         now = json.loads(body).get("now")
-        HELD["now"] = int(now) if isinstance(now, (int, float)) and now > 0 else None
+        HELD["now"] = int(now) if isinstance(now, (int, float)) and not isinstance(now, bool) and now > 0 else None
         return 200, json.dumps({"now": HELD["now"]}).encode(), "application/json"
     return None
 
