@@ -66,4 +66,70 @@ class ArtworkDecodeTest {
         assertEquals(Color.rgb(46, 31, 87), background)
         assertEquals(Color.rgb(246, 202, 117), foreground)
     }
+
+    private val dark = Color.rgb(44, 32, 76)
+    private val mauve = Color.rgb(150, 100, 140)
+    private val orange = Color.rgb(215, 120, 58)
+
+    private fun png(px: IntArray, n: Int): ByteArray =
+        ByteArrayOutputStream().also { Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+    /** What HA's page reads from the whole picture: Gecko's samples of the full-size pixels. */
+    private fun fullSizeColors(px: IntArray, n: Int) = ArtworkColors.fromPixels(ArtworkColors.downscale(px, n, n).first)
+
+    /**
+     * A 1400 px cover is decoded at 700 px (the 720 px cap, sample 2) and [ArtworkColors.extract] reads that: on a cover of
+     * flat areas it picks what the full-size picture does: the dark purple behind the orange, the mauve (as big as the
+     * orange, a near-tie) left out.
+     */
+    @Test
+    fun aLargeCoversColorsMatchTheFullSizePictureOnFlatAreas() {
+        val n = 1400
+        val px = IntArray(n * n) { i ->
+            val x = i % n
+            val y = i / n
+            when {
+                y >= (n * 0.55).toInt() && x < n / 2 -> orange
+                y >= (n * 0.55).toInt() -> mauve
+                else -> dark
+            }
+        }
+        // 55% dark, 22.5% orange, 22.5% mauve: orange and mauve are near-tied, the dark behind them is not.
+        val want = fullSizeColors(px, n)
+        assertEquals(Pair(Color.rgb(44, 36, 76), Color.rgb(212, 124, 60)), want)
+        val cover = VitroCardContext.decodeDownsampled(png(px, n), fullColor = true)!!
+        assertEquals(700 to 700, cover.width to cover.height)
+        assertEquals(want, ArtworkColors.extract(cover))
+    }
+
+    /**
+     * A one-pixel dither shows what the cap costs. HA reads the source pixel at 5x + 2, which alternates between the
+     * mauve and orange columns, so the band reads half and half and the dark above and below is the most common color,
+     * the mauve and orange coming after. The decoder keeps every other pixel of a PNG, so the sampled cover shows the band
+     * as all one of them and the cover's colors come out swapped: the orange behind the dark. This pins both, so a change
+     * to the cap or to the sampling shows here ([ArtworkColors.downscale] says where the colors still hold).
+     */
+    @Test
+    fun aFineDitherInALargeCoverIsReadFromItsSampledDecode() {
+        val n = 1400
+        val px = IntArray(n * n) { i ->
+            val x = i % n
+            val y = i / n
+            if (y < n / 5 || y >= n * 4 / 5) dark else if (x % 2 == 0) mauve else orange
+        }
+        assertEquals(Pair(Color.rgb(44, 36, 76), Color.rgb(212, 124, 60)), fullSizeColors(px, n))
+        val cover = VitroCardContext.decodeDownsampled(png(px, n), fullColor = true)!!
+        assertEquals(700 to 700, cover.width to cover.height)
+        assertEquals(Pair(Color.rgb(212, 124, 60), Color.rgb(44, 36, 76)), ArtworkColors.extract(cover))
+    }
+
+    /** A cover that fits the cap is read whole: the same colors whichever way it is asked. */
+    @Test
+    fun aCoverUnderTheCapIsReadWhole() {
+        val n = 600
+        val px = IntArray(n * n) { i -> if ((i % n) % 2 == 0) mauve else if (i / n < n / 2) dark else orange }
+        val cover = VitroCardContext.decodeDownsampled(png(px, n), fullColor = true)!!
+        assertEquals(n to n, cover.width to cover.height)
+        assertEquals(fullSizeColors(px, n), ArtworkColors.extract(cover))
+    }
 }

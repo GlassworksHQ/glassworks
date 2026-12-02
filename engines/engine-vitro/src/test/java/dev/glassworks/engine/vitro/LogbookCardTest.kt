@@ -243,6 +243,7 @@ class LogbookCardTest {
         assertEquals(wide, kids.map { it.measuredHeight })
     }
 
+    /**
      * The device run's w150 logbook (46863748797, `s-logbook-base` and nine more, shape SSIM 0.26): two days, rows of three,
      * two, three and two letter-lines. Gecko puts each row's cause badge (a 30 px box centered in `.body`'s content box) and
      * time chip (a 22 px line, its baseline snapped down) at the unrounded row top plus half the free space, then snaps

@@ -663,7 +663,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * width, each after the first behind its 1 px start border (a7fc0962.js `computeSpanWidth`: "Flex cells have
          * uniform inner widths"), in the box's 1 px border.
          */
-        private fun cellCss(wPx: Int) = (wPx / ctx.dp - 2f - (cols - 1)) / cols
+        private fun cellCss(wPx: Int) = cellCss(wPx, ctx.dp, cols)
 
         /** Where day column [c]'s inside starts, device px: past the box's border and each earlier day and its border. */
         private fun cellLeft(c: Int, cell: Float) = ctx.dp * (1f + c * (cell + 1f))
@@ -874,6 +874,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun contrast(bg: Int): Int = if (HaGraphColors.luminosity(bg) > 0.179) Color.BLACK else Color.WHITE
 
     companion object {
+        /**
+         * [MonthGrid]'s day width, CSS px, for a grid [wPx] wide on a screen of [dp] px a CSS px with [cols] columns. It is
+         * never negative: below about 8 CSS px (seven columns) the borders alone fill the grid, and a negative width would
+         * pull the columns' lines closer instead of leaving the days no room.
+         */
+        internal fun cellCss(wPx: Int, dp: Float, cols: Int): Float = ((wPx / dp - 2f - (cols - 1)) / cols).coerceAtLeast(0f)
+
         /**
          * Where a "+N" link's view goes (its top, device px) for its line box starting at [lineTop] (device px,
          * unrounded) and [lineHeight] tall: GeckoView keeps the line's top unrounded, splits the leading evenly around
