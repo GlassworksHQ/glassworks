@@ -94,6 +94,11 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       if (this.recipe.fel.installAssets?.length) {
         await Promise.all(this.recipe.fel.installAssets.map((n) => this.d.asset(n)));
       }
+      if (this.recipe.fel.optionalInstallAssets?.length) {
+        for (const n of this.recipe.fel.optionalInstallAssets) {
+          if (await this.d.hasAsset(n)) await this.d.asset(n);
+        }
+      }
       if ((this.d.branding ?? true) && this.recipe.fel.brandingAssets?.length) {
         for (const n of this.recipe.fel.brandingAssets) {
           if (await this.d.hasAsset(n)) await this.d.asset(n);

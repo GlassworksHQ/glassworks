@@ -43,6 +43,11 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
      */
     installAssets?: readonly A[];
     /**
+     * Optional non-branding assets prefetched before `boot` runs on install whenever `hasAsset` says the asset is
+     * staged (regardless of the branding toggle), avoiding a late failure after a writing connect step.
+     */
+    optionalInstallAssets?: readonly A[];
+    /**
      * Optional branding assets prefetched before `boot` runs on install when branding is enabled and `hasAsset` says
      * the asset is staged, avoiding a late failure after a writing connect step.
      */

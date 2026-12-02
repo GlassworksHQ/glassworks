@@ -64,6 +64,7 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       // install assets and staged branding assets are prefetched and verified before the first write on install only
       loader: [],
       installAssets: ['magisk', 'xl-rc', 'xl-loader-sh', 'xl-agent-sh', 'xl-update-sh', 'xl-firstboot-sh'],
+      optionalInstallAssets: XL_RROS.map((n) => `xl-rro-${n}` as const),
       brandingAssets: ['xl-bootanimation', 'xl-splash'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
