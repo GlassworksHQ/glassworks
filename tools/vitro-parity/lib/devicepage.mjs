@@ -446,9 +446,23 @@ export async function pageProbe(opts, topLevelViewCards) {
     const letter = firstLetter(n, box);
     const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
     if (!vis) return;
+    // A character's rect is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px), which is taller
+    // than the line box when `line-height` is well under the font's own height (the box here is more than a tenth
+    // taller): a large clock's digits (`line-height: 0.8`) or a heading's (`line-height: 1`). Vitro's dump reads that
+    // text's line box (CssLineBoxSpan), so the box here is cut to it, about the same center: the area above and below belongs to the lines next to it, and reading it
+    // takes their glyphs into the run's ink ("08" read 105 device px wide with the date's "Novemb…" tops in its
+    // box, and 101 in the line box Vitro reads, the digits themselves).
+    let outBox = bx;
+    if (bx && lines === 1) {
+      const lh = parseFloat(st.lineHeight);
+      if (lh > 0 && lh <= 0.9 * (bx.b - bx.t)) {
+        const mid = (bx.t + bx.b) / 2;
+        outBox = { ...bx, t: mid - lh / 2, b: mid + lh / 2 };
+      }
+    }
     texts.push({
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
-      box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
+      box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
     });
     holders.push(box);

@@ -1982,6 +1982,72 @@ feature settings. With them it reads HA's 123, 45 and `'liga' 0`. The existing g
 (GeckoLayoutParityTest), accessibility and parity-harness tests for these cards pass; `StateControlCardsTest` compared a
 title's `text == "…"` and now takes `toString()`, since the title is a `Spanned`.
 
+## Text widths that weren't the font: seven cases of #1110, #1128, #1173, #1177, #1192, #1197 and #1344 (2026-12-02)
+
+### Question
+
+Run 46832386994 (`ba931998b`, 12 shards) left these cases past a gate, all but one on text width: `w150/weather-current`
+(width −3.9% against ±3%, the one case that kept #1177, #1192 and part of #1128 open), `clock-date` and
+`markdown-cardmod` (#1128), `m-glance-switch` (#1110), `heading-badges-options` (#1173), `m-entity-sensor-unknown`
+(#1344) and `w498/m-button-binary-sensor-door-open` (#1197, ink 16.1% against 15%). The typesetting note had ruled out
+fonts, weights and ligatures for Roboto text, and another lane found GeckoView drawing glance names without Roboto's
+`ff` ligature. Was it that cause again?
+
+### How we got here
+
+The run's shards 0, 1, 8, 10 and 11 hold the cases (`gh run download 46832386994 -p vitro-parity-N`). Each batch has
+both sides' `web.json` and `vitro.json` (text boxes: web in CSS px, Vitro in device px) and both screenshots, so every
+case was measured the same way: the boxes first, then the ink inside them as `ParityGates.inkProfile` reads it, then
+a crop of both screenshots. The width gate measures ink inside each run's box, so a wide gap with equal boxes means the
+two sides' ink differs, and a gap with unequal boxes means the layout does.
+
+**The ligature isn't the cause.** None of these texts has an "ff", "fi" or "fl", and none has a letter spacing under
+0.03 em other than "Office" (fixed in #1362). Every one of them has its own cause, and one is the harness reading the
+two sides' boxes differently, not Vitro's text.
+
+### Findings
+
+| Case | What the data says | Cause | Now |
+|---|---|---|---|
+| `w150/weather-current`, "Partly cloudy" (24 px) | Boxes equal (137.97 and 138.00 CSS px) but Vitro's "y" is cut: in a wide crop the web draws the "y" to 231 device px, Vitro to 224 | `CardSurface.contentSpills` (#1354) cleared `clipChildren` only. A ViewGroup with padding clips to its padding box whenever `clipToPadding` is on, whatever `clipChildren` says (`ViewGroup.dispatchDraw`: `FLAG_CLIP_TO_PADDING` and `FLAG_PADDING_NOT_NULL`), and the card's border is 1 device px of padding. **Verified** on the host: a native-graphics draw of the card in an unclipped root had no pixel past the card (−1) and has 231 now, HA's 232 less anti-aliasing | `CardSurface.kt`: `contentSpills` also clears `clipToPadding` |
+| `w150/m-glance-switch`, "P…" | Vitro's box 16.67 CSS px against 18.12, ink −12%. In the crop GeckoView's first dot is 4 device px right of Vitro's, and the dots' own spacing is equal | Kerning. Roboto kerns "P" and a dot ("P…" measures 24 px against 27 for "P" plus "…" at 21 px; F 24/26, T 25/27, r 20/21; n and R none). Minikin shapes the kept text and Android's ellipsis as one run, and Gecko lays its marker out as a run of its own. In the run's ellipsized pairs the letters that kern ("F…", "Fir…", "P…") were the ones where Vitro was narrower, by 0.9 to 1.5 CSS px, where the others were 0.4 to 1 px wider from the box's rounding | `GeckoCutText.kt`: the view takes Gecko's cut (its own text, Android's ellipsis off) when Android's "…" would kern against the last kept letter, and the "…" carries an empty `MetricAffectingSpan`, which makes Minikin shape it apart. **Verified** on the host: with the span "P…" measures 27, as the parts do. Gecko's own marker code (`TextOverflow.cpp`, `CreateMarkers`) places it after the kept text |
+| `w150/m-entity-sensor-unknown`, "Unknown" (28 px) | HA cuts it to "Unkno…" (box 97.97), Vitro shows it whole (116.00 against 115.73 CSS px of text); at 324 both show it whole | `hui-entity-card.ts:241, 401-405`: `.value` takes `.first-part { margin-right: 4px }` with or without a unit after it. `.info` leaves 116.67 px at 150 (150 less 1.33 of snapped border and 32 of padding), less the 4 px: 112.67, under the word's 115.73. Vitro put the 4 px on the unit, which isn't there for a state | `ExtendedCoreCards.kt`, `EntityCardView`: the margin is on the value |
+| `heading-badges-options` w150 "On", w324 "12:" | Weight +39% and width +23% on a run the card's edge cuts. The crop shows the web fading "On" out and Vitro drawing it whole, its "n" cut by the edge | `hui-heading-card.ts:144-145` and `scroll-fade-controller.ts`: `.badges` is `overflow: auto` and gets `scroll-fade-end` while it holds more than it shows, a `mask-image` that fades its last 16 CSS px to nothing. Vitro had no mask | `CoreCards.kt`, `HeadingRow.badges`: while its row is wider than its box, the last 16 px fade through a `DST_IN` gradient |
+| `clock-date` w324 and w672, "08" | Boxes equal (72.77 and 73.33 CSS px, same x) and the digits equal: the web's screenshot read in a box cut to Vitro's height gives 101 device px, Vitro's own gives 101, the web's whole box gives 105 | The web probe reads a character's rect, which is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px; 10,690 of 10,790 one-line Roboto runs in these shards match that to 0.05 px), 76 CSS px tall for 64 px digits. With `line-height: 0.8` the line box is 51.2, Vitro's dump reads that, and the web's box reached 8 CSS px into the date's line, so the tops of "Thursday No…" counted as ink of "08" | `lib/devicepage.mjs`: a one-line run whose `line-height` is at most 0.9 of its box is cut to that line box, about the same center. Runs near the content area (1.2 on 14 px, 1 on 16 px) keep their rects |
+| `markdown-cardmod` w150 "21.4 °" | Line 1 of the h1 is 133 device px of ink on both sides. "Humidity 47%" (15 px) is 145 on the web and 149 in Vitro | `MarkdownRenderer.styleRun` set `AbsoluteSizeSpan(round(15 × 1.5))`: 23 px for GeckoView's 22.5, 2.2% big (the host report says 15.33 CSS px; the dump reads the view's paint, so the device report never showed it). The h1 and the 12 px label are whole px at 1.5x. A desktop Firefox at 1.5x measures "Humidity 47%" in Inter at opsz 15 as 99.90 CSS px, the web's 99.9 exactly | `MarkdownRenderer.kt`, `MdSizeSpan`: keeps the fraction, and stays an `AbsoluteSizeSpan` for what reads the rounded one |
+| `w498/m-button-binary-sensor-door-open` | Ink 16.1% (gate 15%); the icon and the label sit about 1 device px right of the web's, at 498 only (the other three widths match) | **Read, not fixed.** The web card is 497.8 CSS px wide: the section's 36 columns of 6.0556 px round to 363 app units each in Gecko's grid, 29,868 in all. Vitro's views are whole device px, 747 for 746.7, so its centered content lands half a device px away. A fix would have the grid carry the fraction into a card's centering | open |
+
+The other lane's ligature was checked against the cases that remain: `m-glance-switch` has "Patio Heater" and "Unavailable"
+(no ligature letters), and Roboto's `ff` doesn't turn up in any of the other six. Making "no optional ligatures" the default
+for Gecko-cut text has no evidence behind it here, so it isn't done.
+
+### What it rules out and what's left
+
+- **Kerning is wider than the cut cases.** Any ellipsized run whose last kept letter kerns against "…" (P, F, T, V, W, Y, r, y, 7
+  and others in Roboto) was narrower in Vitro than in GeckoView. #1128's `Upstairs Guest Bedroom R…` (+5.2%) and #1110's
+  `Kitchen Pen…` (+12.7%) end in letters that don't kern, so those families aren't this cause.
+- **The dump reads two different boxes.** Vitro's dump box is the layout line (the CSS line box for Markdown and clock text, the
+  font's own height elsewhere) where the web's is the content area: 4,441 of 9,188 one-line Vitro runs in these shards aren't the
+  content area's height (14 px tile and glance names: 16 against 17.33 CSS px). A change to Vitro's side for all of them was tried
+  on the data first (the web's screenshots, the same runs with a content-area box about Vitro's center): it failed 24 more weight
+  checks than it passed, mostly calendar day numbers, because the center isn't the baseline. It needs Vitro's baseline in the
+  dump, so only the web's short line boxes were changed, where the two clearly disagree.
+- **`heading-badges-options` stays *unsettled* at w498 and w672**: the laundry timer counts down, so "12:31" (web) and "12:32"
+  (Vitro) are a second apart between the two captures. That is the corpus's fixture, not Vitro: a paused timer would fix it, and
+  the references would have to be captured again.
+- **Nothing here ran on a device.** The weather clip, the fade, the kerning and the Markdown size were verified on the host's
+  native graphics (Robolectric's Roboto and Inter). How far the kerning and the fade match the emulator's GeckoView (the dots'
+  exact place, the fade's easing) is **untested** until the next device run.
+- `device-known.json` keeps every entry: only a run's `--prune-known` may drop one.
+
+### Tests
+
+- `TextWidthsParityTest` (host, native graphics): the weather condition's pixels past the card's edge; "P…" laid out as "P" plus
+  "…", and the control "n…" left as Android's; the entity card cut one step before the margin-less width; the heading badges'
+  faded last column, and none with room; the Markdown run's 22.5 px span.
+- `devicepage.e2e.test.mjs`: the clock digits' box is the line box about the content area's center, and the other line heights
+  keep theirs (`GW_VITRO_DEVICEPAGE_E2E=1`, Chrome).
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

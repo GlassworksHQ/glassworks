@@ -100,20 +100,20 @@ class LetterSpacingSpan(val em: Float?, val px: Float?) : MetricAffectingSpan() 
     override fun updateMeasureState(textPaint: TextPaint) = applyTo(textPaint)
 }
 
+/**
+ * A run's size to the fraction of a device px, as GeckoView lays out `font-size: 15px` at 1.5x (22.5 px): [AbsoluteSizeSpan]
+ * takes whole px only, and rounding 22.5 up to 23 drew the run 2.2% big ("Humidity 47%" 154 device px wide against
+ * GeckoView's 149.85, ink +2.8%). It stays an [AbsoluteSizeSpan] (the rounded size) for what reads it as one.
+ */
+class MdSizeSpan(val px: Float) : AbsoluteSizeSpan(px.roundToInt().coerceAtLeast(1), false) {
+    override fun updateDrawState(ds: TextPaint) { ds.textSize = px }
+    override fun updateMeasureState(ds: TextPaint) { ds.textSize = px }
+}
+
 /** A typeface for a run of text (weight, italic, monospace) where a StyleSpan could only fake bold. */
 class MdTypefaceSpan(val face: Typeface) : MetricAffectingSpan() {
     override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
     override fun updateMeasureState(textPaint: TextPaint) { textPaint.typeface = face }
-}
-
-/**
- * A run's font size in device px, as it is: [AbsoluteSizeSpan] takes whole px, and 15 CSS px at 1.5x (22.5) became 23,
- * 2.2% wider than GeckoView draws it (a table's "Living Room" column, 133 px where HA's is 130). It is one, for the code
- * that reads a run's size back, and sets the size itself.
- */
-class MdTextSizeSpan(private val px: Float) : AbsoluteSizeSpan(px.roundToInt().coerceAtLeast(1), false) {
-    override fun updateDrawState(ds: TextPaint) { ds.textSize = px }
-    override fun updateMeasureState(ds: TextPaint) { ds.textSize = px }
 }
 
 /** A tiny [Drawable] that draws one 24x24 [MdiIcons] path scaled to its bounds. */
@@ -1378,7 +1378,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     private fun styleRun(sb: SpannableStringBuilder, start: Int, s: MdStyle, alphaMul: Float) {
         val end = sb.length
         fun span(what: Any) = sb.setSpan(what, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        span(MdTextSizeSpan((s.fontSize * dp).coerceAtLeast(1f)))
+        span(MdSizeSpan((s.fontSize * dp).coerceAtLeast(1f)))
         span(MdTypefaceSpan(typefaceFor(s)))
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
         span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))

@@ -80,6 +80,34 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test("visible text: a text whose line-height is well under its font's height reads its line box, as Vitro's dump does", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A large clock's digits (`line-height: 0.8`) over the date: the characters' rects are the font's content area, which
+    // reaches into the date's line, so the digits' ink in that box held the date's tops (the device run's "08" read 105
+    // device px wide against Vitro's 101, the digits alone). Normal and 1.2 lines keep the content area as before.
+    await page.setContent(`<style>body{margin:0;font:64px/0.8 sans-serif}.d{font:24px/1.1 sans-serif}.n{font:16px/1.2 sans-serif}.o{font:16px/1 sans-serif}</style>
+      <masonry-layout><hui-card><div><div id="digits">08</div><div class="d">Thursday</div><div class="n">Normal</div><div class="o">One</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [digits, , normal, one] = r.texts;
+    assert.ok(Math.abs(digits.box.h - 51.2) < 0.01, `the digits' box is their ${digits.box.h} px tall, the line box is 51.2`);
+    const content = await page.evaluate(() => {
+      const n = document.getElementById('digits').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return range.getBoundingClientRect();
+    });
+    assert.ok(content.height > 60, `the characters' own rect is the font's ${content.height} px`);
+    assert.ok(Math.abs((digits.box.y + digits.box.h / 2) - (content.top + content.height / 2)) < 0.01, 'about the same center');
+    assert.ok(normal.box.h > 16.5, `a 1.2 line keeps its content area (${normal.box.h})`);
+    assert.ok(one.box.h > 16.5, `a line-height of 1 at 16 px is within a tenth of the content area and keeps it (${one.box.h})`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes a raw state", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
