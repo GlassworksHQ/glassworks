@@ -55,6 +55,54 @@ class ParityHarnessSelfTest {
         assertFalse(ParityReference.touchesOnly(CssRect(150.0, 12.0, 80.0, 16.0), slot))
     }
 
+    /**
+     * A text Vitro lays out past its slot's edge is no match for one HA shows: the masonry home's weather forecast, whose
+     * fifth day sits at the card's edge. HA's capture keeps only that day's "15.3" and its low, "7" and "°" (the high's
+     * "°" shows nowhere), while Vitro's high is one view, "15.3°", its "°" past the edge, cut off by the scroller.
+     */
+    @Test
+    fun aTextPastTheSlotsEdgeIsNoMatch() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        fun label(text: String) = android.widget.TextView(ctx).apply { this.text = text; textSize = 16f; includeFontPadding = false }
+        val low = label("7°")
+        val high = label("15.3°")
+        val row = android.widget.LinearLayout(ctx).apply {
+            addView(low, android.widget.LinearLayout.LayoutParams(40, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(android.widget.Space(ctx), android.widget.LinearLayout.LayoutParams(150, 1))
+            addView(high, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val scroller = android.widget.HorizontalScrollView(ctx).apply { addView(row) }
+        val slot = android.widget.FrameLayout(ctx).apply { addView(scroller, android.widget.FrameLayout.LayoutParams(200, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        val root = android.widget.FrameLayout(ctx).apply { addView(slot, android.widget.FrameLayout.LayoutParams(200, 60)) }
+        root.measure(android.view.View.MeasureSpec.makeMeasureSpec(300, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 300, 100)
+        val density = ctx.resources.displayMetrics.density
+        val slotCss = CssRect(0.0, 0.0, 200.0 / density, 60.0 / density)
+        val render = VitroRender(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), density, listOf(slotCss), listOf(slot), root, emptyList(), emptyList(), emptyList())
+        val texts = render.texts(0)
+        val lowText = texts.single { it.view === low }
+        val highText = texts.single { it.view === high }
+        // The high starts 190 px in: "15.3" shows, its "°" lies past the slot's 200 px.
+        assertTrue("the setup: the high's \"°\" past the edge", high.left + high.paint.measureText("15.3") > 200)
+        assertEquals(0, ParityCompare.shownOccurrence(render, highText, "15.3", 0, slotCss))
+        assertEquals(-1, ParityCompare.shownOccurrence(render, highText, "°", 4, slotCss))
+        // The low's "°" is in the slot, so HA's lone "°" finds it there, not in the high.
+        assertEquals(1, ParityCompare.shownOccurrence(render, lowText, "°", 1, slotCss))
+        // Down, as the capture keeps a run: more than a pixel of the line inside the slot. A More Info dialog's last row
+        // starts 1.4 px above the dialog's bottom, and HA's reference keeps it.
+        val lineBottom = low.layout.getLineBottom(0) / density.toDouble()
+        assertEquals(0, ParityCompare.shownOccurrence(render, lowText, "7", 0, CssRect(0.0, 0.0, 200.0, 2.5)))
+        assertEquals(-1, ParityCompare.shownOccurrence(render, lowText, "7", 0, CssRect(0.0, 0.0, 200.0, 0.5)))
+        assertEquals(0, ParityCompare.shownOccurrence(render, lowText, "7", 0, CssRect(0.0, lineBottom - 1.5, 200.0, 60.0)))
+        assertEquals(-1, ParityCompare.shownOccurrence(render, lowText, "7", 0, CssRect(0.0, lineBottom - 0.5, 200.0, 60.0)))
+        // Without a slot to check (a slot Vitro lacks) every occurrence counts, as before.
+        assertEquals(4, ParityCompare.shownOccurrence(render, highText, "°", 4, null))
+        // Scrolled back into view, the high's "°" shows.
+        scroller.scrollTo(100, 0)
+        assertEquals(4, ParityCompare.shownOccurrence(render, highText, "°", 4, slotCss))
+        assertEquals(-1, ParityCompare.shownOccurrence(render, lowText, "7", 0, slotCss))
+    }
+
     @Test
     fun identicalRendersDontDiffer() {
         val d = ParityDiff.compare(box(40, 40, 2), box(40, 40, 2), 40, 40)

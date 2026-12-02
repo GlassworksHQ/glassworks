@@ -1057,32 +1057,6 @@
   },
   {
    "slot": 8,
-   "clipped": true,
-   "text": "15.3",
-   "x": -31.58,
-   "y": 135,
-   "w": 31.17,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 8,
-   "clipped": true,
-   "text": "°",
-   "x": -0.41,
-   "y": 135,
-   "w": 5.98,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 8,
    "clipped": false,
    "text": "Sensors",
    "x": 17,

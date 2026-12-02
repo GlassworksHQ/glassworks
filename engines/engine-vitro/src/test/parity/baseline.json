@@ -176,6 +176,14 @@
   "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
+ "s1/d-masonry-home": {
+  "pixel": 0.0145,
+  "bounds": 3.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards in a column move up by the sum, 3.7 px at most; the device run judges the look. Moved from open.json, whose weather and glance entries (#1010) match now that the harness reads only text that shows in its slot on both sides; bounds kept at the open entry's 3.1, which the slack takes to 4.1 (2026-12-02, fake HA)"
+ },
  "mirror/d-masonry-home": {
   "pixel": 0.017,
   "bounds": 5.0,
