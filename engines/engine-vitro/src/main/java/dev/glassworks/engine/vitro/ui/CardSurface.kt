@@ -866,7 +866,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         protected set(v) {
             field = v
             // Nor are its children cut at the card's bounds.
-            if (v) clipChildren = false
+            // A ViewGroup with padding (the card's border inset) also clips its children to its padding box, whatever
+            // `clipChildren` says (ViewGroup.dispatchDraw): the digits of a 150 px clock cut at the card's inside edge.
+            if (v) { clipChildren = false; clipToPadding = false }
             applyOutlineClip()
         }
 
@@ -1234,6 +1236,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** The border the card draws now, px (0 without one), whether or not its content sits inside it. */
     protected var drawnBorderPx = 0
         private set
+
+    /** The border the card's content sits inside, whole device px: where the content's box starts in the card. */
+    val contentInsetPx: Int get() = borderInsetPx
 
     /** The border width the content sits inside (0 when the card draws no border), device px ([borderPx]). */
     private fun setBorderInset(width: Int) {

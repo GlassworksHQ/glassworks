@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -161,5 +162,30 @@ class GlanceCardTest {
         // 169.2 - 127.2 = 42 px: 21 above the warning, where the browser puts it.
         assertEquals(21, warning.top)
         assertEquals(3, warning.left)
+    }
+
+    /**
+     * The five `.entity` boxes of a 672 px card are 191.6 device px wide each (a fifth of 958), and GeckoView rounds
+     * each icon's left edge to the nearest device px from its exact position: 103, 294, 486, 678 and 869 from the
+     * card's left, where a LinearLayout's whole-px columns put four of them a px left (device parity case
+     * w672/m-glance-cover, the card's icons measured on the emulator).
+     */
+    @Test
+    fun anIconSitsWhereGeckoViewSnapsIt() {
+        val five = """["light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
+        val card = glance(entities = five, cssWidth = 672)
+        val icons = ArrayList<MdiIconView>()
+        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
+        collect(card)
+        assertEquals(5, icons.size)
+        assertEquals(1008, card.width)
+        val border = card.contentInsetPx
+        assertEquals("the border GeckoView lays out at 1.5x", 1, border)
+        val lefts = icons.map { icon ->
+            val box = android.graphics.Rect(0, 0, icon.width, icon.height)
+            card.offsetDescendantRectToMyCoords(icon, box)
+            box.left + Math.round(icon.translationX)
+        }
+        assertEquals(listOf(103, 294, 486, 678, 869), lefts)
     }
 }

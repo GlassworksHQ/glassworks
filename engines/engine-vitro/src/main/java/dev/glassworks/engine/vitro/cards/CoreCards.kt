@@ -48,6 +48,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
@@ -74,6 +75,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -4501,6 +4503,42 @@ internal class GlanceGrid(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        snapIcons()
+    }
+
+    /**
+     * Each icon's left edge where GeckoView snaps it: the `.entity` boxes are `calc(100% / columns)` of the exact row
+     * (fractions of a px), the icon is centered in its box, and GeckoView rounds the icon's left to the nearest device
+     * px; a LinearLayout's whole-px columns put it up to a px away (device parity case w672/m-glance-cover: four of
+     * the five icons a px left of HA's).
+     */
+    private fun snapIcons() {
+        val card = generateSequence<android.view.ViewParent>(parent) { it.parent }.filterIsInstance<CardSurface>().firstOrNull() ?: return
+        val dp = ctx.dp
+        val border = card.contentInsetPx.toFloat()
+        val cardW = (card.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.takeIf { !it.isNaN() }?.let { it * dp } ?: card.width.toFloat()
+        val rowExact = cardW - 2f * border - 2f * 16f * dp
+        val icon24 = 24f * dp
+        for (c in cells) {
+            val icon = c.icon ?: continue
+            if (c.warned) { icon.translationX = 0f; continue }
+            val cell = icon.parent as? ViewGroup ?: continue
+            val row = cell.parent as? LinearLayout ?: continue
+            if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
+            var before = 0f
+            for (i in 0 until row.indexOfChild(cell)) before += (row.getChildAt(i).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
+            val colW = rowExact / row.weightSum
+            val exact = border + 16f * dp + (before + c.lp.weight / 2f) * colW - icon24 / 2f
+            val box = android.graphics.Rect(0, 0, icon.width, icon.height)
+            card.offsetDescendantRectToMyCoords(icon, box)
+            // offsetDescendantRectToMyCoords includes the translation already set.
+            val laidOut = box.left - icon.translationX
+            icon.translationX = Math.round(exact) - laidOut
+        }
+    }
+
     /**
      * Each line's box as the browser has it, to a fraction of a px: `.entity` is `calc(100% / columns)` of a [rowWidth]
      * px row, less its padding (and a warning's margins), where a LinearLayout gives each column whole px (88 and 87
@@ -4615,6 +4653,11 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
         includeFontPadding = false
+        // GeckoView sets these lines without Roboto's "ff" and "ffi" ligatures though the card gives them no letter
+        // spacing: HA's "Office Blind" is 72.13 CSS px (its letters apart: 72.08; the ligature: 70.92), so a 50 px
+        // column shows "Office…" where Vitro's narrower "Office " fit its space, and a 15 px one "Of" where Vitro's
+        // "Off" fit (w324 and w150 m-glance-cover, #1310).
+        fontFeatureSettings = NO_OPTIONAL_LIGATURES
         maxLines = 1
         squeeze(false)
     }
@@ -4915,9 +4958,33 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             if (showIcon) {
                 val top = glyphTop.roundToInt()
                 icon.layout(0, top, width, top + icon.measuredHeight)
+                icon.translationX = glyphShift(width, icon.measuredHeight)
             }
             if (showName) place(label, labelTop, labelLine, width)
             if (showState) place(state, stateTop, stateLine, width)
+        }
+
+        /**
+         * How far the glyph moves sideways from where [MdiIconView] centers it in the column ([width] wide, its box
+         * [size] px tall). GeckoView lays `ha-state-icon` (40% of the card's content, centered) out in app units and
+         * snaps its box to the nearest device px at both edges; the svg inside it is as wide as that box and fits its 24
+         * unit view box in it, centered, at the height's whole px: so the glyph's left is the box's snapped left plus half
+         * of what the snapped width leaves over (w498 of the door-open case, a half px right of Vitro's exact center).
+         */
+        private fun glyphShift(width: Int, size: Int): Float {
+            if (iconEmpty) return 0f
+            val card = this@ButtonCardView
+            val border = card.contentInsetPx.toFloat()
+            val cardW = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
+                ?.takeIf { !it.isNaN() }?.let { it * ctx.dp } ?: card.width.toFloat()
+            val inner = cardW - 2f * border
+            val box = 0.4f * inner
+            val left = border + (inner - box) / 2f
+            val snappedLeft = Math.round(left)
+            val snappedWidth = Math.round(left + box) - snappedLeft
+            val side = minOf(width, size)
+            val target = snappedLeft + (snappedWidth - side) / 2f
+            return target - (this.left + (width - side) / 2f)
         }
 
         /**
