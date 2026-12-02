@@ -214,6 +214,44 @@ test('no two reads of the held clock are the same millisecond, until it is 999 m
   assert.ok(inInstant(request + six) && inInstant(axis + six));
 });
 
+// A playing media player's timer (mini-media-player's trackProgress, HA's media control): every second, on a
+// setInterval, the position media_position plus the seconds since media_position_updated_at.
+const TRACK = `setInterval(() => __positions.push(92 + (Date.now() - ${AT - 60000}) / 1000), 1000)`;
+const tickAll = (timers, fromIndex) => timers.slice(fromIndex).forEach((t) => t.fn());
+
+test("a timer's tick reads the end of the instant's second every time, however often the page reads the clock between", () => {
+  // #1297: on a device screen of two dozen cards HA's page read the clock about ten times a second, so the clock crept
+  // through a capture and mini-media-player's bar at 498 px grew a device pixel every half minute, while Vitro's island
+  // page, which reads it far less, stood still a few ms past the instant.
+  const { context, timers } = boot({ held: AT });
+  const from = timers.length;
+  inPage(context, `globalThis.__positions = []; ${TRACK}; 0`);
+  for (let tick = 0; tick < 4; tick++) {
+    // Between two ticks, the rest of the page reads the clock 300 times (cards, relative times, a chart's window).
+    inPage(context, 'for (let i = 0; i < 300; i++) Date.now(); 0');
+    tickAll(timers, from);
+  }
+  assert.equal(inPage(context, 'JSON.stringify(__positions)'), '[152.999,152.999,152.999,152.999]');
+});
+
+test("a tick counts no read: the clock outside it creeps on from where it was, and a chart's two reads still differ", () => {
+  const { context, timers } = boot({ held: AT });
+  const from = timers.length;
+  inPage(context, `globalThis.__positions = []; ${TRACK}; 0`);
+  const before = inPage(context, 'Date.now()');
+  for (let i = 0; i < 50; i++) tickAll(timers, from);
+  assert.equal(inPage(context, 'Date.now()'), before + 1);
+  // A chart redrawn by its own timer (HA's history graph, every 10 s to 5 min) draws its axis no earlier than the window
+  // it asked for outside one, as on a live clock.
+  const six = 6 * 3600 * 1000;
+  const request = inPage(context, `Date.now() - ${six}`);
+  inPage(context, `globalThis.__axis = null; setInterval(() => { __axis = new Date().getTime() - ${six}; }, 10000); 0`);
+  tickAll(timers, timers.length - 1);
+  assert.ok(inPage(context, '__axis') > request);
+  // A timer handed a string, or nothing to call, is the page's own business.
+  assert.equal(typeof inPage(context, 'setInterval("0", 1000)'), 'number');
+});
+
 test('only the wall clock is held: dates with arguments, parse, UTC, subclasses and performance.now() are the real ones', () => {
   const { context } = boot({ held: AT });
   assert.equal(inPage(context, 'new Date(0).getTime()'), 0);

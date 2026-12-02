@@ -5926,3 +5926,155 @@ tools/vitro-parity/device.sh --compare-only --prune-known --out <dir>
 ./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceKnownTest*'   # 10 pass (2026-12-02)
 python3 -m unittest discover -s tools/vitro-parity/test -p 'test_backfill_known.py'   # and test_affected, test_summary, test_report_issues: OK
 ```
+
+## mini-media-player's bar and the held clock (#1297, 2026-12-02)
+
+### Question
+
+#1297 ("mini card in an island draws far different shapes than HA") had one case left open: `w498/mini-media-player`.
+It came out **unsettled** on exp/vitro's green device run
+([46952727794](https://github.com/GlassworksHQ/glassworks/actions/runs/46952727794), `6af92720d`), so the reporter
+couldn't judge it. The case is a HACS card (mini-media-player 1.16.12, `artwork: cover`) in a Vitro island. Which side
+moved, where, and why only at 498 px?
+
+### How we got here
+
+All 12 artifacts of the green run were downloaded into a fresh folder. Shard 9 drew the case on screen `b033`, a screen
+of 24 cases: the media control, mini-media-player and 22 Mushroom and Bubble cases.
+
+- **The web side moved, and only on that screen.** `b033/web.json` says `stable: false` after 67.8 s and lists
+  `moving: [39, 71, 74, 76]`, while `vitro.json` held still in 25.4 s. Slot 39 is `w498/mini-media-player`. The other
+  three are `w150/mushroom-entity-timestamp`, `w150/mushroom-fan` and `w150/mushroom-light-horizontal`, and all four
+  came out unsettled. `w150/mini-media-player` (slot 63) held still and matched.
+- **Where, in the last two screenshots.** The per-slot log said `b033 web: slot 39 moved within (361, 67)–(365, 71) px
+  of its 746×193`. That is a 4×4 device px patch at the top of the "l" in "Placeholder" on the info line, not the
+  progress bar. The three Mushroom cards moved in the same pair of screenshots.
+- **The other runs.** Four device runs of batch 6
+  ([46908809976](https://github.com/GlassworksHQ/glassworks/actions/runs/46908809976),
+  [46917921912](https://github.com/GlassworksHQ/glassworks/actions/runs/46917921912),
+  [46932897871](https://github.com/GlassworksHQ/glassworks/actions/runs/46932897871) and
+  [46938322943](https://github.com/GlassworksHQ/glassworks/actions/runs/46938322943)) put the same screen, with the same
+  cases, on shard 9. In all four, `b033` held still on both sides in 29–52 s, and mini-media-player matched at 150 and
+  498 px. The green run's head is batch 6 merged into exp/vitro, so the harness was the same.
+- **But the bar never agreed.** The orange progress bar's right end in slot 39, read from each run's `web.png` and
+  `vitro.png` (bottom rows of the slot, **verified** 2026-12-02):
+
+  | Run | Web (GeckoView) | Vitro (island) |
+  |---|---|---|
+  | 46908809976 | 462 | 462 |
+  | 46917921912 | 462 | 462 |
+  | 46932897871 | 463 | 462 |
+  | 46938322943 | 463 | 462 |
+  | 46952727794 (unsettled) | 464 | 462 |
+
+  Vitro's bar ended at the same pixel every time, while HA's wandered over three. HA's media control
+  (`media-control-playing`) differed between runs the same way (a max Δ of about 120 at its bar's end). Its gates
+  absorbed that, so it never showed.
+
+That pointed at the held clock rather than at the card. Both cards compute their position as `media_position` plus the
+time since `media_position_updated_at` (mini-media-player's `get progress()`: `Date.now() - new Date(updatedAt)`), and
+recompute it every second on a `setInterval` (mini-media-player's `trackProgress`, HA's media control `_tick`). The
+held clock (the parity extension's `holdClock`, and the island's `vitroHoldClock`) gives each read 1 ms more than the
+one before, up to 999 ms. That way a chart's request and its axis never read the same millisecond, and the second never
+changes. So the position depends on **how many times the page has read the clock**.
+
+**Desktop Firefox against the fake** (`debug/firefox-held-clock.mjs`, the run's own content script installed as a
+temporary add-on, `b033`'s 24 cases on one Sections view, 1.5 dppx, **verified** 2026-12-02):
+
+| | HA media control position | mini-media-player bar end, w498 | mini-media-player bar end, w150 |
+|---|---|---|---|
+| 2 s | 152.075 s | 308.17 CSS px | 92.27 |
+| 30 s | 152.343 s | 308.72 | 92.43 |
+| 60 s | 152.643 s | 309.30 | 92.62 |
+| 90 s | 152.951 s | 309.95 | 92.80 |
+
+HA's page read the clock about ten times a second, so it crept 951 ms in 90 s. At 498 px the bar's 729 device px stand
+for 245 s, about 3 device px a second, so the bar grew 2.85 device px and crossed a pixel about every 30 s. At 150 px it
+grew 0.86 px, under one pixel. A page of mini-media-player alone (what an island holds) read the clock about 3 times a
+second (bar end 308.10 → 308.22 between 10 s and 40 s), and Vitro's own clock stood 1 ms past the instant. So HA's page
+drew the bar 1 to 2 px further than the island did (more on a longer screen), and on a screen that took long to settle
+the bar could step between the run's screenshots. That is the 462/463/464 above, and why only w498 is affected. The
+green run's web screen ran 67.8 s, the longest of the five, and ended at 464.
+
+**What it isn't.**
+
+- **A breakpoint.** mini-media-player sets `break` below 390 px (`computeRect`: `width + 2·left < 390`). That changes
+  the w150 layout, not w498's. **Read**, `mini-media-player-bundle.js` 1.16.12.
+- **The info line scrolling.** The marquee only runs with `info: scroll` (`computeOverflow`), which the case doesn't
+  set, and the strips show the line still. **Read**.
+- **A late image.** The `cover` artwork is the same on every capture of both sides, and the runs' diffs of the slot
+  outside the bar are anti-aliasing (max Δ 6). **Verified** from the five runs' PNGs.
+
+**Not explained.** The 4×4 patch on the glyph, and the three Mushroom cards that moved in the same pair of screenshots,
+are low-amplitude changes (the five runs' web captures differ from each other by Δ ≤ 6 on text everywhere). They hit
+non-island cards with no clock in them. They look like screen-wide noise on that one GeckoView screen, not this card.
+The bar creep is what made this card's capture differ run to run, and it can step between screenshots. Whether the
+creep's repaints are also what kept `b033`'s web screen from three identical screenshots in a row there is
+**untested**: the run keeps no earlier screenshot to compare.
+
+### The fix
+
+A timer's tick reads the end of the held second. The held clock still creeps 1 ms a read, except inside a
+`setInterval` callback, which always reads the instant plus 999 ms and counts no read. Vitro's own cards read the same
+999 ms. Every side then draws a playing media player's position at one place on every tick, however many cards share
+the page.
+
+- `engines/engine-vitro/src/androidTest/assets/parity-extension/content.js` (`holdClock`): the `ticking` count, and
+  `setInterval` wrapped so its callbacks run with it set.
+- `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/WebIslandCardView.kt` (`ISLAND_HELD_CLOCK_JS`):
+  the same for the island page. `heldClockScript` now writes the screen's instant (`VitroClock.instant()`), so the
+  island's clock starts where HA's page starts.
+- `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/VitroClock.kt`: `HELD_TICK_MS = 999`, `hold(instant)`
+  (Vitro reads instant + 999 ms, pages start at the instant), and `instant()`.
+- `engines/engine-vitro/src/androidTest/java/dev/glassworks/engine/vitro/device/DeviceParityRun.kt`:
+  `VitroClock.hold(frozenAt)` replaces `freeze(frozenAt + HELD_PAST_MS)` (1 ms). A time HA floors at a whole second
+  still floors the same on both sides: tile-timer's instant + 12:34 reads "12:33" at 999 ms as at 1 ms.
+
+Reads outside a tick still creep, so a chart's request and its axis still differ. HA's history graph redraws on its own
+`setInterval` (every 10 s to 5 min, `_setRedrawTimer`), so its axis then reads 999 ms, later than its request, as on a
+live clock.
+
+With the fix, the same Firefox run held mini-media-player's bar at **310.03** CSS px (w498) and **92.83** (w150) from
+2 s to 90 s, on `b033`'s 24 cases and on a page of the card alone (**verified** 2026-12-02).
+
+**What it leaves.** HA's media control still creeps, about 4 ms a second instead of 10 (152.065 s at 2 s, 152.426 s at
+90 s). Its tick asks for a Lit update, and the render that update runs reads the clock again outside the callback.
+Holding the microtasks a tick sets off would cover that too. It wasn't done here because that case matches.
+
+A dead end: having the capture's probe (`freeze`) settle the clock at 999 ms. HA's page would follow, but an island
+page has no probe. Its mini-media-player only redraws on its next tick, up to a second later, and Vitro takes two
+identical screenshots 400 ms apart, so it could capture the island before the bar moved.
+
+### Tests
+
+They fail before and pass after:
+
+- `tools/vitro-parity/test/parity-extension.test.mjs`: "a timer's tick reads the end of the instant's second every
+  time…" (four ticks with 300 reads between each read 152.999 s, where the old clock crept) and "a tick counts no read…".
+  Both fail on the base `content.js`; 16 of 16 pass (WSL, node 24, 2026-12-02).
+- `IslandHeldClockTest`: the node case "a timer's tick reads the end of the instant's second, and counts no read" fails
+  on the base `ISLAND_HELD_CLOCK_JS`, and `aHeldScreenStartsItsPagesAtTheInstantAndVitroWhereTheirTimersReadIt` doesn't
+  compile before (`VitroClock.hold`). 4 of 4 pass, none skipped (Gradle in WSL, `--max-workers=2`), and
+  `:engine-vitro:compileDebugAndroidTestKotlin` builds.
+
+### What is unconfirmed
+
+- No device run of this branch. The next run of exp/vitro with it is the check: `w498/mini-media-player` should match,
+  with the bar's end on the same pixel on both sides.
+- That the bar's step was what kept `b033`'s web screen moving on the green run. The glyph patch and the three
+  Mushroom movers may be a separate, intermittent GeckoView effect. If a run shows them again with the bar held, that's
+  a capture question for the whole screen, not #1297.
+- That HA's own code is untouched in what it shows. Every `setInterval` on HA's page now reads 999 ms: its clock card,
+  timers, relative times and the history graph's redraw. All stay in the instant's second. A tick that stores the time
+  and a later read outside a tick could see the clock go back by under a second (**read**, not seen).
+
+### How to reproduce
+
+```sh
+gh run download 46952727794 -R GlassworksHQ/glassworks -n vitro-parity-9 -D <dir>/vitro-parity-9
+# b033: web.json's "moving", the per-slot log line, and the bar's end in web.png and vitro.png (slot 39, bottom rows)
+grep "b033 web: slot" <dir>/vitro-parity-9/build/vitro-parity-device/logcat-9-of-12.txt
+node tools/vitro-parity/debug/firefox-held-clock.mjs --batch <dir>/vitro-parity-9/build/vitro-parity-device/b033/batch.json --seconds 90
+node --test tools/vitro-parity/test/parity-extension.test.mjs
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests 'dev.glassworks.engine.vitro.IslandHeldClockTest'
+```

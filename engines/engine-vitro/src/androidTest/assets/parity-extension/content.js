@@ -285,6 +285,18 @@
    * still both were the same millisecond, and that step stood on the plot's left edge, a vertical stub that is HA's
    * only because the clock never moved (`s-history-graph-hours_to_show-6` at 672 px, CI run 46917921912).
    *
+   * A timer's tick reads the end of that second, 999 ms on, every time, and adds no read. A playing media player redraws
+   * its position from the clock every second on a `setInterval` (HA's media control, mini-media-player's
+   * `trackProgress`), and on a screen of two dozen cards the page read the clock about ten times a second (desktop
+   * Firefox, `debug/firefox-held-clock.mjs`, b033's cases, 2026-12-02): it crept 951 ms in 90 s, so mini-media-player's
+   * bar at 498 px grew 2.85 device px, a pixel every half minute, and its card moved between the run's screenshots
+   * (#1297). Vitro's island page, one card that reads the clock far less often, stood a few ms past the instant, and
+   * Vitro's own cards at 1 ms. Now every tick, here, in the island page (WebIslandCardView's `vitroHoldClock`) and in
+   * Vitro (VitroClock, DeviceParityRun), reads the instant plus 999 ms: the bar stands at one place on every side, on
+   * every draw. Reads outside a tick still creep as above, so a chart's request and its axis still differ, and a chart
+   * redrawn by its timer (the history graph's, every 10 s to 5 min) draws its axis later than its request, as on a live
+   * clock.
+   *
    * Only the wall clock is held: `new Date(x)` with an argument, `Date.parse`, `Date.UTC`, `performance.now()`, timers,
    * `requestAnimationFrame` and every CSS animation still run, so the page keeps settling and redraws on its own timers
    * (to the same text). `Intl` formatters called without a date read the engine's own clock (HA always hands them one).
@@ -300,9 +312,21 @@
     } catch (e) { /* not the run's fake */ }
     if (!(at > 0)) return;
     const RealDate = Date;
-    // The instant, and then each later read 1 ms on from the one before, to 999 ms: the second never changes.
+    // The instant, and then each later read 1 ms on from the one before, to 999 ms: the second never changes. A timer's
+    // tick reads 999 ms on and counts no read.
     let reads = 0;
-    const read = () => at + (reads < 999 ? reads++ : 999);
+    let ticking = 0;
+    const read = () => (ticking ? at + 999 : at + (reads < 999 ? reads++ : 999));
+    const RealSetInterval = globalThis.setInterval;
+    if (typeof RealSetInterval === 'function') {
+      globalThis.setInterval = function setInterval(fn, ...rest) {
+        if (typeof fn !== 'function') return RealSetInterval.call(this, fn, ...rest);
+        return RealSetInterval.call(this, function (...a) {
+          ticking++;
+          try { return fn.apply(this, a); } finally { ticking--; }
+        }, ...rest);
+      };
+    }
     // Date() without new returns a string of the time now, as the real one does.
     function HeldDate(...args) {
       if (!new.target) return new RealDate(read()).toString();
