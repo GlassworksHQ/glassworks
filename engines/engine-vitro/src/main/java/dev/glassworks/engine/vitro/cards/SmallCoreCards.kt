@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -57,8 +58,13 @@ internal fun haUi(key: String, english: String, vararg args: Pair<String, Any?>)
         if (args.isEmpty()) english else dev.glassworks.engine.vitro.data.HaText.format(english, args.toMap())
     }
 
+/**
+ * A one-line text cut where GeckoView cuts it ([GeckoCutText]): every one of these is HA's `white-space: nowrap;
+ * overflow: hidden; text-overflow: ellipsis` (ha-tile-info.ts:130-138 for the tile-like cards, hui-statistic-card.ts:
+ * 454-462 and 477-481), or sets its own lines ([wraps]).
+ */
 private fun smallText(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-    TextView(ctx.context).smallStyle(ctx, cssPx, color, weight)
+    GeckoCutText(ctx.context).smallStyle(ctx, cssPx, color, weight)
 
 /** [smallText]'s look on any text view: [cssPx] in the theme's scale, one line, ellipsized. */
 private fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): T =

@@ -217,10 +217,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         scaleType = ImageView.ScaleType.CENTER_CROP
         visibility = GONE
     }
-    // mushroom-state-info's spans (`overflow: hidden; text-overflow: ellipsis`): where not even the first letter fits
-    // before the ellipsis, GeckoView draws the first letters cut at the span's box, not a lone "…" ([CutNameText]). A
-    // vertical card's centered lines are the card's width, never that narrow, and keep Android's ellipsis.
-    private val cutInfo = MushroomAppearance.of(config.raw).layout != "vertical"
+    // mushroom-state-info's spans (`text-overflow: ellipsis; overflow: hidden; white-space: nowrap`, Mushroom 5.3.0
+    // src/shared/state-info.ts:43-61), in every layout: cut where GeckoView cuts them, and where not even the first
+    // letter fits before the ellipsis, the first letters cut at the span's box, not a lone "…" ([CutNameText]).
+    private val cutInfo = true
     protected val primary = label(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = cutInfo).apply {
         gravity = Gravity.CENTER_VERTICAL; setCssLetterSpacing(0.1f / 14f)
     }
@@ -1939,7 +1939,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val iconView = MdiIconView(ctx.context)
     private val thumb = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE; clipToOutline = true }
     private val iconBox = FrameLayout(ctx.context)
-    private val nameView = label(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    // mini-media-player's `.entity__info__name`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
+    // (v1.16.12 src/style.ts:306-311).
+    private val nameView = label(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true)
     private val infoView = label(ctx, 12f, ctx.theme.secondaryTextColor)
     private val powerIcon = MdiIconView(ctx.context)
     private val powerBtn = iconButton(powerIcon, "Power")

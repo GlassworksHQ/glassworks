@@ -114,10 +114,76 @@ Windows, the fake HA needs Python with `tzdata` and `PYTHONUTF8=1`. Then `device
 character edges, in app units) and to `VitroDump.run` (the laid-out width, `getTextWidths`, `measureText("…")`).
 Everything runs on the emulator only.
 
+## Second round: the six left, letter spacing and the rest of Vitro's one-line texts (2026-12-01)
+
+The first round left six of the 30 cases: five Mushroom boxes narrower than GeckoView's (b), and the entities card's
+title, drawn without HA's letter spacing (c). Plain `TextView`s with Android's own ellipsis were still all over Vitro.
+
+### (b) The Mushroom boxes
+
+The run's dumps (#1387's debug fields, `run-final`) give each side's box at w150: GeckoView's from the text's first
+character to its line's content edge, Vitro's as laid out.
+
+| Case | Text | GeckoView's box (device px) | Vitro's | Card |
+|---|---|---|---|---|
+| `m-mushroom-entity-sensor-long-name` | "Upstairs Gu…" | 1433.5 to 1560.5: 127 | 126 | `mushroom-entity-card` |
+| `mushroom-entity` | "Bedroom St…" | 127 | 126 | `mushroom-entity-card` |
+| `mushroom-entity-not-found` | "Entity not fou…" | 127 | 126 | `mushroom-entity-card`, `renderNotFound` |
+| `mushroom-template-empty-parts` | "Living …" | 77.5 | 77 | `mushroom-template-card`, text alone, in a two-column grid card |
+| `mushroom-template-vertical-grid` | "Bedroo…" | 83.5 | 82 | `mushroom-template-card`, vertical, in a two-column grid card |
+
+Two causes (**read**, Mushroom v5.3.0, the pin in `tools/vitro-parity/cards.json`; **verified** against the dumps):
+
+1. **mushroom-card's host runs past the card's border.** `src/shared/card.ts:36` gives the host `margin: calc(-1 *
+   var(--ha-card-border-width, 1px))`: the variable, 1.5 device px at 1.5, while GeckoView draws the border floored to
+   1 px. The host is 225 − 2 + 3 = 226 px in a 225 px card, and the info is what the state item's 10 px padding, the
+   36 px shape and the 10 px gap (`src/shared/state-item.ts`, `shape-icon.ts`) leave: 226 − 15 − 54 − 15 − 15 = 127.
+   Vitro's `MushroomShellCardView` already lays its container out so (the tile's rule: snapped at 0 and one px past
+   the far edge). The Mushroom cards `TileCardView` draws (entity, person, and light, fan and cover without
+   controls) didn't: their container was the card's own 225 px, so 126.
+2. **A grid card's tracks are fractions of a px.** `hui-grid-card` is `repeat(2, minmax(0, 1fr))` with an 8 px gap:
+   (225 − 12) / 2 = 106.5 px a card, where `GridCardLayout` gives the cells 107 and 106. The template card's
+   `.container` has the same `-1 * var(--ha-card-border-width)` margin (`template-card.ts:649`), 107.5 px in
+   GeckoView; Vitro keeps the card's whole px there (its margin is the border drawn less the variable, rounded: 0).
+   107.5 − 30 = 77.5 for the text alone (`.content { padding: 0 10px }`), 107.5 − 24 = 83.5 for a vertical card
+   (`padding: 10px 8px`).
+
+The fix: `TileCardView` places a Mushroom card's container as the tile's (`tileContainer`, `measureCard`), which makes
+the entity card's box 127; and its info lines take GeckoView's exact box (`exactInfoBoxes`): the card's exact width
+(`GridCardLayout.exactWidth`: a grid card's track, 106.5) less the border drawn, plus the variable on each side, less
+what Vitro's container leaves out. The layout stays in whole px; only the cut uses the fraction, as `GlanceGrid` does.
+`MushroomInfoBoxTest` checks 127, 77.5 and 83.5.
+
+### (c) The entities card's title
+
+HA's `.card-header .name` is `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
+(`hui-entities-card.ts:288-294`, frontend 20261125.1), and the header takes ha-card's `::slotted(.card-header)` type,
+`letter-spacing: -0.012em` included (`ha-card.ts:39-51`; `font: inherit` doesn't reset letter spacing). Vitro's title
+was a plain `TextView` without it. GeckoView's advances in the dump carry it: each character 17 app units narrower
+than the glyph (−0.288 CSS px is −17.28 app units).
+
+How Gecko adds it (**read**, FIREFOX_159_0_RELEASE): `ResolveLetterSpacing` resolves the computed length to whole app
+units once (nsTextFrame.cpp:1959-1973), and `GetSpacingInternal` puts it after each cluster under the legacy model
+(nsTextFrame.cpp:4118-4143), `layout.css.letter-spacing.model`'s default outside Nightly
+(modules/libpref/init/StaticPrefList.yaml:11183-11189). Android spreads the spacing over each glyph in float px.
+`GeckoTextCut.advances` now measures the glyphs without spacing, rounds each to an app unit and adds the spacing,
+rounded once, to each cluster; the "…" still takes none. The title is a `GeckoCutText` with HA's spacing: on the run's
+numbers, "Living…" in its 118 px box, where the title without spacing kept "Livin…" (`GeckoTextCutTest`).
+
+### The "ffi" ligature
+
+`w324/m-glance-cover`'s "Office…" (Vitro "Office …") is the other way round: Android draws Roboto's "ffi" ligature,
+17.92 device px, where GeckoView's dump has f, f and i apart, 292 + 292 + 204 app units (19.7 px). The glance's
+`.name` has no letter spacing (`hui-glance-card.ts`; nothing global sets one), so #1362's rule (no optional ligatures
+under any spacing) doesn't reach it. GeckoView shapes it apart at every width (the whole "Office Blind" is 72.13 CSS
+px at w498 and w672, Vitro's 107 device px), yet desktop Firefox with HA's own woff2 forms the ligature without
+spacing ([vitro-device-typesetting.md](vitro-device-typesetting.md#ligatures-under-letter-spacing-and-whats-left-2026-12-01)).
+So something GeckoView on Android does differently decides it, and that isn't found yet. Turning ligatures off for
+every Vitro text would be a guess that changes every "fi" and "ffi" on every card: not done (**untested**).
+
 ## Open questions
 
-- The Mushroom boxes are a whole px narrower than GeckoView's at w150 (126 against 127, 82 against 83.5). That's
-  layout, not text.
-- The entities card's title has no letter spacing in Vitro; HA's `.card-header` has `-0.012em`.
-- More one-line texts could use `GeckoCutText` (the plain `TextView`s with `ellipsize = END` in other cards); this
-  change covers the views behind the 30 cases. Multi-line wrapping (`-webkit-line-clamp`) still uses Android's rules.
+- Why GeckoView on Android draws Roboto's "ffi" apart with no letter spacing, where desktop Firefox ligates it (above).
+- Multi-line wrapping (`-webkit-line-clamp`, `white-space: normal`) still uses Android's rules.
+- Other fractional boxes: a horizontal stack's `flex: 1 1 0` cards are fractions of a px too; only the grid card's
+  track reaches its cards' cut so far.
