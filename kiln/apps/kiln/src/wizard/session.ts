@@ -213,10 +213,13 @@ export class Session extends StandardSession {
     } catch (e) {
       if (mine !== this.choice) return;
       const title = 'Couldn\'t open the browser backup';
-      // a file already in use stays, and stays usable; with none, the label must not say this browser has no backup
-      this.dispatch({ type: 'undo', patch: this.s.undo.source
+      const pick = { kind: 'err' as const, title, sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' };
+      // a file loaded and ready stays usable; a file that failed keeps its own label; with none, the label must not
+      // say this browser has no backup
+      const u = this.s.undo;
+      this.dispatch({ type: 'undo', patch: u.source && u.ready && this.undoFiles
         ? { note: { kind: 'err', title, sub: 'Your browser couldn\'t read its saved copy. Kiln will keep using the backup you chose.', usable: true } }
-        : { note: { kind: 'err', title, sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' }, file: 'The backup saved in this browser couldn\'t be opened.' } });
+        : u.source ? { note: pick } : { note: pick, file: 'The backup saved in this browser couldn\'t be opened.' } });
       return;
     }
     if (mine !== this.choice) return;

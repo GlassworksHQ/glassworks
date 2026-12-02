@@ -22,6 +22,7 @@ vi.mock('@glassworks/kiln-core', async (orig) => {
     ...real,
     readBackupZip: async (f: File) => {
       await gates.wait(f.name);
+      if (f.name === 'bad.zip') throw new Error('This file isn\'t a Kiln backup.');
       return { id: f.name.replace('.zip', ''), files: new Map([['boot', new Uint8Array([f.name === 'a.zip' ? 1 : 2])]]) };
     },
   };
@@ -123,6 +124,20 @@ describe('Undo with backup files', () => {
       note: { kind: 'err', sub: 'Your browser couldn\'t read its saved copy. Kiln will keep using the backup you chose.', usable: true },
     });
     expect(boot(s)).toEqual(new Uint8Array([2]));
+  });
+
+  it('promises no file when the one picked failed and this browser\'s backup can\'t be read either', async () => {
+    const s = session(async () => { throw new Error('IndexedDB is closed'); });
+    await s.openUndo();
+    const file = s.undoFromFile(new File(['x'], 'bad.zip'));
+    gates.open('bad.zip');
+    await file;
+    await s.undoFromBrowser();
+    expect(s.store.state.undo).toMatchObject({
+      source: 'file', ready: false, file: 'This file isn\'t a Kiln backup.',
+      note: { kind: 'err', sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' },
+    });
+    expect(s.store.state.undo.note?.usable).toBeUndefined();
   });
 
   it('keeps a locked backup: no other file, and not this browser\'s', async () => {
