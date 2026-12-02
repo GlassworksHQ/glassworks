@@ -1229,7 +1229,7 @@ Read off the strips and the dumps (**verified**):
 The plain dark and plain light islands match, because their opaque card hides the spill in HA too. Drawing these means an
 island that is transparent where its card is, composited over the native views under it. The note in `themeCss` says a
 GeckoView page can't do that (it is white where transparent), and this lane had no emulator to try it on. **Not fixed**:
-the cases stay in `device-known.json` with their issues.
+the cases stay in `device-known.json` with their issues. (The next section, "Spills over islands", draws the spill over the island instead.)
 
 #### 4. `x-sections-tile-cardmod-light`: 6.1% against a 6% limit, with nothing to see
 
@@ -1284,6 +1284,105 @@ should follow; **untested** on a device.
 - That the switch's new pixels hold at the other widths and in the light theme (the test is dark, at 1.5).
 - That no case's text now reads as *more* than HA's because it lies off the canvas: the web probe has no viewport clip
   either, so the two should agree.
+
+## Spills over islands: what HA paints, and what an island's page cuts away (2026-12-02)
+
+### Question
+
+Six cases still failed at 150 px in PR #1416's device run (46832386994) because a neighbor's spill lands on an island:
+`x-layout-card-island-plain-glass` (#1406), `x-sections-island-cardmod-dark`, `-glass` and `-light` (#1404),
+`x-sections-island-plain-glass` (#1409), `x-layout-card-tile-plain-dark` (#1121, text weight), and
+`m-bubble-state-cover-closed-position` (#1311), whose crop holds the end of the next-door alarm card's chip. The note above
+left the first five "not fixed": an island needs to be transparent where its card is, and a GeckoView page is white where
+it is transparent. What does HA paint there, in which order, and can Vitro paint it?
+
+### How we got here
+
+The strips are the spec (shards 0, 2, 3 and 11 of the run, read as data). Four facts, each read off them:
+
+1. **The spill is a native card's, and a later island hides it.** In `x-sections-island-cardmod-dark` HA's strip shows the
+   yellow tile icon and "Patio Heater On" over the island's "Front Door" card; Vitro's shows only the island. The tile is
+   the second item of the layout-card in the section to the left: the text boxes in `web.json` put "Patio Heater" at 620 to
+   700 CSS px, and the island's slot at 552 to 702 (read in the section above; **read** again here from the strip). The same cell's crop in
+   `x-layout-card-island-plain-glass` holds the tile of the layout-card of the section before it: its "Patio Heater" box
+   runs 298 to 381 (slot 10 in batch b119 of shard 11, **verified**, 2026-12-02), and slot 11, which is next to it, starts at
+   204 and is 150 wide.
+2. **HA paints in DOM order, and a card's `ha-card` lies over what an earlier card spilled.** Dark and light islands with no
+   `card_mod` (`x-sections-island-plain-dark`, `-light`) already matched: their opaque card hides the spill in HA too, so
+   Vitro's opaque page agrees. The cases that fail are the ones whose card lets it through: `background: none`, and the
+   Vitro Glass theme's `rgba(255, 255, 255, 0.045)`. Native cards in the same place matched, because Vitro's views paint in
+   the same order (the layout-combos lane's work).
+3. **An island's page is a hole in the window and an opaque canvas.** The page is a GeckoView `SurfaceView`, which punches a
+   hole where it sits (`IslandSessionsTest` finds it as the page view's first child). Whatever an earlier view drew there is
+   gone, and Gecko paints an opaque canvas in the hole (`WebIslandCardView.themeCss` has the page paint what lies under its
+   card). So no card an island is drawn over can show through it, whatever HA's `ha-card` lets through.
+4. **The alarm chip is a different bug.** In `m-alarm-panel-alarm-control-panel-unavailable` at 150 px HA's chip runs past the
+   card's right edge, and its end ("ble" of "Unavailable") is in the crop of the Bubble card next to it. Vitro's chip stops
+   25 device px inside the card's edge, 16 CSS px of the header's padding.
+
+The options for the island, in the order the maintainer listed them:
+
+| Option | What it takes | Verdict |
+|---|---|---|
+| (a) Make the page transparent where HA's card is | Gecko to paint a transparent canvas for a top-level page. `PresShell.cpp` gives one an opaque backstop where the widget is opaque (upstream-bugs G09), the reason the pages paint their own backdrop since #1288. An earlier build left the page transparent and composited it over the native views, which the better-thermostat note suspects of the white arcs on Bubble's slider | Not tried: no emulator or device on this lane, and the one source line we have says it won't work. Nothing here rules it out; **untested** |
+| (b) Draw the spilling native content above the island | After the SurfaceView's hole, over it, in the window's own canvas | Done, below |
+
+For (b), HA's paint order says what to draw: the island is later in the DOM than the spilling layout-card, so in HA its
+`ha-card` lies over the spill and its content over that. A tile after the island in the same layout-card lies over the
+island in Vitro already, as in HA (its view comes after the island's page). So only cards *before* the island need to come
+back, and only as much as the island's card lets through: `1 - alpha` of its fill, times a `card_mod` opacity.
+
+### The change
+
+`WebIslandCardView.dispatchDraw` (after `super.dispatchDraw`, which draws the page and punches its hole) calls
+`IslandSpill.replay`, which draws again, clipped to the island's box, each native card before the island in draw order that
+paints past its edges: a card inside a `SpillsPastEdges` view (layout-card), or one whose `contentSpills` is set. Each goes
+through a layer at `letsThrough()`:
+
+| Island's card | `letsThrough()` | What lies over the page |
+|---|---|---|
+| Opaque (HA's dark and light default, an opaque `card_mod` fill) | 0 | Nothing: as before |
+| `card_mod: background: none` | 1 | The spill, whole |
+| Vitro Glass (4.5% white) | 0.955 | The spill, at that |
+| A translucent `card_mod` fill, or an `opacity` | 1 - alpha x opacity | The spill, at that |
+| A gradient or layered fill, a view-sized island, a card inside a stack that took its card away | 0 | Nothing (alpha can't be told) |
+
+The fills of the cards the island sits in count as well (a stack's opaque card hides what is under it, as in HA). A card
+that holds an island, a camera or any surface is left out of the replay: a SurfaceView drawn twice has two places in the
+window for one surface.
+
+The island's own ink still lies *under* the spill here; in HA it lies over it. Where the two overlap (the tile's "Patio
+Heater" over the lock's "Front Door") both are the same light text, and the tile's translucent icon fill sits over the
+lock's green circle instead of under it. That is the part of the diff a device run can still show.
+
+The alarm panel: `AlarmPanelCardView` clipped its chip three times, at the header's padding (16 CSS px in), at the
+column's padding (the card's own width) and at the card's own border inset. A `ViewGroup` with any padding clips what it
+draws to it, `clipChildren = false` doesn't change that, and the chip is the one thing in that card that is meant to pass the
+card's edge. The three get `clipToPadding = false`: the header's is the same line `edu/vitro-logbook-alert` adds (the
+text is identical, so the two merge), the other two are new here and don't touch #1358's.
+
+### Tests
+
+- `IslandSpillTest` draws a section with a tile 200 px wide in a 100 px slot, then an island with a blue (opaque) page, to a
+  bitmap with the real draw path: with `background: none` the island's pixels are the tile's red; with an opaque card they
+  stay the page's blue; at a half-transparent `card_mod` fill 128/127; in the Glass theme red is 0.955 of the way. Which
+  cards come back: only those before the island, not the island's own later tile, not a card that doesn't spill, not a card
+  with an island in it, nothing for a hidden card or a view-sized island.
+- The alarm chip test draws a 150 px alarm card in `unavailable` and reads the chip's pixels at the header's padding edge and
+  past the card's edge. It failed until all three clips were off (the header's alone gave the padding edge, not the card's).
+
+### What a device would confirm
+
+- That a SurfaceView's hole doesn't also take what is drawn after it in the island's own canvas. This is how a view over
+  a SurfaceView works (the toast, the notification overlay), but no case here has run it on a panel.
+- That the order inside the island (its ink under the spill) doesn't tip a case over the ink or region gates.
+- That `x-layout-card-tile-plain-dark`'s weight at 150 px comes back (its "Patio Heater" is the spill the island hid), and the
+  Bubble crop's "ble" with it. `device-known.json` is unchanged: nothing there was verified on a device.
+- That a replayed card isn't stale: its own drawing is recorded into the island's display list and updates with it; its
+  children are drawn as view nodes, so they follow. A card that changes its own `onDraw` and no child (a fill that animates)
+  may lag until the island redraws.
+- Whether Gecko can paint a transparent canvas (a GeckoView setting this lane didn't find). If it can, (a) draws HA's order
+  exactly and the replay goes.
 
 ## Open questions
 

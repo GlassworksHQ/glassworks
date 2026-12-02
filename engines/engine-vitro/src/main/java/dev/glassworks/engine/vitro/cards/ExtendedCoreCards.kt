@@ -884,10 +884,17 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         // show past the card's edges ([CardSurface.contentSpills]).
         contentSpills = true
         col.clipChildren = false
+        // A ViewGroup with any padding clips what it draws to it: the column's bottom padding, and the card's border
+        // inset, would cut the chip at the card's own edge, where HA paints it on over the next card.
+        col.clipToPadding = false
+        clipToPadding = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
         val header = AlarmHeader(titleView, chip).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             clipChildren = false
+            // The chip runs past the header's 16 px of padding (`h1.card-header` has no overflow): drawn up to the card's
+            // edge and beyond, over the neighbouring card's margin, not cut at the padding's edge.
+            clipToPadding = false
         }
         chip.layoutParams = MarginLayoutParams(WRAP_CONTENT, ctx.px(32f))
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
