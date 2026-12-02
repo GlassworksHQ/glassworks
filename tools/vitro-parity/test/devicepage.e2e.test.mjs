@@ -503,6 +503,54 @@ test('visible text: a negative letter-spacing leaves the glyph its box, not the 
   }
 });
 
+test('visible text: one line cut across nodes, where no character of the last node fits before the "…", reads as one run', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's alert card: its state, " · " and an ha-relative-time in one `white-space: nowrap; text-overflow: ellipsis`
+    // span (hui-alert-card.ts, frontend 20261125.1). The box ends where the space after "·" fits before the "…" and
+    // the time's first character doesn't: the line keeps "Unavailable · " and the "…" follows it, as GeckoView
+    // draws `w150/t-alert-available-to-unavailable`. A line whose first node can't keep a character still shows that
+    // node's letters clipped, no "…" (the rule `narrow` checks above).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="alert"><span>Unavailable</span> · <rel-time>1 min. ago</rel-time></div>
+      </div></hui-card></masonry-layout>`);
+    const want = await page.evaluate(() => {
+      const box = document.getElementById('alert');
+      const span = box.firstElementChild;
+      const sep = span.nextSibling;
+      const r = document.createRange();
+      r.setStart(span.firstChild, 0);
+      r.setEnd(sep, sep.textContent.length);
+      const lineEnd = r.getBoundingClientRect().right;
+      const m = document.createElement('span');
+      m.textContent = '…';
+      box.appendChild(m);
+      const ell = m.getBoundingClientRect().width;
+      m.remove();
+      const one = document.createRange();
+      one.setStart(document.querySelector('rel-time').firstChild, 0);
+      one.setEnd(document.querySelector('rel-time').firstChild, 1);
+      // The space fits before the "…", the "1" doesn't: half way between.
+      const firstEnd = one.getBoundingClientRect().right;
+      box.style.width = `${(lineEnd + firstEnd) / 2 + ell}px`;
+      return { lineEnd, ell };
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    // One line, read as one run (the nodes of a cut line are, `group` in the probe): "Unavailable · …", the "…" after
+    // the kept space, where the report's line join read three runs before (ParityGates.cutLines still joins those).
+    assert.deepEqual(r.texts.map((t) => t.visible), ['Unavailable · …']);
+    const [line] = r.texts;
+    assert.equal(line.ellipsized, true);
+    assert.equal(line.lines, 1);
+    // Its box ends where the "…" does: right after the space that fits, the time's "1" not kept.
+    assert.ok(Math.abs(line.box.x + line.box.w - (want.lineEnd + want.ell)) < 0.5, `${line.box.x + line.box.w} against ${want.lineEnd + want.ell}`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('visible text: `overflow` clips a block host and not an inline one', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -519,6 +567,35 @@ test('visible text: `overflow` clips a block host and not an inline one', { skip
     const [inline, block] = r.texts;
     assert.equal(inline.visible, 'Unavailable state');
     assert.ok(block.visible.length < 'Unavailable state'.length, block.visible);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a text that runs past the screen is read up to its edge, as the screenshot shows it', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A card in the screen's last column whose content spills past it (layout-card's `1fr` track at a tile's
+    // min-content): the name runs on past the viewport's right edge.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}</style>
+      <masonry-layout><hui-card style="position:absolute;left:300px;top:0;width:90px"><div style="white-space:nowrap">Bedroom Strip Accent</div>
+      </hui-card></masonry-layout>`);
+    const edge = await page.evaluate(() => {
+      const n = document.querySelector('hui-card div').firstChild;
+      const r = document.createRange();
+      let kept = '';
+      for (let i = 0; i < n.textContent.length; i++) {
+        r.setStart(n, i); r.setEnd(n, i + 1);
+        const b = r.getBoundingClientRect();
+        if ((b.left + b.right) / 2 <= window.innerWidth) kept += n.textContent[i];
+      }
+      return kept.trim();
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.ok(edge.length < 'Bedroom Strip Accent'.length, edge);
+    assert.equal(r.texts[0].visible, edge);
   } finally {
     await browser.close();
   }

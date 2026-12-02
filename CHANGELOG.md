@@ -324,6 +324,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that
   wraps ends its second line with "…" right after that line's own words ("Guest…"), not after as many letters of the
   next word as fit.
+- **Vitro's alert cards and tiles in narrow spots look like Home Assistant's.** With Vitro on, an alert card's
+  status line is cut at the same letter as Home Assistant's, so "Unavailable · …" keeps its space before the dots. A
+  tile in a narrow grid column shows its icon and its warning badge running past the card's edge, as Home Assistant
+  does, instead of cutting them off.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

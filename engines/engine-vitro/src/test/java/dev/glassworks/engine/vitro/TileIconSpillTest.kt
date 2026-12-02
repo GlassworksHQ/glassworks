@@ -1,0 +1,80 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View.MeasureSpec
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * HA's tile clips nothing at its card's edges (`ha-card` has no `overflow: hidden`): in a grid card's 44 px column at
+ * 150 px the 36 px icon and its unavailable badge show past the card's right edge (device parity run,
+ * `w150/t-grid-available-to-unavailable`, where Vitro cut the badge at the card's edge). A tile whose icon fits keeps
+ * its clip.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
+class TileIconSpillTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+
+    private val ctx by lazy {
+        VitroCardContext(
+            context = activity, haBase = "http://homeassistant.local:8123", store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { "made-up-token" }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+    }
+
+    private fun tile(widthPx: Int, state: String): TileCardView {
+        store.putLocal(EntityState("light.kitchen", state, mapOf("friendly_name" to "Kitchen Pendant", "supported_color_modes" to listOf("brightness"))))
+        val t = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen"}""")))
+        shadowOf(Looper.getMainLooper()).idle()
+        t.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        t.layout(0, 0, t.measuredWidth, t.measuredHeight)
+        return t
+    }
+
+    @Test fun anIconWiderThanItsNarrowCardShowsPastTheCardsEdge() {
+        // The grid card's column at 150 px: 44 CSS px, 66 device px at 1.5. The icon ends at 46, its badge at 49.
+        val t = tile(66, "unavailable")
+        assertTrue("the icon and its badge reach past the card's right edge", t.iconSpills)
+        assertFalse("nothing clips them at the card's bounds", t.clipChildren)
+        assertFalse("nor at its rounded outline", t.clipToOutline)
+    }
+
+    @Test fun aTileWhoseIconFitsKeepsItsClip() {
+        val t = tile(225, "unavailable")
+        assertFalse(t.iconSpills)
+        assertTrue(t.clipChildren)
+    }
+
+    @Test fun aTileThatWidensTakesItsClipBack() {
+        val t = tile(66, "on")
+        assertTrue("the icon alone (46 px) is wider than 44", t.iconSpills)
+        t.measure(MeasureSpec.makeMeasureSpec(225, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        t.layout(0, 0, t.measuredWidth, t.measuredHeight)
+        assertFalse(t.iconSpills)
+        assertTrue(t.clipChildren)
+    }
+}
