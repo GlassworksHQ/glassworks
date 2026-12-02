@@ -5,6 +5,7 @@ import dev.glassworks.pane.SettingsItem.TextKind
 import dev.glassworks.pane.SettingsPlace
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.screen.ScreenHardware
+import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.theme.Themes
 import dev.glassworks.KioskPrefs
 import dev.glassworks.audio.MasterVolume
@@ -48,6 +49,10 @@ class CoreSettings(
     private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
     private val dashboards: () -> List<Dashboard> = { emptyList() },
+    /** The frame's Device section ([dev.glassworks.frame.Frame.deviceSection]); [deviceSettings] appends to it. */
+    private val device: SettingsSection? = null,
+    /** Title for the Device section when [device] is null and only [deviceSettings] is shown. */
+    private val deviceTitle: String = "Device",
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -58,6 +63,8 @@ class CoreSettings(
         val presenceRange: () -> String? = { null },
         /** Brightness follows the light sensor, or stops. */
         val brightness: () -> Unit = {},
+        /** Screen rotation changed ([KioskPrefs.screenRotation]): apply the new orientation live. */
+        val rotation: () -> Unit = {},
         /** Wakes a sleeping screen when a setting asks for it to stay on ("always" / Never). */
         val screenAwake: () -> Unit = {},
         /** Ends the paired browsers of setup over the network and the setup hotspot (dev.glassworks.setup.LanSetup.close). */
@@ -110,8 +117,7 @@ class CoreSettings(
             idle(),
             lock(),
             if (hardware.light) switch("Brightness", "Follows the room's light", { prefs.autoBrightness }) { prefs.autoBrightness = it; live.brightness() } else null,
-            // Android's settings need a finger on the panel's own screen.
-            deviceSettings?.takeIf { hardware.touch },
+            rotation(),
             // Night is Home Assistant's to decide (#473): the blueprint turns the screen off sooner and dims it.
             screenBlueprints,
         )),
@@ -136,7 +142,24 @@ class CoreSettings(
             SettingsItem.Info(title = { "$product $version" }, detail = { "" }),
             licences,
         )),
-    )
+    ) + listOfNotNull(deviceSection()?.let { SettingsPlace.DEVICE to it })
+
+    /**
+     * The Device page: the frame's own section ([device]) with [deviceSettings] ("Aqara settings" / "Android settings")
+     * appended on touch devices, since Android's settings app needs a finger on the panel's own screen.
+     */
+    private fun deviceSection(): SettingsSection? {
+        val link = deviceSettings?.takeIf { hardware.touch }
+        return when {
+            device != null && link != null -> SettingsSection(
+                device.id, device.title, device.items + link, device.heading, device.master,
+                device.status, device.unavailable, device.source, device.covers,
+            )
+            device != null -> device
+            link != null -> SettingsSection(dev.glassworks.frame.GenericAndroid.DEVICE, deviceTitle, listOf(link))
+            else -> null
+        }
+    }
 
     /**
      * The presence rows, as [hardware] has it (#471): the switch says what senses it, the range shows for a sensor
@@ -197,6 +220,20 @@ class CoreSettings(
         prefs.idleOffSec = v
         // Never leaves the mode as it is, so an "always" screen stays on.
         if (v > 0) prefs.screenMode = "presence" else live.screenAwake()
+        done(null)
+    }
+
+    /** Screen orientation override (#1420): per-panel so copying settings never rotates other rooms. */
+    private fun rotation() = SettingsItem.Choice(
+        ROTATION_TITLE,
+        value = { prefs.screenRotation.effective(hardware.autoRotate).id },
+        options = { ScreenRotation.options(hardware.autoRotate) },
+        perPanel = true,
+    ) { v, done ->
+        val picked = ScreenRotation.parse(v)?.takeIf { it != ScreenRotation.AUTO || hardware.autoRotate }
+            ?: return@Choice done("Not a rotation: $v")
+        prefs.screenRotation = picked
+        live.rotation()
         done(null)
     }
 
@@ -404,6 +441,7 @@ class CoreSettings(
         const val ASSIST_ORB_LINE = "A glass orb with what you said and the reply, over a dimmed dashboard."
         const val ASSIST_GLOW_LINE = "Light runs along the screen's edge. The dashboard stays in view."
         const val WAKE_TITLE = "Wake when someone's near"
+        const val ROTATION_TITLE = "Rotation"
         const val SETUP_OVER_NETWORK = "Allow setup over the network"
         const val CLOSE_SETUP = "Close setup over the network"
         /** The Security page's id: a System page on both surfaces ([dev.glassworks.manage.SettingsNav.SYSTEM]). */

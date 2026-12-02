@@ -5,6 +5,8 @@
 package dev.glassworks.screen
 
 import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.pane.PaneDefinition
@@ -14,7 +16,12 @@ import kotlin.math.roundToInt
  * What this device has for the Screen settings (#471): the one answer the panel's settings and the Manage
  * page read, as [dev.glassworks.pane.CantRun] is for panes. A row shows only when the device can back it.
  */
-data class ScreenHardware(val presence: Presence, val light: Boolean, val touch: Boolean) {
+data class ScreenHardware(
+    val presence: Presence,
+    val light: Boolean,
+    val touch: Boolean,
+    val autoRotate: Boolean = false,
+) {
 
     /** Who tells the screen that someone is near. */
     sealed interface Presence {
@@ -52,7 +59,24 @@ data class ScreenHardware(val presence: Presence, val light: Boolean, val touch:
             val presence = own?.let { Presence.Sensor(it.ranged) }
                 ?: panes.firstOrNull { it.givesPresence }?.let { d -> Presence.Pane(d.id, d.switch?.title ?: d.id, d.switch?.on ?: true) }
                 ?: Presence.None
-            return ScreenHardware(presence, light = frame.light?.available(context) == true, touch = frame.input == Input.TOUCH)
+            return ScreenHardware(
+                presence,
+                light = frame.light?.available(context) == true,
+                touch = frame.input == Input.TOUCH,
+                autoRotate = canAutoRotate(frame, context),
+            )
         }
+
+        /**
+         * Whether [frame] on [context] can auto-rotate: [Frame.mayAutoRotate] and a non-stub Android accelerometer
+         * (`TYPE_ACCELEROMETER` with `maximumRange > 0`, matching `WindowOrientationListener` and [ProximityPresence]).
+         */
+        fun canAutoRotate(frame: Frame, context: Context): Boolean = frame.mayAutoRotate && hasAccelerometer(context)
+
+        fun hasAccelerometer(context: Context): Boolean = runCatching {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return@runCatching false
+            val s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return@runCatching false
+            s.maximumRange > 0f
+        }.getOrDefault(false)
     }
 }
