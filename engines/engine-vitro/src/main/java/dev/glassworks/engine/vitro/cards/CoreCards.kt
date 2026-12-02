@@ -4353,6 +4353,13 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         val box = GeckoSnap.au(fractionalHeight(), dp)
         fun centered(t: TextView) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, dp), t.paint, dp)
         for (t in listOfNotNull(name, value)) if (t.visibility == VISIBLE && t.layout != null) t.baselineAt(centered(t))
+        // The state badge's icon and the toggle at the px nearest their unrounded tops, as [EntityRowView] puts its own.
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if ((c is MdiIconView || c is HaSwitchView) && c.visibility != GONE && c.height > 0) {
+                c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
+            }
+        }
         labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
         fun walk(v: View) {
             if (v is RowButtonLabel) {

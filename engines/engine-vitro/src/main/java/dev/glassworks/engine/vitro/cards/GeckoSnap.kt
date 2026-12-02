@@ -56,6 +56,12 @@ internal object GeckoSnap {
     fun centeredBaseline(topAu: Int, boxAu: Int, lineAu: Int, paint: Paint, dp: Float): Int =
         snap(topAu + (boxAu - lineAu) / 2 + baselineInLine(paint, lineAu, dp), dp)
 
+    /**
+     * The device px the top of a box [heightPx] tall is drawn at, when it's centered in a box [boxAu] tall whose top is
+     * at [topAu]: a row's state badge icon and its toggle, whose positions GeckoView rounds to the nearest px.
+     */
+    fun centeredTop(topAu: Int, boxAu: Int, heightPx: Int, dp: Float): Int = snap(topAu + (boxAu - au(heightPx.toFloat(), dp)) / 2, dp)
+
     /** How far [v]'s top lies under [ancestor]'s, px, as laid out. */
     fun topIn(v: View, ancestor: View): Int {
         var y = 0

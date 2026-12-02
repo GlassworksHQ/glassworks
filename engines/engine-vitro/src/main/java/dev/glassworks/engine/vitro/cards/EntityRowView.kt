@@ -384,6 +384,10 @@ internal class EntityRowView(
             // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
             val box = GeckoSnap.au(fractionalHeight(), ctx.dp)
             fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, ctx.dp)
+            // The state badge's icon and the toggle, centered in the row, at the px nearest their unrounded tops: in
+            // a two-line row (67.2 px) whole-px centering put them a px high in rows whose top's fraction is .4 or more.
+            iconTop = GeckoSnap.centeredTop(e, box, iconSize, ctx.dp)
+            if (switch != null) endTop = GeckoSnap.centeredTop(e, box, switch.measuredHeight, ctx.dp)
             if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
             // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
             if (state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
