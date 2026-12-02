@@ -455,6 +455,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private inner class MonthGrid(private val cols: Int, private val rows: Int, private val tz: TimeZone) : ViewGroup(ctx.context) {
         private val line = Paint().apply { color = divider }
+
+        /** [onLayout]'s one set of font metrics, filled again for each day number ([moreLinkTop]) instead of one per number. */
+        private val metrics = Paint.FontMetrics()
         private val start = range(if (cols == 1) DAY else MONTH, anchor, tz).first
         private val month = Calendar.getInstance(tz).apply { timeInMillis = anchor }.get(Calendar.MONTH)
         private val today = startOfDay(ctx.now(), tz)
@@ -801,7 +804,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // over a 1.6 line): HA's numbers 32.4 device px under their week's top at 1.5x (the device run's web
                     // probe, 2026-12-02), so a week a fraction of a px off a whole one doesn't take them a row with it.
                     val left = (cellX(c) + (cw - nw) / 2f).roundToInt()
-                    val y = moreLinkTop(n, top + 3f * dp, n.textSize * 1.6f)
+                    val y = moreLinkTop(n, top + 3f * dp, n.textSize * 1.6f, metrics)
                     n.layout(left, y, left + n.measuredWidth, y + n.measuredHeight)
                 }
             }
@@ -855,6 +858,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val dp = ctx.dp
             val cell = cellCss(width)
             val px = ctx.px(1f).coerceAtLeast(1).toFloat()
+            // The 1 dp inset of the grid lines is tuned on the device: the next device run should be checked for a seam
+            // where a line meets the grid's edge or another line, before it is changed.
             val inset = 1f * dp
             val headerBottom = lineCss * dp + headerCss * dp
             // The header's bottom line, each week's, then the lines between days.
@@ -913,8 +918,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * other views are placed, drew every narrow "+N" a device row under HA's where the top fell past a half pixel.
          * The day numbers are placed the same way (12 px on a 19.2 px line).
          */
-        internal fun moreLinkTop(link: TextView, lineTop: Float, lineHeight: Float): Int {
-            val fm = link.paint.fontMetrics
+        internal fun moreLinkTop(link: TextView, lineTop: Float, lineHeight: Float, metrics: Paint.FontMetrics? = null): Int {
+            // A caller placing many views passes one [metrics] to fill, not one allocated per view.
+            val fm = metrics?.also { link.paint.getFontMetrics(it) } ?: link.paint.fontMetrics
             val baseline = (lineTop + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, link.textSize, lineHeight)).roundToInt()
             return baseline - link.baseline
         }

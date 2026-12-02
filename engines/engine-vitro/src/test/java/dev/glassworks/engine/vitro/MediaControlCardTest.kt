@@ -66,6 +66,25 @@ class MediaControlCardTest {
     }
 
     @Test
+    fun aCenteredBoxIsCenteredWithItsMarginsAndAGoneOneIsLeftAlone() {
+        // 50 px between 0 and 50, a 36 px box: 7 px in, the half going down (geckoCenter's rounding), as before.
+        assertEquals(7, dev.glassworks.engine.vitro.cards.geckoCenter(0, 50, 36))
+        // With 4 px above and 0 under it, its margin box (40 px) is centered, and the box sits 4 px into that.
+        assertEquals(9, dev.glassworks.engine.vitro.cards.geckoCenter(0, 50, 36, 4, 0))
+        val frame = dev.glassworks.engine.vitro.cards.GeckoCenterFrame(activity)
+        val margined = View(activity)
+        val gone = View(activity).apply { visibility = View.GONE }
+        frame.addView(margined, android.widget.FrameLayout.LayoutParams(36, 36, android.view.Gravity.CENTER).apply { topMargin = 4; leftMargin = 6 })
+        frame.addView(gone, android.widget.FrameLayout.LayoutParams(10, 10, android.view.Gravity.CENTER))
+        frame.measure(View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(50, View.MeasureSpec.EXACTLY))
+        frame.layout(0, 0, 100, 50)
+        // Across: 6 px of margin and 36 of box in 100 px, centered as a 42 px box (29 in), the box 6 px into it.
+        assertEquals(35, margined.left)
+        assertEquals(9, margined.top)
+        assertEquals("a gone child is not placed", 0, gone.top)
+    }
+
+    @Test
     fun theTitleAndDescriptionFollowHa() {
         val music = player("playing", 0, mapOf("media_content_type" to "music", "media_title" to "Song", "media_artist" to "Band"))
         assertEquals("Band", MediaControlCardView.mediaDescription(music))

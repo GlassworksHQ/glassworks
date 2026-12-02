@@ -38,6 +38,11 @@ import dev.glassworks.engine.vitro.ui.VitroView
  * shows the island's own backdrop instead, which is what lies under the island's card; a dark card (#1c1c1c) and the
  * page behind it (#111) are 0.06 apart in the region gate's scale (limit 0.10) and under pixelmatch's threshold.
  *
+ * Only the replayed card's own surface leaves its fill out ([replayedCard], [skipsFillOf]): a view under it that records
+ * its display list during the replay (it was dirty) would otherwise cache a list without its fill, and draw that in every
+ * normal frame after. That covers a solid [dev.glassworks.engine.vitro.ui.HaCardDrawable], a card_mod gradient one and a
+ * [dev.glassworks.engine.vitro.ui.CssBackgroundDrawable] layer under it; a surface of any other drawable still paints its fill.
+ *
  * What it costs, and what it leaves out:
  *
  * - The replay is *recorded* into the island's display list, so it is part of every frame that replays that list. It is
@@ -237,6 +242,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                             extents[4 * i].toFloat(), extents[4 * i + 1].toFloat(), extents[4 * i + 2].toFloat(), extents[4 * i + 3].toFloat(), own,
                         )
                     }
+                    replayedCard = card
                     card.draw(canvas)
                 } catch (e: Exception) {
                     // A card that can't be drawn a second time is left where it is, once reported.
@@ -244,6 +250,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                     unwatch(card)
                     VitroFailures.report("replay", card.cardType, e)
                 } finally {
+                    replayedCard = null
                     canvas.restoreToCount(mark)
                 }
             }
@@ -251,6 +258,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             fail(e)
         } finally {
             if (saved >= 0) canvas.restoreToCount(saved)
+            replayedCard = null
             replaying = false
         }
     }
@@ -402,5 +410,27 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         /** Set while [replay] draws: a card drawn there doesn't tell the islands it is drawn again ([CardSurface.draw]). Main thread. */
         @JvmStatic
         internal var replaying = false
+
+        /**
+         * The card [replay] is drawing right now, null outside it. Only that card's own surface leaves its fill out
+         * ([skipsFillOf]); everything under it that records a display list while the replay runs (a nested card, a chip
+         * a swipe-card clips) keeps its fill, because Android caches that list and draws it again in every normal frame.
+         * Main thread.
+         */
+        @JvmStatic
+        internal var replayedCard: View? = null
+
+        /**
+         * Whether [background] is the surface of the card being replayed ([replayedCard]), so it paints its border and not
+         * its fill. The drawable's owner is found through its callbacks, up through any [android.graphics.drawable.LayerDrawable]
+         * it sits in, to the view. Anything else (a nested card's surface, a drawable no view holds) paints whole.
+         */
+        @JvmStatic
+        internal fun skipsFillOf(background: android.graphics.drawable.Drawable): Boolean {
+            val card = replayedCard ?: return false
+            var owner: android.graphics.drawable.Drawable.Callback? = background.callback
+            while (owner is android.graphics.drawable.Drawable) owner = owner.callback
+            return owner === card
+        }
     }
 }

@@ -551,6 +551,65 @@ class HardwareRedrawTest {
         assertEquals(before + 1, recorded(r))
     }
 
+    /**
+     * A spilling card's section that skips its children in the normal pass (a swipe-card's off-page clip, a culled card),
+     * so a view under the card is first recorded by the island's replay, dirty, while the replay runs.
+     */
+    private class Holding(ctx: VitroCardContext) : android.widget.FrameLayout(ctx.context), dev.glassworks.engine.vitro.ui.SpillsPastEdges {
+        var hold = true
+        init { clipChildren = false; clipToPadding = false }
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+            if (hold) false else super.drawChild(canvas, child, drawingTime)
+    }
+
+    /** What a surface saw when its view's display list was recorded: in a replay, and whether it left its fill out. */
+    private class Seen(val bg: Drawable) : Drawable() {
+        val log = ArrayList<Pair<Boolean, Boolean>>()
+        override fun draw(canvas: Canvas) {
+            log += dev.glassworks.engine.vitro.cards.IslandSpill.replaying to dev.glassworks.engine.vitro.cards.IslandSpill.skipsFillOf(bg)
+        }
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+        @Deprecated("Drawable API") override fun getOpacity() = PixelFormat.TRANSPARENT
+    }
+
+    @Test fun aViewUnderAReplayedCardThatRecordsDuringTheReplayKeepsItsFillForNormalFrames() {
+        lateinit var holding: Holding
+        lateinit var tile: Tile
+        lateinit var inner: View
+        val r = row {
+            holding = Holding(it)
+            tile = Tile(it)
+            inner = View(activity).apply {
+                background = dev.glassworks.engine.vitro.ui.HaCardDrawable().apply { setColor(0xFF00AA00.toInt()); setStroke(1, 0xFFFFFFFF.toInt()) }
+            }
+            // In the half of the 200 px tile the 100 px island lies under (the replay clips to the island).
+            tile.addView(inner, android.widget.FrameLayout.LayoutParams(40, 40).apply { leftMargin = 120 })
+            holding.addView(tile, android.widget.FrameLayout.LayoutParams(200, 100))
+            holding
+        }
+        val tileSeen = Seen(tile.background ?: dev.glassworks.engine.vitro.ui.HaCardDrawable().also { tile.background = it })
+        tile.foreground = tileSeen
+        val innerSeen = Seen(inner.background)
+        inner.foreground = innerSeen
+        settle(r)
+        assertTrue("the island replayed the tile", r.island.spill.recordings >= 1)
+        // The nested view was recorded by the replay, dirty (nothing else drew it): with its fill.
+        assertTrue("recorded during the replay", innerSeen.log.isNotEmpty() && innerSeen.log.all { it.first })
+        assertTrue("whole, as it is drawn in normal frames", innerSeen.log.none { it.second })
+        // The replayed card's own surface is the one that leaves its fill out.
+        assertTrue("the card's own surface is skipped in the replay", tileSeen.log.isNotEmpty() && tileSeen.log.all { it.first && it.second })
+        // The section draws normally now: the nested view keeps the list it recorded in the replay, which has its fill.
+        holding.hold = false
+        val recordedInReplay = innerSeen.log.size
+        holding.invalidate()
+        tile.invalidate()
+        frame(r)
+        frame(r)
+        assertEquals("the nested view's list is the one recorded in the replay", recordedInReplay, innerSeen.log.size)
+        assertTrue("and the card's own, in a normal frame, paints whole", tileSeen.log.any { !it.first && !it.second })
+    }
+
     @Test fun aCulledSpillingCardIsNotReplayed() {
         val r = row { spillerWithTile(it) }
         settle(r)

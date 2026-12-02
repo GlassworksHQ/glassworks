@@ -1059,9 +1059,13 @@ internal class GeckoCenterFrame(context: android.content.Context) : FrameLayout(
         super.onLayout(changed, left, top, right, bottom)
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            if ((c.layoutParams as LayoutParams).gravity != Gravity.CENTER) continue
-            c.offsetLeftAndRight(geckoCenter(paddingLeft, width - paddingRight, c.measuredWidth) - c.left)
-            c.offsetTopAndBottom(geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight) - c.top)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as LayoutParams
+            if (lp.gravity != Gravity.CENTER) continue
+            val dx = geckoCenter(paddingLeft, width - paddingRight, c.measuredWidth, lp.leftMargin, lp.rightMargin) - c.left
+            val dy = geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight, lp.topMargin, lp.bottomMargin) - c.top
+            if (dx != 0) c.offsetLeftAndRight(dx)
+            if (dy != 0) c.offsetTopAndBottom(dy)
         }
     }
 }
@@ -1082,10 +1086,16 @@ internal class GeckoCenterRow(context: android.content.Context) : LinearLayout(c
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            c.offsetTopAndBottom(geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight) - c.top)
+            val lp = c.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            val dy = geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight, lp.topMargin, lp.bottomMargin) - c.top
+            if (dy != 0) c.offsetTopAndBottom(dy)
         }
     }
 }
 
-/** Where a box [size] px long goes centered between [from] and [to], rounded as GeckoView snaps it (half up). */
-internal fun geckoCenter(from: Int, to: Int, size: Int): Int = from + Math.round((to - from - size) / 2f)
+/**
+ * Where a box [size] px long goes centered between [from] and [to], rounded as GeckoView snaps it (half up). A box with
+ * margins is centered with them, its margin box ([before] and [after]), and sits [before] in from that.
+ */
+internal fun geckoCenter(from: Int, to: Int, size: Int, before: Int = 0, after: Int = 0): Int =
+    from + before + Math.round((to - from - size - before - after) / 2f)

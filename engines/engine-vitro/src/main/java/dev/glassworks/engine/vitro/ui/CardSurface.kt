@@ -1483,7 +1483,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 ))
                 outlineClip = true
             } else {
-                background = (if (gradient != null) GradientDrawable(orientationFor(gradient.angleDeg), gradient.colors) else HaCardDrawable()).apply {
+                background = (if (gradient != null) HaCardDrawable(orientationFor(gradient.angleDeg), gradient.colors) else HaCardDrawable()).apply {
                     if (gradient == null) setColor(fillColor)
                     cornerRadius = radiusPx
                     if (strokePx > 0) setStroke(strokePx, strokeColor)
