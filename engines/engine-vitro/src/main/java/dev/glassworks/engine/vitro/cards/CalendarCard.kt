@@ -644,7 +644,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // The link's text: 11 px on a 12 px line narrow, 12 on 16 wide (the classic theme's xxs and small text).
                 m.textSize = textSize
                 m.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, textSize)
-                val lineH = exact(if (narrow) 12f else 16f)
+                val lineH = exact(if (narrow) NARROW_LINK_LINE else LINK_LINE)
                 if (narrow) m.measure(exact(cell - 2f), lineH) else m.measure(any, lineH)
             }
         }
@@ -809,7 +809,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val border = kotlin.math.max(1f, kotlin.math.floor(dp))
                 link.gravity = if (narrow) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
                 val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 3f * dp + border
-                put(link, x, rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 7f) * dp + border)
+                val lineTop = rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 7f) * dp + border
+                val left = x.roundToInt()
+                val top = moreLinkTop(link, lineTop, (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp)
+                link.layout(left, top, left + link.measuredWidth, top + link.measuredHeight)
             }
         }
 
@@ -871,6 +874,19 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun contrast(bg: Int): Int = if (HaGraphColors.luminosity(bg) > 0.179) Color.BLACK else Color.WHITE
 
     companion object {
+        /**
+         * Where a "+N" link's view goes (its top, device px) for its line box starting at [lineTop] (device px,
+         * unrounded) and [lineHeight] tall: GeckoView keeps the line's top unrounded, splits the leading evenly around
+         * the font's rounded-out ascent and descent, and snaps only the baseline ([CssLineBoxSpan.geckoAbove]). 11 px
+         * Roboto on the narrow 12 px line puts it 14.5 device px down at 1.5x. Rounding the top first, as the grid's
+         * other views are placed, drew every narrow "+N" a device row under HA's where the top fell past a half pixel.
+         */
+        internal fun moreLinkTop(link: TextView, lineTop: Float, lineHeight: Float): Int {
+            val fm = link.paint.fontMetrics
+            val baseline = (lineTop + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, link.textSize, lineHeight)).roundToInt()
+            return baseline - link.baseline
+        }
+
         const val MONTH = "dayGridMonth"
         const val DAY = "dayGridDay"
         const val LIST = "listWeek"
@@ -897,6 +913,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private const val BAR = 23.19f
         private const val NARROW_LINK = 22f
         private const val LINK = 26f
+
+        /** The more link's line, CSS px: 12 narrow (11 px text), 16 wide (12 px). */
+        private const val NARROW_LINK_LINE = 12f
+        private const val LINK_LINE = 16f
 
         /** The header's h1 margin (0.67em of 24 px) and the space between previous and next (CSS px). */
         private const val H1_MARGIN = 16.075f
