@@ -251,6 +251,42 @@ class CoreCardParityTest {
         assertEquals(1, plain.layout.lineCount)
     }
 
+    @Test
+    fun aDueLinesClockShrinksWithItsTimeInANarrowCardAsInHa() {
+        // HA's `.due` is a flex row: in a 150 px card (a 64.6 px column; the parity cases s-todo-list-*, #1337 and #1339) the
+        // 14 px clock (`ha-svg-icon`, flex-shrink 1) gives up width as well as the time, so "10 hours ago" keeps "10 hours"
+        // on one line (2 lines in HA, with the clock at 10.1 px), where a fixed clock wrapped it to 3.
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject().put("version", "2026.12.0") }, now = { NOW },
+        )
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores", "hide_create": true}""")))
+        show(todo)
+        fun at(offsetMs: Long) = java.time.Instant.ofEpochMilli(NOW + offsetMs).toString()
+        todo.setItemsForTest(listOf(
+            TodoItem("1", "Replace the hallway bulb", false, due = at(2 * 86_400_000L)),
+            TodoItem("2", "Clean the dryer filter", true, due = at(-3 * 86_400_000L)),
+            TodoItem("3", "Water the plants", true, due = at(-10 * 3_600_000L)),
+        ))
+        todo.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).roundToInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        todo.layout(0, 0, todo.measuredWidth, todo.measuredHeight)
+        val dues = all(todo).filterIsInstance<TextView>().filter { (it.parent as? ViewGroup)?.getChildAt(0) is MdiIconView }.associateBy { it.text.toString() }
+        assertEquals(setOf("In 2 days", "3 days ago", "10 hours ago"), dues.keys)
+        // HA's device run (w150/s-todo-list-base): the column is 64.6 px, the times take 2 lines each, and the clock of
+        // "10 hours ago" shrinks to 10.1 px ("3 days ago"'s to 11.8, "In 2 days"'s to 13.8), where Vitro kept 14 px and wrapped it to 3.
+        val column = (dues.getValue("10 hours ago").parent as ViewGroup).width / dp
+        assertEquals(64.6f, column, 0.5f)
+        for ((text, lines) in mapOf("In 2 days" to 2, "3 days ago" to 2, "10 hours ago" to 2)) {
+            assertEquals(text, lines, dues.getValue(text).layout.lineCount)
+        }
+        val clock = { text: String -> ((dues.getValue(text).parent as ViewGroup).getChildAt(0).width) / dp }
+        assertEquals(13.8f, clock("In 2 days"), 0.7f)
+        assertEquals(11.8f, clock("3 days ago"), 0.7f)
+        assertEquals(10.1f, clock("10 hours ago"), 0.7f)
+    }
+
     // ------------------------------------------------------------------ buttons row (#1051)
 
     private fun chips(card: View): List<LinearLayout> =
