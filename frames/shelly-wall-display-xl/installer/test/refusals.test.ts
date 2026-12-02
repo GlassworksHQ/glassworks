@@ -109,7 +109,7 @@ describe('the installer link', () => {
     expect(w.r.saved).toEqual([]);
     expect(equal(x.copyA(), x.stock)).toBe(true);
     expect(equal(x.copyB(), x.stock)).toBe(true);
-    expect(equal(x.boot, bootBefore)).toBe(true);
+    expect(equal(x.part('boot'), bootBefore)).toBe(true);
     expect(x.device.resetLog).toHaveLength(2);
     expect(w.r.logs.some((l) => l.includes('uboot_a restored to stock and verified'))).toBe(true);
   });

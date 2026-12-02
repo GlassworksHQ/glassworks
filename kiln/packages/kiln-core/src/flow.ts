@@ -236,8 +236,9 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       wroteMain = true;
       for (const s of steps) {
         await fb.flashVerified(s.part, s.data, (phase, d, t) => {
-          const write = (flashed + (phase === 'write' ? d : t)) / flashTotal;
-          const verify = (flashed + (phase === 'verify' ? d : 0)) / flashTotal;
+          const frac = t > 0 ? Math.min(1, d / t) : 1;
+          const write = (flashed + (phase === 'write' ? frac * s.data.length : s.data.length)) / flashTotal;
+          const verify = (flashed + (phase === 'verify' ? frac * s.data.length : 0)) / flashTotal;
           this.ui.progress({
             overall: 0.6 + 0.37 * (write + verify) / 2,
             phase: phase === 'write' ? 'flash' : 'verify',
@@ -264,7 +265,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
           this.log(`could not restore the original loader automatically: ${why}`);
           const base = (err instanceof Error ? err.message : String(err))
             .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-          throw new Error(`${base} The temporary loader is still on the panel (automatic restore failed: ${why}); reconnect and try again.`);
+          throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
         }
       }
       throw err;
@@ -329,7 +330,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
         log(`could not restore the original loader automatically: ${why}`);
         const base = (err instanceof Error ? err.message : String(err))
           .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-        throw new Error(`${base} The temporary loader is still on the panel (automatic restore failed: ${why}); reconnect and try again.`);
+        throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
       }
     }
     throw err;

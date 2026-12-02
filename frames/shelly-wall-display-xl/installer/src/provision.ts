@@ -31,8 +31,8 @@ const brief = (activity: string) => {
 export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
   const r = new Steps(p, onStep);
   r.step('Install Glassworks');
-  o.onPhase?.({ step: 'apk', apk: 'glassworks', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'glassworks', stage: 'install' }));
+  o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
+  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
   o.onPhase?.({ step: 'home' });
   await grantPermissions(r, XL_APP);
   // Android 11 restricts WifiManager.addNetwork() to the device owner (SYSTEM_ALERT_WINDOW is no longer enough, unlike

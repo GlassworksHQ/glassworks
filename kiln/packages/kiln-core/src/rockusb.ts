@@ -110,16 +110,20 @@ export class RockUsbLoader implements LoaderDevice {
     const f = this.found;
     if (!f) throw new Error('the loader was not read before the write. Nothing was written.');
     const name = copyAName(l);
-    if (f.state === 'temporary') this.log(`${name}: already Kiln's temporary loader; not written again`);
-    else {
-      await writeChanged(this.dev, f.loaderLba, f.copyA, f.temporary, (x) => onProgress(0.8 * x));
-      await this.check(l, f.temporary, 'the temporary loader');
-      this.log(`${name} flashed and verified (the temporary loader); ${l.loader.part} Copy B read back: stock`);
+    try {
+      if (f.state === 'temporary') this.log(`${name}: already Kiln's temporary loader; not written again`);
+      else {
+        onProgress(0); // report flash phase before the very first write starts
+        await writeChanged(this.dev, f.loaderLba, f.copyA, f.temporary, (x) => onProgress(0.8 * x));
+        await this.check(l, f.temporary, 'the temporary loader');
+        this.log(`${name} flashed and verified (the temporary loader); ${l.loader.part} Copy B read back: stock`);
+      }
+      onProgress(1);
+      await this.dev.reset(0);
+      this.log('restarting into the temporary loader');
+    } finally {
+      await this.dev.close().catch(() => {});
     }
-    onProgress(1);
-    await this.dev.reset(0);
-    this.log('restarting into the temporary loader');
-    await this.dev.close().catch(() => {});
   }
 
   private async check(l: RockUsbLayout, want: Uint8Array, what: string) {
@@ -235,6 +239,10 @@ export class RockUsbInstaller implements InstallerLink {
     if (name === copyAName(this.l)) return this.restoreCopyA(data, onProgress);
     if (!this.l.writable.includes(name)) throw new Error(`Kiln doesn't write ${name} on this device. Nothing was written.`);
     const p = this.part(name);
+    const loader = this.part(this.l.loader.part);
+    if (p.startLba < loader.startLba + loader.sectors && loader.startLba < p.startLba + p.sectors) {
+      throw new Error(`${name} overlaps the ${this.l.loader.part} partition, which holds the stock loader in Copy B. Nothing was written.`);
+    }
     if (data.length > p.bytes) throw new Error(`${name} is ${data.length} bytes, more than its ${p.bytes}-byte partition. Nothing was written.`);
     // the whole partition, so the read-back covers every byte of it
     const whole = new Uint8Array(p.bytes);
