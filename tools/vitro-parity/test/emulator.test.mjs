@@ -84,3 +84,13 @@ test("the app heap: the growth limit first, then the heap size, else Android's d
   await prepareEmulator(big.env, { framework: 'as booted' });
   assert.deepEqual(big.warns, []);
 });
+
+test("Android's full-screen notice is confirmed before the screen is set up, so no screen shows it", async () => {
+  const emu = fakeEmulator();
+  await prepareEmulator(emu.env, { framework: 'as booted' });
+  const confirm = emu.calls.indexOf('shell settings put secure immersive_mode_confirmations confirmed');
+  assert.ok(confirm >= 0, emu.calls.join('\n'));
+  // After the framework restart (a restart reads the setting again) and before the screen's size and wake.
+  assert.ok(confirm > emu.calls.lastIndexOf('shell start'));
+  assert.ok(confirm < emu.calls.indexOf('shell input keyevent KEYCODE_WAKEUP'));
+});

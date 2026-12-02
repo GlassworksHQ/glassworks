@@ -9,8 +9,9 @@
 // What it touches:
 //   - The one emulator ANDROID_SERIAL names (it refuses a real device): installs and runs engine-vitro's androidTest
 //     APK (dev.glassworks.engine.vitro.test), restarts adbd as root, sets the clock to the fake's instant before each
-//     screen, turns animations and automatic time off, overrides the screen size and density (`wm size`, `wm
-//     density`) to the canvas, and sets two `adb reverse` ports. It resets the size and density and removes the
+//     screen, turns animations and automatic time off, confirms Android's "Viewing full screen" notice so it never
+//     covers a screen, overrides the screen size and density (`wm size`, `wm density`) to the canvas, and sets two
+//     `adb reverse` ports. It resets the size and density and removes the
 //     ports at the end. Use an emulator only.
 //   - adb as ADB names it, through the server its environment names (ANDROID_ADB_SERVER_PORT): device.sh
 //     starts one of its own with USB and mDNS off. Never a bare adb.

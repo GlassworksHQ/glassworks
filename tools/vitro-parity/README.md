@@ -469,6 +469,7 @@ What the device run found, with numbers, and how it came to judge alone, is in [
 | The fake's time zone (only when the emulator wasn't started with `-timezone`) | `adb shell setprop persist.sys.timezone <yours>` |
 | Font scale 1 | `adb shell settings put system font_scale <yours>` |
 | Stay awake while plugged in | `adb shell settings put global stay_on_while_plugged_in 0` |
+| Android's "Viewing full screen" notice confirmed, so it never covers a screen | `adb shell settings delete secure immersive_mode_confirmations` |
 
 ### What it doesn't draw yet
 
