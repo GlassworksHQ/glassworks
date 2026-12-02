@@ -224,4 +224,18 @@ class CalendarGeckoGeometryTest {
         assertEquals(256.575f, at(c, box).second.toFloat(), 0.5f)
         assertTrue("Nov 4 at ${nov4.top}..${nov4.bottom} in the weeks' box", nov4.bottom <= nov4.height / 2)
     }
+
+    @Test
+    fun aWeeksNumbersDrawOverTheLinksOfTheWeekAbove() {
+        // HA paints the weeks in order, so the 26th's "+2 more", which overflows its week onto December 3rd's number in
+        // the next, draws before that number: the number dims the link's "e" where they cross.
+        val c = card(672, "Living Room")
+        val box = grid(c).getChildAt(grid(c).childCount - 1) as ViewGroup
+        val order = (0 until box.childCount).map { box.getChildAt(it) }
+        val link = texts(c, "+2 more").single()
+        val dec3 = texts(c, "3").last()
+        val nov26 = texts(c, "26").single()
+        assertTrue(order.indexOf(nov26) < order.indexOf(link))
+        assertTrue("December 3rd draws after the link above it", order.indexOf(link) < order.indexOf(dec3))
+    }
 }

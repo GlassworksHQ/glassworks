@@ -573,7 +573,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             for (c in 0 until cols) {
                 names += label(10f, ctx.theme.primaryTextColor, 700).apply {
                     isAllCaps = true
-                    gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+                    // Centered at its exact x by [textAt], from the view's start.
+                    gravity = Gravity.START or Gravity.TOP
                 }.also { addView(it) }
             }
             addView(weeks)
@@ -584,9 +585,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val isToday = day == today
                 numbers += label(12f, if (isToday) Color.WHITE else if (inMonth) ctx.theme.primaryTextColor else dimText).apply {
                     text = Calendar.getInstance(tz).apply { timeInMillis = day }.get(Calendar.DAY_OF_MONTH).toString()
-                    gravity = Gravity.CENTER
+                    // Today's centered on its disc; the others are placed at their exact x by [textAt], from the start.
+                    gravity = if (isToday) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
                     if (isToday) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ctx.theme.primaryColor) }
-                }.also { weeks.addView(it) }
+                }
             }
             // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
             val all = sortEvents(allEvents()).sortedBy { if (isDot(it)) 1 else 0 }
@@ -603,14 +605,14 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     if (isDot(e)) {
                         val c = cs.first()
                         val past = addDays(days[r * cols + c], 1, tz) <= today
-                        val v = dotView(e).also { if (past) it.alpha = 0.5f; weeks.addView(it) }
+                        val v = dotView(e).also { if (past) it.alpha = 0.5f }
                         dots += Dot(e, r, c, v).apply { index = dotCount[c]++ }
                     } else {
                         val bar = Bar(e, r, cs.first(), cs.last(), e.startMs >= rowStart, e.endMs <= rowEnd)
                         bar.level = cs.maxOf { top[it] }
                         cs.forEach { top[it] = bar.level + 1 }
                         // At most one piece every other day in a week.
-                        repeat((cs.size + 1) / 2) { bar.pieces += barView(e).also { weeks.addView(it) } }
+                        repeat((cs.size + 1) / 2) { bar.pieces += barView(e) }
                         bars += bar
                     }
                 }
@@ -626,7 +628,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     if (next <= today) alpha = 0.5f
                     isClickable = true
                     setOnClickListener { anchor = day; view = DAY; refresh() }
-                }.also { weeks.addView(it) }
+                }
+            }
+            // HA's page paints the weeks in order, each day's number, events and "+N" link (FullCalendar's DOM), so a
+            // week's number draws over a link that overflows from the week above: HA's December "3" dims the "e" of
+            // "+2 more" over it, where Vitro drew every number first and every link last, and the "3" read 24% light
+            // (`s-calendar-title-living-room` at 672 px, device run 2026-12-02).
+            for (r in 0 until rows) {
+                for (c in 0 until cols) weeks.addView(numbers[r * cols + c])
+                bars.filter { it.row == r }.forEach { b -> b.pieces.forEach { weeks.addView(it) } }
+                dots.filter { it.row == r }.forEach { weeks.addView(it.view) }
+                for (c in 0 until cols) moreLinks[r * cols + c]?.let { weeks.addView(it) }
             }
         }
 
@@ -933,7 +945,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // text, past its 2 px margin (`fc-classic-cKZ`), border and padding. Gecko draws the border a whole
                 // device pixel wide (2/3 px at 1.5x).
                 val border = kotlin.math.max(1f, kotlin.math.floor(dp))
-                link.gravity = if (narrow) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
+                // From its start: [textAt] puts the text at its exact x (centered in the day when narrow).
+                link.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 3f * dp + border
                 val lineTop = rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 7f) * dp + border
                 val left = x.roundToInt()
