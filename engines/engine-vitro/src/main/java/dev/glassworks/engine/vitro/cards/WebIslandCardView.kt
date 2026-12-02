@@ -1571,6 +1571,27 @@ $themeCss</style>
    (src/html/index.html.template). A card's `rem` and every em it inherits from the page are HA's 14 px, not the
    browser's 16: clock-weather-card's 4rem clock, mini-media-player's and bar-card's em rows drew 16/14 too big. */
 html { font-size: 14px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* HA's Web Awesome tokens (src/resources/theme/wa.globals.ts, waMainStyles), which its Web Awesome elements read (the
+   island's ha-slider and ha-icon-button): on html as HA sets them, so a theme's own values for them still win. */
+html {
+  --wa-focus-ring-style: solid; --wa-focus-ring-width: 2px; --wa-focus-ring-offset: 2px;
+  --wa-focus-ring: var(--wa-focus-ring-style) var(--wa-focus-ring-width) var(--wa-focus-ring-color);
+  --wa-space-xs: var(--ha-space-2); --wa-space-m: var(--ha-space-4); --wa-space-l: var(--ha-space-6); --wa-space-xl: var(--ha-space-8);
+  --wa-font-weight-action: var(--ha-font-weight-medium); --wa-font-weight-body: var(--ha-font-weight-normal);
+  --wa-transition-normal: var(--ha-animation-duration-fast); --wa-transition-fast: var(--ha-animation-duration-instant);
+  --wa-transition-easing: ease;
+  --wa-border-style: solid; --wa-border-width-s: var(--ha-border-width-sm); --wa-border-width-m: var(--ha-border-width-md);
+  --wa-border-width-l: var(--ha-border-width-lg); --wa-border-radius-s: var(--ha-border-radius-sm);
+  --wa-border-radius-m: var(--ha-border-radius-md); --wa-border-radius-l: var(--ha-border-radius-lg);
+  --wa-border-radius-pill: var(--ha-border-radius-pill);
+  --wa-line-height-condensed: var(--ha-line-height-condensed);
+  --wa-font-size-s: var(--ha-font-size-s); --wa-font-size-m: var(--ha-font-size-m); --wa-font-size-l: var(--ha-font-size-l);
+  --wa-shadow-s: var(--ha-box-shadow-s); --wa-shadow-m: var(--ha-box-shadow-m); --wa-shadow-l: var(--ha-box-shadow-l);
+  --wa-form-control-padding-block: 0.75em; --wa-form-control-value-line-height: var(--wa-line-height-condensed);
+  --wa-form-control-value-font-weight: var(--wa-font-weight-body); --wa-form-control-border-radius: var(--wa-border-radius-l);
+  --wa-form-control-border-style: var(--wa-border-style); --wa-form-control-border-width: var(--wa-border-width-s);
+  --wa-form-control-height: 40px; --wa-form-control-padding-inline: var(--ha-space-3);
+}
 /* What every card inherits in HA's dashboard: hui-root's haStyle :host (src/resources/styles.ts, haStyle; hui-root.ts
    styles), HA's body text at 14 px, its normal weight and its 1.6 line height. A card that sets none of its own takes
    them: Bubble Card's empty column (an empty inline-block) is one 22.4 px line in HA, and was the browser's normal
@@ -1903,8 +1924,94 @@ Object.defineProperty(VitroIconButton.prototype, 'disabled', {
   get() { return this.hasAttribute('disabled'); },
   set(v) { if (v) this.setAttribute('disabled', ''); else this.removeAttribute('disabled'); },
 });
-vitroDefine('ha-icon-button', VitroIconButton);
+// Polymer's paper-icon-button, which HA no longer defines: older cards still name it, with its `icon`.
 vitroDefine('paper-icon-button', class extends VitroIconButton {});
+// HA's ha-icon-button (frontend 20261125.1, src/components/ha-icon-button.ts) is an ha-button (src/components/ha-button.ts:
+// Web Awesome's button, @home-assistant/webawesome 3.14.0-ha.2, MIT, dist/components/button/button.styles.js) in its own
+// shadow root, appearance plain: a round box var(--ha-icon-button-size, 48px) square (the ha-button's height, and its
+// width by `::part(base) { width: var(--wa-form-control-height); aspect-ratio: 1 }`), with a 1 px transparent border, its
+// content centered in a flex label, in the host's color. `path` draws an ha-svg-icon there, and anything else the card
+// puts inside shows through its slot. HA's has no `icon`: a card that wants one slots an ha-icon (mini-media-player,
+// layout-card). Its look is on :host and in its shadow root, so a card's own rule wins as in HA. The stand-in used to be a
+// 36 px light-DOM button with an inline display: mini-media-player's two rows of buttons drew 12 px short each.
+const HA_ICON_BUTTON_CSS = ':host{display:inline-block;outline:none;--ha-button-height:var(--ha-icon-button-size,48px);' +
+  'background:var(--ha-icon-button-background);border:var(--ha-icon-button-border);' +
+  'border-radius:var(--ha-icon-button-border-radius);box-sizing:border-box}' +
+  ':host *,:host *::before,:host *::after{box-sizing:inherit}' +
+  // ha-button's :host and ha-icon-button's rule on it: its height, padding and radius come down as tokens. The padding
+  // token's fallback (`--ha-space-2`, no var()) is no length, so `padding: 0 var(...)` falls back to no padding, as in HA.
+  '.button{--wa-form-control-height:var(--ha-button-height,var(--button-height,40px));' +
+  '--wa-form-control-padding-inline:var(--ha-icon-button-padding-inline,--ha-space-2);' +
+  '--wa-form-control-border-radius:var(--ha-icon-button-border-radius,50%);--wa-color-on-normal:currentColor;' +
+  'position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;' +
+  'text-decoration:none;user-select:none;-webkit-user-select:none;white-space:nowrap;vertical-align:middle;' +
+  'cursor:pointer;margin:0;padding:0 var(--wa-form-control-padding-inline);font-family:inherit;' +
+  'font-size:var(--ha-font-size-m,14px);line-height:1;font-weight:var(--ha-font-weight-medium,500);' +
+  'height:var(--wa-form-control-height);width:var(--wa-form-control-height);aspect-ratio:1;' +
+  'border-radius:var(--wa-form-control-border-radius);border-style:var(--wa-form-control-border-style,solid);' +
+  'border-width:var(--wa-form-control-border-width,1px);border-color:transparent;' +
+  'color:var(--wa-color-on-normal);background-color:transparent;-webkit-tap-highlight-color:transparent;' +
+  'transition:background-color var(--ha-animation-duration-fast,.15s) ease-out;outline-offset:-4px}' +
+  '.button::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--ha-icon-button-border-radius,50%);' +
+  'background-color:currentColor;opacity:0;pointer-events:none}' +
+  ':host([selected]) .button::after{opacity:.1}' +
+  '@media (hover:hover){:host(:hover:not([disabled])) .button::after{opacity:.1}}' +
+  '.button:disabled{cursor:not-allowed;color:var(--ha-color-on-disabled-quiet)}' +
+  '.label{display:flex;overflow:var(--ha-button-label-overflow,visible);text-overflow:ellipsis;padding:var(--ha-space-1,4px) 0}';
+class VitroHaIconButton extends HTMLElement {
+  static get observedAttributes() { return ['disabled', 'selected', 'path', 'label', 'hide-title']; }
+  constructor() {
+    super();
+    // As HA renders it: the button (ha-button's part base), its label, then an ha-svg-icon for a path or a span around
+    // the slot. The style goes last: Lit's styles are no child at all.
+    const root = this.attachShadow({ mode: 'open', delegatesFocus: true });
+    root.innerHTML = '<button part="base" class="button" type="button"><span part="label" class="label"></span></button>' +
+      '<style>' + HA_ICON_BUTTON_CSS + '</style>';
+    this._button = root.querySelector('button');
+    this._label = root.querySelector('.label');
+  }
+  connectedCallback() { vitroUpgrade(this, ['path', 'label', 'disabled', 'selected', 'hideTitle']); this._render(); }
+  attributeChangedCallback() { this._render(); }
+  // Lit properties with an attribute each, as HA declares them: the property once set, else the attribute.
+  set path(v) { this._path = v || undefined; this._render(); }
+  get path() { return this._path !== undefined ? this._path : (this.getAttribute('path') || undefined); }
+  set label(v) { this._labelText = v; this._render(); }
+  get label() { return this._labelText !== undefined ? this._labelText : (this.hasAttribute('label') ? this.getAttribute('label') : undefined); }
+  set hideTitle(v) { this._hideTitle = !!v; this._render(); }
+  get hideTitle() { return !!this._hideTitle || this.hasAttribute('hide-title'); }
+  _render() {
+    const b = this._button;
+    b.disabled = this.disabled;
+    const label = this.label === undefined || this.label === null ? '' : String(this.label);
+    if (label) b.setAttribute('aria-label', label); else b.removeAttribute('aria-label');
+    b.title = this.hideTitle ? '' : label;
+    const path = this.path;
+    let inner = this._label.firstElementChild;
+    if (path) {
+      if (!inner || inner.localName !== 'ha-svg-icon') {
+        inner = document.createElement('ha-svg-icon');
+        inner.setAttribute('aria-hidden', 'true');
+        this._label.textContent = '';
+        this._label.appendChild(inner);
+      }
+      inner.path = path;
+    } else if (!inner || inner.localName !== 'span') {
+      const span = document.createElement('span');
+      span.appendChild(document.createElement('slot'));
+      this._label.textContent = '';
+      this._label.appendChild(span);
+    }
+  }
+}
+// `disabled` and `selected` reflect, as HA declares them.
+for (const p of ['disabled', 'selected']) {
+  Object.defineProperty(VitroHaIconButton.prototype, p, {
+    configurable: true,
+    get() { return this.hasAttribute(p); },
+    set(v) { if (v) this.setAttribute(p, ''); else this.removeAttribute(p); },
+  });
+}
+vitroDefine('ha-icon-button', VitroHaIconButton);
 class VitroSlider extends HTMLElement {
   static get observedAttributes() { return ['min', 'max', 'step', 'value', 'disabled']; }
   connectedCallback() { vitroUpgrade(this, ['min', 'max', 'step', 'value', 'disabled']); this._ensure(); this._sync(); }
@@ -1946,8 +2053,194 @@ class VitroSlider extends HTMLElement {
   get disabled() { return this._disabled !== undefined ? this._disabled : this.hasAttribute('disabled'); }
   set disabled(v) { this._disabled = !!v; this._sync(); }
 }
+// Polymer's paper-slider, which HA no longer defines: mini-media-player extends it at import when ha-slider isn't there.
 vitroDefine('paper-slider', VitroSlider);
-vitroDefine('ha-slider', class extends VitroSlider {});
+// HA's ha-slider (frontend 20261125.1, src/components/ha-slider.ts) is Web Awesome's slider (@home-assistant/webawesome
+// 3.14.0-ha.2, MIT: dist/components/slider/slider.js render(), slider.styles.js, and the host, size and form-control
+// styles under dist/styles/component/) with HA's look on top (ha-slider.ts lines 17-122): a 4 px round track in
+// --ha-slider-track-color (else --disabled-color), the part up to the value in --ha-slider-indicator-color and a 16 px
+// round thumb with no border in --ha-slider-thumb-color (both else --primary-color; 20 px at size m), on a host 200 px
+// wide (100 px at least) that is as tall as its track: the slider's 14 px of touch padding above and below sits in
+// a negative margin. Nothing moves on its own: no transition, so it draws settled. The stand-in used to be an
+// <input type=range>, the browser's 20 px slider in the accent color (blue), not HA's.
+// Not drawn: the tooltip with the value that HA's shows while a finger drags it (with-tooltip), markers, references and
+// the vertical and range sliders, which no card in the corpus asks for.
+const HA_SLIDER_CSS = ':host{box-sizing:border-box}:host *,:host *::before,:host *::after{box-sizing:inherit}' +
+  '[hidden],:host([hidden]){display:none!important}' +
+  // size.styles.js: the host's font size (only em sizes read it, and HA's are px).
+  ':host([size="s"]),:host([size="small"]){font-size:var(--wa-font-size-s)}' +
+  ':host([size="m"]),:host([size="medium"]){font-size:var(--wa-font-size-m)}' +
+  // form-control.styles.js
+  ':host{display:flex;flex-direction:column}' +
+  '[part~=hint]{display:block;margin-block-start:.5em;font-size:var(--wa-font-size-smaller)}' +
+  '[part~=hint]:not(.has-slotted){display:none}' +
+  // slider.styles.js, horizontal and single-valued
+  ':host{--track-size:.5em;--thumb-width:1.4em;--thumb-height:1.4em;--marker-width:.1875em;--marker-height:.1875em}' +
+  '#slider{touch-action:none}#slider:focus{outline:none}' +
+  '#track{position:relative;border-radius:9999px;background:var(--wa-color-neutral-fill-normal);isolation:isolate}' +
+  '.horizontal #track{height:var(--track-size)}' +
+  '.disabled #track{cursor:not-allowed;opacity:.5}' +
+  '#indicator{position:absolute;border-radius:inherit;background-color:var(--wa-form-control-activated-color)}' +
+  '#indicator:dir(ltr){right:calc(100% - max(var(--start),var(--end)));left:min(var(--start),var(--end))}' +
+  '#indicator:dir(rtl){right:min(var(--start),var(--end));left:calc(100% - max(var(--start),var(--end)))}' +
+  '.horizontal #indicator{top:0;height:100%}' +
+  '#thumb{z-index:3;position:absolute;width:var(--thumb-width);height:var(--thumb-height);' +
+  'border:solid .125em var(--wa-color-surface-default);border-radius:50%;' +
+  'background-color:var(--wa-form-control-activated-color);cursor:pointer}' +
+  '.disabled #thumb{cursor:inherit}' +
+  '.horizontal #thumb{top:calc(50% - var(--thumb-height) / 2)}' +
+  '.horizontal #thumb:dir(ltr){right:auto;left:calc(var(--position) - var(--thumb-width) / 2)}' +
+  '.horizontal #thumb:dir(rtl){right:calc(var(--position) - var(--thumb-width) / 2);left:auto}' +
+  // ha-slider.ts
+  ':host{--track-size:var(--ha-slider-track-size,4px);--marker-height:calc(var(--ha-slider-track-size,4px) / 2);' +
+  '--marker-width:calc(var(--ha-slider-track-size,4px) / 2);--wa-color-surface-default:var(--card-background-color);' +
+  '--wa-color-neutral-fill-normal:var(--ha-slider-track-color,var(--disabled-color));' +
+  'min-width:100px;min-inline-size:100px;width:200px}' +
+  '#slider{padding-block:14px;margin-block:-14px}' +
+  '#thumb{border:none;background-color:var(--ha-slider-thumb-color,var(--primary-color));overflow:hidden}' +
+  '#thumb:after{content:"";border-radius:50%;position:absolute;width:calc(var(--thumb-width) * 2 + 8px);' +
+  'height:calc(var(--thumb-height) * 2 + 8px);left:calc(-50% - 4px);top:calc(-50% - 4px);cursor:pointer}' +
+  '#slider:focus-visible:not(.disabled) #thumb{outline:var(--wa-focus-ring)}' +
+  '#track:after{content:"";position:absolute;top:calc(-50% - 4px);left:0;width:100%;' +
+  'height:calc(var(--track-size) * 2 + 8px);cursor:pointer}' +
+  '#indicator{background-color:var(--ha-slider-indicator-color,var(--primary-color))}' +
+  ':host([size="m"]){--thumb-width:20px;--thumb-height:20px}' +
+  ':host([size="s"]){--thumb-width:16px;--thumb-height:16px}';
+class VitroHaSlider extends HTMLElement {
+  static get observedAttributes() { return ['min', 'max', 'step', 'value', 'disabled', 'readonly', 'size', 'indicator-offset']; }
+  constructor() {
+    super();
+    // As Web Awesome renders a single-valued slider: the label (empty, no height), the slider with its track, the
+    // indicator and the thumb in it, and the hint (hidden while empty). The style goes last, as Lit's are no child.
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = '<label id="label" part="label" class="vh"><slot name="label"></slot></label>' +
+      '<div id="slider" part="slider" class="s small horizontal" role="slider" aria-orientation="horizontal" ' +
+      'aria-labelledby="label" aria-describedby="hint" tabindex="0">' +
+      '<div id="track" part="track"><div id="indicator" part="indicator"></div>' +
+      '<span id="thumb" part="thumb"></span></div>' +
+      '<div id="hint" part="hint"><slot name="hint"></slot></div></div>' +
+      '<style>' + HA_SLIDER_CSS + '</style>';
+    this._slider = root.getElementById('slider');
+    this._track = root.getElementById('track');
+    this._indicator = root.getElementById('indicator');
+    this._thumb = root.getElementById('thumb');
+    this._dragging = false;
+    // Web Awesome's DraggableElement on the slider (internal/drag.js) and its start, move and stop (slider.js
+    // firstUpdated): a press sets the value where it lands, a move follows it, each new value fires `input`, and the
+    // release fires `change` when the value moved.
+    const move = (ev) => this._setFromX(ev.clientX);
+    const stop = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', stop);
+      document.removeEventListener('pointercancel', stop);
+      this._dragging = false;
+      if (this.value !== this._startValue) this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      this._startValue = undefined;
+    };
+    this._slider.addEventListener('pointerdown', (ev) => {
+      if (this.disabled || this.readonly || this._dragging || ev.buttons > 1) return;
+      this._dragging = true;
+      this._rect = this._track.getBoundingClientRect();
+      this._startValue = this.value;
+      document.addEventListener('pointermove', move, { passive: true });
+      document.addEventListener('pointerup', stop);
+      document.addEventListener('pointercancel', stop);
+      this._setFromX(ev.clientX);
+    });
+    this._slider.addEventListener('keydown', (ev) => this._key(ev));
+  }
+  connectedCallback() {
+    vitroUpgrade(this, ['min', 'max', 'step', 'value', 'disabled', 'readonly', 'size', 'indicatorOffset']);
+    // ha-slider's `size` defaults to "s" and reflects; its connectedCallback takes the main window's direction.
+    if (!this.hasAttribute('size')) this.setAttribute('size', this._size || 's');
+    this.dir = document.dir;
+    this._render();
+  }
+  attributeChangedCallback() { this._render(); }
+  _num(name, fallback) { const a = this.getAttribute(name); return a === null || a === '' || isNaN(Number(a)) ? fallback : Number(a); }
+  get min() { return this._min !== undefined ? this._min : this._num('min', 0); }
+  set min(v) { this._min = Number(v); this._render(); }
+  get max() { return this._max !== undefined ? this._max : this._num('max', 100); }
+  set max(v) { this._max = Number(v); this._render(); }
+  get step() { return this._step !== undefined ? this._step : this._num('step', 1); }
+  set step(v) { this._step = Number(v); this._render(); }
+  // Web Awesome's: the `value` attribute is the default, the property the value, clamped to min and max either way.
+  get value() {
+    const v = this._value !== undefined ? this._value : this._num('value', this.min);
+    return Math.min(Math.max(v, this.min), this.max);
+  }
+  set value(v) { this._value = Number(v); this._render(); }
+  get indicatorOffset() { return this._offset !== undefined ? this._offset : this._num('indicator-offset', undefined); }
+  set indicatorOffset(v) { this._offset = v === undefined || v === null ? undefined : Number(v); this._render(); }
+  get disabled() { return this._disabled !== undefined ? this._disabled : this.hasAttribute('disabled'); }
+  set disabled(v) { this._disabled = !!v; this._render(); }
+  get readonly() { return this._readonly !== undefined ? this._readonly : this.hasAttribute('readonly'); }
+  set readonly(v) { this._readonly = !!v; this._render(); }
+  get size() { return this.getAttribute('size') || this._size || 's'; }
+  set size(v) { this._size = v; if (this.isConnected) this.setAttribute('size', v); }
+  _pct(v) { return this.max === this.min ? 0 : Math.min(Math.max((v - this.min) / (this.max - this.min) * 100, 0), 100); }
+  _render() {
+    if (!this._slider) return;
+    const value = this.value;
+    const size = this.size;
+    const cls = ['horizontal'];
+    if (size === 's' || size === 'small') cls.push('s', 'small');
+    else if (size === 'm' || size === 'medium') cls.push('m', 'medium');
+    else if (size === 'l' || size === 'large') cls.push('l', 'large');
+    else if (size === 'xs' || size === 'xl') cls.push(size);
+    if (this.disabled) cls.push('disabled');
+    this._slider.className = cls.join(' ');
+    const offset = typeof this.indicatorOffset === 'number' && !isNaN(this.indicatorOffset) ? this.indicatorOffset : this.min;
+    this._indicator.style.setProperty('--start', this._pct(offset) + '%');
+    this._indicator.style.setProperty('--end', this._pct(value) + '%');
+    this._thumb.style.setProperty('--position', this._pct(value) + '%');
+    const s = this._slider;
+    s.setAttribute('aria-disabled', this.disabled ? 'true' : 'false');
+    s.setAttribute('aria-readonly', this.disabled ? 'true' : 'false');
+    s.setAttribute('aria-valuemin', String(this.min));
+    s.setAttribute('aria-valuenow', String(value));
+    s.setAttribute('aria-valuemax', String(this.max));
+    s.tabIndex = this.disabled ? -1 : 0;
+  }
+  // Web Awesome's clampAndRoundToStep and getValueFromCoordinates (horizontal).
+  _round(v) {
+    const precision = (String(this.step).split('.')[1] || '').replace(/0+$/g, '').length;
+    v = Math.round(v / this.step) * this.step;
+    v = Math.min(Math.max(v, this.min), this.max);
+    return parseFloat(v.toFixed(precision));
+  }
+  _setFromX(x) {
+    const r = this._rect;
+    if (!r || !r.width) return;
+    const rtl = getComputedStyle(this).direction === 'rtl';
+    const rel = rtl ? r.right - x : x - r.left;
+    const old = this.value;
+    this.value = this._round(this.min + (this.max - this.min) * (rel / r.width));
+    if (this.value !== old) this.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+  }
+  // Web Awesome's handleKeyDown: arrows a step, Page keys a tenth, Home and End the ends; `input`, then `change`.
+  _key(ev) {
+    if (this.disabled || this.readonly) return;
+    const rtl = getComputedStyle(this).direction === 'rtl';
+    const cur = this.value;
+    let next = cur;
+    switch (ev.key) {
+      case 'ArrowUp': case (rtl ? 'ArrowLeft' : 'ArrowRight'): next = this._round(cur + this.step); break;
+      case 'ArrowDown': case (rtl ? 'ArrowRight' : 'ArrowLeft'): next = this._round(cur - this.step); break;
+      case 'Home': next = this.min; break;
+      case 'End': next = this.max; break;
+      case 'PageUp': next = this._round(Math.max(cur + (this.max - this.min) / 10, cur + this.step)); break;
+      case 'PageDown': next = this._round(Math.min(cur - (this.max - this.min) / 10, cur - this.step)); break;
+      default: return;
+    }
+    ev.preventDefault();
+    if (next === cur) return;
+    this.value = next;
+    this.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+    this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+  }
+}
+vitroDefine('ha-slider', VitroHaSlider);
 vitroDefine('ha-switch', class extends HTMLElement {
   static get observedAttributes() { return ['checked', 'disabled']; }
   connectedCallback() { vitroUpgrade(this, ['checked', 'disabled']); this._ensure(); this._sync(); }
