@@ -5608,12 +5608,33 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
+            val rowH = height - paddingTop - paddingBottom
             // align-items: center puts the 27 px icon 13.5 px down the 54 px row, and GeckoView draws it from the
-            // pixel that rounds to (14); LinearLayout's centering floors it (13), a pixel high. The label's line box
-            // already sits where HA's text does.
-            if (icon.visibility == GONE) return
-            val top = paddingTop + Math.round((height - paddingTop - paddingBottom - icon.measuredHeight) / 2f)
-            icon.offsetTopAndBottom(top - icon.top)
+            // pixel that rounds to (14); LinearLayout's centering floors it (13), a pixel high.
+            if (icon.visibility != GONE) {
+                val top = paddingTop + Math.round((rowH - icon.measuredHeight) / 2f)
+                icon.offsetTopAndBottom(top - icon.top)
+            }
+            if (label.visibility != GONE && label.layout != null) {
+                val baseline = labelBaseline(rowH, label.lineCount)
+                label.offsetTopAndBottom(baseline - (label.top + label.baseline))
+            }
+        }
+
+        /**
+         * Where GeckoView draws the label's first baseline, from the chip's top. Mushroom's label is a span with
+         * `line-height: 1` (chip.ts 100–105) in `.content`'s `align-items: center` row (79–87), so its lines are one
+         * font size tall each and centered in the row at fractional px; each line's baseline is its half-leading plus
+         * the font's ascent down, and GeckoView draws text from the baseline rounded to a device pixel. At 1.5x the
+         * 16.2 px Roboto line's baseline is 1 + 27 + (15.03 - 3.96) / 2 = 33.54 px down, so 34. Android centers the
+         * TextView's whole-pixel font box (ascent 15, descent 4) and floors it: 33, the label a pixel high.
+         */
+        private fun labelBaseline(rowH: Int, lines: Int): Int {
+            val fm = label.paint.fontMetrics
+            val ascent = -fm.ascent
+            val lineH = label.textSize
+            val firstLineTop = paddingTop + (rowH - lines.coerceAtLeast(1) * lineH) / 2f
+            return Math.round(firstLineTop + (lineH - (ascent + fm.descent)) / 2f + ascent)
         }
 
         override fun onDraw(canvas: Canvas) {
