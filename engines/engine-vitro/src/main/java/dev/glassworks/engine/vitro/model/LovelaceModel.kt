@@ -1360,6 +1360,99 @@ object EntityFilterConfig {
         outer.raw.optJSONArray("state_filter")?.let { inner.put("state_filter", JSONArray(it.toString())) }
         return LovelaceParser.parseCard(inner)
     }
+
+    /**
+     * The card hui-entity-filter-card builds once it has updated on the page (frontend 20261125.1,
+     * `hui-entity-filter-card.ts` `update`, l. 152–224): `{type: "entities", entities: [], ...config.card}` with the
+     * entities that pass, in config order. An entity passes when its state object exists and its `conditions` (else
+     * the card's; each entity-less state or numeric_state condition aimed at it, `addEntityToCondition`) hold, or else
+     * its `state_filter` (else the card's) has a filter it meets ([meets]), or else always. With none passing and
+     * `show_empty: false` the card hides and keeps its empty card.
+     */
+    fun settledCard(outer: CardConfig, lookup: (String) -> EntityState?): CardConfig {
+        val raw = outer.raw
+        val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
+        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
+        val passing = JSONArray()
+        val list = raw.optJSONArray("entities") ?: JSONArray()
+        for (i in 0 until list.length()) {
+            val conf = when (val e = list.opt(i)) {
+                is String -> JSONObject().put("entity", e)
+                is JSONObject -> e
+                else -> continue
+            }
+            // A row with its own `type` (a divider, a section) isn't an entity: processConfigEntities keeps it, and
+            // `hass.states[undefined]` filters it out.
+            val id = conf.optString("entity").takeIf { conf.has("entity") && !conf.has("type") } ?: continue
+            val obj = lookup(id) ?: continue
+            val conditions = conf.optJSONArray("conditions") ?: raw.optJSONArray("conditions")
+            val filters = conf.optJSONArray("state_filter") ?: raw.optJSONArray("state_filter")
+            val pass = when {
+                conditions != null && !conf.has("state_filter") -> {
+                    val aimed = JSONArray((0 until conditions.length()).mapNotNull { conditions.optJSONObject(it)?.let { c -> aimAt(c, id) } })
+                    VisibilityCondition.parseList(aimed).all { it.evaluate(lookup) }
+                }
+                filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
+                else -> true
+            }
+            if (pass) passing.put(conf)
+        }
+        if (passing.length() > 0 || raw.opt("show_empty") != false) inner.put("entities", passing)
+        return LovelaceParser.parseCard(inner)
+    }
+
+    /** HA's `addEntityToCondition`: an entity-less state or numeric_state condition (in and/or/not too) aimed at [id]. */
+    private fun aimAt(c: JSONObject, id: String): JSONObject {
+        val out = JSONObject(c.toString())
+        out.optJSONArray("conditions")?.let { list ->
+            out.put("conditions", JSONArray((0 until list.length()).mapNotNull { list.optJSONObject(it)?.let { k -> aimAt(k, id) } }))
+            return out
+        }
+        val type = out.optString("condition", "state")
+        if ((type == "state" || type == "numeric_state") && !out.has("entity_id") && out.optString("entity").isEmpty()) out.put("entity", id)
+        return out
+    }
+
+    /** HA's `evaluateStateFilter` (`evaluate-filter.ts`): a value is `==`, an object names its operator and attribute. */
+    fun meets(obj: EntityState, filter: Any?): Boolean {
+        val f = filter as? JSONObject
+        val op = f?.optString("operator") ?: "=="
+        var value: Any? = if (f != null) f.opt("value") else filter
+        var state: Any? = if (f != null && f.has("attribute")) obj.attributes[f.optString("attribute")] else obj.state
+        fun numeric(v: Any?) = v is Number || (v is String && v.isNotBlank() && v.trim().toDoubleOrNull() != null)
+        fun num(v: Any?): Double? = (v as? Number)?.toDouble() ?: (v as? String)?.trim()?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+        if ((op == "==" || op == "!=") && numeric(value) && numeric(state)) { value = num(value); state = num(state) }
+        fun same(a: Any?, b: Any?) = if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b
+        // JavaScript's relational operators: numbers when both read as numbers, else strings compared as strings.
+        fun compare(): Int? {
+            val a = num(state); val b = num(value)
+            if (a != null && b != null) return a.compareTo(b)
+            if (state is String && value is String) return (state as String).compareTo(value as String)
+            return null
+        }
+        // `value.map((val) => \`${val}\`)`: a whole number as JavaScript writes it, without ".0".
+        fun strings(v: JSONArray): List<String> = (0 until v.length()).map { v.opt(it).let { x -> if (x is Number && x.toDouble() == Math.floor(x.toDouble())) x.toLong().toString() else x.toString() } }
+        return when (op) {
+            "==" -> same(state, value)
+            "!=" -> !same(state, value)
+            "<=" -> compare()?.let { it <= 0 } ?: false
+            "<" -> compare()?.let { it < 0 } ?: false
+            ">=" -> compare()?.let { it >= 0 } ?: false
+            ">" -> compare()?.let { it > 0 } ?: false
+            "in", "not in" -> {
+                val hit = when (val v = value) {
+                    is String -> state is String && v.contains(state as String)
+                    is JSONArray -> strings(v).contains(state)
+                    else -> return false
+                }
+                if (op == "in") hit else !hit
+            }
+            "regex" -> (value as? String)?.let { re ->
+                runCatching { Regex(re).containsMatchIn(if (state is JSONObject || state is JSONArray || state is Map<*, *>) JSONObject.wrap(state).toString() else state.toString()) }.getOrDefault(false)
+            } ?: false
+            else -> false
+        }
+    }
 }
 
 /**
@@ -1368,6 +1461,12 @@ object EntityFilterConfig {
  * card that has none or doesn't answer in time). Stacks add up (vertical) or take the largest (horizontal) of their
  * cards; a conditional card is its card's size, shown or not. [state] is a card's entity state where its size depends
  * on it (a Mushroom card's controls); null reads as Mushroom's "any option on".
+ *
+ * Vitro places a view as HA's settled layout: what HA's masonry view places by on every pass after its first, once
+ * each card is on the page (`hui-masonry-view.ts` `_createColumns` asks `computeCardSize` again on each pass, and a
+ * card's `card-updated` starts one: `hui-view.ts` l. 382–385). On HA's very first pass a card inside a container has no
+ * state object yet, so a Mushroom light there weighs no controls; on a wall panel that runs for days any later pass
+ * (a custom card defined late, a config change) moves HA to the settled layout, so that's the one to match.
  */
 object HaCardSize {
     /** Mushroom's cards that extend `MushroomBaseCard` and keep its `getCardSize` (v5.3.0; the cover card says 1). */
@@ -1379,16 +1478,28 @@ object HaCardSize {
         "custom:mushroom-alarm-control-panel-card",
     )
 
-    fun of(card: CardConfig, state: (CardConfig) -> EntityState? = { null }): Double = size(card, state, nested = false)
+    /**
+     * [shown]: whether a card shows now, by its own `visibility` and, for a conditional card, its `conditions` (the
+     * view's own check: VitroView's `shownNow`). Only a container's matters: a container a card sits in passes it
+     * `hass` only while the container is on the page, and HA takes a hidden card off the page (`hui-card.ts`
+     * `_setElementVisibility`, l. 277); a conditional card hands its card `hass` only while its conditions hold
+     * (`hui-conditional-base.ts` `setVisibility`, l. 102–118). So a card inside a hidden container answers without a
+     * state object, even settled. Every other card has its own: `hui-card.ts`'s `hass` setter (l. 39–46) passes it
+     * on at once, a stack to its cards once connected (`hui-stack-card.ts` `update`, l. 63–71), stack-in-card 0.2.0 to
+     * its inner stack (`stack-in-card.ts` `set hass` and `_createCard`, l. 27–31 and 158), vertical-stack-in-card
+     * 1.1.4 to its cards (`set hass`, `_createCardElement`, l. 206 and 220–227).
+     */
+    fun of(card: CardConfig, shown: (CardConfig) -> Boolean = { true }, state: (CardConfig) -> EntityState? = { null }): Double =
+        size(card, state, shown, stateless = false)
 
     /**
-     * [nested]: a card inside a container (a stack, a grid, a conditional, stack-in-card). HA's masonry view asks for
-     * sizes before it puts a card on the page, and a container passes `hass` to the cards inside it only once it's
-     * connected (hui-stack-card's `updated`; stack-in-card only to its inner stack): so a card inside one answers
-     * without a state object, and a Mushroom light, cover or climate card there has no controls to weigh.
+     * [stateless]: [card] sits in a container that isn't on the page ([of]'s `shown`), so it has no state object
+     * yet, and a Mushroom light, cover, climate, vacuum or update card there has no controls to weigh.
      */
-    private fun size(card: CardConfig, state: (CardConfig) -> EntityState?, nested: Boolean): Double {
-        fun of(c: CardConfig): Double = size(c, state, nested = true)
+    private fun size(card: CardConfig, state: (CardConfig) -> EntityState?, shown: (CardConfig) -> Boolean, stateless: Boolean): Double {
+        // The cards inside [card] have their state while [card] is on the page with its own.
+        val innerStateless = stateless || !shown(card)
+        fun of(c: CardConfig): Double = size(c, state, shown, innerStateless)
         val raw = card.raw
         fun has(key: String) = raw.has(key) && !raw.isNull(key)
         fun titled() = card.title != null
@@ -1420,11 +1531,23 @@ object HaCardSize {
             // hui-entity-filter-card's setConfig makes its card as `{type: "entities", entities: [], ...config.card}`, and
             // gives it the entities that pass the filter only once it's on the page: HA's layouts weigh it empty.
             "entity-filter" -> {
-                val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
-                raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-                size(LovelaceParser.parseCard(inner), state, nested)
+                // Settled, the card has updated on the page and holds the entities that pass its filter
+                // ([EntityFilterConfig.settledCard]); one that never did (inside a container that isn't on the page,
+                // or hidden itself) still holds its empty card.
+                val inner = if (innerStateless) {
+                    JSONObject().put("type", "entities").put("entities", JSONArray()).also { inner ->
+                        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
+                    }.let(LovelaceParser::parseCard)
+                } else {
+                    EntityFilterConfig.settledCard(card) { id -> state(LovelaceParser.parseCard(JSONObject().put("type", "entity").put("entity", id))) }
+                }
+                size(inner, state, shown, stateless)
             }
-            in MUSHROOM_BASE_CARDS -> mushroomSize(card, if (nested) null else state(card), stateless = nested).toDouble()
+            // hui-alarm-panel-card's getCardSize (l. 177–191): 10 before its first update, and settled 4, or 10 for a
+            // code typed on its number pad (`code_format: number`). One that never updates (inside a container that
+            // isn't on the page, or hidden itself) stays at 10.
+            "alarm-panel" -> if (innerStateless) 10.0 else if (state(card)?.attributes?.get("code_format") == "number") 10.0 else 4.0
+            in MUSHROOM_BASE_CARDS -> mushroomSize(card, if (stateless) null else state(card), stateless).toDouble()
             "custom:mushroom-template-card" -> mushroomTemplateSize(raw).toDouble()
             // A custom card an island drew: its own getCardSize, as HA asks it ([IslandCardSizes]).
             else -> dev.glassworks.engine.vitro.compat.IslandCardSizes.size(raw) ?: intSize(card).toDouble()
@@ -1433,7 +1556,7 @@ object HaCardSize {
 
     /**
      * `MushroomBaseCard.getCardSize`: 1, one more for the vertical layout, one more for a row of controls (not in the
-     * horizontal layout, nor when they collapse). [stateless]: the card has no state object yet ([size]'s `nested`).
+     * horizontal layout, nor when they collapse). [stateless]: the card has no state object ([size]'s `stateless`).
      */
     private fun mushroomSize(card: CardConfig, s: EntityState?, stateless: Boolean): Int {
         val raw = card.raw
@@ -1528,8 +1651,6 @@ object HaCardSize {
             "calendar" -> 12
             "logbook" -> 9 + (if (titled()) 1 else 0)
             "todo-list", "shopping-list" -> (if (titled()) 2 else 0) + 3
-            // Sized before its first update, when it can't know the code format yet.
-            "alarm-panel" -> 10
             "clock" -> if (raw.optString("clock_size") == "small") 1 else 2
             "date" -> if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1
             "alert", "shortcut", "toggle-group" -> if (raw.optBoolean("vertical", false)) 2 else 1
