@@ -100,9 +100,9 @@ class IslandSpillTest {
     private fun lockCard() = LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-lock-card", "entity": "lock.front_door"}"""))
 
     /** layout-card's tile: a card as wide as the grid's column, painting red. */
-    private class Tile(ctx: VitroCardContext) : CardSurface(ctx) {
+    private class Tile(ctx: VitroCardContext, val fill: Int = RED) : CardSurface(ctx) {
         override fun onDraw(canvas: Canvas) {
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), android.graphics.Paint().apply { color = RED })
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), android.graphics.Paint().apply { color = fill })
         }
     }
 
@@ -320,11 +320,32 @@ class IslandSpillTest {
     fun aFillViewportIslandAndAHiddenCardDrawNothingOver() {
         val s = scene(context()) { it.applyStyleCss("ha-card { background: none; }") }
         s.tile.visibility = View.GONE
-        // GONE asks for a layout pass, whose listeners tell the island to look for its cards again.
-        s.root.viewTreeObserver.dispatchOnGlobalLayout()
-        assertTrue(s.island.spill.cards().isEmpty())
+        assertColor(BLUE, draw(s.root).getPixel(150, 50))
         val full = WebIslandCardView(context(), lockCard(), fillViewport = true)
         assertEquals(0f, full.letsThrough(), 0f)
+    }
+
+    @Test
+    fun eachOfTwoSpillingTilesIsDrawnWhereItIsAndTheLaterOneLiesOverTheEarlier() {
+        // Two sections, a green tile 300 px wide in the first (100 px), a red one 300 wide in the second (100 px), then a
+        // transparent island 300 px wide. Green covers x 0..300 and red 100..400: over the island (200..500) both cover
+        // 200..300, red later, and red alone covers 300..400. Each card is placed from the island's corner, not from the
+        // last card's.
+        val ctx = context()
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        fun section(color: Int) = Spiller(ctx).apply { addView(Tile(ctx, color), FrameLayout.LayoutParams(300, 100)) }
+        root.addView(section(GREEN), LinearLayout.LayoutParams(100, 100))
+        root.addView(section(RED), LinearLayout.LayoutParams(100, 100))
+        val island = WebIslandCardView(ctx, lockCard()).also { it.applyStyleCss("ha-card { background: none; }") }
+        root.addView(island, LinearLayout.LayoutParams(300, 100))
+        activity.setContentView(root)
+        idle()
+        root.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 500, 100)
+        val bmp = draw(root)
+        assertColor(RED, bmp.getPixel(250, 50))
+        assertColor(RED, bmp.getPixel(350, 50))
+        assertColor(BLUE, bmp.getPixel(450, 50))
     }
 
     // ------------------------------------------------------------------ the alarm panel's chip (#1311)
@@ -365,5 +386,6 @@ class IslandSpillTest {
     private companion object {
         val RED = Color.rgb(255, 0, 0)
         val BLUE = Color.rgb(0, 0, 255)
+        val GREEN = Color.rgb(0, 255, 0)
     }
 }

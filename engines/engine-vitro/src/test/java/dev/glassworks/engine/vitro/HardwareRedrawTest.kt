@@ -412,15 +412,16 @@ class HardwareRedrawTest {
     }
 
     /** A card that says its content spills, with a view in it as far as [reach] px to the right of the card's left edge. */
-    private class Reaching(ctx: VitroCardContext, reach: Int) : CardSurface(ctx) {
+    private class Reaching(ctx: VitroCardContext, reach: Int, shift: Float = 0f, scale: Float = 1f) : CardSurface(ctx) {
         init {
             contentSpills = true
-            addView(View(ctx.context), LayoutParams(reach, 20))
+            addView(View(ctx.context).also { it.translationX = shift; it.scaleX = scale }, LayoutParams(reach, 20))
         }
     }
 
     /** A section row: [first] 100 px wide at the left (its content may run past), the island 100 px wide after it. */
     private class Row(
+        val ctx: VitroCardContext,
         val root: android.widget.FrameLayout,
         val first: ViewGroup,
         val island: dev.glassworks.engine.vitro.cards.WebIslandCardView,
@@ -440,7 +441,7 @@ class HardwareRedrawTest {
         val records = IdentityHashMap<View, Int>()
         island.foreground = Counter(island, records, island.foreground)
         activity.setContentView(root, ViewGroup.LayoutParams(300, 200))
-        return Row(root, spiller, island, records)
+        return Row(ctx, root, spiller, island, records)
     }
 
     private fun spillerWithTile(ctx: VitroCardContext): ViewGroup = Spiller(ctx).apply {
@@ -571,6 +572,132 @@ class HardwareRedrawTest {
         // Reported once, for the replay: the island isn't failed, and the card isn't drawn there again.
         assertEquals(listOf<Pair<String, String?>>("replay" to null), contained.toList())
         assertEquals(null, r.island.failure)
+    }
+
+    @Test fun aCardThatThrewIsNeverReplayedAgainWhateverTheTreeDoes() {
+        val r = row { ctx -> Spiller(ctx).apply { addView(ReplayBoom(ctx), android.widget.FrameLayout.LayoutParams(200, 100)) } }
+        settle(r)
+        assertEquals(1, contained.size)
+        val boom = r.first.getChildAt(0) as CardSurface
+        assertTrue(boom.replayFailed)
+        val before = recorded(r)
+        // A layout pass, and a card view attached (the tree changed: the island finds its cards again, the dead one too).
+        r.root.addView(Tile(r.ctx), android.widget.FrameLayout.LayoutParams(10, 10).apply { leftMargin = 250 })
+        r.root.requestLayout()
+        frame(r)
+        frame(r)
+        assertEquals("not reported again", 1, contained.size)
+        assertEquals("the island doesn't record again", before, recorded(r))
+        assertEquals(emptyList<Pair<Int, Int>>(), r.island.spill.drawnOffsets())
+    }
+
+    @Test fun anIslandThatLeavesTheWindowWatchesNoCard() {
+        val r = row { spillerWithTile(it) }
+        settle(r)
+        val tile = r.first.getChildAt(0) as CardSurface
+        assertNotNull("the island watches the tile it replays", tile.replayWatchers)
+        r.root.removeView(r.island)
+        assertEquals("and stops when it is gone", null, tile.replayWatchers)
+    }
+
+    @Test fun anIslandWhoseCardStopsLettingThroughDropsItsCards() {
+        val r = row { spillerWithTile(it) }
+        settle(r)
+        val tile = r.first.getChildAt(0) as CardSurface
+        assertNotNull(tile.replayWatchers)
+        // A template turned its card opaque: nothing lies under it any more, so nothing is held or watched.
+        r.island.applyStyleCss("ha-card { background: #112233; }")
+        frame(r)
+        assertEquals(null, tile.replayWatchers)
+        val before = recorded(r)
+        frame(r)
+        frame(r)
+        assertEquals(before, recorded(r))
+        // And back: the cards are found again.
+        r.island.applyStyleCss("ha-card { background: none; }")
+        frame(r)
+        assertNotNull(tile.replayWatchers)
+        assertEquals(listOf(-100 to 0), r.island.spill.drawnOffsets())
+    }
+
+    @Test fun anIslandThatIsntShownDoesNoWork() {
+        val r = row { spillerWithTile(it) }
+        settle(r)
+        r.island.visibility = View.INVISIBLE
+        val replays = r.island.spill.recordings
+        (r.first.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin = 30
+        r.root.requestLayout()
+        frame(r)
+        frame(r)
+        assertEquals("nothing recorded while it's hidden", replays, r.island.spill.recordings)
+        assertEquals(listOf(-100 to 0), r.island.spill.drawnOffsets())
+        // Shown again, it draws the tile where it is now.
+        r.island.visibility = View.VISIBLE
+        frame(r)
+        assertEquals(listOf(-100 to 30), r.island.spill.drawnOffsets())
+    }
+
+    @Test fun aCardThatReplacesAnotherIsFoundAndTheOldOneLetGo() {
+        val r = row { spillerWithTile(it) }
+        settle(r)
+        val old = r.first.getChildAt(0) as CardSurface
+        val before = recorded(r)
+        val fresh = Tile(r.ctx)
+        r.first.removeView(old)
+        r.first.addView(fresh, android.widget.FrameLayout.LayoutParams(200, 100))
+        frame(r)
+        assertEquals(listOf<View>(fresh), r.island.spill.cards())
+        assertEquals("the old card isn't watched", null, old.replayWatchers)
+        assertNotNull(fresh.replayWatchers)
+        assertEquals("the island recorded the new card", before + 1, recorded(r))
+        assertEquals(listOf(-100 to 0), r.island.spill.drawnOffsets())
+    }
+
+    @Test fun aSpillingCardsRedrawRecordsOnlyTheIslandNotTheStackItIsIn() {
+        // An island in a stack, a tile before the stack that spills onto it: the tile records itself again, the island
+        // follows, and the stack's guard keeps its own list (the island is the nearest card to what changed).
+        val ctx = islandContext()
+        val root = android.widget.FrameLayout(activity).apply { clipChildren = false }
+        val spiller = spillerWithTile(ctx)
+        val stack = object : CardSurface(ctx) {}
+        // The stack's own card is empty as well, or it hides what is under the island (HA's opaque ha-card does).
+        stack.applyStyleCss("ha-card { background: none; border: none; }")
+        val island = dev.glassworks.engine.vitro.cards.WebIslandCardView(
+            ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-lock-card", "entity": "lock.front_door"}""")),
+        )
+        island.applyStyleCss("ha-card { background: none; border: none; }")
+        stack.addView(island, android.widget.FrameLayout.LayoutParams(100, 100))
+        root.addView(spiller, android.widget.FrameLayout.LayoutParams(100, 100))
+        root.addView(stack, android.widget.FrameLayout.LayoutParams(100, 100).apply { leftMargin = 100 })
+        val records = IdentityHashMap<View, Int>()
+        island.foreground = Counter(island, records, island.foreground)
+        stack.foreground = Counter(stack, records, stack.foreground)
+        activity.setContentView(root, ViewGroup.LayoutParams(300, 200))
+        val r = Row(ctx, root, spiller, island, records)
+        settle(r)
+        assertEquals("the island replays the tile", listOf(-100 to 0), island.spill.drawnOffsets())
+        val islandBefore = records[island] ?: 0
+        val stackBefore = records[stack] ?: 0
+        spiller.getChildAt(0).invalidate()
+        frame(r)
+        frame(r)
+        assertEquals("the island recorded again", islandBefore + 1, records[island] ?: 0)
+        assertEquals("the stack didn't", stackBefore, records[stack] ?: 0)
+    }
+
+    @Test fun aChildsTransformCountsWhereAContentSpillingCardReaches() {
+        // A child at the card's left edge, 50 wide, shifted 120 px right by its translation: it lies over the island.
+        val shifted = row { ctx -> Spiller(ctx).apply { addView(Reaching(ctx, 50, shift = 120f), android.widget.FrameLayout.LayoutParams(100, 100)) } }
+        settle(shifted)
+        assertEquals(listOf(-100 to 0), shifted.island.spill.drawnOffsets())
+        // The same child scaled 4x about its middle: 25 +- 100 px, so it reaches 125.
+        val scaled = row { ctx -> Spiller(ctx).apply { addView(Reaching(ctx, 50, scale = 4f), android.widget.FrameLayout.LayoutParams(100, 100)) } }
+        settle(scaled)
+        assertEquals(listOf(-100 to 0), scaled.island.spill.drawnOffsets())
+        // Neither moved, nor scaled: it stops at 50.
+        val plain = row { ctx -> Spiller(ctx).apply { addView(Reaching(ctx, 50), android.widget.FrameLayout.LayoutParams(100, 100)) } }
+        settle(plain)
+        assertEquals(0, plain.island.spill.recordings)
     }
 
     companion object {

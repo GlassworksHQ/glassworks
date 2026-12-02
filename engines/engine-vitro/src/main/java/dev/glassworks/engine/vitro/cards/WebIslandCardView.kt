@@ -279,8 +279,8 @@ class WebIslandCardView(
     /** The cards before this island that spill onto it, drawn over its page again ([IslandSpill]). */
     internal val spill = IslandSpill(this)
 
-    /** A layout pass ran: the cards that spill onto the island are found again before the next frame ([IslandSpill]). */
-    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener { spill.onTreeChanged() }
+    /** A layout pass ran: the cards that spill onto the island are measured again before the next frame ([IslandSpill]). */
+    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener { spill.onLayout() }
 
     // An inline island sits in Vitro's vertical scroller: a vertical drag belongs to the scroller, while taps and
     // horizontal drags (sliders, carousels, charts) stay inside the island.
@@ -855,7 +855,6 @@ class WebIslandCardView(
         if (!fillViewport) {
             viewTreeObserver.addOnPreDrawListener(placeWatch)
             viewTreeObserver.addOnGlobalLayoutListener(layoutWatch)
-            spill.onTreeChanged()
         }
         // Into a card that already has a layer (a child made later in a card of fixed size): off it, or it's blank.
         dev.glassworks.engine.vitro.ui.VitroView.liftLayersAbove(this)

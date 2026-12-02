@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.RectF
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
@@ -42,24 +44,32 @@ import dev.glassworks.engine.vitro.ui.VitroView
  *   asks the island to record again when any of them changed. A card that records itself again (its state changed) says
  *   so through [CardSurface.replayWatchers].
  * - A card [CardSurface.culled] by the masonry view's culling, hidden, or too faint to see isn't replayed, and a card
- *   whose extent (its box and every view under it) doesn't reach the island isn't either.
+ *   whose extent (its box and every view under it, each as its own transform draws it) doesn't reach the island isn't
+ *   either. An island that isn't shown, or whose card lets nothing through, holds no cards and watches none.
+ * - The cards are found again when a card view attaches or detaches anywhere ([treeChanged]), not on every layout pass; a
+ *   layout pass only measures their extents again. The search is one walk down the tree, once per change.
  * - A card with a surface in it (an island, a camera) is never replayed: a SurfaceView drawn twice has two places in
  *   the window for one surface.
  * - It ignores the clips of the card's ancestors (a rounded card's `clipToOutline`, a swipe-card's off-page clip) and the
  *   card's own outline: the card is drawn into the island's box as it is, whole. Only the island's own clip (its outline)
  *   applies.
- * - A throw, in setup or in a card's draw, is reported once ([VitroFailures]) and ends the replay of that card (of the
- *   whole island, for one in the setup); the island itself isn't failed by it.
+ * - A throw, in setup or in a card's draw, is reported once ([VitroFailures]) and ends the replay of that card for good
+ *   ([CardSurface.replayFailed]), or of the whole island for one in the setup; the island itself isn't failed by it.
  */
 internal class IslandSpill(private val island: WebIslandCardView) {
     /** The cards to replay, in draw order, as last found ([rebuild]), and each one's extent in its own coordinates. */
-    private var cards = arrayOfNulls<CardSurface>(0)
-    private var extents = IntArray(0)
-    private var dead = BooleanArray(0)
+    private var cards = NO_CARDS
+    private var extents = NO_EXTENTS
     private var count = 0
 
-    /** The tree changed since [cards] was found. */
+    /** A card view attached or detached since [cards] was found ([treeChanged]). */
     private var stale = true
+
+    /** [epoch] when [cards] was found. */
+    private var seenEpoch = -1
+
+    /** A layout pass ran since [extents] was measured. */
+    private var extentsStale = false
 
     /** A throw ended the replay for this island. */
     private var off = false
@@ -85,22 +95,35 @@ internal class IslandSpill(private val island: WebIslandCardView) {
     /** A card of the list records itself again: what the island recorded of it is old. */
     private val watcher = Runnable { island.invalidate() }
 
-    /** The tree under the window changed (a layout pass): the cards are found again when next needed. */
-    fun onTreeChanged() {
-        stale = true
+    /** A layout pass ran: the cards' extents are measured again when next needed. */
+    fun onLayout() {
+        extentsStale = true
     }
 
     /** The island left the window: it holds none of the cards. */
     fun onDetached() {
+        drop()
+        signature = 0
+    }
+
+    /** Holds no cards and watches none. */
+    private fun drop() {
         unwatch()
+        cards = NO_CARDS
+        extents = NO_EXTENTS
         count = 0
         stale = true
-        signature = 0
+    }
+
+    /** The cards and their extents, up to date, when something may let through. */
+    private fun refresh() {
+        if (stale || seenEpoch != epoch) rebuild()
+        else if (extentsStale) measure()
     }
 
     /** The native cards that come before the island and paint past their edges, as last found: tests. */
     internal fun cards(): List<CardSurface> {
-        if (stale) rebuild()
+        refresh()
         return (0 until count).mapNotNull { cards[it] }
     }
 
@@ -109,23 +132,26 @@ internal class IslandSpill(private val island: WebIslandCardView) {
      * each card's place, size, alpha, shown and culled state, and what the island's card lets through. Main thread.
      */
     fun check() {
-        if (off || !island.isAttachedToWindow) return
+        if (off || !island.isShown) return
         try {
             val through = island.letsThrough()
             var h = 0
-            if (through >= NOTHING) {
-                if (stale) rebuild()
+            if (through < NOTHING) {
+                // Nothing lets through: no cards held, none watched.
+                if (count != 0 || cards.isNotEmpty()) drop()
+            } else {
+                refresh()
                 h = 17 + Math.round(through * 255)
                 island.getLocationInWindow(here)
                 for (i in 0 until count) {
                     val card = cards[i] ?: continue
                     h *= 31
-                    if (dead[i] || !replayable(card)) continue
+                    if (!replayable(card)) continue
                     card.getLocationInWindow(there)
                     val dx = there[0] - here[0]
                     val dy = there[1] - here[1]
                     if (!reaches(i, dx, dy)) continue
-                    h += 1 + dx * 7 + dy * 13 + card.width * 3 + card.height * 5 + Math.round(card.alpha * 255) * 11 +
+                    h += 1 + System.identityHashCode(card) + dx * 7 + dy * 13 + card.width * 3 + card.height * 5 + Math.round(card.alpha * 255) * 11 +
                         extents[4 * i] + extents[4 * i + 1] * 3 + extents[4 * i + 2] * 5 + extents[4 * i + 3] * 7
                 }
                 h = h or 1
@@ -145,13 +171,14 @@ internal class IslandSpill(private val island: WebIslandCardView) {
      */
     fun replay(canvas: Canvas) {
         if (off || replaying || !island.isAttachedToWindow || island.width <= 0 || island.height <= 0) return
-        val saved = canvas.saveCount
+        // Where the canvas goes back to: saved with the first change to it, and a save is what [restoreToCount] undoes.
+        var saved = -1
         replaying = true
         planned = 0
         try {
             val through = island.letsThrough()
             if (through < NOTHING) return
-            if (stale) rebuild()
+            refresh()
             if (count == 0) return
             val w = island.width
             val h = island.height
@@ -167,7 +194,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             var bottom = Int.MIN_VALUE
             for (i in 0 until count) {
                 val card = cards[i] ?: continue
-                if (dead[i] || !replayable(card)) continue
+                if (!replayable(card)) continue
                 card.getLocationInWindow(there)
                 val dx = there[0] - here[0]
                 val dy = there[1] - here[1]
@@ -182,6 +209,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             }
             if (planned == 0) return
             recordings++
+            saved = canvas.save()
             canvas.clipRect(0, 0, w, h)
             // One layer for all the cards, as big as what shows of them, and none when the card lets everything through.
             val alpha = Math.round(through * 255)
@@ -193,7 +221,8 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             for (k in 0 until planned) {
                 val i = plan[k]
                 val card = cards[i] ?: continue
-                val mark = canvas.saveCount
+                // Each card is placed from the island's corner: a save of its own, or the next card's offset adds to this one's.
+                val mark = canvas.save()
                 try {
                     card.getLocationInWindow(there)
                     canvas.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
@@ -207,7 +236,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                     card.draw(canvas)
                 } catch (e: Exception) {
                     // A card that can't be drawn a second time is left where it is, once reported.
-                    dead[i] = true
+                    card.replayFailed = true
                     unwatch(card)
                     VitroFailures.report("replay", card.cardType, e)
                 } finally {
@@ -217,7 +246,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         } catch (e: Exception) {
             fail(e)
         } finally {
-            canvas.restoreToCount(saved)
+            if (saved >= 0) canvas.restoreToCount(saved)
             replaying = false
         }
     }
@@ -226,6 +255,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
     private fun rebuild() {
         unwatch()
         stale = false
+        seenEpoch = epoch
         val found = ArrayList<CardSurface>(4)
         val root = (generateSequence(island.parent) { it.parent }.firstOrNull { it is VitroView } ?: island.rootView) as? ViewGroup
         if (root != null) {
@@ -238,16 +268,29 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             walk(root, ancestors, false, found)
         }
         count = found.size
-        cards = arrayOfNulls(count)
-        extents = IntArray(count * 4)
-        dead = BooleanArray(count)
-        val box = IntArray(4)
+        cards = if (count == 0) NO_CARDS else arrayOfNulls(count)
+        extents = if (count == 0) NO_EXTENTS else IntArray(count * 4)
         for (i in 0 until count) {
             cards[i] = found[i]
-            box[0] = 0; box[1] = 0; box[2] = found[i].width; box[3] = found[i].height
-            extent(found[i], 0, 0, box)
-            System.arraycopy(box, 0, extents, 4 * i, 4)
             watch(found[i])
+        }
+        measure()
+    }
+
+    /** Each card's extent: its box and every view's under it, as each one's own transform draws it. */
+    private fun measure() {
+        extentsStale = false
+        val box = RectF()
+        val m = Matrix()
+        for (i in 0 until count) {
+            val card = cards[i] ?: continue
+            box.set(0f, 0f, card.width.toFloat(), card.height.toFloat())
+            m.reset()
+            extent(card, m, box)
+            extents[4 * i] = Math.floor(box.left.toDouble()).toInt()
+            extents[4 * i + 1] = Math.floor(box.top.toDouble()).toInt()
+            extents[4 * i + 2] = Math.ceil(box.right.toDouble()).toInt()
+            extents[4 * i + 3] = Math.ceil(box.bottom.toDouble()).toInt()
         }
     }
 
@@ -256,7 +299,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         for (i in 0 until group.childCount) {
             val c = group.getChildAt(i)
             if (c === island) return true
-            if (c.visibility != View.VISIBLE) continue
+            // Hidden views stay in: [replayable] reads whether one is shown, and showing one needs no new search.
             val spills = inSpill || c is SpillsPastEdges
             if (c in ancestors) {
                 // The island is in it: what comes before the island inside it is before it.
@@ -267,8 +310,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                 if (!hasSurface(c)) out += c
                 continue
             }
-            // Only where something below can paint past its edges.
-            if (c is ViewGroup && (spills || VitroView.spillsPastCard(c))) walk(c, ancestors, spills, out)
+            if (c is ViewGroup) walk(c, ancestors, spills, out)
         }
         return false
     }
@@ -278,17 +320,25 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         v is WebIslandCardView || v is SurfaceView || v is TextureView ||
             (v is ViewGroup && (0 until v.childCount).any { hasSurface(v.getChildAt(it)) })
 
-    /** [box] grown by [v]'s box and every view's under it, in the coordinates of the card it started from. */
-    private fun extent(v: View, ox: Int, oy: Int, box: IntArray) {
-        box[0] = minOf(box[0], ox)
-        box[1] = minOf(box[1], oy)
-        box[2] = maxOf(box[2], ox + v.width)
-        box[3] = maxOf(box[3], oy + v.height)
+    private val corners = RectF()
+
+    /**
+     * [box] grown by every view's box under [v], in the coordinates of the card the walk started from: [toCard] takes
+     * [v]'s own coordinates there, and each child adds its place (less the group's scroll), its translation, and its
+     * scale, rotation and pivot ([View.getMatrix]).
+     */
+    private fun extent(v: View, toCard: Matrix, box: RectF) {
         if (v !is ViewGroup) return
         for (i in 0 until v.childCount) {
             val c = v.getChildAt(i)
             if (c.visibility == View.GONE) continue
-            extent(c, ox + c.left - v.scrollX, oy + c.top - v.scrollY, box)
+            val m = Matrix(toCard)
+            m.preTranslate(c.left - v.scrollX + c.translationX, c.top - v.scrollY + c.translationY)
+            m.preConcat(c.matrix)
+            corners.set(0f, 0f, c.width.toFloat(), c.height.toFloat())
+            m.mapRect(corners)
+            box.union(corners)
+            extent(c, m, box)
         }
     }
 
@@ -299,7 +349,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
 
     /** Whether [card] is drawn now at all: shown, not culled, not too faint to see, and sized. */
     private fun replayable(card: CardSurface): Boolean =
-        card.isShown && !card.culled && card.alpha >= NOTHING && card.width > 0 && card.height > 0
+        card.isShown && !card.culled && !card.replayFailed && card.alpha >= NOTHING && card.width > 0 && card.height > 0
 
     private fun watch(card: CardSurface) {
         (card.replayWatchers ?: ArrayList<Runnable>(1).also { card.replayWatchers = it }).add(watcher)
@@ -319,13 +369,29 @@ internal class IslandSpill(private val island: WebIslandCardView) {
     /** Setup threw: reported once, the island replays nothing from now on, and records again without it. */
     private fun fail(e: Exception) {
         off = true
-        unwatch()
-        count = 0
+        drop()
         VitroFailures.report("replay", island.cardType, e)
         runCatching { island.invalidate() }
     }
 
     companion object {
+        private val NO_CARDS = arrayOfNulls<CardSurface>(0)
+        private val NO_EXTENTS = IntArray(0)
+
+        /**
+         * Counts the card views that attached to or detached from a window ([treeChanged]): an island finds its cards again
+         * when it moved on. Every card view bumps it, which is what any card appearing, going or moving does. Main thread.
+         */
+        @JvmStatic
+        internal var epoch = 0
+            private set
+
+        /** A card view attached or detached: every island looks for its cards again before it next draws one. */
+        @JvmStatic
+        internal fun treeChanged() {
+            epoch++
+        }
+
         /** Under this share, what an island's card lets through isn't worth drawing anything for. */
         const val NOTHING = 0.004f
 

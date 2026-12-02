@@ -1361,17 +1361,23 @@ What a review of the first version found, and what the replay does now (all **ho
   without touching the island doesn't record the island again. The island's pre-draw (`IslandSpill.check`) reads, for each
   card, its place, size, alpha and shown and culled state, plus what the island's card lets through, and invalidates the
   island when that changed. A card records itself again when anything in it changes, and then says so
-  (`CardSurface.replayWatchers`), so its recorded copy isn't kept. Layout passes mark the list of cards for a new look; an
-  island whose card is opaque never looks.
+  (`CardSurface.replayWatchers`), so its recorded copy isn't kept. The cards are found again when any card view attaches or
+  detaches (`IslandSpill.treeChanged`), and a layout pass only measures their extents again. An island whose card is opaque
+  holds no cards and watches none, as one that is detached or not shown.
 - **It must not undo culling.** A card the masonry view culled (`CardSurface.culled`, which `ViewportCull` sets on every card
   of a column child it leaves out), a hidden card and one with an alpha under 0.4% aren't replayed. A card that says its
   content spills is tested by its extent, its box and every view under it, not as unbounded.
 - **Layers.** One `saveLayerAlpha`, as big as what shows of the cards, around all of them; none when the island's card lets
   everything through; one more only for a card with an alpha of its own.
-- **Cost of a search.** The walk only goes down where `VitroView.spillsPastCard` says something can spill, and the list is
-  kept until a layout pass.
+- **Cost of a search.** One walk down the tree, once per change (a rescan of every subtree at each level, as
+  `VitroView.spillsPastCard` does, cost more than it saved).
 - **Failures.** A throw in the setup ends the replay for that island and a throw in a card's replayed draw ends it for the
-  card; each is reported once (`VitroFailures`, `replay`), and the island isn't failed.
+  card, for good (`CardSurface.replayFailed`, which a rebuilt list keeps); each is reported once (`VitroFailures`,
+  `replay`), and the island isn't failed.
+- **The canvas.** The first version read `canvas.saveCount` and then clipped and translated without a `save()`, so its
+  `restoreToCount` undid nothing: the second card's offset added to the first's, and the island-wide clip leaked. Both
+  now `save()` (`IslandSpillTest`: a green and a red tile before one island 300 px wide; the red one is where it is).
+- **Extents** follow each child's translation, scale and rotation (`View.getMatrix`).
 - **Left out, as before:** the clips of the replayed card's ancestors and its own outline.
 - `letsThrough()` also counts the `card_mod` opacity of the cards the island sits in.
 
@@ -1392,7 +1398,10 @@ text is identical, so the two merge), the other two are new here and don't touch
   again at the new offset, and then no more; a tile that records itself again records the island again; a culled tile, a tile
   too faint to see, a content-spilling card whose content stops short of the island, and a spilling card before an island
   with an opaque card aren't replayed (the island records nothing extra, frame after frame); a card that throws when
-  replayed is reported once and the island works. Two other tests in that class (`aChangeInACardInsideAStackInCardLeavesTheStackAlone`,
+  replayed is reported once and the island works, and is never replayed again after a layout pass and a new card view; an
+  island that leaves the window, or whose card turns opaque, watches no card; a replaced card is found and the old one
+  let go; an island in a stack records alone when a tile spilling on it does (the stack's guard keeps its list); a child's
+  translation and scale count in whether a content-spilling card reaches the island. Two other tests in that class (`aChangeInACardInsideAStackInCardLeavesTheStackAlone`,
   `aChangeInATileInsideAVerticalStackLeavesTheStacksGuardAlone`) fail on native Windows with and without this branch.
 - The alarm chip test draws a 150 px alarm card in `unavailable` and reads the chip's pixels at the header's padding edge and
   past the card's edge. It failed until all three clips were off (the header's alone gave the padding edge, not the card's).
