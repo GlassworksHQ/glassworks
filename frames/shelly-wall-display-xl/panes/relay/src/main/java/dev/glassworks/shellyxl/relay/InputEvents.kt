@@ -143,6 +143,7 @@ class LinuxInputReader(
     private val retryMs: Long = 5_000,
 ) : InputEventSource {
     private val lock = Object()
+    private val deliverLock = Object()
     @Volatile private var generation = 0
     private var thread: Thread? = null
     private var stream: InputStream? = null
@@ -161,6 +162,8 @@ class LinuxInputReader(
             thread.also { thread = null }
         }
         t?.interrupt()
+        // Wait for any in-flight callback to finish; no new callback can begin once generation changed.
+        synchronized(deliverLock) {}
     }
 
     private fun loop(gen: Int, onEvent: (InputEvent) -> Unit) {
@@ -188,8 +191,10 @@ class LinuxInputReader(
                     val n = s.read(buf)
                     if (n < 0) break
                     for (e in decoder.feed(buf, n)) {
-                        if (generation != gen) return
-                        onEvent(e)
+                        synchronized(deliverLock) {
+                            if (generation != gen) return
+                            onEvent(e)
+                        }
                     }
                 }
             } catch (e: IOException) {
