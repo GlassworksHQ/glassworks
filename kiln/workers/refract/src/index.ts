@@ -38,9 +38,13 @@ interface Releases {
   lines: { line: string; tag: string; assets: string[] }[];
 }
 
+/** A release file's GitHub coordinates, for the api.github.com fallback when github.com answers 429. */
+interface ReleaseRef { owner: string; repo: string; tag: string; name: string }
+
 /** One file Refract streams from a GitHub release: pinned by the allowlist, or admitted by a release line. */
 interface Streamed {
   source: string;
+  release: ReleaseRef;
   fileName: string;
   contentType: string;
   author: string;
@@ -53,6 +57,7 @@ interface Streamed {
 /** A file Refract reads whole and checks before it sends a byte: a repository file, or a release APK's .sha256. */
 interface Small {
   source: string;
+  release?: ReleaseRef;
   fileName: string;
   contentType: string;
   author: string;
@@ -80,6 +85,8 @@ interface Env {
   RESUMES: RateLimit;
   /** Per IP: GETs of a small file read whole (a repository file, a release APK's .sha256). */
   SMALL_FILES: RateLimit;
+  /** Optional read-only GitHub token (Worker secret): raises the api.github.com fallback when github.com answers 429. */
+  GITHUB_TOKEN?: string;
 }
 
 const BASE = 'https://refract.glassworks.dev';
@@ -97,12 +104,29 @@ const SUM = /^[0-9a-f]{64}(\s|$)/i;
 const REPO_FILE_MAX = 64 * 1024;
 const COMMIT = /^[0-9a-f]{40}$/;
 const isRepoFile = (a: Asset): a is RepoFile => 'commit' in a;
+/** GitHub's file hosts that serve signed release asset bytes directly (and accept Range / HEAD). */
+const FILE_HOSTS = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 /** Where GitHub's release downloads redirect to. A redirect anywhere else is refused. */
-const UPSTREAM_HOSTS = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
+const UPSTREAM_HOSTS = new Set(['github.com', ...FILE_HOSTS]);
 /** Where a repository file comes from. It answers directly; a redirect is refused. */
 const RAW_HOST = 'raw.githubusercontent.com';
 /** Requests to GitHub per download: the releases URL and up to three redirects. */
 const MAX_HOPS = 4;
+/** Safety margin subtracted from a signed redirect URL's expiry (se / jwt exp). */
+const REDIRECT_MARGIN_MS = 60_000;
+/** Longest a signed file-host redirect URL stays in this isolate's memory (no file bytes stored). */
+const REDIRECT_MAX_TTL_MS = 5 * 60_000;
+const MAX_REDIRECTS = 64;
+const MAX_ASSET_IDS = 128;
+/** Wait asked of Kiln when GitHub answers 429 without a valid Retry-After header. */
+const DEFAULT_RETRY_AFTER_S = 15;
+
+/** Signed file-host redirect URLs remembered in isolate memory only, so resumes skip github.com. */
+const redirects = new Map<string, { url: string; until: number }>();
+/** Release asset IDs remembered after an api.github.com fallback, so repeat fallbacks skip the tag lookup. */
+const assetIds = new Map<string, number>();
+/** A GITHUB_TOKEN GitHub rejected with 401, so this isolate stops sending it. */
+let refusedToken: string | undefined;
 
 const UA = 'glassworks-refract (+https://github.com/GlassworksHQ/glassworks)';
 const SINGLE_RANGE = /^bytes=(?:(\d+)-\d*|-\d+)$/;
@@ -166,17 +190,32 @@ function releaseFile(id: string): { tag: string; name: string; sum: boolean } | 
 }
 
 const pinned = (a: Release): Streamed => ({
-  source: source(a), fileName: a.name, contentType: 'application/octet-stream', author: a.credit.url, size: a.size, max: a.size,
+  source: source(a),
+  release: { owner: a.owner, repo: a.repo, tag: a.tag, name: a.name },
+  fileName: a.name,
+  contentType: 'application/octet-stream',
+  author: a.credit.url,
+  size: a.size,
+  max: a.size,
 });
 
 const releaseApk = (tag: string, name: string): Streamed => ({
-  source: releaseSource(tag, name), fileName: name, contentType: 'application/vnd.android.package-archive', author: RELEASES.credit.url,
+  source: releaseSource(tag, name),
+  release: { owner: RELEASES.owner, repo: RELEASES.repo, tag, name },
+  fileName: name,
+  contentType: 'application/vnd.android.package-archive',
+  author: RELEASES.credit.url,
   max: MAX_RELEASE_BYTES,
 });
 
 const releaseSum = (tag: string, name: string): Small => ({
-  source: releaseSource(tag, name), fileName: name, contentType: 'text/plain; charset=utf-8', author: RELEASES.credit.url,
-  max: MAX_SUM_BYTES, redirects: true,
+  source: releaseSource(tag, name),
+  release: { owner: RELEASES.owner, repo: RELEASES.repo, tag, name },
+  fileName: name,
+  contentType: 'text/plain; charset=utf-8',
+  author: RELEASES.credit.url,
+  max: MAX_SUM_BYTES,
+  redirects: true,
   check: async (body) => (SUM.test(new TextDecoder().decode(body)) ? undefined : `${name} doesn't start with a SHA-256`),
 });
 
@@ -205,8 +244,8 @@ async function small(req: Request, env: Env, file: Small, headers: Headers): Pro
   let body: Uint8Array<ArrayBuffer>;
   try {
     // the timeout is for the headers: the body may take as long as it needs
-    const up = file.redirects ? await github(file.source, 'GET', ask, timeoutMs) : await direct(file.source, ask, timeoutMs);
-    if (up.status !== 200) { await up.body?.cancel(); return text(502, `GitHub answered ${up.status}`, headers); }
+    const up = file.redirects ? await github(file.source, 'GET', ask, timeoutMs, env, file.release) : await direct(file.source, ask, timeoutMs);
+    if (up.status !== 200) return upstreamError(up, headers);
     const read = await whole(up, file.max);
     if (!read) return text(502, `GitHub sends more than the ${file.max} bytes Refract reads of ${file.fileName}`, headers);
     body = read;
@@ -282,14 +321,14 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
 
   let up: Response;
   try {
-    up = await github(asset.source, req.method, ask, timeoutMs);
+    up = await github(asset.source, req.method, ask, timeoutMs, env, asset.release);
     // If-Range names an older copy than GitHub has now, and GitHub sent the range anyway: the
     // client's partial file is stale, so it gets the whole file, as RFC 9110 asks.
     if (up.status === 206 && ifRange !== null && up.headers.get('ETag') !== ifRange) {
       await up.body?.cancel();
       ask.delete('Range');
       ask.delete('If-Range');
-      up = await github(asset.source, req.method, ask, timeoutMs);
+      up = await github(asset.source, req.method, ask, timeoutMs, env, asset.release);
     }
   } catch (e) {
     return text(502, e instanceof Upstream ? e.message : 'GitHub could not be reached', headers);
@@ -306,10 +345,7 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
   if (up.status === 200) total = length === null ? undefined : Number(length);
   else if (up.status === 206) total = Number(CONTENT_RANGE.exec(contentRange ?? '')?.[3]);
   else if (up.status === 416) total = Number(/^bytes \*\/(\d+)$/.exec(contentRange ?? '')?.[1]);
-  else {
-    await up.body?.cancel();
-    return text(502, `GitHub answered ${up.status}`, headers);
-  }
+  else return upstreamError(up, headers);
   if (asset.size !== undefined && total !== asset.size) {
     await up.body?.cancel();
     return text(502, `the release changed: GitHub sends ${total ?? 'an unknown number of'} bytes, the allowlist pins ${asset.size}`, headers);
@@ -335,19 +371,59 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
   return new Response(up.body, { status: up.status, headers });
 }
 
-/** GitHub's answer for `url`, following its redirects only to its own hosts, within `timeoutMs` for the headers. */
-async function github(url: string, method: string, headers: Headers, timeoutMs: number): Promise<Response> {
+/**
+ * GitHub's answer for `sourceUrl`, following its redirects only to its own hosts, within `timeoutMs` for the headers.
+ * Reuses a still-valid signed file-host redirect in isolate memory (storing no file bytes) so resumes skip github.com,
+ * and falls back to api.github.com if github.com answers 429 on a shared Cloudflare egress address.
+ */
+async function github(
+  sourceUrl: string,
+  method: string,
+  headers: Headers,
+  timeoutMs: number,
+  env: Env,
+  ref?: ReleaseRef,
+): Promise<Response> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
+    const cached = redirects.get(sourceUrl);
+    if (cached) {
+      if (cached.until > Date.now()) {
+        const r = await fetch(cached.url, { method, headers, redirect: 'manual', cache: 'no-store', signal: abort.signal });
+        if (r.status !== 401 && r.status !== 403 && r.status !== 404 && r.status !== 410 && (r.status < 300 || r.status > 399 || r.status === 304)) {
+          return r;
+        }
+        await r.body?.cancel();
+      }
+      redirects.delete(sourceUrl);
+    }
+
+    let url = sourceUrl;
+    let fileHost: URL | undefined;
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       const r = await fetch(url, { method, headers, redirect: 'manual', cache: 'no-store', signal: abort.signal });
-      if (r.status < 300 || r.status > 399 || r.status === 304) return r;
-      await r.body?.cancel();
-      const next = parse(r.headers.get('Location'), url);
-      if (!next || next.protocol !== 'https:' || next.port !== '' || !UPSTREAM_HOSTS.has(next.hostname)) {
-        throw new Upstream(`GitHub redirected to ${next?.host || 'nowhere'}, which isn't GitHub's file host`);
+      if (r.status < 300 || r.status > 399 || r.status === 304) {
+        if (r.status === 429 && hop === 0 && ref) {
+          const retryAfter = r.headers.get('Retry-After');
+          await r.body?.cancel();
+          try {
+            const fallback = await viaApi(ref, sourceUrl, method, headers, env, abort.signal);
+            if (fallback) return fallback;
+          } catch (e) {
+            if (e instanceof Upstream || abort.signal.aborted) throw e;
+          }
+          return new Response(null, { status: 429, headers: retryAfter ? { 'Retry-After': retryAfter } : {} });
+        }
+        if (fileHost && (r.status === 200 || r.status === 206 || r.status === 416)) {
+          const until = redirectUntil(fileHost);
+          if (until !== undefined) putBounded(redirects, sourceUrl, { url: fileHost.href, until }, MAX_REDIRECTS);
+        }
+        return r;
       }
+      await r.body?.cancel();
+      const next = validateRedirect(r.headers.get('Location'), url, UPSTREAM_HOSTS);
+      fileHost = FILE_HOSTS.has(next.hostname) ? next : undefined;
       url = next.href;
     }
     throw new Upstream('GitHub redirected too many times');
@@ -357,6 +433,158 @@ async function github(url: string, method: string, headers: Headers, timeoutMs: 
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Fallback when github.com answers 429: resolve the release asset's signed file-host redirect through api.github.com
+ * (authenticated with GITHUB_TOKEN if set, else unauthenticated), then fetch the bytes from the file host without
+ * sending the token there.
+ */
+async function viaApi(
+  ref: ReleaseRef,
+  sourceUrl: string,
+  method: string,
+  ask: Headers,
+  env: Env,
+  signal: AbortSignal,
+): Promise<Response | undefined> {
+  const key = `${ref.owner}/${ref.repo}/${ref.tag}/${ref.name}`;
+  let id = assetIds.get(key);
+  const fromCache = id !== undefined;
+  if (id === undefined) {
+    id = await resolveAssetId(ref, env.GITHUB_TOKEN, signal);
+    if (id === undefined) return undefined;
+    putBounded(assetIds, key, id, MAX_ASSET_IDS);
+  }
+  const assetPath = (assetId: number) =>
+    `https://api.github.com/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/releases/assets/${assetId}`;
+  let assetUrl = assetPath(id);
+  let redir = await apiFetch(assetUrl, 'application/octet-stream', env.GITHUB_TOKEN, signal);
+  if (redir.status === 404 && fromCache) {
+    await redir.body?.cancel();
+    assetIds.delete(key);
+    id = await resolveAssetId(ref, env.GITHUB_TOKEN, signal);
+    if (id === undefined) return undefined;
+    putBounded(assetIds, key, id, MAX_ASSET_IDS);
+    assetUrl = assetPath(id);
+    redir = await apiFetch(assetUrl, 'application/octet-stream', env.GITHUB_TOKEN, signal);
+  }
+  if (redir.status < 300 || redir.status > 399 || redir.status === 304) {
+    await redir.body?.cancel();
+    return undefined;
+  }
+  await redir.body?.cancel();
+  const next = validateRedirect(redir.headers.get('Location'), assetUrl, FILE_HOSTS);
+  const fileRes = await fetch(next.href, { method, headers: ask, redirect: 'manual', cache: 'no-store', signal });
+  if (fileRes.status === 200 || fileRes.status === 206 || fileRes.status === 416) {
+    const until = redirectUntil(next);
+    if (until !== undefined) putBounded(redirects, sourceUrl, { url: next.href, until }, MAX_REDIRECTS);
+  }
+  return fileRes;
+}
+
+async function resolveAssetId(ref: ReleaseRef, token: string | undefined, signal: AbortSignal): Promise<number | undefined> {
+  const url = `https://api.github.com/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/releases/tags/${encodeURIComponent(ref.tag)}`;
+  const r = await apiFetch(url, 'application/vnd.github+json', token, signal);
+  if (r.status !== 200) { await r.body?.cancel(); return undefined; }
+  let data: { assets?: { id?: unknown; name?: unknown }[] };
+  try {
+    data = (await r.json()) as { assets?: { id?: unknown; name?: unknown }[] };
+  } catch {
+    return undefined;
+  }
+  const id = data.assets?.find((a) => a.name === ref.name)?.id;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+/**
+ * One api.github.com call: with GITHUB_TOKEN if set, and again without it whenever GitHub turns the token down
+ * (401 expired/revoked — remembered for this isolate — or 403/429 quota/permission).
+ */
+async function apiFetch(url: string, accept: string, token: string | undefined, signal: AbortSignal): Promise<Response> {
+  const base = { 'User-Agent': UA, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' };
+  const trimmed = token?.trim();
+  if (trimmed && trimmed !== refusedToken) {
+    const r = await fetch(url, {
+      headers: { ...base, Authorization: `Bearer ${trimmed}` },
+      redirect: 'manual',
+      cache: 'no-store',
+      signal,
+    });
+    if (r.status !== 401 && r.status !== 403 && r.status !== 429) return r;
+    if (r.status === 401) refusedToken = trimmed;
+    await r.body?.cancel();
+  }
+  return fetch(url, { headers: base, redirect: 'manual', cache: 'no-store', signal });
+}
+
+function validateRedirect(location: string | null, base: string, hosts: ReadonlySet<string>): URL {
+  const next = parse(location, base);
+  if (!next || next.protocol !== 'https:' || next.port !== '' || !hosts.has(next.hostname)) {
+    throw new Upstream(`GitHub redirected to ${next?.host || 'nowhere'}, which isn't GitHub's file host`);
+  }
+  return next;
+}
+
+/** When a signed GitHub file-host URL may still be reused in isolate memory, or undefined if it carries no expiry. */
+function redirectUntil(u: URL, now = Date.now()): number | undefined {
+  if (!FILE_HOSTS.has(u.hostname)) return undefined;
+  const times: number[] = [];
+  const se = u.searchParams.get('se');
+  if (se) {
+    const t = Date.parse(se);
+    if (!Number.isNaN(t)) times.push(t);
+  }
+  const jwt = u.searchParams.get('jwt');
+  if (jwt) {
+    const payload = jwt.split('.')[1];
+    if (payload) {
+      try {
+        const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+        const { exp } = JSON.parse(atob(b64 + pad)) as { exp?: unknown };
+        if (typeof exp === 'number' && Number.isFinite(exp)) times.push(exp * 1000);
+      } catch {
+        // ignore a malformed jwt
+      }
+    }
+  }
+  if (!times.length) return undefined;
+  const until = Math.min(Math.min(...times) - REDIRECT_MARGIN_MS, now + REDIRECT_MAX_TTL_MS);
+  return until > now ? until : undefined;
+}
+
+function putBounded<K, V>(map: Map<K, V>, key: K, value: V, max: number): void {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > max) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+/** A positive delta-seconds or future HTTP-date Retry-After header, or undefined. */
+function validRetryAfter(v: string | null, now = Date.now()): string | undefined {
+  if (!v) return undefined;
+  const trimmed = v.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) > 0 ? trimmed : undefined;
+  const t = Date.parse(trimmed);
+  return !Number.isNaN(t) && t > now ? trimmed : undefined;
+}
+
+/**
+ * Turns an upstream failure into Refract's answer: a GitHub 429, or a 503 carrying Retry-After, becomes 503 with
+ * Retry-After so Kiln waits and tries again (resuming mid-file) instead of failing the install. Everything else is 502.
+ */
+async function upstreamError(up: Response, headers: Headers): Promise<Response> {
+  await up.body?.cancel();
+  const retry = validRetryAfter(up.headers.get('Retry-After'));
+  if (up.status === 429 || (up.status === 503 && retry !== undefined)) {
+    headers.set('Retry-After', retry ?? String(DEFAULT_RETRY_AFTER_S));
+    return text(503, `GitHub answered ${up.status}`, headers);
+  }
+  return text(502, `GitHub answered ${up.status}`, headers);
 }
 
 function parse(location: string | null, base: string): URL | null {
