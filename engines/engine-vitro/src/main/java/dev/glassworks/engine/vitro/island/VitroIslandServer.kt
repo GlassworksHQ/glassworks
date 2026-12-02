@@ -28,6 +28,8 @@ import java.util.concurrent.CopyOnWriteArraySet
  * and 15 while bypassing Home Assistant's 10+ MB frontend SPA:
  * - `GET /__vitro/island/<id>` serves the ~5 KB Micro-Host HTML (theme CSS vars + custom card JS).
  * - `GET /__vitro/strings/<hash>.json` serves HA's strings for the islands' `hass.localize` ([IslandStrings]).
+ * - `GET /__vitro/font/inter.ttf` serves the Inter Vitro bundles ([fonts]), which the island page declares
+ *   (`@font-face`), so a theme that names Inter draws it in an island as Vitro's own cards do.
  * - `GET /__vitro/ws/<id>` upgrades to a loopback WebSocket bridging `hass.states` (Proxy-filtered),
  *   `hass.callWS`, `hass.callService`, `hass-more-info`, and auto-resize straight to Kotlin.
  * - Every other path the islands load (`/local/...`, `/hacsfiles/...`, `/api/...`, the dashboard's own Lovelace
@@ -92,6 +94,11 @@ class VitroIslandServer(
     private val renewSession: ((done: (Pair<String?, String?>) -> Unit) -> Unit)? = null,
     /** How long a proxied request waits for [renewSession] before it answers with the 401 it got. */
     private val renewTimeoutMs: Long = RENEW_TIMEOUT_MS,
+    /**
+     * The bytes of a font Vitro bundles, by file name (`inter.ttf`), or null when it has none by that name: what the
+     * island page's `@font-face` asks for at `/__vitro/font/<name>`. Read once per name. Null (tests) serves none.
+     */
+    private val fonts: ((String) -> ByteArray?)? = null,
 ) {
     constructor(haBase: () -> String?, accessToken: () -> String?, log: (String) -> Unit = {}) :
         this({ haBase() to accessToken() }, log)
@@ -132,6 +139,17 @@ class VitroIslandServer(
 
     /** Guards a slot's removal against a socket of that slot registering at the same time. */
     private val slotLock = Any()
+
+    /** The bundled fonts read so far ([fonts]), by name: each file is read once. */
+    private val fontCache = ConcurrentHashMap<String, ByteArray>()
+
+    /** [name]'s bytes, read once from [fonts]; null when there is none (or it couldn't be read). */
+    private fun fontBytes(name: String): ByteArray? {
+        fontCache[name]?.let { return it }
+        val read = fonts ?: return null
+        val bytes = runCatching { read(name) }.getOrNull() ?: return null
+        return fontCache.putIfAbsent(name, bytes) ?: bytes
+    }
     private var server: HttpServer? = null
 
     val port: Int get() = server?.localPort ?: -1
@@ -274,6 +292,15 @@ class VitroIslandServer(
             val d = MdiIcons.pathDataFor(iconName)
             val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="$d"/></svg>"""
             return HttpResponse(200, mapOf("Content-Type" to "image/svg+xml; charset=utf-8", "Cache-Control" to "max-age=86400"), svg.toByteArray(Charsets.UTF_8))
+        }
+        if (path.startsWith(FONT_PREFIX)) {
+            // A font Vitro bundles (nothing secret, as the icons): the island page's `@font-face` for Inter, so a theme
+            // that names it (Vitro Glass: "Google Sans", "Product Sans", Inter) draws the island's text in the face
+            // Vitro's own cards draw, and HA's page in the parity run (the same file), not Android's Roboto.
+            val name = path.removePrefix(FONT_PREFIX)
+            if (name !in FONT_NAMES) return HttpResponse.text(404, "Not found")
+            val bytes = fontBytes(name) ?: return HttpResponse.text(404, "Not found")
+            return HttpResponse(200, mapOf("Content-Type" to "font/ttf", "Cache-Control" to "max-age=86400"), bytes)
         }
         if (path.startsWith(IslandStrings.PREFIX)) {
             // HA's strings for the islands' `hass.localize` (nothing secret: HA serves them to anyone). The address
@@ -537,6 +564,12 @@ class VitroIslandServer(
     }
 
     companion object {
+        /** Where the island page asks for a font Vitro bundles ([fonts]). */
+        const val FONT_PREFIX = "/__vitro/font/"
+
+        /** The fonts that path serves: Vitro bundles Inter (core's `res/font/inter.ttf`). */
+        private val FONT_NAMES = setOf("inter.ttf")
+
         /** A bridge's read deadline: a page that sends nothing for this long, not even a pong, has gone. */
         internal const val BRIDGE_IDLE_MS = 120_000
 

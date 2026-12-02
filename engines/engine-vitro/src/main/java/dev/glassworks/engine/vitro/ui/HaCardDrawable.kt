@@ -13,7 +13,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
-import dev.glassworks.engine.vitro.cards.IslandSpill
 
 /**
  * A card's surface painted as GeckoView paints HA's `ha-card` (frontend 20261125.1, `src/components/ha-card.ts`, its
@@ -35,26 +34,8 @@ import dev.glassworks.engine.vitro.cards.IslandSpill
  * The border's width comes in whole device px ([CardSurface.borderPx], GeckoView's snapping) and the bounds are whole
  * px, so the straight edges stay crisp. Anything else (a gradient, a dashed or stateful border, an oval) draws as a
  * [GradientDrawable] draws it.
- *
- * Drawn again over an island's page ([IslandSpill.replay]), a card paints its border and not its fill: the island's own
- * ink lies over the spilled card in HA, and here the spill lies over the page, so an opaque fill would hide the ink HA
- * shows (a lock's name, over the tile that spilled under it).
- *
- * What the skip covers: only the surface of the card being replayed ([IslandSpill.skipsFillOf]), never a drawable under
- * it that records its own display list while the replay runs, which Android would cache and draw fill-less in normal
- * frames. Of the surfaces, every [HaCardDrawable] (solid, a gradient one, a dashed or stateful border, an oval) and
- * [CssBackgroundDrawable] leave their fill out; a surface of a plain [GradientDrawable] or any other drawable still paints
- * its fill in a replay. A [HaCardDrawable] that isn't [css] draws its border alone through a stroke-only copy of itself,
- * so a dashed border, an oval's or a gradient card's keeps its border.
  */
-class HaCardDrawable : GradientDrawable {
-    constructor() : super()
-
-    /** A gradient fill ([GradientDrawable]'s own constructor), the surface a `card_mod` gradient restyles a card with. */
-    constructor(orientation: Orientation, colors: IntArray?) : super(orientation, colors) {
-        solidFill = colors == null
-    }
-
+class HaCardDrawable : GradientDrawable() {
     private var fill = Color.TRANSPARENT
     private var solidFill = true
     private var strokeWidth = 0
@@ -63,14 +44,6 @@ class HaCardDrawable : GradientDrawable {
     private var radius = 0f
     private var radii: FloatArray? = null
     private var rectangle = true
-    private var shapeKind = RECTANGLE
-    private var strokeList: ColorStateList? = null
-    private var dash = 0f
-    private var gap = 0f
-
-    /** A fill-less [GradientDrawable] with this one's shape and stroke, for a replay of a surface that isn't [css]. */
-    private var borderCopy: GradientDrawable? = null
-    private var borderCopyStale = true
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -104,32 +77,27 @@ class HaCardDrawable : GradientDrawable {
     override fun setStroke(width: Int, colorStateList: ColorStateList?) = setStroke(width, colorStateList, 0f, 0f)
 
     override fun setStroke(width: Int, color: Int, dashWidth: Float, dashGap: Float) {
-        recordStroke(width, color, null, dashWidth, dashGap, dashWidth == 0f)
+        recordStroke(width, color, dashWidth == 0f)
         super.setStroke(width, color, dashWidth, dashGap)
     }
 
     override fun setStroke(width: Int, colorStateList: ColorStateList?, dashWidth: Float, dashGap: Float) {
-        recordStroke(width, colorStateList?.defaultColor ?: Color.TRANSPARENT, colorStateList, dashWidth, dashGap,
+        recordStroke(width, colorStateList?.defaultColor ?: Color.TRANSPARENT,
             dashWidth == 0f && (colorStateList == null || !colorStateList.isStateful))
         super.setStroke(width, colorStateList, dashWidth, dashGap)
     }
 
-    private fun recordStroke(width: Int, color: Int, list: ColorStateList?, dashWidth: Float, dashGap: Float, solid: Boolean) {
+    private fun recordStroke(width: Int, color: Int, solid: Boolean) {
         if (width != strokeWidth) pathsDirty = true
         strokeWidth = width
         stroke = color
-        strokeList = list
-        dash = dashWidth
-        gap = dashGap
         solidStroke = solid
-        borderCopyStale = true
     }
 
     override fun setCornerRadius(radius: Float) {
         this.radius = radius
         radii = null
         pathsDirty = true
-        borderCopyStale = true
         super.setCornerRadius(radius)
     }
 
@@ -137,15 +105,12 @@ class HaCardDrawable : GradientDrawable {
         this.radii = radii?.copyOf()
         if (radii == null) radius = 0f
         pathsDirty = true
-        borderCopyStale = true
         super.setCornerRadii(radii)
     }
 
     override fun setShape(shape: Int) {
         rectangle = shape == RECTANGLE
-        shapeKind = shape
         pathsDirty = true
-        borderCopyStale = true
         super.setShape(shape)
     }
 
@@ -175,10 +140,8 @@ class HaCardDrawable : GradientDrawable {
     }
 
     override fun draw(canvas: Canvas) {
-        val replayed = IslandSpill.skipsFillOf(this)
         if (!css) {
-            // A dashed or stateful border, a gradient or an oval: drawn whole, or in a replay, its border alone.
-            if (!replayed) super.draw(canvas) else drawBorderOnly(canvas)
+            super.draw(canvas)
             return
         }
         val b = bounds
@@ -186,7 +149,7 @@ class HaCardDrawable : GradientDrawable {
         if (pathsDirty || b != pathBounds) buildPaths(b)
         val a = alpha
         val filter = colorFilter
-        if (Color.alpha(fill) > 0 && !replayed) {
+        if (Color.alpha(fill) > 0) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
@@ -196,29 +159,6 @@ class HaCardDrawable : GradientDrawable {
             ringPaint.colorFilter = filter
             canvas.drawPath(ring, ringPaint)
         }
-    }
-
-    /**
-     * What [GradientDrawable] draws of this surface with no fill: a copy of its shape and stroke whose fill is
-     * transparent, in this one's bounds, state, alpha and filter. (Setting the fill of this drawable to transparent for
-     * the draw would invalidate it, from inside a draw, and the card would record again every frame.)
-     */
-    private fun drawBorderOnly(canvas: Canvas) {
-        if (strokeWidth <= 0 || bounds.isEmpty) return
-        val copy = borderCopy?.takeIf { !borderCopyStale } ?: GradientDrawable().also {
-            it.shape = shapeKind
-            it.setColor(Color.TRANSPARENT)
-            radii?.let { r -> it.cornerRadii = r } ?: run { it.cornerRadius = radius }
-            val list = strokeList
-            if (list != null) it.setStroke(strokeWidth, list, dash, gap) else it.setStroke(strokeWidth, stroke, dash, gap)
-            borderCopy = it
-            borderCopyStale = false
-        }
-        copy.bounds = bounds
-        copy.state = state
-        copy.alpha = alpha
-        copy.colorFilter = colorFilter
-        copy.draw(canvas)
     }
 
     /**

@@ -341,6 +341,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   status line is cut at the same letter as Home Assistant's, so "Unavailable · …" keeps its space before the dots. A
   tile in a narrow grid column shows its icon and its warning badge running past the card's edge, as Home Assistant
   does, instead of cutting them off.
+- **Custom cards in Vitro use your theme's Inter font, and sit over a neighbor that runs onto them.** With Vitro on and
+  a theme that names Inter (such as Vitro Glass), a custom card draws its text in Inter like the rest of the dashboard,
+  instead of Android's own font, so it is as wide as Home Assistant's and the cards beside it line up. When a card next
+  to a custom card runs onto it, Home Assistant's order is kept: the custom card's text, icons and buttons stay on top,
+  and the card underneath shows through only where the custom card is see-through.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

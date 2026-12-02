@@ -16,7 +16,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
-import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.theme.CssBackground
 
 /**
@@ -66,8 +65,6 @@ class CssBackgroundDrawable(
     }
 
     override fun draw(canvas: Canvas) {
-        // Over an island's page the replayed card paints no fill ([IslandSpill.skipsFillOf]); this is all fill.
-        if (IslandSpill.skipsFillOf(this)) return
         val save = if (cornerRadiusPx > 0f) canvas.save().also { canvas.clipPath(clip) } else -1
         bg.color?.let { c ->
             paint.shader = null

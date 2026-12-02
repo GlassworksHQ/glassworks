@@ -359,6 +359,34 @@ class VitroIslandServerTest {
         assertEquals(200, get(island.ensureStarted() + "/__vitro/icon/mdi:lightbulb", capability = false).code)
     }
 
+    /**
+     * The Inter Vitro bundles, for the island page's `@font-face` ([WebIslandCardView.INTER_FONT_FACE]): a Glass theme
+     * names it, Android has none, and an island without it drew Roboto, 7 CSS px narrower in a lock card's name than
+     * HA's page (#1349). Read once, served as a font, never proxied; any other name is a 404, and so is Inter on a
+     * server that has no fonts (the page then falls to the next family, as before).
+     */
+    @Test
+    fun interIsServedFromTheBundleForTheIslandsFontFace() {
+        island.stop()
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val bytes = byteArrayOf(0, 1, 0, 0, 7, 7, 7)
+        island = VitroIslandServer(session = { haBase to token }, fonts = { name -> reads.incrementAndGet(); if (name == "inter.ttf") bytes else null })
+        val base = island.ensureStarted()
+        val font = get("$base/__vitro/font/inter.ttf", capability = false)
+        assertEquals(200, font.code)
+        assertEquals("font/ttf", font.contentType)
+        assertTrue(font.body.contentEquals(bytes))
+        assertEquals(200, get("$base/__vitro/font/inter.ttf").code) // under the capability too: the same file
+        assertEquals("read once", 1, reads.get())
+        assertEquals(404, get("$base/__vitro/font/roboto.ttf", capability = false).code)
+        assertTrue(get("$base/__vitro/font/../island/x", capability = false).code >= 400)
+        assertTrue("never proxied", haSeen.isEmpty())
+        // The default server (tests, a build with no context yet) has none to give.
+        island.stop()
+        island = VitroIslandServer(haBase = { haBase }, accessToken = { token })
+        assertEquals(404, get(island.ensureStarted() + "/__vitro/font/inter.ttf", capability = false).code)
+    }
+
     // ---- Reverse proxy ----
 
     @Test

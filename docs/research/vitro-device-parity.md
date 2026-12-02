@@ -1724,7 +1724,7 @@ Read off the strips and the dumps (**verified**):
 The plain dark and plain light islands match, because their opaque card hides the spill in HA too. Drawing these means an
 island that is transparent where its card is, composited over the native views under it. The note in `themeCss` says a
 GeckoView page can't do that (it is white where transparent), and this lane had no emulator to try it on. **Not fixed**:
-the cases stay in `device-known.json` with their issues. (The next section, "Spills over islands", draws the spill over the island instead.)
+the cases stay in `device-known.json` with their issues. (The section "Spills over islands" draws the spill over the island instead, and [the island's page paints it under its card](#island-cards-inter-in-the-page-and-the-spill-under-the-card-1349-1404-1406-1409-1161-1221-2026-12-02) since.)
 
 #### 4. `x-sections-tile-cardmod-light`: 6.1% against a 6% limit, with nothing to see
 
@@ -2028,6 +2028,10 @@ window for one surface.
 The island's own ink still lies *under* the spill here; in HA it lies over it. Where the two overlap (the tile's "Patio
 Heater" over the lock's "Front Door") both are the same light text, and the tile's translucent icon fill sits over the
 lock's green circle instead of under it. That is the part of the diff a device run can still show.
+
+(Superseded, 2026-12-02: drawn over the page, an opaque tile's fill hid the island's own text and icons. The spill is
+now given to the island's page, which paints it under its card:
+[Island cards: Inter in the page, and the spill under the card](#island-cards-inter-in-the-page-and-the-spill-under-the-card-1349-1404-1406-1409-1161-1221-2026-12-02).)
 
 What a review of the first version found, and what the replay does now (all **host-tested**, none run on a panel):
 
@@ -5187,3 +5191,176 @@ follows. They stay far inside their gates.
 `b001/{web,vitro}.json` and the sweep cases' in shard 11's `b047` (each text's `box` with its `slot`; HA's in CSS px,
 times 1.5). The ink rows came from a scratch script that counts, per strip row, the pixels with luma over 120 in a column
 range of each panel (the strips are 3 panels side by side, 526 px apart at w324).
+## Island cards: Inter in the page, and the spill under the card (#1349, #1404, #1406, #1409, #1161, #1221, 2026-12-02)
+
+### Question
+
+Ten island issues were open: #1296 (clock-weather-card), #1297 (mini-media-player), #1349 and #1406 (an island in a
+layout-card, with and without `card_mod`), #1404 and #1409 (an island in a Sections view, with and without `card_mod`),
+and #1161, #1221, #1222 and #1223 (Bubble Card). The reporter closes an issue only once every case it recorded draws as
+a match on a complete device run. Which cases still hold each one, and what do the most common of them have in common?
+
+### How we got here
+
+The issues' own records were the starting point: every `vitro-parity-state` block in each issue's body and comments,
+read with `gh issue view <n> --json body,comments`. A case recorded at `s1/<case>` stands for that case at every width.
+Then each of those cases was looked up in the reports of two runs, read as data: `exp/vitro`'s newest green run
+(46891349949, head `9c2a30787`) and batch 6's latest run (46917921912, head `1e915199b`, which holds everything on this
+branch's base but the island-icons lane). Both were downloaded whole (`gh run download <run> -n vitro-parity-<i>`,
+12 shards each). `report_issues.py`'s dry run on the green run gave the same picture in its "stays open" notes.
+
+| Issue | Held on the green run by | Held on batch 6's run by |
+|---|---|---|
+| #1161 | 13 cases unsettled (Vitro moved, or the island never drew) | `w150/s-bubble-button_type-custom`: shape SSIM 0.07, region Δ0.17 |
+| #1221 | the same case and `w150/s-bubble-rows-auto`, unsettled | `w150/s-bubble-button_type-custom` |
+| #1222 | `w150/s-bubble-card_type-climate`, unsettled | nothing: 8 of 8 match |
+| #1223 | `w150/bubble-card-button`, `w150/s-bubble-button_type-slider`, unsettled | nothing: 4 of 4 match |
+| #1296 | `clock-weather-card` at 150 and 498, unsettled | `w150/clock-weather-card`: shape SSIM -0.12 |
+| #1297 | `mini-media-player` at 150 and 498, unsettled | nothing: 2 of 2 match |
+| #1349 | `w150/x-layout-card-island-cardmod-glass`: ink 33.3%, SSIM 0.02 | the same |
+| #1406 | `w150/x-layout-card-island-plain-glass`: ink 15.8%, SSIM -0.09, region Δ0.20 | the same |
+| #1404 | `w150/x-sections-island-cardmod-dark` (ink 19.9%), `-glass` (46.1%), `-light` (46.4%) | the same |
+| #1409 | `w150/x-sections-island-plain-glass`: SSIM 0.11 | the same |
+
+Batch 6's held clocks settled every Bubble case but one, so seven cases hold the ten issues. The seven island-combo
+numbers are identical in the two runs, though the spill replay over islands (the section "Spills over islands") was
+already in both. Two causes cover six of the seven, read off the screenshots (`b119`, `b110`, `b120`, `b013`, `b001`,
+cropped with neighbors from each batch's `web.png` and `vitro.png`).
+
+#### 1. A Glass island drew Roboto: the page had no Inter
+
+The Glass cases (`b119`, slots 10 to 13) show the same picture: Vitro's island text is narrower than HA's. "Front Door
+Lock" spans about 151 device px in Vitro's strip and 162.5 in HA's (the web dump says 108.33 CSS px), "Locked"
+about 61 against 65.9,
+and "Front Door..." is cut one letter sooner. Everything to the island's right in a layout-card (the "Patio Heater" tile)
+sits 7 to 10 device px left of HA's, because layout-card sizes its first column by the island's min-content. That is
+the 7 px the section "Layout card and Sections cases" put down to Inter loading after the island measured itself, and it
+added a measure on `loadingdone`. The measure wasn't the problem. Inter never loaded at all (**read**, then
+**verified** below):
+
+- The Vitro Glass theme's body font is `"Google Sans", "Product Sans", Inter, system-ui, sans-serif`.
+- HA's page in the device run gets Inter from the parity extension (`content.js`: `new FontFace('Inter',
+  control + '/font/inter.ttf')`, served by `device.mjs` from core's `inter.ttf`), and Vitro's own cards draw the bundled
+  Inter (`VitroFonts`).
+- The island page is Vitro's own page on the island server. That server serves no font, and Android has no Inter, so
+  the page falls through to `system-ui`, which is Roboto.
+- In the dark and light themes both sides draw Roboto, which is why `-dark` and `-light` of the plain cases match.
+
+#### 2. A neighbor's spill went over the island's content: HA paints it under the card
+
+In `x-sections-island-cardmod-dark` (`b110`, slot 43) and `-light` (`b120`, slot 6), HA shows the layout-card tile
+that spills from the section on the left *under* the island's lock: the tile's yellow icon and "Patio Heater On" behind
+the lock's circle, name and button, all visible through the island's `ha-card { background: none }`. Vitro shows the
+tile alone. Its opaque card fill (the theme's card color) covers the lock's name, state, circle and button. The
+replay over the island draws the whole tile, fill included, after the island's page. The earlier section called the
+order a detail where two light texts overlap. With an opaque tile it hides the island's content: that is the ink
+19.9% and 46.4%.
+
+`s-bubble-button_type-custom` at 150 (`b013`, slot 45) is the same order from the other side. Zoomed 6× on the island's
+left edge: in HA the alarm panel's "Disarmed" chip (a native card's spill, from the section on the left) runs under the
+Bubble Card's pill, which is cut round it. In Vitro the chip stops at a rounded edge a few px outside the pill: the
+island page's opaque backdrop. The island got no replay at all, because Bubble Card's `ha-card` is transparent round
+its pill and Vitro reads the theme's opaque card color (`letsThrough()` 0, **read** from `WebIslandCardView`). The page knows its
+own card. Vitro doesn't.
+
+#### What this lane leaves
+
+`clock-weather-card` at 150 (`b001`, slot 37) has two differences. One is the clock card's "AM", which spills onto the
+island's left margin and comes from a native card, so the change below gives it to the page. The other is the island's
+own forecast column ("13°C", "11°C"), which HA draws past the card's right edge (no overflow clip on `ha-card`) and
+Vitro cuts at the island's bounds: the page is a surface the island's size. Drawing an island's own overflow needs a
+surface bigger than its card, with what lies under the margin painted in it. That isn't done here.
+
+The options weighed for 2, in the order of the earlier section's table:
+
+| Option | Verdict |
+|---|---|
+| A transparent page over the window | Still not possible: Gecko gives a top-level page an opaque backstop (the earlier section's G09). Not tried here, with no emulator |
+| The replay over the page, minus the island's content | Vitro has no pixels of the page to cut it with (`capturePixels` is asynchronous and costs a frame each time) |
+| The spill *into* the page, as a layer under its card | Done: the page then paints HA's order itself, whatever its card is (card_mod, Bubble's styles, the Glass fill) |
+
+### The fixes
+
+| Fix | Where | What it does |
+|---|---|---|
+| Inter for island pages | `VitroIslandServer` (`/__vitro/font/inter.ttf`, `fonts`), `VitroEngine` (core's `Inter.load`), `WebIslandCardView.INTER_FONT_FACE` | The page declares `@font-face { font-family: "Inter"; src: url("/__vitro/font/inter.ttf"); font-weight: 100 900 }`, as the extension declares it on HA's page; a font list without Inter never loads it |
+| The spill under the card | `IslandSpill` (`render`, `paint`, `between`), `WebIslandCardView` (`spillWanted`, `sendSpill`, `spillMessage`, the page's `#vitro-spill` and its `spill` message) | The earlier cards that reach the island are drawn into a bitmap the island's size and sent over the bridge as a PNG. The page lays it on a fixed box with `z-index: -1`, which is the body's first child: over the root's background and the view's backdrop (`html::before`), under every box of the card. Vitro no longer paints anything over the page |
+
+What changed in how the spill is chosen and kept:
+
+- The island's own card no longer gates it: the page paints its card over the spill, so a Bubble pill, a
+  `background: none` and the Glass fill each show what HA shows. The cards round the island that don't hold the
+  spilling card still count, by their fills (`between`). In HA they lie over the spill too. A card that holds both
+  (a stack with a tile before the island) doesn't.
+- It renders again when `check()`'s signature changes (places, sizes, alpha, culling, the fills between, the island's
+  size) or a card records itself again (`replayWatchers`). That happens at most every 100 ms (`MIN_GAP_MS`), and a bitmap
+  equal to the last one sent isn't sent again. A page that connects gets the spill as it is now. A page clears its layer
+  when its bridge opens, so a page handed over from an earlier build of the card drops that build's spill.
+- The card is drawn on a software canvas. Its elevation shadow isn't in that, and a card holding a surface (an island,
+  a camera) is still left out. A card that throws is reported once and left out for good, as before.
+- An island with no page connected holds no cards and renders nothing.
+
+### Tests
+
+Run in WSL Ubuntu 24.04 (`./gradlew :engine-vitro:testDebugUnitTest --tests … --max-workers=2`), on the base
+`6335496c3` with only the test files (one line using a new API taken out) and then with the fix:
+
+| Test | Checks | Base (**verified**) | With the fix |
+|---|---|---|---|
+| `IslandInterFontTest.theIslandPageDeclaresTheInterVitroBundles` | a Glass page's head holds an `@font-face` for Inter, weights 100 to 900, at the island server's `/__vitro/font/inter.ttf`, before the rule that sets the body's font | fails | passes |
+| `VitroIslandServerTest.interIsServedFromTheBundleForTheIslandsFontFace` | the path serves the bundled bytes as `font/ttf`, reads them once, 404 for any other name and on a server with no fonts, never proxied | doesn't compile (`fonts`) | passes |
+| `IslandSpillTest` (8 new) | the page is sent a PNG the island's size with the tile in it, and the window paints nothing over the page (#1404); an island Vitro reads as opaque still gets it (#1221); the Glass island gets it whole; a translucent card round the island halves it, an opaque one hides it, and a tile inside that card still shows; two tiles each at their own offset; a hidden tile takes the spill away; the page's layer is the body's first child with `z-index: -1` | 8 fail | pass |
+| `HardwareRedrawTest` (spill section, rewritten) | a relayout renders the spill again at the new offset and the island never records its display list for it; a tile's own redraw renders again but sends nothing when the pixels are the same; culled, faint and non-reaching cards aren't drawn; a page that connects late gets the spill; a card that throws is reported once | 5 fail | pass |
+
+Also run, all passing with the fix: `IslandConnectionBridgeTest`, `IslandSessionsTest`, `IslandOriginAndBridgeTest`,
+`IslandHassContractTest`, `IslandHeldClockTest`, `IslandViewportTest`, `LayoutCardMinContentTest`,
+`CardModAndOverlayTest` (184 tests in the 12 classes).
+
+**In desktop Gecko** (**verified**, Firefox 161 headless over WebDriver BiDi, `layout.css.devPixelsPerPx` 1.5): the
+island page `IslandPageDumpTest` writes with this branch was served with a stand-in island server, a fake bridge and a
+made-up card shaped like Mushroom's lock card (`ha-card` with `background: none`), with the Glass theme's font list:
+
+| Page | "Front Door Lock" (14 px, 500) | `document.fonts` |
+|---|---|---|
+| as served | 106.83 CSS px | `Inter: loaded`, one request for `/__vitro/font/inter.ttf` |
+| without the `@font-face` | 99.53 (the system's font) | none |
+
+Mushroom adds `letter-spacing: 0.1px` to its name. With 15 characters that is 1.5 px, so 106.83 + 1.5 = 108.33,
+HA's width in the device run's dump. With a `spill` message (a yellow box over the left 60% of the island), the
+screenshot shows the yellow under the card's translucent circle (olive where they meet), under "Front Door Lock" and
+"Locked" (white over yellow) and under the button's 5% fill, over the page's backdrop. That is HA's order. The probe is
+a scratch script, not kept (its parts are listed under "How to reproduce").
+
+### What a device would confirm
+
+- That the Glass cases' text and the layout-card's tile now sit where HA's do (`x-layout-card-island-*-glass`,
+  `x-sections-island-*-glass`) on GeckoView for Android. The page now loads the same file HA's page is given, and desktop
+  Gecko gives HA's width.
+- That the dark and light `x-sections-island-cardmod` islands show their lock over the tile, and that
+  `s-bubble-button_type-custom` shows the chip under the pill. Also, from the same change: `x-layout-card-tile-plain-dark`'s
+  "Patio Heater" weight (#1121, #1343), which the island hid, and the alarm chip's end in
+  `m-bubble-state-cover-closed-position` (#1311).
+- That a spill arriving after the page's first paint doesn't leave a capture between the two: the run's capture waits
+  for two equal screenshots, and the spill is sent within 100 ms of the frame that changed it.
+- That a card drawn on a software canvas looks as it does on the window. Any card with a hardware bitmap in it throws
+  there and is left out, once reported.
+- `clock-weather-card` at 150 stays different at its right edge (the island's own overflow) and may move from a
+  left-edge worst square to a right-edge one. #1296 stays open on it.
+- `device-known.json` is unchanged. The entries for these cases are dropped by `device.sh --update-known` after a run
+  that shows them matching, not before.
+
+### How to reproduce
+
+```sh
+# Which recorded case holds an issue, on a run's artifacts (one folder per shard):
+gh run download 46917921912 -n vitro-parity-11 -D s11     # and the other shards
+gh issue view 1404 --json body,comments                     # the vitro-parity-state blocks: the recorded cases
+python3 tools/vitro-parity/report_issues.py <folder of shards>   # dry run: why each issue stays open
+# The island page this branch serves, for a made-up card case (`card`, `resources`, `fixture`):
+./gradlew :engine-vitro:testDebugUnitTest --tests '*IslandPageDumpTest*' -PvitroIslandCase=<case.json>
+```
+
+The Firefox probe served that page at `/page`, `/__vitro/font/inter.ttf` from core's `inter.ttf`, and a WebSocket
+bridge sending `conn`, a `snapshot`, then a `spill` with a generated PNG. It measured the name's box with
+`getBoundingClientRect` after `document.fonts.ready`, ran once without the `@font-face` line, and took
+`browsingContext.captureScreenshot`.
