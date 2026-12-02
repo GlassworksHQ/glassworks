@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.parity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -318,7 +319,11 @@ class DeviceParityReportTest {
                 val unsettled = listOfNotNull(
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
                     "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
-                    "its island never drew".takeIf { flagged(vit, "undrawnIslands", vIdx) },
+                    "its island never drew".takeIf { undrawnIsland(vit, wIdx, vIdx) { wi, vi, inset ->
+                        // One flat fill where HA's card shows the same one (a Bubble Card with nothing in it but its
+                        // empty pill): the island drew what HA draws, so its capture is the card's look.
+                        sameFlatFill(flatFill(wpx, wb.width, wb.height, webPx(ws[wi]), inset), flatFill(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset))
+                    } },
                     // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
                     // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
                     "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
@@ -403,6 +408,33 @@ class DeviceParityReportTest {
     }
 
     /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
+    /**
+     * Whether one of [vIdx]'s islands never drew: DeviceParityRun flagged it (`undrawnIslands`, its inside still one flat
+     * fill after its wait), and [drewFlat] doesn't say the web's card it pairs with is that same flat fill inside.
+     */
+    private fun undrawnIsland(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewFlat: (wi: Int, vi: Int, inset: Int) -> Boolean): Boolean {
+        val a = vit.optJSONArray("undrawnIslands") ?: return false
+        val undrawn = (0 until a.length()).map { a.getInt(it) }.toSet()
+        val inset = (8 * vit.getJSONObject("screen").getDouble("density")).toInt()
+        return vIdx.withIndex().any { (n, vi) -> vi in undrawn && wIdx.getOrNull(n).let { wi -> wi == null || !drewFlat(wi, vi, inset) } }
+    }
+
+    /** The one color a slot's inside ([r] less [inset] on every side) is filled with, or null when it holds more (DeviceParityRun's `flat`). */
+    private fun flatFill(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Int? {
+        val x = r[0] + inset; val y = r[1] + inset; val rw = r[2] - 2 * inset; val rh = r[3] - 2 * inset
+        if (rw <= 0 || rh <= 0) return null
+        val x0 = x.coerceIn(0, w - 1); val y0 = y.coerceIn(0, h - 1)
+        val x1 = (x + rw).coerceIn(x0 + 1, w); val y1 = (y + rh).coerceIn(y0 + 1, h)
+        val first = px[y0 * w + x0]
+        for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (!near(px[yy * w + xx], first)) return null
+        return first
+    }
+
+    private fun sameFlatFill(a: Int?, b: Int?): Boolean = a != null && b != null && near(a, b)
+
+    private fun near(a: Int, b: Int): Boolean =
+        abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b)) <= 24
+
     private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */

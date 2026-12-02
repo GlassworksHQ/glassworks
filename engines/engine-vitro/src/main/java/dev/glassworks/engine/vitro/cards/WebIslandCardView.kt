@@ -1555,6 +1555,119 @@ function vitroSeedStorage(store, origin, seed) {
         }
 
         /**
+         * An island's page is as wide and tall as its card, and HA's page is the dashboard's window, so a viewport media
+         * query a card holds answers differently in each: Bubble Card 3.4.3's media player hides its volume button
+         * under `@media screen and (max-width: 160px)`, its next button under 206 px and its previous one under 250 px.
+         * In a 150 px card on a 720 px dashboard HA shows them all, and the island showed only play, its name in their
+         * place (device parity run, s-bubble-card_type-media-player at w150). [ISLAND_VIEWPORT_JS] has every viewport
+         * width and height query in the page (its style sheets, in every shadow root, and `matchMedia`) answer for the
+         * dashboard's window, [hostViewportScript]'s [widthCss] by [heightCss] CSS px, as HA's page answers it.
+         *
+         * Each `(min-width: …)`, `(max-width: …)`, `(width: …)` and its range forms (`(width <= 250px)`) in px, em or
+         * rem (em at the browser's 16 px, as a media query reads it) becomes a feature that is always true or always
+         * false, so the rest of the query (`screen and`, `not`, `,`) still decides. A sheet's rules are rewritten once
+         * each, when the sheet is made (`replaceSync`, `replace`, `insertRule`) or a `<style>` or `<link>` comes into the
+         * page or a shadow root. Other features (orientation, hover, prefers-color-scheme) are left as they are.
+         */
+        internal const val ISLAND_VIEWPORT_JS = """
+function vitroHostViewport(win, width, height) {
+  const YES = '(min-width: 0px)';
+  const NO = '(min-width: 100000000px)';
+  const px = (n, unit) => {
+    const v = parseFloat(n);
+    if (!isFinite(v)) return null;
+    const u = (unit || '').toLowerCase();
+    if (u === 'px' || (u === '' && v === 0)) return v;
+    if (u === 'em' || u === 'rem') return v * 16;
+    return null;
+  };
+  const size = (dim) => (dim.toLowerCase() === 'width' ? width : height);
+  const cmp = (a, op, b) => op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : op === '>=' ? a >= b : a === b;
+  const flip = { '<': '>', '<=': '>=', '>': '<', '>=': '<=', '=': '=' };
+  const LEN = '(-?[0-9.]+)(px|em|rem)?';
+  const fix = (text) => {
+    if (typeof text !== 'string' || !/(width|height)/i.test(text)) return text;
+    return text
+      // (min-width: 600px), (max-height: 30em), (width: 0)
+      .replace(new RegExp('\\(\\s*(min-|max-)?(width|height)\\s*:\\s*' + LEN + '\\s*\\)', 'gi'), (m, mm, dim, n, unit) => {
+        const v = px(n, unit);
+        if (v === null) return m;
+        const at = size(dim);
+        const ok = !mm ? at === v : mm.toLowerCase() === 'min-' ? at >= v : at <= v;
+        return ok ? YES : NO;
+      })
+      // (width <= 250px), (width > 30em)
+      .replace(new RegExp('\\(\\s*(width|height)\\s*(<=|>=|<|>|=)\\s*' + LEN + '\\s*\\)', 'gi'), (m, dim, op, n, unit) => {
+        const v = px(n, unit);
+        return v === null ? m : cmp(size(dim), op, v) ? YES : NO;
+      })
+      // (250px >= width)
+      .replace(new RegExp('\\(\\s*' + LEN + '\\s*(<=|>=|<|>|=)\\s*(width|height)\\s*\\)', 'gi'), (m, n, unit, op, dim) => {
+        const v = px(n, unit);
+        return v === null ? m : cmp(size(dim), flip[op], v) ? YES : NO;
+      })
+      // (100px < width <= 250px)
+      .replace(new RegExp('\\(\\s*' + LEN + '\\s*(<=|<|>=|>)\\s*(width|height)\\s*(<=|<|>=|>)\\s*' + LEN + '\\s*\\)', 'gi'), (m, n1, u1, op1, dim, op2, n2, u2) => {
+        const a = px(n1, u1), b = px(n2, u2);
+        if (a === null || b === null) return m;
+        const at = size(dim);
+        return cmp(at, flip[op1], a) && cmp(at, op2, b) ? YES : NO;
+      });
+  };
+  const seen = new WeakSet();
+  const fixRules = (rules) => {
+    if (!rules) return;
+    for (let i = 0; i < rules.length; i++) {
+      const r = rules[i];
+      if (r.media && r.cssRules !== undefined && !seen.has(r)) {
+        seen.add(r);
+        try { const t = r.media.mediaText; const f = fix(t); if (f !== t) r.media.mediaText = f; } catch (e) {}
+      }
+      if (r.cssRules) fixRules(r.cssRules);
+    }
+  };
+  const fixSheet = (sheet) => { try { if (sheet) fixRules(sheet.cssRules); } catch (e) { /* another origin's sheet */ } };
+  const fixIn = (root) => {
+    try {
+      for (const s of root.styleSheets || []) fixSheet(s);
+      for (const s of root.adoptedStyleSheets || []) fixSheet(s);
+      for (const l of root.querySelectorAll ? root.querySelectorAll('link[rel~="stylesheet"]') : []) {
+        if (!seen.has(l)) { seen.add(l); l.addEventListener('load', () => fixSheet(l.sheet)); }
+      }
+    } catch (e) {}
+  };
+  const P = win.CSSStyleSheet && win.CSSStyleSheet.prototype;
+  if (P) {
+    const replaceSync = P.replaceSync;
+    if (replaceSync) P.replaceSync = function (t) { const r = replaceSync.call(this, t); fixSheet(this); return r; };
+    const replace = P.replace;
+    if (replace) P.replace = function (t) { return replace.call(this, t).then((s) => { fixSheet(this); return s; }); };
+    const insertRule = P.insertRule;
+    if (insertRule) P.insertRule = function (rule, i) { const r = insertRule.apply(this, arguments); fixSheet(this); return r; };
+  }
+  const watch = (root) => {
+    fixIn(root);
+    try { new win.MutationObserver(() => fixIn(root)).observe(root, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+  };
+  const E = win.Element && win.Element.prototype;
+  if (E && E.attachShadow) {
+    const attach = E.attachShadow;
+    E.attachShadow = function () { const root = attach.apply(this, arguments); watch(root); return root; };
+  }
+  if (win.document) watch(win.document);
+  const mm = win.matchMedia;
+  if (mm) win.matchMedia = function (q) { return mm.call(win, fix(q)); };
+  return fix;
+}
+"""
+
+        /** The island's script that runs [ISLAND_VIEWPORT_JS] for the dashboard's window, before any other. */
+        internal fun hostViewportScript(widthCss: Float, heightCss: Float): String =
+            "<script>\n$ISLAND_VIEWPORT_JS\ntry { vitroHostViewport(window, ${cssNumber(widthCss)}, ${cssNumber(heightCss)}); } catch (e) {}\n</script>"
+
+        private fun cssNumber(v: Float): String = if (v.isFinite() && v > 0f) "%.3f".format(java.util.Locale.ROOT, v) else "0"
+
+        /**
          * The config an island hands its card: [raw], except for what the card reads from HA's page that an island
          * has no part of. Bubble Card 3.4.3 (`setLayout`) takes `card_layout`, else `large` when HA's page shows a view
          * other than masonry (it looks for `hui-sections-view` and the other views under `hui-root`), else `normal`; and
@@ -1643,6 +1756,7 @@ function vitroSeedStorage(store, origin, seed) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin">
+${hostViewportScript(ctx.context.resources.displayMetrics.widthPixels / ctx.dp, ctx.context.resources.displayMetrics.heightPixels / ctx.dp)}
 ${storageSeedScript(ctx)}
 <style id="vitro-theme">
 $themeCss</style>

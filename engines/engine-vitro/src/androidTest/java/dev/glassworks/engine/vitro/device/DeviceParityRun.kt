@@ -18,7 +18,9 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.ui.HoldsStill
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -141,6 +143,15 @@ class DeviceParityRun {
         val expect = batch.optInt("expect", -1)
         http("POST", "$control/begin", JSONObject().put("batch", id).put("engine", engine).toString().toByteArray())
         val t0 = SystemClock.elapsedRealtime()
+        // The screen's held clock (`now`, epoch ms, or 0: lib/batches.mjs heldClock): both sides read the fake's instant,
+        // which /begin above made the fake name for this screen. HA's page and Vitro's island pages hold their `Date`
+        // there before their first script (the parity extension's holdClock asks the fake), and Vitro's own cards read
+        // VitroClock. Their times then print the same text on every draw (a clock's seconds, a timer's time left, a
+        // playing media player's position), which a moving clock never gave two captures. Set (or cleared) for each
+        // Vitro screen, so no screen inherits the one before; the emulator's own clock is untouched and still pinned to
+        // the instant every 20 s (device.mjs).
+        val frozenAt = batch.optLong("now", 0L)
+        if (engine == "vitro") if (frozenAt > 0) VitroClock.freeze(frozenAt) else VitroClock.reset()
         val host = Host()
         val page: Page = onMain {
             activity.root.removeAllViews()
@@ -161,6 +172,9 @@ class DeviceParityRun {
                     (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
             onMain { page.load(url) }
             val density = activity.resources.displayMetrics.density
+            fun pinClock() {
+                runCatching { http("POST", "$control/clock", ByteArray(0)) }
+            }
 
             fun dump(freeze: Boolean): JSONObject? = when (engine) {
                 "web" -> webProbe(control, freeze)?.also { d ->
@@ -168,7 +182,9 @@ class DeviceParityRun {
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
                 }
-                else -> onMain { VitroDump.dump(page.view, density) }
+                // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
+                // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
+                else -> onMain { if (freeze) holdStill(page.view); VitroDump.dump(page.view, density) }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
             // When the render thread lags (CI's emulator, islands loading), a layout can change and the screen keep
@@ -269,7 +285,7 @@ class DeviceParityRun {
                 // The clock back to the fake's instant just before the capture: each side then shows the same minute (a
                 // clock card, "3 minutes ago", a graph's last hour), whatever its page took to settle. The pages redraw
                 // their time within a second.
-                runCatching { http("POST", "$control/clock", ByteArray(0)) }
+                pinClock()
                 SystemClock.sleep(1500)
                 val need = if (engine == "web") 2 else 1
                 val gap = if (engine == "web") 1000L else 400L
@@ -314,7 +330,7 @@ class DeviceParityRun {
             // capture above was paired with.
             var repinned: Bitmap? = null
             if (ready && pairDump != null) {
-                runCatching { http("POST", "$control/clock", ByteArray(0)) }
+                pinClock()
                 SystemClock.sleep(1500)
                 // A Vitro capture no frame ever followed: a layout pass asked of the whole window, and a longer wait for
                 // the frame it draws, before the capture is taken again on whatever layout there is then.
@@ -352,6 +368,13 @@ class DeviceParityRun {
             // still one flat fill: the report doesn't judge them (DeviceParityReportTest), as their capture is a moment.
             val moving = if (stable || older == null || prev == null) emptyList()
                 else slotRects.indices.filter { k -> val r = slotRects[k]; differs(older, prev, r[0], r[1], r[2], r[3]) }
+            // Where in each moving card the last two screenshots differ, for whoever looks for what never held still.
+            for (k in moving) {
+                val r = slotRects[k]
+                changedArea(older!!, prev!!, r[0], r[1], r[2], r[3])?.let { a ->
+                    Log.i(TAG, "$id $engine: slot $k moved within (${a[0] - r[0]}, ${a[1] - r[1]})–(${a[2] - r[0]}, ${a[3] - r[1]}) px of its ${r[2]}×${r[3]}")
+                }
+            }
             val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
                 val r = slotRects[k]; val inset = (8 * density).toInt()
                 finalDump.optJSONArray("slots")?.optJSONObject(k)?.optBoolean("island") == true &&
@@ -378,6 +401,7 @@ class DeviceParityRun {
                 activity.root.removeAllViews()
                 page.close()
             }
+            VitroClock.reset()
         }
     }
 
@@ -429,6 +453,18 @@ class DeviceParityRun {
         val x1 = (x + w).coerceIn(x0 + 1, a.width); val y1 = (y + h).coerceIn(y0 + 1, a.height)
         for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (a.getPixel(xx, yy) != b.getPixel(xx, yy)) return true
         return false
+    }
+
+    /** The bounds (screen px: left, top, right, bottom) of the pixels that differ between [a] and [b] inside a rect, or null. */
+    private fun changedArea(a: Bitmap, b: Bitmap, x: Int, y: Int, w: Int, h: Int): IntArray? {
+        if (a.width != b.width || a.height != b.height) return null
+        val x0 = x.coerceIn(0, a.width - 1); val y0 = y.coerceIn(0, a.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, a.width); val y1 = (y + h).coerceIn(y0 + 1, a.height)
+        var l = Int.MAX_VALUE; var t = Int.MAX_VALUE; var r = -1; var bt = -1
+        for (yy in y0 until y1) for (xx in x0 until x1) if (a.getPixel(xx, yy) != b.getPixel(xx, yy)) {
+            l = minOf(l, xx); t = minOf(t, yy); r = maxOf(r, xx + 1); bt = maxOf(bt, yy + 1)
+        }
+        return if (r < 0) null else intArrayOf(l, t, r, bt)
     }
 
     /**
@@ -544,6 +580,12 @@ class DeviceParityRun {
         var hash = 1125899906842597L
         for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) hash = 31 * hash + b.getPixel(xx, yy)
         return hash xor (x0.toLong() shl 48) xor (y0.toLong() shl 24)
+    }
+
+    /** Every [HoldsStill] view under [v] put back at the start of its animation, and held there (main thread). */
+    private fun holdStill(v: android.view.View) {
+        if (v is HoldsStill) v.holdStill()
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) holdStill(v.getChildAt(i))
     }
 
     /** Whether a rect of [b] is one flat fill: every sample within a few levels of the first (a page not drawn yet). */

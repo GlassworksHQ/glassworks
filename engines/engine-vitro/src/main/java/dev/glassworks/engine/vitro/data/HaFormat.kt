@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.VitroClock
 import java.math.BigDecimal
 import java.util.Calendar
 import java.util.TimeZone
@@ -226,7 +227,7 @@ object HaFormat {
     fun formatDateTimeNumeric(ms: Long, locale: FrontendLocale = HaLocale.current) = "${formatDateNumeric(ms, locale)}, ${formatTime(ms, locale)}"
 
     /** `formatShortDateTimeWithConditionalYear`: no year within this year (the browser's clock and zone). */
-    fun formatShortDateTimeWithConditionalYear(ms: Long, nowMs: Long = System.currentTimeMillis(), locale: FrontendLocale = HaLocale.current): String {
+    fun formatShortDateTimeWithConditionalYear(ms: Long, nowMs: Long = VitroClock.now(), locale: FrontendLocale = HaLocale.current): String {
         val zone = HaLocale.deviceTimeZone()
         val y = Calendar.getInstance(zone).apply { timeInMillis = ms }.get(Calendar.YEAR)
         val now = Calendar.getInstance(zone).apply { timeInMillis = nowMs }.get(Calendar.YEAR)

@@ -9,10 +9,29 @@ import { runInContext, createContext } from 'node:vm';
 
 const SOURCE = readFileSync(fileURLToPath(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url)), 'utf8');
 
+/**
+ * A stub of the page's XMLHttpRequest: the fake Home Assistant's answer to `GET /api/vitro-parity/held` is [held] (an
+ * instant, `{}` for none, or 'fail' for no fake at all), and [asked] records each request (its URL and whether it was
+ * synchronous).
+ */
+function heldXhr(held, asked) {
+  return class {
+    open(method, url, async) { this.req = { method, url, sync: async === false }; }
+    send() {
+      asked.push(this.req);
+      if (held === 'fail') throw new Error('no network');
+      this.status = 200;
+      this.responseText = JSON.stringify(typeof held === 'number' ? { now: held } : (held ?? {}));
+    }
+  };
+}
+
 /** Runs the content script on a stub page and returns what the page-world boot did. */
-function boot({ control = 'http://127.0.0.1:18444' } = {}) {
+function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname = '/' } = {}) {
   const faces = [];
   const loads = [];
+  const asked = [];
+  const injected = [];
   const storage = new Map();
   const origin = 'http://127.0.0.1:8123';
   class FontFace {
@@ -23,27 +42,33 @@ function boot({ control = 'http://127.0.0.1:18444' } = {}) {
   const stored = {};
   const context = createContext({
     window, FontFace,
-    // The extension's storage, which content.js reads and writes; never rejects here.
+    // The extension's storage (the run's control server, for the island pages); never rejects here.
     browser: { storage: { local: {
       set: (v) => { Object.assign(stored, v); return Promise.resolve(); },
       get: () => Promise.resolve({ ...stored }),
-    } } }, URLSearchParams, JSON, Date, Promise, String, Object, Array, Map, Set, Math, console,
-    location: { hostname: '127.0.0.1', origin, search: `?gw_dark=1&gw_control=${encodeURIComponent(control)}`, href: origin + '/' },
+    } } }, URLSearchParams, JSON, Date, Promise, String, Object, Array, Map, Set, Math, Number, Reflect, console,
+    XMLHttpRequest: heldXhr(held, asked),
+    location: { hostname: '127.0.0.1', origin, pathname, href: origin + pathname,
+      search: pathname.includes('/__vitro/island/') ? '' : `?gw_dark=1&gw_control=${encodeURIComponent(control)}` },
     sessionStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     // The page's timers and requests never run here: the boot only sets them up.
     setInterval: () => 0, fetch: () => Promise.reject(new Error('no network')), performance: { now: () => 0 },
+    requestAnimationFrame: () => 0,
     document: {
       fonts: { add: (f) => faces.includes(f) || faces.push(f) },
       querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ remove() {} }),
-      head: { appendChild(el) { runInContext(el.textContent, context); } },
+      head: { appendChild(el) { injected.push(el.textContent); runInContext(el.textContent, context); } },
     },
   });
   window.top = window;
   context.window = window;
   runInContext(SOURCE, context);
-  return { faces, loads, origin };
+  return { faces, loads, origin, context, stored, asked, injected };
 }
+
+/** What the stub page's own code gets from [expr], after the boot. */
+const inPage = (context, expr) => runInContext(expr, context);
 
 test('the page gets HA\'s Roboto faces loaded before HA draws, with the sources HA\'s own faces have', () => {
   const { faces, loads, origin } = boot();
@@ -66,4 +91,77 @@ test('Inter still comes from the control server', () => {
   const inter = faces.find((f) => f.family === 'Inter');
   assert.ok(inter && inter.source.startsWith('url(http://127.0.0.1:18444/font/inter.ttf)'));
   assert.equal(inter.descriptors.weight, '100 900');
+});
+
+// The held clock. The fake's instant of home.json (10:08 in its zone) is what the run holds; any made-up one does here.
+const AT = Date.UTC(2026, 10, 12, 15, 8, 20, 250);
+
+test("the page asks the fake for the screen's instant once, synchronously, before anything else it injects", () => {
+  const { asked, injected } = boot({ held: AT });
+  assert.deepEqual(asked, [{ method: 'GET', url: '/api/vitro-parity/held', sync: true }]);
+  // The clock is the first script the page gets: HA's own code, and the boot's, find Date already held.
+  assert.match(injected[0], /vitro-parity\/held/);
+});
+
+test("with an instant the page's wall clock reads it: new Date(), Date.now() and Date()", () => {
+  const { context } = boot({ held: AT });
+  assert.equal(inPage(context, 'Date.now()'), AT);
+  assert.equal(inPage(context, 'new Date().getTime()'), AT);
+  assert.equal(inPage(context, 'new Date().toISOString()'), '2026-11-12T15:08:20.250Z');
+  assert.equal(inPage(context, 'Date()'), new Date(AT).toString());
+  // HA's timerTimeRemaining: finishes_at minus new Date().getTime(), and so every draw of the timer reads the same.
+  const left = (finishes) => inPage(context, `Math.max((new Date(${JSON.stringify(finishes)}).getTime() - new Date().getTime()) / 1000, 0)`);
+  assert.equal(left('2026-11-12T15:21:00.000Z'), 760 - 0.25);
+  assert.equal(left('2026-11-12T15:21:00.000Z'), 760 - 0.25);
+  // A playing media player's position: media_position plus the seconds since media_position_updated_at (HA's
+  // getCurrentProgress), the same on every draw.
+  const pos = () => inPage(context, `92 + (Date.now() - new Date('2026-11-12T15:07:20.250Z').getTime()) / 1000`);
+  assert.equal(pos(), 152);
+  assert.equal(pos(), 152);
+});
+
+test('the held clock moves with nothing: not with real time passing, not between draws', async () => {
+  const { context } = boot({ held: AT });
+  const a = inPage(context, 'Date.now()');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(inPage(context, 'Date.now()'), a);
+  assert.equal(inPage(context, 'new Date().getSeconds() + ":" + new Date().getMinutes()'), inPage(context, 'new Date().getSeconds() + ":" + new Date().getMinutes()'));
+});
+
+test('only the wall clock is held: dates with arguments, parse, UTC, subclasses and performance.now() are the real ones', () => {
+  const { context } = boot({ held: AT });
+  assert.equal(inPage(context, 'new Date(0).getTime()'), 0);
+  assert.equal(inPage(context, 'new Date(2026, 0, 2, 3, 4, 5).getFullYear()'), 2026);
+  assert.equal(inPage(context, 'new Date("2020-01-01T00:00:00Z").getTime()'), Date.UTC(2020, 0, 1));
+  assert.equal(inPage(context, 'Date.parse("2020-01-01T00:00:00Z")'), Date.UTC(2020, 0, 1));
+  assert.equal(inPage(context, 'Date.UTC(2020, 0, 1)'), Date.UTC(2020, 0, 1));
+  assert.equal(inPage(context, 'new Date() instanceof Date && new Date(5) instanceof Date'), true);
+  assert.equal(inPage(context, 'Date.name'), 'Date');
+  // A library's own Date subclass keeps its prototype and reads the held instant too.
+  assert.equal(inPage(context, 'class D extends Date { tag() { return "d"; } }; const d = new D(); d.tag() + d.getTime()'), 'd' + AT);
+  // The animation clock and the timers aren't touched: performance.now() is the stub page's own.
+  assert.equal(inPage(context, 'performance.now()'), 0);
+  assert.equal(inPage(context, 'typeof setInterval'), 'function');
+});
+
+test('with no instant for the screen, a bad one, or no fake to ask, the clock is the real one', () => {
+  for (const held of [undefined, {}, { now: 0 }, { now: 'x' }, 'fail']) {
+    const { context } = boot({ held });
+    assert.notEqual(inPage(context, 'Date.now()'), AT, JSON.stringify(held));
+    assert.ok(Math.abs(inPage(context, 'Date.now()') - Date.now()) < 5000, JSON.stringify(held));
+  }
+});
+
+test("an island page (Vitro's own server, no query) asks through its capability path and holds the same instant", () => {
+  const { context, asked, injected } = boot({ held: AT, pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123' });
+  assert.deepEqual(asked, [{ method: 'GET', url: '/0123456789abcdef0123456789abcdef/api/vitro-parity/held', sync: true }]);
+  assert.equal(runInContext('Date.now()', context), AT);
+  assert.equal(runInContext('new Date().getTime()', context), AT);
+  // And it holds its animations still before every frame, as the capture's probe does on HA's page.
+  assert.ok(injected.some((src) => /iterations === Infinity/.test(src) && /requestAnimationFrame/.test(src)));
+});
+
+test("HA's page holds no animation loop of its own: the capture's probe stills it", () => {
+  const { injected } = boot({ held: AT });
+  assert.ok(!injected.some((src) => /iterations === Infinity/.test(src)));
 });

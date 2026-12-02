@@ -1,9 +1,9 @@
 {
- "title": "Heading with an action, and badges with their own color, content and parts shown",
+ "title": "Heading with an action, and badges with their own color, content and parts shown; the timer is paused so its time holds still",
  "expect": {
   "light.hallway_ceiling_ring": "on",
   "climate.living_room": "heat",
-  "timer.laundry": "active",
+  "timer.laundry": "paused",
   "update.kitchen_speaker_firmware": "on"
  },
  "card": {
@@ -96,12 +96,11 @@
     }
    },
    "timer.laundry": {
-    "state": "active",
+    "state": "paused",
     "last_changed": "-17m26s",
     "attributes": {
      "duration": "0:30:00",
-     "remaining": "0:30:00",
-     "finishes_at": "@+12m34s",
+     "remaining": "0:12:34",
      "editable": true,
      "friendly_name": "Laundry",
      "icon": "mdi:washing-machine"

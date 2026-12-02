@@ -7,7 +7,11 @@
   "forecast_rows": 5,
   "locale": "en-US",
   "time_format": 24,
-  "animated_icons": false
+  "sections": {
+   "header": {
+    "animated_icons": false
+   }
+  }
  },
  "fixture": {
   "states": {

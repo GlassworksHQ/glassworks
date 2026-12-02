@@ -144,6 +144,20 @@ export function profileLanguage(fixture, home) {
   return null;
 }
 
+/**
+ * Whether the device run holds both sides' clocks still at the fake's instant for [c]: every case, unless it says
+ * `"freeze_clock": false`. HA's page and Vitro's island pages get a `Date` that reads the instant from before their first
+ * script, and Vitro's own cards read it from VitroClock (device.mjs, DeviceParityRun). Anything that shows the time then
+ * prints the same text on every draw: a clock's digits and seconds, a timer's time left, "5 minutes ago", a graph's time
+ * axis and a playing media player's position (`media_position` plus the time since `media_position_updated_at`). Held
+ * for clock and timer cases only, the media control cards and the home views kept moving between screenshots on both
+ * sides; held for all, nothing that had held still before moved, and those did too (docs/research/vitro-device-parity.md,
+ * "One held clock"). A case that says `false` gets a screen of its own kind, on the emulator's clock.
+ */
+export function holdsClock(c) {
+  return c.freeze_clock !== false;
+}
+
 /** What must be equal for two cases to share a screen. */
 export function batchKey(c) {
   if (c.view_config) return `view:${c.id}`;
@@ -153,6 +167,8 @@ export function batchKey(c) {
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
     // A transition's screen pushes a change after its first draw: a static case must never be on it.
     ...(c.transition ? { transition: true } : {}),
+    // A case that keeps the emulator's running clock shares a screen only with others that do (holdsClock).
+    ...(!holdsClock(c) ? { live_clock: true } : {}),
   });
 }
 
@@ -253,7 +269,8 @@ export function aliasTransitions(cases) {
 export const changedEntities = (c) => new Set(Object.keys(c.transition?.states || {}));
 
 /**
- * The batches: [{id, key, cases: [id], fixture, view, height, transition?}], in a stable order. A transition batch's
+ * The batches: [{id, key, cases: [id], fixture, view, height, transition?, live_clock?}], in a stable order (`live_clock`:
+ * this screen's clocks run, where every other screen's stand at the fake's instant, [holdsClock]). A transition batch's
  * `transition` is its cases' changes merged, entity id to its new state (null: removed), for the run to push after
  * the screen drew its states before. [heightOf](case) is the CSS height
  * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen and
@@ -309,7 +326,8 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
-    return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}) };
+    return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
+      ...(!holdsClock(first) ? { live_clock: true } : {}) };
   });
 }
 

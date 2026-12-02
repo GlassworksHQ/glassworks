@@ -2281,9 +2281,9 @@ for Gecko-cut text has no evidence behind it here, so it isn't done.
   on the data first (the web's screenshots, the same runs with a content-area box about Vitro's center): it failed 24 more weight
   checks than it passed, mostly calendar day numbers, because the center isn't the baseline. It needs Vitro's baseline in the
   dump, so only the web's short line boxes were changed, where the two clearly disagree.
-- **`heading-badges-options` stays *unsettled* at w498 and w672**: the laundry timer counts down, so "12:31" (web) and "12:32"
-  (Vitro) are a second apart between the two captures. That is the corpus's fixture, not Vitro: a paused timer would fix it, and
-  the references would have to be captured again.
+- **`heading-badges-options` was *unsettled* at w498 and w672** (and moving at w150): the laundry timer counted down, so "12:31" (web)
+  and "12:32" (Vitro) were a second apart between the two captures. That was the corpus's fixture, not Vitro. See
+  [Fixtures that read the clock](#fixtures-that-read-the-clock-2026-12-02) for the fix and for the other cases that read the clock.
 - **Nothing here ran on a device.** The weather clip, the fade, the kerning and the Markdown size were verified on the host's
   native graphics (Robolectric's Roboto and Inter). How far the kerning and the fade match the emulator's GeckoView (the dots'
   exact place, the fade's easing) is **untested** until the next device run.
@@ -2296,6 +2296,57 @@ for Gecko-cut text has no evidence behind it here, so it isn't done.
   faded last column, and none with room; the Markdown run's 22.5 px span.
 - `devicepage.e2e.test.mjs`: the clock digits' box is the line box about the content area's center, and the other line heights
   keep theirs (`GW_VITRO_DEVICEPAGE_E2E=1`, Chrome).
+
+## Fixtures that read the clock (2026-12-02)
+
+### Question
+
+Run 46832386994 left `heading-badges-options` (#1173) unsettled at w150, w498 and w672. The device run captures HA's page and
+Vitro a few seconds apart on an emulator whose clock is set back to the fake's instant every 20 s (`device.mjs`), so anything
+that shows a running clock moves between the two captures. Which corpus cases do that, and which of them are the fixture's doing?
+
+### How we got here
+
+The case's timer badge is the only text that differs ("12:31" on the web, "12:32" in Vitro, no other text problem at w498 and
+w672). A running timer's time left is `finishes_at` minus the device's clock, to the second, so the two sides can't agree
+unless both capture inside the same second. Pinning `finishes_at` to the fixed instant doesn't help: the instant is fixed, the
+emulator's clock isn't (it runs up to 20 s between resets). A **paused** timer has no `finishes_at` (core's `Timer.async_pause`
+clears `_end` and keeps `remaining`), so HA's `timerTimeRemaining` and Vitro's `HaStateDisplay.timerRemaining` both read the
+`remaining` attribute and print "12:34 (Paused)" whatever second it is. The badge still shows the time, and its option
+(`show_icon: false`) is unchanged, so the case still tests what it was for.
+
+To find the other cases, the 12 shards' `report.json` were read for every non-match whose text problems mention a digit, a
+relative word or a time, and the web side's text for "ago", "In n", "Today" and clock digits was listed per batch.
+
+### Findings
+
+| Case | What reads the clock | Run 46832386994 | Fixed? |
+|---|---|---|---|
+| `heading-badges-options` | `timer.laundry` active, its time left counts down | unsettled w150, w498, w672 (the web moved) | **Yes**: the timer is paused, `remaining: 0:12:34`, no `finishes_at`; references recaptured |
+| `tile-timer` | The same active timer, shown as the tile's state ("12:31" web, "12:29/12:30" Vitro) | unsettled at all four widths | **No**: the case is the countdown, so it needs an active timer, and no fixture value holds the time still. `tile-timer-paused` already covers the paused look and the time format. It needs the run to hold the emulator's clock still (a `device.mjs` change), or a case that is allowed to be unsettled |
+| `s-clock-show_seconds-true` | The clock card's seconds ("03" web, "02" Vitro) | unsettled at all four widths | **No**: a clock reads the clock by design; same remedy as above |
+| `clock-date` (w150), `locale-fr-clock` | The clock card's digits and date | unsettled (w150; all four widths for the French clock) | **No**, and not a fixture problem: the two sides cut the text differently ("10" against "0", "AM" missing; "eudi 12 nov" against "2 novembre 2"), and each moved on both sides. The time shown holds at 10:08 inside the 20 s window |
+| `tile-timer-finishes-at`, `ha2611-tile-timer-finishes-at` | An active timer, shown as its finish *date and time* | match at every width | Nothing to fix: the finish time is a fixed date |
+| Relative times ("5 min. ago", "35 minutes ago", "3 hours ago") in `entities-timestamp`, `alert*`, the Mushroom `last-changed` and `last-updated` sweeps, `tile-*-relative` | `last_changed`, a whole number of minutes or hours before the instant | match; the ones *open* (`alert-clear`, `s-alert-vertical-true`, `entities-timestamp` w150) differ in how the line is cut or wrapped, not in the time | Nothing to fix. **Read** (not run): HA rounds a relative time to the nearest unit, so a drift of up to 20 s flips one only if a fixture's seconds sit near the half-minute; the corpus's are whole minutes and hours |
+| Bubble Card relative times (`t-bubble-*`, `m-bubble-*`, `s-bubble-*`: "text: 1") | `last_changed` | unsettled w150 | Left to the Bubble Card lane |
+| `sun`, next dawn, `relative_time` templates | `home.json`'s fixed instant, resolved by the fake (`"@D+1 14:30"`) | match | Nothing to fix |
+
+### What it rules out and what's left
+
+- **Pinning `finishes_at`** can't settle an active timer on the device: the clock is only held within 20 s.
+- **Nothing here ran on a device.** The paused badge is wider than the active one by " (Paused)", so w150 and w324 (already
+  *open* with `pending` text-cut and text-extra entries in `device-known.json`) will cut it at another letter. The next run
+  decides whether those entries still describe it. The three references were recaptured on a Linux WSL host whose Chromium draws
+  Roboto text about 3% wider than the committed references' host (an untouched case, `tile-timer-paused`, came out the same
+  way: 32.2 to 33.41 and 86.67 to 88.61 CSS px), so their texts' widths read a little different from their neighbors'.
+- `tile-timer` and `s-clock-show_seconds-true` stayed unsettled until the harness held both sides' clocks still for the
+  capture, which isn't a fixture change: see [Frozen clocks](#frozen-clocks-for-the-cases-that-read-the-clock-2026-12-02).
+
+### Tests
+
+- `test_fakehome.py`: `heading-badges-options`' timer is paused with `remaining: 0:12:34`, no `finishes_at`, and `expect` says
+  paused; the badge keeps `show_icon: false`; and no other case may hold an active timer except the three above, so the next
+  one that counts down fails here instead of showing up as unsettled in a device run.
 
 ## Merging the near-closed and text-widths lanes onto batch 6 (2026-12-02)
 
@@ -2763,6 +2814,416 @@ with the adapted alert test) pass in Chrome on Windows. **Untested on a device**
 `device-known.json` were each measured on a base that didn't have the other lane's change, and the ones that rest on the
 alarm lane's `RowButtonText` (`w150/entities-buttons`) are now carried by `ButtonStrip`, so the next full exp/vitro run
 is the one that says whether they hold together.
+## Frozen clocks for the cases that read the clock (2026-12-02)
+
+### Question
+
+`tile-timer` (an active timer counting down) and `s-clock-show_seconds-true` (a clock with seconds) never settle on the device:
+the clock moves between the captures of HA's page and Vitro, which keeps their issues open. The fixture can't hold a countdown
+still. Can the run give both sides the same frozen instant for such a case, without Vitro's production behavior changing?
+
+### How we got here
+
+The run already sets the emulator's clock to the fake's instant (`home.json`'s `now`, 10:08:00) before each engine draws, and
+every 20 s. That keeps every *minute* the same, but a case that prints seconds or counts down changes every second, and each
+engine takes its captures seconds apart. Three ideas:
+
+1. **Stop the emulator's clock.** There is no way to: `date -u` sets it, and Android's time keeps running. Setting it every
+   second from adb costs a round trip per second, still gets the second wrong by up to the round trip, and moves the clock
+   backwards under everything else the system times. Rejected.
+2. **Freeze only what the two sides read.** HA reads time in JavaScript, Vitro in Kotlin. Replacing what each reads, and
+   leaving the system clock alone, can't confuse anything outside the two. This is what the run does.
+3. **Freeze every case.** The simplest, and wrong: HA's code isn't written for a `Date` that never moves (a loop that waits
+   on `Date.now()` would not end), and most cases don't show the time. Only cases that read the clock are frozen.
+
+*Time sources, HA's side* (frontend 20261125.1's source, **read** in `~/.cache/glassworks-perf/src/home-assistant__frontend-20261125.1`):
+
+| Text | Code | Reads |
+|---|---|---|
+| A timer's time left (tile, entity row, badge) | `data/timer.ts` `timerTimeRemaining` (`finishes_at` minus now); `TimerRemainingTimeController` re-renders every 1 s | `new Date().getTime()` |
+| The clock card's digits, seconds and date | `hui-clock-card-digital.ts` `_tick` (1 s), `hui-clock-card-analog.ts` `_updateDate` | `new Date()` |
+| "5 minutes ago" | `hui-timestamp-display.ts`, `common/datetime/relative_time.ts` | `new Date()` |
+| A graph's time axis | `hui-graph-header-footer.ts` and others | `Date.now()` |
+
+None reads `performance.now()` for the text, and each re-renders on a timer to the same text once `Date` is fixed, so only
+`Date` needs freezing. The `setInterval` stays, and so do animation frames.
+
+*Time sources, Vitro's side* (**read**, `engines/engine-vitro/src/main`): there was an injectable clock,
+`VitroCardContext.now`, which the timer (`TimestampText`, `HaStateDisplay.timerDisplay`), the relative times, the graphs and
+the date card already read, but its default was `System::currentTimeMillis`, and about nine other places read the system clock
+on their own: the clock card (`Date()`), `EntityStore.relativeLastChanged`, `HaFormat.formatShortDateTimeWithConditionalYear`,
+`mediaProgressFraction`, the graph's own `now`, `LovelaceModel` (time conditions and the weekday), `VitroView`'s periodic
+visibility check, `HaDashboardClient.fetchHistory` and the date text of a `time` state. Not wall-clock time of day and left
+alone: `SystemClock.uptimeMillis()` and `elapsedRealtime()` (marquees, spinners, camera timeouts, caches) and the
+`Choreographer`.
+
+### The seam
+
+`VitroClock` (`engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/VitroClock.kt`): an `internal object` whose `now()`
+is the system clock unless `freeze(epochMs)` was called. The defaults above now read it, so a card that isn't given a `now` of
+its own (every card in the app) reads the same value, and an app never freezes it: `freeze` and `reset` are `internal`, used by
+the engine's tests and its androidTest. In production `VitroClock.now()` is `System.currentTimeMillis()` plus a volatile read,
+so nothing changes. `DeviceParityRun` freezes it before it opens Vitro's page for a screen and resets it when the screen ends
+(and at the start of every Vitro screen, so none inherits another's).
+
+### What the extension freezes
+
+For a screen with a `gw_now` in the URL the extension injects, before HA's code runs, a `Date` that returns the instant for
+`Date.now()` and `new Date()` (and `Date()` as a string). `new Date(x)` with arguments, `Date.parse`, `Date.UTC`, `instanceof`
+and the prototype are the real ones, so every date HA computes from a state is unchanged; `performance.now()`, timers,
+`requestAnimationFrame` and CSS animations still run, so the page settles and redraws as usual. Vitro's island pages (its own
+server, same extension) take the instant from the extension's storage, which HA's page of the screen wrote: HA's page opens
+first. `Intl` formatters called without a date read the engine's own clock; HA always passes one.
+
+### Which cases settle
+
+`freezesClock` (`lib/batches.mjs`) picks them: a clock card (any style, also in a stack or a view), a fixture with an active
+timer, and `"freeze_clock": true`. Those are `tile-timer`, `tile-timer-finishes-at`, `ha2611-tile-timer-finishes-at`, `clock`,
+`clock-date`, `locale-fr-clock` and the `s-clock-*` sweep cases (`s-clock-show_seconds-true` among them). Their texts now read
+10:08:00 on both sides and a timer shows its fixture's time left, exactly. A frozen case only shares a screen with frozen cases
+(it is part of the batch key), so every other screen keeps the emulator's clock. `tile-timer`'s fixture is unchanged.
+
+**The 20 s reset stays.** It still serves every screen that isn't frozen (relative times in minutes, graph windows, the sun),
+which are the great majority, and it keeps the *emulator's* clock near the fake's instant for what the system itself reads. A
+frozen screen simply stops depending on it.
+
+### What it rules out and what's left
+
+- **Not frozen**: `performance.now()`, `Intl` calls with no date, and the Bubble Card's relative times (`t-bubble-*`,
+  `m-bubble-*`, `s-bubble-*`, unsettled at w150: Bubble's own lane). They read `last_changed` against the clock, so they could be
+  listed with `"freeze_clock": true` once that lane wants to try it.
+- **Nothing here ran on a device** (no emulator was started for this lane). The Kotlin and the extension are covered by host and
+  Node tests, and `:engine-vitro:compileDebugAndroidTestKotlin` compiles `DeviceParityRun`'s changes. Unconfirmed until a run:
+  that GeckoView's content script runs the freeze before HA's first `new Date()` (it runs at `document_start`, as the font and
+  token set-up does), that the analog clock's hands then agree to the pixel, that the island pages' storage hand-off beats their
+  first script, and that the frozen screens stay within their budget.
+- `tile-timer` and `s-clock-show_seconds-true` should now settle at all four widths; whether they *match* is another question
+  (their open text and shape entries in `device-known.json` stay until a run's `--prune-known` drops them).
+
+### Tests
+
+- `VitroClockTest` (host, Robolectric): the clock follows the system until frozen; a timer tile given no `now` shows "12:31" at
+  the frozen instant, still after 7 s of idle looper time, and "11:31" once the seam moves; `HaStateDisplay` timer text; a clock
+  with seconds shows "37" through six ticks and moves with the seam.
+- `parity-extension.test.mjs`: with `gw_now` the page's `Date.now()`, `new Date()` and `Date()` are the instant and stay put;
+  dates with arguments, `Date.parse`, `Date.UTC`, `instanceof` and `performance.now()` are the real ones; nothing is frozen
+  without it (empty, 0 or garbage); the instant reaches an island page. The stub page also lacked `browser`, which made two of
+  the three existing tests there fail at HEAD (**verified** 2026-12-02): fixed.
+- `batches.test.mjs`: which cases freeze, that a screen is all frozen or none, a view that reads the clock, and the corpus's own
+  cases.
+
+## Cards that never held still (2026-12-02)
+
+### Question
+
+Nine "Vitro parity" issues stayed open mostly because their cases came out *unsettled* in the last full `exp/vitro`
+run (46804049500 on 68b4b516f). Among them were 26 Bubble Card cases in the text weight family (#1109), six Bubble
+Card islands (#1161, #1221, #1223), clock-weather-card (#1296), mini-media-player (#1297), a live camera (#1275) and
+two whole views (#1254, #1293). An unsettled card is never judged, and the reporter closes an issue only when every
+case of it matches. So the question was why each one never held still, and whether the capture or Vitro was at fault.
+
+### How we got here
+
+"Unsettled" has three causes in `DeviceParityReportTest`. The card differed between the run's last two screenshots on
+either side (`moving`, from `DeviceParityRun`'s 16 rounds), its island still showed one flat fill after 40 s
+(`undrawnIslands`), or its case shows a live camera. The run's artifacts told the cases apart.
+
+- **The Bubble Card names moved in Vitro only.** At w150, "Kitchen Pendant" and "Living Room Temperature" are wider
+  than the name's box, so Bubble scrolls them in a marquee. On HA's page that is an endless CSS animation
+  (`bubble-scroll` in Bubble's `text-scrolling.js`), and the capture probe's `freeze` cancels it, which leaves the
+  name at its start. Vitro's `BubbleTextLine` draws the same marquee itself, frame after frame, and nothing stopped
+  it. The strips showed it plainly: the web's name at its start, Vitro's half a loop on ("lant | Kitche").
+- **The Bubble Card islands moved in Vitro only.** These were the same marquee in an island's own GeckoView page,
+  which the web probe never reaches.
+- **The playing media players moved on both sides.** That covers the media control cards at w498 and w672, the media
+  cluster in both views and mini-media-player. Their position is `media_position` plus the time since
+  `media_position_updated_at`, read from `Date.now()` each second (HA's `getCurrentProgress`, the same in
+  mini-media-player). The run sets the emulator's clock back to the fake's instant every 20 s and before each capture,
+  but the clock runs on between, so the progress bar grew a pixel between screenshots. Before this change, the
+  media-control lane on METIS read HA's bar at 66% where the instant gives 62% (92 + 60 of 245 s).
+- **clock-weather-card moved on both sides.** The new per-slot log (below) put the change in the big weather icon.
+  The case asks for still icons with `animated_icons: false`, the option's v2 name. The card is pinned at v3.1.0,
+  which reads `sections.header.animated_icons` (true by default) and ignores the old key. So the header drew an
+  animated SVG in an `<img>`, whose own CSS animation no page script can reach. The host reference is
+  `stable: false` for the same reason.
+- **`s-bubble-card_type-sub-buttons`'s island "never drew".** It had drawn: the card is an empty pill, and its inside
+  is one flat fill on both sides.
+
+### What we tried
+
+| Change | Where |
+|---|---|
+| A view with an endless animation of its own (`HoldsStill`) goes back to its start and stays there on each capture dump, as the web probe's cancel leaves HA's. Bubble's name line is the one | `ui/HoldsStill.kt`, `BubbleTextLine.holdStill`, `DeviceParityRun.holdStill` |
+| An island's page cancels its endless animations and finishes the rest before every frame, as the probe does on HA's page | the parity extension's `content.js` |
+| The capture holds the time: the probe sets HA's page's `Date.now()` to the fake's instant (`now` in `freeze`), Vitro's cards read a clock held there (`VitroEngine`'s `now`, `DeviceParityRun.heldNow`), and an island's page asks the fake for it through Vitro's proxy (`GET /api/vitro-parity/held`, set by `POST /clock` in Vitro's stage) | `lib/devicepage.mjs`, `device.mjs`, `fakehome.py`, `content.js` |
+| An island flagged as never drawn whose inside is the same flat fill as HA's card's is judged | `DeviceParityReportTest.undrawnIsland` |
+| The clock-weather-card case says `sections.header.animated_icons: false`, so its icons are still as its title says | `corpus/clock-weather-card.json` |
+| A moving card's log line says where inside it the two screenshots differ | `DeviceParityRun.changedArea` |
+
+Two dead ends:
+
+- **The extension's storage.** The island's page first got the control server's address from HA's page through
+  `browser.storage.local`. Nothing reached it: no island page ever asked the control server. A logging run showed no
+  request at all (**verified** 2026-12-02). Moving the instant to the fake, which the island already reaches through
+  Vitro's proxy, made it work. In the same run mini-media-player's bar at w498 ended at 462 px on both sides; it had
+  ended 5 px further on in Vitro before (467 against 462).
+- **A built-in extension's manifest.** GeckoView's `ensureBuiltIn` keeps an installed extension whose version hasn't
+  changed, so a manifest change only applies once the version changes too. The version is now 1.1.
+
+### What it showed
+
+Once the Bubble names held still, the Bubble cases at w150 differ in one text: the web reads "Kitchen Pen" and
+Vitro "Kitchen Pend". In the CI run that was about 20 cases, all unsettled until now. The strips look the same, and
+both cut the "d" through its bowl. A debugging run printed the probe's clip and each character's middle
+(**verified** 2026-12-02, `m-bubble-state-light-off`). On HA's page the name's box spans 59.67 to 133.33 CSS px from
+the card's left edge, and the "d"'s middle sits at 133.68, just past it. Vitro's name view spans 60 to 134 (90 to 201
+device px), so the same middle falls inside it. That's a real difference of one device pixel at the name box's right
+end, from where Vitro rounds the name column. It wasn't fixed here.
+
+Dead end: the probe snapping a clip's edges to device pixels, on the idea that GeckoView paints the clip there. It
+changed no verdict in a 15-case check of cut texts, and it couldn't change this one: the web's edge is already at a
+whole device pixel (200).
+
+`s-bubble-card_type-media-player` at w150 held still and then differed for real (ink 84.5%). HA's page shows Bubble's
+next and volume buttons, and Vitro's island shows the name and a play button. Bubble picks those by the width it
+measures, so the island seems to measure another width. That needs an issue of its own.
+
+### Result
+
+On the emulator (`gw_devparity_api29`, API 29, 2026-12-02), every case below held still on both sides:
+
+| Case (issue) | Widths | Before (CI run 46804049500) | Now |
+|---|---|---|---|
+| `m-bubble-state-sensor-power`, `m-bubble-switch-lock-locked` (#1109) | all 4 | w150 unsettled | match |
+| `m-bubble-state-light-off`, `m-bubble-switch-light-on-ct`, `m-bubble-switch-details-light-on-dimmed`, `s-bubble-base`, `s-bubble-show_icon-true` (#1109) | all 4 | w150 unsettled | w324–w672 match; w150 differs: "Kitchen Pen" against "Kitchen Pend" (above) |
+| `s-bubble-button_type-custom`, `s-bubble-button_type-slider`, `s-bubble-card_layout-empty`, `s-bubble-card_type-climate`, `s-bubble-rows-auto`, `bubble-card-button` (#1161, #1221, #1223) | 150, 498 | w150 unsettled | match |
+| `s-bubble-card_type-sub-buttons` (#1161) | 150, 498 | unsettled (island never drew) | match |
+| `clock-weather-card` (#1296) | 150, 498 | unsettled on both sides | match |
+| `mini-media-player` (#1297) | 150, 498 | unsettled | match |
+| `d-sections-home` (#1293), `r-tablet-home` (#1254, #1293) | view | unsettled on both sides | match |
+| `m-media-control-media-player-playing`, `media-control-playing`, `s-media-control-base` | 498, 672 | unsettled on both sides | match |
+| `s-bubble-card_type-media-player` | 150 | unsettled | differs (above) |
+| `picture-glance-camera-live` (#1275) | all 4 | unsettled (live camera) | unsettled (live camera) |
+
+The live camera (`picture-glance-camera-live`, #1275) stays unsettled by rule. Two streams never show the same frame,
+so this case can close only when the video area is masked on the device as the host harness masks it (its `masks`).
+
+## One held clock, and Bubble names at 150 px (2026-12-02)
+
+### Question
+
+Two lanes each built a way to hold time still during a device capture, and they overlapped:
+[Frozen clocks](#frozen-clocks-for-the-cases-that-read-the-clock-2026-12-02) froze `Date` in HA's page for clock and
+timer cases only and added `VitroClock`; [Cards that never held still](#cards-that-never-held-still-2026-12-02) held
+`Date.now()` on every screen, but only at the capture's probe, and gave `VitroEngine` a `now`. Which one should stay,
+on each side? And the second lane left about 20 Bubble cases at w150 reading "Kitchen Pen" on HA's page and "Kitchen
+Pend" in Vitro, plus `s-bubble-card_type-media-player` at w150 drawing other buttons in its island.
+
+### How we got here
+
+**Vitro's side** had to be one source of truth. `VitroEngine.now` reached only `VitroCardContext.now`, so everything
+that reads the clock without a card context stayed on the system clock: `EntityStore.relativeLastChanged`,
+`HaFormat.formatShortDateTimeWithConditionalYear`, the visibility conditions in `LovelaceModel`, `VitroView`'s periodic
+check, `HaDashboardClient.fetchHistory`, `mediaProgressFraction` and the clock card. `VitroClock` is the default of
+every one of those and of `VitroCardContext.now`, so it stays, and `VitroEngine`'s `now` goes. Two more reads joined
+it: `VisibilityCondition.evaluate`'s and `currentLocalSeconds`' `Calendar.getInstance()` (**read**,
+`engines/engine-vitro/src/main`).
+
+**The page's side** had to be in place before HA's first `new Date()`, on HA's page and in every island page. Neither
+lane's was:
+
+| | Frozen clocks | Cards that never held still | Kept |
+|---|---|---|---|
+| What it holds | `Date`, `Date.now()`, `new Date()` | `Date.now()` only | `Date`, `Date.now()`, `new Date()` |
+| When, on HA's page | document start (the URL's `gw_now`) | the capture's probe, after the page had drawn with the running clock | document start |
+| When, in an island | after `browser.storage.local.get` answers (asynchronous) | the first answer of a 300 ms poll of the fake | document start |
+| How an island learns it | the extension's storage, written by HA's page | `GET /api/vitro-parity/held` through Vitro's island proxy | the same request, synchronous |
+
+The storage hand-off was the weak point: the second lane found that an island page never got the control server's
+address that way (**verified** 2026-12-02, its "What we tried"). Its request to the fake did reach the fake, but
+only after the island's own scripts had run. So the extension's content script (`holdClock`, at `document_start`)
+now asks the fake once, synchronously, for both pages: HA's page on its own origin, and an island under its
+capability path, through the island proxy. The fake answers whatever `device.mjs` set as the engine's screen began
+(`POST /vitro-parity/held` right after `POST /vitro-parity/case`, which clears it). The answer is in place before any
+page script runs. The probe's late `Date.now()` hold and the island's poll are gone, and so is the URL's `gw_now`.
+
+**Which screens.** Frozen clocks argued that HA's code isn't written for a `Date` that never moves. The other lane had
+held every screen, but only at capture time and only `Date.now()`, which is a weaker test. So both were run on the
+emulator with the single mechanism above, on the same APK: a mixed selection of 25 cases (the clock and timer cases,
+Bubble, media control and mini-media-player, clock-weather-card, `r-tablet-home`, `d-sections-home`, tiles, entities,
+an alert, two graphs) at all four widths.
+
+| Moved between the last two screenshots (`gw_devparity_api29`, 2026-12-02) | Clock and timer cases held | Every case held |
+|---|---|---|
+| `media-control-playing`, `m-media-control-media-player-playing` at w498 and w672 | web and Vitro | still |
+| `mini-media-player` | web at w150, both at w498 | still |
+| `s-bubble-card_type-media-player` at w498 | web | still |
+| `d-sections-home`, `r-tablet-home` | web (one card each, the media cluster) | still |
+| `clock-date`, `locale-fr-clock` at w150 | web | web |
+| Every other card at every width (75 of 88) | still | still |
+| The 7 screens took | 584 s | 423 s |
+
+The movers in the first column sit where a media control card draws its progress bar (`moved within (660, 264)–(675,
+277) px of its 1008×300`, the per-slot log), and they all held still once every screen was held. Nothing that held
+still with the clock running moved with it held: no graph, no relative time, no card that waits on a timer. **Every
+screen is held**, and a case can still keep the running clock with `"freeze_clock": false` (`holdsClock` in
+`lib/batches.mjs`); none does. The two clock cases at w150 moved in the same place in both runs, in the date line
+under the digits (x 25 to 201, y 118 to 153 of the 225×180 card), with the clock held, so the clock isn't what
+moves there. That's left to the clock card's own issue.
+
+The animation holds of the second lane stay as they were: the probe's `freeze` on HA's page, `HoldsStill` in Vitro and
+the island pages' own loop.
+
+### Bubble names at 150 px: Gecko's border, at whole device px
+
+A debugging probe printed the clip and each character's middle on HA's page (a temporary `debug` option of the
+probe, not kept; **verified** on `gw_devparity_api29`, 2026-12-02). For `m-bubble-state-light-off` at w150, the clip and
+the characters relative to the card:
+
+```
+clip [60, 133.667]   (the name's box: 60 to 134)
+chars ... ('n', 126.375), ('d', 133.683), ('a', 140.833) ...
+div.scrolling-container 959.000..1034.333   (border box, page px; the card starts at 900)
+div.bubble-name         960.000..1034.000
+```
+
+Bubble's marquee is a `.scrolling-container` with `width: 100%`, `border-inline: 1px solid transparent` and
+`margin-inline: -1px` (its stylesheet says the border is there to give the mask a pixel of slack). The margin is 1 CSS
+px, 1.5 device px at the canvas's density. Gecko draws the border at whole device px, rounded down and at least one
+(`NS_ROUND_BORDER_TO_PIXELS` in nsStyleStruct.h, **read**, not at a pinned revision; the measured border box is what it
+gives): 1 device px, 0.667 CSS px. So the container's border box is 75.33 px wide where
+Chromium's is 76, and its content box, which clips the text and where the text starts, is 59.67 to 133.67 of the card,
+half a device px left of the name's box. Chromium lays the same card out at exactly 60 to 134 (**verified** in headless
+Chromium on the fake HA, 2026-12-02). The "d" of "Kitchen Pendant" has its middle at 133.683, just past 133.667, so HA's
+page reads "Kitchen Pen".
+
+Vitro's name view is 90 to 201 device px (60 to 134). Its dump counts a character whose middle is up to half a device
+px past a whole-px clip, standing for a fraction a whole-px clip can't hold, and the "d" (middle at about 201) counted.
+The first fix gave Vitro's marquee Gecko's geometry. While the name overflows, `BubbleTextLine` draws the text
+`ExactTextClip.hairlineShift(density)` device px left (0.5 at 1.5x, 0 at whole densities), clips it that much short of
+its right edge, and lays the fade over the container's border box. `ExactTextClip` tells the dump both fractions, and
+the dump then cuts at the exact edge with no slack.
+
+That wasn't enough: the next emulator run still read "Kitchen Pend" (the dump's text now started at 89, so the shift was
+in). The "d" is a hair from the edge: its middle is 74.016 CSS px, 111.024 device px, from the text's start on HA's page,
+and the port's edge is 111.0 from it. A throwaway host test printed both models for the same paint:
+
+```
+TMPPROBE n android mid=100.006 gecko-model mid=100.063
+TMPPROBE d android mid=110.963 gecko-model mid=111.025
+TMPPROBE a android mid=121.688 gecko-model mid=121.750
+```
+
+Gecko rounds each glyph's advance to an app unit (1/40 device px at 1.5x) at FreeType's 26.6 size, and the rounding
+adds up over the line. `GeckoTextCut.advances` models that, and it lands within 0.001 px of what HA's page measured.
+Android's own layout puts the "d" 0.06 px further left, inside the edge. So the marquee now draws each cluster at
+Gecko's advance (`BubbleTextLine.geckoStarts`), and `ExactTextClip.drawnX` gives the dump those places. In this card
+that puts the "d" at 110.525 from the view's left against an edge at 110.5: out, as on HA's page.
+
+A second w150 card on the same screen (`s-bubble-base`) had no marquee on HA's page at capture time (Bubble hadn't
+set it up), so its clip was the name's box itself, 60 to 134, with the "d" at 134.017. Vitro read it in through the
+same half-px slack. With the fix both cards cut at the same place in Vitro.
+
+### `s-bubble-card_type-media-player` at w150: the island's viewport
+
+Bubble's media player hides buttons by the viewport's width, not its own:
+
+```css
+@media screen and (max-width: 250px) { .bubble-previous-button { display: none; } }
+@media screen and (max-width: 206px) { .bubble-next-button { display: none; } }
+@media screen and (max-width: 160px) { .bubble-volume-button { display: none; } }
+```
+
+HA's page is the dashboard's 720 CSS px window, so none of them matches. An island's page is as wide as its card, 150
+px, so all three did, and the name took the buttons' room. The island page now starts with `vitroHostViewport`
+(`WebIslandCardView.ISLAND_VIEWPORT_JS`). It rewrites every viewport width and height feature in the page's media
+queries to one that always or never matches, as it would for the display's CSS size, which is what HA's page has. That
+covers style sheets in the document and in every shadow root (as each is attached, and as a `<style>` or `<link>` comes
+in) and constructed sheets (`replaceSync`, `replace`, `insertRule`), and `matchMedia` gets the rewritten query. Other
+features (hover, orientation, color scheme) stay as they are. In headless Chromium, with Bubble's pinned script and
+the island page at 150 px (`island-probe.mjs`), a host width of 720 showed three media buttons and gave the name no
+width, as HA does. A host width of 150 showed one button and a 36 px name, which is what the device run saw
+(**verified** 2026-12-02).
+
+### Result
+
+On the emulator (`gw_devparity_api29`, API 29), with every fix above:
+
+Each draw's statuses are against `device-known.json` as it stood before this change (`regression`: a difference the list
+didn't hold). r1 ran before the Bubble fixes, r3 with all of them.
+
+**The mixed selection, every screen held, final code (r3)**, 88 cards: 54 match, 7 borderline, 14 open, 11 regression,
+2 unsettled. Under the clock-only hold (r1) the same cards gave 48 match, 13 unsettled.
+
+| Case | w150 | w324 | w498 | w672 | Clock-only hold (r1) |
+|---|---|---|---|---|---|
+| `tile-timer`, `tile-timer-finishes-at`, `tile-timer-paused`, `heading-badges-options`, `tile-light`, `alert-clear`, `ha2611-sensor-graph-quiet`, `history-graph-two` | match | match | match | match | the same |
+| `clock` | open (#1347) | match | match | match | the same |
+| `s-clock-show_seconds-true` | borderline (weight −12.2%) | match | borderline (−12.1%) | match | w150 regression (ink 97%) |
+| `clock-date` | unsettled (date line moves) | open | regression (width +8.2%) | open | the same |
+| `locale-fr-clock` | unsettled (date line moves) | open | open | open | the same |
+| `entities`, `entities-secondary-info`, `entities-timestamp` | open | borderline or match | borderline, open or match | borderline or match | the same |
+| `clock-weather-card` | match | | match | | the same |
+| `mini-media-player` | match | | match | | unsettled at both |
+| `media-control-playing` | open | open | regression (ink 31%) | regression (ink 32%) | unsettled at w498, w672 |
+| `m-media-control-media-player-playing`, `s-media-control-base` | regression (ink 45%) | open | regression (ink 31%) | regression (ink 32%) | unsettled at w498, w672 |
+| `m-bubble-state-light-off`, `s-bubble-base` | **match** | match | match | match | w150 regression ("Kitchen Pend") |
+| `s-bubble-card_type-media-player` | **match** | | match | | w150 regression (ink 84.5%) |
+| `d-sections-home`, `r-tablet-home` (whole views) | regression (ink 31% and 19%, the media cluster) | | | | unsettled |
+
+Held, the media control cards and both views are judged for the first time, and what they show is a real difference,
+of the media control card's family (#1332), which already had them open at w324 with the same kind of ink difference. `device.sh
+--update-known` on r3 listed them with their families' issues (#1332, #1254, #1293, #1347; `backfill_known.py` filled
+those, and four checks it had no family for were linked by hand to the view's and the clock card's issues), and
+dropped the checks r3 passes, so the next full run starts from what the held clock shows.
+
+**Every Bubble case** (69 cases, 234 cards):
+
+| Draw | Code | Match | Regression | What differed |
+|---|---|---|---|---|
+| r1 | before both Bubble fixes | 208 | 26 | 25 cards at w150 read "Kitchen Pen" on HA's page and "Kitchen Pend" in Vitro (`m-bubble-state-light-off` and `-on-dimmed`, the five `m-bubble-switch-light-*` and `m-bubble-switch-details-light-on-dimmed`, twelve `s-bubble-*` sweep cases, five `t-bubble-*` transitions), and `s-bubble-card_type-media-player` at w150 (ink 84.5%) |
+| r2 | the island viewport and the port's edge, not the advances | 209 | 25 | the same 25 names; the media player matches |
+| r4 | final | **234** | 0 | nothing; every card holds still on both sides |
+
+Every Bubble card at every width matches, and none moves. The ten island cards that are one flat fill inside
+(`s-bubble-card_type-empty-column`, `-horizontal-buttons-stack`, `-n-a`, `-sub-buttons`, `s-bubble-entity-n-a`, at w150
+and w498) were the same in every draw, and the report judges them, since HA's card is the same fill.
+`device.sh --prune-known` on r4 dropped three Bubble checks it passes by a clear margin
+(`w150/m-bubble-state-cover-closed-position`, `w150` and `w498/s-bubble-card_type-separator`).
+
+r3's own Bubble draw never ran: the emulator's QEMU died at the end of its first draw ("Failed to find ColorBuffer",
+this Mac's known emulator crash, not the app), after every screen of the mixed selection was in. r4 drew the Bubble
+cases again on a fresh boot of the same code.
+
+### What it rules out and what's left
+
+- **Holding only the cases that show the time** leaves every playing media player unsettled, on both sides.
+- **A capture-time hold** comes after the page has drawn with the running clock, and an asynchronous one after an
+  island's first script. Only a hold in place before the first script gives both pages the same instant.
+- `clock-date` and `locale-fr-clock` at w150 still move in their date line on HA's page with the clock held.
+  Something else redraws there.
+- The island viewport covers width and height media features in px, em and rem. A card that reads
+  `window.innerWidth` itself still sees its island's width.
+
+### Tests
+
+- `parity-extension.test.mjs`: the page asks the fake once, synchronously, before anything else it injects. The
+  held clock reads the instant for `Date.now()`, `new Date()` and `Date()` (a timer's time left and a media position
+  among them), and doesn't move with real time. Dates with arguments, `Date.parse`, `Date.UTC`, subclasses and
+  `performance.now()` are the real ones. No instant, a bad one or no fake leaves the real clock. An island page asks
+  through its capability path, holds the same instant and runs its animation loop.
+- `batches.test.mjs`: every case is held unless it says `freeze_clock: false`, which gets a screen of its own kind;
+  no corpus case opts out.
+- `test_fakehome.py`: the held instant, cleared by the next case, rejecting a bad value (a `true` read as 1 ms before);
+  no active timer runs on a live clock.
+- `VitroClockTest` (kept as it was).
+- `devicepage.e2e.test.mjs`: the probe's freeze cancels endless animations and holds no clock.
+- `BubbleMarqueeTest`: Gecko's border rounding at 1, 1.5, 2, 2.625, 3 and 0.75x. A scrolling name at w150 is 90 to
+  201 device px, drawn from half a px left and cut at 110.5. With the emulator's numbers the "d" is out and the "n"
+  in. A name that fits is drawn as its box says. The held marquee draws the same frame as time passes.
+- `IslandViewportTest`: the viewport script is the island's first, with the display's CSS size, and under node it
+  rewrites Bubble's three queries, min/max/exact and range forms in px, em and rem, leaves other features alone,
+  rewrites `matchMedia` and constructed and shadow-root sheets once each.
 
 ## Open questions
 

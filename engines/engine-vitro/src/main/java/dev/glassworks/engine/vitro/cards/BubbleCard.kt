@@ -30,8 +30,11 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -676,11 +679,14 @@ internal class BubbleTextLine(
     size: Float,
     private val weight: Int,
     private val scrolling: Boolean,
-) : GeckoWrapText(ctx.context) {
+) : GeckoWrapText(ctx.context), HoldsStill, ExactTextClip {
     private var cssSize = size
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var startedAt = -1L
+
+    /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
+    private var held = false
 
     init {
         setTextColor(ctx.theme.primaryTextColor)
@@ -733,6 +739,66 @@ internal class BubbleTextLine(
     /** `content > available + 0.5`: the text is wider than its box. */
     private fun overflows(): Boolean = scrolling && textWidth() > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
 
+    /**
+     * The marquee's scroll port in GeckoView: Bubble's `.scrolling-container` is `width: 100%` with `border-inline: 1px
+     * solid transparent` and `margin-inline: -1px`, and Gecko draws that border at whole device px
+     * ([ExactTextClip.hairlineShift]). At density 1.5 its content box, which clips the text and where the text starts,
+     * sits half a device px left of the name's box: a 150 px card's name shows from 59.67 to 133.67 CSS px of the card,
+     * where its box is 60 to 134 (device parity run, m-bubble-state-light-off at w150, 2026-12-02). The "d" of "Kitchen
+     * Pendant", its middle at 133.68, is then out on HA's page, and Vitro drew it in.
+     */
+    private val portShift: Float get() = ExactTextClip.hairlineShift(ctx.dp)
+
+    override val textShiftPx: Float get() = if (overflows()) -portShift else 0f
+
+    override val clipRightPx: Float? get() = if (overflows()) width - paddingRight - portShift else null
+
+    override fun drawnX(offset: Int): Float? {
+        if (!overflows()) return null
+        val starts = geckoStarts(text?.toString().orEmpty())
+        return if (offset in starts.indices) drawnShift - portShift + starts[offset] else null
+    }
+
+    /** The marquee's offset at its last draw, device px (0 while held). */
+    private var drawnShift = 0f
+
+    private var startsOf: String? = null
+    private var startsSize = 0f
+    private var startsFace: android.graphics.Typeface? = null
+    private var starts = FloatArray(1)
+
+    /**
+     * Where each char of [t] starts on GeckoView's line, device px from the line's start, and where the line ends (the
+     * last of [t]'s length + 1): Gecko's advances ([GeckoTextCut.advances]: each glyph's, at FreeType's 26.6 size,
+     * rounded to an app unit), which add up to more than Android's float ones. On the emulator, "Kitchen Pendant" at
+     * 13 px / 600, 1.5x: the "d"'s middle is 111.024 device px from the start on HA's page, 111.025 by these advances
+     * and 110.963 by Android's own layout, either side of a scroll port's edge at 111.0 (m-bubble-state-light-off at
+     * w150, 2026-12-02). The marquee draws its glyphs there, so it shows what HA's page shows at that edge.
+     */
+    private fun geckoStarts(t: String): FloatArray {
+        val p = paint
+        if (t == startsOf && p.textSize == startsSize && p.typeface === startsFace) return starts
+        val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
+        val adv = GeckoTextCut.advances(t, p, au)
+        val out = FloatArray(t.length + 1)
+        var acc = 0L
+        for (i in t.indices) { out[i] = acc.toFloat() / au; acc += adv[i] }
+        out[t.length] = acc.toFloat() / au
+        startsOf = t; startsSize = p.textSize; startsFace = p.typeface; starts = out
+        return out
+    }
+
+    /** [t] drawn a cluster at a time from [x], each where [geckoStarts] puts it (a cluster's other chars advance 0). */
+    private fun drawGecko(canvas: Canvas, t: String, at: FloatArray, x: Float, baseline: Float, p: Paint) {
+        var i = 0
+        while (i < t.length) {
+            var j = i + 1
+            while (j < t.length && at[j] == at[i]) j++
+            canvas.drawText(t, i, j, x + at[i], baseline, p)
+            i = j
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (!overflows()) {
             super.onDraw(canvas)
@@ -744,38 +810,62 @@ internal class BubbleTextLine(
         sepPaint.set(p)
         sepPaint.alpha = (0.3f * 255).roundToInt()
         val sep = " | "
+        val at = geckoStarts(t)
+        val textWidth = at[t.length]
         val sepWidth = 8f * ctx.dp + p.measureText(sep) + 6f * ctx.dp
-        val half = p.measureText(t) + sepWidth
+        val half = textWidth + sepWidth
         val now = android.os.SystemClock.uptimeMillis()
         if (startedAt < 0) startedAt = now
         val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
-        val shift = -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
+        val shift = if (held) 0f else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
+        drawnShift = shift
         val w = width.toFloat()
         val h = height.toFloat()
+        // The scroll port ([portShift]): the text from its left edge, clipped at its right one; the name column's own
+        // `overflow: hidden` clips its left at the view's.
+        val port = portShift
+        val clipped = canvas.save()
+        canvas.clipRect(0f, 0f, w - port, h)
         val save = canvas.saveLayer(0f, 0f, w, h, null)
         val fm = p.fontMetrics
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
-        var x = shift
+        var x = shift - port
         repeat(2) {
-            canvas.drawText(t, x, baseline, p)
-            x += p.measureText(t) + 8f * ctx.dp
+            drawGecko(canvas, t, at, x, baseline, p)
+            x += textWidth + 8f * ctx.dp
             canvas.drawText(sep, x, baseline, sepPaint)
             x += p.measureText(sep) + 6f * ctx.dp
         }
-        // `mask-image: linear-gradient(to right, transparent 1px, black 9px, black calc(100% - 9px), transparent calc(100% - 1px))`.
+        // `mask-image: linear-gradient(to right, transparent 1px, black 9px, black calc(100% - 9px), transparent calc(100% - 1px))`,
+        // over the scroll container's border box: from 1 CSS px left of the view (its -1px margin) to its port's right
+        // edge plus its whole-device-px border.
         val one = ctx.dp
         val nine = 9f * ctx.dp
-        if (w > 2 * nine) {
+        val left = -ctx.dp
+        val right = w - port + (ctx.dp - port)
+        val span = right - left
+        if (span > 2 * nine) {
             fadePaint.shader = LinearGradient(
-                0f, 0f, w, 0f,
+                left, 0f, right, 0f,
                 intArrayOf(0, -0x1000000, -0x1000000, 0),
-                floatArrayOf(one / w, nine / w, (w - nine) / w, (w - one) / w),
+                floatArrayOf(one / span, nine / span, (span - nine) / span, (span - one) / span),
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRect(0f, 0f, w, h, fadePaint)
         }
         canvas.restoreToCount(save)
-        if (isAttachedToWindow) postInvalidateOnAnimation()
+        canvas.restoreToCount(clipped)
+        if (isAttachedToWindow && !held) postInvalidateOnAnimation()
+    }
+
+    /**
+     * Bubble's marquee is an endless CSS animation (`bubble-scroll`) on the line's span: cancelled, as the device
+     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge.
+     */
+    override fun holdStill() {
+        if (held) return
+        held = true
+        invalidate()
     }
 }
 

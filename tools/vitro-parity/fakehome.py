@@ -11,6 +11,10 @@ HTTP on 127.0.0.1:
   POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
   POST /vitro-parity/case   {"id", "fixture"}: the case whose fixture the home serves from now on (its states,
                             registries, history, statistics, to-do items, logbook, forecast, calendar events)
+  POST /vitro-parity/held   {"now"}: the instant (ms) the device run holds the current screen's clocks at, or null
+                            (device.mjs, as each engine's screen begins); GET /api/vitro-parity/held answers it to
+                            the parity extension, which holds HA's page's `Date` there, and each Vitro island page's
+                            (through Vitro's island proxy), before their first script. A new case clears it
 
 What it answers, all from that fixture and the pinned data next to this file:
   - states (subscribe_entities, get_states), the entity, device and area registries, users (config/auth/list);
@@ -56,6 +60,8 @@ CARDS = _cards.load()
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
 CASE = {"id": None, "fixture": {}}
+# The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
+HELD = {"now": None}
 NOW = HOME["now"]
 
 
@@ -1126,6 +1132,8 @@ def http_get(path, query):
             return 200, f.read(), mimetypes.guess_type(full)[0] or "application/octet-stream"
     if path.startswith("/api/history/period/"):
         return 200, json.dumps(_rest_history(path, query)).encode(), "application/json"
+    if path == "/api/vitro-parity/held":
+        return 200, json.dumps({"now": HELD["now"]} if HELD["now"] else {}).encode(), "application/json"
     if path == "/vitro-parity/state":
         return 200, json.dumps({"case": CASE["id"], "now": NOW, "unknown": sorted(_hub().unknown)}).encode(), "application/json"
     return None
@@ -1142,10 +1150,15 @@ def http_post(path, body):
         return 200, json.dumps({"now": NOW}).encode(), "application/json"
     if path == "/vitro-parity/case":
         doc = json.loads(body)
+        HELD["now"] = None
         set_case(doc["id"], doc.get("fixture"), _hub())
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
     if path == "/vitro-parity/transition":
         return 200, json.dumps(transition(json.loads(body)["states"], _hub())).encode(), "application/json"
+    if path == "/vitro-parity/held":
+        now = json.loads(body).get("now")
+        HELD["now"] = int(now) if isinstance(now, (int, float)) and not isinstance(now, bool) and now > 0 else None
+        return 200, json.dumps({"now": HELD["now"]}).encode(), "application/json"
     return None
 
 

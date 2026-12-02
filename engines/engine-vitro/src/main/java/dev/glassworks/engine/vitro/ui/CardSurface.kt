@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.cards.IslandSpill
@@ -124,7 +125,7 @@ class VitroCardContext(
         subscribeWs(msg, onEvent) { e -> failed = true; onError(e) }.also { if (!failed) onStarted() }
     },
     /** The wall clock, ms since the epoch: what HA's frontend reads as `new Date()` for its time windows. */
-    val now: () -> Long = System::currentTimeMillis,
+    val now: () -> Long = VitroClock::now,
     /** The dashboard's own URL (HA's page `location`), which relative links resolve against; null when unknown. */
     val pageUrl: () -> String? = { null },
     /**
