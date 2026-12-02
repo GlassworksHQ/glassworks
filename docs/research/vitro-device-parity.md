@@ -3909,3 +3909,90 @@ After the island clock fix (6335496c3), `w498/x-sections-island-cardmod-light` a
 ### What is unconfirmed
 - The next device run is the check.
 - An animation a card starts again can move for up to 100 ms before it's stilled. The two-screenshot wait covers that.
+
+## The host harness's last open entries: a cut text filed under the card beside it (2026-12-02)
+
+### Question
+
+`open.json` held three entries on batch 6: `tablet/d-sections-home` (#1024, "tile icon color doesn't follow HA's
+stateColorCss") and `s1/d-masonry-home` and `tablet/d-masonry-home` (#1010, already closed by #1119). #1024's last comment
+says the tile colors match HA on `exp/vitro` and that what still failed was the glance card cutting "Living Room Tem…" a
+letter earlier than Vitro. Does anything in these entries still differ, and if so, what?
+
+### How we got here
+
+**The host never judged that cut.** A text Vitro cuts while HA shows it whole counts as found on the host
+(`TextCheck.elided`), and where a long text is cut is the device run's `text-cut` check. `device-known.json` has no
+`text-cut` for `view/d-sections-home` (only `ink` #1254 and `region`/`shape` #1293), so the device run doesn't hold a glance cut
+against #1024 either. So the cut in the comment couldn't be what kept the host entry open.
+
+**The host run said which text it was.** `tools/vitro-parity/run.sh --cases d-sections-home,d-masonry-home --frames
+s1,tablet,mirror` on batch 6 (6335496c3, **verified** 2026-12-02): the tablet's sections home matched every measure but
+one, with 103 of 104 texts found and "Living Room Temperature" missing. In the reference, that run sits under slot 10, the
+fan tile, at x −140, with a whole 163.11 px width and `clipped: true`. Slot 9, the temperature tile, starts 196 px to its
+left: 644 − 140 = 504 = 448 + 56, the temperature tile's own name. The name is cut by an ellipsis in its 188 px tile, but
+`Range.getBoundingClientRect()` measures the whole text, so the run's box reached 23 px into the fan tile. The capture's
+slot test (`within`, more than a pixel inside the slot) kept it there too, and Vitro's fan tile never shows that text.
+On the S1 the same copy ends 0.89 px short of the fan tile (x −164), which `ParityReference.touchesOnly` already drops.
+That was the only reason the S1 matched.
+
+**The masonry entries were the same flaw, from both sides.** On the tablet, the glance's "21.4 °C" was missing, and the
+weather card's fifth-day "15.3" and "°" were filed under the glance slot beside it. HA's forecast row clips that day at
+the card's edge, and the high's "°" starts 0.41 px left of the glance. HA's run list for the glance then began with a
+lone "°", which took the "°" of Vitro's "21.4 °C" (matching goes in order, each text used once), so "21.4 °C" was left
+over. The font Δ2 on both frames (HA 14 px, Vitro 16 px, 11 px away) went the other way. HA's capture rightly leaves out
+the fifth high's "°", which shows nowhere. Vitro's high is one view, "15.3°", whose "°" lies past the card's edge under the
+forecast's `HorizontalScrollView`. So HA's lone low "°" was matched to Vitro's hidden high "°".
+
+A scan of every committed reference for cut runs crossing their slot's left edge found exactly these two, plus the
+clock card's centered date (`clock-date`, `locale-fr-clock`), which really is the clock card's (**verified**).
+
+### The fix
+
+One rule on both sides: a text belongs to the slot where it shows.
+
+- **HA's side** (`tools/vitro-parity/lib/texts.mjs`, the capture's text reader moved out of `capture.mjs` so a test can
+  run it): the slot test takes the run's box clipped by every ancestor up to its `ha-card` whose overflow isn't
+  `visible`. The run keeps its whole range. Only the slot decision changes.
+- **Vitro's side** (`ParityCompare.shownOccurrence`, `VitroRender.showsIn`): an occurrence of HA's text counts only if
+  Vitro lays it out more than a pixel inside the same slot, across and down, which is the capture's own `within`.
+
+The first version of the Vitro check took the line's center for "down". That was stricter than the capture, and the full
+run caught it: the More Info dialog's last activity row ("Open", 1.4 px of it above the dialog's bottom, kept by HA) went
+missing on the tablet. It now takes the line's top and bottom.
+
+Recaptured from the fake HA: `d-sections-home` and `d-masonry-home` on all three frames. The only change in the references
+is the stray runs, gone: the copy under slot 10 on the S1 and the tablet, and the "15.3" and "°" under the tablet's glance.
+Every PNG and every other field is byte for byte the same (**verified**).
+
+| Entry | Before | After | Where it went |
+|---|---|---|---|
+| `tablet/d-sections-home` (#1024) | 103/104 texts | 103/103, bounds 0.2 | dropped: matches |
+| `tablet/d-masonry-home` (#1010) | 84/85 texts, font Δ2 | 84/84, font 0, bounds 0.5 | dropped: matches |
+| `s1/d-masonry-home` (#1010) | font Δ2, bounds 3.7 | font 0, bounds 3.7 | `baseline.json`: GeckoView's 1 px card border (#1284), as `mirror/d-masonry-home` and `s1/d-sections-home` already are, at the open entry's 3.1 px, so the gate stays where it was |
+
+`open.json` is empty now.
+
+### What it rules out
+
+- The tile colors (#1024's title) and the Plugs header toggle and media art its reason listed: the host doesn't judge
+  colors, and none of them left a structural difference. How they look is the device run's (`view/d-sections-home`'s
+  `ink`, #1254, and `region`/`shape`, #1293).
+- A glance cut on the host: the host counts a cut text as found. Whether Vitro's glance cuts where GeckoView does is the
+  device run's `text-cut`, which passes `view/d-sections-home` in `device-known.json` (no entry).
+
+### Tests
+
+| Test | What it checks | Before the fix |
+|---|---|---|
+| `texts.e2e.test.mjs` (Chromium, `GW_VITRO_TEXTS_E2E=1`) | a tile's cut name counts in its own slot only, though its range runs into the next; a name that overflows visibly is kept in both; a centered date its own card cuts on both sides stays its card | the first fails (the next tile has the name) |
+| `ParityHarnessSelfTest.aTextPastTheSlotsEdgeIsNoMatch` | the forecast's high "15.3°" laid out with its "°" past the slot: "15.3" matches, the "°" doesn't, the low's "°" does; down, the capture's 1 px edges; scrolled back into view, it matches | doesn't compile (no `shownOccurrence`) |
+| `VitroParityHarnessTest`, the whole corpus, all frames | 2417 match, 51 known drift, nothing open, no regression (**verified** 2026-12-02, 20m45s) | the three open entries |
+
+### How to reproduce
+
+```sh
+tools/vitro-parity/run.sh --refresh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
+tools/vitro-parity/run.sh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
+GW_VITRO_TEXTS_E2E=1 node --test tools/vitro-parity/test/texts.e2e.test.mjs
+```
