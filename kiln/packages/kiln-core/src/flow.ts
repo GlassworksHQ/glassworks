@@ -6,6 +6,7 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
+import { WipeFailed, checkWipe, queueWipe } from './wipe';
 
 export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
@@ -311,20 +312,27 @@ export class BackupRefused extends Error {}
 export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<string, Uint8Array>): Promise<void> {
   checkBackupPlan(plan);
   const missing = plan.restore.filter((p) => !files.get(p));
-  if (missing.length) throw new BackupRefused(`this backup has no ${missing.join(' or ')}`);
-  if (await plan.isPatched(files.get('boot')!)) throw new BackupRefused('this backup\'s boot is already patched (a re-run backup): use the one from your first install');
+  if (missing.length) throw new BackupRefused(`this backup is missing ${missing.join(' and ')}`);
+  if (await plan.isPatched(files.get('boot')!)) throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
   for (const [part, { what, is }] of Object.entries(plan.ours ?? {})) {
-    if (await is(files.get(part)!)) throw new BackupRefused(`this backup's ${what} is already ours, not the original: use the one from your first install`);
+    if (await is(files.get(part)!)) throw new BackupRefused(`this backup's ${what} is already modified, so please choose the backup from your first install`);
   }
 }
 
-/** fel-install.sh --undo: the plan's restore partitions back from a backup, each verified. */
+/**
+ * fel-install.sh --undo: the plan's restore partitions back from a backup, each verified. `wipe`: the partition that
+ * takes Android's bootloader message (wipe.ts), for undo's factory reset. It is read and checked with the backup, before
+ * anything is written, and written last, after every restore part, so a refusal or a failed write leaves the original
+ * software back without the reset rather than a reset without the original software.
+ */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
-  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>): Promise<void> {
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string): Promise<void> {
+  let wipeRead: Uint8Array | undefined;
   try {
     await checkRestorable(plan, files);
     await plan.checkUndo?.(fb, files);
+    if (wipe) wipeRead = await checkWipe(fb, wipe);
   } catch (err) {
     if (restoreLoader) {
       log('undo refused before writing boot; restoring the original loader');
@@ -335,7 +343,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
         log(`could not restore the original loader automatically: ${why}`);
         const base = (err instanceof Error ? err.message : String(err))
           .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-        throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
+        throw new Error(`${base} Kiln couldn't automatically restore the original loader (${why}). Put the panel back in recovery mode and try again.`);
       }
     }
     throw err;
@@ -343,6 +351,14 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
     log(`${part} restored and verified`);
+  }
+  if (wipe && wipeRead) {
+    try {
+      await queueWipe(fb, wipe, wipeRead, log);
+    } catch (e) {
+      await fb.reboot().catch(() => {});
+      throw new WipeFailed(`Your original software was restored, but Kiln couldn't schedule the factory reset (${(e as Error).message}). Try again to finish resetting the panel.`);
+    }
   }
   await fb.reboot();
 }

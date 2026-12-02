@@ -14,6 +14,7 @@ export const ROUTES = {
   radio: '/set-up/radio',
   done: '/done',
   undo: '/undo',
+  'undo-remove': '/undo/remove',
   'undo-connect': '/undo/connect',
   'undo-restore': '/undo/restore',
   'undo-done': '/undo/done',
@@ -42,7 +43,7 @@ export const ENTRIES: Partial<Record<Step, { route: 'install' | 'undo' | 'resume
 const START_OF: Record<Step, Step> = {
   start: 'start', install: 'start', done: 'start',
   'set-up': 'set-up', wifi: 'wifi', 'home-assistant': 'home-assistant', panes: 'panes', radio: 'radio', resume: 'set-up',
-  undo: 'undo', 'undo-connect': 'undo', 'undo-restore': 'undo', 'undo-done': 'undo',
+  undo: 'undo', 'undo-remove': 'undo', 'undo-connect': 'undo', 'undo-restore': 'undo', 'undo-done': 'undo',
 };
 
 /** The step for a path under the frame's base, or undefined for an unknown one. */
@@ -57,6 +58,7 @@ export function canonical(s: WizardState): Step {
   switch (s.screen) {
     case 'connect': return undo ? 'undo-connect' : 'start';
     case 'undo': return 'undo';
+    case 'undo-remove': return 'undo-remove';
     case 'firing': return undo ? 'undo-restore' : 'install';
     case 'done': return undo ? 'undo-done' : 'done';
     case 'setup': {
@@ -65,7 +67,7 @@ export function canonical(s: WizardState): Step {
     }
     case 'error': {
       const at = s.failure?.at ?? 1;
-      if (undo) return at <= 0 ? 'undo' : at === 1 ? 'undo-connect' : 'undo-restore';
+      if (undo) return at <= 0 ? 'undo' : at === 1 ? 'undo-remove' : at === 2 ? 'undo-connect' : 'undo-restore';
       return at <= 1 ? 'start' : at === 2 ? 'install' : 'set-up';
     }
   }
@@ -93,7 +95,7 @@ export type Status = 'idle' | 'running' | 'finished';
  * finished: done or failed. idle: a screen waiting for the person (including the setup forms).
  */
 export function status(s: WizardState): Status {
-  if (s.busy || s.ask || s.screen === 'firing') return 'running';
+  if (s.busy || s.ask || s.screen === 'firing' || (s.screen === 'undo-remove' && s.undo.note?.kind === 'busy')) return 'running';
   if (s.screen === 'setup' && (s.setup.phase === 'waiting' || (s.setup.phase === 'ha' && s.setup.signingIn))) return 'running';
   const join = s.screen === 'setup' && s.setup.phase === 'wifi' ? s.setup.joining?.step : undefined;
   if (join === 'sent' || join === 'join') return 'running';

@@ -210,31 +210,32 @@ Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, u
 
 ## Undo
 
-Open **Undo an install** from Kiln's home screen (or **Undo** on the Done screen). The left rail walks through **Backup → Connect → Restore → Done**.
+Open **Undo an install** from Kiln's home screen (or **Undo** on the Done screen). The left rail walks through **Backup → Remove Glassworks → Recovery → Restore → Done**.
 
-<img src="../../../docs/img/kiln/undo.webp" alt="Put it back. Two choices: As it came from Aqara (selected): the original software, then a factory reset on the panel, everything is removed. Keep its settings: Aqara's apps come back first, over USB with the panel running; Wi-Fi and the rest stay. A row: The backup in this browser, with Download this backup. Link: Use a backup file. Button: Continue. From a terminal instead: frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup." width="100%">
+<img src="../../../docs/img/kiln/undo.webp" alt="Restore original software. Two choices: Keep your settings (selected): restores Aqara's original software and apps while keeping your Wi-Fi and panel settings. Reset to Aqara factory settings: restores Aqara's original software and erases the panel so it starts like new. A row: Backup saved in this browser, with Download backup. Buttons: Back, Choose a backup file, Continue. Prefer the command line? frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup." width="100%">
 
-*Choose how far back to restore and select your browser backup or click **Use a backup file** to load your `.zip`.*
+*Choose how you want to restore the panel, then confirm your browser backup or click **Choose a backup file** to load your `.zip`.*
 
-1. **Choose a restore mode:**
-   - **As it came from Aqara:** Restores your original `boot`, `vbmeta`, and boot splash partitions, followed by a factory reset on the panel to remove Glassworks and all settings completely.
-   - **Keep its settings:** First connects over USB while Android is running (**Give back Aqara's apps**, selecting `QUAD-CORE R818 EVB2`) to re-enable Aqara's apps, launcher, keyboard, Do Not Disturb, and radio services while keeping your Wi-Fi configuration, then restores the original partitions.
-2. **Verify backup integrity:** Kiln validates your backup before modifying anything on the panel and refuses any backup that cannot safely restore stock software (see [Which backup](#which-backup)).
-3. **Connect in FEL mode:** Click **Continue**, hold the FEL button while plugging in USB-C, and select `USB Device (1f3a:efe8)`.
-4. **Restore:** Kiln writes `boot`, `vbmeta`, and the original splash partition back and verifies each one by reading it back.
+1. **Choose a restore mode and backup (Backup):**
+   - **Keep your settings** (the default): Brings back Aqara's original software and apps while keeping your Wi-Fi and panel settings. You can still factory-reset the panel from Aqara's settings later.
+   - **Reset to Aqara factory settings:** Brings back Aqara's original software and asks the panel to erase itself on its next start, removing Wi-Fi, settings, Aqara pairing, and Glassworks so it starts like new. This works even if Android no longer starts.
+   - Click **Continue**. Kiln validates your backup before modifying anything on the panel and refuses any backup that cannot safely restore stock software (see [Which backup](#which-backup)).
+2. **Remove Glassworks (while the panel is running):** Leave the panel powered on and plugged in, click **Remove Glassworks**, and select `QUAD-CORE R818 EVB2` in the browser's device list. Kiln removes or disables Glassworks and turns Aqara's apps, launcher, keyboard, Do Not Disturb, and radio services back on. If you chose **Reset to Aqara factory settings** and the panel won't start, click **Panel won't start? Skip** to go straight to recovery mode.
+3. **Connect in FEL mode (Recovery):** Once Glassworks is removed, Kiln moves to recovery mode. Unplug the panel, hold the FEL button while plugging in USB-C, click **Connect**, and select `USB Device (1f3a:efe8)`.
+4. **Restore:** Kiln writes `boot`, `vbmeta`, and the original splash partition back and verifies each one by reading it back. For **Reset to Aqara factory settings**, it then writes Android's standard factory-reset request to the panel's `misc` partition and reads it back too. It does this only when `misc` holds no other request, and leaves the rest of the partition as it was.
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/restore.webp" alt="Restore: Keep it plugged in. Putting the original software back, 45 percent. Found your S1 Plus, started the installer in its memory, putting the original software back. Each part is checked after it is written."></td>
-<td width="50%"><img src="../../../docs/img/kiln/undo-done.webp" alt="The original software is back. One last step, on the panel: swipe down, tap Settings on the app's notification, then Advanced settings, Factory reset. Button: Back to Kiln."></td>
+<td width="50%"><img src="../../../docs/img/kiln/restore.webp" alt="Restoring original software. Nothing to do but wait: keep the panel plugged in and this tab open until it's done. Step 3 of 4, 45 percent: Find your S1 Plus, Start the temporary installer, Restore and verify your original software (now), Restart the panel. Kiln verifies every part after writing it."></td>
+<td width="50%"><img src="../../../docs/img/kiln/undo-done.webp" alt="Original software restored. Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings. Button: Back to Kiln."></td>
 </tr>
 <tr>
 <td><em>Restoring and verifying original partitions.</em></td>
-<td><em>After <b>As it came from Aqara</b> finishes, complete the factory reset on the panel.</em></td>
+<td><em>After <b>Keep your settings</b>, the panel restarts with Aqara's software and your settings.</em></td>
 </tr>
 </table>
 
-5. **Factory reset (for *As it came from Aqara* only):** Swipe down from the top of the panel, tap **Settings** on the Glassworks notification (labeled *S1 Kiosk* on v0.4.3 and older), and choose **Advanced settings → Factory reset**. Always restore partitions with Kiln *before* factory resetting—a factory reset alone does not replace the boot partition.
+5. **Factory reset (for *Reset to Aqara factory settings* only):** Nothing to do on the panel. It restarts into its recovery, erases itself, and starts Aqara's setup after a few minutes. Keep it plugged in until then. A factory reset on its own never replaces the boot partition, so always undo with Kiln rather than resetting first.
 
 **From the command line:** Run `frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup` to restore the original partitions, and `frames/aqara-s1-plus/tools/install.sh --undo` over adb to re-enable Aqara's apps and remove Glassworks.
 

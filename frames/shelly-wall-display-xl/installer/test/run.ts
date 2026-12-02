@@ -114,13 +114,13 @@ export async function install(x: FakeXl, o: { failWriteAt?: number; recipe?: Ret
   return { ...w, result };
 }
 
-/** Undo with a backup's files, as the wizard runs it: connect and unlock, then boot and Copy A back from the backup. */
-export async function undo(x: FakeXl, files: Map<string, Uint8Array>, o: { assets?: Partial<Record<AssetName, Uint8Array>> } = {}) {
+/** Undo with a backup's files, as the wizard runs it: connect and unlock, then boot and Copy A back from the backup. `wipe`: the factory depth's partition. */
+export async function undo(x: FakeXl, files: Map<string, Uint8Array>, o: { assets?: Partial<Record<AssetName, Uint8Array>>; wipe?: string } = {}) {
   const w = world(x, o);
   const recipe = testRecipe(x, w.r.patched);
   const flow = new InstallFlow(recipe, w.deps, w.ui);
   await flow.bootFromFel(w.loader(), { forUndo: true });
   const link: InstallerLink = await flow.connectFastboot();
-  await restoreFromBackup(recipe.backup, link, files, (l) => w.r.logs.push(l), undefined, recipe.restoreLoader);
+  await restoreFromBackup(recipe.backup, link, files, (l) => w.r.logs.push(l), undefined, recipe.restoreLoader, o.wipe);
   return w;
 }

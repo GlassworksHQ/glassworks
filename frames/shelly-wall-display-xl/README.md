@@ -45,7 +45,9 @@ What works today:
   checks the partition layout and both copies of U-Boot, writes a temporary read-unlocked loader to Copy A only, backs
   up stock `boot` and `recovery` with double-read verification, patches `boot` with ARM64 Magisk and Glassworks' root
   side, flashes and verifies every byte, restores stock Copy A, and finishes provisioning over USB ADB. Undo puts the
-  backed-up stock software back the same way. Details in [hardware.md](research/hardware.md).
+  backed-up stock software back the same way. **Keep your settings** brings Shelly's launcher back with your Wi-Fi and
+  settings, while **Reset to Shelly factory settings** also removes Glassworks and has the panel factory-reset itself on its next start. Details in
+  [hardware.md](research/hardware.md).
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
   you approve or revoke USB computers in Manage → Security.

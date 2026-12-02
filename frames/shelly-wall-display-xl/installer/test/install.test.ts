@@ -2,12 +2,14 @@
 // order of the writes against the backup, every write read back, Copy B never written, and the panel left booting its
 // own loader with the patched boot. Then undo, the same way back.
 import { isMagiskPatched } from '@glassworks/bootpatch';
-import { checkRestorable } from '@glassworks/kiln-core';
+import { BCB_BYTES, checkRestorable, wipeMessage } from '@glassworks/kiln-core';
 import { describe, expect, it } from 'vitest';
 import { HOME, PKG, VENDOR_APPS } from '../src/app';
 import { XL_OVERLAY } from '../src/overlay';
+import { kilnFrame } from '../src/kiln';
+import { XL_LAYOUT } from '../src/layout';
 import { isTemporaryLoader } from '../src/recipe';
-import { fakeXl } from './fakes';
+import { fakeXl, type FakeXl } from './fakes';
 import { install, testRecipe, undo, type UsbEvent } from './run';
 
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -57,7 +59,7 @@ describe('the install', async () => {
     expect(run.r.beforeSave).toBeLessThanOrEqual(firstBootWrite);
     expect(firstBootWrite).toBeGreaterThan(0);
     const files = new Map(run.r.saved[0]!.files.map((f) => [f.part, f.data]));
-    expect([...files.keys()]).toEqual(['gpt', 'uboot', 'uboot_a', 'boot', 'recovery']);
+    expect([...files.keys()]).toEqual(['gpt', 'uboot', 'uboot_a', 'boot', 'recovery', 'misc']);
     expect(equal(files.get('uboot_a')!, x.stock)).toBe(true);
     expect(equal(files.get('uboot')!.subarray(0, x.stock.length), x.stock) && equal(files.get('uboot')!.subarray(x.stock.length), x.stock)).toBe(true);
     expect(equal(files.get('boot')!, x.boot)).toBe(true);
@@ -112,6 +114,7 @@ describe('the install', async () => {
 
   it('undo: unlocks again, puts the stock boot and loader back, each read back, Copy B untouched', async () => {
     const files = new Map(run.r.saved[0]!.files.map((f) => [f.part, f.data]));
+    const miscBefore = x.part('misc');
     const w = await undo(x, files);
     expect(w.r.usb.filter((e) => e.kind === 'write').filter(inCopyB)).toEqual([]);
     expect(equal(x.part('boot'), x.boot)).toBe(true);
@@ -119,6 +122,57 @@ describe('the install', async () => {
     expect(equal(x.copyB(), x.stock)).toBe(true);
     expect(x.device.unlocked).toBe(false);
     expect(w.r.logs).toEqual(expect.arrayContaining(['boot restored and verified', 'uboot_a restored and verified']));
+    // keep: misc is never written
+    const misc = x.layout.parts.misc!;
+    expect(w.r.usb.filter((e) => e.kind === 'write' && e.lba >= misc.startLba && e.lba < misc.startLba + misc.sectors)).toEqual([]);
+    expect(equal(x.part('misc'), miscBefore)).toBe(true);
+  });
+});
+
+describe('undo, as it came from Shelly', () => {
+  const inMisc = (x: FakeXl) => (e: UsbEvent) => e.kind === 'write' && e.lba >= x.layout.parts.misc!.startLba && e.lba < x.layout.parts.misc!.startLba + x.layout.parts.misc!.sectors;
+
+  it('puts the stock boot and loader back, then asks the panel\'s recovery for a factory reset in misc, read back', async () => {
+    const x = await fakeXl();
+    const run = await install(x);
+    const files = new Map(run.r.saved[0]!.files.map((f) => [f.part, f.data]));
+    const miscBefore = x.part('misc');
+    const w = await undo(x, files, { wipe: 'misc' });
+    expect(equal(x.part('boot'), x.boot)).toBe(true);
+    expect(equal(x.copyA(), x.stock)).toBe(true);
+    expect(equal(x.copyB(), x.stock)).toBe(true);
+    const misc = x.part('misc');
+    expect(equal(misc.subarray(0, BCB_BYTES), wipeMessage())).toBe(true);
+    expect(equal(misc.subarray(BCB_BYTES), miscBefore.subarray(BCB_BYTES))).toBe(true); // the rest as it was
+    // written last, after boot and Copy A, then the restart
+    const writes = w.r.usb.filter((e) => e.kind === 'write');
+    const firstMisc = writes.findIndex(inMisc(x));
+    const lastOther = writes.reduce((last, e, i) => (inMisc(x)(e) ? last : i), -1);
+    expect(firstMisc).toBeGreaterThan(lastOther);
+    expect(w.r.logs.at(-1)).toMatch(/misc: factory reset requested for the next start/);
+    expect(x.device.unlocked).toBe(false);
+  });
+
+  it('refuses a misc that already holds another bootloader message, before boot is written', async () => {
+    const x = await fakeXl();
+    const run = await install(x);
+    const files = new Map(run.r.saved[0]!.files.map((f) => [f.part, f.data]));
+    const { RockUsbDevice } = await import('@glassworks/rockusb');
+    const other = new Uint8Array(512);
+    other.set(new TextEncoder().encode('bootonce-bootloader'));
+    await new RockUsbDevice(x.device).writeLba(x.layout.parts.misc!.startLba, other);
+    const before = x.part('boot');
+    await expect(undo(x, files, { wipe: 'misc' })).rejects.toThrow(/already has a pending recovery command \("bootonce-bootloader"\)/);
+    expect(equal(x.part('boot'), before)).toBe(true);
+    expect(equal(x.part('misc').subarray(0, 512), other)).toBe(true);
+    // the restoreLoader path: Copy A stock again, so the panel starts Android as it is
+    expect(equal(x.copyA(), x.stock)).toBe(true);
+  });
+
+  it('is what the frame declares: factory wipes through misc, which the layout lets Kiln write', () => {
+    expect(kilnFrame.wayBack).toEqual({ depths: ['keep', 'factory'], wipe: { part: 'misc' } });
+    expect(XL_LAYOUT.writable).toContain(kilnFrame.wayBack!.wipe!.part);
+    expect(XL_LAYOUT.parts[kilnFrame.wayBack!.wipe!.part]).toBeDefined();
   });
 });
 
@@ -162,8 +216,8 @@ describe('the backup undo refuses', () => {
     const recipe = testRecipe(x);
     const files = new Map(run.r.saved[0]!.files.map((f) => [f.part, f.data]));
     await expect(checkRestorable(recipe.backup, files)).resolves.toBeUndefined();
-    await expect(checkRestorable(recipe.backup, new Map(files).set('boot', x.part('boot')))).rejects.toThrow(/already patched/);
-    await expect(checkRestorable(recipe.backup, new Map(files).set('uboot_a', x.temporary))).rejects.toThrow(/loader is already ours/);
+    await expect(checkRestorable(recipe.backup, new Map(files).set('boot', x.part('boot')))).rejects.toThrow(/taken after an earlier install/);
+    await expect(checkRestorable(recipe.backup, new Map(files).set('uboot_a', x.temporary))).rejects.toThrow(/loader is already modified/);
     expect(await isTemporaryLoader(x.temporary)).toBe(true);
     expect(await isTemporaryLoader(x.stock)).toBe(false);
   });

@@ -144,11 +144,11 @@ describe.skipIf(!HAVE || MISSING.length > 0)('install flow on simulated hardware
     for (const part of ['boot', 'vbmeta', 'bootloader']) expect(eq(u2.data(part), rd(join(STOCK, `${part}.img`)))).toBe(true);
     // and refuses a re-run backup whose boot is already patched
     const patched = new Map(back.files); patched.set('boot', uboot.data('boot'));
-    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(new FakeUboot(layout)), patched, () => {})).rejects.toThrow(/already patched/);
+    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(new FakeUboot(layout)), patched, () => {})).rejects.toThrow(/taken after an earlier install/);
     // and a backup with stock boot but our splash: boot was put back without its splash, then installed again (#106)
     const ourSplash = new Map(back.files); ourSplash.set('bootloader', uboot.data('bootloader'));
     const u3 = new FakeUboot(layout);
-    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(u3), ourSplash, () => {})).rejects.toThrow('this backup\'s splash is already ours');
+    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(u3), ourSplash, () => {})).rejects.toThrow('this backup\'s splash is already modified');
     expect(u3.flashed).toEqual([]);
   }, 120_000);
 
