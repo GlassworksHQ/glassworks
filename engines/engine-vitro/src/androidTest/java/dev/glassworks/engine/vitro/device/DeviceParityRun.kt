@@ -208,8 +208,12 @@ class DeviceParityRun {
                     // whenever its locale changes, and a page can still hold the ones for the locale before.
                     // Nor while a media control card's measure isn't the card it draws (mediaPending): one measured while
                     // its section was laid out draws every width "very narrow" until the extension attaches it again.
+                    // Nor while a masonry view's cards aren't in the columns their settled sizes give (masonryPending): a
+                    // card's size can depend on when HA asks (one past 500 ms counts as 1; a card in a container answers
+                    // without a state object on HA's first pass), and whether HA asks again is a race; the probe has HA lay
+                    // the view out again (lib/devicepage.mjs, masonrySettle).
                     // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
-                    val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending").map { d.optInt(it) }
+                    val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending").map { d.optInt(it) }
                     if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
                     if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a

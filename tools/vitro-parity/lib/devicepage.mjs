@@ -449,7 +449,153 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
 }
 
-/** The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. */
+/**
+ * HA's masonry columns, laid out with every card's settled size. `hui-masonry-view` puts each card in the first column
+ * under 5 rows, else the shortest (the first of a tie), by its `getCardSize()`, asked each time it builds its columns.
+ * The answer can depend on when it's asked: HA takes 1 for one that takes over 500 ms (`compute-card-size.ts`:
+ * `promiseTimeout(500, …).catch(() => 1)`), and a card inside a container answers without a state object until the
+ * container is on the page (a container passes `hass` on only once connected), so a Mushroom light card in a
+ * stack-in-card weighs 1 on HA's first pass and 2 on any pass after. Whether HA builds its columns again after its
+ * first pass (a card that fires `card-updated`, as a custom card defined late does) is a race: the emulator showed
+ * both, on the same wall panel (`r-wall-panel`: its fan card in the first column after one pass, the third after two).
+ *
+ * So for each masonry view: every card's size asked again, without HA's 500 ms limit (up to [SIZE_WAIT_MS]), placed by
+ * HA's own rule, and compared with the columns HA built. When they differ and HA has placed every card, HA is asked to
+ * lay the view out again the way it does when a card changes: the card fires `card-updated`, which `hui-view` answers
+ * with a new `cards` list, and `hui-masonry-view` builds its columns again (its `_createColumns`, which keeps the
+ * columns and moves only the cards whose place changed). Nothing but HA's own code moves a card. At most
+ * [MAX_RELAYOUTS] times a page, and never on a capture's probe (`freeze`), which only reads.
+ *
+ * Returns `pending` (cards not where their settled sizes put them, or 1 while HA is still placing cards or a card's size
+ * isn't known yet: the run waits on it as on its other flags), `relayouts` (this page's, in all), each view's
+ * `columns` (card indices per column), `sizes`, `differs` (cards off their place now) and `before` (the columns HA had
+ * built before its first re-layout, null when it needed none), and `columnOf`, each card's column (index in HA's `#columns`), which the probe adds to its
+ * slots. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export async function masonrySettle(opts) {
+  const MAX_RELAYOUTS = 3;
+  const SIZE_WAIT_MS = 5000;
+  const WAIT_PLACED_MS = 4000;
+  const views = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'hui-masonry-view') views.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const columnOf = new Map();
+  const firstBuilt = window.__gwMasonryBefore || (window.__gwMasonryBefore = new WeakMap());
+  const out = { pending: 0, relayouts: window.__gwMasonryRelayouts || 0, views: [], columnOf };
+  if (!views.length) return out;
+  // hui-masonry-view's getColumnIndex, as it is.
+  const columnIndex = (sizes, size) => {
+    let min = 0;
+    for (let i = 0; i < sizes.length; i++) {
+      if (sizes[i] < 5) { min = i; break; }
+      if (sizes[i] < sizes[min]) min = i;
+    }
+    sizes[min] += size;
+    return min;
+  };
+  const late = {};
+  const within = (p, ms) => Promise.race([Promise.resolve(p), new Promise((ok) => setTimeout(() => ok(late), ms))]);
+  // A card's size as hui-card answers it (`computeCardSize` of its element), without the 500 ms limit: undefined
+  // while it isn't known (no answer within SIZE_WAIT_MS, or a card whose code isn't defined yet). An element that
+  // never answered isn't waited on again on this page, so the capture's probes don't each wait for it.
+  const never = window.__gwMasonryNever || (window.__gwMasonryNever = new WeakSet());
+  const realSize = async (card) => {
+    const el = card._element;
+    if (!el) return 1;
+    if (never.has(el)) return undefined;
+    if (typeof el.getCardSize === 'function') {
+      try {
+        const s = await within(el.getCardSize(), SIZE_WAIT_MS);
+        if (s === late) never.add(el);
+        return s === late ? undefined : s;
+      } catch (e) { return 1; }
+    }
+    return customElements.get(el.localName) ? 1 : undefined;
+  };
+  // Where the settled sizes put each card: HA's columns (min(columns, cards)), the empty ones removed as HA removes them.
+  const expected = (sizes, columns) => {
+    const n = Math.min(columns, sizes.length);
+    const acc = new Array(n).fill(0);
+    const lists = Array.from({ length: n }, () => []);
+    sizes.forEach((s, i) => lists[columnIndex(acc, s)].push(i));
+    return lists.filter((l) => l.length);
+  };
+  const placed = (view) => {
+    const root = view.shadowRoot && view.shadowRoot.getElementById('columns');
+    if (!root) return null;
+    const cards = view.cards || [];
+    const cols = [...root.children].map((c) => [...c.children].map((k) => cards.indexOf(k)).filter((i) => i >= 0));
+    return cols.flat().length === cards.length ? cols : null;
+  };
+  const differing = (actual, want) => {
+    const at = new Map();
+    want.forEach((l, c) => l.forEach((i, k) => at.set(i, `${c}/${k}`)));
+    let n = 0;
+    actual.forEach((l, c) => l.forEach((i, k) => { if (at.get(i) !== `${c}/${k}`) n++; }));
+    return n;
+  };
+  for (const view of views) {
+    const cards = view.cards || [];
+    // passes: how many times HA has built the columns (its own `_createColumnsIteration`), ours included.
+    const info = { columns: null, sizes: null, differs: 0, relayouts: 0, before: null, passes: view._createColumnsIteration ?? null };
+    out.views.push(info);
+    if (!cards.length) continue;
+    // HA hasn't counted its columns yet, or is still placing cards (its own pass awaits each card's size in turn).
+    if (!view._columns || view.lovelace?.editMode) { out.pending += 1; continue; }
+    let actual = placed(view);
+    if (!actual) { out.pending += 1; continue; }
+    const sizes = await Promise.all(cards.map(realSize));
+    info.sizes = sizes;
+    if (sizes.some((s) => s === undefined)) { out.pending += 1; continue; }
+    const want = expected(sizes, view._columns);
+    info.differs = differing(actual, want);
+    if (info.differs && !(opts && opts.freeze) && (window.__gwMasonryRelayouts || 0) < MAX_RELAYOUTS) {
+      window.__gwMasonryRelayouts = (window.__gwMasonryRelayouts || 0) + 1;
+      info.relayouts++;
+      // What HA had built before its first re-layout, for the run's record (kept for the page's later probes).
+      if (!firstBuilt.has(view)) firstBuilt.set(view, actual.map((l) => l.slice()));
+      // hui-card's own event (HA's fireEvent: bubbling, composed), from the view's first card.
+      const ev = new Event('card-updated', { bubbles: true, composed: true });
+      ev.detail = {};
+      cards[0].dispatchEvent(ev);
+      // HA places the cards again one size at a time: until they sit where the settled sizes put them, or WAIT_PLACED_MS.
+      const t0 = Date.now();
+      while (Date.now() - t0 < WAIT_PLACED_MS) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        const now = placed(view);
+        if (now && !differing(now, want)) break;
+      }
+      actual = placed(view) || actual;
+      info.differs = actual ? differing(actual, want) : cards.length;
+    }
+    info.columns = actual;
+    info.before = firstBuilt.get(view) || null;
+    info.passes = view._createColumnsIteration ?? null;
+    actual.forEach((l, c) => l.forEach((i) => columnOf.set(cards[i], c)));
+    out.pending += info.differs;
+  }
+  out.relayouts = window.__gwMasonryRelayouts || 0;
+  return out;
+}
+
+/**
+ * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. HA's masonry
+ * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
+ * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`.
+ */
 export function probeSource(topLevelViewCards) {
-  return `(opts) => (${pageProbe})(opts, ${topLevelViewCards})`;
+  return `async (opts) => {
+    const m = await (${masonrySettle})(opts);
+    const r = await (${pageProbe})(opts, ${topLevelViewCards});
+    if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
+      // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
+      // in the same frame.
+      const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
+      if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
+    }
+    r.masonryPending = m.pending;
+    r.masonryRelayouts = m.relayouts;
+    r.masonry = m.views;
+    return r;
+  }`;
 }

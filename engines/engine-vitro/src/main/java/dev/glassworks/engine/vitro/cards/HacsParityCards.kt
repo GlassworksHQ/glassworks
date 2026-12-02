@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -2736,6 +2737,19 @@ class LayoutCardView(
     private fun isBreak(c: CardConfig) = c.type == CardRouter.LAYOUT_BREAK || c.type == "custom:layout-break"
 
     /**
+     * Whether [c] shows now, by its `visibility` and a conditional's `conditions` (as VitroView's `shownNow`): a card
+     * inside one that doesn't has no state object, which its masonry weight follows ([HaCardSize.of]).
+     */
+    private fun shownNow(c: CardConfig): Boolean {
+        val conds = c.visibility + VisibilityCondition.parseList(c.raw.optJSONArray("conditions"))
+        if (conds.isEmpty()) return true
+        val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
+        val uid = ctx.haUser().optString("id", "").ifEmpty { null }
+        val nowMs = ctx.now()
+        return conds.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid) }
+    }
+
+    /**
      * layout-card's column layouts at [widthPx]: `floor(width / column width)` columns, at most `max_cols` (4), the
      * cards dealt by the mode (masonry: into the first column under `min_height` card-size units, else the shortest;
      * horizontal: round robin, `view_layout.column` and breaks restart it; vertical: one column until each break),
@@ -2775,7 +2789,7 @@ class LayoutCardView(
                         if (length[k] < length[pick]) pick = k
                     }
                     cols[pick] += v
-                    length[pick] += HaCardSize.of(c) { it.entity?.let { id -> ctx.store[id] } }
+                    length[pick] += HaCardSize.of(c, ::shownNow) { it.entity?.let { id -> ctx.store[id] } }
                 }
             }
         }
