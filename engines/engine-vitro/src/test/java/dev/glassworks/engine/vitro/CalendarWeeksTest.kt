@@ -99,12 +99,13 @@ class CalendarWeeksTest {
         grid.measure(View.MeasureSpec.makeMeasureSpec(grid.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(gridPx, View.MeasureSpec.EXACTLY))
         grid.layout(grid.left, grid.top, grid.left + grid.measuredWidth, grid.top + gridPx)
         fun f(n: String) = grid.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(grid)
-        return Weeks(f("rowTops") as FloatArray, f("rowHs") as FloatArray, f("scrollCss") as Float, gridPx / 1.5f, f("headerCss") as Float)
+        // The grid's exact height: from its exact top (a fraction off its view's, the header's unrounded height) down.
+        return Weeks(f("rowTops") as FloatArray, f("rowHs") as FloatArray, f("scrollCss") as Float, (gridPx - f("shift") as Float) / 1.5f, f("headerCss") as Float)
     }
 
     @Test
     fun weeksShareTheBodyWithGeckoViewsLines() {
-        // HA's w324 body is 243.73 px, its weeks 40.733 apart: (243.73 + 0.667) / 6. A 1 CSS px line gave 40.789.
+        // HA's w324 body is 243.78 px, its weeks 40.733 and 40.75 apart by turns: (243.78 + 0.667) / 6. A 1 CSS px line gave 40.789.
         val w = weeks(324, 391)
         val body = w.gridCss - 2 * line - w.headerCss
         val week = (body + line) / 6
