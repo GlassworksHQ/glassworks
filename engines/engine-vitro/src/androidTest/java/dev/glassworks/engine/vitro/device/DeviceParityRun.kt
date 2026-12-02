@@ -212,8 +212,11 @@ class DeviceParityRun {
                     // card's size can depend on when HA asks (one past 500 ms counts as 1; a card in a container answers
                     // without a state object on HA's first pass), and whether HA asks again is a race; the probe has HA lay
                     // the view out again (lib/devicepage.mjs, masonrySettle).
+                    // Nor while a graph footer's viewBox isn't the one a fresh mount measures (graphsPending): HA reads a footer's size
+                    // only when its points change, so the footer can keep a px or two more than its settled height until the
+                    // probe has HA measure it again (lib/devicepage.mjs, graphSettle).
                     // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
-                    val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending").map { d.optInt(it) }
+                    val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending", "graphsPending").map { d.optInt(it) }
                     if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
                     if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
