@@ -458,12 +458,7 @@ public class WifiProvisioner(
             }
             suggestion = s
             method = "suggestion"
-            // Android 10 asks the user to approve the suggestion in a notification; Android 11+ auto-approves it and
-            // joins on the next scan without posting one.
-            onProgress?.invoke(
-                if (Compat.isAndroid10) "Approve “Allow suggested Wi-Fi networks?” in the notification shade"
-                else "Waiting for Android to join…",
-            )
+            onProgress?.invoke("Approve “Allow suggested Wi-Fi networks?” in the notification shade")
             begin(SUGGESTION_TIMEOUT_MS)
         }
 
