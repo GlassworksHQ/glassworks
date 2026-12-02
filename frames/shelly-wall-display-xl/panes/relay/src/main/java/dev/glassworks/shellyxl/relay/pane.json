@@ -5,7 +5,7 @@
   "requires": [
     "relay"
   ],
-  "status": "alpha",
+  "status": "beta",
   "frame": "shelly-wall-display-xl",
   "docs": "frames/shelly-wall-display-xl/README.md#relay-pane"
 }

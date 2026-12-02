@@ -53,7 +53,7 @@ const state = {
     options: [
       { id: 'off', label: 'Off', detail: 'The radio stays off.' },
       { id: 'zigbee_tcp', label: 'Zigbee coordinator', detail: 'Home Assistant\'s ZHA uses the radio over the network.' },
-      { id: 'thread_router', label: 'Thread router', detail: 'A Thread border router for Home Assistant (repeater).', experimental: true },
+      { id: 'thread_router', label: 'Thread router', detail: 'A Thread border router for Home Assistant (repeater).' },
     ],
   },
 };

@@ -310,7 +310,7 @@ export const DEVICE_WORDS = [
   'adb.firstStart', 'app.connectHelp', 'app.pick.local', 'app.pick.release', 'app.toImage',
   'community.ifVendor', 'confirm.lede', 'confirm.title', 'confirm.understand', 'done.noHomeFix',
   'done.noTouch', 'error.noFill', 'fastboot.byHandSteps', 'fastboot.notLetIn',
-  'fastboot.overUsb', 'fastboot.restarted', 'image.apkLabel', 'image.lede', 'image.vendor',
+  'fastboot.overUsb', 'fastboot.restarted', 'image.apkLabel', 'image.lede', 'image.vendor', 'image.wayBack',
   'keep.steps',
 ] as const;
 export type DeviceWord = (typeof DEVICE_WORDS)[number];

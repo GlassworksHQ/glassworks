@@ -22,8 +22,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -87,8 +87,8 @@ Exports:
 
 ## Status
 
-Alpha. Only the A133 is described (`A133`), and only the boot Kiln needs is there. Another SoC needs
-its own memory map, and its SPL may need another way back from the boot ROM. Versions start at 0, so a
+Beta. It runs every S1 install Kiln does, but only the A133 is described (`A133`), and only the boot Kiln
+needs is there. Another SoC needs its own memory map, and its SPL may need another way back from the boot ROM. Versions start at 0, so a
 minor version may change the API ([changelog](CHANGELOG.md)).
 
 ## Tests

@@ -81,7 +81,7 @@ wifi_link_speed|-1394914523|SensorEntity|Wi-Fi link speed|mdi:speedometer|data_r
 wifi_signal|-548641703|SensorEntity|Wi-Fi signal||signal_strength|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 zigbee_router_join|51692678|ButtonEntity|Join Zigbee network|mdi:zigbee||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 zigbee_router_leave|1055594353|ButtonEntity|Leave Zigbee network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)|eventTypes=|disabledByDefault
+zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)|eventTypes=|disabledByDefault
 zoom|-544021966|NumberEntity|Zoom|mdi:magnify-plus-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 ## SWITCH:1,2:0
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -168,7 +168,7 @@ wifi_link_speed|-1394914523|SensorEntity|Wi-Fi link speed|mdi:speedometer|data_r
 wifi_signal|-548641703|SensorEntity|Wi-Fi signal||signal_strength|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 zigbee_router_join|51692678|ButtonEntity|Join Zigbee network|mdi:zigbee||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 zigbee_router_leave|1055594353|ButtonEntity|Leave Zigbee network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)|eventTypes=|disabledByDefault
+zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)|eventTypes=|disabledByDefault
 zoom|-544021966|NumberEntity|Zoom|mdi:magnify-plus-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 ## SWITCH:1,2,3:0
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -257,7 +257,7 @@ wifi_link_speed|-1394914523|SensorEntity|Wi-Fi link speed|mdi:speedometer|data_r
 wifi_signal|-548641703|SensorEntity|Wi-Fi signal||signal_strength|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 zigbee_router_join|51692678|ButtonEntity|Join Zigbee network|mdi:zigbee||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 zigbee_router_leave|1055594353|ButtonEntity|Leave Zigbee network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)|eventTypes=|disabledByDefault
+zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)|eventTypes=|disabledByDefault
 zoom|-544021966|NumberEntity|Zoom|mdi:magnify-plus-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 ## ETHERNET::0
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -337,7 +337,7 @@ wifi_link_speed|-1394914523|SensorEntity|Wi-Fi link speed|mdi:speedometer|data_r
 wifi_signal|-548641703|SensorEntity|Wi-Fi signal||signal_strength|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 zigbee_router_join|51692678|ButtonEntity|Join Zigbee network|mdi:zigbee||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 zigbee_router_leave|1055594353|ButtonEntity|Leave Zigbee network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)|eventTypes=|disabledByDefault
+zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)|eventTypes=|disabledByDefault
 zoom|-544021966|NumberEntity|Zoom|mdi:magnify-plus-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 ## UNKNOWN::34
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -417,5 +417,5 @@ wifi_link_speed|-1394914523|SensorEntity|Wi-Fi link speed|mdi:speedometer|data_r
 wifi_signal|-548641703|SensorEntity|Wi-Fi signal||signal_strength|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 zigbee_router_join|51692678|ButtonEntity|Join Zigbee network|mdi:zigbee||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 zigbee_router_leave|1055594353|ButtonEntity|Leave Zigbee network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)|eventTypes=|disabledByDefault
+zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)|eventTypes=|disabledByDefault
 zoom|-544021966|NumberEntity|Zoom|mdi:magnify-plus-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault

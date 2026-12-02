@@ -74,5 +74,5 @@ wifi_link_speed|-1394914523|SensorEntity|Wi-Fi link speed|mdi:speedometer|data_r
 wifi_signal|-548641703|SensorEntity|Wi-Fi signal||signal_strength|DIAGNOSTIC|authOnly=false|options=
 zigbee_router_join|51692678|ButtonEntity|Join Zigbee network|mdi:zigbee||CONFIG|authOnly=true|options=|disabledByDefault
 zigbee_router_leave|1055594353|ButtonEntity|Leave Zigbee network|mdi:link-variant-off||CONFIG|authOnly=true|options=|disabledByDefault
-zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)|disabledByDefault
+zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)|disabledByDefault
 zoom|-544021966|NumberEntity|Zoom|mdi:magnify-plus-outline||CONFIG|authOnly=false|options=|disabledByDefault

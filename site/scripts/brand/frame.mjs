@@ -62,6 +62,29 @@ export function dashboard(t, sc, lit = [0, 4]) {
   return out;
 }
 
+/**
+ * The device's face only, flat, fitted and centred in the box (x, y, w, h): the frame catalog card's
+ * thumbnail (catalog.mjs). Same face, screen and lit cells as the banner's device, without its depth.
+ */
+export function faceThumb(t, m, x, y, w, h) {
+  const W = m.body.width;
+  const H = m.body.height;
+  const s = Math.min(w / W, h / H);
+  const ox = x + (w - W * s) / 2;
+  const oy = y + (h - H * s) / 2;
+  const mirror = m.finish === "mirror";
+  const sc = screenBox(m);
+  const body = `width="${W}" height="${H}" rx="${m.body.radius}"`;
+  return (
+    `<g transform="matrix(${f6(s)} 0 0 ${f6(s)} ${f2(ox)} ${f2(oy)})">` +
+    `<rect ${body} fill="${t.bg}" stroke="${t.fg}" stroke-opacity=".75" stroke-width=".8" ${NS}/>` +
+    (mirror ? `<rect ${body} fill="${t.fg}" fill-opacity=".05"/>` : "") +
+    `<rect x="${f2(sc.x)}" y="${f2(sc.y)}" width="${f2(sc.w)}" height="${f2(sc.h)}" rx="${sc.r}" fill="${t.fg}" fill-opacity="${mirror ? 0.04 : 0.07}" stroke="${t.fg}" stroke-opacity=".4" stroke-width=".5" ${NS}/>` +
+    dashboard(t, sc) +
+    `</g>`
+  );
+}
+
 /** The device standing: its face on the plane facing down-left, its depth stepped back up-right,
  *  fitted in the cell, with guides through the face's corners. */
 function device(t, m) {

@@ -327,9 +327,8 @@
       "detail": "Open it up and press a button to enter fastboot"
     },
     "reversible": {
-      "value": "partly",
-      "label": "Reversible to the community image, not to lululemon's software",
-      "detail": "The image install's way back is the plain Glass Panes image. The experimental install on the stock software keeps a restore point that puts lululemon's system back"
+      "value": "yes",
+      "detail": "The recommended install keeps lululemon's system and a restore point that puts it back. The Glassworks image's way back is the plain Glass Panes image"
     },
     "modifiesAndroid": {
       "value": "yes",
