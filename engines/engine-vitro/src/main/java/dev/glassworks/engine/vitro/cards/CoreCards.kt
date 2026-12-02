@@ -11,10 +11,14 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -4826,6 +4830,26 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             badgesRow.layout(0, 0, badgesRow.measuredWidth, badgesRow.measuredHeight)
         }
+
+        /**
+         * `.scroll-fade-end` (`scrollFadeStyles`, hui-heading-card.ts:144-145): while the row holds more than the box
+         * shows (`scrollWidth - clientWidth - scrollLeft > 1`), `mask-image: linear-gradient(to right, transparent 0%,
+         * black 0px, black calc(100% - 16px), transparent 100%)` fades the last 16 CSS px to nothing, so a badge the
+         * card's edge cuts melts away ("On" of "On · 5%" at 150 px) instead of ending in a hard edge.
+         */
+        override fun dispatchDraw(canvas: Canvas) {
+            val w = width
+            if (w <= 0 || badgesRow.measuredWidth - w <= ctx.dp) return super.dispatchDraw(canvas)
+            val fade = minOf(w, ctx.px(16f)).toFloat()
+            val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
+            super.dispatchDraw(canvas)
+            fadePaint.shader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
+            canvas.restoreToCount(layer)
+        }
+
+        /** The mask: only the faded stretch is drawn, keeping the layer's pixels in proportion to the gradient's alpha. */
+        private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     }.apply {
         clipChildren = true
         addView(badgesRow)

@@ -861,8 +861,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     var contentSpills: Boolean = false
         protected set(v) {
             field = v
-            // Nor are its children cut at the card's bounds.
-            if (v) clipChildren = false
+            // Nor are its children cut at the card's bounds, nor at its padding box: a ViewGroup with padding (the
+            // border's width) clips to it whenever clipToPadding is on, whatever clipChildren says, so a "y" that ends
+            // past the card was cut 1 px inside its edge (parity case w150/weather-current).
+            if (v) {
+                clipChildren = false
+                clipToPadding = false
+            }
             applyOutlineClip()
         }
 
