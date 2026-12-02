@@ -248,6 +248,7 @@ that table and the artifacts are the whole output.
 
 For 1.0.0, once every changelog has its `[1.0.0]` section:
 
+<!-- check-status: some frames -->
 | Line or frame | Kind | Version | Tag | Plan |
 |---|---|---|---|---|
 | `aqara-s1-plus` | app line (s1-kiosk), for aqara-s1-plus | 1.0.0 | `aqara-s1-plus-v1.0.0` | **build, check; publish** |

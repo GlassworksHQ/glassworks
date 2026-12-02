@@ -12,6 +12,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
 
+### Changed
+- **The radio's repeater modes and Zigbee2MQTT are no longer experimental.** The Zigbee and Thread repeaters lose their
+  β tag on the panel and in Kiln, and the Silicon Labs choice of the **Zigbee stack** select is now named
+  *Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)*. Automations that pick it by its old name keep working.
+
 ## [1.0.0] - 2026-12-01
 
 **Glassworks 1.0 is here — the first stable release for the Aqara S1 Plus. Requires Home Assistant 2026.11 or newer for notifications and radio controls.**

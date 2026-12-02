@@ -157,8 +157,8 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/radio.webp" alt="What should the radio do? Off (selected), Zigbee coordinator, Thread border router, Zigbee router (repeater, experimental), Thread router (repeater, experimental). Now: Off: radio idle. Link: Skip, leave it as it is. Button: Finish."></td>
-<td width="50%"><img src="../../../docs/img/kiln/radio-next.webp" alt="Use the radio in Home Assistant, after choosing Zigbee coordinator: first add the panel to Home Assistant; add the radio (radio type EZSP, serial path socket://192.0.2.50:6638 with a Copy link); pair your Zigbee devices; using Zigbee2MQTT instead (experimental). The first three steps have an Open in Home Assistant link; the Zigbee2MQTT step has Copy links for its values."></td>
+<td width="50%"><img src="../../../docs/img/kiln/radio.webp" alt="What should the radio do? Off (selected), Zigbee coordinator, Thread border router, Zigbee router (repeater), Thread router (repeater). Current status: Off: radio idle. Buttons: Back, Skip, leave it as it is, Finish."></td>
+<td width="50%"><img src="../../../docs/img/kiln/radio-next.webp" alt="Use the radio in Home Assistant, after choosing Zigbee coordinator: first add the panel to Home Assistant; add the radio (radio type EZSP, serial path socket://192.0.2.50:6638 with a Copy link); pair your Zigbee devices; using Zigbee2MQTT instead. The first three steps have an Open in Home Assistant link; the Zigbee2MQTT step has Copy links for its values."></td>
 </tr>
 <tr>
 <td><em>Select your preferred radio role.</em></td>
@@ -169,9 +169,9 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 | Radio mode | Description |
 |---|---|
 | **Off** (default) | Leaves the radio idle. |
-| **Zigbee coordinator** | Hosts a Zigbee network over your LAN for ZHA, or for Zigbee2MQTT (**experimental**). |
+| **Zigbee coordinator** | Hosts a Zigbee network over your LAN for ZHA or Zigbee2MQTT. |
 | **Thread border router** | Runs a Thread network for Home Assistant's OpenThread Border Router integration (must share Home Assistant's network). |
-| **Zigbee router / Thread router (repeater)** | **Experimental.** Joins and extends your existing Zigbee or Thread network. |
+| **Zigbee router / Thread router (repeater)** | Joins and extends your existing Zigbee or Thread network. |
 
 See [radio-guide.md](radio-guide.md) for detailed configuration steps for each role.
 

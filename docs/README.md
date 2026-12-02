@@ -20,18 +20,16 @@ Guides for setting up and using Glassworks every day on any supported panel.
 
 ## Devices
 
-Device-specific setup instructions, hardware details, and supported features live in each device's folder under `frames/`.
+Device-specific setup instructions, hardware details, and supported features live in each device's folder under [`frames/`](../frames/README.md), and each guide is linked from its device on [glassworks.dev/frames](https://www.glassworks.dev/frames).
 
-| Device / guide | What it covers |
-|---|---|
-| [Aqara Panel Hub S1 Plus](../frames/aqara-s1-plus/README.md) | Overview, supported hardware, features, status, known issues, and FAQ for the reference frame |
-| [S1 Plus install guide](../frames/aqara-s1-plus/docs/install.md) | Step-by-step Kiln web installer walkthrough, OS setup, command-line install, undo, and troubleshooting |
-| [S1 Plus Zigbee/Thread radio guide](../frames/aqara-s1-plus/docs/radio-guide.md) | Using the built-in radio with ZHA, Zigbee2MQTT, Thread border router, and repeater modes |
-| [S1 Plus sensors](../frames/aqara-s1-plus/docs/sensors.md) | Presence (time-of-flight) and ambient light sensors, wake on approach, and auto-brightness |
-| [Generic Android](../frames/generic-android/README.md) | Running Glassworks on Android 8+ tablets and phones (plus the legacy build for Android 6–7) |
-| [Google Pixel Tablet](../frames/google-pixel-tablet/README.md) | Tested device profile, dock sensor behavior, and Clarity results |
-| [Samsung Galaxy Tab A 10.1 (2016)](../frames/samsung-galaxy-tab-a-10-1-2016/README.md) | Tested device profile: tested by the community on LineageOS |
-| [lululemon Studio Mirror](../frames/lululemon-mirror/README.md) | Hardware details and Kiln installation for the 40-inch mirror |
+<p align="center">
+  <a href="https://www.glassworks.dev/frames">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/catalog-on-dark.svg">
+      <img alt="Every Glassworks frame and its status, from glassworks.dev/frames" src="https://www.glassworks.dev/frames/catalog-on-light.svg" width="760">
+    </picture>
+  </a>
+</p>
 
 ## Developers and hardware makers
 

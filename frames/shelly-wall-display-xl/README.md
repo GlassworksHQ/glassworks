@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>A 10.1-inch Shelly wall panel with a mains relay, four bezel buttons and radar presence</b><br>
-  Being opened up for Glassworks over USB, without taking the case apart.
+  Installs from your browser with Kiln over USB, without taking the case apart.
 </p>
 
 <p align="center">

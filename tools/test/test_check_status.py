@@ -23,7 +23,7 @@ class CheckStatusTest(unittest.TestCase):
         self.pane('panes/notifications', 'notifications', 'Notifications', 'beta', [])
         self.pane('panes/radio', 'radio', 'Zigbee / Thread radio', 'beta', ['silabs-radio'])
         self.pane('frames/panel/panes/base', 'wall-base', 'Wall base', 'alpha', ['s1-wall-base'], frame='panel')
-        self.write('README.md', '| Frame | Status |\n|---|---|\n| [Panel](frames/panel/README.md) | Stable |\n'
+        self.write('README.md', cs.SOME + '\n| Frame | Status |\n|---|---|\n| [Panel](frames/panel/README.md) | Stable |\n'
                                 '| [Tablet](frames/tablet/README.md) | Beta |\n')
         self.write('frames/panel/README.md', BADGE.format('stable') + '\n\n**Status: stable.** Yes.\n\n## Panes\n\n'
                    '| Pane | Support |\n|---|---|\n| Assist | Stable |\n| Notifications | Beta |\n'
@@ -73,7 +73,7 @@ class CheckStatusTest(unittest.TestCase):
         out = cs.check(self.root)
         self.assertIn('frames/panel/android/README.md:1: status badge says beta, frames/panel/design/frame.json says stable', out)
         self.assertIn('frames/tablet/README.md:1: status badge says beta, frames/tablet/design/frame.json says alpha', out)
-        self.assertIn('README.md:4: tablet: says Beta, frames/tablet/design/frame.json says Alpha', out)
+        self.assertIn('README.md:5: tablet: says Beta, frames/tablet/design/frame.json says Alpha', out)
 
     def test_a_pane_readme_badge_follows_its_pane_json(self):
         self.write('panes/assist/src/main/java/dev/x/assist/README.md', BADGE.format('beta'))
@@ -103,6 +103,43 @@ class CheckStatusTest(unittest.TestCase):
                    '| Pane | Support |\n|---|---|\n| Assist | Depends on device |\n| Notifications | Planned |\n'
                    '| Zigbee / Thread radio | Depends on device |\n| Wall base | Not supported |\n')
         self.assertEqual([], cs.check(self.root))
+
+    def test_a_table_that_lists_frames_by_hand_fails(self):
+        table = '| Frame | What |\n|---|---|\n| [Panel](../frames/panel/README.md) | A panel |\n| `tablet` | A tablet |\n'
+        self.write('docs/devices.md', table)
+        self.assertEqual(['docs/devices.md:3: this table lists frames by hand (panel, tablet): show the frame catalog card '
+                          '(glassworks.dev/frames/catalog-on-*.svg) instead'], cs.check(self.root))
+        self.write('docs/devices.md', cs.SOME + '\n' + table)
+        self.assertEqual([], cs.check(self.root))
+
+    def test_one_frame_or_links_deeper_than_a_frame_are_no_list(self):
+        self.write('docs/layout.md', '| Path | What |\n|---|---|\n| [`frames/panel/android`](../frames/panel/android/README.md) | Its app |\n'
+                                     '| [`frames/tablet/tools`](../frames/tablet/tools/README.md) | Its tools |\n')
+        self.write('docs/one.md', '| Frame | What |\n|---|---|\n| [Panel](../frames/panel/README.md) | A panel |\n')
+        self.assertEqual([], cs.check(self.root))
+
+    def test_a_library_badge_follows_libraries_json(self):
+        banner = '<img src="https://www.glassworks.dev/brand/banner-library-improv-on-light.svg">\n'
+        self.write('libs/improv/README.md', banner + BADGE.format('stable'))
+        self.write('site/src/lib/libraries.json', json.dumps([{'name': 'improv', 'status': 'beta'}]))
+        self.assertEqual(['libs/improv/README.md:2: status badge says stable, site/src/lib/libraries.json says beta'],
+                         cs.check(self.root))
+        self.write('site/src/lib/libraries.json', json.dumps([{'name': 'improv'}]))
+        self.assertEqual(['libs/improv/README.md:2: status badge says stable, site/src/lib/libraries.json gives improv no '
+                          'status: add it there first'], cs.check(self.root))
+
+    def test_a_part_badge_follows_parts_json(self):
+        self.write('README.md', '<img src="https://www.glassworks.dev/brand/banner-glassworks-on-light.svg">\n' + BADGE.format('beta'))
+        self.write('docs/principles.md', '<img src="https://www.glassworks.dev/brand/banner-principles-on-light.svg">\n'
+                   + BADGE.format('stable'))
+        self.write('site/src/lib/parts.json', json.dumps({'glassworks': {'status': 'stable'}}))
+        self.assertEqual(['README.md:2: status badge says beta, site/src/lib/parts.json says stable for glassworks'],
+                         cs.check(self.root))
+
+    def test_a_badge_with_no_data_behind_it_fails(self):
+        self.write('docs/thing.md', BADGE.format('alpha'))
+        self.assertEqual(['docs/thing.md:1: status badge says alpha, but nothing in the data says what this README is: '
+                          'give it its banner, or leave the badge out'], cs.check(self.root))
 
 
 if __name__ == '__main__':

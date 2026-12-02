@@ -13,10 +13,10 @@ Choose a role using **Radio mode** in Home Assistant or under **Settings → Rad
 | Mode | Role | Status |
 |---|---|---|
 | **Off** (default) | Radio stays idle and Aqara's stock radio services remain stopped | Ready |
-| **Zigbee coordinator (TCP)** | Hosts a Zigbee network over your LAN for ZHA or Zigbee2MQTT | Works with ZHA; experimental with Zigbee2MQTT |
-| **Zigbee router (repeater)** | Joins an existing Zigbee network to extend its mesh range | Experimental (tested joining a home network) |
+| **Zigbee coordinator (TCP)** | Hosts a Zigbee network over your LAN for ZHA or Zigbee2MQTT | Works with ZHA and Zigbee2MQTT |
+| **Zigbee router (repeater)** | Joins an existing Zigbee network to extend its mesh range | Works |
 | **Thread border router** | Runs a Thread border router for Home Assistant's OpenThread Border Router integration | Works |
-| **Thread router (repeater)** | Joins an existing Thread network to extend its mesh range | Experimental (tested joining a home network) |
+| **Thread router (repeater)** | Joins an existing Thread network to extend its mesh range | Works |
 
 Note the distinction between the two Thread roles: **Thread border router** creates and routes a Thread network to your LAN, while **Thread router (repeater)** simply joins a Thread network you already have (from Home Assistant's OpenThread Border Router or another border router) to extend coverage.
 
@@ -29,7 +29,7 @@ Whenever you change modes or troubleshoot a connection, check **Radio status** f
 Open the hidden settings menu by tapping the top-left corner of the screen five times, then select **Radio**. From there you can:
 
 - Toggle the radio on or off using the top-right switch (turning it off prompts for confirmation first).
-- Pick your role grouped by protocol—**Zigbee** (*Coordinator* or *Repeater β*) or **Thread** (*Border router* or *Repeater β*). Switching roles asks for confirmation because it restarts the radio.
+- Pick your role grouped by protocol—**Zigbee** (*Coordinator* or *Repeater*) or **Thread** (*Border router* or *Repeater*). Switching roles asks for confirmation because it restarts the radio.
 - Follow the tailored next steps for your active role, including a QR code your phone can scan to jump straight to the right Home Assistant setup page, plus role-specific buttons (**Zigbee stack**, **Join / Leave Zigbee network**, and **Leave Thread network**).
 - Configure [who may connect](#who-may-connect) to the radio's network ports.
 
@@ -41,11 +41,11 @@ Every button on the panel performs the exact same action as its matching Home As
 2. In Home Assistant, add the **Zigbee Home Automation (ZHA)** integration. Choose radio type **EZSP** and enter the serial path `socket://<panel IP>:6638` (also displayed in **Radio status**).
 3. When ZHA asks how to initialize the network, select **Keep the radio's network settings**. *(Creating a brand-new network or restoring a backup hangs on older ZHA builds until upstream fix [zigpy/bellows#774](https://github.com/zigpy/bellows/pull/774) lands in a Home Assistant release.)*
 
-## Zigbee coordinator with Zigbee2MQTT (experimental)
+## Zigbee coordinator with Zigbee2MQTT
 
-Zigbee2MQTT requires a newer Zigbee stack than the one Aqara ships. Make sure your panel is running Glassworks 0.4.0 or newer along with the matching boot software (check the **Radio helper** sensor in Home Assistant, and see [Updating](install.md#updating) if it needs a refresh). Network formation, restarts, and pairing work on the panel, though long-term multi-device stability is still being tested.
+Zigbee2MQTT requires a newer Zigbee stack than the one Aqara ships. Make sure your panel is running Glassworks 0.4.0 or newer along with the matching boot software (check the **Radio helper** sensor in Home Assistant, and see [Updating](install.md#updating) if it needs a refresh). Network formation, restarts, and pairing all work on the panel.
 
-1. Set **Zigbee stack** to **Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)**. The panel downloads and verifies the stack directly from Silicon Labs' GitHub repository (we cannot bundle it due to licensing). Watch **Radio status** until it reports `EZSP 18`.
+1. Set **Zigbee stack** to **Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)**. The panel downloads and verifies the stack directly from Silicon Labs' GitHub repository (we cannot bundle it due to licensing). Watch **Radio status** until it reports `EZSP 18`.
 2. Set **Radio mode** to **Zigbee coordinator (TCP)**.
 3. Configure Zigbee2MQTT's serial section:
    ```yaml
@@ -72,7 +72,7 @@ By default, this mode forms a new Thread network—verified both as a standalone
 
 If the panel forms a separate Thread network while you already have one, both appear in Home Assistant under **Settings → Devices & services → Thread**—just keep your primary network marked as preferred.
 
-## Repeater modes (experimental)
+## Repeater modes
 
 ### Zigbee router (repeater)
 

@@ -17,10 +17,10 @@ use the panel's settings menu. The steps on this page assume it is on.
 | Mode (select option) | Needs root helper | State (2026-11-10, reference panel) |
 |---|---|---|
 | `Off` (default) | no | **works**: stops Aqara's radio services, radio idle |
-| `Zigbee coordinator (TCP)` | yes | **works with ZHA (bellows)**: verified with Home Assistant's ZHA on the panel; form, read-back, restart verified from a computer. Forming/restoring from ZHA needs bellows#774 in a Home Assistant release ([below](#bellows-reset-bug-zha-form-and-restore)); "keep the radio's network" works today. **Zigbee2MQTT** (`ember`, experimental): with the `Zigbee stack` select on *Silicon Labs 8.2.2* (helper v4; [Zigbee stack](#zigbee-stack-aqara-or-silicon-labs-helper-v4)); form, resume and the joining window verified on the panel, not soak-tested with real devices |
-| `Zigbee router (repeater)` | helper v2 | **experimental**: joined a real ZHA network as a repeater (2026-11-10, strong link); not soak-tested |
+| `Zigbee coordinator (TCP)` | yes | **works with ZHA (bellows)**: verified with Home Assistant's ZHA on the panel; form, read-back, restart verified from a computer. Forming/restoring from ZHA needs bellows#774 in a Home Assistant release ([below](#bellows-reset-bug-zha-form-and-restore)); "keep the radio's network" works today. **Zigbee2MQTT** (`ember`): with the `Zigbee stack` select on *Silicon Labs 8.2.2* (helper v4; [Zigbee stack](#zigbee-stack-aqara-or-silicon-labs-helper-v4)); form, resume and the joining window verified on the panel; no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested with real devices |
+| `Zigbee router (repeater)` | helper v2 | **works**: joined a real ZHA network as a repeater (2026-11-10, strong link); no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested |
 | `Thread border router` | yes | **works**: border-router build (`PROFILE=br`); Home Assistant's OTBR REST calls verified against a fresh test network; as a second border router on a real network, LAN <-> Thread routing to real Matter devices verified both ways and left running; as the only border router, a Matter bulb commissioned with the HA app and controlled from HA; both across a Wi-Fi off/on and a reboot (2026-11-10). Must be on Home Assistant's network |
-| `Thread router (repeater)` | helper v2 | **experimental**: joined Home Assistant's real Thread network and was promoted to router (2026-11-10); not soak-tested |
+| `Thread router (repeater)` | helper v2 | **works**: joined Home Assistant's real Thread network and was promoted to router (2026-11-10); no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested |
 
 There is no "Aqara (stock)" mode: with Aqara's launcher/apps disabled and its cloud blocked
 ([frames/aqara-s1-plus/research/debloat.md](../research/debloat.md), AqaraCloud.kt), nothing can use the hub's own Zigbee network. **Stock comes back by
@@ -642,7 +642,7 @@ same pty pair, the same `:6638` bridge and firewall):
 | `Zigbee stack` option | Stack | EZSP | Works with |
 |---|---|---|---|
 | `Aqara 7.3.3 (EZSP 12, ZHA)` (default) | Aqara's `/vendor/bin/zigbeed`, its init service | 12 | ZHA (bellows); Zigbee2MQTT's deprecated `ezsp` adapter |
-| `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)` | Silicon Labs' zigbeed 8.2.2 from Simplicity SDK 2025.6.3, through the bundle's glibc runtime | 18 | Zigbee2MQTT `ember` (`adapter: ember`, `port: tcp://<panel>:6638`), ZHA |
+| `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)` (before 1.1: `…, Zigbee2MQTT, experimental)`, still accepted) | Silicon Labs' zigbeed 8.2.2 from Simplicity SDK 2025.6.3, through the bundle's glibc runtime | 18 | Zigbee2MQTT `ember` (`adapter: ember`, `port: tcp://<panel>:6638`), ZHA |
 
 How it works ([frames/aqara-s1-plus/research/zigbee2mqtt.md](../research/zigbee2mqtt.md) has the panel tests):
 
@@ -676,8 +676,8 @@ How it works ([frames/aqara-s1-plus/research/zigbee2mqtt.md](../research/zigbee2
   `ember` adapter waits 5 s for it. The margin is thin: a slow moment on the panel could make Zigbee2MQTT
   fail a start (it retries on its next start). Watch it in the soak test.
 - Thread modes are unaffected; the router mode always uses Aqara's stack (the app's router host speaks
-  EZSP 12). It is an unsupported pairing for Silicon Labs (an 8.2.2 host on a 4.3.3 RCP): experimental
-  until soak-tested with real devices.
+  EZSP 12). It is an unsupported pairing for Silicon Labs (an 8.2.2 host on a 4.3.3 RCP). It was tagged
+  experimental until 2026-12-01, when the maintainer dropped the tag without a soak test.
 - Needs helper v4 and a bundle with `sisdk/`; otherwise the select snaps back and `Radio helper` says why.
   `ZIGBEE_STACK=` in `radio.conf` overrides the app.
 
@@ -907,7 +907,7 @@ so a custom image is now possible but still not needed.
 | Mode | Recommendation | Risk |
 |---|---|---|
 | Off | stop the services, leave the firmware alone | none |
-| Zigbee coordinator (TCP) | current RCP + Aqara's zigbeed 7.3.3 (or Silicon Labs' 8.2.2, the `Zigbee stack` choice) on `iid=1` only, supervised by the helper | low with Aqara's (ZHA only, EZSP 12); 8.2.2 for Z2M `ember` is experimental |
+| Zigbee coordinator (TCP) | current RCP + Aqara's zigbeed 7.3.3 (or Silicon Labs' 8.2.2, the `Zigbee stack` choice) on `iid=1` only, supervised by the helper | low with Aqara's (ZHA only, EZSP 12); 8.2.2 for Z2M `ember` is not soak-tested |
 | Zigbee router (repeater) | current RCP + zigbeed + the app's EZSP host (see [Zigbee router](#zigbee-router)) | joined a real network; not soak-tested |
 | Thread border router | current RCP + the `PROFILE=br` otbr-agent on `iid=2`, zigbeed stopped | low; routing to real devices untested |
 | Thread router (repeater) | current RCP + otbr-agent (either build) on `iid=2`, zigbeed stopped | low |
@@ -1028,7 +1028,7 @@ and the **proof build from `build-otbr.sh` already is that profile** (all of tho
   release ships bellows with #774 (merged 2026-11-10).
 - **Zigbee2MQTT on Silicon Labs' zigbeed 8.2.2** (helper v4): an unsupported host/RCP pairing (8.2.2 on
   a 4.3.3 RCP), not soak-tested with real devices yet; its 4.1-4.4 s reset answer vs herdsman's 5 s wait is
-  a thin margin. Experimental; Aqara's stack stays the default.
+  a thin margin. No longer tagged experimental (2026-12-01); Aqara's stack stays the default.
 - **Radio bundle key:** whoever holds it (and can put a file into the kiosk's storage) can run root code
   on panels. Kept offline + one CI secret; rotation needs a new boot image per panel.
 - **Radio firmware flashing** (helper v4): only on an explicit, armed request, with rollback to the stock

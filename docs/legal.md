@@ -48,7 +48,7 @@ GitHub release through Refract, our pass-through proxy at `refract.glassworks.de
 files and stores nothing, and Kiln checks each file's SHA-256 before it uses it. Glass Panes' own code is
 MIT; the Android and kernel sources in the image keep their own licences, and its vendor binaries belong
 to their owners ([why Kiln downloads it this way](../frames/lululemon-mirror/research/community-image-terms.md)).
-The experimental install on the stock software keeps lululemon's system on the Mirror and changes only
+The install on the stock software keeps lululemon's system on the Mirror and changes only
 the parts Glassworks needs, after saving a restore point of them that stays with you.
 
 ## Trademarks

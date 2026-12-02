@@ -94,7 +94,7 @@ object RadioFollowUp {
     /** What a role does, for the tile preview (before it is turned on). */
     fun pitch(m: RadioMode): String = when (m) {
         RadioMode.OFF -> "Stops the radio. Nothing is sent or received."
-        RadioMode.ZIGBEE_TCP -> "Your Zigbee devices connect to the panel. For ZHA, or Zigbee2MQTT (experimental)."
+        RadioMode.ZIGBEE_TCP -> "Your Zigbee devices connect to the panel. For ZHA or Zigbee2MQTT."
         RadioMode.ZIGBEE_ROUTER -> "Joins the Zigbee network you already have and extends its range. You'll open joining in ZHA and press Join."
         RadioMode.THREAD -> "Starts a Thread network for Matter devices, through Home Assistant's OpenThread Border Router integration."
         RadioMode.THREAD_ROUTER -> "Joins the Thread network you already have and extends its range. The panel gets the network from Home Assistant."
@@ -221,7 +221,7 @@ object RadioFollowUp {
                     more = listOf(
                         "In Home Assistant, add Zigbee Home Automation (ZHA): radio type EZSP and this serial path." +
                             (if (add != null) " The code opens ZHA's Add device page on your phone, to pair devices." else ""),
-                        "Zigbee2MQTT (experimental): choose Silicon Labs as the Zigbee stack, then use adapter ember and the port shown.",
+                        "Zigbee2MQTT: choose Silicon Labs as the Zigbee stack, then use adapter ember and the port shown.",
                         allowHint,
                     ),
                 )

@@ -84,9 +84,9 @@ describe('the picker', () => {
     expect(router.push).toHaveBeenLastCalledWith('/android');
   });
 
-  it('labels the Mirror reversible to the community image, never red "Not reversible" (issue 146)', () => {
+  it('labels the Mirror reversible, never red "Not reversible" (issue 146): the recommended install keeps a restore point', () => {
     render(<Picker />);
-    expect(screen.getAllByText("Reversible to the community image, not to lululemon's software").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Reversible to the community image, not to lululemon's software")).toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/Not reversible/);
   });
 

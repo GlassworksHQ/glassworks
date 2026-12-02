@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
-"""Check that the status labels in the Markdown agree with frame.json and pane.json (read-only).
+"""Check that the status labels in the Markdown agree with the data (read-only).
 
 Usage: tools/check-status.py
-  frames/<id>/design/frame.json (`status`, `panes`) and each pane's pane.json (`status`) are the only source.
-  This checks what the Markdown says about them:
+  The data is the only source of a status: frames/<id>/design/frame.json (`status`, `panes`), each pane's
+  pane.json (`status`), site/src/lib/libraries.json (each library's `status`) and site/src/lib/parts.json (the
+  project's, the core's and Kiln's). This checks what the Markdown says about them:
   - every `Status: <stage>` badge: a README beside a pane.json says the pane's status; any other README under
-    frames/<id>/ (its app's too) says the frame's;
+    frames/<id>/ (its app's too) says the frame's; a README with a library's banner says that library's; one
+    with the Glassworks, principles, core or Kiln banner says that part's. A badge with no data behind it fails:
+    put the status in the data, then the badge;
+  - no table lists frames by hand: a table whose first column names two or more frames (a link to the frame's
+    folder or README, or its id or name) fails. Show the frame catalog card (glassworks.dev/frames/catalog-on-*.svg,
+    drawn from every frame.json at each deploy), or point at the frame.json field, instead. A table that covers
+    some frames on purpose (an example's output, behaviour that differs by device) says so on the line above it:
+    `<!-- check-status: some frames -->`;
   - a frame README's lead line, `**Status: <stage>.**`;
-  - every table with a Status or Support column whose first cell links to a frame (the root README,
-    docs/getting-started.md, frames/README.md): that frame's status;
+  - every table with a Status or Support column whose first cell links to a frame (docs/getting-started.md,
+    frames/README.md): that frame's status. The root README lists no frames: it shows glassworks.dev's
+    frame catalog card (site/scripts/brand/catalog.mjs), drawn from frame.json at each deploy;
   - each frame README's `## Panes` table: one row per pane in the catalog, named as its pane.json names it, at
     the support the frame gives it. That is the frame's own rating in frame.json, or one worked out from the
     pane's `requires` and the frame's `provides`, as `paneSupport()` in packages/frame-card/src/panes.ts.
@@ -36,6 +45,9 @@ SHIPS = {'alpha', 'beta', 'stable'}
 PANE_ALIASES = {'base': 'wall-base'}
 
 BADGE = re.compile(r'alt="Status: ([a-z ]+)"')
+BANNER = re.compile(r'brand/banner-(glassworks|principles|core|kiln|vitro|library-[a-z0-9-]+)-on-')
+# The parts a banner names, in parts.json; the principles page is the project's.
+PART_OF = {'glassworks': 'glassworks', 'principles': 'glassworks', 'core': 'core', 'kiln': 'kiln', 'vitro': 'vitro'}
 LEAD = re.compile(r'^\*\*Status: ([a-z ]+)\.\*\*')
 LINK = re.compile(r'\]\(\s*<?([^)\s>#]+)')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
@@ -155,15 +167,52 @@ def frame_of(md, cell, root, frames):
     return None
 
 
+def load_json(root, rel, default):
+    f = root / rel
+    return json.loads(f.read_text(encoding='utf-8')) if f.exists() else default
+
+
 def owner(md, root, frames, panes):
-    """What a README's status badge describes: ('pane', pane) or ('frame', id), or None."""
+    """What a README's status badge describes: ('pane', pane), ('frame', id), ('library', name) or ('part', id),
+    or None."""
     for pane in panes:
         if md.parent == pane['dir']:
             return 'pane', pane
     rel = md.relative_to(root).parts
     if len(rel) > 2 and rel[0] == 'frames' and rel[1] in frames and 'research' not in rel:
         return 'frame', rel[1]
+    m = BANNER.search(md.read_text(encoding='utf-8'))
+    if m:
+        name = m.group(1)
+        return ('library', name[len('library-'):]) if name.startswith('library-') else ('part', PART_OF[name])
     return None
+
+
+def frame_listed(md, cell, root, frames):
+    """The frame a table's first cell names, or None: a link to the frame's folder or README, or the frame's id
+    or name as the whole cell. A link deeper in (its app, its tools) is about that part, not the frame."""
+    for target in LINK.findall(cell):
+        if re.match(r'[a-z]+:', target):
+            continue
+        try:
+            rel = (md.parent / target).resolve().relative_to(root / 'frames').parts
+        except ValueError:
+            continue
+        if rel and rel[0] in frames and rel[1:] in ((), ('README.md',)):
+            return rel[0]
+    text = plain(cell).lower()
+    return next((fid for fid, f in frames.items() if text in (fid, f.get('name', '').lower())), None)
+
+
+SOME = '<!-- check-status: some frames -->'
+
+
+def some_frames(md, first_row):
+    """Whether a table says it covers some frames on purpose (an example, or behaviour that differs by device): the
+    line above its header is SOME. Its rows are still checked against the data."""
+    text = md.read_text(encoding='utf-8').splitlines()
+    i = first_row - 4  # 1-based: the first row, then the |---| line, the header and the marker above it
+    return i >= 0 and text[i].strip() == SOME
 
 
 def markdown(root):
@@ -178,6 +227,8 @@ def check(root=ROOT):
     root = Path(root).resolve()
     frames, panes = load_frames(root), load_panes(root)
     by_name = {p['name'].lower(): p for p in panes}
+    libraries = {lib['name']: lib for lib in load_json(root, 'site/src/lib/libraries.json', [])}
+    parts = load_json(root, 'site/src/lib/parts.json', {})
     problems = []
 
     def bad(md, n, msg):
@@ -185,17 +236,38 @@ def check(root=ROOT):
 
     for md in markdown(root):
         who = owner(md, root, frames, panes)
+        want = what = None
         if who:
             kind, x = who
-            want, what = (x['status'], f"pane.json says {x['status']}") if kind == 'pane' else \
-                (frames[x]['status'], f"frames/{x}/design/frame.json says {frames[x]['status']}")
-            for n, line in lines(md):
-                for got in BADGE.findall(line):
-                    if got != word(want).lower():
-                        bad(md, n, f'status badge says {got}, {what}')
-                m = LEAD.match(line)
-                if m and kind == 'frame' and m.group(1) != word(want).lower():
-                    bad(md, n, f'"Status: {m.group(1)}", {what}')
+            if kind == 'pane':
+                want, what = x['status'], f"pane.json says {x['status']}"
+            elif kind == 'frame':
+                want, what = frames[x]['status'], f"frames/{x}/design/frame.json says {frames[x]['status']}"
+            elif kind == 'library':
+                want = libraries.get(x, {}).get('status')
+                what = f"site/src/lib/libraries.json says {want}" if want else \
+                    f"site/src/lib/libraries.json gives {x} no status: add it there first"
+            else:
+                want = parts.get(x, {}).get('status')
+                what = f"site/src/lib/parts.json says {want} for {x}" if want else \
+                    f"site/src/lib/parts.json gives {x} no status: add it there first"
+        for n, line in lines(md):
+            for got in BADGE.findall(line):
+                if not who:
+                    bad(md, n, f'status badge says {got}, but nothing in the data says what this README is: '
+                               'give it its banner, or leave the badge out')
+                elif want is None or got != word(want).lower():
+                    bad(md, n, f'status badge says {got}, {what}')
+            m = LEAD.match(line)
+            if m and who and who[0] == 'frame' and m.group(1) != word(want).lower():
+                bad(md, n, f'"Status: {m.group(1)}", {what}')
+
+        research = 'research' in md.relative_to(root).parts
+        for heading, header, rows in tables(md):
+            listed = {frame_listed(md, c[0], root, frames) for _, c in rows} - {None}
+            if len(listed) > 1 and not research and not some_frames(md, rows[0][0]):
+                bad(md, rows[0][0], f"this table lists frames by hand ({', '.join(sorted(listed))}): show the frame "
+                                    'catalog card (glassworks.dev/frames/catalog-on-*.svg) instead')
 
         for heading, header, rows in tables(md):
             cols = [i for i, h in enumerate(header) if plain(h).lower() in ('status', 'support')]
@@ -237,9 +309,9 @@ def main():
     for p in problems:
         print(p)
     if problems:
-        print(f'\n{len(problems)} status label(s) disagree with frame.json or pane.json', file=sys.stderr)
+        print(f'\n{len(problems)} status label(s) disagree with the data', file=sys.stderr)
         return 1
-    print('status labels agree with frame.json and pane.json')
+    print('status labels agree with the data')
     return 0
 
 

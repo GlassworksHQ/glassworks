@@ -24,7 +24,7 @@ image follows GitHub's theme.
 
 | Part | Badge or banner | Where it goes |
 |---|---|---|
-| The repository's front page | **Glassworks banner** (`banner-glassworks-on-*.svg`), then the status and roadmap badges | Top of [README.md](../README.md). /brand gives this banner to the org profile and the main README. It has no licence badge, because the repository is mixed: MIT, with the core under MPL-2.0 |
+| The repository's front page | **Glassworks banner** (`banner-glassworks-on-*.svg`), then the status and roadmap badges | Top of [README.md](../README.md). /brand gives this banner to the org profile and the main README. It has no licence badge, because the repository is mixed: MIT, with the core under MPL-2.0. Its frame list is the frame catalog card, `/frames/catalog-on-*.svg`, which the site draws from every `frame.json` at each deploy, so nobody edits it by hand |
 | The S1 app, the app on the core | **Built on Glassworks** (`badge-on-*.svg`) | Top of [frames/aqara-s1-plus/android/README.md](../frames/aqara-s1-plus/android/README.md). The badge rules also ask for it on the app's About screen |
 | A library in `libs/` | **Library banner** (`banner-library-<name>-on-*.svg`), then the MIT licence, status and roadmap badges | Top of that library's README. Copy the header of [improv's README](../libs/improv/README.md) |
 | Libraries in a list or table, where a banner doesn't fit | **Library badge** (`badge-library-on-*.svg`) | E.g. the Libraries section of [principles.md](principles.md) |
@@ -40,7 +40,9 @@ Device-specific code lives in the frame, so it doesn't get a badge of its own.
 ## Licence, status and roadmap
 
 Use the Glassworks info badges, not shields.io: a licence badge, `badge-roadmap`, and one status
-badge for the stage the project is at: `badge-status-planned`, `badge-status-under-development`,
+badge for the stage the data gives (a frame's `frame.json`, a pane's `pane.json`, a library's `status` in
+`site/src/lib/libraries.json`, or the project's, the core's and Kiln's in `site/src/lib/parts.json`;
+`tools/check-status.py` fails on a badge that disagrees or has nothing behind it): `badge-status-planned`, `badge-status-under-development`,
 `badge-status-alpha`, `badge-status-beta` or `badge-status-stable`. Each comes as `-on-dark.svg` and `-on-light.svg`. They're on [/brand#info](https://www.glassworks.dev/brand#info), with a README snippet.
 The licence badge is `badge-license` (MPL-2.0) for the Glassworks core and `badge-license-mit` (MIT)
 for the libraries in `libs/`, which are MIT like the rest of this repo.
@@ -53,7 +55,7 @@ needs shields.io or a release link.
 All libraries share one banner drawing, so only its name and one-line description change:
 
 1. Add the library to `site/src/lib/libraries.json`: its `name`, which is the folder name (e.g.
-   `esphome-api`), and a one-line `description`.
+   `esphome-api`), a one-line `description`, and its `status` (the stage its README's badge shows).
 2. Run `npm run brand -w site` and commit the new SVGs in `site/public/brand/`. Open a PR with them
    on their own, before the README that uses them.
 3. Once that is merged and deployed, put the banner snippet from
