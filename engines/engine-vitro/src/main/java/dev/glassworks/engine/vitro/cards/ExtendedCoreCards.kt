@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
@@ -1831,16 +1832,60 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 if (wraps) lineBox(ctx, this, 12f, 1.6f) else maxLines = 1
             }
             dueView = time
-            column.addView(LinearLayout(ctx.context).apply {
+            val clock = MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }
+            if (wraps) {
+                // `.due { display: flex; align-items: center }`: the clock (`ha-svg-icon`, 14 px wide, `flex-shrink: 1`) and
+                // the time share the column, so in a narrow card the clock gives up width too and the time keeps more of
+                // it than a fixed clock would leave ([DueRow]).
+                column.addView(DueRow(ctx.context, ctx.px(14f), ctx.px(4f)).apply {
+                    addView(clock)
+                    addView(time)
+                }, lineLp(12f))
+            } else column.addView(LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }, LinearLayout.LayoutParams(ctx.px(14f), ctx.px(14f)).apply { marginEnd = ctx.px(4f) })
+                addView(clock, LinearLayout.LayoutParams(ctx.px(14f), ctx.px(14f)).apply { marginEnd = ctx.px(4f) })
                 addView(time)
             }, lineLp(12f))
         }
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (wraps) rowTexts[row] = RowTexts(text, descView, dueView)
         return row
+    }
+
+    /**
+     * A todo item's `.due` line: a flex row centered on its items, a clock of [iconPx] (4 px of margin after it) and the
+     * time. Both shrink (`flex-shrink: 1`, each by its share of its width) when they don't fit the column, the clock
+     * down to nothing and the time down to its longest word, so a clock in a narrow card is smaller and its time
+     * gets the room (HA's "10 hours ago" keeps "10 hours" on a line in a 61 px column; a fixed 14 px clock wraps it).
+     */
+    private class DueRow(context: Context, private val iconPx: Int, private val gapPx: Int) : ViewGroup(context) {
+        private var iconW = iconPx
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val icon = getChildAt(0)
+            val time = getChildAt(1) as TextView
+            val basis = floatArrayOf(iconPx.toFloat(), PlantReadingsRow.maxContent(time))
+            val min = floatArrayOf(0f, PlantReadingsRow.minContent(time).coerceAtMost(basis[1]))
+            val widths = PlantReadingsRow.flexShrink(basis, min, (width - gapPx).toFloat())
+            iconW = Math.round(widths[0])
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            icon.measure(MeasureSpec.makeMeasureSpec(iconW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconPx, MeasureSpec.EXACTLY))
+            time.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(widths[1]).toInt(), MeasureSpec.EXACTLY), unspecified)
+            setMeasuredDimension(width, maxOf(iconPx, time.measuredHeight))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val h = b - t
+            val icon = getChildAt(0)
+            val time = getChildAt(1)
+            val iconTop = (h - icon.measuredHeight) / 2
+            icon.layout(0, iconTop, icon.measuredWidth, iconTop + icon.measuredHeight)
+            val timeLeft = icon.measuredWidth + gapPx
+            val timeTop = (h - time.measuredHeight) / 2
+            time.layout(timeLeft, timeTop, timeLeft + time.measuredWidth, timeTop + time.measuredHeight)
+        }
     }
 
     /** A wrapping row's texts ([itemRow]), whose lines [wrapRows] counts once they're measured. */
