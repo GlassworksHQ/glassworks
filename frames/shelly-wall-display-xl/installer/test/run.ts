@@ -115,12 +115,12 @@ export async function install(x: FakeXl, o: { failWriteAt?: number; recipe?: Ret
 }
 
 /** Undo with a backup's files, as the wizard runs it: connect and unlock, then boot and Copy A back from the backup. */
-export async function undo(x: FakeXl, files: Map<string, Uint8Array>) {
-  const w = world(x);
+export async function undo(x: FakeXl, files: Map<string, Uint8Array>, o: { assets?: Partial<Record<AssetName, Uint8Array>> } = {}) {
+  const w = world(x, o);
   const recipe = testRecipe(x, w.r.patched);
   const flow = new InstallFlow(recipe, w.deps, w.ui);
-  await flow.bootFromFel(w.loader());
+  await flow.bootFromFel(w.loader(), { forUndo: true });
   const link: InstallerLink = await flow.connectFastboot();
-  await restoreFromBackup(recipe.backup, link, files, (l) => w.r.logs.push(l));
+  await restoreFromBackup(recipe.backup, link, files, (l) => w.r.logs.push(l), undefined, recipe.restoreLoader);
   return w;
 }

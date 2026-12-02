@@ -79,8 +79,10 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   /**
    * Steps 1-2: FEL (already opened by the Connect click) to our U-Boot in RAM; nothing is written. Or the frame's own
    * loader device, whose boot may write (`fel.writes`): then its progress counts as a write, and says what it writes.
+   * When `opts.forUndo` is true, install-only assets (`fel.installAssets`, `fel.brandingAssets`) are skipped so undo
+   * never fails on downloads it does not use.
    */
-  async bootFromFel(fel: D): Promise<void> {
+  async bootFromFel(fel: D, opts?: { forUndo?: boolean }): Promise<void> {
     fel.log = (l) => this.log(l);
     const writes = this.recipe.fel.writes;
     const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
@@ -88,6 +90,16 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     p(0.005, 'Checking the panel', 'Reading its chip over USB');
     this.log(await this.recipe.fel.checkChip(fel));
     const loader = await Promise.all(this.recipe.fel.loader.map((n) => this.d.asset(n)));
+    if (!opts?.forUndo) {
+      if (this.recipe.fel.installAssets?.length) {
+        await Promise.all(this.recipe.fel.installAssets.map((n) => this.d.asset(n)));
+      }
+      if ((this.d.branding ?? true) && this.recipe.fel.brandingAssets?.length) {
+        for (const n of this.recipe.fel.brandingAssets) {
+          if (await this.d.hasAsset(n)) await this.d.asset(n);
+        }
+      }
+    }
     const title = writes?.title ?? 'Starting the installer on the panel';
     const sub = writes?.sub ?? 'Loading it into memory · nothing is written';
     p(0.01, title, sub);
@@ -302,8 +314,26 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
 
 /** fel-install.sh --undo: the plan's restore partitions back from a backup, each verified. */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
-  onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void): Promise<void> {
-  await checkRestorable(plan, files);
+  onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>): Promise<void> {
+  try {
+    await checkRestorable(plan, files);
+    await plan.checkUndo?.(fb, files);
+  } catch (err) {
+    if (restoreLoader) {
+      log('undo refused before writing boot; restoring the original loader');
+      try {
+        await restoreLoader(fb, log);
+      } catch (restoreErr) {
+        const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+        log(`could not restore the original loader automatically: ${why}`);
+        const base = (err instanceof Error ? err.message : String(err))
+          .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
+        throw new Error(`${base} The temporary loader is still on the panel (automatic restore failed: ${why}); reconnect and try again.`);
+      }
+    }
+    throw err;
+  }
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
     log(`${part} restored and verified`);

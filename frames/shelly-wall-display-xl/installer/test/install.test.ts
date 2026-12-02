@@ -176,8 +176,19 @@ describe('the backup undo refuses', () => {
     other[other.length - 1]! ^= 1;
     const before = x.part('boot');
     await expect(undo(x, new Map(files).set('uboot_a', other))).rejects.toThrow(/not the stock loader this device holds in Copy B/);
-    // boot went first (it is restore's first part); Copy A is still the temporary loader, so Try again can finish
-    expect(equal(x.part('boot'), before) || equal(x.part('boot'), x.boot)).toBe(true);
+    // Refused before boot was written, and Copy A is restored back to stock so the panel boots Android again.
+    expect(equal(x.part('boot'), before)).toBe(true);
+    expect(equal(x.copyA(), x.stock)).toBe(true);
+    expect(equal(x.copyB(), x.stock)).toBe(true);
+  });
+
+  it('undo succeeds even when no install-only assets are available', async () => {
+    const x = await fakeXl();
+    const run = await install(x);
+    const files = new Map(run.r.saved[0]!.files.map((f) => [f.part, f.data]));
+    await undo(x, files, { assets: {} });
+    expect(equal(x.part('boot'), x.boot)).toBe(true);
+    expect(equal(x.copyA(), x.stock)).toBe(true);
     expect(equal(x.copyB(), x.stock)).toBe(true);
   });
 });

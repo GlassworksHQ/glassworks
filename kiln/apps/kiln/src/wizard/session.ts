@@ -91,7 +91,7 @@ export class Session extends StandardSession {
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
-      await flow.bootFromFel(fel);
+      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
       this.result = await flow.install(fb);
@@ -125,7 +125,7 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: 'Putting the original software back',
         sub: phase === 'write' ? `Writing ${part}` : `Reading ${part} back to check it`, bars: { flash: write, verify },
       });
-    });
+    }, this.d.recipe.restoreLoader);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: 'Restarting the panel', sub: '' });
     this.result = undefined;
     this.dispatch({

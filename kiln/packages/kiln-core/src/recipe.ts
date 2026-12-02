@@ -35,8 +35,18 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
   fel: {
     /** Throws unless the chip is this frame's (nothing written yet). Returns the line to log. */
     checkChip(fel: D): Promise<string>;
-    /** Fetched, in this order, before `boot` runs. */
+    /** Fetched, in this order, before `boot` runs (for both install and undo). */
     loader: readonly A[];
+    /**
+     * Fetched before `boot` runs on install only (never on undo), so a missing install asset stops a writing connect
+     * step before touching flash without ever blocking backup-based undo.
+     */
+    installAssets?: readonly A[];
+    /**
+     * Optional branding assets prefetched before `boot` runs on install when branding is enabled and `hasAsset` says
+     * the asset is staged, avoiding a late failure after a writing connect step.
+     */
+    brandingAssets?: readonly A[];
     /** Starts the loader; it then brings up the installer link (fastboot) by itself. Writes nothing unless `writes` says so. */
     boot(fel: D, loader: Uint8Array[], onProgress: (x: number) => void): Promise<void>;
     /** Set when `boot` writes to the device's flash: its words. Without it, `boot` writes nothing (FEL's RAM boot). */
@@ -93,6 +103,11 @@ export interface BackupPlan {
    * that part isn't the original, and undo would put ours back as if it were.
    */
   ours?: Readonly<Record<string, { what: string; is(data: Uint8Array): Promise<boolean> }>>;
+  /**
+   * Optional device-side check run during undo before any partition is written (e.g. verifying a saved loader copy
+   * matches the connected device's untouched backup copy). Throw to refuse the backup before writing boot.
+   */
+  checkUndo?(fb: InstallerLink, files: ReadonlyMap<string, Uint8Array>): Promise<void>;
 }
 
 export interface PatchContext<A extends string> {

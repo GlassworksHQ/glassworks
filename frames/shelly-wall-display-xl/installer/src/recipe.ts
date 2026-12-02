@@ -11,7 +11,7 @@
 // 4. Provisioning over adb (provision.ts).
 import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import {
-  RockUsbLoader, copyAName,
+  BackupRefused, RockUsbLoader, copyAName,
   type AppResult, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe, type RockUsbLayout,
 } from '@glassworks/kiln-core';
 import { patchUbootReadLimit } from '@glassworks/rockusb';
@@ -60,9 +60,11 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
         const a = f.state === 'stock' ? 'stock' : f.state === 'temporary' ? 'already Kiln\'s temporary loader' : 'partly Kiln\'s temporary loader (a run stopped there)';
         return `chip ${f.chip}; GPT read (${f.gpt.partitions.length} partitions), layout OK; ${layout.loader.part}: Copy A ${a}, Copy B stock`;
       },
-      // everything the install needs, downloaded and checked before the first write: a file that can't be had stops
-      // the run with nothing on the panel changed
-      loader: ['magisk', 'xl-rc', 'xl-loader-sh', 'xl-agent-sh', 'xl-update-sh', 'xl-firstboot-sh'],
+      // unlock uses only the stock loader read from the device (Copy B), so undo needs no network downloads;
+      // install assets and staged branding assets are prefetched and verified before the first write on install only
+      loader: [],
+      installAssets: ['magisk', 'xl-rc', 'xl-loader-sh', 'xl-agent-sh', 'xl-update-sh', 'xl-firstboot-sh'],
+      brandingAssets: ['xl-bootanimation', 'xl-splash'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
       // Copy A restarts back into the same RockUSB Loader VID:PID (2207:350a) in ~5–6 s; give WebUSB auto-reconnect
@@ -86,6 +88,13 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       db: 'shelly-xl-backups',
       isPatched,
       ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
+      async checkUndo(fb, files) {
+        const want = files.get(copyA);
+        const stock = await fb.readPartition(copyA);
+        if (!want || want.length !== stock.length || !want.every((b, i) => b === stock[i])) {
+          throw new BackupRefused('that loader copy is not the stock loader this device holds in Copy B. Nothing was written.');
+        }
+      },
     },
 
     patching: 'Adding root, the frame agent and Glassworks\' boot screens',
@@ -102,7 +111,7 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
         rc, loaderSh, agentSh, updateSh, firstbootSh, rros,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
-        bootAnimation: branding ? await asset('xl-bootanimation') : undefined,
+        bootAnimation: branding && (await has('xl-bootanimation')) ? await asset('xl-bootanimation') : undefined,
       });
       let boot = backup.get('boot')!;
       if (branding && (await has('xl-splash'))) {
