@@ -96,9 +96,9 @@ gh secret set S1_KEY_ALIAS --env release-signing --repo GlassworksHQ/glassworks 
 gh secret list --env release-signing --repo GlassworksHQ/glassworks
 ```
 
-The same `release-signing` environment also holds Glassworks' own key for the generic app and its legacy build
-(`GENERIC_*`, since 2026-11-17), which `generic-test-build.yml` and the release's `build-apps` job use (see
-[frames/generic-android/README.md](../frames/generic-android/README.md#signing)), and the tag deploy key the release's
+The same `release-signing` environment also holds Glassworks' own key for the generic app, its legacy build, and the
+Shelly Wall Display XL app (`GENERIC_*`, since 2026-11-17), which `generic-test-build.yml` and the release's `build-apps`
+job use (see [frames/generic-android/README.md](../frames/generic-android/README.md#signing)), and the tag deploy key the release's
 `publish` job pushes tags with, `RELEASE_TAG_DEPLOY_KEY` ([Settings for the button](#settings-for-the-button-admin-once)).
 The release workflow uses only these secrets, the radio bundle key below, and the jobs' own `GITHUB_TOKEN`.
 
@@ -107,8 +107,9 @@ The release workflow uses only these secrets, the radio bundle key below, and th
 Anyone who can run a job in `release-signing` or `radio-signing` can sign code every panel accepts.
 Rulesets (Settings → Rules) keep that to admins:
 
-- **Release tags** (`v*`, `aqara-s1-plus-v*`, `generic-android-v*`, `generic-android-legacy-v*`, `frames/**`): only
-  admins and the tag deploy key can create, move or delete them.
+- **Release tags** (`v*`, `aqara-s1-plus-v*`, `generic-android-v*`, `generic-android-legacy-v*`,
+  `shelly-wall-display-xl-v*`, `frames/**`): only admins and the tag deploy key can create, move or
+  delete them.
 - **Test builds** (`test-build/**`): only admins can create, push to or delete these branches.
 - **main**: changes go through a pull request with the `app`, `web`, `scripts` and `root` checks
   green; no force pushes or deletion. Admins can bypass, for emergencies.
@@ -596,7 +597,7 @@ key bypass (added 2026-11-21). To check it:
 gh api repos/GlassworksHQ/glassworks/rulesets/27082980 \
   --jq '{enforcement, bypass: [.bypass_actors[] | "\(.actor_type) \(.actor_id) \(.bypass_mode)"], include: .conditions.ref_name.include}'
 # enforcement active; bypass "DeployKey null always" and "RepositoryRole 5 always" (admins);
-# include refs/tags/aqara-s1-plus-v*, frames/**, generic-android-legacy-v*, generic-android-v*, v*
+# include refs/tags/aqara-s1-plus-v*, frames/**, generic-android-legacy-v*, generic-android-v*, shelly-wall-display-xl-v*, v*
 ```
 
 **3. The environments: `main` (and test builds) only.** With no tag workflow left, the tag patterns in the two

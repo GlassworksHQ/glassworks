@@ -3,9 +3,10 @@
   "kind": "full",
   "name": "Shelly Wall Display XL",
   "brand": "Shelly",
-  "status": "development",
+  "status": "beta",
   "summary": "A 10.1-inch wall panel with a built-in mains relay, four bezel buttons, and radar presence. Installs over USB without opening the case.",
   "tagline": "RK3566 10.1-inch wall panel, no disassembly.",
+  "kiln": "/shelly-wall-display-xl",
   "model": {
     "body": {
       "shape": "rect",
@@ -67,7 +68,7 @@
     "androidApi": 30,
     "splash": "rockchip-rsce"
   },
-  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "abis": ["arm64-v8a"],
   "specs": [
     {
       "label": "SoC",
@@ -107,6 +108,29 @@
     "capabilities": ["app-updates", "time-zone", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
   },
   "panes": {
+    "assist": {
+      "support": "beta"
+    },
+    "timers": {
+      "support": "beta"
+    },
+    "sendspin": {
+      "support": "beta"
+    },
+    "notifications": {
+      "support": "beta"
+    },
+    "bluetooth-proxy": {
+      "support": "beta",
+      "note": "Runs on the built-in AIC8800 Bluetooth LE adapter."
+    },
+    "diagnostics": {
+      "support": "beta"
+    },
+    "relay": {
+      "support": "beta",
+      "note": "Latching mains relay, wall switch input, and four bezel buttons with LEDs."
+    },
     "radio": {
       "support": "no",
       "note": "No Zigbee or Thread radio."
@@ -117,7 +141,7 @@
     }
   },
   "install": {
-    "how": "In development: over USB via RockUSB Loader (hold the top bezel button), with automatic backup before patching boot."
+    "how": "In the browser over USB via RockUSB Loader (hold the top bezel button). Backs up stock boot and recovery first, then patches and installs."
   },
   "ratings": {
     "difficulty": {
@@ -149,7 +173,7 @@
     },
     "backup": {
       "value": "automatic",
-      "detail": "Full stock boot and recovery backed up before patching"
+      "detail": "Full stock bootloader, boot, and recovery backed up before patching"
     },
     "updates": {
       "value": "ha"
@@ -174,5 +198,31 @@
         "href": "https://github.com/topjohnwu/Magisk"
       }
     }
-  ]
+  ],
+  "facts": {
+    "install": [],
+    "silentUpdates": "Yes: the boot image's root update service installs them",
+    "hardware": ["wired wall switch polarity (open vs closed on event5)"],
+    "kiosk": { "onlyHome": true, "noVendorUi": true, "survivesReboot": true, "sleepsAndWakes": true },
+    "setup": ["screen", "bluetooth", "computer"],
+    "branding": { "bootAnimation": true, "vendorLogo": false },
+    "panelRuns": true
+  },
+  "release": {
+    "lines": {
+      "shelly-wall-display-xl": {
+        "title": "Glassworks for the Shelly Wall Display XL",
+        "tag": "shelly-wall-display-xl-v{version}",
+        "changelog": "frames/shelly-wall-display-xl/CHANGELOG.md",
+        "build": "gradle",
+        "task": ":shelly-xl:assembleRelease",
+        "apk": "frames/shelly-wall-display-xl/android/build/outputs/apk/release/shelly-xl-release.apk",
+        "package": "dev.glassworks.shelly_xl",
+        "minSdk": 26,
+        "writeSettings": false,
+        "assets": { "*": "glassworks-shelly-wall-display-xl-{abi}-{version}.apk" }
+      }
+    },
+    "app": ["shelly-wall-display-xl"]
+  }
 }

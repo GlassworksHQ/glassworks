@@ -12,6 +12,7 @@
 // It also builds the synthetic structures the tests parse and patch: a UEFI GPT and a small U-Boot
 // FIT image carrying the exact AArch64 guard patterns the real patcher looks for. Everything here
 // is made up on the spot; no vendor bytes are used.
+import { crc32 } from '../src/gpt.ts';
 import {
   CBW_LENGTH,
   CSW_LENGTH,
@@ -269,6 +270,13 @@ export function buildGpt(parts: GptSpec[], sectorSize = SECTOR_SIZE): Uint8Array
     for (let c = 0; c < enc.length; c++) name[c * 2] = enc[c]!; // ASCII as UTF-16LE
     buf.set(name, off + 56);
   });
+
+  // Populate UEFI GPT CRCs: partition entry array CRC32 at offset 88, then header CRC32 at offset 16 (computed with [16..20) zeroed).
+  const arrayStart = entryLba * sectorSize;
+  const arrayCrc = crc32(buf.subarray(arrayStart, arrayStart + entriesBytes));
+  v.setUint32(h + 88, arrayCrc, true);
+  const headerCrc = crc32(buf.subarray(h, h + 92));
+  v.setUint32(h + 16, headerCrc, true);
   return buf;
 }
 

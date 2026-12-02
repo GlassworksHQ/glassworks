@@ -47,4 +47,18 @@ describe('parseGpt', () => {
     const buf = buildGpt(PARTS).subarray(0, 512 + 92); // header only
     expect(() => parseGpt(buf)).toThrow(/past the buffer/);
   });
+
+  it('throws when the header CRC32 does not match', () => {
+    const buf = buildGpt(PARTS);
+    buf[512 + 8] = buf[512 + 8]! ^ 0x01; // flip a header byte without updating header CRC32
+    expect(() => parseGpt(buf)).toThrow(/header CRC32 mismatch/);
+  });
+
+  it('throws when a partition entry is corrupted without updating the entry-array CRC32', () => {
+    const buf = buildGpt(PARTS);
+    // Flip a byte in the boot entry's start LBA while keeping start <= end.
+    const bootEntryOff = 2 * 512 + 2 * 128;
+    buf[bootEntryOff + 32] = buf[bootEntryOff + 32]! ^ 0x01;
+    expect(() => parseGpt(buf)).toThrow(/partition entry array CRC32 mismatch/);
+  });
 });

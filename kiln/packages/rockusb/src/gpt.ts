@@ -48,7 +48,22 @@ export function parseGpt(data: Uint8Array, sectorSize = DEFAULT_SECTOR_SIZE): Gp
   if (sig !== GPT_SIGNATURE) throw new Error(`no GPT: signature at LBA 1 is ${JSON.stringify(sig)}, not "EFI PART"`);
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
 
-  // Header fields (offsets relative to the header): 72 partitionEntryLBA (u64), 80 count (u32), 84 entrySize (u32).
+  // Header fields (offsets relative to the header): 12 headerSize (u32), 16 headerCRC32 (u32),
+  // 72 partitionEntryLBA (u64), 80 count (u32), 84 entrySize (u32), 88 partitionEntryArrayCRC32 (u32).
+  const headerSize = v.getUint32(headerOff + 12, true);
+  if (headerSize < 92 || headerSize > sectorSize || headerOff + headerSize > data.length) {
+    throw new Error(`GPT header size ${headerSize} is invalid`);
+  }
+  const expectedHeaderCrc = v.getUint32(headerOff + 16, true);
+  const headerCopy = data.slice(headerOff, headerOff + headerSize);
+  headerCopy.fill(0, 16, 20);
+  const actualHeaderCrc = crc32(headerCopy);
+  if (actualHeaderCrc !== expectedHeaderCrc) {
+    throw new Error(
+      `GPT header CRC32 mismatch: got 0x${actualHeaderCrc.toString(16).padStart(8, '0')}, expected 0x${expectedHeaderCrc.toString(16).padStart(8, '0')}`,
+    );
+  }
+
   const partitionEntryLba = readU64(v, headerOff + 72);
   const numberOfEntries = v.getUint32(headerOff + 80, true);
   const entrySize = v.getUint32(headerOff + 84, true);
@@ -57,6 +72,14 @@ export function parseGpt(data: Uint8Array, sectorSize = DEFAULT_SECTOR_SIZE): Gp
   const arrayOff = partitionEntryLba * sectorSize;
   const end = arrayOff + numberOfEntries * entrySize;
   if (end > data.length) throw new Error(`GPT entry array runs past the buffer (needs ${end} bytes, have ${data.length})`);
+
+  const expectedArrayCrc = v.getUint32(headerOff + 88, true);
+  const actualArrayCrc = crc32(data.subarray(arrayOff, end));
+  if (actualArrayCrc !== expectedArrayCrc) {
+    throw new Error(
+      `GPT partition entry array CRC32 mismatch: got 0x${actualArrayCrc.toString(16).padStart(8, '0')}, expected 0x${expectedArrayCrc.toString(16).padStart(8, '0')}`,
+    );
+  }
 
   const partitions: GptPartition[] = [];
   for (let i = 0; i < numberOfEntries; i++) {
@@ -90,4 +113,21 @@ function eq(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
+}
+
+const CRC32_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+/** Standard IEEE 802.3 CRC-32 (the UEFI GPT checksum). */
+export function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
 }

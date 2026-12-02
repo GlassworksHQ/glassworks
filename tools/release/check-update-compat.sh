@@ -6,25 +6,28 @@
 #   tools/release/check-update-compat.sh <apk>                  the S1 app, identifiers only
 #   tools/release/check-update-compat.sh --signed <apk>         also the release signing certificate
 #   tools/release/check-update-compat.sh --app <app> [--signed] <apk>
-#       <app>: aqara-s1-plus (the default), generic-android or generic-android-legacy (Glassworks for
-#       generic Android and its legacy build, #23 and #198; their own key, generic-release-cert.sha256)
+#       <app>: aqara-s1-plus (the default), generic-android, generic-android-legacy (Glassworks for
+#       generic Android and its legacy build, #23 and #198) or shelly-wall-display-xl (the Shelly
+#       Wall Display XL build; generic-android, generic-android-legacy and shelly-wall-display-xl
+#       share the generic release key, generic-release-cert.sha256)
 #
 # What breaks updates in place, and is checked here:
 #   - another applicationId: Android installs it as a second app, and the device keeps the old one;
 #   - a different signing key: Android refuses the update (only with --signed; PR builds are unsigned);
 #   - adding android:sharedUserId: Android refuses the update;
 #   - a renamed component that something outside the APK names. AdminReceiver: device admin (and the
-#     generic app's device owner) is granted to the component, so a rename silently drops it (no
+#     generic and XL apps' device owner) is granted to the component, so a rename silently drops it (no
 #     lockNow, no silent updates). MainActivity, ImprovActivity: started by name by
 #     frames/aqara-s1-plus/tools/install.sh, the web installer and the docs. BootReceiver: autostart.
-#     The generic app's Launcher alias: Kiln and the Mirror's image make it the home screen by name.
+#     The generic and XL Launcher aliases (dev.glassworks.generic.Launcher, dev.glassworks.shellyxl.Launcher):
+#     Kiln and the Mirror/XL images make them the home screen by name.
 #     The Kotlin package rename (#22) must keep these names, e.g. with a subclass under the old name.
 # The versionCode isn't checked here: the release workflows check it against the tag's version.
 # Needs aapt2 (and apksigner for --signed) from the newest Android build-tools under $ANDROID_HOME
 # (or $ANDROID_SDK_ROOT, or ~/Library/Android/sdk).
 set -euo pipefail
 
-usage="usage: check-update-compat.sh [--app aqara-s1-plus|generic-android|generic-android-legacy] [--signed] <apk>"
+usage="usage: check-update-compat.sh [--app aqara-s1-plus|generic-android|generic-android-legacy|shelly-wall-display-xl] [--signed] <apk>"
 signed=false app=aqara-s1-plus
 while [ $# -gt 1 ]; do
   case "$1" in
@@ -56,6 +59,15 @@ case "$app" in
     ) ;;
   generic-android) PKG=dev.glassworks.generic_android CERT_FILE=generic-release-cert.sha256 COMPONENTS=("${GENERIC_COMPONENTS[@]}") ;;
   generic-android-legacy) PKG=dev.glassworks.generic_android.legacy CERT_FILE=generic-release-cert.sha256 COMPONENTS=("${GENERIC_COMPONENTS[@]}") ;;
+  shelly-wall-display-xl)
+    PKG=dev.glassworks.shelly_xl CERT_FILE=generic-release-cert.sha256
+    COMPONENTS=(
+      dev.glassworks.AdminReceiver
+      dev.glassworks.MainActivity
+      dev.glassworks.provisioning.ImprovActivity
+      dev.glassworks.BootReceiver
+      dev.glassworks.shellyxl.Launcher
+    ) ;;
   *) echo "unknown app '$app'; $usage" >&2; exit 2 ;;
 esac
 

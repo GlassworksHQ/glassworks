@@ -23,6 +23,7 @@ MIRROR_VERSION_FILE = 'frames/lululemon-mirror/installer/src/image.ts'
 CHANGELOGS = {
     'app': 'CHANGELOG.md',
     'generic': 'frames/generic-android/CHANGELOG.md',
+    'shelly-xl': 'frames/shelly-wall-display-xl/CHANGELOG.md',
     's1-frame': 'frames/aqara-s1-plus/FRAME-CHANGELOG.md',
     'mirror-frame': 'frames/lululemon-mirror/FRAME-CHANGELOG.md',
 }
@@ -99,10 +100,11 @@ class TheRepoFrames(unittest.TestCase):
         self.lines, self.users, self.frame_rel = plan_mod.lines_and_frames(self.frames)
 
     def test_three_app_lines_each_built_once(self):
-        self.assertEqual(['aqara-s1-plus', 'generic-android', 'generic-android-legacy'], sorted(self.lines))
+        self.assertEqual(['aqara-s1-plus', 'generic-android', 'generic-android-legacy', 'shelly-wall-display-xl'], sorted(self.lines))
         self.assertEqual(['aqara-s1-plus'], self.users['aqara-s1-plus'])
         self.assertEqual(['generic-android', 'google-pixel-tablet', 'samsung-galaxy-tab-a-10-1-2016'], self.users['generic-android'])
         self.assertEqual(['generic-android', 'lululemon-mirror'], self.users['generic-android-legacy'])
+        self.assertEqual(['shelly-wall-display-xl'], self.users['shelly-wall-display-xl'])
 
     def test_the_frame_releases(self):
         self.assertEqual({'aqara-s1-plus': 'signed', 'lululemon-mirror': 'notice'},
@@ -130,6 +132,7 @@ class TheRepoFrames(unittest.TestCase):
             ('line', 'aqara-s1-plus'): 'aqara-s1-plus-v1.2.3',
             ('line', 'generic-android'): 'generic-android-v1.2.3',
             ('line', 'generic-android-legacy'): 'generic-android-legacy-v1.2.3',
+            ('line', 'shelly-wall-display-xl'): 'shelly-wall-display-xl-v1.2.3',
             ('frame', 'aqara-s1-plus'): 'frames/aqara-s1-plus/v1.2.3',
             ('frame', 'lululemon-mirror'): 'frames/lululemon-mirror/v1.2.3',
         }, tags)
@@ -141,6 +144,9 @@ class TheRepoFrames(unittest.TestCase):
             self.assertEqual([f'glassworks-{line}-arm64-v8a-1.2.3.apk', f'glassworks-{line}-arm64-v8a-1.2.3.apk.sha256',
                               f'glassworks-{line}-armeabi-v7a-1.2.3.apk', f'glassworks-{line}-armeabi-v7a-1.2.3.apk.sha256'],
                              by(p, 'line', line)['assets'])
+        self.assertEqual(['glassworks-shelly-wall-display-xl-arm64-v8a-1.2.3.apk',
+                          'glassworks-shelly-wall-display-xl-arm64-v8a-1.2.3.apk.sha256'],
+                         by(p, 'line', 'shelly-wall-display-xl')['assets'])
         self.assertEqual(['frame-bundle-aqara-s1-plus-1.2.3.zip', 'frame-bundle-aqara-s1-plus-1.2.3.zip.sha256'],
                          by(p, 'frame', 'aqara-s1-plus')['assets'])
         self.assertEqual([], by(p, 'frame', 'lululemon-mirror')['assets'])
@@ -190,13 +196,14 @@ class Due(Fixture):
         self.assertTrue(any('nothing is due' in e for e in p['errors']))
 
     def test_one_point_oh_with_every_section(self):
-        self.sections(app=['1.0.0'], generic=['1.0.0'], s1_frame=['1.0.0'], mirror_frame=['1.0.0'])
+        self.sections(app=['1.0.0'], generic=['1.0.0'], shelly_xl=['1.0.0'], s1_frame=['1.0.0'], mirror_frame=['1.0.0'])
         p = self.plan()
         self.assertEqual([], p['errors'])
         self.assertEqual({('line', 'aqara-s1-plus'), ('line', 'generic-android'), ('line', 'generic-android-legacy'),
+                          ('line', 'shelly-wall-display-xl'),
                           ('frame', 'aqara-s1-plus'), ('frame', 'lululemon-mirror')}, due(p))
         # One item per line, however many frames run it.
-        self.assertEqual(5, len(p['items']))
+        self.assertEqual(6, len(p['items']))
         s1 = by(p, 'line', 'aqara-s1-plus')
         self.assertEqual(s1_marked_latest(), s1['latest'])  # false while v0.4.4 holds releases/latest
         self.assertFalse(by(p, 'line', 'generic-android')['latest'])
@@ -371,9 +378,9 @@ class Channel(Fixture):
 class DryRun(Fixture):
     def test_a_dry_run_before_the_sections_builds_everything_with_unreleased(self):
         p = self.plan(dry_run=True)
-        self.assertEqual(5, len(due(p)))
+        self.assertEqual(6, len(due(p)))
         self.assertEqual({'Unreleased'}, {i['notes'] for i in p['items']})
-        self.assertEqual(5, len(p['warnings']))
+        self.assertEqual(6, len(p['warnings']))
         self.assertIn('dry run', plan_mod.summary(p))
         self.assertIn('not published', plan_mod.summary(p))
 

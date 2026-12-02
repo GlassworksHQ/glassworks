@@ -1,19 +1,24 @@
 // Glassworks for the Shelly Wall Display XL (frames/shelly-wall-display-xl): the core, the panes the panel's hardware
 // runs (Assist with its timers, Sendspin, notifications, the Bluetooth proxy, diagnostics) and its own relay pane, as
-// its own app. Its own applicationId and signing key: it never installs over the S1 app or the generic app.
+// its own app. Its own applicationId (so it never installs over the S1 app or the generic app), signed with Glassworks'
+// shared generic release key (GENERIC_KEYSTORE_* / generic-release-cert.sha256).
 // The wiring is the generic app's (frames/generic-android/android), with the XL's frame instead of GenericAndroid.
 plugins {
     id("com.android.application")
     id("glassworks.android")
 }
 
-// Release version: -PshellyXlVersion=1.2.3 or SHELLY_XL_VERSION=1.2.3. versionCode = major*10000 + minor*100 + patch,
-// the rule the app compares releases with (update/AppVersion.kt), as for the other apps.
-val shellyXlVersion: String? = ((findProperty("shellyXlVersion") as String?) ?: System.getenv("SHELLY_XL_VERSION"))
-    ?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
+// Release version: -PgenericVersion=1.2.3 / GENERIC_VERSION (release.yml build-apps) or -PshellyXlVersion / SHELLY_XL_VERSION.
+// versionCode = major*10000 + minor*100 + patch, the rule the app compares releases with (update/AppVersion.kt).
+val shellyXlVersion: String? = (
+    (findProperty("genericVersion") as String?)
+        ?: (findProperty("shellyXlVersion") as String?)
+        ?: System.getenv("GENERIC_VERSION")
+        ?: System.getenv("SHELLY_XL_VERSION")
+)?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
 val shellyXlVersionCode: Int? = shellyXlVersion?.let { v ->
     val m = Regex("""^(0|[1-9]\d{0,3})\.(0|[1-9]\d?)\.(0|[1-9]\d?)$""").matchEntire(v)
-        ?: throw GradleException("SHELLY_XL_VERSION '$v' must be MAJOR.MINOR.PATCH with minor and patch below 100")
+        ?: throw GradleException("Release version '$v' must be MAJOR.MINOR.PATCH with minor and patch below 100")
     val (major, minor, patch) = m.destructured
     major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
 }
@@ -23,20 +28,20 @@ val testBuild: String = ((findProperty("s1TestBuild") as String?) ?: System.gete
     .also { if (!Regex("^[0-9a-f]{0,40}$").matches(it)) throw GradleException("S1_TEST_BUILD '$it' must be a commit hash") }
 
 // The ABI this APK is built for (-Ps1Abi or S1_ABI; the root build.gradle.kts picks it for every module). The XL runs
-// arm64-v8a and armeabi-v7a (frames/shelly-wall-display-xl/design/frame.json): build each with -Ps1Abi.
+// arm64-v8a (frames/shelly-wall-display-xl/design/frame.json).
 val s1Abi: String by rootProject.extra
 
-// Release signing, from the environment only, with this app's own key. Nothing set: an unsigned release APK. Partly
-// set, or SHELLY_XL_REQUIRE_RELEASE_SIGNING=true without a key: the release build fails.
-val signingEnv = listOf("SHELLY_XL_KEYSTORE_FILE", "SHELLY_XL_KEYSTORE_PASSWORD", "SHELLY_XL_KEY_ALIAS", "SHELLY_XL_KEY_PASSWORD")
+// Release signing, from the environment only, with Glassworks' generic release key (release.yml build-apps: GENERIC_*).
+// Nothing set: an unsigned release APK. Partly set, or GENERIC_REQUIRE_RELEASE_SIGNING=true without a key: fails.
+val signingEnv = listOf("GENERIC_KEYSTORE_FILE", "GENERIC_KEYSTORE_PASSWORD", "GENERIC_KEY_ALIAS", "GENERIC_KEY_PASSWORD")
     .associateWith { System.getenv(it)?.takeIf(String::isNotEmpty) }
 val haveReleaseKey = signingEnv.values.all { it != null }
 
 android {
     namespace = "dev.glassworks.shelly_xl"
     defaultConfig {
-        // Never another app's id: this one has its own data and key. The XL's update service installs only this id
-        // (frames/shelly-wall-display-xl/tools/root/glassworks_update.sh).
+        // Never another app's id: this one has its own package and data (signed with Glassworks' shared generic release
+        // key). The XL's update service installs only this id (frames/shelly-wall-display-xl/tools/root/glassworks_update.sh).
         applicationId = "dev.glassworks.shelly_xl"
         // The XL runs Android 11 (API 30); 35 as the other apps, so Android 17 would update it without a tap (#277).
         targetSdk = 35
@@ -51,10 +56,10 @@ android {
     signingConfigs {
         if (haveReleaseKey) {
             create("release") {
-                storeFile = file(signingEnv.getValue("SHELLY_XL_KEYSTORE_FILE")!!)
-                storePassword = signingEnv.getValue("SHELLY_XL_KEYSTORE_PASSWORD")
-                keyAlias = signingEnv.getValue("SHELLY_XL_KEY_ALIAS")
-                keyPassword = signingEnv.getValue("SHELLY_XL_KEY_PASSWORD")
+                storeFile = file(signingEnv.getValue("GENERIC_KEYSTORE_FILE")!!)
+                storePassword = signingEnv.getValue("GENERIC_KEYSTORE_PASSWORD")
+                keyAlias = signingEnv.getValue("GENERIC_KEY_ALIAS")
+                keyPassword = signingEnv.getValue("GENERIC_KEY_PASSWORD")
             }
         }
     }
@@ -143,14 +148,14 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkT
 
 val checkReleaseSigning by tasks.registering {
     val partial = signingEnv.filterValues { it == null }.keys.takeIf { it.size in 1..3 }
-    val required = System.getenv("SHELLY_XL_REQUIRE_RELEASE_SIGNING") == "true"
-    val keyFile = signingEnv["SHELLY_XL_KEYSTORE_FILE"]
+    val required = System.getenv("GENERIC_REQUIRE_RELEASE_SIGNING") == "true"
+    val keyFile = signingEnv["GENERIC_KEYSTORE_FILE"]
     val keyFileMissing = keyFile != null && !file(keyFile).isFile
     doLast {
         if (partial != null) throw GradleException("release signing: missing ${partial.joinToString()} (see docs/releasing.md)")
-        if (keyFileMissing) throw GradleException("release signing: SHELLY_XL_KEYSTORE_FILE does not exist")
-        if (required && keyFile == null) throw GradleException("release signing required (SHELLY_XL_REQUIRE_RELEASE_SIGNING) but no SHELLY_XL_KEYSTORE_* set")
-        if (keyFile == null) logger.warn("release APK is UNSIGNED: set SHELLY_XL_KEYSTORE_FILE, SHELLY_XL_KEYSTORE_PASSWORD, SHELLY_XL_KEY_ALIAS, SHELLY_XL_KEY_PASSWORD to sign it")
+        if (keyFileMissing) throw GradleException("release signing: GENERIC_KEYSTORE_FILE does not exist")
+        if (required && keyFile == null) throw GradleException("release signing required (GENERIC_REQUIRE_RELEASE_SIGNING) but no GENERIC_KEYSTORE_* set")
+        if (keyFile == null) logger.warn("release APK is UNSIGNED: set GENERIC_KEYSTORE_FILE, GENERIC_KEYSTORE_PASSWORD, GENERIC_KEY_ALIAS, GENERIC_KEY_PASSWORD to sign it")
     }
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }

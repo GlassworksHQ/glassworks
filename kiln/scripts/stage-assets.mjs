@@ -30,6 +30,7 @@ const UBOOT = env('UBOOT_BUILD', join(homedir(), 'src/u-boot-s1/build-s1'));
 const MAGISK = env('MAGISK_APK', join(homedir(), 'src/magisk/Magisk-v31.1.apk'));
 const MAGISK_SHA256 = '89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7';
 const KIOSK = env('KIOSK_APK', join(REPO, 'frames/aqara-s1-plus/android/build/outputs/apk/debug/kiosk-debug.apk'));
+const XL_APK = env('XL_APK', join(REPO, 'frames/shelly-wall-display-xl/android/build/outputs/apk/debug/shelly-xl-debug.apk'));
 const KEYBOARD = process.env.KEYBOARD_APK;
 
 const repo = (p) => join(REPO, p);
@@ -59,7 +60,16 @@ const assets = [
   { name: 'mirror-stock-probe-apk', file: repo('tools/mirror/stock-probe-app/prebuilt/stock-probe.apk'), license: 'MIT', source: `${SRC}/tree/main/tools/mirror/stock-probe-app` },
   { name: 'mirror-stock-probe-fiemap', file: repo('tools/mirror/stock-probe-app/prebuilt/libfiemap.so'), license: 'MIT', source: `${SRC}/tree/main/tools/mirror/stock-probe-app` },
   { name: 'mirror-stock-probe-cert', file: repo('tools/mirror/stock-probe-app/prebuilt/cert.hex'), license: 'MIT', source: `${SRC}/tree/main/tools/mirror/stock-probe-app` },
+  // Shelly Wall Display XL: root scripts, boot animation, and Rockchip RSCE bootloader splash
+  { name: 'xl-rc', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'xl-loader-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_loader.sh'), license: 'MIT', source: SRC },
+  { name: 'xl-agent-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'xl-update-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_update.sh'), license: 'MIT', source: SRC },
+  { name: 'xl-firstboot-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },
+  { name: 'xl-bootanimation', file: repo('branding/shelly-wall-display-xl/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
+  { name: 'xl-splash', file: repo('branding/shelly-wall-display-xl/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
+  ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),
 ];
 
@@ -83,7 +93,7 @@ let missing = 0;
 const lock = REMOTE ? JSON.parse(readFileSync(join(WEB, 'assets.lock.json'), 'utf8')).assets : [];
 for (const a of assets) {
   const pinned = lock.find((l) => l.name === a.name);
-  if (REMOTE && a.name === 'kiosk-apk') continue;
+  if (REMOTE && (a.name === 'kiosk-apk' || a.name === 'xl-apk')) continue;
   let data;
   if (pinned) {
     data = await download(pinned.url);

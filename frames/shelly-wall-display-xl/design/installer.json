@@ -1,6 +1,10 @@
 {
-  "$comment": "Kiln's install for this frame, as data. Format: docs/design/kiln/frames-as-data.md. Over the RockUSB Loader (transport rockusb) on the shared wizard, with this frame's recipe (installer/src/recipe.ts). In development: the panel steps are the ones research/hardware.md verified by hand (Loader by the top bezel button, the Copy A write and restore, full boot and recovery reads), not yet run end to end from Kiln.",
+  "$comment": "Kiln's install for this frame, as data. Format: docs/design/kiln/frames-as-data.md. Over the RockUSB Loader (transport rockusb) on the shared wizard, with this frame's recipe (installer/src/recipe.ts).",
   "route": "/shelly-wall-display-xl",
+  "releases": [
+    { "line": "shelly-wall-display-xl", "tag": "^shelly-wall-display-xl-v(\\d+\\.\\d+\\.\\d+)$", "assets": ["glassworks-shelly-wall-display-xl-{abi}-{version}.apk"], "why": "Glassworks for the Shelly Wall Display XL: shelly-wall-display-xl-vX.Y.Z, arm64-v8a APK" }
+  ],
+  "apk": { "line": "shelly-wall-display-xl", "asset": "xl-apk", "why": "The app is the newest Shelly Wall Display XL release's APK, read when someone installs, so a release reaches Kiln with no deploy. A staged xl-apk (local build) still wins for testing." },
   "touch": true,
   "flows": {
     "install": {
