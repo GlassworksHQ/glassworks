@@ -28,6 +28,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -1140,6 +1141,18 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     private fun updateOutlineClip() = applyOutlineClip()
 
+    /**
+     * What to run when the card records itself again, set by the islands that draw it over their page
+     * ([IslandSpill]): their recording of it is old. Null for nearly every card. Main thread.
+     */
+    internal var replayWatchers: ArrayList<Runnable>? = null
+
+    /**
+     * Drawing this card over an island's page threw ([IslandSpill]): it isn't drawn there again, whichever island asks and
+     * however often the tree is laid out. Main thread.
+     */
+    internal var replayFailed = false
+
     /** The card's whole draw, its children's included ([setWillNotDraw] false sends every draw here). */
     override fun draw(canvas: Canvas) {
         if (failure != null) {
@@ -1157,6 +1170,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         try {
             if (outlineClip && ScrollPath.contentClip) updateOutlineClip()
             super.draw(canvas)
+            // Recorded again (anything in the card changed): the islands that draw this card over their page record again.
+            replayWatchers?.let { w -> if (!IslandSpill.replaying) for (i in w.indices) w[i].run() }
         } catch (e: Exception) {
             canvas.restoreToCount(saved)
             fail("draw", e)
@@ -1658,6 +1673,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        IslandSpill.treeChanged()
         if (!subscriptionsDropped) return
         subscriptionsDropped = false
         // A cached card back on screen: what it subscribed to in its setup follows again, from the current state.
@@ -1669,6 +1685,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        IslandSpill.treeChanged()
         animate().cancel()
         scaleX = 1f
         scaleY = 1f

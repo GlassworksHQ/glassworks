@@ -571,6 +571,12 @@ internal class CardHeaderRow(
     private var linkInRow = true
 
     /**
+     * How much taller Gecko's title is than this row's: its lines, each [linePx] unrounded, less the whole-px lines
+     * [title] was laid out in (43 px for a 43.2 px line), as of its last layout. What lies under the header starts that much lower there.
+     */
+    fun titleLinesRemainder(linePx: Float): Float = if (title.height == 0) 0f else title.lineCount * linePx - title.height
+
+    /**
      * The link's top in the title's first line box, px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
      * with `vertical-align: middle` in the link's line, which is the title's: its middle sits half the font's x-height
      * above the baseline. For HA's 24 px Roboto in a 28.8 px line that's 4.3 px down, where centering the 24 px icon in
