@@ -2702,6 +2702,60 @@ GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.tes
 ./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*TileLikeLineBoxTest*' --tests '*TileIconSpillTest*'
 ```
 
+## Batch 6, pre-built on batch 5: six lanes and the three places two of them did the same thing (2026-12-02)
+
+### Question
+
+`edu/vitro-near-close-3`, `edu/vitro-b5-followups-2`, `edu/vitro-grid-fraction`, `edu/vitro-alarm-panel`,
+`edu/vitro-list-transitions` and `edu/vitro-sensor-footer` were each cut from a different point of batch 5, and three
+of them changed the same device-run reading or the same card from another side. Which side stays where two lanes fixed
+one thing, and what has to be carried over from the other?
+
+### How we got here
+
+Merging in that order, `edu/vitro-grid-fraction` and `edu/vitro-sensor-footer` applied without a conflict, and the
+other four had text conflicts, most of them two lanes appending to the same files. Three rules decided each one: a removal on either side stays removed, the fix with
+more tests (and a CI run behind it) stays, and what the other fix did that the first lacks is ported.
+
+- **An entities row's buttons (`edu/vitro-alarm-panel`).** The alarm lane made a running script's "Cancel 2" shrink and
+  wrap with the name (`RowButtonText`, and a shrink in `EntityRowLayout`). `edu/vitro-entities`, already in batch 5, had
+  made the same row do it in `EntityRowControls.ButtonStrip` (`flexShrink`), with its own unit tests, an `EntityRowViewTest`
+  case and the device run's 150 px numbers. Both ran together, a `RowButtonText` inside a `ButtonStrip`, each
+  setting the button's width, so one had to go: `ButtonStrip` stays, `RowButtonText` and its one shrink test left, and
+  the alarm lane's behavior test (`aSqueezedRowButtonWrapsDownToItsLongestWordAsHas`, Cancel 2 and Run at w150) runs
+  against `ButtonStrip`.
+- **How the probe reads a line HA writes in several nodes (`edu/vitro-list-transitions`).** Batch 6's near-close lane
+  reads the nodes of one cut line as one run (`group` in `onText`), because Gecko cuts the line once. The transitions
+  lane reached "Unavailable · …" in an alert card the other way: each node read alone, with `lineMarks` carrying what
+  the earlier nodes kept so the last node could show the "…" alone, and the report's `ParityGates.cutLines` joining the
+  three runs again. The one-run read gives that line without any of it, in the first run's own box, so `lineMarks`, the
+  marker box and the two owner variables went, and the transitions lane's test was kept with its page and its numbers
+  and asserts the one run: `Unavailable · …`, one line, ending where the "…" does. `cutLines` stays for the lines the
+  probe doesn't group (a clamped block's). The viewport as the probe's first clip, which the one-run read doesn't have,
+  came over as it was.
+- **`GeckoWrap` (`edu/vitro-b5-followups-2`).** The follow-ups replaced the shown-text key with the shown lines
+  (`shownLines`) and the near-close lane added the case where Android, not Gecko, breaks a text between characters
+  (`android`). The merged `onMeasure` restores the whole text for either, tested on `shownLines`, and the cut line's
+  "…" run (`GeckoMarkerRun`) and the follow-ups' `scrollLines` both run when the text is shown.
+- **`TileCardView.layoutCard`.** The Mushroom centering of this batch and the transitions lane's `spillIcon` each
+  overrode it, so one override calls `spillIcon()` and then centers a Mushroom row.
+- **The probe's `overflow` rule and the alarm title's clip.** The same rule twice (an inline box or `display: contents`
+  clips nothing), once with the entities lane's wording and once with the alarm lane's. One stays, with the wording that
+  says why the number rows are still clipped; the alarm lane's e2e test for it stays too. `CardSurface.contentSpills`
+  clears `clipToPadding` in both lanes, the same lines.
+- **`device-known.json`.** Merged by card and check against each lane's own base, not by hand: a check one side removed
+  stays removed (the alarm lane's w150 alarm, clock and entities-button checks, the transitions lane's w150 alert,
+  layout and to-do checks), a check only one side has stays, and an issue number replaces "pending". Neither lane added a
+  check the other lacked.
+
+### Result
+
+Both unit-test source sets compile and the classes each lane added or touched pass; the probe's end-to-end tests (21,
+with the adapted alert test) pass in Chrome on Windows. **Untested on a device**: the checks the two lanes removed from
+`device-known.json` were each measured on a base that didn't have the other lane's change, and the ones that rest on the
+alarm lane's `RowButtonText` (`w150/entities-buttons`) are now carried by `ButtonStrip`, so the next full exp/vitro run
+is the one that says whether they hold together.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
