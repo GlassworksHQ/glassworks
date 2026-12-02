@@ -11,6 +11,8 @@ characters than Vitro, 24 of the 30 one-character differences matched after the 
 the 6 left, Vitro boxes narrower than GeckoView's (5, Mushroom) and a title Vitro drew without HA's letter spacing (1),
 ports Gecko's letter spacing into the cut, and moves 37 more one-line texts onto it
 ([second round](#second-round-the-six-left-letter-spacing-and-the-rest-of-vitros-one-line-texts-2026-12-01)).
+The third round adds Gecko's clip with no marker for the texts HA clips bare
+([third round](#third-round-the-texts-ha-clips-with-no--2026-12-01)).
 
 Device: Android emulator, API 29 `default` x86_64 (the CI image), the device run's canvas at density 1.5, GeckoView
 159. Tools: `tools/vitro-parity/device.mjs` with #1382's probe, and `DeviceParityReportTest`.
@@ -261,10 +263,75 @@ $ ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -
   media control's artwork.
 - Host side (WSL, CI's image): `:engine-vitro:testDebugUnitTest` and the host parity harness pass.
 
+## Third round: the texts HA clips with no "…" (2026-12-01)
+
+The second round left four texts on Android's cut because HA clips them with no marker: the calendar's month events,
+the todo list's summaries, the picture entity card's footer with both name and state, and the More Info header. This
+round gives `GeckoCutText` a clip mode and checks each of the four against HA's CSS again, this time against what the
+device run's web side (#1382's probe) reads for them.
+
+### Gecko's clip
+
+An element with `overflow: hidden` is a scroll container in Gecko, and what's in it is clipped at its scroll port:
+the box inside its border, that is the padding box (`ScrollContainerFrame.cpp:566-577`, `GetScrollPortMargin`, the
+border alone outside a single-line text input; `:847-853`, `SetScrollPort`; `:4063-4065` and `:4121-4125`,
+`ClipContainingBlockDescendants` with that rect, FIREFOX_159_0_RELEASE). A block whose `text-overflow` is `clip`, the
+initial value, gets no marker at all (`TextOverflow.cpp:839-850`, `CanHaveOverflowMarkers`), and `text-overflow` is a
+reset property read off the block itself (`:809-814`): an ellipsis on a flex container, or on a block around the
+text's own block, never reaches the text. So the whole line is laid out and drawn, and the clip cuts it, through a
+glyph if one sits on the edge.
+
+`GeckoCutText.clip` does the same: the text on one unbounded line, never ellipsized (a view that sets `ellipsize`
+after it loses it at measure), drawn clipped at its content box, or at `exactBox` in whole app units
+(`GeckoTextCut.clipEdge`) when that's narrower. The view's content box stands for the overflow element's padding box.
+
+### The four texts
+
+| Text | HA's CSS (frontend 20261125.1 unless noted) | What the device run's web side reads | Change |
+|---|---|---|---|
+| Calendar month events | FullCalendar 7.1.5 (`package.json:100`), classic theme: a day grid event title is `fc-classic-TZ4 fc-classic-pKG`, `white-space: nowrap; overflow: hidden`, no `text-overflow` (`themes/classic/index.js:114`, `theme.css`); HA adds nothing on the title (`ha-full-calendar.ts:835-842`) | "Recycling pic", "Garden wast", "Re": clipped, no "…" | Clip mode |
+| Todo summaries, one-line rows | 2026.12: `ha-row-item`'s `.headline` has the ellipsis (`ha-row-item.ts:195-198`) and the summary sits in `<div slot="headline" class="column">` (`hui-todo-list-card.ts:769-770`), a block of its own. 2026.11 (20261028.5): mwc-list 0.27.0's `.mdc-deprecated-list-item__text` has it, around the same `.column` (`hui-todo-list-card.ts:748-749`) | "Wipe the o", both releases | Clip mode |
+| Todo summaries, rows with a due date or a description | 2026.12's `.multiline .column` is `white-space: normal` (`:1167-1173`) | Wrapped over 2 to 4 lines, in 2026.11 too | None: wrapping stays Android's |
+| Picture entity footer, name and state | `.footer.both` is `display: flex; justify-content: space-between` with `nowrap; overflow: hidden; text-overflow: ellipsis`, 16 px padding, `left: 0; right: 0` (`hui-picture-entity-card.ts:142-146, 251-274`): the ellipsis is on the flex container | "Bedroom Strip Acc", and no "Off" | `PictureFooterBoth`: each item at its whole width, the state after the name once they overflow, clipped at the footer's padding box (the card's edge) |
+| More Info header title | `.title p` has its own `overflow: hidden; text-overflow: ellipsis` (`ha-more-info-dialog.ts:1281-1287`) and inherits `nowrap` from `ha-dialog-header`'s `.header-content` (`ha-dialog-header.ts:86-92`) | Not drawn by the device run (More Info isn't run there) | None: it is an ellipsis, and `cssText` already makes it a `GeckoCutText` |
+
+So two of the second round's four turned out otherwise on a closer look. The More Info title does get a "…" in this
+frontend, and the todo list clips only its one-line rows. The 2026.11 rows with a due date wrap in GeckoView although
+the CSS read here gives them no `white-space: normal`; the probe's reading is what the device run compares, so they
+stay with the wrapping leftovers. The picture entity footer's "Off" was the visible half of the difference: Vitro drew
+the state over the name's "…" at the footer's end, where GeckoView pushes it past the card.
+
+### What it showed (2026-12-01, verified)
+
+The same kind of emulator as above (API 29 `default` x86_64, its own adb server with USB and mDNS off), every case of
+the three card types the device run draws: 64 cases, 196 card widths, 32 screens. Before is #1388's APK (fa842ef08),
+after is this branch's, both with this branch's `device.mjs`.
+
+```
+$ node tools/vitro-parity/device.mjs --apk <androidTest.apk> --cases-file clip-cases.txt --out clip-<before|after>
+$ ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=clip-<before|after>
+before: 129 match, 67 open
+after:  130 match, 66 open, no regression
+```
+
+- `w150/s-picture-entity-name-unset` matches.
+- All 17 todo and shopping list cases at w150 lose "cut differently: web “Wipe the o”, Vitro “Wipe the…”". They stay
+  open for their wrapped multiline rows and the card's height.
+- `calendar-month-bars` loses its "…" cuts at every width, but not its differences: the events are clipped now and
+  still keep other letters ("Recycling p" against "Recycling pic", "R" against "Re"). Vitro's month grid is an older
+  single-day model (22 px events at 12 px), where FullCalendar 7.1.5 draws multi-day bars and 11 px text on a narrow
+  day (`xxsTextClass`). That's the calendar's own leftover, not the clip's.
+- `device-known.json` loses 4 text checks that failed before and pass now: `text-extra` of
+  `w150/s-picture-entity-name-unset`, and `text-cut` of `calendar-month-bars` at w324, w498 and w672. At w498 and w672
+  that card now differs as `text-chars` instead; its entry holds it. The weight check of `s-picture-entity-name-unset`
+  stays: its siblings pass weight on this emulator (-1.5%) and are listed because they fail on CI's.
+
 ## Open questions
 
 - Why GeckoView on Android draws Roboto's "ffi" apart with no letter spacing, where desktop Firefox ligates it (above).
-- A no-marker clip in `GeckoCutText`, for the clipped texts above.
-- Multi-line wrapping (`-webkit-line-clamp`, `white-space: normal`) still uses Android's rules.
+- Multi-line wrapping (`-webkit-line-clamp`, `white-space: normal`) still uses Android's rules, the todo list's
+  rows with a due date or a description among them.
+- Why HA 2026.11's todo rows with a due date wrap in GeckoView (third round).
+- The calendar's month grid: FullCalendar 7.1.5's multi-day bars and its 11 px text on narrow days.
 - Other fractional boxes: a horizontal stack's `flex: 1 1 0` cards are fractions of a px too; only the grid card's
   track reaches its cards' cut so far.

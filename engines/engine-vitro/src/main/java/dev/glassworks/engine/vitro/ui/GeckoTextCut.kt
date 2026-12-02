@@ -28,6 +28,7 @@ import kotlin.math.roundToInt
  *    `MeasureCharClippedText`: `nextAdvance > maxAdvance` stops it).
  *  - When no character is left before the marker, Gecko drops the marker and clips the text at its box instead
  *    (TextOverflow.cpp:602-640, the `retryEmptyLine` pass): [CLIP].
+ *  - With no `text-overflow` at all, nothing is cut: the box clips the whole line ([clipEdge], [GeckoCutText.clip]).
  *
  * docs/research/vitro-gecko-text-cut.md has the device run's cases this was checked on.
  *
@@ -50,6 +51,21 @@ internal object GeckoTextCut {
 
     /** [px] (device px) in app units, the nearest, as a fractional CSS box lands in Gecko's layout. */
     fun toAppUnits(px: Float, au: Int): Long = Math.round(px.toDouble() * au)
+
+    /**
+     * Where Gecko clips a line in a [box] device px wide box with `overflow: hidden` and no marker, in device px: the
+     * box in whole app units, as its frames hold it. Gecko makes such a box a scroll container and clips what's in
+     * it at the scroll port, the box inside its border (ScrollContainerFrame.cpp:566-577 `GetScrollPortMargin`,
+     * :847-853 `SetScrollPort`, :4063-4065 and :4121-4125, `ClipContainingBlockDescendants` with that rect), and
+     * a block whose `text-overflow` is `clip`, the initial value, gets no marker (TextOverflow.cpp:839-850,
+     * `CanHaveOverflowMarkers`, and :809-814: `text-overflow` is a reset property, read off the block itself, so an
+     * ellipsis on a flex container or a parent block never reaches the text's own block). The whole line is laid out
+     * and drawn; the clip cuts it, through a glyph if it falls there.
+     */
+    fun clipEdge(box: Float, density: Float): Float {
+        val au = appUnitsPerDevPx(density)
+        return toAppUnits(box, au).toFloat() / au
+    }
 
     /** The size FreeType sets for [px] (device px): 26.6 fixed point, `floor(px * 64 + 0.5) / 64`. */
     fun freetypeSize(px: Float): Float = (floor(px * 64.0 + 0.5) / 64.0).toFloat()

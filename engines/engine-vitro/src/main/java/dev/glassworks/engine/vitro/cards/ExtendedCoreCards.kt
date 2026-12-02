@@ -1551,12 +1551,21 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (unavailable) alpha = 0.5f
         }
         row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
-        val text = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        // A one-line row's summary is clipped at its box with no "…": the ellipsis is on the item's text box, and the
+        // summary sits in `.column`, a block of its own inside it, which the ellipsis never reaches (GeckoCutText.clip).
+        // HA 2026.12: `ha-row-item`'s `.headline` (ha-row-item.ts:195-198) around `<div slot="headline" class="column">`
+        // (hui-todo-list-card.ts:769-770, frontend 20261125.1). Before 2026.12: mwc's `.mdc-deprecated-list-item__text`
+        // (mwc-list 0.27.0, mwc-list-item.css) around `.column` (hui-todo-list-card.ts:748-749, frontend 20261028.5).
+        // A multiline row's summary wraps in GeckoView in both (2026.12's `.multiline .column` is `white-space:
+        // normal`, :1167-1173; the device run shows 2026.11's wrapped too), which stays Android's for now.
+        val clipped = !isMultiline(item)
+        val text = extLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = clipped).apply {
             this.text = item.summary
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
             if (item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            if (clipped) (this as GeckoCutText).clip = true
         }
         if (!isMultiline(item)) {
             row.addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))

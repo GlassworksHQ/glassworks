@@ -5141,12 +5141,19 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             caption.textSize = ctx.scaledSp(16f)
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
-            val bar = FrameLayout(ctx.context).apply {
-                setBackgroundColor(0x4D000000)
-                setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-                addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f)))
-                if (showName && showState) addView(stateCaption, LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            val bar = if (showName && showState) {
+                // `.footer.both`: the footer's ellipsis is on a flex container, which never draws one; its name and
+                // state keep their whole width and, past the footer, are clipped at its padding box (PictureFooterBoth).
+                caption.ellipsize = null
+                PictureFooterBoth(ctx.context).apply {
+                    addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                    addView(stateCaption, ViewGroup.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                }
+            } else {
+                FrameLayout(ctx.context).apply { addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f))) }
             }
+            bar.setBackgroundColor(0x4D000000)
+            bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type != "picture" && (showName || showState || glanceEntities.isNotEmpty())) {
             // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, 48 px tall; the title 16 px / 500 on
@@ -6048,6 +6055,48 @@ internal class CircleCropDrawable(private val bitmap: android.graphics.Bitmap) :
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Drawable API") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+/**
+ * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts:142-146
+ * and 251-274, frontend 20261125.1): `display: flex; justify-content: space-between`, `nowrap; overflow: hidden`, 16 px
+ * padding, `position: absolute; left: 0; right: 0`. Its `text-overflow: ellipsis` is on the flex container, whose items
+ * are blocks of their own, so no "…" is ever drawn (TextOverflow.cpp:809-814 and 839-850, FIREFOX_159_0_RELEASE). Each
+ * item keeps its whole text (`min-width: auto` is its nowrap line), so the name sits at the start and the state at the
+ * end while both fit; past that, the free space is negative, `space-between` packs them from the start, and the state
+ * follows the name straight on. The footer clips them at its padding box (Gecko's scroll port, inside the border:
+ * [dev.glassworks.engine.vitro.ui.GeckoTextCut.clipEdge]), that is the card's edge and not its 16 px padding: hence
+ * `clipToPadding = false`.
+ */
+internal class PictureFooterBoth(context: android.content.Context) : ViewGroup(context) {
+    init {
+        clipToPadding = false
+    }
+
+    private fun items(): List<View> = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        val inner = MeasureSpec.makeMeasureSpec((height - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.EXACTLY)
+        // Each item at its whole one-line width: a flex item's `min-width: auto` keeps it from shrinking below that.
+        for (v in items()) v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), inner)
+        setMeasuredDimension(width, height)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val kids = items()
+        val room = (r - l) - paddingLeft - paddingRight
+        val free = room - kids.sumOf { it.measuredWidth }
+        // `space-between`: the free space between the items; none (packed from the start) once it's negative.
+        val gap = if (free > 0 && kids.size > 1) free.toFloat() / (kids.size - 1) else 0f
+        var x = paddingLeft.toFloat()
+        for (v in kids) {
+            val left = kotlin.math.round(x).toInt()
+            v.layout(left, paddingTop, left + v.measuredWidth, paddingTop + v.measuredHeight)
+            x += v.measuredWidth + gap
+        }
+    }
 }
 
 /**

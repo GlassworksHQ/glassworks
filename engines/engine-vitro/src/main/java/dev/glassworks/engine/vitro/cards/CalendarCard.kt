@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -373,10 +374,15 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
         }
 
-        private fun eventView(e: CalendarEvent): View = label(12f, contrast(colorOf(e.calendarId))).apply {
+        /**
+         * An event's title, clipped at its box with no "…": FullCalendar 7.1.5's classic theme gives a day grid
+         * event's title `white-space: nowrap; overflow: hidden` and no `text-overflow` (themes/classic/index.js:114,
+         * `blockEventTitleClass`: `fc-classic-TZ4 fc-classic-pKG`, theme.css; HA 20261125.1 pins fullcalendar
+         * 7.1.5, package.json:100, and adds nothing on the title, ha-full-calendar.ts:835-842) ([GeckoCutText.clip]).
+         */
+        private fun eventView(e: CalendarEvent): View = label(12f, contrast(colorOf(e.calendarId)), clip = true).apply {
             text = e.summary
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
             background = GradientDrawable().apply { cornerRadius = 4f * ctx.dp; setColor(colorOf(e.calendarId)) }
@@ -471,7 +477,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     // --------------------------------------------------------------------------------------------- helpers
 
-    private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
+    private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR, clip: Boolean = false): TextView =
+        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else TextView(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
