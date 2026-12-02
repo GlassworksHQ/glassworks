@@ -229,6 +229,47 @@ class IslandOverflowTest {
         island.release()
     }
 
+    @Test fun aFullScreenIslandAnswersAPinAndItsPageNeverPins() {
+        // A view-sized island is the page: its view reaches nowhere past the card, and its page, which pinned #mount to a
+        // pixel width for the answer, would have kept it there for good without one (batch 7 review).
+        val full = WebIslandCardView(context(), LovelaceParser.parseCard(JSONObject(cardJson)), fillViewport = true)
+        val answers = ArrayList<JSONObject>()
+        full.handleIslandMessage(JSONObject().put("type", "resize").put("height", 240).put("overflowEnd", 17.0).put("overflowPinned", true)) { answers += it }
+        idle()
+        assertEquals(0.0, overflows(answers).single().getDouble("end"), 0.0)
+        // And its page doesn't measure an overflow to pin for.
+        val html = WebIslandCardView.buildIslandHtml(context(), LovelaceParser.parseCard(JSONObject(cardJson)), fillViewport = true)
+        assertTrue(html.contains("const VITRO_FILL = true;"))
+        assertTrue(html.contains("const end = VITRO_FILL ? 0 : vitroOverflowEnd(mount, document.dir);"))
+        assertTrue(WebIslandCardView.buildIslandHtml(context(), LovelaceParser.parseCard(JSONObject(cardJson))).contains("const VITRO_FILL = false;"))
+        full.release()
+    }
+
+    @Test fun aPinIsAnsweredWhenTheIslandHasNoPageViewAnyMore() {
+        // A page's resize that arrives after its card handed it off (or closed it): no view to widen, and still an answer.
+        val island = island()
+        show(island)
+        connect()
+        island.handOff()
+        val answers = ArrayList<JSONObject>()
+        island.handleIslandMessage(JSONObject().put("type", "resize").put("height", 240).put("overflowEnd", 17.0).put("overflowPinned", true)) { answers += it }
+        idle()
+        assertEquals(0.0, overflows(answers).single().getDouble("end"), 0.0)
+    }
+
+    @Test fun aStateUpdateIsMeasuredOnceTheCardHasDrawnIt() {
+        // feedCard measures after the card's update (its updateComplete, then a frame), not on a timer that can read the
+        // old DOM, and only what the panel wants measured.
+        val html = WebIslandCardView.buildIslandHtml(context(), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val feed = html.substring(html.indexOf("function feedCard() {"), html.indexOf("function vitroOnCardThrow("))
+        assertTrue(feed.contains("vitroAfterUpdate();"))
+        assertFalse("no timer started on every update", feed.contains("resizeNow()"))
+        val after = html.substring(html.indexOf("function vitroAfterUpdate() {"), html.indexOf("function vitroNextFrame("))
+        assertTrue(after.contains("el.updateComplete"))
+        assertTrue(after.contains("vitroNextFrame("))
+        assertTrue(after.contains("if (resizeMeasure && (wantMinContent || !VITRO_FILL)) resizeMeasure();"))
+    }
+
     @Test fun theNextBuildOfTheCardKeepsTheReach() {
         // The page reports an overflow only when it changes: a new build of the card (a theme change) that adopts the
         // page keeps its view as wide, or the page's card (the viewport less what it was told) would come out narrower.

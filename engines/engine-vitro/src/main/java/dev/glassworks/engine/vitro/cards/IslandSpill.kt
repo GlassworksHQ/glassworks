@@ -8,7 +8,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.SurfaceView
 import android.view.TextureView
@@ -16,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewParent
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -41,14 +45,22 @@ import dev.glassworks.engine.vitro.ui.VitroView
  *
  * What it costs, and what it leaves out:
  *
- * - A bitmap the island's size and a PNG, only for an island some card spills onto, again only when what it would draw
- *   changed, at most every [MIN_GAP_MS]; a bitmap equal to the last one sent isn't sent again.
+ * - Only the part of the island the spill can show in is drawn ([crop]): the planned cards' extents, clamped to the
+ *   island, and, when the page says its card is opaque ([setCover]), only where that card leaves the island's pixels
+ *   open (its rounded corners and anything outside its box). HA paints the island's `ha-card` over the earlier card's
+ *   spill, so under an opaque card the spill shows only at those corners; a spill that reaches none of them is never drawn.
+ * - One bitmap is painted on the main thread, reused from render to render ([scratch]); it is never one the encoder is
+ *   reading. Equal pixels at the same place aren't sent again. A bitmap past [MAX_SPILL_PIXELS], or one the heap can't
+ *   give, is no spill, reported once.
+ * - The PNG, its base64 and the bridge line are made on a background thread ([encoder]), from a bitmap the main thread
+ *   doesn't touch until it is done. The bridge keeps only the newest spill line per page ([VitroIslandServer.Line]).
  * - [check] runs before every frame (the island's pre-draw), reads each card's place, size, alpha, shown and culled state,
- *   and what lies between it and the island, and renders again when any of them changed. A card that records itself again
- *   (its state changed, or a view inside it) says so through [CardSurface.replayWatchers].
+ *   and what lies between it and the island, and renders again when any of them changed, at most every [MIN_GAP_MS]. A
+ *   card that records itself again (its state changed, or a view inside it) says so through [CardSurface.replayWatchers].
  * - A card [CardSurface.culled] by the masonry view's culling, hidden, or too faint to see isn't drawn, and a card whose
- *   extent (its box and every view under it, each as its own transform draws it) doesn't reach the island isn't either.
- *   An island that isn't shown, a view-sized one, or one whose page isn't connected holds no cards and watches none.
+ *   extent (its box and every view under it, each as its own transform draws it) doesn't reach the open part of the
+ *   island isn't either. An island that isn't shown, a view-sized one, or one whose page isn't connected holds no cards
+ *   and watches none.
  * - The cards round the island that don't hold the spilling card lie over it in HA (a stack's card, the island's
  *   section's): their fills are counted ([between]); one that isn't one color hides it.
  * - The cards are found again when a card view attaches or detaches anywhere ([treeChanged]), not on every layout pass; a
@@ -56,8 +68,9 @@ import dev.glassworks.engine.vitro.ui.VitroView
  * - A card with a surface in it (an island, a camera) is never drawn: its surface isn't in its software drawing.
  * - It ignores the clips of the card's ancestors (a rounded card's `clipToOutline`, a swipe-card's off-page clip) and the
  *   card's own outline and elevation shadow: the card is drawn into the island's box as its software drawing is, whole.
- * - A throw, in setup or in a card's draw, is reported once ([VitroFailures]) and ends the drawing of that card for good
- *   ([CardSurface.replayFailed]), or of the whole island for one in the setup; the island itself isn't failed by it.
+ * - A throw, in setup, in a card's draw or in the encode, is reported once ([VitroFailures]) and ends the drawing of that
+ *   card for good ([CardSurface.replayFailed]), or of the whole island for one in the setup or the encode; the island
+ *   itself isn't failed by it.
  */
 internal class IslandSpill(private val island: WebIslandCardView) {
     /** The cards to draw, in draw order, as last found ([rebuild]), and each one's extent in its own coordinates. */
@@ -95,8 +108,42 @@ internal class IslandSpill(private val island: WebIslandCardView) {
     internal var recordings = 0
         private set
 
-    /** The spill the page was last given ([WebIslandCardView.sendSpill]); null when it was given none. */
+    /** The bitmaps a render had to allocate (none when it reused [scratch]): tests. */
+    internal var allocations = 0
+        private set
+
+    /**
+     * The island's part the last render drew, from its top left corner (left, top, right, bottom): what the spill's
+     * bitmap covers. Main thread.
+     */
+    internal val crop = Rect()
+
+    /**
+     * Where the page's own card is opaque, in device px from the island's corner (left, top, right, bottom, then the
+     * top left, top right, bottom right and bottom left corners' radii), or null when it isn't, or the page hasn't said.
+     */
+    private var cover: IntArray? = null
+
+    /** The spill the page was last given ([WebIslandCardView.sendSpill]), and where; null when it was given none. */
     private var sent: Bitmap? = null
+    private var sentX = 0
+    private var sentY = 0
+
+    /** The bitmap the next render paints into: never [sent] or [encoding]. */
+    private var scratch: Bitmap? = null
+    private val canvas = Canvas()
+
+    /** The bitmap the encoder is reading, until its result is back on the main thread ([encoded]). */
+    private var encoding: Bitmap? = null
+
+    /** [sent] changed while [encoding] was out: it is encoded once that one is back. */
+    private var encodeAgain = false
+
+    /** Counts what the page was told ([sent] or none): an encode that comes back for an older one isn't sent. */
+    private var generation = 0
+
+    /** A spill too big to draw was reported. */
+    private var tooBigReported = false
 
     /** The page was told it has a spill, which a [render] with nothing to draw takes away. */
     private var pageHasSpill = false
@@ -117,26 +164,61 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         extentsStale = true
     }
 
-    /** The island left the window: it holds none of the cards, and renders nothing until it is back. */
+    /** The island left the window: it holds none of the cards and no bitmap, and renders nothing until it is back. */
     fun onDetached() {
         drop()
         signature = 0
         if (pending) island.removeCallbacks(renderTask)
         pending = false
-        sent?.recycle()
-        sent = null
-        pageHasSpill = false
+        forget()
+        release(scratch)
+        scratch = null
     }
 
     /**
      * A page connected: it is given the spill as it is now, if there is one. A page clears its own as its bridge opens
-     * (one handed over from an earlier build of the card had that build's), so nothing is sent for none. Main thread.
+     * (one handed over from an earlier build of the card had that build's), so nothing is sent for none. Until it says
+     * how its card is drawn ([setCover]), its card is taken as letting everything through. Main thread.
      */
     fun pageConnected() {
-        sent?.recycle()
+        forget()
+        cover = null
+        schedule()
+    }
+
+    /**
+     * Where the page's card is opaque, CSS px from the page's top left corner ([x], [y], [w], [h], and the corners'
+     * radii [radii], top left first, clockwise), or null when it isn't (or the page can't tell). Rounded inwards to
+     * device px, so a pixel the card only partly covers counts as open. Main thread.
+     */
+    fun setCover(x: Float, y: Float, w: Float, h: Float, radii: FloatArray?, dp: Float) {
+        cover = if (radii == null || radii.size != 4 || !(w > 0f) || !(h > 0f)) {
+            null
+        } else {
+            val l = Math.ceil(x * dp.toDouble() - EDGE).toInt()
+            val t = Math.ceil(y * dp.toDouble() - EDGE).toInt()
+            val r = Math.floor((x + w) * dp.toDouble() + EDGE).toInt()
+            val b = Math.floor((y + h) * dp.toDouble() + EDGE).toInt()
+            if (r <= l || b <= t) null
+            else IntArray(8).also { c ->
+                c[0] = l; c[1] = t; c[2] = r; c[3] = b
+                // A corner's curve is antialiased: one more pixel of it counts as open. A square corner has none.
+                for (k in 0 until 4) c[4 + k] = if (radii[k] > 0f) Math.ceil(radii[k] * dp.toDouble()).toInt() + 1 else 0
+            }
+        }
+    }
+
+    /** The page no longer has this island's spill, and no bitmap of it is kept (but [scratch]). Main thread. */
+    private fun forget() {
+        release(sent)
         sent = null
         pageHasSpill = false
-        schedule()
+        generation++
+    }
+
+    /** [b] recycled, unless the encoder holds it: then [encoded] does when it is back. */
+    private fun release(b: Bitmap?) {
+        if (b != null && b !== encoding) b.recycle()
     }
 
     /** Holds no cards and watches none. */
@@ -160,10 +242,12 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         return (0 until count).mapNotNull { cards[it] }
     }
 
+    private val open = Rect()
+
     /**
      * Before a frame ([WebIslandCardView]'s pre-draw): the spill is rendered again when what it would draw changed. Reads
-     * each card's place, size, alpha, shown and culled state, what lies between it and the island, and the island's size.
-     * Main thread.
+     * each card's place, size, alpha, shown and culled state, what lies between it and the island, the island's size and
+     * where its page's card is opaque. Main thread.
      */
     fun check() {
         if (off) return
@@ -174,7 +258,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                 if (count != 0 || cards.isNotEmpty()) drop()
             } else {
                 refresh()
-                h = 17 + island.width * 3 + island.height * 5
+                h = 17 + island.width * 3 + island.height * 5 + (cover?.contentHashCode() ?: 0) * 19
                 island.getLocationInWindow(here)
                 for (i in 0 until count) {
                     val card = cards[i] ?: continue
@@ -183,7 +267,8 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                     card.getLocationInWindow(there)
                     val dx = there[0] - here[0]
                     val dy = there[1] - here[1]
-                    if (!reaches(i, dx, dy)) continue
+                    // A card that shows nowhere on the island (under its page's opaque card, say) can move as it likes.
+                    if (!opens(i, dx, dy, open)) continue
                     h += 1 + System.identityHashCode(card) + dx * 7 + dy * 13 + card.width * 3 + card.height * 5 + Math.round(card.alpha * 255) * 11 +
                         Math.round(between(card) * 255) * 17 +
                         extents[4 * i] + extents[4 * i + 1] * 3 + extents[4 * i + 2] * 5 + extents[4 * i + 3] * 7
@@ -208,9 +293,10 @@ internal class IslandSpill(private val island: WebIslandCardView) {
     }
 
     /**
-     * Draws the spill and gives it to the page: the cards before the island that reach into it, as the fills between
-     * them and the island let them through, in a bitmap the island's size. Nothing to draw takes away what the page was
-     * given; the same pixels as last time aren't sent again. Main thread.
+     * Draws the spill and gives it to the page: the cards before the island that reach into the part of it the spill can
+     * show in, as the fills between them and the island let them through, cropped to that part ([crop]). Nothing to draw
+     * takes away what the page was given; the same pixels at the same place as last time aren't sent again. The PNG is
+     * made off the main thread ([encode]). Main thread.
      */
     internal fun render() {
         lastRender = SystemClock.uptimeMillis()
@@ -220,30 +306,88 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         } catch (e: Exception) {
             fail(e)
             null
+        } catch (e: OutOfMemoryError) {
+            // The heap couldn't give the bitmap: no spill, once reported, rather than the app.
+            fail(e)
+            null
         }
         if (bitmap == null) {
-            sent?.recycle()
-            sent = null
+            // Nothing to show: nothing kept either.
+            release(scratch)
+            scratch = null
             if (pageHasSpill) {
-                pageHasSpill = false
+                forget()
                 island.sendSpill(null)
+            } else {
+                release(sent)
+                sent = null
             }
             return
         }
         val last = sent
-        if (pageHasSpill && last != null && last.sameAs(bitmap)) {
-            bitmap.recycle()
-            return
-        }
-        last?.recycle()
+        if (pageHasSpill && last != null && sentX == crop.left && sentY == crop.top && last.sameAs(bitmap)) return // [scratch] stays
         sent = bitmap
+        sentX = crop.left
+        sentY = crop.top
+        // The bitmap the page had becomes the next render's, unless the encoder is still reading it.
+        scratch = last?.takeIf { it !== encoding }
         pageHasSpill = true
-        island.sendSpill(bitmap)
+        generation++
+        encode()
     }
 
-    /** The spill as the page is to paint it, or null when no card reaches into the island. */
+    /** [sent] encoded for the page on [encoder], unless an encode is out: then once it is back. Main thread. */
+    private fun encode() {
+        if (encoding != null) {
+            encodeAgain = true
+            return
+        }
+        val bitmap = sent ?: return
+        encoding = bitmap
+        val gen = generation
+        val x = sentX
+        val y = sentY
+        val dp = island.pageDp
+        encoder.execute {
+            var line: VitroIslandServer.Line? = null
+            var error: Throwable? = null
+            try {
+                line = WebIslandCardView.spillLine(bitmap, x, y, dp)
+            } catch (e: Exception) {
+                error = e
+            } catch (e: OutOfMemoryError) {
+                error = e
+            }
+            main.post { encoded(bitmap, gen, line, error) }
+        }
+    }
+
+    /** An encode is back: sent when it is still what the page is to have, and the bitmap is free again. Main thread. */
+    private fun encoded(bitmap: Bitmap, gen: Int, line: VitroIslandServer.Line?, error: Throwable?) {
+        encoding = null
+        if (bitmap !== sent) {
+            // Older pixels: kept as the next render's bitmap when it has none (and the island is still shown), else let go.
+            if (scratch == null && island.isAttachedToWindow && !off && !bitmap.isRecycled) scratch = bitmap
+            else if (bitmap !== scratch) bitmap.recycle()
+        }
+        if (error != null) {
+            fail(error)
+            return
+        }
+        if (line != null && gen == generation && pageHasSpill && !off) island.sendSpill(line)
+        if (encodeAgain) {
+            encodeAgain = false
+            if (pageHasSpill && gen != generation) encode()
+        }
+    }
+
+    /**
+     * The spill as the page is to paint it, in [scratch], over the island's part [crop]; null when no card reaches a part
+     * of the island the spill shows in, without allocating anything.
+     */
     private fun paint(): Bitmap? {
         planned = 0
+        crop.setEmpty()
         val w = island.width
         val h = island.height
         if (w <= 0 || h <= 0 || !island.isAttachedToWindow) return null
@@ -261,27 +405,39 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             card.getLocationInWindow(there)
             val dx = there[0] - here[0]
             val dy = there[1] - here[1]
-            if (!reaches(i, dx, dy)) continue
+            if (!opens(i, dx, dy, open)) continue
             val lets = between(card)
             if (lets < NOTHING) continue
+            crop.union(open)
             drawn[2 * planned] = dx
             drawn[2 * planned + 1] = dy
             through[planned] = lets
             plan[planned++] = i
         }
         if (planned == 0) return null
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        val cw = crop.width()
+        val ch = crop.height()
+        if (cw.toLong() * ch > MAX_SPILL_PIXELS) {
+            // Past what a spill is worth holding: none, said once.
+            if (!tooBigReported) {
+                tooBigReported = true
+                VitroFailures.report("replay", island.cardType, IllegalStateException("spill of ${cw}x$ch px left out"))
+            }
+            planned = 0
+            return null
+        }
+        val bitmap = target(cw, ch)
+        canvas.setBitmap(bitmap)
         recordings++
         replaying = true
         try {
             for (k in 0 until planned) {
                 val i = plan[k]
                 val card = cards[i] ?: continue
-                // Each card placed from the island's corner, with a save of its own.
+                // Each card placed from the island's corner, less the crop's, with a save of its own.
                 val mark = canvas.save()
                 try {
-                    canvas.translate(drawn[2 * k].toFloat(), drawn[2 * k + 1].toFloat())
+                    canvas.translate((drawn[2 * k] - crop.left).toFloat(), (drawn[2 * k + 1] - crop.top).toFloat())
                     // A card with an alpha of its own, or under a translucent card round the island: a layer as big as
                     // the card's extent.
                     val alpha = Math.round(card.alpha * through[k] * 255)
@@ -302,8 +458,73 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             }
         } finally {
             replaying = false
+            canvas.setBitmap(null)
         }
         return bitmap
+    }
+
+    /** [scratch], cleared and [w] x [h] px, reused when it can hold that many (an [OutOfMemoryError] when none can be had). */
+    private fun target(w: Int, h: Int): Bitmap {
+        val old = scratch
+        if (old != null && !old.isRecycled) {
+            if (old.width == w && old.height == h) {
+                old.eraseColor(Color.TRANSPARENT)
+                return old
+            }
+            if (old.allocationByteCount >= w * h * 4 && runCatching { old.reconfigure(w, h, Bitmap.Config.ARGB_8888) }.isSuccess) {
+                old.eraseColor(Color.TRANSPARENT)
+                return old
+            }
+        }
+        scratch = null
+        old?.recycle()
+        allocations++
+        return allocate(w, h).also { scratch = it }
+    }
+
+    /**
+     * The part of the island card [i], drawn at ([dx], [dy]) from it, shows in, in [out]: its extent, clamped to the
+     * island, and, under an opaque page card ([cover]), only where that card leaves the island open (outside its box, and
+     * its rounded corners), as HA paints the island's card over an earlier card's spill. False when that is nothing.
+     */
+    private fun opens(i: Int, dx: Int, dy: Int, out: Rect): Boolean {
+        val iw = island.width
+        val ih = island.height
+        val l = (dx + extents[4 * i]).coerceAtLeast(0)
+        val t = (dy + extents[4 * i + 1]).coerceAtLeast(0)
+        val r = (dx + extents[4 * i + 2]).coerceAtMost(iw)
+        val b = (dy + extents[4 * i + 3]).coerceAtMost(ih)
+        if (l >= r || t >= b) return false
+        val c = cover
+        if (c == null) {
+            out.set(l, t, r, b)
+            return true
+        }
+        out.setEmpty()
+        val cl = c[0]
+        val ct = c[1]
+        val cr = c[2]
+        val cb = c[3]
+        // Outside the card's box: above, below, left and right of it.
+        piece(out, l, t, r, b, 0, 0, iw, ct)
+        piece(out, l, t, r, b, 0, cb, iw, ih)
+        piece(out, l, t, r, b, 0, ct, cl, cb)
+        piece(out, l, t, r, b, cr, ct, iw, cb)
+        // Its corners, each a square as big as its radius.
+        piece(out, l, t, r, b, cl, ct, cl + c[4], ct + c[4])
+        piece(out, l, t, r, b, cr - c[5], ct, cr, ct + c[5])
+        piece(out, l, t, r, b, cr - c[6], cb - c[6], cr, cb)
+        piece(out, l, t, r, b, cl, cb - c[7], cl + c[7], cb)
+        return !out.isEmpty
+    }
+
+    /** [out] grown by the overlap of (l, t, r, b) and (pl, pt, pr, pb), when they overlap. */
+    private fun piece(out: Rect, l: Int, t: Int, r: Int, b: Int, pl: Int, pt: Int, pr: Int, pb: Int) {
+        val ol = maxOf(l, pl)
+        val ot = maxOf(t, pt)
+        val or = minOf(r, pr)
+        val ob = minOf(b, pb)
+        if (ol < or && ot < ob) out.union(ol, ot, or, ob)
     }
 
     /** What each planned card is let through ([between]), by its place in [plan]. */
@@ -454,17 +675,23 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         for (i in 0 until count) cards[i]?.let(::unwatch)
     }
 
-    /** Setup threw: reported once, and the island's page is given no spill from now on (and loses the one it has). */
-    private fun fail(e: Exception) {
+    /**
+     * Setup or the encode threw, or the heap had no room for the bitmap: reported once, and the island's page is given no
+     * spill from now on (and loses the one it has).
+     */
+    private fun fail(e: Throwable) {
         off = true
         drop()
         VitroFailures.report("replay", island.cardType, e)
-        sent?.recycle()
-        sent = null
         if (pageHasSpill) {
-            pageHasSpill = false
+            forget()
             runCatching { island.sendSpill(null) }
+        } else {
+            release(sent)
+            sent = null
         }
+        release(scratch)
+        scratch = null
     }
 
     companion object {
@@ -490,6 +717,33 @@ internal class IslandSpill(private val island: WebIslandCardView) {
 
         /** The shortest time between two renders of one island's spill: a card that animates costs a PNG this often. */
         const val MIN_GAP_MS = 100L
+
+        /**
+         * The most pixels a spill's bitmap may hold: a whole S1 screen (1440 x 720), 4 MB. A crop past it (a card spilling
+         * over the open part of an island taller than the screen) is no spill, reported once.
+         */
+        const val MAX_SPILL_PIXELS = 1440L * 720
+
+        /** Rounding slack for a page card's edge in device px: an edge within it of a whole pixel is on that pixel. */
+        private const val EDGE = 0.01
+
+        private val main = Handler(Looper.getMainLooper())
+
+        /**
+         * Where a spill's PNG, base64 and bridge line are made ([WebIslandCardView.spillLine]): one background thread
+         * for every island, at background priority. Tests swap it.
+         */
+        @JvmStatic
+        internal var encoder: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread({
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                r.run()
+            }, "vitro-island-spill").apply { isDaemon = true }
+        }
+
+        /** A spill's bitmap, [w] x [h] px; tests make it fail as a full heap does. */
+        @JvmStatic
+        internal var allocate: (w: Int, h: Int) -> Bitmap = { w, h -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }
 
         /** Set while [render] draws: a card drawn there doesn't tell the islands it is drawn again ([CardSurface.draw]). Main thread. */
         @JvmStatic

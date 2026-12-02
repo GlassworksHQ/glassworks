@@ -60,14 +60,19 @@ class HardwareRedrawTest {
     private val store = EntityStore()
     private val contained = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String?>>()
 
+    private val defaultEncoder = dev.glassworks.engine.vitro.cards.IslandSpill.encoder
+
     @Before fun listen() {
         VitroFailures.resetForTest()
         VitroFailures.listener = { where, type, _ -> contained += where to type }
+        // A spill's encode on a thread of its own, waited for: done by the time a test reads what the page was sent.
+        dev.glassworks.engine.vitro.cards.IslandSpill.encoder = java.util.concurrent.Executor { r -> Thread(r).apply { start(); join() } }
     }
 
     @After fun stopListening() {
         VitroFailures.listener = null
         runCatching { islands?.stop() }
+        dev.glassworks.engine.vitro.cards.IslandSpill.encoder = defaultEncoder
     }
 
     /**
@@ -517,6 +522,8 @@ class HardwareRedrawTest {
         r.root.viewTreeObserver.dispatchOnPreDraw()
         hardwareFrame(r.root, idle = false)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(RENDER_WAIT_MS))
+        // The spill's encode, back on the main thread.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
     private fun settle(r: Row) {
@@ -527,9 +534,12 @@ class HardwareRedrawTest {
 
     private fun recorded(r: Row) = r.islandRecords[r.island] ?: 0
 
+    /** A spill message as the page reads it (the panel writes it as its line, [dev.glassworks.engine.vitro.island.VitroIslandServer.Line]). */
+    private fun JSONObject.parsedSpill(): JSONObject = (this as? dev.glassworks.engine.vitro.island.VitroIslandServer.Line)?.parsed() ?: this
+
     /** The spill messages the page was sent: each one's url, null for none. */
     private fun spills(r: Row): List<String?> = synchronized(r.sent) {
-        r.sent.filter { it.optString("type") == "spill" }.map { m -> m.optString("url").takeIf { !m.isNull("url") } }
+        r.sent.filter { it.optString("type") == "spill" }.map { it.parsedSpill() }.map { m -> m.optString("url").takeIf { !m.isNull("url") } }
     }
 
     @Test fun aRelayoutThatMovesTheSpillingTileRendersTheSpillAgainAtTheNewOffsetAndNeverRecordsTheIsland() {
@@ -695,7 +705,7 @@ class HardwareRedrawTest {
         val sent = connect(island)
         frame(Row(ctx, root, spiller, island, IdentityHashMap(), sent))
         assertNotNull(tile.replayWatchers)
-        assertNotNull(sent.filter { it.optString("type") == "spill" }.lastOrNull()?.optString("url"))
+        assertNotNull(sent.filter { it.optString("type") == "spill" }.lastOrNull()?.parsedSpill()?.optString("url")?.takeIf { it.startsWith("data:image/png") })
     }
 
     @Test fun anIslandThatIsntShownDoesNoWork() {
