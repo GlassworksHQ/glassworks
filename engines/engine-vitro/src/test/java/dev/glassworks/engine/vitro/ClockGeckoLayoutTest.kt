@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClockCardView
+import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,7 +50,7 @@ class ClockGeckoLayoutTest {
     @After
     fun restore() = java.util.TimeZone.setDefault(zone)
 
-    private fun clock(card: String, wCss: Int, hCss: Int): ClockCardView {
+    private fun clock(card: String, wCss: Int, hCss: Int, rtl: Boolean = false): ClockCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
@@ -58,7 +60,10 @@ class ClockGeckoLayoutTest {
             haConfig = { JSONObject().put("time_zone", "UTC") },
         )
         val c = ClockCardView(ctx, LovelaceParser.parseCard(JSONObject(card)))
-        val holder = FrameLayout(activity).apply { addView(c, FrameLayout.LayoutParams((wCss * dp).toInt(), (hCss * dp).toInt())) }
+        val holder = FrameLayout(activity).apply {
+            if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(c, FrameLayout.LayoutParams((wCss * dp).toInt(), (hCss * dp).toInt()))
+        }
         activity.setContentView(holder)
         val tenOhEight = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
             clear(); set(2026, java.util.Calendar.NOVEMBER, 12, 10, 8)
@@ -191,5 +196,43 @@ class ClockGeckoLayoutTest {
         // half put it at 56.
         assertEquals("date x", 56.88f, startOf(c, "Thursday November 12"), 0.2f)
         assertEquals("10 x", 84.38f, startOf(c, "10"), 0.2f)
+    }
+
+    @Test
+    fun aRightToLeftDashboardPutsAStartClockAtTheRightAndAnEndClockAtTheLeft() {
+        // A Hebrew or Arabic dashboard: `justify-content: flex-start` is the container's right edge and `flex-end` its
+        // left, as LinearLayout places the grid. The fraction Vitro adds to Android's whole px took START for LEFT and
+        // END for RIGHT, and moved the grid back across the card. Each one in right-to-left is the other in left-to-right.
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        fun at(justify: String, rtl: Boolean): ClockCardView = clock(
+            """{"type": "clock", "border": true, "card_mod": {"style": {"hui-clock-card-digital$": "div.clock-container { justify-content: $justify; }"}}}""",
+            324, 56, rtl,
+        )
+        val rtlStart = at("flex-start", rtl = true)
+        assertEquals(View.LAYOUT_DIRECTION_RTL, rtlStart.layoutDirection)
+        val rtlStartX = startOf(rtlStart, "10")
+        val rtlCenterX = startOf(at("center", rtl = true), "10")
+        val rtlEndX = startOf(at("flex-end", rtl = true), "10")
+        val ltrStartX = startOf(at("flex-start", rtl = false), "10")
+        val ltrCenterX = startOf(at("center", rtl = false), "10")
+        val ltrEndX = startOf(at("flex-end", rtl = false), "10")
+        assertTrue("left to right: start $ltrStartX, center $ltrCenterX, end $ltrEndX", ltrStartX < ltrCenterX && ltrCenterX < ltrEndX)
+        assertEquals("start, right to left, is end left to right", ltrEndX, rtlStartX, 0.01f)
+        assertEquals("center either way", ltrCenterX, rtlCenterX, 0.01f)
+        assertEquals("end, right to left, is start left to right", ltrStartX, rtlEndX, 0.01f)
+    }
+
+    @Test
+    fun theDatesMiddleIsHalfItsOwnFontsXHeight() {
+        // `.marquee-text`'s `vertical-align: middle` sits half the parent's x-height over the baseline, rounded to a device
+        // px: Roboto's 1082 of 2048 (19 px at 36 px, the clock-date numbers above). Inter's follows its optical size: 1118
+        // at `opsz` 14 (20 px at 36 px), 1083.6 at 24 (19 px), where the date read Roboto's whatever its font.
+        val roboto = android.graphics.Paint().apply { typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL); textSize = 36f }
+        assertEquals(1082f / 2048f * 36f, GeckoMiddleIcon.xHeight(roboto), 0.05f)
+        assertEquals(19, Math.round(GeckoMiddleIcon.xHeight(roboto)))
+        fun inter(opsz: Float) = android.graphics.Paint().apply { typeface = dev.glassworks.ui.Inter.typeface(activity, dev.glassworks.ui.Inter.REGULAR, opsz); textSize = 36f }
+        assertEquals(1118f / 2048f * 36f, GeckoMiddleIcon.xHeight(inter(14f)), 0.05f)
+        assertEquals(20, Math.round(GeckoMiddleIcon.xHeight(inter(14f))))
+        assertEquals(1083.56f / 2048f * 36f, GeckoMiddleIcon.xHeight(inter(24f)), 0.05f)
     }
 }

@@ -130,6 +130,29 @@ test("HA's own Roboto faces start loading as soon as HA's page defines them", ()
   assert.equal(page.loads.length, 6);
 });
 
+test("a page that never defines HA's Roboto stops looking after 30 s, and one that defines it late is still asked", () => {
+  // The 50 ms timer cleared only once it found a face: a page without HA's (an island page, one that failed to load)
+  // kept it for its whole life.
+  const roboto = (timers) => timers.filter((t) => t.ms === 50);
+  {
+    const { timers } = boot();
+    for (let i = 0; i < 599; i++) tick(timers, 50);
+    assert.equal(roboto(timers)[0].cleared, false, 'still looking at 29.95 s');
+    tick(timers, 50);
+    assert.equal(roboto(timers)[0].cleared, true, 'done at 30 s');
+  }
+  {
+    const page = haFaces(new Promise(() => {}));
+    const pageFaces = [];
+    const { timers } = boot({ pageFaces });
+    for (let i = 0; i < 500; i++) tick(timers, 50);
+    pageFaces.push(...page.faces);
+    tick(timers, 50);
+    assert.equal(page.loads.length, 6, 'faces defined at 25 s are loaded');
+    assert.equal(roboto(timers)[0].cleared, true);
+  }
+});
+
 test("every chart drawn before HA's Roboto was in is drawn again once it is, and not before", async () => {
   let release;
   const page = haFaces(new Promise((r) => { release = r; }));

@@ -87,6 +87,8 @@
   // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
   const lang = keep("gw_lang");
   const origin = location.origin;
+  // How many 50 ms looks for HA's Roboto faces before the page stops looking: 30 s.
+  const ROBOTO_TICKS = 600;
   const HUI_CSS = ":host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }";
 
   // In the page's own world, so HA's code sees it as its own state.
@@ -226,8 +228,12 @@
           }
         }
       };
+      // A page that never defines HA's Roboto (an island page, a card's own page, a page that failed to load) stops
+      // looking after 30 s of 50 ms ticks, where it kept a 50 ms timer for as long as it lived.
+      let ticks = 0;
       const timer = setInterval(() => {
         const faces = roboto();
+        if (!faces.length && ++ticks >= ${ROBOTO_TICKS}) { clearInterval(timer); return; }
         if (!faces.length || asked) return;
         asked = true;
         clearInterval(timer);

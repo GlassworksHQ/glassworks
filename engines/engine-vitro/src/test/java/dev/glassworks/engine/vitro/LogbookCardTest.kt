@@ -49,7 +49,7 @@ class LogbookCardTest {
     private val nowSec = now / 1000.0
     private val calls = ArrayList<JSONObject>()
 
-    private fun card(rows: JSONArray, admin: Boolean = true, title: String? = null): LogbookCardView {
+    private fun card(rows: JSONArray, admin: Boolean = true, title: String? = null, stream: ((JSONObject) -> Unit) -> Unit = {}): LogbookCardView {
         val store = EntityStore()
         store.putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
         val ctx = VitroCardContext(
@@ -62,7 +62,7 @@ class LogbookCardTest {
                 calls += msg
                 done(true, JSONArray().put(JSONObject().put("id", "user-alex").put("name", "Alex Doe").put("system_generated", false)), null)
             },
-            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", rows)); {} },
+            subscribeWs = { _, onEvent, _ -> stream(onEvent); onEvent(JSONObject().put("events", rows)); {} },
             now = { now },
         )
         val titled = title?.let { """, "title": "$it"""" } ?: ""
@@ -241,6 +241,31 @@ class LogbookCardTest {
         measureList(width * 3)
         assertEquals(1, list.lastPasses)
         assertEquals(wide, kids.map { it.measuredHeight })
+    }
+
+    /**
+     * The list is emptied with removeAllViews on every render (every minute, and on every event), which never calls
+     * removeView: what the column kept for the rows it set a height for must go with them, or each render's rows pile up.
+     */
+    @Test @Config(qualifiers = "hdpi")
+    fun renderingAgainAndAgainKeepsNothingForRowsThatAreGone() {
+        var push: ((JSONObject) -> Unit)? = null
+        val c = card(JSONArray().put(row("off", 600.0)), stream = { push = it })
+        show(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val dp = activity.resources.displayMetrics.density
+        // Laid out again in place: show() would attach the card again, and a new stream starts from the first row.
+        fun pass(widthCss: Int) = repeat(2) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        }
+        for (i in 1..20) {
+            push!!(JSONObject().put("events", JSONArray().put(row(if (i % 2 == 0) "on" else "off", 600.0 + 60 * i))))
+            shadowOf(Looper.getMainLooper()).idle()
+            pass(if (i % 2 == 0) 150 else 324)
+            assertTrue("render $i: the column keeps ${list.tracked} entries for ${list.childCount} children", list.tracked <= list.childCount)
+        }
+        assertTrue("every render's rows were laid out by the column (${list.childCount})", list.childCount > 20)
     }
 
     /**

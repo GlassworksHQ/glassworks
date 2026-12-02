@@ -139,6 +139,45 @@ class EntitiesColumnTest {
         assertEquals(listOf(134, 207, 279, 351), listOf("Hall Lamp", "Bed time", "Guest Wi-Fi", "Help").map(::baseline))
     }
 
+    @Test fun aColumnEmptiedWithRemoveAllViewsKeepsNothingForTheChildrenItHad() {
+        // removeAllViews (the logbook's render) never calls removeView: what the column kept for a child, its given
+        // height and the height it set, went only there, and each emptying left the children behind in its maps.
+        val col = FractionalColumn(activity)
+        class Exact(h: Float) : View(activity), dev.glassworks.engine.vitro.cards.FractionalHeight {
+            private val px = h
+            override fun fractionalHeight() = px
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(View.MeasureSpec.getSize(w), Math.round(px))
+        }
+        repeat(10) { round ->
+            col.removeAllViews()
+            repeat(3) {
+                col.addView(Exact(10.5f + round), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                val plain = View(activity)
+                col.addView(plain, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 20))
+                col.exactHeight(plain) { 20.4f }
+            }
+            col.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            col.layout(0, 0, col.measuredWidth, col.measuredHeight)
+            assertTrue("round $round: ${col.tracked} entries for ${col.childCount} children", col.tracked <= col.childCount)
+        }
+        col.removeViewAt(0)
+        col.removeViewInLayout(col.getChildAt(0))
+        assertTrue("${col.tracked} entries for ${col.childCount} children", col.tracked <= col.childCount)
+    }
+
+    @Test fun anIconRowWorksOutItsIconsLineBoxOnceForItsFont() {
+        // The column reads a row's exact height several times a pass (its two measures and its layout), and the line box
+        // takes the font's "x" as a path: it is worked out once for the row's font, size and density, then kept.
+        put("light.hall_lamp", "on", "friendly_name" to "Hall Lamp")
+        val c = card("""{"type": "entities", "entities": [{"type": "button", "entity": "light.hall_lamp"},
+            {"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"},
+            {"type": "weblink", "name": "Help", "url": "/config/integrations"}]}""")
+        repeat(3) { layout(c, 324); layout(c, 150) }
+        val rows = all(c).filterIsInstance<SpecialRows.IconRowLayout>()
+        assertEquals(3, rows.size)
+        assertEquals(listOf(1, 1, 1), rows.map { it.partsComputed })
+    }
+
     @Test fun anUntitledCardsRowsArePlacedUnderTheColumnsTopPadding() {
         // Without a header the column has 16 px (24 device px) of padding above its first row: a row's exact top counts
         // from under it. Counting from the column's own top put the row's contents 24 px high (s-row-weblink-base).

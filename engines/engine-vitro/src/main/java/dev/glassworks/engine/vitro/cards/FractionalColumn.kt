@@ -114,7 +114,13 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
             val px = (end - prev).coerceAtLeast(0)
             total += lp.bottomMargin
             prev = Math.round(total)
-            if (px != c.measuredHeight) { lp.height = px; assigned[c] = px; changed = true }
+            if (px != c.measuredHeight) {
+                lp.height = px
+                // A FractionalHeight keeps what the column gives it (the first loop skips it), so only a given height
+                // needs to remember it set this.
+                if (c !is FractionalHeight) assigned[c] = px
+                changed = true
+            }
         }
         if (changed) {
             lastPasses = 2
@@ -153,10 +159,17 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
         }
     }
 
-    override fun removeView(view: View?) {
-        super.removeView(view)
-        view?.let { given.remove(it); natural.remove(it); assigned.remove(it) }
+    /**
+     * Every way a child leaves (removeView, removeAllViews, removeViewAt, removeViewInLayout) ends here: the logbook
+     * empties its list with removeAllViews on every render, every minute and on every event.
+     */
+    override fun onViewRemoved(child: View?) {
+        super.onViewRemoved(child)
+        child?.let { given.remove(it); natural.remove(it); assigned.remove(it) }
     }
+
+    /** How many children the column keeps something for (tests): never more than it holds. */
+    internal val tracked: Int get() = (given.keys + natural.keys + assigned.keys).size
 
     private companion object {
         /** [v] and everything in it measure again, whatever their measure caches hold. */

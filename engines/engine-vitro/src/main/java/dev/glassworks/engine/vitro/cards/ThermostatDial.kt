@@ -75,6 +75,16 @@ internal object GeckoMiddleIcon {
     /** Roboto's x-height over its em (OS/2 `sxHeight`, 1082 of 2048), which GeckoView's FreeType fonts read. */
     const val ROBOTO_X_HEIGHT = 1082f / 2048f
 
+    /**
+     * The x-height of [paint]'s font at its size, px, unrounded: its "x" as a path, which has no overshoot (1082 of
+     * 2048 in Roboto, its `sxHeight`; 1118 in Inter). Roboto's when the font has no "x" to read.
+     */
+    fun xHeight(paint: android.graphics.Paint): Float {
+        val path = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+        val bounds = android.graphics.RectF().also { path.computeBounds(it, true) }
+        return if (bounds.height() > 0f) bounds.height() else ROBOTO_X_HEIGHT * paint.textSize
+    }
+
     /** The top of a [iconPx] icon on a [lineH] line whose text, [fontPx], sits on [baseline] (all device px), unsnapped. */
     fun top(baseline: Float, fontPx: Float, iconPx: Float, lineH: Float): Float =
         baseline - Math.round(ROBOTO_X_HEIGHT * fontPx) / 2f - iconPx / 2f - 0.05f * lineH
@@ -875,8 +885,10 @@ internal class ThermostatDialView(
 
     /** HA's radial glow in the running action's color (the slider's `::after`, 120 % of it, at 0.15), over the arcs. */
     private fun drawGlow(canvas: Canvas, tint: Int?) {
-        if (tint == null) return
         val r = 0.6f * boxSize
+        // A dial with no room (a card narrower than its 16 px of margin: GeckoDialBox.size is 0) has no glow, and a
+        // RadialGradient of radius 0 throws.
+        if (tint == null || !(r > 0f)) return
         if (glowKey != tint) {
             glowKey = tint
             glowPaint.shader = RadialGradient(cx, cy, r, CardSurface.withAlpha(tint, 0.15f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
