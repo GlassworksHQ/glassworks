@@ -782,26 +782,18 @@ object ArtworkColors {
 
     /**
      * node-vibrant's `quality: 5`: a canvas a fifth the size (its width and height truncated) with the picture drawn
-     * scaled into it. Chrome draws that through mipmaps: halved with a 2x2 box until the next halving would go under
-     * the target, then bilinear. Done here on the pixels, the same on every device. The background color this feeds
-     * is robust to the resampling; the foreground can land on a neighboring swatch when two are nearly tied.
+     * scaled into it (`drawImage(img, 0, 0, w, h)`). GeckoView, the engine HA's page runs in next to Vitro, draws that
+     * with plain bilinear sampling and no mipmaps (`DrawTargetSkia::DrawSurface`: `SkSamplingOptions(kLinear)`): each
+     * pixel of the small canvas reads the 2x2 source pixels around its center, the rest of the picture unread. At a
+     * whole fifth that's one source pixel (5x + 2). Done here on the pixels, the same on every device.
+     *
+     * Chrome halves through mipmaps first, which reads every pixel. On the corpus's album cover the three biggest
+     * swatches are near-tied (dark purple, mauve, orange): Chrome's average and Gecko's sample put a different one
+     * first, so this has to be Gecko's to draw HA's dark purple behind gold where GeckoView's HA does.
      */
-    internal fun downscale(argb: IntArray, width: Int, height: Int): Triple<IntArray, Int, Int> {
-        val tw = max(1, (width * 0.2).toInt())
-        val th = max(1, (height * 0.2).toInt())
-        var px = argb
-        var w = width
-        var h = height
-        while (w / 2 >= tw && h / 2 >= th) {
-            val nw = w / 2
-            val nh = h / 2
-            val out = IntArray(nw * nh)
-            for (y in 0 until nh) for (x in 0 until nw) {
-                val i = 2 * y * w + 2 * x
-                out[y * nw + x] = average4(px[i], px[i + 1], px[i + w], px[i + w + 1])
-            }
-            px = out; w = nw; h = nh
-        }
+    internal fun downscale(px: IntArray, w: Int, h: Int): Triple<IntArray, Int, Int> {
+        val tw = max(1, (w * 0.2).toInt())
+        val th = max(1, (h * 0.2).toInt())
         if (w == tw && h == th) return Triple(px, tw, th)
         val out = IntArray(tw * th)
         for (y in 0 until th) {
@@ -814,11 +806,6 @@ object ArtworkColors {
             }
         }
         return Triple(out, tw, th)
-    }
-
-    private fun average4(a: Int, b: Int, c: Int, d: Int): Int {
-        fun ch(shift: Int) = (((a ushr shift) and 0xFF) + ((b ushr shift) and 0xFF) + ((c ushr shift) and 0xFF) + ((d ushr shift) and 0xFF) + 2) / 4
-        return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     private fun bilinear(a: Int, b: Int, c: Int, d: Int, fx: Double, fy: Double): Int {
