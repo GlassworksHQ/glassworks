@@ -111,6 +111,23 @@ class CalendarCardTest {
     }
 
     @Test
+    fun theListsOwnWordsFollowTheProfileLanguage() {
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), notify = false)
+        try {
+            val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"], "initial_view": "listWeek"}""")
+            show(c)
+            val shown = texts(c)
+            assertTrue(shown.toString(), shown.count { it == "Ganztägig" } == 2 && "All-day" !in shown)
+            // The week after has no events: FullCalendar's German empty list.
+            all(c).first { it.contentDescription == "Next" }.performClick()
+            show(c)
+            assertTrue(texts(c).toString(), "Keine Ereignisse anzuzeigen" in texts(c))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    @Test
     fun theToggleAndNextMoveTheView() {
         val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""")
         show(c)

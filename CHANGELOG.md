@@ -401,6 +401,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   `title: ""` keeps Home Assistant's header and its switch, and the logbook and to-do cards place their title where
   Home Assistant does, with the logbook's link to the full log. A sections view's badges sit where Home Assistant
   puts them.
+- **Vitro's calendar card speaks your language.** With Vitro on, the calendar's list shows "All-day" and "No events
+  to display" in your Home Assistant profile's language, such as "Ganztägig" in German, instead of always in English.
+  Languages that Home Assistant's own calendar leaves in English, such as Chinese and Armenian, stay English in Vitro
+  too.
 
 ## [0.9.0] - 2026-11-24
 
