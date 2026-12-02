@@ -21,8 +21,8 @@ import android.graphics.drawable.Drawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
-import android.text.style.AbsoluteSizeSpan
 import android.text.style.BackgroundColorSpan
+import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
@@ -98,6 +98,16 @@ class LetterSpacingSpan(val em: Float?, val px: Float?) : MetricAffectingSpan() 
 
     override fun updateDrawState(tp: TextPaint) = applyTo(tp)
     override fun updateMeasureState(textPaint: TextPaint) = applyTo(textPaint)
+}
+
+/**
+ * A run's size to the fraction of a device px, as GeckoView lays out `font-size: 15px` at 1.5x (22.5 px): [AbsoluteSizeSpan]
+ * takes whole px only, and rounding 22.5 up to 23 drew the run 2.2% big ("Humidity 47%" 154 device px wide against
+ * GeckoView's 149.85, ink +2.8%). It stays an [AbsoluteSizeSpan] (the rounded size) for what reads it as one.
+ */
+class MdSizeSpan(val px: Float) : AbsoluteSizeSpan(px.roundToInt().coerceAtLeast(1), false) {
+    override fun updateDrawState(ds: TextPaint) { ds.textSize = px }
+    override fun updateMeasureState(ds: TextPaint) { ds.textSize = px }
 }
 
 /** A typeface for a run of text (weight, italic, monospace) where a StyleSpan could only fake bold. */
@@ -1368,7 +1378,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     private fun styleRun(sb: SpannableStringBuilder, start: Int, s: MdStyle, alphaMul: Float) {
         val end = sb.length
         fun span(what: Any) = sb.setSpan(what, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        span(AbsoluteSizeSpan((s.fontSize * dp).roundToInt().coerceAtLeast(1), false))
+        span(MdSizeSpan((s.fontSize * dp).coerceAtLeast(1f)))
         span(MdTypefaceSpan(typefaceFor(s)))
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
         span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))

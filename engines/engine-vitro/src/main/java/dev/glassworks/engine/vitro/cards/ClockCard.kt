@@ -205,6 +205,16 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val partsView = ClockParts(ctx.context, ps.alignItems ?: "center")
         hourView = MarkdownRenderer.cssLine(ctx.context, dp, "", hour.style!!)
         val colon = MarkdownRenderer.cssLine(ctx.context, dp, ":", hour.style!!)
+        // The digits line's exact box and baseline, for [FlexColumn.layoutInFractions]: a numeric `line-height` only.
+        val digitsStyle = hour.style!!
+        wrapper.digitsLine = if (digitsStyle.lineHeight < 0f) null else {
+            val fm = hourView.paint.fontMetrics
+            val lh = digitsStyle.lineHeightPx(dp, 0f)
+            FlexColumn.DigitsLine(
+                lh, CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, hourView.textSize, lh),
+                CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp).roundToInt(),
+            )
+        }
         minuteView = MarkdownRenderer.cssLine(ctx.context, dp, "", minute.style!!)
         val digits = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -480,7 +490,21 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             setMeasuredDimension(w, h)
         }
 
+        /**
+         * The last child's digits line as GeckoView lays it out ([CssLineBoxSpan.geckoAbove]): its line box's height,
+         * how far its baseline sits under the box's top, both unrounded, and the whole px the view's own line spans
+         * ([CssLineBoxSpan] rounds it) put there. Null when the line is `normal` or the card has no digits yet.
+         */
+        var digitsLine: DigitsLine? = null
+
+        class DigitsLine(val height: Float, val above: Float, val shownAbove: Int)
+
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val line = digitsLine
+            if (line != null && childCount > 0) {
+                layoutInFractions(line, b - t)
+                return
+            }
             var total = 0
             for (i in 0 until childCount) total += getChildAt(i).measuredHeight + if (i > 0) gap else 0
             val space = (b - t) - heightInset - total
@@ -493,6 +517,31 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 val c = getChildAt(i)
                 c.layout(paddingLeft, y, paddingLeft + c.measuredWidth, y + c.measuredHeight)
                 y += c.measuredHeight + gap
+            }
+        }
+
+        /**
+         * GeckoView lays the column out in fractions of a px (a 0.8 line on 64 px Roboto at 1.5x is 76.8 device px, not
+         * 77) and draws each text's baseline on the nearest device px, once: the free space is shared unrounded, and
+         * the digits line, the last item, sits where its baseline lands on the px nearest the box's top plus
+         * [DigitsLine.above]. Android's whole-px half of the free space put the digits a px high (w150/clock, 1.5x:
+         * 51 + 71 = 122 against HA's 51.6 + 71.4 = 123, #1347).
+         */
+        private fun layoutInFractions(line: DigitsLine, height: Int) {
+            val last = childCount - 1
+            var total = 0f
+            for (i in 0..last) total += (if (i == last) line.height else getChildAt(i).measuredHeight.toFloat()) + if (i > 0) gap else 0
+            val space = height - heightInset - total
+            var y = paddingTop + when (justify) {
+                Gravity.TOP -> 0f
+                Gravity.BOTTOM -> space
+                else -> space / 2f
+            }
+            for (i in 0..last) {
+                val c = getChildAt(i)
+                val top = if (i == last) Math.round(y + line.above) - line.shownAbove else Math.round(y)
+                c.layout(paddingLeft, top, paddingLeft + c.measuredWidth, top + c.measuredHeight)
+                y += (if (i == last) line.height else c.measuredHeight.toFloat()) + gap
             }
         }
     }

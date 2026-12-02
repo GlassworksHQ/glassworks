@@ -197,7 +197,8 @@ class MoreInfoStateRowsTest {
             val name = all(row).filterIsInstance<TextView>().first { it.text.toString() == long }
             assertTrue("the name alone is wider than the row", name.paint.measureText(long) > w)
             assertTrue("state-info ends where the `.flex` starts", (name.parent as View).right <= row.measuredWidth - row.flexWidthPx)
-            assertTrue("the name ellipsizes", (name.layout?.getEllipsisCount(0) ?: 0) > 0)
+            // Android's ellipsis, or Gecko's cut (the "…" a run of its own where the last kept letter would kern against it).
+            assertTrue("the name ellipsizes", (name.layout?.getEllipsisCount(0) ?: 0) > 0 || name.layout?.text?.toString()?.replace("﻿", "")?.endsWith("…") == true)
         }
     }
 
