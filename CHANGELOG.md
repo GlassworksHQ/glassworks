@@ -119,7 +119,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Home Assistant, so it's cut at the same letter.
 - **Vitro's thermostat and clock line up with Home Assistant's to the pixel.** With Vitro on, the thermometer next
   to a thermostat's current temperature sits where Home Assistant draws it instead of a pixel up and to the left, and
-  the dot for the current temperature on the ring sits in the same spot. A clock's hours, minutes and AM/PM keep Home
+  the dot for the current temperature on the ring sits in the same spot. The ring is Home Assistant's size and sits
+  where Home Assistant draws it, and a small thermostat in a narrow column no longer sits a hair higher than Home
+  Assistant's. A clock's hours, minutes and AM/PM keep Home
   Assistant's spacing, so a clock in a narrow column is centered exactly as it is there.
 - **Vitro text lines up with Home Assistant's in a few more places.** With Vitro on, a long weather condition in a
   narrow card ("Partly cloudy") runs past the card's edge instead of being cut a pixel inside it. A cut name's "…" no

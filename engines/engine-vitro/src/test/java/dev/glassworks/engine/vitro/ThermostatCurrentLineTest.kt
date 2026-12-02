@@ -11,10 +11,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
 import android.view.View.MeasureSpec
-import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.GeckoDialBox
+import dev.glassworks.engine.vitro.cards.GeckoInfoColumn
 import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
-import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -33,8 +33,9 @@ import kotlin.math.sin
 
 /**
  * The thermostat's current-temperature line and dot, off (#1314): `thermostat` and `m-thermostat-climate-off` failed
- * ink at w324 and w672 on the device run (46917921912, S1 frame, 1.5x) with the thermometer the worst square. HA's
- * numbers here are that run's: its dump's text boxes and its screenshot's pixels.
+ * ink at w324 and w672 on the device run (46917921912, S1 frame, 1.5x) with the thermometer the worst square, and at
+ * w150 with the whole small dial half a px high (46932897871). HA's numbers here are those runs': their dumps' text
+ * boxes and their screenshots' pixels.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
@@ -110,16 +111,6 @@ class ThermostatCurrentLineTest {
         return listOf(l, t, r, bt)
     }
 
-    private fun all(v: View): List<View> =
-        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-
-    private fun offsetIn(v: View, root: View): Pair<Int, Int> {
-        var x = 0; var y = 0
-        var c: View = v
-        while (c !== root) { x += c.left; y += c.top; c = c.parent as View }
-        return x to y
-    }
-
     @Test
     fun aGeckoMiddleIconSitsHalfARoundedXHeightOverTheBaselineAndFivePercentOfItsLineUp() {
         // 16 px Roboto at 1.5x: an x-height of 12.68 px that GeckoView rounds to 13, a 24 px icon, a 38.4 px line.
@@ -146,32 +137,88 @@ class ThermostatCurrentLineTest {
     }
 
     @Test
-    fun theSmallDialsThermometerSitsInHasColumns() {
+    fun theSmallDialsThermometerSitsWhereHaDrawsIt() {
         // w150, the small dial: a 14 px icon (21 device px) by 14 px text, its line 64.51 px in, drawn from 65. HA's ink
-        // spans columns 71 to 79 of the card; Vitro's spanned 70 to 78. (Its rows, 333 to 350 in HA, stay a row high:
-        // the whole small dial sits about half a px above HA's, its ring too, which this fix doesn't touch.)
+        // spans columns 71 to 79 of the card, its ink centroid 342.67 down (the glyph from 332.75 to 350.25, drawn from
+        // 331). Vitro's sat a row higher: it centered the info's 0.33 px overflow, where HA's current line shrinks to
+        // fit (GeckoInfoColumn), so its baseline sat at 347.95, not HA's 348.2, and the icon's 330.27 rounded to 330.
+        // (The rows' ink box isn't compared: the round top's quarter-covered row is 39 over the card in GeckoView and
+        // 49 here, either side of the 40 the box takes.)
         val b = render(heatPump(150f))
         val box = inkBox(b, 56, 322, 92, 360)
         assertEquals(listOf(71, 79), listOf(box[0], box[2]))
+        assertEquals(342.67, centroid(b, 62, 322, 84, 360).second, 0.2)
+    }
+
+    /**
+     * The track's coverage-weighted middle (pixel centers at +0.5) along row or column [line] over [from, to): luma
+     * above the window's darkest end, the track's 13 over the card and its anti-aliased edges.
+     */
+    private fun trackMiddle(b: Bitmap, line: Int, from: Int, to: Int, across: Boolean): Double {
+        fun at(i: Int) = luma(if (across) b.getPixel(i, line) else b.getPixel(line, i))
+        val bg = minOf(at(from), at(to - 1))
+        var sw = 0.0; var s = 0.0
+        for (i in from until to) { val d = at(i) - bg; if (d > 0.5) { sw += d; s += d * (i + 0.5) } }
+        return s / sw
     }
 
     @Test
-    fun theCurrentTemperaturesDotStartsHalfAUnitBeforeItsValueAsHasDashDoes() {
+    fun theRingIsDrawnFromHasSvgBoxRoundedToADevicePx() {
+        // w324: the card's border is one device px, so its container is 394 px (262.67 CSS px) and HA caps the dial at
+        // the container's clientHeight, 263 px: 394.5 device px, its box from (45.75, 72.75), drawn from (46, 73).
+        // HA's ring is centered at (243.25, 270.25), radius 178.76: on the device run its track's middle crossed row
+        // 270 at 64.50 and 422.07. Vitro's whole-px 394 px dial was centered at (243, 270), radius 178.53: 64.47 and
+        // 421.53, half a px narrower.
+        val b = render(heatPump(324f))
+        assertEquals("left", 243.25 - 178.76, trackMiddle(b, 270, 44, 86, true), 0.1)
+        assertEquals("right", 243.25 + 178.76, trackMiddle(b, 270, 402, 442, true), 0.1)
+        // w150: a 199 px dial whose box starts 182.5 px down, drawn from 183, so its middle is at 282.5 and the track's
+        // middle crosses the card's middle column at 282.5 - 90.17 = 192.33. On the device HA's ring was 0.47 px below
+        // Vitro's, which drew it from 182.5.
+        val s = render(heatPump(150f))
+        assertEquals("top", 282.5 - 90.17, trackMiddle(s, 112, 178, 206, false), 0.1)
+    }
+
+    @Test
+    fun theCurrentTemperaturesDotStartsHalfAUnitBeforeItsValueOnHasRing() {
         // `_strokeCircleDashArc`: a zero-length dash at `-(p·L - 0.5)`, so its center is 0.5 of the ring's 320 units
-        // before 17.5 °C's angle: 135 + 270 × 1.5 / 15 = 162°, less 0.198°. On the device Vitro's dot sat 0.85 px
-        // clockwise of HA's at w324 and w672.
-        val card = heatPump(324f)
-        val dial = all(card).filterIsInstance<ThermostatDialView>().single()
-        val (ox, oy) = offsetIn(dial, card)
-        val size = minOf(dial.width, dial.height).toDouble()
-        val r = size * 145.0 / 320.0
-        val cx = ox + dial.width / 2.0
-        val cy = oy + dial.height / 2.0 + dial.centerShiftY
+        // before 17.5 °C's angle: 135 + 270 × 1.5 / 15 = 162°, less 0.198°, on HA's ring (above): (73.43, 326.08) at
+        // w324. The device run's HA dot was at (73.35, 326.03); on Vitro's whole-px ring the dot was at (73.40, 325.75).
         val a = Math.toRadians(162.0 - Math.toDegrees(0.5 / 145.0))
-        val ex = cx + r * cos(a)
-        val ey = cy + r * sin(a)
-        val (x, y) = centroid(render(card), (ex - 10).toInt(), (ey - 10).toInt(), (ex + 11).toInt(), (ey + 11).toInt())
+        val ex = 243.25 + 178.76 * cos(a)
+        val ey = 270.25 + 178.76 * sin(a)
+        val (x, y) = centroid(render(heatPump(324f)), (ex - 10).toInt(), (ey - 10).toInt(), (ex + 11).toInt(), (ey + 11).toInt())
         assertEquals("x", ex, x, 0.1)
         assertEquals("y", ey, y, 0.1)
+    }
+
+    @Test
+    fun hasDialBoxComesFromTheContainersRoundedHeight() {
+        // w324 (a 484 px content box inside the border, which the container spans, 394 px tall) and w150 (223).
+        assertEquals(394.5f, GeckoDialBox.size(484, 394, true, 1.5f), 0.001f)
+        assertEquals(-0.25f, GeckoDialBox.top(394.5f, 394, 1.5f), 0.001f)
+        assertEquals(44.75f, GeckoDialBox.left(394.5f, 484), 0.001f)
+        assertEquals(199f, GeckoDialBox.size(223, 394, true, 1.5f), 0.001f)
+        assertEquals(109.5f, GeckoDialBox.top(199f, 394, 1.5f), 0.001f)
+        // A masonry column has no cap: 16 px narrower than the card, 320 px at most.
+        assertEquals(480f, GeckoDialBox.size(700, 0, false, 1.5f), 0.001f)
+        // Rounded half up, as the run's w150 dial went from 182.5 to 183 and w498's from 176.25 to 176.
+        assertEquals(183f, GeckoDialBox.snap(182.5f))
+        assertEquals(176f, GeckoDialBox.snap(176.25f))
+        assertEquals(0f, GeckoDialBox.snap(-0.25f))
+    }
+
+    @Test
+    fun anOverflowingInfoColumnShrinksItsLabelLinesFirst() {
+        // w150 off: an empty label (21 CSS px, its min-height), "Off" (57.6) and the current line (22.4), 2 px gaps, in
+        // 104.67: the current line gives the 0.33 px (0.5 device px), the empty label can't.
+        val (label, cur) = GeckoInfoColumn.shrink(31.5f, 33.6f, 31.5f, 157f - 86.4f - 6f)
+        assertEquals(31.5f, label, 0.001f)
+        assertEquals(33.1f, cur, 0.001f)
+        // Two lines of text share it by their heights; neither goes under 1.5 em, and what's left overflows.
+        assertEquals(33.35f to 33.35f, GeckoInfoColumn.shrink(33.6f, 33.6f, 31.5f, 66.7f).let { (a, b) -> (Math.round(a * 100) / 100f) to (Math.round(b * 100) / 100f) })
+        assertEquals(31.5f to 31.5f, GeckoInfoColumn.shrink(33.6f, 33.6f, 31.5f, 50f))
+        // Room enough: nothing moves.
+        assertEquals(33.6f to 33.6f, GeckoInfoColumn.shrink(33.6f, 33.6f, 31.5f, 80f))
     }
 }
