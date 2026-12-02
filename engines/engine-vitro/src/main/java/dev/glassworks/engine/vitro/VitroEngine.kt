@@ -83,6 +83,11 @@ class VitroEngine(
     private val testDashboard: (Context) -> String? = { c ->
         (c.applicationContext as? GlassworksApp)?.glassworks?.screen?.testDashboard
     },
+    /**
+     * The wall clock its cards read, ms since the epoch ([VitroCardContext.now], HA's `Date.now()`): the system's. The
+     * device parity run holds it at its fake's instant for each capture, as it holds `Date.now()` on HA's page.
+     */
+    private val now: () -> Long = System::currentTimeMillis,
 ) : Engine {
 
     @Volatile private var activeInProcess: Boolean? = null
@@ -900,6 +905,7 @@ class VitroEngine(
                     accessToken = { tokenFor(haBase) },
                     haConfig = { client?.haConfig ?: JSONObject() },
                     pageUrl = { lastNativeUrl ?: currentUrl },
+                    now = now,
                     haUser = { client?.currentUser ?: JSONObject() },
                     callService = { domain, service, data, target ->
                         client?.callService(domain, service, data, target)

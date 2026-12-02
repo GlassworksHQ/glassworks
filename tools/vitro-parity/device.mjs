@@ -340,8 +340,9 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/probe/request') {
         const b = JSON.parse(await body(req) || '{}');
         const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-        // The capture's probes (freeze) also put every card at a whole device pixel (align, lib/devicepage.mjs).
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze })})` };
+        // The capture's probes (freeze) also put every card at a whole device pixel (align, lib/devicepage.mjs), and
+        // hold the page's Date.now() at the fake's instant (now), as DeviceParityRun holds Vitro's clock for its capture.
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze, ...(b.freeze ? { now: nowEpoch * 1000 } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -409,7 +410,11 @@ async function main() {
         // Right before each engine's capture (DeviceParityRun): the clock back to the fake's instant, so a clock card, a
         // relative time or a graph's time axis reads the same minute on both sides however long each page took to settle.
         await setClock(nowEpoch);
-        return send(res, 200, {});
+        // The instant, ms: the clock Vitro's cards read is held there for the capture (DeviceParityRun), as HA's page's
+        // Date.now() is by the capture's probes. Vitro's island pages ask the fake for it (GET /api/vitro-parity/held
+        // through Vitro's proxy, the parity extension's content.js), and the next screen's case clears it.
+        if (stage === 'vitro') await fake.post('/vitro-parity/held', { now: nowEpoch * 1000 });
+        return send(res, 200, { now: nowEpoch * 1000 });
       }
       if (req.method === 'POST' && u.pathname === '/png') {
         // Each engine's screenshot, raw, before its result (the test posts it apart to keep its heap small).

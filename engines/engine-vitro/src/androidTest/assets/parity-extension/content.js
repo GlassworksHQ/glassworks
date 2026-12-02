@@ -12,6 +12,8 @@
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 //   - has card-mod style a card made before card-mod arrived (below);
 //   - has a media control card that kept a measure from before its section was laid out measure again (below);
+//   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture, and holds
+//     Date.now() where the capture holds Vitro's clock (below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -21,6 +23,50 @@
 (() => {
   // The fake Home Assistant only (the manifest's pattern can't name an address and leave the port open).
   if (window.top !== window || location.hostname !== "127.0.0.1") return;
+  // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
+  // animations cancelled and its others finished, again before every frame it paints (an animation a card starts again
+  // never moves on screen), as the run's web probe does on HA's page before each capture (`freeze` in
+  // tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a Bubble
+  // Card's marquee in an island was caught at another point of its loop in every screenshot, and the card was never
+  // judged. Canceled, an animation leaves its element as it stands without it, whenever that happens.
+  // And once Vitro's capture holds its clock at the fake's instant, the page's Date.now() holds there too, as the
+  // capture's probe holds HA's page's: a playing media player's progress bar (a community card's own) otherwise moved
+  // between every two screenshots. The page asks the fake HA (GET /api/vitro-parity/held, which device.mjs sets for
+  // Vitro's capture) through Vitro's island proxy, under its own capability path: it has no address of the run's
+  // control server.
+  if (location.pathname.includes("/__vitro/island/")) {
+    const still = document.createElement("script");
+    still.textContent = `(() => {
+      const cap = location.pathname.split('/__vitro/island/')[0];
+      let held = false;
+      const ask = setInterval(async () => {
+        try {
+          const r = await fetch(cap + '/api/vitro-parity/held', { cache: 'no-store' });
+          const t = r.ok ? Number((await r.json()).now) : 0;
+          if (t > 0 && !held) { held = true; clearInterval(ask); Date.now = () => t; }
+        } catch (e) { /* not the run's fake, or between screens */ }
+      }, 300);
+      const freeze = () => {
+        const roots = [document];
+        for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+        const seen = new Set();
+        for (const root of roots) {
+          for (const a of root.getAnimations ? root.getAnimations() : []) {
+            if (seen.has(a)) continue;
+            seen.add(a);
+            try {
+              const t = a.effect && a.effect.getComputedTiming();
+              if (t && t.iterations === Infinity) a.cancel(); else a.finish();
+            } catch (e) { /* not ours to stop */ }
+          }
+        }
+      };
+      const frame = () => { freeze(); requestAnimationFrame(frame); };
+      requestAnimationFrame(frame);
+    })();`;
+    (document.head || document.documentElement).appendChild(still);
+    still.remove();
+  }
   const params = new URLSearchParams(location.search);
   // HA's sign-in and router may drop the query: the values live on in this tab's session storage.
   const keep = (k) => {

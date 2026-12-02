@@ -320,3 +320,27 @@ test("slots: a text belongs to the cell that holds it, wherever it starts", { sk
   }
 });
 
+
+test("freeze: endless animations cancelled, and with `now` the page's Date.now() held there", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>@keyframes s{to{transform:translateX(-50%)}}#m{animation:s 4s linear infinite}</style>
+      <masonry-layout><hui-card><div><span id="m">Kitchen Pendant | Kitchen Pendant |</span></div></hui-card></masonry-layout>`);
+    const T = Date.UTC(2026, 10, 12, 18, 8);
+    // A probe that doesn't freeze leaves the clock and the marquee alone.
+    await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.notEqual(await page.evaluate(() => Date.now()), T);
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 1);
+    await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true, now: T })})`);
+    // The marquee stands at its start (Bubble Card's, as Vitro's BubbleTextLine holds it), and stays there.
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('m')).transform), 'none');
+    // A media player's progress reads Date.now(): it stays at the instant, as Vitro's clock does for its capture.
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(await page.evaluate(() => Date.now()), T);
+  } finally {
+    await browser.close();
+  }
+});

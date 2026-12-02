@@ -3,7 +3,8 @@
 // the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
 // text gate can take [pageProbe] as it is).
 //
-// Touches: HA's page only, and only when asked: `freeze` finishes its animations, `align` moves each card's cell by
+// Touches: HA's page only, and only when asked: `freeze` finishes its animations (and with `now`, holds the page's
+// `Date.now()` there from then on), `align` moves each card's cell by
 // under a device pixel (an inline `position: relative` offset). To read a cut it adds one hidden span to the body, which
 // measures the "…" and goes before the probe returns. Nothing outside the page. Runs inside HA's page (its source is
 // sent as a string): it must stay self-contained, no imports and nothing from this module's scope. [topLevelViewCards]
@@ -20,6 +21,15 @@
  * pixel, and `alignedCards` counts the cards that sit offset for it.
  */
 export async function pageProbe(opts, topLevelViewCards) {
+  if (opts && opts.freeze && typeof opts.now === 'number' && window.__gwHeldNow !== opts.now) {
+    // The capture's clock: Date.now() held at the fake's instant, where DeviceParityRun holds the clock Vitro's cards
+    // read. A playing media player's position is `media_position` plus the time since `media_position_updated_at`, read
+    // from Date.now() each second (HA's getCurrentProgress, a community card's own), so its progress bar moved a pixel
+    // between every two screenshots on both sides, and the card was never judged. Held, it shows the position at the
+    // instant. `new Date()` still reads the emulator's clock, which the run keeps at that instant too.
+    window.__gwHeldNow = opts.now;
+    Date.now = () => opts.now;
+  }
   if (opts && opts.freeze) {
     const roots = [document];
     for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);

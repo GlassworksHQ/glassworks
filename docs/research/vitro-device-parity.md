@@ -960,6 +960,102 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
   stay.
 
+## Cards that never held still (2026-12-02)
+
+### Question
+
+Nine "Vitro parity" issues stayed open mostly because their cases came out *unsettled* in the last full `exp/vitro`
+run (46804049500 on 68b4b516f). Among them were 26 Bubble Card cases in the text weight family (#1109), six Bubble
+Card islands (#1161, #1221, #1223), clock-weather-card (#1296), mini-media-player (#1297), a live camera (#1275) and
+two whole views (#1254, #1293). An unsettled card is never judged, and the reporter closes an issue only when every
+case of it matches. So the question was why each one never held still, and whether the capture or Vitro was at fault.
+
+### How we got here
+
+"Unsettled" has three causes in `DeviceParityReportTest`. The card differed between the run's last two screenshots on
+either side (`moving`, from `DeviceParityRun`'s 16 rounds), its island still showed one flat fill after 40 s
+(`undrawnIslands`), or its case shows a live camera. The run's artifacts told the cases apart.
+
+- **The Bubble Card names moved in Vitro only.** At w150, "Kitchen Pendant" and "Living Room Temperature" are wider
+  than the name's box, so Bubble scrolls them in a marquee. On HA's page that is an endless CSS animation
+  (`bubble-scroll` in Bubble's `text-scrolling.js`), and the capture probe's `freeze` cancels it, which leaves the
+  name at its start. Vitro's `BubbleTextLine` draws the same marquee itself, frame after frame, and nothing stopped
+  it. The strips showed it plainly: the web's name at its start, Vitro's half a loop on ("lant | Kitche").
+- **The Bubble Card islands moved in Vitro only.** These were the same marquee in an island's own GeckoView page,
+  which the web probe never reaches.
+- **The playing media players moved on both sides.** That covers the media control cards at w498 and w672, the media
+  cluster in both views and mini-media-player. Their position is `media_position` plus the time since
+  `media_position_updated_at`, read from `Date.now()` each second (HA's `getCurrentProgress`, the same in
+  mini-media-player). The run sets the emulator's clock back to the fake's instant every 20 s and before each capture,
+  but the clock runs on between, so the progress bar grew a pixel between screenshots. Before this change, the
+  media-control lane on METIS read HA's bar at 66% where the instant gives 62% (92 + 60 of 245 s).
+- **clock-weather-card moved on both sides.** The new per-slot log (below) put the change in the big weather icon.
+  The case asks for still icons with `animated_icons: false`, the option's v2 name. The card is pinned at v3.1.0,
+  which reads `sections.header.animated_icons` (true by default) and ignores the old key. So the header drew an
+  animated SVG in an `<img>`, whose own CSS animation no page script can reach. The host reference is
+  `stable: false` for the same reason.
+- **`s-bubble-card_type-sub-buttons`'s island "never drew".** It had drawn: the card is an empty pill, and its inside
+  is one flat fill on both sides.
+
+### What we tried
+
+| Change | Where |
+|---|---|
+| A view with an endless animation of its own (`HoldsStill`) goes back to its start and stays there on each capture dump, as the web probe's cancel leaves HA's. Bubble's name line is the one | `ui/HoldsStill.kt`, `BubbleTextLine.holdStill`, `DeviceParityRun.holdStill` |
+| An island's page cancels its endless animations and finishes the rest before every frame, as the probe does on HA's page | the parity extension's `content.js` |
+| The capture holds the time: the probe sets HA's page's `Date.now()` to the fake's instant (`now` in `freeze`), Vitro's cards read a clock held there (`VitroEngine`'s `now`, `DeviceParityRun.heldNow`), and an island's page asks the fake for it through Vitro's proxy (`GET /api/vitro-parity/held`, set by `POST /clock` in Vitro's stage) | `lib/devicepage.mjs`, `device.mjs`, `fakehome.py`, `content.js` |
+| An island flagged as never drawn whose inside is the same flat fill as HA's card's is judged | `DeviceParityReportTest.undrawnIsland` |
+| The clock-weather-card case says `sections.header.animated_icons: false`, so its icons are still as its title says | `corpus/clock-weather-card.json` |
+| A moving card's log line says where inside it the two screenshots differ | `DeviceParityRun.changedArea` |
+
+Two dead ends:
+
+- **The extension's storage.** The island's page first got the control server's address from HA's page through
+  `browser.storage.local`. Nothing reached it: no island page ever asked the control server. A logging run showed no
+  request at all (**verified** 2026-12-02). Moving the instant to the fake, which the island already reaches through
+  Vitro's proxy, made it work. In the same run mini-media-player's bar at w498 ended at 462 px on both sides; it had
+  ended 5 px further on in Vitro before (467 against 462).
+- **A built-in extension's manifest.** GeckoView's `ensureBuiltIn` keeps an installed extension whose version hasn't
+  changed, so a manifest change only applies once the version changes too. The version is now 1.1.
+
+### What it showed
+
+Once the Bubble names held still, the Bubble cases at w150 differ in one text: the web reads "Kitchen Pen" and
+Vitro "Kitchen Pend". In the CI run that was about 20 cases, all unsettled until now. The strips look the same, and
+both cut the "d" through its bowl. A debugging run printed the probe's clip and each character's middle
+(**verified** 2026-12-02, `m-bubble-state-light-off`). On HA's page the name's box spans 59.67 to 133.33 CSS px from
+the card's left edge, and the "d"'s middle sits at 133.68, just past it. Vitro's name view spans 60 to 134 (90 to 201
+device px), so the same middle falls inside it. That's a real difference of one device pixel at the name box's right
+end, from where Vitro rounds the name column. It wasn't fixed here.
+
+Dead end: the probe snapping a clip's edges to device pixels, on the idea that GeckoView paints the clip there. It
+changed no verdict in a 15-case check of cut texts, and it couldn't change this one: the web's edge is already at a
+whole device pixel (200).
+
+`s-bubble-card_type-media-player` at w150 held still and then differed for real (ink 84.5%). HA's page shows Bubble's
+next and volume buttons, and Vitro's island shows the name and a play button. Bubble picks those by the width it
+measures, so the island seems to measure another width. That needs an issue of its own.
+
+### Result
+
+On the emulator (`gw_devparity_api29`, API 29, 2026-12-02), every case below held still on both sides:
+
+| Case (issue) | Widths | Before (CI run 46804049500) | Now |
+|---|---|---|---|
+| `m-bubble-state-sensor-power`, `m-bubble-switch-lock-locked` (#1109) | all 4 | w150 unsettled | match |
+| `m-bubble-state-light-off`, `m-bubble-switch-light-on-ct`, `m-bubble-switch-details-light-on-dimmed`, `s-bubble-base`, `s-bubble-show_icon-true` (#1109) | all 4 | w150 unsettled | w324–w672 match; w150 differs: "Kitchen Pen" against "Kitchen Pend" (above) |
+| `s-bubble-button_type-custom`, `s-bubble-button_type-slider`, `s-bubble-card_layout-empty`, `s-bubble-card_type-climate`, `s-bubble-rows-auto`, `bubble-card-button` (#1161, #1221, #1223) | 150, 498 | w150 unsettled | match |
+| `s-bubble-card_type-sub-buttons` (#1161) | 150, 498 | unsettled (island never drew) | match |
+| `clock-weather-card` (#1296) | 150, 498 | unsettled on both sides | match |
+| `mini-media-player` (#1297) | 150, 498 | unsettled | match |
+| `d-sections-home` (#1293), `r-tablet-home` (#1254, #1293) | view | unsettled on both sides | match |
+| `m-media-control-media-player-playing`, `media-control-playing`, `s-media-control-base` | 498, 672 | unsettled on both sides | match |
+| `s-bubble-card_type-media-player` | 150 | unsettled | differs (above) |
+| `picture-glance-camera-live` (#1275) | all 4 | unsettled (live camera) | unsettled (live camera) |
+
+The live camera (`picture-glance-camera-live`, #1275) stays unsettled by rule. Two streams never show the same frame,
+so this case can close only when the video area is masked on the device as the host harness masks it (its `masks`).
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
