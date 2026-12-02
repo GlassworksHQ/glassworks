@@ -15,8 +15,10 @@ import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.j
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
+import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
+import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -38,6 +40,7 @@ export const RENDERS: Record<string, string> = {
   [genericAndroid.id]: url(genericAndroidRender),
   [pixelTablet.id]: url(pixelTabletRender),
   [galaxyTabA2016.id]: url(galaxyTabA2016Render),
+  [shellyXl.id]: url(shellyXlRender),
 };
 
 /** Frames with a published Clarity result (`frames/<id>/clarity/clarity.json`); kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */

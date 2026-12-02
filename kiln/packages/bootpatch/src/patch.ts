@@ -120,6 +120,38 @@ function backup(original: Ramdisk, next: Ramdisk, comp: Compressor): void {
   for (const [name, e] of saved) next.set(name, e);
 }
 
+/** e_machine values bootpatch names in its refusal; any other value is shown as hex alone. */
+const MACHINES: Record<number, string> = { 0x03: 'x86', 0x28: '32-bit ARM', 0x3e: 'x86-64', 0xb7: '64-bit AArch64', 0xf3: 'RISC-V' };
+const machineName = (m: number) => `${MACHINES[m] ?? 'unknown'} (e_machine 0x${m.toString(16)})`;
+
+/**
+ * The ELF e_machine of `d` (the u16 at offset 18, in the byte order EI_DATA at offset 5 gives), or null when `d`
+ * isn't an ELF file: no `7f 45 4c 46` magic, fewer than 20 bytes, or an EI_DATA other than 1 (LE) or 2 (BE).
+ */
+export function elfMachine(d: Uint8Array): number | null {
+  if (d.length < 20 || d[0] !== 0x7f || d[1] !== 0x45 || d[2] !== 0x4c || d[3] !== 0x46) return null;
+  if (d[5] === 1) return d[18]! | (d[19]! << 8);
+  if (d[5] === 2) return (d[18]! << 8) | d[19]!;
+  return null;
+}
+
+/**
+ * Refuse binaries built for another CPU than the ramdisk's: magiskinit replaces `/init`, so a mismatch (an ARM
+ * magiskinit on an AArch64 ramdisk, or the other way round) gives an image that can't start. Compared only when
+ * both are ELF: a `/init` that is a symlink, absent, or not ELF has no machine to compare.
+ */
+function checkAbi(r: Ramdisk, magiskinit: Uint8Array): void {
+  const init = r.get('init');
+  if (!init || !isRegular(init)) return;
+  const want = elfMachine(init.data), got = elfMachine(magiskinit);
+  if (want === null || got === null || want === got) return;
+  throw new Error(
+    `Magisk ABI mismatch: this boot image's /init is ${machineName(want)}, but magiskinit is ${machineName(got)}. ` +
+    'The patched image would not boot, so it is refused: patch with the Magisk ABI that matches the device ' +
+    `(${want === 0xb7 ? 'arm64-v8a' : want === 0x28 ? 'armeabi-v7a' : 'its own'}).`,
+  );
+}
+
 export async function sha1Hex(d: Uint8Array): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-1', d as Uint8Array<ArrayBuffer>));
   return [...h].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -147,6 +179,7 @@ export async function patchWith(input: PatchImageInput, comp: Compressor): Promi
     preinit = configValue(old, 'PREINITDEVICE');
     log.push('restored the stock ramdisk from the earlier Magisk patch');
   }
+  checkAbi(ramdisk, input.magisk.magiskinit);
 
   const original: Ramdisk = new Map(ramdisk);
   ramdisk.set('init', entry(S_IFREG, 0o750, input.magisk.magiskinit));

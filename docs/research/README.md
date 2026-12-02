@@ -300,6 +300,13 @@ This page is the index of every note. Notes about one device live with its frame
 | [kiln-install.md](../../frames/generic-android/research/kiln-install.md) | Which adb commands install Glassworks, grant it what it needs and set the home screen on Android 6, 7 and 8+, and what tells Kiln a device's brand before USB debugging is on (read, untested on a device, #403) |
 | [screen-lock.md](../../frames/generic-android/research/screen-lock.md) | Which adb command tells Kiln, without root, that a device has a PIN, pattern or password: `dumpsys lock_settings` (verified on Android 8.0, 11 and 15 emulators, 2026-11-18, #522) |
 
+### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/shelly-wall-display-xl/research/hardware.md) | Day-1 bring-up on the RK3566-based Wall Display XL: identity, display, storage and exposed Android nodes over adb; a cold, button-only entry into Rockchip's RockUSB Loader; the 32 MiB read wall Shelly's own U-Boot adds on top of stock RockUSB; and the dual-copy FIT image that makes a one-instruction, non-bricking patch to one copy remove it, proven and then reversed on a real panel |
+| [hardware-interfaces.md](../../frames/shelly-wall-display-xl/research/hardware-interfaces.md) | Which nodes drive the Wall Display XL's latching mains relay (inverted: `0` is on), backlight, bezel buttons, radar, light and temperature sensors, speakers, microphones and radio, read from the stock firmware's init scripts, Shelly's launcher and the kernel device tree; why `/dev/ttyS5` is ruled out on this model; and a boot image with no dm-verity, no file encryption and `vbmeta` verification already disabled (read, with live `adb` cross-checks, 2026-11-30) |
+
 User-facing guides stay one level up, in [docs/](../README.md).
 
 ### Ground rules for these notes

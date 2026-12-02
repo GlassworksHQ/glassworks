@@ -20,8 +20,8 @@ export interface FrameModel {
   body: { shape: 'rect'; width: number; height: number; depth: number; radius: number };
   /** frame around the screen, mm */
   bezel: number;
-  /** without width and height, the screen is the face minus the bezel */
-  screen: { radius: number; width?: number; height?: number; top?: number };
+  /** without width and height, the screen is the face minus the bezel; without left, it is centred horizontally */
+  screen: { radius: number; width?: number; height?: number; top?: number; left?: number };
   /** the body's sides: the colour facing away from the light, and facing it */
   sides: Sides;
   finish: 'glass' | 'mirror';
@@ -31,10 +31,24 @@ export interface FrameModel {
   mount: 'wall' | 'floor' | 'lean' | 'desk';
   /** for lean and desk: how far the top tilts back, degrees */
   lean?: number;
-  /** parts outside the body: tubes that move with it, and a dock it sits in */
-  parts?: (TubePart | DockPart)[];
+  /** parts outside or on the body: tubes that move with it, a dock it sits in, and front face buttons */
+  parts?: (TubePart | DockPart | ButtonPart)[];
   /** the look on a dark page; a part's own colours have their own `dark` */
   dark?: DarkLook;
+}
+
+/** A physical button on the front face (e.g. a wall switch rocker): mm from the body's top-left corner. */
+export interface ButtonPart {
+  kind: 'button';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius?: number;
+  color: string;
+  /** optional indicator pinhole dots on the button, [x, y] mm from the button's top-left */
+  dots?: [number, number][];
+  dark?: { color: string };
 }
 
 /** A tube, e.g. a stand's leg: mm from the body's centre (x right, y down, z towards you), leaning with the body. */

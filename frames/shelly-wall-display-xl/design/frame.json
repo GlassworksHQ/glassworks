@@ -1,0 +1,173 @@
+{
+  "id": "shelly-wall-display-xl",
+  "kind": "full",
+  "name": "Shelly Wall Display XL",
+  "brand": "Shelly",
+  "status": "development",
+  "summary": "A 10.1-inch wall panel with a built-in mains relay, four bezel buttons, and radar presence. Installs over USB without opening the case.",
+  "tagline": "RK3566 10.1-inch wall panel, no disassembly.",
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 272.5,
+      "height": 155.8,
+      "depth": 11,
+      "radius": 0
+    },
+    "bezel": 9,
+    "screen": {
+      "width": 216.2,
+      "height": 135.4,
+      "left": 12.2,
+      "top": 12.8,
+      "radius": 0
+    },
+    "sides": {
+      "dark": "#424a53",
+      "light": "#868f9a"
+    },
+    "finish": "glass",
+    "mount": "wall",
+    "parts": [
+      {
+        "kind": "button",
+        "x": 240.3,
+        "y": 1,
+        "width": 31.2,
+        "height": 76.6,
+        "color": "#525c64",
+        "dark": { "color": "#2a2e34" },
+        "dots": [[15.6, 8.6], [15.6, 68.6]]
+      },
+      {
+        "kind": "button",
+        "x": 240.3,
+        "y": 78.2,
+        "width": 31.2,
+        "height": 76.6,
+        "color": "#525c64",
+        "dark": { "color": "#2a2e34" },
+        "dots": [[15.6, 7.4], [15.6, 67.4]]
+      }
+    ],
+    "dark": {
+      "sides": {
+        "dark": "#17191d",
+        "light": "#3d424a"
+      }
+    }
+  },
+  "render": "render.webp",
+  "display": {
+    "width": 1280,
+    "height": 800
+  },
+  "boot": {
+    "androidApi": 30
+  },
+  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "specs": [
+    {
+      "label": "SoC",
+      "value": "Rockchip RK3566"
+    },
+    {
+      "label": "Android",
+      "value": "11 (stock software 2.5.0)"
+    },
+    {
+      "label": "Size",
+      "value": "272.5 × 155.8 mm; 38.3 mm deep with the rear relay box"
+    },
+    {
+      "label": "Screen",
+      "value": "10.1-inch, 1280 × 800"
+    },
+    {
+      "label": "Presence",
+      "value": "Radar proximity sensor and light sensor (STK3A5x)"
+    },
+    {
+      "label": "Audio",
+      "value": "4-microphone array and stereo speakers (2× AW88399)"
+    },
+    {
+      "label": "Extras",
+      "value": "1 latching mains relay, SW terminal input, and 4 bezel buttons"
+    },
+    {
+      "label": "Root",
+      "value": "RockUSB Loader via top bezel button, patched boot image"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le"],
+  "panes": {
+    "radio": {
+      "support": "no",
+      "note": "No Zigbee or Thread radio."
+    },
+    "wall-base": {
+      "support": "no",
+      "note": "S1 only."
+    }
+  },
+  "install": {
+    "how": "In development: over USB via RockUSB Loader (hold the top bezel button), with automatic backup before patching boot."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "easy",
+      "detail": "Browser install over USB; hold the top bezel button to enter Loader"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "Restores the stock boot and bootloader partitions from the backup"
+    },
+    "modifiesAndroid": {
+      "value": "yes",
+      "detail": "Boot image patched, stock vbmeta already disables verification"
+    },
+    "root": {
+      "value": "required",
+      "detail": "Magisk and a root helper"
+    },
+    "opensDevice": {
+      "value": "no",
+      "detail": "Top front bezel button enters RockUSB Loader without disassembly"
+    },
+    "vendorApps": {
+      "value": "disabled",
+      "detail": "Shelly Stargate stays installed and can be re-enabled"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "automatic",
+      "detail": "Full stock boot and recovery backed up before patching"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "credits": [
+    {
+      "id": "magisk",
+      "who": {
+        "name": "topjohnwu",
+        "href": "https://github.com/topjohnwu"
+      },
+      "what": "Root",
+      "project": {
+        "name": "Magisk",
+        "href": "https://github.com/topjohnwu/Magisk"
+      },
+      "licence": "GPL-3.0",
+      "uses": "The root that the boot patch adds. Kiln downloads it from Magisk's own release and checks its hash; Glassworks never ships it.",
+      "quote": {
+        "text": "The Magic Mask for Android",
+        "href": "https://github.com/topjohnwu/Magisk"
+      }
+    }
+  ]
+}
