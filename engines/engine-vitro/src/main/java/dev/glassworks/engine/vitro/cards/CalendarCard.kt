@@ -542,6 +542,23 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          */
         private val lineCss get() = CardSurface.borderPx(1f, ctx.dp) / ctx.dp
 
+        /**
+         * The weeks' own box, HA's scroller: from the weekday row's line down, so what scrolls under the names is cut at
+         * its top by Android's own clip. A clip only drawn (a canvas clip in `drawChild`) hid a scrolled-away week's
+         * numbers from the screen but not from Vitro's dump, whose text check then paired HA's December "4" with Vitro's
+         * November one under the names (weight -51%, `s-calendar-title-living-room` at 672 px). The grid lays out what's
+         * in it, in its own coordinates less [weeksTop].
+         */
+        private val weeks = object : ViewGroup(ctx.context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+                setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
+        }
+
+        /** Where [weeks] starts in the grid (device px): the weekday row's bottom, where GeckoView snaps the scroller's clip. */
+        private val weeksTop get() = (shift + (lineCss + headerCss) * ctx.dp).roundToInt()
+
         /** Per day: how many bar levels show (all when [fits]), and whether everything fits. */
         private val shownLevels = IntArray(cols * rows)
         private val fits = BooleanArray(cols * rows)
@@ -559,6 +576,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
                 }.also { addView(it) }
             }
+            addView(weeks)
             for (i in 0 until cols * rows) {
                 val day = addDays(start, i, tz)
                 days += day
@@ -568,7 +586,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     text = Calendar.getInstance(tz).apply { timeInMillis = day }.get(Calendar.DAY_OF_MONTH).toString()
                     gravity = Gravity.CENTER
                     if (isToday) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ctx.theme.primaryColor) }
-                }.also { addView(it) }
+                }.also { weeks.addView(it) }
             }
             // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
             val all = sortEvents(allEvents()).sortedBy { if (isDot(it)) 1 else 0 }
@@ -585,14 +603,14 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     if (isDot(e)) {
                         val c = cs.first()
                         val past = addDays(days[r * cols + c], 1, tz) <= today
-                        val v = dotView(e).also { if (past) it.alpha = 0.5f; addView(it) }
+                        val v = dotView(e).also { if (past) it.alpha = 0.5f; weeks.addView(it) }
                         dots += Dot(e, r, c, v).apply { index = dotCount[c]++ }
                     } else {
                         val bar = Bar(e, r, cs.first(), cs.last(), e.startMs >= rowStart, e.endMs <= rowEnd)
                         bar.level = cs.maxOf { top[it] }
                         cs.forEach { top[it] = bar.level + 1 }
                         // At most one piece every other day in a week.
-                        repeat((cs.size + 1) / 2) { bar.pieces += barView(e).also { addView(it) } }
+                        repeat((cs.size + 1) / 2) { bar.pieces += barView(e).also { weeks.addView(it) } }
                         bars += bar
                     }
                 }
@@ -608,7 +626,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     if (next <= today) alpha = 0.5f
                     isClickable = true
                     setOnClickListener { anchor = day; view = DAY; refresh() }
-                }.also { addView(it) }
+                }.also { weeks.addView(it) }
             }
         }
 
@@ -663,6 +681,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 }
             }
             layoutRows((h - shift) / dp)
+            weeks.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((h - weeksTop).coerceAtLeast(0), MeasureSpec.EXACTLY))
             placeEvents(colCss)
             val cell = cellCss(w)
             val cw = cell * dp
@@ -687,8 +706,14 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // border (the title hides what overflows its padding box). Gecko draws a 1 px border a whole device
                     // pixel wide (1 at 1.5x), so the text starts 2.5 device px in there, not 3.
                     val border = kotlin.math.max(1f, kotlin.math.floor(dp))
-                    p.setPadding(((if (run[2] == 1) border else 0f) + dp).toInt(), 0, if (run[3] == 1) border.toInt() else 0, 0)
-                    p.measure(exact(barWidth(run, cell)), exact(barCss))
+                    // The box's edges where GeckoView snaps them, and the title on HA's x rounded once (where the box and
+                    // its padding rounded on their own put it half a px left, and a 62 px bar showed "Boiler se" where
+                    // HA's clip shows "Boiler s": `calendar-month-bars` at 324 px).
+                    val left = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
+                    val right = left + barWidth(run, cell) * dp
+                    val textX = left + (if (run[2] == 1) border else 0f) + dp
+                    p.setPadding(textX.roundToInt() - left.roundToInt(), 0, if (run[3] == 1) border.toInt() else 0, 0)
+                    p.measure(MeasureSpec.makeMeasureSpec(right.roundToInt() - left.roundToInt(), MeasureSpec.EXACTLY), exact(barCss))
                 }
             }
             moreLinks.forEachIndexed { i, m ->
@@ -707,8 +732,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * A piece's width, CSS px: its days and the borders between them (`computeSpanWidth`'s crossed borders), less the
          * margin at a rounded start and end (the classic theme's `margin-inline-start` / `-end`, 1 px narrow, 2 wide).
          */
+        private val barMargin get() = if (narrow) 1f else 2f
+
         private fun barWidth(run: IntArray, cell: Float): Float {
-            val m = if (narrow) 1f else 2f
+            val m = barMargin
             return (run[1] - run[0] + 1) * (cell + 1f) - 1f - (if (run[2] == 1) m else 0f) - (if (run[3] == 1) m else 0f)
         }
 
@@ -835,9 +862,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val cell = cellCss(width)
             val cw = cell * dp
             val inset = lineCss * dp
+            // What's in [weeks] is placed in the grid's coordinates, less the box's top (a whole px).
+            val wy = weeksTop
+            weeks.layout(0, wy, width, kotlin.math.max(wy, height))
             fun put(v: View, x: Float, y: Float) {
                 val left = x.roundToInt()
-                val top = y.roundToInt()
+                val top = y.roundToInt() - wy
                 v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
             }
             names.forEachIndexed { c, v ->
@@ -864,7 +894,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // Today's 24 x 26 disc, its text on the disc's 26 px line, the baseline where GeckoView snaps it (25.5
                     // device px under the disc's top at 1.5x: HA's today at w324 has its baseline 33.0 under its week's top).
                     val left = (cellX(c) + (cw - nw) / 2f).roundToInt()
-                    val y = moreLinkTop(n, top, 26f * dp)
+                    val y = moreLinkTop(n, top, 26f * dp) - wy
                     n.layout(left, y, left + n.measuredWidth, y + n.measuredHeight)
                 } else {
                     // The others by their baseline, as GeckoView snaps it under the line's unrounded top (3 px of padding
@@ -872,7 +902,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // probe, 2026-12-02), so a week a fraction of a px off a whole one doesn't take them a row with it.
                     val x = cellX(c) + (cw - textWidth(n)) / 2f
                     val left = x.roundToInt()
-                    val y = moreLinkTop(n, top + 3f * dp, n.textSize * 1.6f)
+                    val y = moreLinkTop(n, top + 3f * dp, n.textSize * 1.6f) - wy
                     n.layout(left, y, left + n.measuredWidth, y + n.measuredHeight)
                     textAt(n, x)
                 }
@@ -907,21 +937,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 3f * dp + border
                 val lineTop = rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 7f) * dp + border
                 val left = x.roundToInt()
-                val top = moreLinkTop(link, lineTop, (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp)
+                val top = moreLinkTop(link, lineTop, (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp) - wy
                 link.layout(left, top, left + link.measuredWidth, top + link.measuredHeight)
                 // The text where HA's is, unrounded: centered in the day when narrow, else at the link's start.
                 textAt(link, if (narrow) cellX(i % cols) + (cw - textWidth(link)) / 2f else x)
             }
-        }
-
-        /** The weeks scroll under the names: everything but the names draws below them. */
-        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-            if (child in names) return super.drawChild(canvas, child, drawingTime)
-            canvas.save()
-            canvas.clipRect(0f, shift + (lineCss + headerCss) * ctx.dp, width.toFloat(), height.toFloat())
-            val drawn = super.drawChild(canvas, child, drawingTime)
-            canvas.restore()
-            return drawn
         }
 
         override fun onDraw(canvas: Canvas) {

@@ -21,6 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,8 +64,8 @@ class CalendarGeckoGeometryTest {
         dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
     }
 
-    /** The corpus's `calendar.family` events around 2026-11-12 10:08 in Chicago, the card [cssWidth] wide in its 564 px slot. */
-    private fun card(cssWidth: Int, title: String? = null): CalendarCardView {
+    /** The corpus's `calendar.family` events around 2026-11-12 10:08 in Chicago, the card [cssWidth] wide in its 564 px slot ([height]). */
+    private fun card(cssWidth: Int, title: String? = null, height: Int = 564): CalendarCardView {
         val now = java.time.ZonedDateTime.of(2026, 11, 12, 10, 8, 0, 0, java.time.ZoneId.of("America/Chicago")).toInstant().toEpochMilli()
         val events = JSONArray("""[
           {"summary": "Recycling pickup", "start": "2026-11-12", "end": "2026-11-13"},
@@ -92,10 +93,10 @@ class CalendarGeckoGeometryTest {
         val c = CalendarCardView(ctx, LovelaceParser.parseCard(config))
         // In a box of its own size, so the window's own layout passes keep the card at the slot's width and height.
         val box = android.widget.FrameLayout(activity)
-        box.addView(c, android.widget.FrameLayout.LayoutParams((cssWidth * 1.5f).toInt(), 564))
+        box.addView(c, android.widget.FrameLayout.LayoutParams((cssWidth * 1.5f).toInt(), height))
         activity.setContentView(box)
         shadowOf(Looper.getMainLooper()).idle()
-        check(c.width == (cssWidth * 1.5f).toInt() && c.height == 564) { "the card is ${c.width} x ${c.height}" }
+        check(c.width == (cssWidth * 1.5f).toInt() && c.height == height) { "the card is ${c.width} x ${c.height}" }
         return c
     }
 
@@ -194,5 +195,33 @@ class CalendarGeckoGeometryTest {
         val wc = (458f - 6f) / 7f
         val center = drawnX(wide, n) + n.layout.getLineWidth(0) / 2f
         assertEquals(14f + 3 * (wc + 1f) + wc / 2f, center, 0.01f)
+    }
+
+    @Test
+    fun aBarsEdgesAndTitleSnapAsGeckoViewSnapsThem() {
+        // HA's Thursday-the-12th bar at 324 px: 277.775 device px into the card, 61.575 wide (a 64.571 px day less its
+        // 1 px margins), so GeckoView's box runs from 278 to 339 (61 px, where rounding the width alone gave 62), and its
+        // title starts past the 1 px border and 1 px of padding, at 280.275: 280. (A taller card, so the bar shows in its
+        // day: the days' widths don't depend on the card's height.)
+        val c = card(324, height = 900)
+        val bar = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().first { it.text.toString() == "Recycling pickup" && it.visibility == View.VISIBLE }
+        val (x, _) = at(c, bar)
+        assertEquals(278, x)
+        assertEquals(61, bar.width)
+        assertEquals(280, x + bar.paddingLeft)
+    }
+
+    @Test
+    fun aWeekScrolledUnderTheNamesIsOutsideTheWeeksBox() {
+        // At 672 px under a card title HA's month scrolls 14.733 px (its body 195.6 px, the weeks 210.333): the first
+        // week's numbers go under the names, and HA's page shows none of them. They're in the weeks' box, above its top,
+        // so Android's clip, not a drawn one, cuts them, and Vitro's dump drops them as the web's probe does.
+        val c = card(672, "Living Room")
+        val g = grid(c)
+        val nov4 = texts(c, "4").first()
+        val box = nov4.parent as View
+        check(box.parent === g)
+        assertEquals(256.575f, at(c, box).second.toFloat(), 0.5f)
+        assertTrue("Nov 4 at ${nov4.top}..${nov4.bottom} in the weeks' box", nov4.bottom <= nov4.height / 2)
     }
 }
