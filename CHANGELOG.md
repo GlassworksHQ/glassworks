@@ -112,6 +112,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Cards that Vitro runs in their own browser view now lay out for the whole screen, as in Home Assistant.** With
+  Vitro on, a custom card that changes its layout for narrow screens used to see only its own width, so Bubble Card's
+  media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
+  the same buttons as Home Assistant. A Bubble Card name too long for its card also scrolls from the same place as in
+  Home Assistant, so it's cut at the same letter.
 - **Vitro text lines up with Home Assistant's in a few more places.** With Vitro on, a long weather condition in a
   narrow card ("Partly cloudy") runs past the card's edge instead of being cut a pixel inside it. A cut name's "…" no
   longer tucks under its last letter ("P…" in a glance card), a heading's badges fade out at their end
