@@ -5917,6 +5917,162 @@ width in both runs (SSIM 0.66 at w150 and w498, the same as on CI).
   Vitro's 784, card top 693.3). The plain `clock` card's "10" matches at every width. **Read**, from the dumps; the
   clock card's own lane owns both.
 
+## Text baselines from a row's unrounded top, in Gecko's app units (#1305, 2026-12-02)
+
+### Question
+
+The rows lane above put the entities card's rows at Gecko's unrounded heights and left two cases. One it caused:
+`entities-special-rows-theme-primary` matched before and failed at 498 after, because three things drew a px high in
+the glass theme's Inter (the button rows' "Run" and "Go" labels, the conditional entity row's "Porch Lamp", the
+buttons row's chips). The other was `entities-secondary-info`, SSIM 0.45–0.48 at every width, where three secondary
+lines sat a px off and no one snapped offset seemed to give the web's ink. What rule does Gecko use, and can both row
+paths (the one-view `EntityRowView` and the row of views `EntityRowViewTest` holds it to) follow it together?
+
+### Before
+
+The rows lane's last local run, at this lane's base (7341b0502: its code, then its note and known list), on
+`gw_devparity_api29`:
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `entities-special-rows-theme-primary` | match, SSIM 0.55 | match, 0.56 | **SSIM 0.45** (known: weight, "pending") | match, 0.56 |
+| `entities-secondary-info` | SSIM 0.48 | borderline 0.48 | SSIM 0.45 | borderline 0.48 |
+
+The glyphs' ink (`tools/vitro-parity/debug/text_ink.py`) at 498, Vitro against the web: in the glass theme "Run", "Go",
+"Porch Lamp" and both chip labels 1 px high, the rest in place; in `entities-secondary-info` the second, third and
+seventh secondary lines 1 px high, "Desk lamp" 1 px low, the script's "Run" and the sensor's "12.4 °C" 1 px high. The
+same offsets at 150, 324 and 672: the glass theme's case only crossed the shape gate at 498. The Roboto twin,
+`entities-special-rows`, had its chips 1 px high at every width and passed.
+
+### How we got here
+
+**Read the boxes, not the ink.** The rows lane judged by the glyphs' first ink row, and in `entities-secondary-info`
+that mixes capitals ("Off"), ascenders ("switch.coffee_maker", "3 hours ago") and figures ("65%"), whose ink starts at
+different heights over one baseline: that is why "no one snapped offset gives it". The dumps' text boxes are better
+evidence. Gecko's box for a line of text is its content area, the font's ascent and descent in whole device px (26 px
+for 14 px Roboto at 1.5, 20 above the baseline; 25 for Inter, 20 above), at the unrounded position layout gave it. So
+the box's top plus the ascent is the baseline before it's snapped (`tools/vitro-parity/debug/text_boxes.py` prints
+the boxes). In `entities-secondary-info` at 498 the names lie at 48.8, 128.0, 207.2, 286.4, 365.6, 444.8 and 524.0 px
+(under the card's top) and the secondary lines at 82.4, 161.6, 240.8, 320.0, 399.2, 478.4 and 557.6: each 79.2 apart,
+and each drawn on the nearest px (49, 128, 207, 286, 366, 445, 524; 82, 162, 241, 320, 399, 478, 558). Vitro drew
+"Desk lamp" at 287 and the secondaries at 161, 240 and 557: every miss is a place where rounding the web's exact
+baseline and centering in Vitro's whole-px row land on different px. **Verified** against all fourteen texts.
+
+**`.info` is two 22.4 px lines.** With the rows 79.2 px apart from 25 px down (the 1 px border and the 16 px padding),
+the names' exact baselines are 23.8 px into each row and the secondaries' 57.4: two 33.6 px line boxes stacked from the
+row's top (67.2 px, the row's own height), Roboto's ascent and half its leading into each (20 + 3.8). The end of the
+row (the script's Run, the sensor's state) is one such line centered in the row: 40.6 px in. `TwoLineLabels` placed
+the lines at Chromium's 16.5 and 50.1 px from its whole-px top (Chromium's `.info` metrics, 3 + 16 + 6.39 + 16 +
+3.39), which lands on the other px in three rows of seven.
+
+**The same rule for a 40 px row, and why only Inter showed it.** A line centered in a row whose top is unrounded has
+its baseline at `top + (H − L) / 2 + (L − a − d) / 2 + a`, with the ascent `a` and descent `d` rounded as Gecko rounds
+them. In Roboto (`a` 20, `d` 6) a 40 px row puts it 37.0 px in, a whole px, so the row's fraction rounds the same way
+as the row: nothing to see in the default theme. In Inter (`a` 20, `d` 5) it is 37.5 px in, so the baseline lands
+on the px under the whole row's centering whenever the row's top lies at or below its px (a fraction from 0 to under a
+half), and centering puts it a px high. The conditional row's top is 388.5 px down the card in Gecko, its name's
+baseline at 426.0. Vitro's float column had it a hair under that (the icon rows above it 60.568 px each, not 60.575: 388.47,
+computed), laid it out at 388 and centered the name on 425: "Porch Lamp" a px high.
+
+**App units decide the halves.** The glass theme's chips gave a baseline at exactly 503.5 px (box 485.5, ascent 18),
+and the web drew it at 504. A float model of the same rows lands a hair either side of a half: the rows lane's icon row
+was 60.58 px where Gecko's is 60.575, and its text sat 37.79 px in where the web's box (115.975 + 20 = 135.975 from the
+row at 98.2) puts it 37.775 in. Gecko lays out in app units, 60 to a CSS px (40 to a device px at 1.5), and halves
+with integer division: the Inter icon row is 2423 units, its 1344-unit line (22.4 px) starts (2423 − 1344) / 2 = 539
+units down, not 539.5, and its baseline 172 + 800 units under that: 1511, 37.775 px. The x-height is in app units
+too: `nsFontMetrics` rounds Inter's 11.46 px to 459 units, and `vertical-align: middle` puts the icon's top
+(459 + 1440) / 2 = 949 units over the baseline, which makes the line box 972 + 491 = 1463 units and the row 2423 (in
+Roboto, 444 units, 942 over, a 1450-unit line and a 2410-unit row, 60.25 px). With every height in app units the
+column's tops are Gecko's exactly: the buttons row at 460.5 (98.2 + 4 × 72.575 + 72), its chips' labels (on a 1050-unit
+1.25rem line, 720 + 85 units into it, centered in the 1920-unit chip) at 503.5, which snaps to 504. **Verified** on
+the web boxes of both glass and Roboto cases.
+
+**A pill's label lies on the name's baseline.** The web's "Run" and "Hall Lamp" boxes both start 115.975 px down, so
+the label Web Awesome centers in its 32 px pill, which the row centers, ends on the same exact baseline as the name.
+Android centered the label in the pill's whole-px box, a px higher in Inter. The pill itself stays where Gecko snaps
+its box (`(2423 − 1920) / 2` units into the row); only its label moves, on its top padding.
+
+**Both row paths together.** The rows lane gave `EntityRowView` the icon rows' rule alone and broke
+`EntityRowViewTest`'s pixel match with the row of views in five cases, so it took it back. Here the rule lives in one
+place (`GeckoSnap.centeredBaseline`) and both forms call it from the row's exact top: the one-view row keeps that
+top's fraction (in app units) and places its name and a one-line state on the snapped baselines every time it places
+them (a new state lays the row out on its own, without the column); `EntityRowLayout` moves its name, state and
+`ha-button` labels the same way, after its own layout too. A new test draws Inter rows at unrounded tops both ways:
+the pixels match on Android 8, 10 and 14, and the text moved (38 px into each row, where centering put it at 37;
+Android 8 has no Inter and stays in Roboto, at 37).
+
+**Then the icons and toggles.** With every text on the web's px (the first after-run), `entities-secondary-info`'s SSIM
+didn't move: 0.48, 0.48, 0.45, 0.48. Its strip's diff outlined each row's state badge icon and toggle instead. Gecko
+centers the 40 px badge (its 24 px icon 8 px in) and the 20 px toggle in the 67.2 px row from its exact top, and draws
+each at the nearest px: the icon (2688 − 1440) / 2 = 624 app units (15.6 px) in, the toggle 744 (18.6 px). Centering in
+the whole-px row floors those: the icon was a px high in the rows whose fraction put 15.6 past a half (the first,
+second, sixth and seventh; the fifth, its icon 356.4 px down the column, reads a px high in the ink too, where Gecko's
+antialiased edge crosses the threshold on the next row), the first toggle a px high (drawn at 42 where Gecko's 42.6
+rounds to 43; the others land on their px). **Read** from the first after-run's ink in the icon and toggle columns, the
+rule checked on the four toggles and six icons it predicts. In a 40 px row both land on whole px from any top, so only
+taller rows change.
+
+**A mistake on the way.** A pill's label moved by its top padding had no layout for the rest of the pass:
+`TextView.setPadding` drops it until the next measure, and the test's second layout pass, which settled the column's
+offset, set a new padding and left the label with a baseline of -1. The label is measured again in its box right after
+(`baselineAt`).
+
+### The fix
+
+- `GeckoSnap` (`cards/GeckoSnap.kt`, new): app units per device px, a position's snapped px (a half down the page),
+  a line's baseline in its line box (`baselineInLine`, the ascent and descent from
+  `CssLineBoxSpan.geckoAscentDescent`, split out of `geckoAbove`), a centered line's snapped baseline
+  (`centeredBaseline`), and `TextView.baselineAt`, which moves a text (or, for one with its own fill, its text inside
+  its box) onto a baseline.
+- `SpecialRows.IconRowLayout`: the row's height in app units (`haIconLineAu`: the x-height and the icon's middle
+  rounded and halved as Gecko does them), its texts, pills and icon placed from them, and a pill's label on the name's
+  baseline.
+- `SpecialRows.ChipsRow`: the buttons row as a `FractionalHeight` of whole px whose chips' labels are snapped from its
+  unrounded top.
+- `EntityRowView.placeAt`: the one-view row keeps its unrounded top's fraction and puts its name and a one-line state on
+  the snapped baselines whenever it places them.
+- `EntityRowLayout.placeAt` (`CoreCards.kt`): the same for its name, its state (`value`), its `ha-button` labels
+  (`RowButtonLabel`, `EntityRowControls.kt`) and its two lines (`TwoLineLabels.snap`: two lines of half the box each,
+  from the row's top), again after a layout of its own.
+- Both row forms put the state badge's icon and the toggle at the px nearest their centered, unrounded tops
+  (`GeckoSnap.centeredTop`).
+
+Tests: `EntitiesColumnTest.inInterAButtonsLabelAConditionalRowsNameAndTheChipsLieOnTheBaselinesGeckoSnaps` (the glass
+theme's baselines, the pill's box), `twoLineRowsPutTheirNamesSecondaryLinesAndEndsOnTheBaselinesGeckoSnaps`
+(`entities-secondary-info`'s fourteen lines, its Run, its state, its seven icons and five toggles),
+`anIconsLineBoxIsTheStrutAboveAndTheIconBelowInRobotoAndInInter` (now to the app unit: 36.25 and 36.575 px), and
+`EntityRowViewTest.interRowsAtUnroundedTopsDrawAsTheirViewsDidOnGeckosBaselines` (the two row forms in Inter, pixel for
+pixel, on Gecko's baseline). The three new ones fail at 7341b0502 (Run 134 and Go 207 for 135 and 208; "Desk lamp" 286
+for 285; an Inter row's text 37 px in for 38) and pass here.
+
+### Result
+
+Two local device runs on `gw_devparity_api29`, **verified** 2026-12-02. The first (7ae7d4f9e, the texts alone) drew the
+entities family and a regression set (every `tile*`, `glance*`, `button*`, `logbook*`, `s-logbook-*`, `mushroom-*`,
+`entity-filter*` and `route-entities-*` case: 739 card-widths). The glass theme's case matched again at every width,
+and every text in both cases had its ink on the web's px, but `entities-secondary-info` kept its SSIM: its icons and
+toggles were the rest. The second (with them) drew the entities family, the entity filter and the logbook again:
+399 of 400 card-widths match, the one open being "Hal" / "Hall".
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `entities-special-rows-theme-primary` | match, 0.86 (0.55) | match, 0.86 (0.56) | match, 0.79 (**0.45**) | match, 0.86 (0.56) |
+| `entities-secondary-info` | match, 0.86 (0.48) | match, 0.85 (0.48) | match, 0.78 (0.45) | match, 0.85 (0.48) |
+| `entities-nested-conditional` | "Hal" / "Hall", as it was | match | match | match |
+
+Elsewhere nothing moved by more than 0.02 but upward: `entities-timestamp` and `m-entities-alarm` at 150 (0.90 and
+0.93 to 1.00, their wrapped states' rows) and `s-row-entity-sensor-secondary_info-last-changed` at every width (0.94
+to 1.00). The regression set's tiles, glance, buttons, Mushroom cards and logbook are as they were (`tile-timer`
+unsettled, its clock moving; `tile-state-content-weather` at 150, #1309). `device.sh --prune-known` on the second run
+took out the checks both runs pass by a clear margin: `entities-secondary-info` at 150 and 498, the glass theme's
+weight at 498 (the "pending" entry the rows lane added for its regression), and `entity-filter` at 150 and 498 and
+`entity-filter-header-toggle` at 150 (SSIM 0.77 to 0.97 in both runs). The glass theme's region check at 150 (#1305)
+stays: the run doesn't call it stale.
+
+What's left: "Hall" (#1070, text advances). The state badge icon in a two-line row whose exact top's fraction puts it
+0.4 px under a px reads a px high in the ink (Gecko draws the SVG where it falls, antialiased, where Vitro draws it
+on whole px); the shape gate doesn't see it.
+
 ### How to reproduce
 
 ```sh
@@ -6024,3 +6180,8 @@ The base wasn't run as a whole. The "before" column above is what the old code c
   only until the next update. `x-sections-island-cardmod-*` on a device run would show it as a missing tile under the
   lock.
 - That `Bitmap.reconfigure` reuses the scratch bitmap on Android 10's Skia as it does under Robolectric.
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntitiesColumnTest*' --tests '*EntityRowViewTest*' --tests '*CoreCardParityTest*'
+python3 -I tools/vitro-parity/debug/text_boxes.py <device.sh --out> entities-secondary-info 498   # exact baselines, both sides
+python3 -I tools/vitro-parity/debug/text_ink.py <device.sh --out> entities-special-rows-theme-primary 498
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'entities*,s-entities-*,m-entities-*,locale-*-entities,s-row-*,entity-filter*,logbook*'
+```

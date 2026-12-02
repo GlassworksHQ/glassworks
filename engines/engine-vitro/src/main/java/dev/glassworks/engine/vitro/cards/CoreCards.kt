@@ -4080,7 +4080,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                         if (i == COVER_BUTTONS.lastIndex) marginEnd = -ctx.px(8f)
                     })
                 }
-                else -> row.addView(valueView!!, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                else -> {
+                    row.addView(valueView!!, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    row.value = valueView
+                }
             }
 
             // HA's entity rows: the row opens more-info; only the switch itself toggles.
@@ -4368,6 +4371,23 @@ private class TwoLineLabels(
      */
     val exactHeight: Float get() = (line + line + 12.8f) * ctx.dp
 
+    /**
+     * Puts the two lines on the baselines GeckoView draws them at, from the row's unrounded top [exactAu] (app units
+     * from this box's top) in a row [boxAu] tall: `.info` is two lines of half its height each (22.4 px at the default
+     * text size), centered in the row, and each baseline is snapped to the nearest device px ([GeckoSnap]). In
+     * `entities-secondary-info` the rows are 79.2 px apart, so their tops' fractions run .0 .2 .4 .6 .8: the web's
+     * secondary lines sit 57.4 px under each top and its names 23.8, and three secondaries ("Off" twice,
+     * "switch.coffee_maker") and a name ("Desk lamp") snapped to the other px than this box's centering in whole px.
+     */
+    fun snap(exactAu: Int, boxAu: Int) {
+        val dp = ctx.dp
+        val info = GeckoSnap.au(exactHeight, dp)
+        val lineAu = info / 2
+        val lineTop = exactAu + (boxAu - info) / 2
+        if (first.layout != null) first.baselineAt(GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(first.paint, lineAu, dp), dp))
+        if (second.layout != null) second.baselineAt(GeckoSnap.snap(lineTop + lineAu + GeckoSnap.baselineInLine(second.paint, lineAu, dp), dp))
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         fun place(v: View, centerCss: Float) {
             val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
@@ -4388,6 +4408,50 @@ private class TwoLineLabels(
  */
 private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
+
+    /** The state at the row's end, for a row that shows it as text. */
+    var value: TextView? = null
+
+    /**
+     * How far the row's unrounded top lies below the whole px it was laid out at, app units, in a card's column
+     * ([placeAt]); null elsewhere. Kept for a row that lays itself out again alone ([updateContent]).
+     */
+    private var exactAu: Int? = null
+
+    /**
+     * The row is a flex row whose `.info`, state and buttons are centered on their 1.6 lines: GeckoView snaps each
+     * baseline to the device px nearest its place from the row's unrounded top, as [EntityRowView] puts its own
+     * ([GeckoSnap.centeredBaseline]); two lines with a secondary one are stacked from it ([TwoLineLabels.snap]).
+     */
+    override fun placeAt(exactTop: Float, top: Int) {
+        val dp = resources.displayMetrics.density
+        exactAu = GeckoSnap.au(exactTop, dp) - top * GeckoSnap.perPx(dp)
+        snapTexts()
+    }
+
+    private fun snapTexts() {
+        val e = exactAu ?: return
+        val dp = resources.displayMetrics.density
+        val box = GeckoSnap.au(fractionalHeight(), dp)
+        fun centered(t: TextView) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, dp), t.paint, dp)
+        for (t in listOfNotNull(name, value)) if (t.visibility == VISIBLE && t.layout != null) t.baselineAt(centered(t))
+        // The state badge's icon and the toggle at the px nearest their unrounded tops, as [EntityRowView] puts its own.
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if ((c is MdiIconView || c is HaSwitchView) && c.visibility != GONE && c.height > 0) {
+                c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
+            }
+        }
+        labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
+        fun walk(v: View) {
+            if (v is RowButtonLabel) {
+                if (v.visibility == VISIBLE && v.layout != null) v.baselineAt(centered(v) - GeckoSnap.topIn(v.parent as View, this))
+                return
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        for (i in 0 until childCount) walk(getChildAt(i))
+    }
 
     /** The name and its secondary line, when the row has one: the row is then as tall as they are, unrounded. */
     var labels: TwoLineLabels? = null
@@ -4454,6 +4518,12 @@ private class EntityRowLayout(context: android.content.Context, private val endP
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        squeezeName()
+        // Laid out alone or by the column: the texts go back on Gecko's baselines from the last exact top.
+        snapTexts()
+    }
+
+    private fun squeezeName() {
         val n = name ?: return
         val boxWidth = n.width
         val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL, resources.displayMetrics.density)
