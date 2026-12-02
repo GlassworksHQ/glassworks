@@ -20,7 +20,10 @@ import java.io.File
  * corpus (#1046, #1047): `getCardSize()`, which the masonry view and layout-card's masonry deal cards into columns
  * by ([HaCardSize]), and `getGridOptions()` after hui-card merges the config's own, which a sections grid sizes a card
  * by ([HaGridSize]). The answers are the corpus's `layout.json`, which `tools/vitro-parity/layout-probe.mjs --all`
- * reads from HA's frontend on the fake HA with the pinned cards. A card whose answer Vitro can't know ahead (a
+ * reads from HA's frontend on the fake HA with the pinned cards, each card on the page until its answer holds: HA's
+ * settled answers. Vitro models HA's settled layout, the one every masonry pass after HA's first places by (on its
+ * very first pass a card inside a container has no state object yet, so a nested Mushroom light weighs no controls;
+ * a wall panel that runs for days gets a later pass). A card whose answer Vitro can't know ahead (a
  * custom card an island draws, which tells Vitro its size itself: IslandCardSizes) is left out, and a known
  * difference is listed in [OPEN] with its issue: the test fails once it matches, so the fix drops it.
  */

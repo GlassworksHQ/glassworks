@@ -72,19 +72,34 @@ class LayoutPlacementTest {
     }
 
     @Test fun stackInCardWeighsItsInnerStack() {
-        // stack-in-card 0.2.0's getCardSize is its `${mode}-stack`'s. HA's masonry view asks before the stack's cards
-        // have `hass`, so the Mushroom light inside has no state object and no controls: r-wall-panel's room stack
-        // weighs 3 when HA places it (layout-probe.mjs's first answer), 4 only once drawn.
+        // stack-in-card 0.2.0's getCardSize is its `${mode}-stack`'s. Vitro places HA's settled layout: once the stack
+        // is on the page its cards have `hass`, so the Mushroom light inside has its state and its brightness bar, and
+        // r-wall-panel's room stack weighs 4 (HA's first pass, before the stack is connected, weighs it 3).
         val inner = """[{"type": "custom:mushroom-template-card", "primary": "Kitchen", "icon": "mdi:silverware-fork-knife"},
             {"type": "custom:mushroom-light-card", "entity": "light.a", "show_brightness_control": true},
             {"type": "custom:mushroom-chips-card", "chips": []}]"""
-        assertEquals(3.0, HaCardSize.of(card("""{"type": "custom:stack-in-card", "cards": $inner}""")), 0.0)
-        assertEquals(1.0, HaCardSize.of(card("""{"type": "custom:stack-in-card", "mode": "horizontal", "cards": $inner}""")), 0.0)
-        assertEquals(3.0, HaCardSize.of(card("""{"type": "custom:vertical-stack-in-card", "cards": $inner}""")), 0.0)
+        assertEquals(4.0, HaCardSize.of(card("""{"type": "custom:stack-in-card", "cards": $inner}""")), 0.0)
+        assertEquals(2.0, HaCardSize.of(card("""{"type": "custom:stack-in-card", "mode": "horizontal", "cards": $inner}""")), 0.0)
+        assertEquals(4.0, HaCardSize.of(card("""{"type": "custom:vertical-stack-in-card", "cards": $inner}""")), 0.0)
         // On its own, the light has its state and its brightness bar.
         assertEquals(2.0, HaCardSize.of(card("""{"type": "custom:mushroom-light-card", "entity": "light.a", "show_brightness_control": true}""")), 0.0)
         // The fan's controls follow its config alone (fan-card.ts hasControls), nested or not.
         assertEquals(2.0, HaCardSize.of(card("""{"type": "vertical-stack", "cards": [{"type": "custom:mushroom-fan-card", "entity": "fan.a", "show_percentage_control": true}]}""")), 0.0)
+    }
+
+    @Test fun aCardInAHiddenContainerHasNoStateEvenSettled() {
+        // HA takes a hidden card off the page, and a conditional card hands its card `hass` only while its conditions
+        // hold: the Mushroom light inside one that's hidden has no state object, so no controls.
+        val light = """{"type": "custom:mushroom-light-card", "entity": "light.a", "show_brightness_control": true}"""
+        val conditional = card("""{"type": "conditional", "conditions": [{"entity": "light.a", "state": "on"}], "card": {"type": "vertical-stack", "cards": [$light]}}""")
+        assertEquals(2.0, HaCardSize.of(conditional), 0.0)
+        assertEquals(1.0, HaCardSize.of(conditional, shown = { it.type != "conditional" }), 0.0)
+        // A stack hidden by its own `visibility`: its cards too.
+        val stack = card("""{"type": "vertical-stack", "visibility": [{"condition": "state", "entity": "light.a", "state": "on"}], "cards": [$light]}""")
+        assertEquals(2.0, HaCardSize.of(stack), 0.0)
+        assertEquals(1.0, HaCardSize.of(stack, shown = { false }), 0.0)
+        // The hidden card itself keeps its state: hui-card hands it `hass` at once, shown or not.
+        assertEquals(2.0, HaCardSize.of(card(light), shown = { false }), 0.0)
     }
 
     @Test fun mushroomTemplateCardWeighsItsContentLayoutAndFeatures() {
@@ -98,9 +113,10 @@ class LayoutPlacementTest {
     }
 
     @Test fun aWallPanelsThermostatGoesToTheSecondColumnAsInHa() {
-        // r-wall-panel: HA weighs the title stack 2, the room stack-in-card 3, the thermostat 7, the button grid 5 and
-        // the fan 2. On the tablet (4 columns) the thermostat starts the second column; on the S1 (3 columns) the
-        // first column is full at 5, and the fan goes back to it, the smallest with the grid's.
+        // r-wall-panel, settled: HA weighs the title stack 2, the room stack-in-card 4, the thermostat 7, the button
+        // grid 5 and the fan 2. On the tablet (4 columns) the thermostat starts the second column; on the S1 (3
+        // columns) the first column is full at 6, and the fan goes to the third, the smallest with the grid's 5 (the
+        // emulator's GeckoView run: HA's columns 1,1,2,3,3 after any pass past its first).
         val view = card(
             """{"type": "vertical-stack", "cards": [
               {"type": "vertical-stack", "cards": [{"type": "custom:mushroom-title-card", "title": "T"}, {"type": "custom:mushroom-chips-card", "chips": []}]},
@@ -112,13 +128,13 @@ class LayoutPlacementTest {
               {"type": "grid", "columns": 3, "square": false, "cards": [{"type": "button", "entity": "light.a"}, {"type": "button", "entity": "light.b"}, {"type": "button", "entity": "light.c"}]},
               {"type": "custom:mushroom-fan-card", "entity": "fan.a", "show_percentage_control": true}]}""",
         ).childCards
-        assertEquals(listOf(2.0, 3.0, 7.0, 5.0, 2.0), view.map { HaCardSize.of(it) })
+        assertEquals(listOf(2.0, 4.0, 7.0, 5.0, 2.0), view.map { HaCardSize.of(it) })
         val (columns, count) = HaMasonry.place(view, 1280)
         assertEquals(4, count)
         assertEquals(listOf(0, 0, 1, 2, 3), columns.toList())
         val (s1, s1Count) = HaMasonry.place(view, 960)
         assertEquals(3, s1Count)
-        assertEquals(listOf(0, 0, 1, 2, 0), s1.toList())
+        assertEquals(listOf(0, 0, 1, 2, 2), s1.toList())
     }
 
     @Test fun anIslandInAGridSlotIsToldItsLayoutAndHeight() {

@@ -47,14 +47,28 @@
  "states": {},
  "templates": {},
  "display": {
-  "entities": [],
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
   "devices": [],
   "requested": {
-   "domains": [],
+   "domains": [
+    "todo"
+   ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {

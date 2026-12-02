@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "641813b254aea0a170ca32c0a22a05f30b73cb011b941b5962655ff312b22fa7",
+  "native-options.json": "8a5f5bb580dcd840a727a381b9e92f4b674b8951bbd45851b81e07fcc5193fbe",
   "cards.json": "8d8198ea8ab8d9dda42dbeacc3b3c5301c03f7819e6d1238cf3f679eb217c4aa"
  },
  "targets": {
@@ -1117,7 +1117,7 @@
    "fields": {
     "color": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-button-card.ts:175",
       "src/panels/lovelace/cards/hui-button-card.ts:213",
@@ -1266,7 +1266,7 @@
     },
     "icon_height": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-button-card.ts:234",
       "src/panels/lovelace/cards/hui-button-card.ts:235"
@@ -11328,7 +11328,7 @@
    "fields": {
     "color": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-button-card.ts:175",
       "src/panels/lovelace/cards/hui-button-card.ts:213",
@@ -11481,7 +11481,7 @@
     },
     "icon_height": {
      "kind": "string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-button-card.ts:234",
       "src/panels/lovelace/cards/hui-button-card.ts:235"

@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -477,7 +478,7 @@ internal fun historyPath(entityIds: List<String>, startMs: Long): String {
 // Shared views: the card header and the chart legend
 // ---------------------------------------------------------------------------------------------
 
-internal fun cssText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR) = TextView(ctx.context).apply {
+internal fun cssText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR): TextView = GeckoCutText(ctx.context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
     cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
@@ -640,15 +641,21 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     /**
      * Each entry's name, the width its `li` max-width leaves it (unbounded with one entry) and the room its toggle,
      * sides and value take, all px: an entry also shrinks to the row (`li { overflow: hidden }` lets a flex item go
-     * under its content), and only its name gives way, since the value doesn't shrink (`flex-shrink: 0`).
+     * under its content), and only its name gives way, since the value doesn't shrink (`flex-shrink: 0`). The room is
+     * kept fractional, as the browser's flex layout has it, and floored once: rounding each part on its own (the value
+     * up to its whole pixels) took up to a pixel from the name, and cut "Livin…" to "Livi…" where GeckoView kept it.
      */
-    private class Shrink(val label: TextView, val max: Int, val around: Int)
+    private class Shrink(val label: TextView, val max: Float, val around: Float)
     private val shrinks = ArrayList<Shrink>()
 
     /** The entries that fit in two rows with the chip after them, as the last measure found. */
     private var fit = 0
 
-    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply { maxLines = 1 }
+    // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
+    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val chipIcon = MdiIconView(ctx.context)
 
     /**
@@ -716,15 +723,18 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             // `li { max-width }` (300 px with a value, else 220, with more than one entry) holds the whole entry: its
             // 2 px sides, the 18 px toggle and 4 px (on touch, no sides and an 11 + 18 + 4 px toggle), and the value
             // (`flex-shrink: 0`), so the name shrinks to what they leave.
-            val valuePx = value?.let { v -> Math.round(4f * ctx.dp) + ceil(v.paint.measureText(v.text.toString()).toDouble()).toInt() } ?: 0
+            val valueText = value?.let { v -> v.paint.measureText(v.text.toString()) } ?: 0f
+            val valuePx = if (value != null) 4f * ctx.dp + valueText else 0f
             val aroundCss = if (touch) 33f else 26f
-            val around = Math.round(aroundCss * ctx.dp) + valuePx
-            val maxName = if (multiple) max(0, Math.round(((if (it.value != null) 300f else 220f) - aroundCss) * ctx.dp) - valuePx) else Int.MAX_VALUE
-            label.maxWidth = maxName
+            val around = aroundCss * ctx.dp + valuePx
+            val maxName = if (multiple) max(0f, ((if (it.value != null) 300f else 220f) - aroundCss) * ctx.dp - valuePx) else Float.MAX_VALUE
+            label.maxWidth = if (multiple) floor(maxName).toInt() else Int.MAX_VALUE
             shrinks += Shrink(label, maxName, around)
             li.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             if (value != null) {
-                li.addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Math.round(4f * ctx.dp) })
+                // Its own whole pixels, whatever the name left: a value measured a pixel short would wrap onto a line
+                // the legend doesn't show.
+                li.addView(value, LinearLayout.LayoutParams(ceil(valueText.toDouble()).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Math.round(4f * ctx.dp) })
             }
             entries += li
             addView(li)
@@ -788,7 +798,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         val itemSpec = MeasureSpec.makeMeasureSpec(itemH, MeasureSpec.EXACTLY)
         val entrySpec = MeasureSpec.makeMeasureSpec(entryH, MeasureSpec.EXACTLY)
         for (sh in shrinks) {
-            val cap = max(0, min(sh.max, w - sh.around))
+            val cap = floor(max(0f, min(sh.max, w - sh.around))).toInt()
             if (sh.label.maxWidth != cap) sh.label.maxWidth = cap
         }
         for (e in entries) e.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), entrySpec)
@@ -883,12 +893,17 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The boxes ECharts 6 lays a 12 px axis label out in (CSS px, read from its label rects in HA's render). Its outer
- * bounds (`outerBoundsMode: 'auto'`) keep every box inside the chart, moving the grid in when one would leave it.
+ * The boxes ECharts 6 lays a 12 px axis label out in (CSS px). Its outer bounds (`outerBoundsMode: 'auto'`) keep every
+ * box inside the chart, moving the grid in when one would leave it.
  */
 private object ChartText {
-    /** A 12 px label's box height: value and time labels and the axis name. */
-    const val LABEL_H = 12.252f
+    /**
+     * A 12 px label's box height: value and time labels and the axis name. zrender's line height is the canvas' width
+     * of "国" in the label's font (`getLineHeight`, zrender 6.1.0 `src/contain/text.ts`), which GeckoView on Android
+     * draws from Noto Sans CJK, one em: 12 px. (Desktop Chromium's fallback font measured 12.252.) The device run's
+     * history graphs show it: HA's grid ends 8 + 12 = 20 px above the chart's bottom, not 20.25.
+     */
+    const val LABEL_H = 12f
     /** The axis name's box. */
     const val NAME_H = LABEL_H
     /** A time label's box below the axis. */

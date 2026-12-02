@@ -1101,7 +1101,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** HA 2026's rounded control button: an icon, then a small caption over the current value. */
     private fun infoPill(caption: String): InfoPill {
         val icon = MdiIconView(ctx.context)
-        val value = text(14f, theme.primaryTextColor, Inter.MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        // ha-control-select-menu's `.content p`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis`
+        // (ha-control-select-menu.ts:216-223).
+        val value = text(14f, theme.primaryTextColor, Inter.MEDIUM, cut = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val root = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1673,7 +1675,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         ctx.callOptimistic(next, domain, if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", id))
     }
 
-    private fun text(sp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
+    private fun text(sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+        (if (cut) dev.glassworks.engine.vitro.ui.GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)

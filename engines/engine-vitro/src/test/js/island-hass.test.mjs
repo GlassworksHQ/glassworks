@@ -40,7 +40,7 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false } = {}) {
   const listeners = {};
   const sockets = [];
   let defined = !defineLater;
@@ -50,8 +50,15 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, sna
   const mount = {
     children: [],
     appendChild(c) { this.children.push(c); c.isConnected = true; if (c.connectedCallback) c.connectedCallback(); },
-    // A full-viewport island holds #mount at 100vh whether the card drew or not.
-    getBoundingClientRect() { return { height: mountHeight !== undefined ? mountHeight : (cardEl && cardEl.drawn ? height : 0) }; },
+    style: {},
+    // A full-viewport island holds #mount at 100vh whether the card drew or not. 150 px wide, or [minContent] at
+    // `width: min-content`.
+    getBoundingClientRect() {
+      return {
+        height: mountHeight !== undefined ? mountHeight : (cardEl && cardEl.drawn ? height : 0),
+        width: this.style.width === 'min-content' ? minContent : 150,
+      };
+    },
   };
   class FakeSocket {
     static OPEN = 1;
@@ -854,6 +861,26 @@ test('a card that draws nothing collapses once it rendered, and not before', asy
   assert.deepEqual(page.sent('resize'), [], 'not drawn yet: no 0 that would flash');
   await tick(300);
   assert.deepEqual(page.sent('resize').map((m) => m.height), [0], 'drawn and empty: no height, as HA gives it');
+});
+
+test('the card\'s min-content goes with its height once a container asks, and #mount keeps its width', async () => {
+  // A layout-card grid's `1fr` column is as wide as its card's min-content at least (CSS's automatic minimum).
+  const page = await openPage({ card: plainCard, minContent: 231.4 });
+  await tick(100);
+  assert.ok(page.sent('resize').length > 0);
+  assert.ok(page.sent('resize').every((m) => !('minWidth' in m)), 'not measured until asked');
+  page.ws().push({ type: 'minContent' });
+  await tick(100);
+  const last = page.sent('resize').at(-1);
+  assert.equal(last.minWidth, 231.4);
+  assert.equal(last.height, 40);
+  assert.equal(page.sandbox.document.getElementById('mount').style.width, undefined, 'the width put back');
+  // A second request (a new build of the card adopting this page) gets an answer though nothing changed.
+  const before = page.sent('resize').length;
+  page.ws().push({ type: 'minContent' });
+  await tick(100);
+  assert.equal(page.sent('resize').length, before + 1);
+  assert.equal(page.sent('resize').at(-1).minWidth, 231.4);
 });
 
 test('formatEntityState is HA\'s computeStateDisplay: precision, numbers, money, options, timestamps', async () => {

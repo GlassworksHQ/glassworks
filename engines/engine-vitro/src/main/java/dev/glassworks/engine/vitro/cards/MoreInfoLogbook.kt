@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -14,13 +13,10 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -30,10 +26,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.roundToInt
-import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * HA's `ha-more-info-logbook` (frontend 20261125.1), the Activity section of a More Info dialog: the "Activity"
@@ -74,16 +67,12 @@ internal class MoreInfoLogbookView(
     /** The entries shown, newest first; null until the stream's first message (HA's spinner). */
     private var entries: List<LogbookEntry>? = null
     private var error: String? = null
-    private var users = HaLogbook.Users.NONE
-    private var authList: JSONArray? = null
+    private val usersFeed = LogbookUsersFeed(ctx) { render() }
+    private val users get() = usersFeed.users
     private var unsubscribe: (() -> Unit)? = null
     private var generation = 0
     private var started = false
     private var handedOff = false
-
-    /** The persons followed for the users' names ([watchPersons]), and their store listeners' handles. */
-    private val watchedPersons = HashSet<String>()
-    private val personWatches = ArrayList<() -> Unit>()
 
     /** The day the headers were last written on: a new day renames "Today" and "Yesterday". */
     private var renderedDay = -1L
@@ -133,9 +122,7 @@ internal class MoreInfoLogbookView(
         generation++
         unsubscribe?.invoke()
         unsubscribe = null
-        personWatches.forEach { it() }
-        personWatches.clear()
-        watchedPersons.clear()
+        usersFeed.stop()
     }
 
     /**
@@ -148,20 +135,7 @@ internal class MoreInfoLogbookView(
         val gen = ++generation
         entries = null
         error = null
-        refreshUsers()
-        watchPersons(gen)
-        // HA's registry can land after the dialog opened: the persons it lists are followed then.
-        personWatches += ctx.store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post { if (gen == generation) watchPersons(gen) } }
-        if (ctx.haUser().optBoolean("is_admin", false)) {
-            ctx.callWs(JSONObject().put("type", "config/auth/list")) { ok, result, _ ->
-                ctx.main.post {
-                    if (gen != generation) return@post
-                    if (ok) authList = result as? JSONArray
-                    refreshUsers()
-                    render()
-                }
-            }
-        }
+        usersFeed.start()
         unsubscribe = ctx.subscribeWsFresh({
             LogbookCardView.streamRequest(listOf(entityId), 24, ctx.now())
         }, { ev, first ->
@@ -183,30 +157,6 @@ internal class MoreInfoLogbookView(
                 render()
             }
         })
-    }
-
-    /** Names the users again from the persons in the store; true when that changed who's who. */
-    private fun refreshUsers(): Boolean {
-        val next = HaLogbook.Users.of(ctx.store.all().values, authList)
-        val changed = next.names != users.names || next.persons != users.persons || next.system != users.system
-        users = next
-        return changed
-    }
-
-    /**
-     * `_getLogBookData` names an entry's user from every person in `hass.states`, which HA's frontend always holds;
-     * the dashboard's store has only the entities it follows (a non-admin has no `config/auth/list` to fall back on).
-     * So every person HA's entity registry lists is followed while the section shows, as an island's runtime read is
-     * ([VitroCardContext.watchEntity]), and the rows are named again when one lands or changes its user.
-     */
-    private fun watchPersons(gen: Int) {
-        for (id in HaDisplay.registry.keys) {
-            if (!id.startsWith("person.") || !watchedPersons.add(id)) continue
-            personWatches += ctx.store.subscribe(id) { _ ->
-                ctx.main.post { if (gen == generation && refreshUsers()) render() }
-            }
-            if (ctx.store[id] == null) ctx.watchEntity(id)
-        }
     }
 
     /** "Today" and "Yesterday" follow the clock: the sheet's ticker calls this. */
@@ -308,7 +258,7 @@ internal class MoreInfoLogbookView(
         lineBox(ctx, primary, 14f, 1.6f)
         line.addView(primary, LayoutParams(0, WRAP_CONTENT, 1f))
         // .trailing: the cause badge and the time chip, 8 px apart, 8 px after the value.
-        cause?.let { c -> line.addView(causeBadge(c), LayoutParams(px(20f), px(20f)).apply { marginStart = px(8f) }) }
+        cause?.let { c -> line.addView(logbookCauseBadge(ctx, c, users), LayoutParams(px(20f), px(20f)).apply { marginStart = px(8f) }) }
         val time = LogbookCardView.timeText((e.whenSec * 1000).toLong())
         line.addView(cssText(ctx, 12f, theme.secondaryTextColor).apply {
             text = time
@@ -368,49 +318,6 @@ internal class MoreInfoLogbookView(
     private fun disabledColor(): Int =
         ThemeResolver.parseColor(theme.vars["disabled-color"]) ?: if (theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
 
-    /**
-     * `renderLogbookCauseIcon` at 20 px (`--cause-icon-size`): the cause's icon in the secondary text color, or a
-     * user's `ha-user-badge`: the person's picture, else their initials on `--light-primary-color`.
-     */
-    private fun causeBadge(c: HaLogbook.Cause): View {
-        val icon = HaLogbook.causeIcon(c)
-        if (icon != null) {
-            return MdiIconView(ctx.context).apply {
-                setIcon(icon, theme.secondaryTextColor)
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-        }
-        val radius = USER_BADGE_RADIUS * ctx.dp
-        val picture = c.userId?.let { HaLogbook.userPicture(it, users, ::store) }
-        if (picture != null) {
-            val image = ImageView(ctx.context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                clipToOutline = true
-                background = GradientDrawable().apply { cornerRadius = radius; setColor(Color.TRANSPARENT) }
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            ctx.loadImage(picture, image) { bmp -> if (bmp != null) image.setImageBitmap(bmp) }
-            return image
-        }
-        val initials = HaLogbook.initials(c.name)
-        return TextView(ctx.context).apply {
-            text = initials
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            maxLines = 1
-            // .initials (9 px at the cause's size; `.long`, three letters, `--ha-font-size-s`).
-            val size = if (initials.length > 2) 12f else 9f
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
-            cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
-            setTextColor(ThemeResolver.parseColor(theme.vars["text-light-primary-color"]) ?: TEXT_LIGHT_PRIMARY)
-            background = GradientDrawable().apply {
-                cornerRadius = radius
-                setColor(ThemeResolver.parseColor(theme.vars["light-primary-color"]) ?: LIGHT_PRIMARY)
-            }
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-    }
-
     private fun dayOf(ms: Long): Long {
         val tz = HaLocale.timeZone()
         return (ms + tz.getOffset(ms)).floorDiv(DAY_MS)
@@ -431,10 +338,6 @@ internal class MoreInfoLogbookView(
         const val MAX_HEIGHT = 250f
         const val DAY_MS = 86_400_000L
 
-        /** `--ha-picture-border-radius` (`--ha-border-radius-lg`). */
-        private const val USER_BADGE_RADIUS = 12f
-        private const val LIGHT_PRIMARY = 0xFFB3E5FC.toInt()
-        private const val TEXT_LIGHT_PRIMARY = 0xFF212121.toInt()
         private const val LIGHT_BLUE = 0xFF03A9F4.toInt()
         private const val TEAL = 0xFF009688.toInt()
 

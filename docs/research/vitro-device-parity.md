@@ -364,12 +364,20 @@ for the wrong locale can't do that; a cache of formatters, some made earlier tha
   "stripToMinimum" for option trailingZeroDisplay`. Every other check HA makes passes. So on Gecko (GeckoView 159 in
   the run is the same engine generation) HA always replaces `Intl.NumberFormat` with the polyfill, and the polyfill
   formats a language whose data it hasn't loaded in its default, the first data it got: English.
+- **Correction (2026-12-01): not Gecko only.** Every engine rejects that value, not just Firefox: #1384's upstream
+  inventory (`docs/research/vitro-upstream-bugs.md`, F01 and H46) reproduced the `RangeError` in Chrome 158 and Node
+  24 as well. `"stripToMinimum"` comes from a Stage 3 TC39 proposal ("Keep trailing zeros in Intl.NumberFormat and
+  Intl.PluralRules") that no engine ships, and formatjs's `shouldPolyfill` has required it since
+  `@formatjs/intl-numberformat` 10.1.0 (2026-11-17), which HA's frontend took in frontend#56050. So HA loads the
+  polyfill in Chrome too (reported upstream as frontend#56117). The race below and the `gw_lang` fix hold as written.
 - **The race:** the run's extension removes `selectedLanguage` so no screen inherits the language before, which
   makes every page start in the browser's English: the polyfill loads `en` only. The profile's `de` arrives over the
   websocket; HA sets `hass.locale` to it at once (`_selectLanguage`) and loads the polyfill's `de` data only while it
   builds the German `localize`. A row that formats in between gets an `Intl.NumberFormat(["de", "es", "it"])` that
-  resolved to `en`, and HA's `Map` keeps it. Rebuilding the formatters reaches the same cache entry. Chromium's Intl
-  passes HA's checks, so the host capture never had the race.
+  resolved to `en`, and HA's `Map` keeps it. Rebuilding the formatters reaches the same cache entry. The host capture
+  never showed the race, but not because Chromium passes HA's checks: it fails the same one (see the correction
+  above), so HA's page runs the polyfill there too. Why the host capture never hit it isn't known
+  (**untested**).
 - **Fix:** the device run starts GeckoView's page in the screen's profile language: `device.mjs` sends it
   (`profileLanguage` in `lib/batches.mjs`, the batch fixture's `user_data`, else the home's, as the fake answers it),
   `DeviceParityRun` puts it in the URL as `gw_lang`, and the extension writes it as `selectedLanguage` before HA's
@@ -384,8 +392,8 @@ for the wrong locale can't do that; a cache of formatters, some made earlier tha
   The race is intermittent, so the proof is the mechanism (the cache, read; the polyfill, verified) rather than one
   green run.
 - **What it means for a panel:** only the first page load after a profile's language changes, on a device whose
-  browser language differs, can show a few numbers in the old format, until the next reload. That's HA's behavior on
-  Gecko, not Vitro's; Vitro formats from the profile.
+  browser language differs, can show a few numbers in the old format, until the next reload. That's HA's behavior in
+  any browser with formatjs 10.1.0 or later, not Vitro's; Vitro formats from the profile.
 
 What the new readout found that's real, and stays listed under the card's issue: Mushroom's narrow horizontal
 layout, where GeckoView clips the first letters ("H", "O") and Vitro draws a lone "…" (the 11 `m-mushroom-*-horizontal-*`
@@ -471,6 +479,135 @@ test's inputs (a history graph built without its entity has no recorded history 
   already resolved stays unresolved until `setLayoutParams`, so `LinearLayout` keeps the old `leftMargin`. A tile's
   stop button that appeared on an update sat flush with the open button. The heading badge's gap and the script
   row's cancel button had the same pattern.
+
+## Transitions drawn on the device (2026-12-01)
+
+### Question
+
+Twelve open issues (#1072, #1114, #1124, #1125, #1138–#1140, #1152, #1163, #1164, #1169, #1174) were about a card
+whose entity appears, disappears, goes unavailable or comes back. Which of them are Vitro drawing a change wrong, and
+which were the run measuring something else?
+
+### How we got here
+
+- **The device families measured no change** (read: `lib/batches.mjs` before this PR, and the note above). All ten
+  device issues come from runs before #1187, which drew each `t-*` card once in its states *before* the change on both
+  sides. Their numbers are the static cards' (a humidifier "becoming unavailable" at 74.6% ink is the available
+  humidifier), so they say nothing about transitions, and they stopped being measured when #1187 skipped `t-*` cases.
+  To judge a transition on the device the run has to push the change, as the host capture does.
+- **The host harness had two left** (verified on the push run 46671479930's `vitro-parity-generated-report`, 2026-12-01).
+  Of the 301 transition cases, 295 matched, 4 were the layout card's baseline drift, and 2 were open under #1072:
+  `t-alert-added-to-removed` and `t-statistic-added-to-removed`.
+- **The alert card: Vitro closed the gap** (read: `hui-alert-card.ts` at frontend 20261125.1, `render()`:
+  `if (!stateObj) return nothing`; `hui-card.ts` `_updateVisibility`). HA renders no ha-card, but the card never sets
+  `hidden`, so `hui-card` keeps its grid cell: HA's reference has one empty 246 × 56 slot. Vitro set the card `GONE`,
+  which dropped the cell (0 slots) and would move every card after it in a section.
+- **The statistic card: a capture gap, not Vitro** (read: `hui-statistic-card.ts` `render()`:
+  `formatNumber(value, locale, getNumberFormatOptions(undefined, hass.entities[entity]))`). HA formats the value with
+  the entity registry's `display_precision`, which outlives the state (`hass.entities` is the registry, untouched when a
+  state goes): "21.5" with `dp: 1`. Vitro reads the same (`HaDisplay.displayPrecision`), but the reference's display
+  data held only entities that still had a state (`capture.mjs` built it from `referencedEntities(config, states)`),
+  so the harness gave Vitro no registry entry, and it fell back to two digits ("21.49"). On a panel Vitro gets the
+  whole registry from `config/entity_registry/list_for_display` and draws "21.5".
+
+### What we tried
+
+- **Packing transitions as the static cases are** (read, `planBatches` on the corpus). A transition changes its
+  entities for every card on its screen, so an entity one case changes can be in no other case there. 134 of the 301
+  transitions change the same light (`light.light_on_dimmed`), 20 another, 16 a switch: first fit gave 144 screens,
+  most of them one card, on top of the corpus's 103.
+- **Each transition its own entity** (`aliasTransitions`): the second and later transitions of an entity get it under
+  another id (`light.light_on_dimmed_tr2`), renamed wherever the case names it, as a whole id only (not a longer id it
+  starts, not a file name). Both engines draw the renamed entity, so they're still compared like for like; only a
+  text that shows the id itself reads the new one. 20 screens, 123 in all.
+
+### Result
+
+- **Device run** (read; CI's device run on this PR is the first to draw them): a transition's screen holds
+  transitions only; each engine draws the states before, waits for the slot count of the transition the other way
+  round (`-added-to-removed` against `-removed-to-added`, or its own), holds 2 s, has the control server push the
+  screen's merged change (`POST /transition`, which posts it to the fake's `/vitro-parity/transition`), waits for its
+  cards again and captures. `t-tile-available-to-unavailable` joins the smoke set, so every pull request's device run
+  goes through it.
+- **Alert card** (verified 2026-12-01, `NativeCardsAndRowsTest`): with its entity gone the card stays in its cell,
+  draws nothing, takes no tap and hides from TalkBack; outside a grid cell it has no height, as HA's empty host has
+  none; it fills again when the entity comes back.
+- **Statistic card** (verified 2026-12-01): the capture keeps a removed entity's registry entry in a transition's
+  display data; the 57 transitions that remove an entity with a registry entry were captured again.
+- **Host harness after both fixes** (verified 2026-12-01, every `t-*` case on this Mac): 297 match, the layout card's 4
+  are its known baseline drift (#1282, GeckoView's tile height), none open. `t-alert-added-to-removed` and
+  `t-statistic-added-to-removed` left `open.json` ("21.5" on both sides; one empty 56 px cell on both).
+  `TransitionConsistencyTest` on the alert and statistic transitions: 12 compared, none differ.
+- **Still open: what the device judges.** The ten device issues were filed from the states before; the first device
+  run that draws the changes says which transitions differ on Android, and the reporter links each to its family.
+
+### The first device run through the changes (2026-12-01)
+
+Run 46688785054 (this PR's, whole corpus) drew the 301 transitions on 20 screens. Two shards failed on `t-*` cases
+alone (36 card-widths), each compared with its static case on exp/vitro's push run 46671479930 (verified from the
+two runs' `report.json` and strips):
+
+| Cases | What fails | Against the static case | Verdict |
+|---|---|---|---|
+| `t-alarm-panel-*` (5) | 150: ink, shape, region, size, "House Alarm" missing, "A rm"; 324–672: weight −50.8/−51.5% on "Arm home" | `s-alarm-panel-base` / `m-alarm-panel-*` in the same end state: the same checks, the same numbers (weight −51.5%, size Δ65.3 px, region Δ0.56) | Static. One number differs: `removed-to-added` at 150 has ink 50.3% against 25.6%, because Vitro's card is 65 px shorter (the static size difference) and its crop takes in the next row's card |
+| `t-shopping-list-*` at 150 (3) | ink 92.7–96.5%, size Δ256 px, the rows' texts | `s-shopping-list-base` at 150: ink 96.4%, size Δ256 px, same texts | Static |
+| `t-shopping-list-{available-to-unavailable,unavailable-to-available}` at 324–672 | ink 58.5–59%, region Δ0.19–0.23 | `s-shopping-list-base` matches there | **HA quirk** (maintainer, 2026-12-01): GeckoView's HA keeps the completed checkboxes from before the change; Vitro draws the end state, as a fresh HA render and desktop Chromium do. Vitro is not changed to copy it. Listed in `device-known.json` with the gates that fail (ink, region). The cause is Gecko's, below |
+| `t-logbook-unavailable-to-available` | 150: ink 88.2% and the cut header; 324–672: weight −11.1 to −11.3% on the header | `s-logbook-base`: ink 86.9%, weight −11.1 to −11.3% | Static (the probe reading the header twice) |
+| `t-picture-elements-*` at 150 (4) | weight −11.7/−11.8% on "74%" | `s-picture-elements-base`: −11.7% | Static |
+| `t-alert-{removed-to-added,unavailable-to-available}` at 150 | "Open · 5 min.…" against "Open" | `s-alert-base` at 150: the same text | Static |
+| `t-alert-available-to-unavailable` at 150 | ink 32.7%, "Unavailable ·…" against "Unavailable" | No static unavailable alert | The same narrow alert text issue as `s-alert-base` (maintainer, 2026-12-01), to be fixed with it: listed with `s-alert-base`'s gates at 150 (`text-cut`, `text-missing`). Its ink (32.7%) is past those gates, so the card stays a failure until that fix |
+| `t-alert-added-to-removed` at 150 | ink 100%, region Δ0.56 | (both sides draw nothing for the card) | **Not the alert.** HA's alarm panel in the section to the left overflows its 150 px card with its "Disarmed" chip into the alert's empty cell; Vitro's doesn't. The alarm panel's own 150 px difference, seen in its neighbour's crop, which #1364 ports. Not listed: the device run stays red on it until #1364 merges |
+| `t-statistic-added-to-removed` at 150 | "Average to…" against "Average today", region Δ0.14 | `s-statistic-base` matches | **Transition only, a Vitro bug, fixed here.** `ha-state-icon` renders nothing without a state or an icon, so its box takes no width; Vitro kept a 24 px invisible icon, which cut the name. It's `GONE` now |
+
+The static ones got `device-known.json` entries copied from their static case at the same width (`pending`, as
+those are). Of the transition-only ones, the shopping list and `t-alert-available-to-unavailable` were listed after
+the maintainer's call (above), and `t-alert-added-to-removed` waits on #1364.
+
+### The shopping list's checkboxes: Gecko's `:has()` inside a shadow root (2026-12-01)
+
+**Question.** Why does GeckoView's HA keep a to-do list's checkboxes as they were before the entity's availability
+changes, when HA in Chromium and a fresh render both draw the new state?
+
+**How we got here.** The card is HA's to-do list card (`hui-shopping-list-card.ts` only picks the entity and extends
+`hui-todo-list-card.ts`). Read at frontend 20261125.1, `hui-todo-list-card.ts`: `render()` computes
+`unavailable = stateObj.state === UNAVAILABLE || stateObj.state === UNKNOWN` (line 473) and `_renderItems` (line
+721) lays the items out with a keyed `repeat(items, (item) => item.uid, …)` (line 723), each with
+`<ha-checkbox .checked=${item.status === Completed} .disabled=${unavailable || !supportsUpdate} …>` (lines 753–768).
+Everything is a property binding, the items keep their keys, so the same `ha-checkbox` elements get
+`disabled` flipped in place. Lit does that correctly in every browser: the probe below reads `disabled` true, then
+false. `ha-checkbox` (`src/components/ha-checkbox.ts`) extends Web Awesome's `WaCheckbox`, whose template puts the
+property on its own `<input ?disabled=${this.disabled}>` and whose stylesheet draws the disabled look as
+`:host [part~=base]:has(input:disabled){opacity:.5;cursor:not-allowed}` (read: the pinned build's
+`frontend_latest/12622.651bcf31b8e247e9.js`). Nothing restores form state here (no navigation, no `autocomplete`);
+the stale value is the style, not the input.
+
+**What we tried** (verified 2026-12-01, desktop Firefox 160 and Chrome on this Mac):
+
+- HA's card on the parity fake in desktop Firefox (`tools/vitro-parity/debug/firefox-transition.mjs --case
+  t-shopping-list-unavailable-to-available`): before the change every `ha-checkbox` is `disabled` with its base at
+  opacity 0.5; after it, every one is enabled and still at 0.5. The other direction (`…-available-to-unavailable`):
+  enabled at 1, then disabled and still at 1. So desktop Firefox has the quirk too; it isn't GeckoView's or the
+  device run's.
+- A page with no HA at all (`tools/vitro-parity/debug/has-disabled.html`): a shadow root with
+  `:host [part~=base]:has(input:disabled){opacity:.5}` and `<label part=base><input type=checkbox></label>`. Toggling
+  the input's `disabled` (attribute or property) never changes the label's computed opacity in Firefox, whichever
+  state it started in: the first style is right, no later change reaches it. The same selector without `:host`,
+  and the light-DOM `.b:has(input:disabled)`, update. Chrome updates all of them.
+
+**Result.** A Gecko style-invalidation bug: a `:has()` whose subject compound sits after `:host` in a shadow tree
+isn't invalidated when its relative selector's state (`:disabled`) changes. Web Awesome's checkbox is the first
+place HA's cards meet it. Vitro draws the end state, as HA means it to look, and isn't changed to copy the quirk
+(maintainer). Upstream: Mozilla (style invalidation), with Web Awesome as a possible workaround
+(`[part~=base]:has(input:disabled)` without `:host`, which Gecko invalidates). Not filed from here.
+
+### How to reproduce
+
+```sh
+node tools/vitro-parity/capture.mjs capture --cases t-statistic-added-to-removed   # the reference, with its registry entry
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' -PvitroParityCases='t-*'
+node --test tools/vitro-parity/test/batches.test.mjs                                # packing and aliasing
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-tile-*'        # the device run, its changes pushed
+```
 
 ## Windows that stop drawing: a surface Android dropped (#1318, 2026-12-01)
 
@@ -618,6 +755,211 @@ log shows "its surface is gone: asking for a new one" and the screen is framed. 
 `am instrument -w -e class dev.glassworks.engine.vitro.ui.SurfaceRecoveryDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 
+## The last card types' known checks (2026-12-01)
+
+### Question
+
+Twelve open device issues (Markdown, heading, sensor, shortcut, humidifier, plant status, picture elements, picture
+glance, Mushroom chips) held 230 `device-known.json` checks, all `pending`. Which still differ, and why?
+
+### How we got here
+
+Each case at each width was read from the two latest full `exp/vitro` push runs (46657752120 and 46671479930, all 12
+shards). 139 matched in both with at least half of every gate to spare (ink ≤ 7.5%, SSIM ≥ 0.75, region ≤ Δ 0.05,
+weight and width within half their tolerance, size ≤ 1 px, no text problem) and left the list. Of the rest, most fail
+only on text width, weight or an ellipsis one letter apart (`heading-badges`, `picture-elements`, `picture-glance`,
+`shortcut`, `markdown-cardmod`): the typesetting work's. Three causes were left.
+
+**Fractional page positions.** Every failing Mushroom entity chip (ink 18–30%, all four widths, both runs) has Vitro's
+icon one device px below HA's and its label one px above. The web dump has the card at a fractional device y
+(`b025`: y = 1503.233 CSS px, 2254.85 device px). GeckoView snaps the chip's edge to 2255 but its icon at 2254.85 + 1
+(border) + 13.5 (centered in the 54 px row) = 2269.35 to 2269: 14 px under the chip's top, where Vitro, at a whole
+pixel, draws 15. The chips at fraction 0 (`person-zone`, both conditional chips) draw with ink 0; every failing one
+sits at 0.575, 0.6 or 0.85 (**verified**, both runs). `s-heading-icon-mdi-lamp`, `markdown-cardmod-has` and the quiet
+sensor graphs follow the same split: they fail only where the web side's y fraction is 0.5 or more. That's the
+batch's layout, not the card: left to the harness.
+
+**`mdi:home-assistant`.** `m-mushroom-chip-action` sits at fraction 0 and still fails (SSIM 0.6): Vitro drew MDI 7.4.47's
+house with a chimney, HA the current logo. HA's `ha-icon` replaces five names before MDI (`CUSTOM_ICONS` in
+`src/components/ha-icon.ts`, frontend 20261125.1): `home-assistant`, `music-assistant`, `esphome`, `matter` and
+`mqtt`, the last four not in MDI at all (Vitro drew its `home` fallback). `HaBrandIcons` now holds those paths
+(**read**, from the source).
+
+**A Markdown table that can't wrap.** `markdown-table` at w150 failed every check: its `td { white-space: nowrap }`
+cells broke letter by letter in Vitro. The web dump shows Gecko's auto table layout: "Living Room" starts 20 px after
+the content edge (the `width: 32px` icon column gets its 20 px icon, not 32), and each text column is exactly its
+text's width, so the table is 185 px in a 114 px box, cut at the card's edge (`hui-markdown-card.ts`:
+`ha-card { overflow-y: auto }`, so overflow-x is auto too). That is Gecko's `BasicTableLayoutStrategy` in standards
+mode: a length raises a column's preferred width, never its minimum. `MdTableView` now knows a nowrap cell's
+min-content and hands out the width in Gecko's order (mins, then sized columns, then auto columns to max-content, then
+the rest by max-content); the Markdown card clips across only, while something spills past its sides (**read**; the
+device run on the pull request is the check).
+
+### Dead end: the list bullet
+
+`markdown-basic` keeps 17–21% ink at every fraction: its three discs. Gecko's disc is 7.2 device px across (area 40.0
+px², centered 0.26 px lower than Vitro's), Vitro's 8.0 (the old `nsBulletFrame` rule, `0.8 × ascent / 2`, #1301).
+Current Gecko has no shape path for markers: `CounterStyleManager.cpp` gives `disc` the text U+2022, and the UA sheet
+gives `::marker` no font of its own. But the API 29 image's `Roboto-Regular.ttf` (2.138) draws "•" 4.2 × 4.5 px at 21
+px, too small to be it (**verified**: the font read from the emulator's system image with `debugfs`, offset 3 MiB).
+Where Gecko's 7.2 px comes from is open, so the bullet stays as it is.
+
+## History graphs: a canvas a device pixel wider (#1306, 2026-12-01)
+
+### Question
+
+Every `history-graph-*` and `s-history-graph-*` card failed the ink gate in the full `exp/vitro` push run
+46671479930: 15–27% ink, 23–34% at w672. #1367 had found that HA's plot insets, chart height and grid-line snapping
+equal Vitro's, yet the lines sat 1–2 device px off, alternating from line to line. #1368 ruled out the card's page
+position: the 34 cards at a whole device y still had a median ink of 23.5%. Where do the offsets come from?
+
+### How we got here
+
+The strips of run 46671479930 told most of it before any new run. On `w672/s-history-graph-base`:
+
+- **Vitro's lines were crisp and HA's weren't.** A 1 CSS px split line in Vitro covered two device rows (one full,
+  one half). In HA it was spread over three, with partial weights such as 0.92 / 0.54 / 0.04 or 0.5 / 0.75 / 0.25.
+  That is a bitmap resampled at a scale a hair off 1, not a vector drawn at a fractional offset.
+- **The drift was linear, not alternating.** Each line's centroid, HA's less Vitro's, across the plot:
+  vertical lines +0.05, 0.17, 0.32, 0.47, 0.61, 0.75, 0.92 device px from x 81 to 902 (a slope of 0.00106), and
+  horizontal ones +0.08 to +0.92 from y 41 to 463 (0.00197). The "alternating" offsets were the same drift crossing
+  ECharts' half-pixel snapping (`subPixelOptimize`) at different lines, so a line could jump by 1.5 px either way.
+- **HA's right edge line was a device pixel past Vitro's, and cut in half.** It sat at x 983, one pixel at full
+  weight, where Vitro drew 1.5 px at 980.5–982. That said HA's canvas was wider than Vitro's chart.
+
+The chart's container explains the size. GeckoView draws HA's 1 CSS px card border one device px wide at 1.5x
+(Vitro's `CardSurface.borderPx` does too), so a 672 px card's content box is 672 − 2/1.5 − 32 = 638.67 CSS px.
+`ha-chart-base` makes the chart half that tall, 319.33 px (`_getDefaultHeight`). ECharts takes its size from zrender's
+`getSize` (zrender 6.1.0 `src/canvas/helper.ts`): the container's `clientWidth` and `clientHeight`, which round to
+whole CSS px, so 639 × 319. zrender gives the canvas element that CSS size and a bitmap of `width * dpr` (`Layer.ts`
+`resize`), which the canvas truncates: 958.5 × 478.5 becomes 958 × 478. Vitro laid the chart out at 638.67 × 319.33,
+with no stretch, since 958 px is whole.
+
+A 958 px bitmap shown over 958.5 px would give a slope of 0.00052. The measured 0.00106 is 959/958, and 0.00197 is
+close to 479/478: GeckoView snaps the canvas's box to whole device pixels (25 to 983.5 becomes 25 to 984) and scales
+the bitmap over that. The old `canvasStretch` (#1038) assumed the unsnapped box, 349.5/349 for a 233 px chart, from
+a desktop Chromium capture.
+
+To check, both dumps now record each chart (`charts`). A local run on the API 29 emulator (2026-12-01, verified)
+read HA's canvases as 639 × 319 CSS px with a 958 × 478 bitmap at w672, 291 × 200 (436 × 300) at w324, 464 × 232
+(696 × 348) at w498 and 117 × 200 (175 × 300) at w150, all at x +25 and y +13 device px in the card, as Vitro's.
+
+The bottom inset was the last offset. With the stretch fixed, HA's bottom grid line sat 1.25 px below Vitro's. HA's
+grid ends 20 px above the chart's bottom, where Vitro used 8 + 12.252. ECharts' label box height is zrender's
+`getLineHeight`, the canvas width of "国" (`src/contain/text.ts`). Desktop Chromium measured 12.252 from its fallback
+font. GeckoView on Android draws "国" from Noto Sans CJK at one em, 12 px, and 8 + 12 is HA's 20 (**read**, and
+matched by the lines: **verified**).
+
+### The fix
+
+- `ECharts.clientSize`: the chart's scene is built at its box rounded to whole CSS px, round half up.
+- `ECharts.canvasStretch`: the bitmap (`floor(size * dpr)`) is shown over the box snapped to device pixels
+  (`floor(size * dpr + 0.5)`, from Vitro's whole-pixel origin), so 959/958 and 479/478 here.
+- `ChartView` clips to the canvas's edge and lets its parents show the one device column past its box, up to the
+  first parent with padding to hold it (HA's `.content` is `overflow: visible` around the chart). Without it Vitro
+  never drew the plot's right edge, which HA draws in that column.
+- `ChartText.LABEL_H` is 12, the label box GeckoView measures.
+- `HaGridLayout.LayoutParams.exactWidthCss`: a grid cell's width as GeckoView lays it out. GeckoView sizes a grid's
+  tracks in whole app units (1/60 CSS px), so a 3-column section's 36 tracks are 6.05 px each and its full-width card
+  497.8 px, not 498 (the run's web slot read 497.8). That card's chart box is 464.47 px and ECharts takes 464. Vitro's
+  card is 747 device px, whose 697 px chart alone reads 464.67 and rounds to 465. Layout stays in whole device px:
+  only the chart reads the exact width, less what sits around it in the cell.
+
+### Result
+
+A local device run (2026-12-01, verified: `gw_devparity_api29`, API 29 `google_apis` arm64-v8a, `-gpu
+swangle_indirect`, the fake HA) drew 10 history and statistics graph cases at the four widths. That is 40 cards, next
+to the same cards in run 46671479930:
+
+| | Run 46671479930 | This fix |
+|---|---|---|
+| Cards over the ink gate (15%) | 20 | 2 |
+| Median ink, all 40 | 15.0% | 2.2% |
+| Median ink, the 32 history graphs | 15.4% | 3.4% |
+| Cards that match | 15 | 28 (the other 12: text at 150 px, the 2 below, a shape or a region) |
+
+- w498, where the grid cell's exact width matters: 0.4–4% (25.9% before on `s-history-graph-base`). Every grid line,
+  the plot's right edge and its bottom land within 0.01 device px of HA's.
+- w672 at a canvas page fraction under 0.5: 0.2–6%. w150: 0.4–7%, text aside.
+- The two still over the gate are w672 cards whose canvas landed at a page fraction of 0.6
+  (`s-history-graph-max_y_axis-2` 20.5%, `-hours_to_show-6` 19.6%): see below.
+
+A run without the exact cell width showed the w498 cards at 20–23%, and a first version of it, which cut 309.99998
+app units to 309, put a 150 px card at 149.8 and its chart at 116 (13–19% ink at w150). `HaGridLayout` takes a
+thousandth of an app unit as whole.
+
+### What's left
+
+- **A canvas at a fractional page y.** GeckoView snaps the canvas's box from where it lands on the page: shown rows =
+  round(y + 478.5) − round(y). A canvas at a fraction under 0.5 is stretched over 479 rows, as Vitro draws it. One at
+  0.5 or more is shown 478 rows tall, unstretched and starting a row lower, so its lines drift back up to 1 px. In the
+  local runs every w672 card at a fraction of 0.6 kept 7–21% ink (`s-history-graph-max_y_axis-2` 20.6%,
+  `-hours_to_show-6` 19.6%), and every one at 0.2 or 0.4 fell to 0.2–6%. The harness's alignment of each card to a
+  whole device pixel ([Every card at a whole device pixel](../../tools/vitro-parity/README.md), #1368) puts an
+  untitled card's canvas at +13.0 in the card and a titled one at +86.2, both under 0.5, which is the case Vitro
+  draws. A panel's own page has no such alignment, so there a graph can sit a device pixel off this way.
+- **A section in a view whose columns aren't whole.** `exactWidthCss` comes from the section's own width in whole
+  device px. Where the view's sections grid makes a section's width fractional (a panel's own column math), the chart
+  can still round to the other side of HA's.
+- **The text at 150 px.** "Livin…" against "Livi…" in the legend is #1367's, and the statistics graph's
+  "Temperatur" clip belongs to the text-metrics lane.
+
+## Special rows: a button 1 px short, and text that fits by a pixel (2026-12-01)
+
+### Question
+
+`device-known.json` held 101 card-widths of `s-row-*` cases, the entities card with one special row (button,
+call-service, perform-action, conditional, entity, sensor, text, weblink). Which still differ, and why?
+
+### How we got here
+
+The list came from the device run's first full pass, and fixes since then (the row name cut at its box, #1269; the
+error card in place of a row HA can't make) had already changed most of these cases. So the first step was the two
+latest completed exp/vitro push runs, 46657752120 (fa60b6608) and 46671479930 (1f60b68c9), all twelve shards
+(`gh run download <run> -n vitro-parity-<n>`). Of the 220 `s-row-*` card-widths, 218 matched in both runs. Two
+differed, each on the weight check alone:
+
+| Card | GeckoView | Vitro |
+|---|---|---|
+| `w150/s-row-button-action_name-go` (name "Run", button "Go") | "Ru", cut under the button | "R…" |
+| `w324/s-row-text-icon-mdi-lamp` (text "Bins go out tonight") | "Bins go out tonig…" | "Bins go out tonight" |
+
+The button row looked like a squeeze rule gone wrong, since `EntityRowView.squeezes` decides between "R…" and a
+cut name. Measuring the strips pointed elsewhere first. At every width and in all 20 button-row cases, GeckoView's
+pill was 1 device px wider than Vitro's (fill coverage on a row 6 px into the pill: 48.88 px against 47.82 for "Go",
+58.88 against 57.82 for "Run"), with the right ends in the same place. HA's `ha-button` is Web Awesome's button:
+12 px in (`size="s"`, ha-button.ts:98-105) inside a transparent border of `--wa-form-control-border-width`
+(wa.globals.ts:46 and 24, core.globals.ts:6: 1 px), with its fill painted under the border. Gecko floors a border to
+whole device px, so at 1.5 the pill is the label + 24 px + 2 device px. Vitro's other `ha-button` ports already count
+that border (13 px sides for the plain buttons, 17 px for the 40 px one). The button row left it out, so its pills were
+1 px short. **Read** (frontend 20261125.1) and **verified** against the strips.
+
+That doesn't settle "R…" against "Ru", though. To isolate GeckoView's layout, the rows went into desktop Firefox
+(the same Gecko layout) at `layout.css.devPixelsPerPx` 1.5, with HA's CSS for both rows and the emulator's own
+Roboto 2.138 (`/system/fonts` of the API 29 `default` image, read with `debugfs` at the system partition's offset in
+`super`), measured through Marionette after `document.fonts.ready`:
+
+| | Desktop Gecko, Roboto 2.138 |
+|---|---|
+| Name box beside the "Go" button | 28.75 device px (button 64.25: 26.25 + 36 + 2 of border) |
+| "R" + "…" | 12.95 + 14.05 = 27.00 |
+| Text row's text box at w324 | 177.00 |
+| "Bins go out tonight" | 176.03 |
+
+Desktop Gecko draws "R…" and the whole text, as Vitro does, and Gecko's marker logic agrees: `TextOverflow.cpp`
+keeps a character whose advance fits before the marker (`nsTextFrame::MeasureCharClippedText`), and drops the marker
+only when none does. GeckoView on the API 29 emulator cuts both strings, so there its text measures 1-2 px wider than
+on desktop Gecko or Android's own text stack, with the same font files. Rounding each glyph to a whole pixel would
+explain the text row (178) but not the button row (13 + 14 = 27, still under 28.75). **Untested** beyond that: it
+needs a measurement inside GeckoView on the emulator. It's the family of the ellipsis that cuts at another character
+(#1070), not a row's port, so both cards stay in `device-known.json`.
+
+### Result
+
+- The button row's pill counts its 1 px border (`SpecialRows.buttonRow`, `CardSurface.borderPx`).
+- 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
+  stay.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
@@ -630,3 +972,5 @@ dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 - The calendar card's desktop toolbar (870 px and up) is out of the widths' reach: a fifth width would need a
   section wider than Vitro lays out.
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
+- Why GeckoView on the API 29 emulator measures "R…" and "Bins go out tonight" 1-2 px wider than desktop Gecko
+  with the same Roboto files ([Special rows](#special-rows-a-button-1-px-short-and-text-that-fits-by-a-pixel-2026-12-01)).

@@ -315,12 +315,12 @@ object MdiIcons {
     fun pathDataFor(name: String): String = pathDataOrNull(name) ?: pathDataOrNull("home") ?: PATHS.getValue("home")
 
     /**
-     * The path data for [name], or null when no source knows it. [register]ed glyphs win, then the official
-     * catalog, then the built-in set.
+     * The path data for [name], or null when no source knows it. [register]ed glyphs win, then the icons HA's
+     * `ha-icon` draws in place of MDI's ([HaBrandIcons]), then the official catalog, then the built-in set.
      */
     fun pathDataOrNull(name: String): String? {
         val key = keyOf(name)
-        return registered[key] ?: catalog()?.get(key) ?: PATHS[key]
+        return registered[key] ?: HaBrandIcons.PATHS[key] ?: catalog()?.get(key) ?: PATHS[key]
     }
 
     /** True when [name] (with or without `mdi:`/`hass:`) has a glyph, so callers can fall back before drawing `home`. */
@@ -329,6 +329,7 @@ object MdiIcons {
     /** Every icon name Vitro can draw: the built-in set, the official catalog when loaded, and anything [register]ed. */
     fun names(): Set<String> {
         val out = LinkedHashSet<String>(PATHS.keys)
+        out += HaBrandIcons.PATHS.keys
         catalog(warmUp = true)?.index?.keys?.let(out::addAll)
         out += registered.keys
         return out
@@ -348,7 +349,9 @@ object MdiIcons {
     fun pathFor(name: String): Path {
         val key = keyOf(name)
         cache[key]?.let { return it }
-        val reg = registered[key]
+        // HA's own logos stand in for MDI's glyphs, as `ha-icon` draws them ([HaBrandIcons]), like a registered one.
+        val reg = registered[key] ?: HaBrandIcons.PATHS[key]
+        val brand = registered[key] == null && reg != null
         val pendingCatalog = loading
         // The same order as the island's lookup: registered, the catalog's own glyph, the built-in one, and only then
         // the catalog's home (a catalog without `thermometer` must not turn a built-in thermometer into a house).
@@ -358,6 +361,7 @@ object MdiIcons {
         val official = exact ?: if (reg == null && builtIn == null) catalog?.get("home") else null
         // Official MDI glyphs use SVG's default non-zero fill; the hand-drawn built-ins rely on even-odd holes.
         val path = when {
+            brand -> parseSvgPath(reg!!, Path.FillType.WINDING)
             reg != null -> parseSvgPath(reg)
             official != null -> parseSvgPath(official, Path.FillType.WINDING)
             else -> parseSvgPath(builtIn ?: PATHS.getValue("home"))

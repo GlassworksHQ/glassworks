@@ -4,17 +4,20 @@
 // text gate can take [pageProbe] as it is).
 //
 // Touches: HA's page only, and only when asked: `freeze` finishes its animations, `align` moves each card's cell by
-// under a device pixel (an inline `position: relative` offset). Nothing outside the page. Runs inside HA's page (its source is sent as a string): it must stay self-contained, no imports
-// and nothing from this module's scope. [topLevelViewCards] (lib/slots.mjs) is passed in.
+// under a device pixel (an inline `position: relative` offset). To read a cut it adds one hidden span to the body, which
+// measures the "…" and goes before the probe returns. Nothing outside the page. Runs inside HA's page (its source is
+// sent as a string): it must stay self-contained, no imports and nothing from this module's scope. [topLevelViewCards]
+// (lib/slots.mjs) is passed in.
 
 /**
  * The page's slots and texts, CSS px in the viewport. A slot is a Sections view's grid cell (with `section`, the index
  * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). Each text is
  * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
- * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko and Blink cut:
- * the characters that end past the content edge less the ellipsis's width go), `lines` (line boxes shown), `box` (the
- * shown characters' bounds) and its font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is
- * first moved to a whole device pixel, and `alignedCards` counts the cards that sit offset for it.
+ * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko's TextOverflow
+ * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
+ * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
+ * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
+ * pixel, and `alignedCards` counts the cards that sit offset for it.
  */
 export async function pageProbe(opts, topLevelViewCards) {
   if (opts && opts.freeze) {
@@ -53,6 +56,18 @@ export async function pageProbe(opts, topLevelViewCards) {
   // cards still blank on a screen that held still).
   const undefinedElements = all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length;
   const chartsPending = all.filter((e) => e.localName === 'ha-chart-base' && !(e.shadowRoot && e.shadowRoot.querySelector('canvas, svg'))).length;
+  // A media control card whose last measure isn't the card it draws (hui-media-control-card's _measureCard: narrow under
+  // 350 px, very narrow under 300, the art as wide as the card is tall). The card measures itself after its first
+  // draw and then on a ResizeObserver it attaches only to an `ha-card` it has drawn; one measured while its section
+  // was still being laid out keeps that measure, and draws every width without its controls and progress bar (CI: a
+  // 498 px card drawn "very narrow"). The parity extension attaches such a card again, as capture.mjs's
+  // MEDIA_MEASURE_JS does in Chromium, and the run waits for the measure.
+  const mediaPending = all.filter((e) => {
+    if (e.localName !== 'hui-media-control-card' || !e.shadowRoot || !e.isConnected) return false;
+    const card = e.shadowRoot.querySelector('ha-card');
+    if (!card || !card.offsetWidth) return false;
+    return e._narrow !== (card.offsetWidth < 350) || e._veryNarrow !== (card.offsetWidth < 300) || e._cardHeight !== card.offsetHeight;
+  }).length;
   // A card whose card-mod styles haven't landed yet: card-mod attaches its `card-mod` element to the card after the card
   // has drawn (a timer), then works out and renders the styles, so a card can stand in its plain look, in the flow,
   // between two screenshots that agree (CI once caught a `position: fixed` tile still in the flow). Pending: a card
@@ -106,6 +121,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   }
   const slots = [];
+  // Each slot's cell (a section's grid cell, or a view's top-level card), for the texts it holds ([ownerSlot]).
+  const owners = new Map();
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
   sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
@@ -123,6 +140,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
       }
       if (r.width < 1 || r.height < 1) continue;
+      owners.set(cell, slots.length);
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
   });
@@ -131,6 +149,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
+      owners.set(card, slots.length);
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1 });
     }
   }
@@ -148,10 +167,43 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
     return true;
   };
-  const canvas = document.createElement('canvas').getContext('2d');
+  // Gecko lays text out in app units, 1/60 CSS px, and a client rect is a whole number of them: every width and edge
+  // the cut is decided on is compared in app units, as TextOverflow.cpp compares them (#1379, its research
+  // note vitro-gecko-text-advances.md). Blink's 1/64 px rounds to the nearest.
+  const au = (v) => Math.round(v * 60);
+  // The "…" Gecko reserves: its marker, shaped in the block's own font with no letter spacing (TextOverflow's
+  // GetEllipsisTextRun), measured the same way in a hidden span the probe adds to the page and removes before it
+  // returns. A canvas measures in other units (Gecko's canvas rounds to device units, at the font's unscaled size).
+  let meter = null;
+  const markers = new Map();
   const ellipsisWidth = (s) => {
-    canvas.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-    return canvas.measureText('…').width;
+    const font = ['fontStyle', 'fontWeight', 'fontSize', 'fontFamily', 'fontStretch', 'fontVariant', 'fontFeatureSettings', 'fontVariationSettings', 'fontKerning'];
+    const key = font.map((k) => s[k]).join('|');
+    if (markers.has(key)) return markers.get(key);
+    if (!meter) {
+      meter = document.createElement('span');
+      meter.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre;letter-spacing:normal;word-spacing:normal;text-transform:none';
+      meter.textContent = '…';
+      document.body.appendChild(meter);
+    }
+    for (const k of font) meter.style[k] = s[k];
+    const r = document.createRange();
+    r.selectNodeContents(meter.firstChild);
+    const b = r.getBoundingClientRect();
+    const w = (au(b.right) - au(b.left)) / 60;
+    markers.set(key, w);
+    return w;
+  };
+  // The slot whose cell holds [el] (flat tree), -1 for none: a text belongs to its own card, as Vitro's dump reads the
+  // texts of its card's views. HA's ha-card doesn't clip, so a card's text can start outside its cell: a large clock
+  // in a 150 px column centers its digits past both its edges, its first one in the gap between sections or in the
+  // next section's cell.
+  const ownerSlot = (el) => {
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const i = owners.get(e);
+      if (i !== undefined) return i;
+    }
+    return -1;
   };
   const slotOf = (r) => {
     const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
@@ -172,34 +224,47 @@ export async function pageProbe(opts, topLevelViewCards) {
     whole.selectNodeContents(n);
     const wr = whole.getBoundingClientRect();
     if (wr.width <= 0 || wr.height <= 0) return;
-    // The card a text sits in: where it starts. A long text cut by an ellipsis runs far past its card, so the middle
-    // of its whole range can lie outside it.
+    // The card a text sits in: the cell that holds it, else where it starts. A long text cut by an ellipsis runs far
+    // past its card, so the middle of its whole range can lie outside it.
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
-    const slot = slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    const owned = ownerSlot(box);
+    const slot = owned >= 0 ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
-    // first with text-overflow: ellipsis cuts at its content box; one with -webkit-line-clamp keeps that many lines.
+    // text's own block cuts at its content box when it has text-overflow: ellipsis; one with -webkit-line-clamp keeps
+    // that many lines. text-overflow works on a block's own line boxes only: on the block the text's line sits in
+    // (its first ancestor that isn't inline or `display: contents`), and only when that is a block container. A flex
+    // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
+    // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
+    // on that box's lines either: it is only clipped.
     let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
+    let block = null;
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
+      const own = !block && es.display !== 'inline' && es.display !== 'contents';
+      if (own) block = e;
       if (lc > 0 && !clamp) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
-        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es) };
+        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
       }
       if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
         const er = e.getBoundingClientRect();
         const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
         if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
         if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
-        if (!ell && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
-          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es) };
+        const lines = !/(flex|grid)$/.test(es.display) && (!/-webkit-(inline-)?box$/.test(es.display) || lc > 0);
+        if (own && lines && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
+          // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping
+          // allowance); `hidden` and `clip` can't scroll, so any overflow cuts there.
+          const scrolls = es.overflowX === 'auto' || es.overflowX === 'scroll';
+          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
         }
       }
       if (e.localName === 'ha-card') break;
@@ -242,18 +307,21 @@ export async function pageProbe(opts, topLevelViewCards) {
     // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
     if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
     if (ell) {
-      // A line whose text runs past the content edge: the characters ending past (edge - ellipsis) go, and the line
+      // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
+      // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
+      // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
       // shows an ellipsis even when every character it keeps already fit.
+      const edge = au(ell.right);
+      const limit = edge - au(ell.width);
       for (const line of linesShown) {
         const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-        const over = on.some(([c]) => c.r && c.r.right > ell.right + 0.5) || line === cutLine;
+        const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
         if (!over) continue;
-        const limit = ell.right - ell.width + 0.5;
         // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
         // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
         // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && c.r.right <= limit)) continue;
-        for (const [c, i] of on) if (keep[i] && c.r && c.r.right > limit) keep[i] = false;
+        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+        for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
         ellipsized = true;
         chars[on[on.length - 1][1]].ellipsisAfter = true;
       }
@@ -298,18 +366,45 @@ export async function pageProbe(opts, topLevelViewCards) {
       box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
     });
+    holders.push(box);
   };
+  const holders = [];
   const walk = (root) => {
     for (const n of root.childNodes) {
       if (n.nodeType === 3) onText(n);
       else if (n.nodeType === 1) {
-        if (n.localName === 'style' || n.localName === 'script') continue;
+        if (n.localName === 'style' || n.localName === 'script' || n === meter) continue;
         if (n.shadowRoot) walk(n.shadowRoot);
         walk(n);
       }
     }
   };
   if (slots.length) walk(document.body);
+  if (meter) meter.remove();
+  // The same text drawn twice on one spot reads once, as the reader sees it: HA's logbook keeps the first day's header
+  // in its list and draws a floating copy over it on the card's background (`.floating-date`). A text goes when the
+  // element on top at its middle holds the other one (hit-tested down through the shadow roots).
+  const hit = (x, y) => {
+    let root = document; let e = null;
+    for (let k = 0; k < 64; k++) {
+      const n = root.elementFromPoint(x, y);
+      if (!n || n === e) break;
+      e = n;
+      if (!n.shadowRoot) break;
+      root = n.shadowRoot;
+    }
+    return e;
+  };
+  const covered = new Set();
+  texts.forEach((a, i) => texts.forEach((b, j) => {
+    if (i === j || covered.has(j) || a.slot !== b.slot || a.visible !== b.visible || !a.box || !b.box) return;
+    if (a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h) return;
+    for (let h = hit(a.box.x + a.box.w / 2, a.box.y + a.box.h / 2); h; h = up(h)) {
+      if (h === holders[j]) { covered.add(i); return; }
+      if (h === holders[i]) return;
+    }
+  }));
+  for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) texts.splice(i, 1);
   // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
   // the theme the page's storage held for the screen before (DeviceParityRun).
   const hass = document.querySelector('home-assistant')?.hass;
@@ -333,13 +428,174 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
+  // Each ECharts canvas: its box (CSS px in the viewport), the bitmap zrender gave it (`canvas.width`/`height`, device
+  // px) and the section it is in, so a chart's own placement and scale can be read next to Vitro's (#1306).
+  const charts = [];
+  for (const e of all) {
+    if (e.localName !== 'ha-chart-base' || !e.shadowRoot) continue;
+    let si = -1;
+    for (let p = e; p; p = up(p)) {
+      if (p.localName === 'hui-grid-section') { si = sections.indexOf(p); break; }
+    }
+    for (const c of e.shadowRoot.querySelectorAll('canvas')) {
+      const r = c.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height });
+    }
+  }
   return {
-    loaded, slots, texts, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, charts, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
 
-/** The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. */
+/**
+ * HA's masonry columns, laid out with every card's settled size. `hui-masonry-view` puts each card in the first column
+ * under 5 rows, else the shortest (the first of a tie), by its `getCardSize()`, asked each time it builds its columns.
+ * The answer can depend on when it's asked: HA takes 1 for one that takes over 500 ms (`compute-card-size.ts`:
+ * `promiseTimeout(500, …).catch(() => 1)`), and a card inside a container answers without a state object until the
+ * container is on the page (a container passes `hass` on only once connected), so a Mushroom light card in a
+ * stack-in-card weighs 1 on HA's first pass and 2 on any pass after. Whether HA builds its columns again after its
+ * first pass (a card that fires `card-updated`, as a custom card defined late does) is a race: the emulator showed
+ * both, on the same wall panel (`r-wall-panel`: its fan card in the first column after one pass, the third after two).
+ *
+ * So for each masonry view: every card's size asked again, without HA's 500 ms limit (up to [SIZE_WAIT_MS]), placed by
+ * HA's own rule, and compared with the columns HA built. When they differ and HA has placed every card, HA is asked to
+ * lay the view out again the way it does when a card changes: the card fires `card-updated`, which `hui-view` answers
+ * with a new `cards` list, and `hui-masonry-view` builds its columns again (its `_createColumns`, which keeps the
+ * columns and moves only the cards whose place changed). Nothing but HA's own code moves a card. At most
+ * [MAX_RELAYOUTS] times a page, and never on a capture's probe (`freeze`), which only reads.
+ *
+ * Returns `pending` (cards not where their settled sizes put them, or 1 while HA is still placing cards or a card's size
+ * isn't known yet: the run waits on it as on its other flags), `relayouts` (this page's, in all), each view's
+ * `columns` (card indices per column), `sizes`, `differs` (cards off their place now) and `before` (the columns HA had
+ * built before its first re-layout, null when it needed none), and `columnOf`, each card's column (index in HA's `#columns`), which the probe adds to its
+ * slots. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export async function masonrySettle(opts) {
+  const MAX_RELAYOUTS = 3;
+  const SIZE_WAIT_MS = 5000;
+  const WAIT_PLACED_MS = 4000;
+  const views = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'hui-masonry-view') views.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const columnOf = new Map();
+  const firstBuilt = window.__gwMasonryBefore || (window.__gwMasonryBefore = new WeakMap());
+  const out = { pending: 0, relayouts: window.__gwMasonryRelayouts || 0, views: [], columnOf };
+  if (!views.length) return out;
+  // hui-masonry-view's getColumnIndex, as it is.
+  const columnIndex = (sizes, size) => {
+    let min = 0;
+    for (let i = 0; i < sizes.length; i++) {
+      if (sizes[i] < 5) { min = i; break; }
+      if (sizes[i] < sizes[min]) min = i;
+    }
+    sizes[min] += size;
+    return min;
+  };
+  const late = {};
+  const within = (p, ms) => Promise.race([Promise.resolve(p), new Promise((ok) => setTimeout(() => ok(late), ms))]);
+  // A card's size as hui-card answers it (`computeCardSize` of its element), without the 500 ms limit: undefined
+  // while it isn't known (no answer within SIZE_WAIT_MS, or a card whose code isn't defined yet). An element that
+  // never answered isn't waited on again on this page, so the capture's probes don't each wait for it.
+  const never = window.__gwMasonryNever || (window.__gwMasonryNever = new WeakSet());
+  const realSize = async (card) => {
+    const el = card._element;
+    if (!el) return 1;
+    if (never.has(el)) return undefined;
+    if (typeof el.getCardSize === 'function') {
+      try {
+        const s = await within(el.getCardSize(), SIZE_WAIT_MS);
+        if (s === late) never.add(el);
+        return s === late ? undefined : s;
+      } catch (e) { return 1; }
+    }
+    return customElements.get(el.localName) ? 1 : undefined;
+  };
+  // Where the settled sizes put each card: HA's columns (min(columns, cards)), the empty ones removed as HA removes them.
+  const expected = (sizes, columns) => {
+    const n = Math.min(columns, sizes.length);
+    const acc = new Array(n).fill(0);
+    const lists = Array.from({ length: n }, () => []);
+    sizes.forEach((s, i) => lists[columnIndex(acc, s)].push(i));
+    return lists.filter((l) => l.length);
+  };
+  const placed = (view) => {
+    const root = view.shadowRoot && view.shadowRoot.getElementById('columns');
+    if (!root) return null;
+    const cards = view.cards || [];
+    const cols = [...root.children].map((c) => [...c.children].map((k) => cards.indexOf(k)).filter((i) => i >= 0));
+    return cols.flat().length === cards.length ? cols : null;
+  };
+  const differing = (actual, want) => {
+    const at = new Map();
+    want.forEach((l, c) => l.forEach((i, k) => at.set(i, `${c}/${k}`)));
+    let n = 0;
+    actual.forEach((l, c) => l.forEach((i, k) => { if (at.get(i) !== `${c}/${k}`) n++; }));
+    return n;
+  };
+  for (const view of views) {
+    const cards = view.cards || [];
+    // passes: how many times HA has built the columns (its own `_createColumnsIteration`), ours included.
+    const info = { columns: null, sizes: null, differs: 0, relayouts: 0, before: null, passes: view._createColumnsIteration ?? null };
+    out.views.push(info);
+    if (!cards.length) continue;
+    // HA hasn't counted its columns yet, or is still placing cards (its own pass awaits each card's size in turn).
+    if (!view._columns || view.lovelace?.editMode) { out.pending += 1; continue; }
+    let actual = placed(view);
+    if (!actual) { out.pending += 1; continue; }
+    const sizes = await Promise.all(cards.map(realSize));
+    info.sizes = sizes;
+    if (sizes.some((s) => s === undefined)) { out.pending += 1; continue; }
+    const want = expected(sizes, view._columns);
+    info.differs = differing(actual, want);
+    if (info.differs && !(opts && opts.freeze) && (window.__gwMasonryRelayouts || 0) < MAX_RELAYOUTS) {
+      window.__gwMasonryRelayouts = (window.__gwMasonryRelayouts || 0) + 1;
+      info.relayouts++;
+      // What HA had built before its first re-layout, for the run's record (kept for the page's later probes).
+      if (!firstBuilt.has(view)) firstBuilt.set(view, actual.map((l) => l.slice()));
+      // hui-card's own event (HA's fireEvent: bubbling, composed), from the view's first card.
+      const ev = new Event('card-updated', { bubbles: true, composed: true });
+      ev.detail = {};
+      cards[0].dispatchEvent(ev);
+      // HA places the cards again one size at a time: until they sit where the settled sizes put them, or WAIT_PLACED_MS.
+      const t0 = Date.now();
+      while (Date.now() - t0 < WAIT_PLACED_MS) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        const now = placed(view);
+        if (now && !differing(now, want)) break;
+      }
+      actual = placed(view) || actual;
+      info.differs = actual ? differing(actual, want) : cards.length;
+    }
+    info.columns = actual;
+    info.before = firstBuilt.get(view) || null;
+    info.passes = view._createColumnsIteration ?? null;
+    actual.forEach((l, c) => l.forEach((i) => columnOf.set(cards[i], c)));
+    out.pending += info.differs;
+  }
+  out.relayouts = window.__gwMasonryRelayouts || 0;
+  return out;
+}
+
+/**
+ * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. HA's masonry
+ * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
+ * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`.
+ */
 export function probeSource(topLevelViewCards) {
-  return `(opts) => (${pageProbe})(opts, ${topLevelViewCards})`;
+  return `async (opts) => {
+    const m = await (${masonrySettle})(opts);
+    const r = await (${pageProbe})(opts, ${topLevelViewCards});
+    if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
+      // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
+      // in the same frame.
+      const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
+      if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
+    }
+    r.masonryPending = m.pending;
+    r.masonryRelayouts = m.relayouts;
+    r.masonry = m.views;
+    return r;
+  }`;
 }

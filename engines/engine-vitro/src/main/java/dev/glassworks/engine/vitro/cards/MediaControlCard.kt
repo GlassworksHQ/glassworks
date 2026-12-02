@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -67,8 +68,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private val nameView = label(14f, Inter.REGULAR)
     private val moreIcon = MdiIconView(ctx.context)
     private val more = button(moreIcon, 48f, 24f).apply { contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info") }
-    private val titleView = label(16.8f, Inter.REGULAR)
-    private val descriptionView = label(14f, Inter.REGULAR)
+    // `.media-info`: `text-overflow: ellipsis; white-space: nowrap; overflow: hidden` (hui-media-control-card.ts:804-808),
+    // the title in hui-marquee's `.marquee-inner` (`text-overflow: ellipsis; overflow: hidden`, hui-marquee.ts:70-76).
+    private val titleView = label(16.8f, Inter.REGULAR, cut = true)
+    private val descriptionView = label(14f, Inter.REGULAR, cut = true)
     private val mediaInfo = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val start = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val end = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -175,7 +178,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun label(sp: Float, weight: Int): TextView = TextView(ctx.context).apply {
+    private fun label(sp: Float, weight: Int, cut: Boolean = false): TextView = (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)

@@ -51,5 +51,40 @@ class SummaryTest(unittest.TestCase):
             self.assertIn("`w324/tile`", S.markdown(rep))
             self.assertTrue(S.strip(d, "w324/tile").endswith("tile.png"))
 
+    def device(self, staleRule="warn", **extra):
+        return {"source": "device", "staleRule": staleRule, "results": [
+            {"width": "w150", "case": "tile-a", "status": "match", "reasons": [], "stale": ["ink", "shape"], "staleEntry": True, "staleFails": False},
+            {"width": "w324", "case": "glance-a", "status": "open", "reasons": ["ink 30%"], "stale": ["text-cut"], "staleEntry": False,
+             "staleFails": extra.get("fails", False)},
+            {"width": "w498", "case": "tile-a", "status": "match", "reasons": []},
+        ]}
+
+    def test_a_device_run_lists_its_stale_known_checks(self):
+        md = S.markdown(self.device())
+        self.assertIn("No case fails.", md)
+        self.assertIn("### Stale: remove from device-known.json", md)
+        self.assertIn("3 known check(s) on 2 card-width(s) pass by a clear margin now", md)
+        self.assertIn("| `w150/tile-a` | `ink`, `shape` (the whole entry) | stale |", md)
+        self.assertIn("| `w324/glance-a` | `text-cut` | stale |", md)
+        self.assertNotIn("w498/tile-a", md)
+        self.assertIn("Reported only", md)
+
+    def test_a_pull_requests_own_stale_check_is_named_as_failing_first(self):
+        md = S.markdown(self.device("fail", fails=True))
+        self.assertIn("**1 of them fail the run:**", md)
+        rows = [l for l in md.splitlines() if l.startswith("| `w")]
+        self.assertEqual(rows[0], "| `w324/glance-a` | `text-cut` | fails the run |")
+        self.assertIn("None is a case", S.markdown(self.device("fail")))
+
+    def test_stale_checks_ride_after_the_failing_cases(self):
+        rep = self.device()
+        rep["results"].append({"width": "w672", "case": "tile-b", "status": "regression", "reasons": ["ink 30%"], "image": "img/w672/tile-b.png"})
+        md = S.markdown(rep)
+        self.assertLess(md.index("**1 case(s) fail.**"), md.index("### Stale"))
+
+    def test_no_stale_section_without_stale_checks(self):
+        self.assertNotIn("Stale", S.markdown({"source": "device", "results": [{"width": "w150", "case": "a", "status": "match", "reasons": []}]}))
+
+
 if __name__ == "__main__":
     unittest.main()

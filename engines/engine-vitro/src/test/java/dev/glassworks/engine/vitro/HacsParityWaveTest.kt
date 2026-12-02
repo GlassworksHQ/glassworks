@@ -806,12 +806,14 @@ class HacsParityWaveTest {
         assertEquals(2f, (grid.tracks[0].getChildAt(0).layoutParams as LinearLayout.LayoutParams).weight, 0f)
         assertEquals(3f, (grid.tracks[2].getChildAt(0).layoutParams as LinearLayout.LayoutParams).weight, 0f)
         assertEquals(
-            listOf(LayoutCardView.Track(0f, 200f), LayoutCardView.Track(1f, 0f)),
+            listOf(LayoutCardView.Track(0f, 200f), LayoutCardView.Track(1f, 0f, autoMin = true)),
             LayoutCardView.parseColumns("200px 1fr", 1280),
         )
         assertEquals(4, LayoutCardView.parseColumns("repeat(auto-fill, minmax(300px, 1fr))", 1280).size)
+        // auto-fill counts the gutters between the repetitions: 4 x 300 + 3 x 30 is past 1280.
+        assertEquals(3, LayoutCardView.parseColumns("repeat(auto-fill, minmax(300px, 1fr))", 1280, 30f).size)
         // A percentage is of the grid's width, a fixed size; as a minmax maximum it still sizes the track.
-        assertEquals(listOf(LayoutCardView.Track(0f, 200f), LayoutCardView.Track(1f, 0f)), LayoutCardView.parseColumns("25% 1fr", 800))
+        assertEquals(listOf(LayoutCardView.Track(0f, 200f), LayoutCardView.Track(1f, 0f, autoMin = true)), LayoutCardView.parseColumns("25% 1fr", 800))
         assertEquals(LayoutCardView.Track(0f, 400f), LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)[0])
         assertEquals(LayoutCardView.Track(1f, 0f, 100f), LayoutCardView.parseColumns("minmax(100px, 1fr)", 800)[0])
 

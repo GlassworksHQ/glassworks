@@ -1169,7 +1169,8 @@ class VitroEngineTest {
         assertTrue(html.contains("m.type === 'patch'"))
         assertTrue(html.contains("m.type === 'wsReply'"))
         assertTrue(html.contains("sendBridge({ type: 'moreInfo', entity_id: id })"))
-        assertTrue(html.contains("sendBridge({ type: 'resize', height: h })"))
+        // With the card's min-content once a container asks for it (a layout-card grid's `1fr` column).
+        assertTrue(html.contains("sendBridge(minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h })"))
         // The card element, its config, hass.config and the token.
         assertTrue(html.contains("const tag = \"acme-floorplan-card\";"))
         assertTrue(html.contains("const cfg = {"))
@@ -1379,7 +1380,8 @@ class VitroEngineTest {
         assertTrue(html.contains("sendBridge({ type: 'navigate', path, replace: replace === true })"))
         // Resizes are debounced, and a 0 px measurement is sent only once the card rendered (island-hass.test.mjs).
         assertTrue(html.contains("timer = setTimeout(reportSize, 50);"))
-        assertTrue(html.contains("if ((h === 0 && !cardSettled) || h === lastH) return;"))
+        assertTrue(html.contains("if (h === 0 && !cardSettled) return;"))
+        assertTrue(html.contains("if (h === lastH && minW === lastMin) return;"))
     }
 
     @Test
@@ -1583,6 +1585,10 @@ class VitroEngineTest {
         assertTrue(html.contains("if (!customElements.get(name)) customElements.define(name, cls);"))
         assertTrue(html.indexOf("vitroDefine('paper-slider'") < html.indexOf("button-card.js"))
         assertTrue(html.indexOf("vitroDefine('paper-icon-button'") < html.indexOf("button-card.js"))
+        // ha-slider and ha-icon-button are HA's (Web Awesome's slider and button in a shadow root), not a browser
+        // <input type=range> or a light-DOM button; island-detect.e2e.test.mjs checks how they draw.
+        assertTrue(html.contains("vitroDefine('ha-slider', VitroHaSlider);"))
+        assertTrue(html.contains("vitroDefine('ha-icon-button', VitroHaIconButton);"))
         // ha-state-icon: explicit icon, then the entity's, then the domain's (HA's DEFAULT_DOMAIN_ICON for one it has
         // none for); with neither an icon nor a state object, nothing, as HA's.
         assertTrue(html.contains("if (!st) return '';"))

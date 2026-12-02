@@ -49,6 +49,7 @@ import { buildDisplay, referencedAreas } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
+import { masonrySettle } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { launch } from './lib/browser.mjs';
@@ -882,6 +883,21 @@ async function awaitMediaMeasure(page) {
   }
 }
 
+/**
+ * A masonry view laid out by its cards' settled sizes, as the device run's web side has it (lib/devicepage.mjs,
+ * masonrySettle): HA's first pass weighs a card inside a container without its state object, any later pass with it,
+ * and Vitro places the settled layout. When HA's columns differ from what the settled sizes give, HA lays the view out
+ * again through its own `card-updated` (at most three times a page). Pages without a masonry view are left alone.
+ */
+async function settleMasonry(page) {
+  const run = `(${masonrySettle})({}).then((m) => ({ pending: m.pending, relayouts: m.relayouts }))`;
+  for (let i = 0; i < 4; i++) {
+    const m = await page.evaluate(run);
+    if (!m.pending) return;
+    await page.waitForTimeout(500);
+  }
+}
+
 async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {
   const t0 = Date.now();
   let info;
@@ -911,6 +927,7 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.waitForTimeout(800);
   await awaitMediaMeasure(page);
+  await settleMasonry(page);
   let prev = null;
   for (let i = 0; i < 8; i++) {
     await page.evaluate(FREEZE_JS);
@@ -1250,7 +1267,10 @@ async function capture() {
               const r = await ha.renderTemplate(tpl);
               templates[tpl] = r.error ? { error: String(r.error) } : { result: typeof r.result === 'string' ? r.result : JSON.stringify(r.result) };
             }
-            display = await displayFor(ids, drawnStates, referencedAreas(config));
+            // A transition case's entities HA removed keep their registry entries: HA's `hass.entities` is the entity
+            // registry, which a state removed from `hass.states` doesn't touch, and cards read it without a state (the
+            // statistic card's display precision, getNumberFormatOptions(undefined, hass.entities[id])).
+            display = await displayFor(statesBefore ? new Set([...ids, ...Object.keys(statesBefore)]) : ids, drawnStates, referencedAreas(config));
             // One instant for the PNG, its states and its images: anything that moved meanwhile starts it over.
             const sameStates = JSON.stringify(snapshotStates(states, ids)) === JSON.stringify(drawnStates);
             const sameImages = JSON.stringify(await page.evaluate(DRAWN_IMAGES_JS, slots)) === JSON.stringify(drawn);

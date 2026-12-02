@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -44,6 +45,9 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
@@ -481,14 +485,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      * of the card's controls (`ha-control-*`), which HA disables then. Tests (the parity harness's disabled-control taps).
      */
     internal fun isIconView(v: View): Boolean = v === iconWrap
-    // ha-tile-info's spans (`overflow: hidden; text-overflow: ellipsis`): cut at their box, not ellipsized, where not even
-    // the first letter fits before the ellipsis, as GeckoView draws them ([CutNameText]).
-    // A vertical tile's centred lines keep Android's ellipsis: their box is the tile's width, never too narrow for a letter.
+    // ha-tile-info's spans (`text-overflow: ellipsis; overflow: hidden; white-space: nowrap`, ha-tile-info.ts:130-138, the
+    // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
+    // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     private val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
-    private val titleView = if (verticalInfo) textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-        else cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    private val stateView = if (verticalInfo) textView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
-        else cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    private val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    private val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -567,6 +569,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     private var tileContainer: View? = null
 
+    /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
+    private var mushroomColumn: View? = null
+
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
     private var inlineFeatures: View? = null
 
@@ -609,6 +614,45 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // A box that changed asks for a layout of the lines: they measure again with it.
+        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * A Mushroom card's info lines cut at the box GeckoView gives them, to a fraction of a px ([GeckoCutText.exactBox]),
+     * as GlanceGrid gives its lines theirs. The box is what's left of the card's container (mushroom-card's host, or the
+     * template card's `.container`: `margin: calc(-1 * var(--ha-card-border-width, 1px))`, Mushroom 5.3.0
+     * src/shared/card.ts:36 and src/cards/template-card/template-card.ts:649) once the padding, icon and gap are
+     * taken: the card's exact width, less its padding and the border GeckoView draws, plus the variable on each side. A grid card's
+     * cell is a fraction of a px ([GridCardLayout.exactWidth]: 106.5 px where Vitro's cell is 106 or 107), and the
+     * template card's container keeps the card's whole px, so the box is the layout's plus what they leave out:
+     * "Living …" in a 77.5 px box where Vitro's is 77, "Bedroo…" in 83.5 where it's 82 (device parity run,
+     * `w150/mushroom-template-empty-parts` and `-vertical-grid`). Lines that span the info's whole box only: the
+     * horizontal layout's, and the template card's (a vertical tile's lines are as wide as their text). True when a
+     * box changed.
+     */
+    private fun exactInfoBoxes(widthMeasureSpec: Int): Boolean {
+        if (!config.type.startsWith("custom:mushroom-") || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) return false
+        val m = mushroom
+        // The template card's `.container`, else the column a Mushroom card's content fills (its host's place).
+        val container = m?.row ?: mushroomColumn ?: return false
+        val texts = if (m != null) listOf(m.primary, m.secondary) else if (verticalInfo) return false else listOf(titleView, stateView)
+        if (container.measuredWidth <= 0) return false
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
+        // Inside the card's padding (a card-mod `padding` on ha-card: the container sits in it, `padding: 8px 14px`
+        // on `mushroom-template-picture`).
+        val delta = card - paddingLeft - paddingRight - 2 * drawnBorderPx + 2 * ctx.theme.cardBorderWidthDp * ctx.dp - container.measuredWidth
+        var changed = false
+        for (t in texts) {
+            if (t !is GeckoCutText) continue
+            val box = if (kotlin.math.abs(delta) < 0.001f) null else t.measuredWidth - t.compoundPaddingLeft - t.compoundPaddingRight + delta
+            if (t.exactBox != box) {
+                t.exactBox = box
+                changed = true
+            }
+        }
+        return changed
     }
 
     // Declared before `init`: the first render runs while the card is built and sets them.
@@ -753,8 +797,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         val rootCol = features.rootCol
         addView(rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // Mushroom's cards drawn here keep their own container.
-        if (isTile) tileContainer = rootCol
+        // Mushroom's cards drawn here keep their own container: mushroom-card's host runs past the card's border as
+        // ha-tile-container does, but laid out so, a stack of them ends a px shorter than HA's (host harness,
+        // `s1/d-mushroom-dense`). Their info lines take the box it gives instead ([exactInfoBoxes]).
+        if (isTile) tileContainer = rootCol else mushroomColumn = rootCol
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
         val tapAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
@@ -911,7 +957,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if ("select-options" in featureTypes && entityId != null) {
             // HA 2026's select feature: a filled dropdown box showing the current option; tap for the list.
             // ha-control-select-menu: the value (p.value) is 14 px, 20 px in, centered; a 20 px arrow 10 px from the end.
-            val current = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            // `.content p`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis` (ha-control-select-menu.ts:216-223).
+            val current = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
@@ -3546,10 +3593,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
                 }
             }
-            header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            // `.card-header .name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
+            // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
+            // `letter-spacing: -0.012em` (ha-card.ts:39-51; `font: inherit` keeps the spacing). Cut where GeckoView
+            // cuts it ([GeckoCutText]): "Living…" at 150 px, where the title without its spacing, 2.5 px wider, kept "Livin…".
+            header.addView(cutTextView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setCssLetterSpacing(-0.012f)
             }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
@@ -4084,7 +4136,7 @@ private class TwoLineLabels(
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         for ((v, shown) in listOf(first to w, second to content)) {
-            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
+            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl, resources.displayMetrics.density)
             // Only a change is set: each asks for a layout again.
             val ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
             if (v.ellipsize != ellipsize) v.ellipsize = ellipsize
@@ -4150,7 +4202,7 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         super.onLayout(changed, l, t, r, b)
         val n = name ?: return
         val boxWidth = n.width
-        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
+        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL, resources.displayMetrics.density)
         // Each change asks for one more layout; the next pass finds it already set.
         n.ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
         n.setHorizontallyScrolling(squeezed)
@@ -4314,8 +4366,26 @@ internal class GlanceGrid(
     val cells = ArrayList<Cell>()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) columns(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
         place()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * Each line's box as the browser has it, to a fraction of a px: `.entity` is `calc(100% / columns)` of a [rowWidth]
+     * px row, less its padding (and a warning's margins), where a LinearLayout gives each column whole px (88 and 87
+     * of 175). GeckoView cuts a name at that box ([GeckoCutText.exactBox]): "Route…" in its 75.5 px, not "Router…".
+     */
+    private fun columns(rowWidth: Int) {
+        for (c in cells) {
+            val line = c.name ?: c.icon ?: c.state ?: continue
+            val cell = line.parent as? View ?: continue
+            val row = cell.parent as? LinearLayout ?: continue
+            if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
+            val box = rowWidth * c.lp.weight / row.weightSum - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+            (c.name as? GeckoCutText)?.exactBox = box
+            (c.state as? GeckoCutText)?.exactBox = box
+        }
     }
 
     private fun place() {
@@ -4368,7 +4438,7 @@ internal class GlanceGrid(
  * marker: the line is start-aligned, as CSS aligns a line that overflows, and clipped at the div's box, so its first
  * letters show cut ("Liv" and "21" in a 150 px card's five columns).
  */
-internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
+internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     private var squeezed = false
 
     init {
@@ -4389,7 +4459,10 @@ internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
     }
 
     private fun check(width: Int) {
-        val on = EntityRowView.squeezes(text, paint, width - compoundPaddingLeft - compoundPaddingRight, layoutDirection == LAYOUT_DIRECTION_RTL)
+        // The box GlanceGrid gives it to a fraction of a px, else its own.
+        val box = exactBox ?: (width - compoundPaddingLeft - compoundPaddingRight).toFloat()
+        val on = text.isNotEmpty() && (box <= 0f ||
+            layoutDirection != LAYOUT_DIRECTION_RTL && GeckoTextCut.keep(text, paint, box, resources.displayMetrics.density) == GeckoTextCut.CLIP)
         if (on != squeezed) squeeze(on)
     }
 
@@ -4406,61 +4479,65 @@ internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
 }
 
 /**
- * Native HA `button` card (`hui-button-card`), at its CSS: `padding: 4% 0`, the icon 40% of the card's width (at
- * most 80% of its content height when the card's height is fixed), in the state color or `--state-icon-color` when
- * off; the name (16 px on 19.2 px, 8 px under the icon) and, with `show_state`, the state (12.6 px, secondary).
+ * Native HA `button` card (`hui-button-card`, frontend 20261125.1), at its CSS: `ha-card` a flex column, centered,
+ * `padding: 4% 0` (of the card's width); `ha-state-icon` 40% of the content width, its height the line it sits on
+ * (or `icon_height`), at most 80% of the content height; the name 8 px under it (`--ha-font-size-l` on
+ * `--ha-line-height-condensed`), then, with `show_state`, the state (`0.9rem`, `--secondary-text-color`). The icon
+ * takes `--state-color` (`_computeColor`: `color`, or the state's color; `state_color: false` is `color: none`).
+ *
+ * GeckoView lays that column out in fractions of a device px and rounds only where it draws. [Column] does the same,
+ * so a 120 px card 324 px wide gets HA's 111.3 px icon at 14 px, not the 112 px a whole-px padding gives.
  */
 class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
     private val icon = MdiIconView(ctx.context)
-    // Content taller than the card (a 2-row button with its state) spills evenly above and below the center, as
-    // HA's flex column does, instead of squeezing its last line.
-    private val col = object : LinearLayout(ctx.context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST) MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else heightMeasureSpec
-            super.onMeasure(widthMeasureSpec, h)
-        }
-    }.apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        // `ha-card { overflow: hidden }` clips at the card's padding edge, not inside its 4% padding: an icon drawn
-        // lower than its box ([iconDrop]) runs into that padding uncut.
-        clipToPadding = false
-    }
-    private val iconLp = LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f))
-
-    /**
-     * `ha-state-icon` draws nothing: no `icon` and no entity (`render` returns `nothing`). It stays in the column, as
-     * wide as ever and 0 px tall, so the name keeps its 8 px margin under it.
-     */
-    private var iconEmpty = false
 
     // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
     // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry). They wrap as CSS's
     // `white-space: normal` does, greedily and only where a line may break: a word wider than the card stays whole
-    // ([fitSpanWidth]).
-    private val label = textView(ctx, 16f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER; cssWrap() }
-    private val state = textView(ctx, 12.6f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER; cssWrap() }
+    // ([Column.spanWidth]).
+    private val label = textView(ctx, NAME_PX, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL; cssWrap() }
+    private val state = textView(ctx, STATE_PX, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL; cssWrap() }
+
+    /** Each span's line box, device px: how far it reaches above the baseline, and its height. */
+    private val labelLine = FloatArray(2)
+    private val stateLine = FloatArray(2)
+
+    private val showName = config.raw.optBoolean("show_name", true)
+    private val showState = config.raw.optBoolean("show_state", false)
+    private val showIcon = config.raw.optBoolean("show_icon", true)
+
+    /**
+     * `setConfig`'s `color: config.color ?? (config.state_color === false ? "none" : undefined)`: `none` takes
+     * `--state-color` off (the icon stays `--state-icon-color`), and an empty one is no color at all.
+     */
+    private val colorOption: String? = config.raw.opt("color").let { c ->
+        when {
+            c != null && c != JSONObject.NULL -> c.toString()
+            config.raw.opt("state_color") == false -> "none"
+            else -> null
+        }
+    }
+
+    /** `icon_height` in device px: the `height` styleMap gives `ha-state-icon`. A value CSS rejects sets none. */
+    private val iconHeight: Float? = ICON_HEIGHT.matchEntire(config.raw.optString("icon_height", ""))
+        ?.groupValues?.get(1)?.toFloatOrNull()?.let { it * ctx.dp }
+
+    /**
+     * `ha-state-icon` draws nothing: no `icon` and no entity (`render` returns `nothing`). It stays in the column, 0 px
+     * tall (or `icon_height` tall), so the name keeps its 8 px margin under it.
+     */
+    private var iconEmpty = false
+
+    /** A card-mod `padding` on `ha-card`, which replaces the card's own `4% 0`. */
+    private var modPadding = false
+
+    private val col = Column()
 
     init {
-        val showName = config.raw.optBoolean("show_name", true)
-        val showState = config.raw.optBoolean("show_state", false)
-        val showIcon = config.raw.optBoolean("show_icon", true)
-        if (showIcon) col.addView(icon, iconLp)
-        if (showName) col.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            if (showIcon) topMargin = ctx.px(8f)
-        })
-        if (showState) col.addView(state, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
-        fun TextView.line(text: String, size: Float) {
-            this.text = text
-            lineBox(ctx, this, size, 1.2f)
-            // An empty span (`name: ""`) is a flex item with no line box: 0 px tall, though the name keeps its 8 px
-            // margin under the icon (`ha-state-icon + span`).
-            (layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                val h = if (text.isEmpty()) 0 else WRAP_CONTENT
-                if (lp.height != h) { lp.height = h; requestLayout() }
-            }
-        }
+        if (showIcon) col.addView(icon)
+        if (showName) col.addView(label)
+        if (showState) col.addView(state)
+        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
 
         val eid = config.entity
         // hui-button-card: `tap_action` defaults to toggle for HA's DOMAINS_TOGGLE, else more-info (a lock, a cover,
@@ -4470,84 +4547,225 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         setOnClickListener { ctx.performAction(tap, eid) }
         bindHoldAction(holdActionFor(config.raw, eid), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        // `ha-ripple` draws only on a press, a hover or a keyboard focus, never at rest.
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         if (eid != null) {
             observe(eid) { s ->
                 // hui-button-card: `entity && !stateObj` renders hui-warning instead of the button.
                 if (showEntityNotFound(eid, s)) return@observe
-                // HA's `_computeColor` with no `color` (the compat rule claims none) and `state_color` on.
-                icon.setIcon(MdiIcons.resolveIconName(config.icon, s), stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = false)))
+                icon.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor(s))
                 val name = config.name(s) ?: s?.displayName ?: eid
-                label.line(name, 16f)
-                state.line(s?.plainState().orEmpty(), 12.6f)
+                label.line(name, NAME_PX, NAME_LINE, labelLine)
+                // `show_state && stateObj`: no state, no span.
+                state.line(s?.plainState().orEmpty(), STATE_PX, STATE_LINE, stateLine)
                 // An empty name (`name: ""`) draws nothing, but the button keeps the entity's name for TalkBack.
                 contentDescription = if (name.isEmpty()) s?.displayName ?: eid else null
             }
         } else {
             // No entity: `ha-state-icon` shows the card's `icon`, and without one nothing at all.
             val iconName = config.icon?.takeIf { it.isNotBlank() }
-            if (iconName != null) icon.setIcon(iconName, ctx.theme.stateIconColor) else iconEmpty = true
-            label.line(config.name(null).orEmpty(), 16f)
+            if (iconName != null) icon.setIcon(iconName, iconColor(null)) else iconEmpty = true
+            label.line(config.name(null).orEmpty(), NAME_PX, NAME_LINE, labelLine)
         }
     }
 
     /**
-     * How far below its box GeckoView draws the icon, device px. `ha-svg-icon` is an inline-flex box with
-     * `vertical-align: middle` on a line of `ha-card`'s font (16 px, `line-height: 1.2`): its middle sits half the
-     * font's x-height over the baseline, and the line reaches as far above the baseline as the font's strut does.
-     * An icon at least that tall fills the line from its top. A smaller one (`max-height: 80%` in a short card: a
-     * one-row button without its name) is drawn lower, by what the strut reaches above the icon: about 5 px for a
-     * 12 px icon, though `ha-state-icon` itself, the box the name follows, is centered as before.
+     * The icon's color: `color: var(--state-color)`, which `_computeColor` sets unless `color` is `none`, else the
+     * card's `--state-icon-color`. A `color` applies while the entity is active (or when there's none); otherwise the
+     * state's own color, `rgb_color` before `hvac_action`. `iconColorCSS`'s `[data-state="unavailable"]` rule
+     * outranks all of them, and `stateColorBrightness`'s filter dims the result by the light's brightness.
      */
-    private fun iconDrop(size: Float): Float {
-        val p = label.paint
-        val fm = p.fontMetrics
-        val line = 1.2f * 16f * ctx.dp * ctx.theme.fontScale
-        val strutAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, line)
-        val x = android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }
-        return (strutAbove - (x.height() / 2f + size / 2f)).coerceAtLeast(0f)
+    private fun iconColor(s: EntityState?): Int {
+        val c = colorOption
+        val base = when {
+            s?.state == "unavailable" -> HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
+            c == "none" -> ctx.theme.stateIconColor
+            !c.isNullOrEmpty() ->
+                if (s == null || HaStateActive.of(s)) {
+                    // A `--state-color` that isn't a color leaves `color` to inherit: the card's text color.
+                    HaStateColor.cssColor(ctx, c) ?: ctx.theme.primaryTextColor
+                } else {
+                    ctx.theme.stateIconColor
+                }
+            else -> HaStateColor.icon(ctx, s, hvacOverRgb = false)
+        }
+        return if (s != null) stateColorBrightness(s, base) else base
     }
+
+    /**
+     * [text] on CSS line boxes of [lineHeight] times [sizeCss], each reaching as far above its baseline as GeckoView
+     * puts it ([CssLineBoxSpan.geckoAbove]); [into] gets that and the line's height, unrounded.
+     */
+    private fun TextView.line(text: String, sizeCss: Float, lineHeight: Float, into: FloatArray) {
+        val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
+        val fm = paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, textSize, total)
+        into[0] = above
+        into[1] = total
+        if (this.text is android.text.Spanned && TextUtils.equals(this.text, text)) return
+        val sb = android.text.SpannableString(text)
+        sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, sb.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        setText(sb)
+    }
+
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        val has = mod.paddingInsets != null || mod.paddingDp != null
+        if (has != modPadding) {
+            modPadding = has
+            col.requestLayout()
+        }
+    }
+
+    // The column has no view padding of its own to clear: card-mod's padding is the surface's ([onCardModApplied]).
+    override fun clearDefaultInnerPadding() = Unit
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > 0) {
-            val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
-            val pad = (w * 0.04f).roundToInt()
-            col.setPadding(0, pad, 0, pad)
-            var size = (0.4f * (w - 2 * border)).roundToInt()
-            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-                val content = MeasureSpec.getSize(heightMeasureSpec) - 2 * border - 2 * pad
-                size = minOf(size, (0.8f * content).roundToInt())
-            }
-            val height = if (iconEmpty) 0 else size
-            // The glyph drawn lower than its box ([iconDrop]), the box where it was: the name still follows the box.
-            val drop = if (iconEmpty) 0 else iconDrop(size.toFloat()).roundToInt()
-            if (iconLp.width != size || iconLp.height != height || iconLp.topMargin != drop) {
-                iconLp.width = size
-                iconLp.height = height
-                iconLp.topMargin = drop
-                iconLp.bottomMargin = -drop
-            }
-        }
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > 0) {
-            val inner = w - 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
-            fitSpanWidth(label, inner)
-            fitSpanWidth(state, inner)
+        // `padding: 4% 0` is a share of the card's own width (its containing block's), kept unrounded.
+        col.pad = if (modPadding) 0f else 0.04f * w
+        col.contentHeight = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
+        } else {
+            -1
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
     /**
-     * The width of [span], one of `ha-card`'s flex items (`flex-direction: column; align-items: center`, frontend
-     * 20261125.1 `hui-button-card.ts` lines 284-302): a centered item is as wide as its text on one line, at most the
-     * card's [inner] width, but never narrower than its longest word (min-content). So a word wider than the card ("Accent" in a 44 px button) stays on one line and spills
-     * evenly past both sides, where `overflow: hidden` cuts it, instead of breaking inside the word as Android would.
+     * `ha-card`'s flex column inside its border: the icon, the name and the state, centered as a block in the card's
+     * height (spilling evenly above and below when taller, clipped at the padding edge as `overflow: hidden` does),
+     * every position kept in fractions and rounded once.
      */
-    private fun fitSpanWidth(span: TextView, inner: Int) {
-        val lp = span.layoutParams as? LinearLayout.LayoutParams ?: return
-        val longest = kotlin.math.ceil(PlantReadingsRow.minContent(span)).toInt() + span.paddingLeft + span.paddingRight
-        val width = if (longest > inner) longest else MATCH_PARENT
-        if (lp.width != width) lp.width = width
+    private inner class Column : ViewGroup(ctx.context) {
+        /** The CSS padding above and below, device px. */
+        var pad = 0f
+
+        /** The height inside the border when the card's height is fixed (a sections grid), else -1 (masonry). */
+        var contentHeight = -1
+
+        /** Where the name's and the state's line boxes start, and the glyph's top and size, device px. */
+        private var labelTop = 0f
+        private var stateTop = 0f
+        private var glyphTop = 0f
+        private var glyphSize = 0f
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val fixed = contentHeight >= 0
+            // A content box can't be less than nothing: padding past the height leaves it 0.
+            val content = if (fixed) (contentHeight - 2 * pad).coerceAtLeast(0f) else 0f
+            var total = 0f
+            if (showIcon) {
+                val iconWidth = 0.4f * width
+                // `max-height: 80%` of a fixed content box; masonry's height isn't fixed, so it doesn't apply there.
+                val max = if (fixed) 0.8f * content else Float.MAX_VALUE
+                val ih = iconHeight
+                // The svg box is `--mdc-icon-size: 100%` of `ha-state-icon`. With `icon_height`, that height is set and
+                // the svg fills it; without, the svg is as tall as it is wide and the line it sits on is the height.
+                val box: Float
+                val svg: Float
+                when {
+                    ih != null -> { box = minOf(ih, max); svg = box }
+                    iconEmpty -> { box = 0f; svg = 0f }
+                    else -> { box = minOf(iconLine(iconWidth)[1], max); svg = minOf(iconWidth, box) }
+                }
+                // The glyph is the svg's 24 px view box, fit in the svg box and centered in it.
+                glyphSize = if (iconEmpty) 0f else minOf(iconWidth, svg)
+                glyphTop = iconLine(svg)[0] + (svg - glyphSize) / 2f
+                total += box
+            }
+            val exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
+            // An empty span (`name: ""`) is a flex item with no line box: 0 px tall.
+            fun TextView.measureSpan() = measure(
+                MeasureSpec.makeMeasureSpec(spanWidth(this, width), MeasureSpec.EXACTLY),
+                if (text.isEmpty()) MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            )
+            if (showName) {
+                label.measureSpan()
+                // `ha-state-icon + span { margin-top: 8px }`: the name, an empty one too, under a shown icon.
+                if (showIcon) total += 8f * ctx.dp
+                labelTop = total
+                total += spanHeight(label, labelLine)
+            }
+            if (showState) {
+                state.measureSpan()
+                stateTop = total
+                total += spanHeight(state, stateLine)
+            }
+            val start = if (fixed) pad + (content - total) / 2f else pad
+            glyphTop += start
+            labelTop += start
+            stateTop += start
+            if (showIcon) icon.measure(exactWidth, MeasureSpec.makeMeasureSpec(glyphSize.roundToInt(), MeasureSpec.EXACTLY))
+            setMeasuredDimension(width, if (fixed) contentHeight else (2 * pad + total).roundToInt())
+        }
+
+        /**
+         * `ha-svg-icon`, an inline-flex box [size] tall with `vertical-align: middle`, on a line of the card's font
+         * (16 px on 1.2): its middle sits half the font's x-height over the baseline, and the strut reaches
+         * [CssLineBoxSpan.geckoAbove] above the baseline and the rest of the line below it. Returns how far under the
+         * line's top the box starts (0 for an icon taller than the strut, about 5 px for a 12 px one) and the line's
+         * height.
+         */
+        private fun iconLine(size: Float): FloatArray {
+            val p = label.paint
+            val fm = p.fontMetrics
+            val line = NAME_LINE * NAME_PX * ctx.dp * ctx.theme.fontScale
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, label.textSize, line)
+            val x = android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }
+            val boxTop = -x.height() / 2f - size / 2f
+            val top = minOf(-above, boxTop)
+            val bottom = maxOf(line - above, boxTop + size)
+            return floatArrayOf(boxTop - top, bottom - top)
+        }
+
+        /**
+         * A span's width, one of `ha-card`'s flex items (`flex-direction: column; align-items: center`,
+         * `hui-button-card.ts` lines 284-302): a centered item is as wide as its text on one line, at most the
+         * column's [width], but never narrower than its longest word (min-content). So a word wider than the card
+         * ("Accent" in a 44 px button) stays on one line and spills evenly past both sides, where `overflow: hidden`
+         * cuts it, instead of breaking inside the word as Android would.
+         */
+        private fun spanWidth(tv: TextView, width: Int): Int =
+            maxOf(width, kotlin.math.ceil(PlantReadingsRow.minContent(tv)).toInt() + tv.paddingLeft + tv.paddingRight)
+
+        /** A span's height: its lines' CSS line boxes, unrounded. An empty span has none. */
+        private fun spanHeight(tv: TextView, line: FloatArray): Float =
+            if (tv.text.isEmpty()) 0f else line[1] * (tv.layout?.lineCount ?: 1)
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val width = r - l
+            if (showIcon) {
+                val top = glyphTop.roundToInt()
+                icon.layout(0, top, width, top + icon.measuredHeight)
+            }
+            if (showName) place(label, labelTop, labelLine, width)
+            if (showState) place(state, stateTop, stateLine, width)
+        }
+
+        /**
+         * GeckoView draws a line's baseline on the device px nearest its top plus its ascent; the view's first baseline
+         * is its top plus that ascent rounded ([CssLineBoxSpan.chooseHeight]), so the view starts that much above.
+         */
+        private fun place(tv: TextView, lineTop: Float, line: FloatArray, width: Int) {
+            val top = (lineTop + line[0]).roundToInt() - line[0].roundToInt()
+            // Centered (`align-items: center`): a span wider than the column spills evenly past both sides.
+            val left = ((width - tv.measuredWidth) / 2f).roundToInt()
+            tv.layout(left, top, left + tv.measuredWidth, top + tv.measuredHeight)
+        }
+    }
+
+    private companion object {
+        /** `--ha-font-size-l` on `--ha-line-height-condensed`: the card's font, and the name's. */
+        const val NAME_PX = 16f
+        const val NAME_LINE = 1.2f
+
+        /** `.state { font-size: 0.9rem }` (HA's 14 px root), on the card's line height. */
+        const val STATE_PX = 12.6f
+        const val STATE_LINE = 1.2f
+
+        /** A CSS `px` length, the one unit the native card reads (the compat rule sends any other to HA's frontend). */
+        val ICON_HEIGHT = Regex("""^\s*(\d+(?:\.\d+)?)[pP][xX]\s*$""")
     }
 }
 
@@ -4726,7 +4944,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             content.addView(MdiIconView(ctx.context).apply { setIcon(iconName, textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         }
-        val hView = textView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
+        // `.content .heading`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (hui-heading-card.ts:238-249).
+        val hView = cutTextView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setCssLetterSpacing(0.1f / (if (isSubtitle) 14f else 16f))
@@ -4969,6 +5188,34 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         clipToPadding = false
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        syncSideClip()
+    }
+
+    /**
+     * HA's markdown card is `ha-card { overflow-y: auto }` (hui-markdown-card.ts), which makes `overflow-x` auto too:
+     * content wider than the card (a table whose `white-space: nowrap` cells don't fit) is cut at the card's sides, its
+     * padding included. Only while something spills sideways does the card clip, and only across: its content keeps
+     * overflowing past its top and bottom as before. A clip bound, unlike drawing code, is also what Android's
+     * visible-rect walk (the device run's text reading) clips to.
+     */
+    private fun syncSideClip() {
+        val want = if (spillsSideways(this, 0)) Rect(0, -SIDE_CLIP_REACH, width, height + SIDE_CLIP_REACH) else null
+        if (want != clipBounds) clipBounds = want
+    }
+
+    private fun spillsSideways(group: android.view.ViewGroup, x: Int): Boolean {
+        for (i in 0 until group.childCount) {
+            val c = group.getChildAt(i)
+            if (c.visibility == GONE) continue
+            val l = x + c.left
+            if (l < 0 || l + c.width > width) return true
+            if (c is android.view.ViewGroup && spillsSideways(c, l)) return true
+        }
+        return false
+    }
+
     private fun dropSurfaceIfTextOnly() {
         // HA's `.text-only { background: none; border: none; box-shadow: none }` outranks card-mod's `ha-card`.
         if (textOnly) {
@@ -5042,6 +5289,9 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
     }
 
     private companion object {
+        /** How far past its top and bottom the side clip reaches ([syncSideClip]): overflow there stays visible. */
+        const val SIDE_CLIP_REACH = 100_000
+
         /** `ha-card`'s own `:host` styles: below anything card-mod says about `ha-card`. */
         val CARD_HOST = MdSheet.parse("ha-card { color: var(--primary-text-color); display: block }")
 
@@ -5157,12 +5407,19 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             caption.textSize = ctx.scaledSp(16f)
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
-            val bar = FrameLayout(ctx.context).apply {
-                setBackgroundColor(0x4D000000)
-                setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-                addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f)))
-                if (showName && showState) addView(stateCaption, LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            val bar = if (showName && showState) {
+                // `.footer.both`: the footer's ellipsis is on a flex container, which never draws one; its name and
+                // state keep their whole width and, past the footer, are clipped at its padding box (PictureFooterBoth).
+                caption.ellipsize = null
+                PictureFooterBoth(ctx.context).apply {
+                    addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                    addView(stateCaption, ViewGroup.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                }
+            } else {
+                FrameLayout(ctx.context).apply { addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f))) }
             }
+            bar.setBackgroundColor(0x4D000000)
+            bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type != "picture" && (showName || showState || glanceEntities.isNotEmpty())) {
             // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, 48 px tall; the title 16 px / 500 on
@@ -5697,12 +5954,33 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
+            val rowH = height - paddingTop - paddingBottom
             // align-items: center puts the 27 px icon 13.5 px down the 54 px row, and GeckoView draws it from the
-            // pixel that rounds to (14); LinearLayout's centering floors it (13), a pixel high. The label's line box
-            // already sits where HA's text does.
-            if (icon.visibility == GONE) return
-            val top = paddingTop + Math.round((height - paddingTop - paddingBottom - icon.measuredHeight) / 2f)
-            icon.offsetTopAndBottom(top - icon.top)
+            // pixel that rounds to (14); LinearLayout's centering floors it (13), a pixel high.
+            if (icon.visibility != GONE) {
+                val top = paddingTop + Math.round((rowH - icon.measuredHeight) / 2f)
+                icon.offsetTopAndBottom(top - icon.top)
+            }
+            if (label.visibility != GONE && label.layout != null) {
+                val baseline = labelBaseline(rowH, label.lineCount)
+                label.offsetTopAndBottom(baseline - (label.top + label.baseline))
+            }
+        }
+
+        /**
+         * Where GeckoView draws the label's first baseline, from the chip's top. Mushroom's label is a span with
+         * `line-height: 1` (chip.ts 100–105) in `.content`'s `align-items: center` row (79–87), so its lines are one
+         * font size tall each and centered in the row at fractional px; each line's baseline is its half-leading plus
+         * the font's ascent down, and GeckoView draws text from the baseline rounded to a device pixel. At 1.5x the
+         * 16.2 px Roboto line's baseline is 1 + 27 + (15.03 - 3.96) / 2 = 33.54 px down, so 34. Android centers the
+         * TextView's whole-pixel font box (ascent 15, descent 4) and floors it: 33, the label a pixel high.
+         */
+        private fun labelBaseline(rowH: Int, lines: Int): Int {
+            val fm = label.paint.fontMetrics
+            val ascent = -fm.ascent
+            val lineH = label.textSize
+            val firstLineTop = paddingTop + (rowH - lines.coerceAtLeast(1) * lineH) / 2f
+            return Math.round(firstLineTop + (lineH - (ascent + fm.descent)) / 2f + ascent)
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -6043,6 +6321,48 @@ internal class CircleCropDrawable(private val bitmap: android.graphics.Bitmap) :
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Drawable API") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+/**
+ * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts:142-146
+ * and 251-274, frontend 20261125.1): `display: flex; justify-content: space-between`, `nowrap; overflow: hidden`, 16 px
+ * padding, `position: absolute; left: 0; right: 0`. Its `text-overflow: ellipsis` is on the flex container, whose items
+ * are blocks of their own, so no "…" is ever drawn (TextOverflow.cpp:809-814 and 839-850, FIREFOX_159_0_RELEASE). Each
+ * item keeps its whole text (`min-width: auto` is its nowrap line), so the name sits at the start and the state at the
+ * end while both fit; past that, the free space is negative, `space-between` packs them from the start, and the state
+ * follows the name straight on. The footer clips them at its padding box (Gecko's scroll port, inside the border:
+ * [dev.glassworks.engine.vitro.ui.GeckoTextCut.clipEdge]), that is the card's edge and not its 16 px padding: hence
+ * `clipToPadding = false`.
+ */
+internal class PictureFooterBoth(context: android.content.Context) : ViewGroup(context) {
+    init {
+        clipToPadding = false
+    }
+
+    private fun items(): List<View> = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        val inner = MeasureSpec.makeMeasureSpec((height - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.EXACTLY)
+        // Each item at its whole one-line width: a flex item's `min-width: auto` keeps it from shrinking below that.
+        for (v in items()) v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), inner)
+        setMeasuredDimension(width, height)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val kids = items()
+        val room = (r - l) - paddingLeft - paddingRight
+        val free = room - kids.sumOf { it.measuredWidth }
+        // `space-between`: the free space between the items; none (packed from the start) once it's negative.
+        val gap = if (free > 0 && kids.size > 1) free.toFloat() / (kids.size - 1) else 0f
+        var x = paddingLeft.toFloat()
+        for (v in kids) {
+            val left = kotlin.math.round(x).toInt()
+            v.layout(left, paddingTop, left + v.measuredWidth, paddingTop + v.measuredHeight)
+            x += v.measuredWidth + gap
+        }
+    }
 }
 
 /**

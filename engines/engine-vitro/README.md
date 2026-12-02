@@ -278,6 +278,8 @@ The list comes from the theme's `--ha-font-family-body` (or `--primary-font-fami
 
 Text is set the way the panel's browser sets it: glyphs at their exact size and position, without hinting, so a size that falls between two pixels on the panel's screen draws as wide and as heavy as in Home Assistant.
 
+A name or label too long for its line is cut where Home Assistant's page cuts it on the panel: the same letters stay before the "…", and where not even one letter fits before it, the text is clipped at its edge with no "…", as the browser draws it.
+
 A few details keep this light on a small panel:
 
 - **Nothing is downloaded until it's needed.** A dashboard with no `type: css` resources makes no request at all. Otherwise Vitro reads the stylesheets the first time it draws text, as the browser loads them with the dashboard, but fetches a font only once some text uses it.

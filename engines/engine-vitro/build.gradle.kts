@@ -118,6 +118,10 @@ tasks.withType<Test>().configureEach {
         "vitroDeviceParity" to "vitro.device.dir",
         "vitroDeviceParityReport" to "vitro.device.report",
         "vitroDeviceKnownUpdate" to "vitro.device.updateKnown",
+        // Drop the known list's stale checks (passed by a clear margin) and nothing else; a pull request's own cases
+        // (affected.py), where a stale check fails the run.
+        "vitroDeviceKnownPrune" to "vitro.device.pruneKnown",
+        "vitroDeviceAffected" to "vitro.device.affected",
         // Where the strict compat rule routes each corpus case (ParityRoutesDumpTest), for tools/vitro-parity/sweep.py.
         "vitroParityRoutes" to "vitro.parity.routes",
         // The fuzzer's corpus (tools/vitro-parity/fuzz.py): each case goes where the compat rule sends it.

@@ -14,11 +14,11 @@
   "x": 0,
   "y": 0,
   "width": 960,
-  "height": 552
+  "height": 480
  },
  "docSize": {
   "width": 960,
-  "height": 552
+  "height": 480
  },
  "slots": [
   {
@@ -36,13 +36,6 @@
    "type": "stack-in-card"
   },
   {
-   "x": 8,
-   "y": 434,
-   "w": 309.33,
-   "h": 110,
-   "type": "mushroom-fan-card"
-  },
-  {
    "x": 325.33,
    "y": 8,
    "w": 309.33,
@@ -55,6 +48,13 @@
    "w": 309.33,
    "h": 94.5,
    "type": "hui-grid-card"
+  },
+  {
+   "x": 642.66,
+   "y": 110.5,
+   "w": 309.33,
+   "h": 110,
+   "type": "mushroom-fan-card"
   }
  ],
  "texts": [
@@ -204,32 +204,6 @@
   {
    "slot": 2,
    "clipped": false,
-   "text": "Bedroom Ceiling Fan",
-   "x": 56,
-   "y": 12,
-   "w": 131.84,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 2,
-   "clipped": false,
-   "text": "67%",
-   "x": 56,
-   "y": 31,
-   "w": 23.47,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 3,
-   "clipped": false,
    "text": "Hallway Thermostat",
    "x": 83.41,
    "y": 15,
@@ -241,7 +215,7 @@
    "transform": "none"
   },
   {
-   "slot": 3,
+   "slot": 2,
    "clipped": false,
    "text": "Heating",
    "x": 126.31,
@@ -254,7 +228,7 @@
    "transform": "none"
   },
   {
-   "slot": 3,
+   "slot": 2,
    "clipped": false,
    "text": "21",
    "x": 113.28,
@@ -267,7 +241,7 @@
    "transform": "none"
   },
   {
-   "slot": 3,
+   "slot": 2,
    "clipped": false,
    "text": ".0",
    "x": 176.8,
@@ -280,7 +254,7 @@
    "transform": "none"
   },
   {
-   "slot": 3,
+   "slot": 2,
    "clipped": false,
    "text": "°C",
    "x": 176.8,
@@ -293,7 +267,7 @@
    "transform": "none"
   },
   {
-   "slot": 3,
+   "slot": 2,
    "clipped": false,
    "text": "19.5 °C",
    "x": 138.22,
@@ -306,7 +280,7 @@
    "transform": "none"
   },
   {
-   "slot": 4,
+   "slot": 3,
    "clipped": false,
    "text": "Kitchen Pendant",
    "x": 19.34,
@@ -319,7 +293,7 @@
    "transform": "none"
   },
   {
-   "slot": 4,
+   "slot": 3,
    "clipped": false,
    "text": "Kitchen Pendant",
    "x": 125.11,
@@ -332,7 +306,7 @@
    "transform": "none"
   },
   {
-   "slot": 4,
+   "slot": 3,
    "clipped": false,
    "text": "Kitchen Pendant",
    "x": 230.89,
@@ -340,6 +314,32 @@
    "w": 59.08,
    "h": 38.19,
    "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Bedroom Ceiling Fan",
+   "x": 56,
+   "y": 12,
+   "w": 131.84,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "67%",
+   "x": 56,
+   "y": 31,
+   "w": 23.47,
+   "h": 14,
+   "size": 12,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"

@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -133,8 +134,9 @@ internal object EntityRowControls {
         themeColor(ctx, "ha-slider-track-color") ?: themeColor(ctx, "disabled-color")
             ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
 
-    private fun text(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-        TextView(ctx.context).apply {
+    /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
+    private fun text(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+        (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
@@ -151,7 +153,9 @@ internal object EntityRowControls {
      * 26 px between their labels), the last one 6.83 px past the row's content (`margin-inline-end: -0.57em`), so its
      * label ends 6.17 px inside it.
      */
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM).apply {
+    // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
+    // nowrap` button.
+    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, cut = true).apply {
         gravity = Gravity.CENTER
         val p = (13f * ctx.dp).roundToInt()
         setPadding(p, 0, p, 0)
@@ -381,7 +385,9 @@ internal object EntityRowControls {
             val natural = paint.getFontMetricsInt(null)
             setLineSpacing(max(0f, LABEL_LINE * ctx.dp - natural), 1f)
         }
-        val value = text(ctx, 14f, ctx.theme.primaryTextColor)
+        // The headline: `white-space: nowrap` (ha-combo-box-item.ts:178-190), `overflow: hidden; text-overflow: ellipsis`
+        // on what's slotted in (:167-170).
+        val value = text(ctx, 14f, ctx.theme.primaryTextColor, cut = true)
         private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
         private val fill = GradientDrawable()
         private val linePaint = Paint().apply { style = Paint.Style.FILL }

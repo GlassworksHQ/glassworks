@@ -47,17 +47,29 @@
     "di": "device-1",
     "en": "Pendant",
     "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Heater",
+    "np": "device"
    }
   ],
   "devices": [
    {
     "id": "device-1",
     "name": "Kitchen"
+   },
+   {
+    "id": "device-2",
+    "name": "Patio"
    }
   ],
   "requested": {
    "domains": [
-    "light"
+    "light",
+    "switch"
    ],
    "platforms": []
   },
@@ -76,6 +88,14 @@
          "off": "mdi:star-off"
         }
        }
+      }
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
       }
      }
     }
@@ -114,7 +134,9 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
    },
    "entity": {}
   }

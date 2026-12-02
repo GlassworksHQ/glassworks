@@ -123,14 +123,79 @@ class ButtonCardsDeviceTest {
         val center = (top + icon.height / 2f) / dp
         // GeckoView: ha-state-icon centered (28 px), its 12 px glyph on the strut's line about 5 px lower.
         assertEquals(33f, center, 1f)
-        // Drawn into the card's padding, uncut: ha-card clips at its padding edge.
-        assertTrue((icon.parent as ViewGroup).clipToPadding.not())
-        // A full-size icon fills its line from the top: no drop.
+        // Drawn into the card's padding, uncut: ha-card clips at its padding edge, which the column fills.
+        val column = icon.parent as ViewGroup
+        val border = at(card, column).second
+        assertEquals(card.height - 2 * border, column.height)
+        // A full-size icon fills its line from the top: no drop. 150 x 120: the 59.2 px icon starts 16.67 px (25 device
+        // px) down, where the column starts.
         val big = show(ButtonCardView(ctx("sections"), LovelaceParser.parseCard(JSONObject(
             """{"type": "button", "entity": "light.desk"}""",
         ))), 150, 120)
         val bigIcon = all(big).filterIsInstance<MdiIconView>().single()
-        assertEquals(0, (bigIcon.layoutParams as ViewGroup.MarginLayoutParams).topMargin)
+        assertEquals(25, at(big, bigIcon).second)
+    }
+
+    /**
+     * The device run's widths (#1153, #1224, #1225, #1231): GeckoView keeps the column's 4% padding, the icon and the
+     * name's line box in fractions of a px. At 324 x 120 the content is 139.12 px tall, so the icon is 111.3 px (80% of
+     * it), the column 152.1 px, and the icon starts 13.95 px down; rounding the padding to 19 px first made a 112 px icon.
+     * The name's baseline sits 22.9 px under its line's top (Inter's 23 + 6 px rounded, half the rest each side), drawn
+     * on the nearest px. Device px at 1.5, against the card's top: what the run's GeckoView side draws.
+     */
+    @Test
+    fun theColumnIsLaidOutInFractionsAndRoundedOnceAsGeckoViewDrawsIt() {
+        store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Pendant", "brightness" to 180)))
+        // width: icon top, icon size, name baseline.
+        val expected = mapOf(150 to Triple(25, 89, 149), 324 to Triple(14, 111, 160), 498 to Triple(22, 95, 152), 672 to Triple(31, 78, 143))
+        for ((width, want) in expected) {
+            val card = show(ButtonCardView(ctx("sections"), LovelaceParser.parseCard(JSONObject(
+                """{"type": "button", "entity": "light.kitchen"}""",
+            ))), width, 120)
+            val icon = all(card).filterIsInstance<MdiIconView>().single()
+            val name = all(card).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "Kitchen Pendant" }
+            val got = Triple(at(card, icon).second, icon.height, at(card, name).second + name.baseline)
+            assertEquals("at $width", want, got)
+        }
+    }
+
+    /**
+     * hui-button-card's `color`, `state_color` and `icon_height` (frontend 20261125.1): `setConfig` makes
+     * `state_color: false` a `color: none`, `_computeColor` gives `color` only while the entity is active, the
+     * unavailable rule of `iconColorCSS` outranks `--state-color`, and the brightness filter applies whatever the color.
+     */
+    @Test
+    fun colorStateColorAndIconHeightDrawAsHasButtonCard() {
+        val on = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 128))
+        store.putLocal(on)
+        store.putLocal(EntityState("light.hall", "off", mapOf("friendly_name" to "Hall")))
+        store.putLocal(EntityState("light.porch", "unavailable", mapOf("friendly_name" to "Porch")))
+        val c = ctx("sections")
+        fun tint(json: String): Int {
+            val card = show(ButtonCardView(c, LovelaceParser.parseCard(JSONObject(json))), 324, 120)
+            return all(card).filterIsInstance<MdiIconView>().single().tintColor
+        }
+        val iconColor = c.theme.stateIconColor
+        val red = dev.glassworks.engine.vitro.cards.HaStateColor.cssColor(c, "red")!!
+        val dimmed = { color: Int -> dev.glassworks.engine.vitro.cards.stateColorBrightness(on, color) }
+        assertEquals(dimmed(iconColor), tint("""{"type": "button", "entity": "light.desk", "state_color": false}"""))
+        assertEquals(dimmed(iconColor), tint("""{"type": "button", "entity": "light.desk", "color": "none"}"""))
+        assertEquals(dimmed(red), tint("""{"type": "button", "entity": "light.desk", "color": "red", "state_color": false}"""))
+        // An empty color is none at all: the light's own amber.
+        assertEquals(tint("""{"type": "button", "entity": "light.desk"}"""), tint("""{"type": "button", "entity": "light.desk", "color": ""}"""))
+        assertEquals(iconColor, tint("""{"type": "button", "entity": "light.hall", "color": "red"}"""))
+        assertEquals(c.theme.disabledTextColor, tint("""{"type": "button", "entity": "light.porch", "color": "red"}"""))
+        // No entity: the color applies.
+        assertEquals(red, tint("""{"type": "button", "icon": "mdi:lamp", "color": "red"}"""))
+
+        fun iconSize(json: String): Int {
+            val card = show(ButtonCardView(c, LovelaceParser.parseCard(JSONObject(json))), 324, 120)
+            return all(card).filterIsInstance<MdiIconView>().single().height
+        }
+        // 40 px is 60 device px, under the 111.3 px max-height; 200 px is held to it; a word CSS rejects sets nothing.
+        assertEquals(60, iconSize("""{"type": "button", "entity": "light.desk", "icon_height": "40px"}"""))
+        assertEquals(111, iconSize("""{"type": "button", "entity": "light.desk", "icon_height": "200px"}"""))
+        assertEquals(111, iconSize("""{"type": "button", "entity": "light.desk", "icon_height": "Lounge"}"""))
     }
 
     @Test

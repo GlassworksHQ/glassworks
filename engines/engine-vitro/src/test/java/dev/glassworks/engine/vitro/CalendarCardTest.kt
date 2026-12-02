@@ -111,6 +111,23 @@ class CalendarCardTest {
     }
 
     @Test
+    fun theListsOwnWordsFollowTheProfileLanguage() {
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), notify = false)
+        try {
+            val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"], "initial_view": "listWeek"}""")
+            show(c)
+            val shown = texts(c)
+            assertTrue(shown.toString(), shown.count { it == "Ganztägig" } == 2 && "All-day" !in shown)
+            // The week after has no events: FullCalendar's German empty list.
+            all(c).first { it.contentDescription == "Next" }.performClick()
+            show(c)
+            assertTrue(texts(c).toString(), "Keine Ereignisse anzuzeigen" in texts(c))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    @Test
     fun theToggleAndNextMoveTheView() {
         val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""")
         show(c)
@@ -122,5 +139,21 @@ class CalendarCardTest {
         show(c)
         assertTrue(texts(c).contains("Dec 1 – 7, 2026"))
         assertEquals("2026-12-01T08:00:00.000Z", asked.last().getString("start"))
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aMonthEventsTitleIsClippedWithNoMarker() {
+        // FullCalendar 7.1.5's classic theme: a day grid event's title is `white-space: nowrap; overflow: hidden` with
+        // no `text-overflow` (themes/classic/index.js:114), so GeckoView clips it at its box, through a glyph.
+        val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""")
+        show(c)
+        val event = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Pre Filter Clean" }
+        assertTrue(event.clip)
+        event.measure(View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(30, View.MeasureSpec.EXACTLY))
+        event.layout(0, 0, 40, 30)
+        assertEquals("the whole title on one line, no …", "Pre Filter Clean", event.layout.text.toString())
+        assertEquals(0, event.layout.getEllipsisCount(0))
+        assertTrue(event.layout.getLineWidth(0) > 40)
     }
 }

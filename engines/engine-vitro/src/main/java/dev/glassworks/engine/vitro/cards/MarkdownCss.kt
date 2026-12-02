@@ -38,6 +38,12 @@ class MdStyle {
     var underline = false
     var strike = false
     var whiteSpacePre = false
+
+    /**
+     * `white-space: nowrap` or `pre`: the text never breaks between words (only at `<br>` and, for `pre`, its own
+     * newlines), so its min-content width is its whole line. `pre-wrap`, `pre-line` and `break-spaces` still wrap.
+     */
+    var noWrap = false
     var hidden = false
 
     /** Top, right, bottom, left; NaN is `auto`. */
@@ -609,6 +615,7 @@ object MdCascade {
         s.textAlign = p.textAlign
         s.color = p.color
         s.whiteSpacePre = p.whiteSpacePre
+        s.noWrap = p.noWrap
         s.borderSpacingH = p.borderSpacingH
         s.borderSpacingV = p.borderSpacingV
         s.borderCollapse = p.borderCollapse
@@ -709,7 +716,10 @@ object MdCascade {
                     if ("underline" in lower) s.underline = true
                     if ("line-through" in lower) s.strike = true
                 }
-                "white-space" -> s.whiteSpacePre = if (inheritKw) p.whiteSpacePre else lower.startsWith("pre") || lower == "break-spaces"
+                "white-space" -> {
+                    s.whiteSpacePre = if (inheritKw) p.whiteSpacePre else lower.startsWith("pre") || lower == "break-spaces"
+                    s.noWrap = if (inheritKw) p.noWrap else lower == "nowrap" || lower == "pre"
+                }
                 "visibility" -> s.hidden = if (inheritKw) p.hidden else lower == "hidden" || lower == "collapse"
                 "list-style-type" -> s.listStyleNone = lower == "none"
                 "margin-top", "margin-right", "margin-bottom", "margin-left" -> {

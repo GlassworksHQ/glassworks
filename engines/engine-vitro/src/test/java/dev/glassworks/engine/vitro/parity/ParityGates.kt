@@ -131,24 +131,77 @@ object ParityGates {
     }
 
     /**
-     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
-     * (its most common color), summed, and the extent of the columns and rows that hold ink.
+     * A pixel is ink when its contrast is at least this share of its run's strongest (the run's own peak), and below it
+     * it's antialiasing fringe or a gradient, not a stroke. Relative, so faint text is weighed as plain text is: a
+     * disabled label (`#5e5e5e` on HA's dark card) peaks near 26% contrast, and a fixed 12% cut fell in the middle of
+     * its antialiased edges, where each engine's subpixel placement moved more ink across it than its strokes held. For
+     * HA's plain text (about 77% white on its dark card, 87% black on its light one) 15% of the peak is the 12% the cut
+     * was.
      */
-    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray): Profile? {
+    const val INK_CUT = 0.15
+
+    /** A run whose strongest pixel is below this contrast holds no ink at all (a box over the card's background). */
+    const val NO_INK = 0.03
+
+    /**
+     * With the run's text color known, a pixel is its ink only when its difference from the background points the way
+     * the text color's does: at least this cosine between the two, in RGB. A glyph's antialiased edge is a blend of the
+     * background and the text color, so it lies on the line between them; an image under the text (a picture-elements
+     * label over its picture: a blue sky behind a light grey "74%") or the blend of the image's edge into the background
+     * points elsewhere.
+     */
+    const val INK_DIRECTION = 0.85
+
+    /**
+     * ... and when its contrast is at most this many times the text color's own: a pixel past it is something drawn
+     * under or around the text, not a blend of the text into its background.
+     */
+    const val INK_OVER = 1.5
+
+    /**
+     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
+     * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
+     * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
+     * and not its color: a lighter grey weighs what the same strokes in white weigh, and a wrong color is the region
+     * gate's ([MAX_REGION]).
+     *
+     * With the run's [color] (ARGB; its alpha isn't used, since a translucent color or a faded view blends along the
+     * same line), only the pixels between the background and that color count ([INK_DIRECTION], [INK_OVER]), and the
+     * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
+     * ink nor the peak the ink is measured against.
+     */
+    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
         if (x1 <= x0 || y1 <= y0) return null
         val sub = IntArray((x1 - x0) * (y1 - y0))
         var k = 0
         for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
-        val bg = luma(background(sub))
+        val bgColor = background(sub)
+        val bg = luma(bgColor)
+        val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
+        val peak = if (color != null) {
+            val tc = abs(luma(color) - bg) / 255.0
+            if (tc < NO_INK) return Profile(0.0, 0, 0)
+            val dr = (r(color) - r(bgColor)).toDouble(); val dg = (g(color) - g(bgColor)).toDouble(); val db = (b(color) - b(bgColor)).toDouble()
+            val dn = sqrt(dr * dr + dg * dg + db * db)
+            for (i in sub.indices) {
+                val p = sub[i]
+                val vr = (r(p) - r(bgColor)).toDouble(); val vg = (g(p) - g(bgColor)).toDouble(); val vb = (b(p) - b(bgColor)).toDouble()
+                val vn = sqrt(vr * vr + vg * vg + vb * vb)
+                if (vn == 0.0 || (vr * dr + vg * dg + vb * db) / (vn * dn) < INK_DIRECTION || contrast[i] > tc * INK_OVER) contrast[i] = 0.0
+            }
+            min(tc, contrast.maxOrNull() ?: 0.0)
+        } else {
+            contrast.maxOrNull() ?: 0.0
+        }
+        if (peak < NO_INK) return Profile(0.0, 0, 0)
         var mass = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
-            val c = abs(luma(sub[k++]) - bg) / 255.0
-            // Below 12% contrast it's antialiasing fringe or a gradient, not a stroke.
-            if (c < 0.12) continue
+            val c = min(1.0, contrast[k++] / peak)
+            if (c < INK_CUT) continue
             mass += c
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
@@ -156,8 +209,11 @@ object ParityGates {
         return Profile(mass, maxX - minX + 1, maxY - minY + 1)
     }
 
-    /** One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px). */
-    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int)
+    /**
+     * One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px), and its
+     * text [color] (ARGB) when the dump gives one ([inkProfile]).
+     */
+    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int, val color: Int? = null)
 
     /**
      * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run
@@ -172,8 +228,9 @@ object ParityGates {
      * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), for every web run
      * before any other kind, so a short label inside a longer one ("Light" before "Hall Light") can't take the Vitro run
      * the longer one shows whole. Then a Vitro run that shows it inside a longer string (Vitro draws "Desk Lamp · 35 min"
-     * in one view where HA has two nodes), then one whose full text is the same but shows other characters (cut
-     * elsewhere, by another ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
+     * in one view where HA has two nodes), or that shows, ellipsis and all, a line of several web runs one ellipsis cuts
+     * ([cutLines]), then one whose full text is the same but shows other characters (cut elsewhere, by another
+     * ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
      * visible text differs, the ellipsis is elsewhere, the line count differs, or Vitro shows nothing like it.
      * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
      * there is present, with nothing more to compare.
@@ -229,6 +286,7 @@ object ParityGates {
             val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
             out[i] = TextPair(wr, v, p)
         }
+        cutLines(web, vitro, shown, left, out)
         for ((i, wr) in web.withIndex()) {
             if (out[i] != null) continue
             out[i] = partOrNone(wr)
@@ -242,6 +300,51 @@ object ParityGates {
             pairs += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"), ranges)
         }
         return pairs
+    }
+
+    /**
+     * One line HA writes in several nodes and Vitro in one view, cut by one ellipsis: HA's alert card writes its state,
+     * an `ha-relative-time` and its area in one `white-space: nowrap; text-overflow: ellipsis` span (frontend 20261125.1,
+     * `hui-alert-card.ts` lines 171–178; `ha-tile-info.ts` lines 130–138), and in a narrow card GeckoView cuts that line
+     * once, at its end, across the nodes: "Open", "·" and "5 min.…", where Vitro's one view shows "Open · 5 min.…". No
+     * part is found alone, since a part is looked for only inside a run with no ellipsis (a cut run's text is gone past
+     * the cut). So the web runs that aren't paired yet, one after another on one line, are put back together, with a
+     * space where the web's boxes leave one between them, and they pair with an unclaimed one-line Vitro run that shows
+     * exactly that line: the same characters, with the ellipsis in the same place. Anything else is left to the other
+     * checks, which report it as before.
+     */
+    private fun cutLines(web: List<Run>, vitro: List<Run>, shown: List<String>, left: MutableList<String>, out: Array<TextPair?>) {
+        fun sameLine(a: IntArray?, b: IntArray?): Boolean {
+            if (a == null || b == null) return true
+            return abs((a[1] + a[3] / 2.0) - (b[1] + b[3] / 2.0)) <= minOf(a[3], b[3]) / 2.0 && b[0] >= a[0]
+        }
+        // The gap between two runs' boxes, as a share of the line's height: a space (a quarter of an em, the line's
+        // height being 1.2 em or more) leaves a gap; two nodes with nothing between them, none past rounding.
+        fun gap(a: IntArray?, b: IntArray?): String {
+            if (a == null || b == null) return " "
+            return if (b[0] - (a[0] + a[2]) >= 0.15 * minOf(a[3], b[3])) " " else ""
+        }
+        for (k in vitro.indices) {
+            val target = shown[k]
+            if (left[k] != target || vitro[k].lines != 1 || !target.endsWith('…')) continue
+            var i = 0
+            while (i < web.size) {
+                if (out[i] != null || web[i].lines != 1) { i++; continue }
+                var line = norm(web[i].visible)
+                var j = i
+                while (line.length < target.length && target.startsWith(line) && j + 1 < web.size && out[j + 1] == null &&
+                    web[j + 1].lines == 1 && sameLine(web[j].box, web[j + 1].box)) {
+                    j++
+                    line += gap(web[j - 1].box, web[j].box) + norm(web[j].visible)
+                }
+                if (j > i && line == target) {
+                    for (n in i..j) out[n] = TextPair(web[n], vitro[k], emptyList())
+                    left[k] = " ".repeat(left[k].length)
+                    break
+                }
+                i++
+            }
+        }
     }
 
     /**
