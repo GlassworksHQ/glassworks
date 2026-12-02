@@ -80,6 +80,26 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes a raw state", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's `.primary-text:first-letter { text-transform: capitalize }` on a span its flex row blockifies; an inline
+    // span with the same rule (no first letter: not a block container); a block whose first letter is in an inline
+    // child, and the text after it (not its first).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}</style>
+      <masonry-layout><hui-card><div><div class="row"><span class="f">off</span></div><div><span class="f">on</span></div>
+      <div class="f"><b>idle</b> then on</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const read = r.texts.map((t) => t.visible);
+    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on']);
+    assert.equal(r.texts[0].text, 'Off');
+  } finally {
+    await browser.close();
+  }
+});
+
 test('visible text: cut on any overflow, only on its own block\'s lines, and read once where drawn twice', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
