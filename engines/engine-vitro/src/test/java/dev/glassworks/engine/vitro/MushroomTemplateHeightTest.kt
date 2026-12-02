@@ -60,4 +60,44 @@ class MushroomTemplateHeightTest {
         // 10 + 22.4 + 14.4 + 10 px (85.2 device px) less 1: 84.2, drawn 84, where whole lines gave 86.
         assertEquals(84, height("""{"type": "custom:mushroom-template-card", "vertical": true, "primary": "Kitchen", "secondary": "2 lights on"}"""))
     }
+
+    /** The card laid out [width] px wide and [minHeight] px tall at least (a grid row's height), card-mod applied. */
+    private fun laidOut(json: String, width: Int, minHeight: Int): TileCardView {
+        val cfg = LovelaceParser.parseCard(JSONObject(json))
+        val c = TileCardView(ctx(), cfg)
+        activity.setContentView(c)
+        c.applyCardMod(cfg)
+        ShadowLooper.idleMainLooper()
+        val wSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        c.measure(wSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val h = maxOf(c.measuredHeight, minHeight)
+        c.measure(wSpec, View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        c.layout(0, 0, width, h)
+        return c
+    }
+
+    private val verticalWithPadding = """{"type": "custom:mushroom-template-card", "layout": "vertical", "icon": "mdi:sofa", "primary": "Living",
+        "secondary": "Lights off", "card_mod": {"style": "ha-card { padding: 12px 10px; border: 1px solid rgba(255,255,255,0.07); }"}}"""
+    private val verticalPlain = """{"type": "custom:mushroom-template-card", "layout": "vertical", "icon": "mdi:bed", "primary": "Bedroom", "secondary": "1 of 2 on"}"""
+
+    @Test
+    fun aPaddedVerticalCardsContentSitsAtItsPadding() {
+        // Device parity run, `mushroom-template-vertical-grid` (w498, density 1.5): GeckoView puts the content's top at
+        // 1 px border + 18 padding - 1.5 margin = 17.5, drawn at 18, and the 54 px shape 15 px under it at 33. The
+        // row's margins are 0 and -1 here, which FrameLayout's centering turned into 19 and 34: the sofa a px low.
+        val card = laidOut(verticalWithPadding, 367, 0)
+        assertEquals(189, card.measuredHeight)
+        assertEquals(18, card.mushroom!!.row.top)
+        val shape = android.graphics.Rect().also { card.mushroom!!.avatar.getDrawingRect(it); card.offsetDescendantRectToMyCoords(card.mushroom!!.avatar, it) }
+        assertEquals(33, shape.top)
+    }
+
+    @Test
+    fun aVerticalCardStretchedByItsNeighborCentersItsMarginBox() {
+        // The neighbor in the grid row makes this card 189 px tall; its 153 px margin box (154 less the 1 px margin on
+        // the far side) centers at 18 px, and so does the padded card's content: the two cards' icons line up.
+        val card = laidOut(verticalPlain, 367, 189)
+        assertEquals(189, card.measuredHeight)
+        assertEquals(18, card.mushroom!!.row.top)
+    }
 }

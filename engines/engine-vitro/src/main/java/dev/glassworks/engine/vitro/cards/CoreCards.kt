@@ -609,6 +609,23 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         super.requestLayout()
     }
 
+    /**
+     * A Mushroom template card's content centered as the web centers it: its margin box (the box less `.container`'s
+     * -1 px margins, [measureCard]) in the card's padding box. [FrameLayout] centers the box and then shifts it by the
+     * top margin less the bottom margin, which at 1.5x (0 and -1) is a whole px down where the web's margin box sits
+     * exactly. A vertical card in a grid row, whose padding card-mod sets, drew its icon and info a px low (device
+     * parity run: `mushroom-template-vertical-grid`, w498 ink 15.4 %), and its centered neighbor didn't.
+     */
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        val row = mushroom?.row ?: return
+        val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (row.visibility == GONE || lp.gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return
+        val free = (bottom - top) - paddingTop - paddingBottom - row.measuredHeight - lp.topMargin - lp.bottomMargin
+        val want = paddingTop + kotlin.math.floor(free / 2f + 0.5f).toInt() + lp.topMargin
+        if (want != row.top) row.offsetTopAndBottom(want - row.top)
+    }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         mushroom?.row?.let { row ->
             // Mushroom 5's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` (template-card.ts): the

@@ -203,7 +203,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   cover, climate, vacuum, number, select or alarm card is as large as in Home Assistant. A number, select, lock,
   media player or humidifier card whose entity is off or unavailable dims its icon the way Mushroom does, and the
   arrow on a select menu is as bright as in Home Assistant. Template cards in a grid or a stack are exactly as tall
-  as Home Assistant draws them, so the cards under them no longer sit a pixel or two low.
+  as Home Assistant draws them, so the cards under them no longer sit a pixel or two low, and the icon of a padded
+  vertical template card sits where Home Assistant puts it.
 - **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
   half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
   until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
