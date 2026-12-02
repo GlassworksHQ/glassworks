@@ -4126,12 +4126,23 @@ private class EntityRowLayout(context: android.content.Context, private val endP
 
     /** The row's last shown view when it is a plain button, or a box whose shown views all are (a script's), else null. */
     private fun endButtons(): List<RowButtonText>? {
-        val end = (childCount - 1 downTo 0).map { getChildAt(it) }.firstOrNull { it.visibility != GONE } ?: return null
-        if (((end.layoutParams as? LayoutParams)?.weight ?: 0f) > 0f) return null
+        // Most rows end in something else (a slider, a dropdown, a toggle): out before anything is allocated.
+        var end: View? = null
+        for (i in childCount - 1 downTo 0) {
+            val c = getChildAt(i)
+            if (c.visibility != GONE) { end = c; break }
+        }
+        if (end == null || ((end.layoutParams as? LayoutParams)?.weight ?: 0f) > 0f) return null
         if (end is RowButtonText) return listOf(end)
         val box = end as? android.view.ViewGroup ?: return null
-        val shown = (0 until box.childCount).map { box.getChildAt(it) }.filter { it.visibility != GONE }
-        return shown.takeIf { it.isNotEmpty() && it.all { v -> v is RowButtonText } }?.map { it as RowButtonText }
+        var shown: ArrayList<RowButtonText>? = null
+        for (i in 0 until box.childCount) {
+            val c = box.getChildAt(i)
+            if (c.visibility == GONE) continue
+            if (c !is RowButtonText) return null
+            (shown ?: ArrayList<RowButtonText>(2).also { shown = it }).add(c)
+        }
+        return shown
     }
 
     /**
