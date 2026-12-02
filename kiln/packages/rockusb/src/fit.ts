@@ -200,7 +200,9 @@ const isBne = (w: number): boolean => ((w & 0xff00001f) >>> 0) === 0x54000001;
  *
  * With `autoLoader`, the Rockchip `PMU_GRF_OS_REG0` compare against `0x5242c301` ("BOOT_LOADER")
  * is found as `movz w0, #0xc301; movk w0, #0x5242, lsl #16; cmp wN, w0; b.ne ...`, and that `b.ne`
- * becomes a `nop` so a normal reset lands back in Loader.
+ * becomes a `nop` so every reset — including power cycles — lands back in Loader until stock Copy A
+ * is restored. Callers enabling `autoLoader` must preserve an untouched stock copy (e.g. Copy B /
+ * backup) and restore Copy A with verification once their Loader work completes or aborts.
  *
  * Each pattern must match exactly once; zero or more than one is an error.
  */

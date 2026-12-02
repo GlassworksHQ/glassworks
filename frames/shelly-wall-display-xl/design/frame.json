@@ -173,7 +173,7 @@
     },
     "backup": {
       "value": "automatic",
-      "detail": "Full stock boot and recovery backed up before patching"
+      "detail": "Full stock bootloader, boot, and recovery backed up before patching"
     },
     "updates": {
       "value": "ha"
