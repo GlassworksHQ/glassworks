@@ -182,8 +182,39 @@ test("an island page (Vitro's own server, no query) asks for no instant: Vitro w
   assert.ok(!injected.some((src) => /vitro-parity\/held/.test(src)));
   // The page's own Date is left as the page has it.
   assert.equal(runInContext('Date', context), Date);
-  // And it holds its animations still before every frame, as the capture's probe does on HA's page.
-  assert.ok(injected.some((src) => /iterations === Infinity/.test(src) && /requestAnimationFrame/.test(src)));
+  // And it holds its animations still, as the capture's probe does on HA's page.
+  assert.ok(injected.some((src) => /iterations === Infinity/.test(src)));
+});
+
+test("an island page stills its animations on a timer, never on animation frames", () => {
+  // A frame loop kept every island page painting every frame: on CI's emulator a screen's islands drew seconds after
+  // their pages were done, and two lock icons were captured missing (PR #1419, b120).
+  const { injected } = boot({ held: AT, pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123' });
+  const src = injected.find((s) => /iterations === Infinity/.test(s));
+  const calls = [];
+  const anim = (iterations) => ({
+    effect: { getComputedTiming: () => ({ iterations }) },
+    cancel() { calls.push(['cancel', iterations]); },
+    finish() { calls.push(['finish', iterations]); },
+  });
+  let frames = 0;
+  const timers = [];
+  const page = createContext({
+    document: {
+      getAnimations: () => [anim(Infinity), anim(1)],
+      querySelectorAll: () => [],
+    },
+    requestAnimationFrame: () => { frames++; return 0; },
+    setInterval: (fn, ms) => { timers.push([fn, ms]); return 1; },
+  });
+  runInContext(src, page);
+  assert.deepEqual(calls, [['cancel', Infinity], ['finish', 1]]);
+  assert.equal(frames, 0);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0][1], 100);
+  timers[0][0]();
+  assert.equal(calls.length, 4);
+  assert.equal(frames, 0);
 });
 
 test("HA's page holds no animation loop of its own: the capture's probe stills it", () => {

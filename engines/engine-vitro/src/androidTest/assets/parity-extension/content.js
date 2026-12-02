@@ -30,11 +30,17 @@
   // the island server for (about 100 on CI's `b120`), for seconds.
   if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
-  // animations cancelled and its others finished, again before every frame it paints (an animation a card starts again
-  // never moves on screen), as the run's web probe does on HA's page before each capture (`freeze` in
-  // tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a Bubble
-  // Card's marquee in an island was caught at another point of its loop in every screenshot, and the card was never
-  // judged. Canceled, an animation leaves its element as it stands without it, whenever that happens.
+  // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
+  // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
+  // Bubble Card's marquee in an island was caught at another point of its loop in every screenshot, and the card was
+  // never judged. Canceled, an animation leaves its element as it stands without it, whenever that happens.
+  //
+  // Every 100 ms on a timer, never on animation frames: a frame loop that walked the page's tree and its shadow roots
+  // kept every island page painting every frame, and on CI's software-drawn emulator a screen of twelve islands then
+  // drew them seconds after their pages were done (PR #1419: all pages done at 3000 ms, all drawn at 8328 ms). Two wide
+  // Mushroom lock islands were captured with their icons in the page but not yet on screen, still on two screenshots
+  // in a row. A timer asks for no frame, so a page with nothing moving paints nothing. The walk through the shadow
+  // roots stays: a few hundred elements, ten times a second, where it ran on every frame.
   if (location.pathname.includes("/__vitro/island/")) {
     inject(`(() => {
       const freeze = () => {
@@ -52,8 +58,8 @@
           }
         }
       };
-      const frame = () => { freeze(); requestAnimationFrame(frame); };
-      requestAnimationFrame(frame);
+      freeze();
+      setInterval(freeze, 100);
     })();`);
   }
   const params = new URLSearchParams(location.search);

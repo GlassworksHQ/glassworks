@@ -3881,3 +3881,31 @@ PR #1419's run on 6335496c3 failed `tile-timer` at all four widths on text alone
 
 ### What is unconfirmed
 The next device run is the first check. A fixture that rounds, rather than floors, at a whole second from the instant would still agree, because both sides stay within the same millisecond window.
+
+## Batch 6's island icons, again: the island pages' animation loop kept them painting every frame (2026-12-02)
+
+### Question
+After the island clock fix (6335496c3), `w498/x-sections-island-cardmod-light` and `w150/x-sections-island-plain-light` still failed, with 97 % ink and both lock icons missing from Vitro's islands. Run 46932897871, shard 0.
+
+### How we got here
+- **The page had its icons.** `b120/islands.json` from that shard lists both `ha-svg-icon`s in every lock island with a path, 24 × 24 and 21 × 21 boxes, visible, opacity 1, and HA's colors (`rgb(76, 175, 80)`, `rgb(20, 20, 20)`). So the page drew them and the screen didn't show them yet.
+- **Islands drew far behind their pages.** The logcat's `islands:` lines for the same shard:
+
+  | Screen | Pages done | Islands drawn |
+  |---|---|---|
+  | 12 islands | 3000 ms | 8328 ms |
+  | 12 islands | 3221 ms | 2 never drawn, captured on the empty-page rule |
+  | `b120` | 1062 ms | 1062 ms |
+
+  On green run 46891349949, pages were done and drawn together at about 250 ms.
+- **The batch's change:** `holdStill` for island pages (`edu/vitro-held-clock`) injects a `requestAnimationFrame` loop into every island page. It walks the page and its shadow roots and cancels endless animations before every frame. A page that asks for a frame on every frame keeps Gecko's refresh driver and compositor running for that page. On CI's software-drawn emulator, a screen of up to twelve island pages then competed for every frame.
+- **Why the capture missed it:** the device run waits for each island's page to be done and its crop to be the same on two screenshots in a row. An island whose last paint hasn't been composited yet is the same on both.
+- **Confidence:** the page state and the timings are **verified** from the shard's artifacts. That the frame loop is what slowed the compositing is **read** and inferred: it's the only per-frame work batch 6 added to island pages, and the run is the check.
+
+### The fix
+`parity-extension/content.js` stills an island page's animations on a 100 ms timer instead of on animation frames. A timer asks for no frame, so a page with nothing moving paints nothing. The steps are the same: walk the shadow roots, cancel endless animations, finish the rest.
+- `parity-extension.test.mjs` checks that the injected script requests no animation frame, sets one 100 ms timer, and cancels or finishes as before. It fails on the old loop.
+
+### What is unconfirmed
+- The next device run is the check.
+- An animation a card starts again can move for up to 100 ms before it's stilled. The two-screenshot wait covers that.
