@@ -7,8 +7,10 @@ evidence: verified
 
 **Status (2026-12-01): working.** Vitro's one-line texts now keep the characters GeckoView keeps before the "…"
 (`GeckoTextCut`, `GeckoCutText`, `EntityRowView`'s name). On the 64 cases where the device run's web side kept more
-characters than Vitro, 24 of the 30 one-character differences now match. The 6 left are Vitro boxes narrower than
-GeckoView's (5, Mushroom) and a title Vitro draws without HA's letter spacing (1).
+characters than Vitro, 24 of the 30 one-character differences matched after the first round; the second round fixes
+the 6 left, Vitro boxes narrower than GeckoView's (5, Mushroom) and a title Vitro drew without HA's letter spacing (1),
+ports Gecko's letter spacing into the cut, and moves 37 more one-line texts onto it
+([second round](#second-round-the-six-left-letter-spacing-and-the-rest-of-vitros-one-line-texts-2026-12-01)).
 
 Device: Android emulator, API 29 `default` x86_64 (the CI image), the device run's canvas at density 1.5, GeckoView
 159. Tools: `tools/vitro-parity/device.mjs` with #1382's probe, and `DeviceParityReportTest`.
@@ -148,11 +150,20 @@ Two causes (**read**, Mushroom v5.3.0, the pin in `tools/vitro-parity/cards.json
    107.5 − 30 = 77.5 for the text alone (`.content { padding: 0 10px }`), 107.5 − 24 = 83.5 for a vertical card
    (`padding: 10px 8px`).
 
-The fix: `TileCardView` places a Mushroom card's container as the tile's (`tileContainer`, `measureCard`), which makes
-the entity card's box 127; and its info lines take GeckoView's exact box (`exactInfoBoxes`): the card's exact width
-(`GridCardLayout.exactWidth`: a grid card's track, 106.5) less the border drawn, plus the variable on each side, less
-what Vitro's container leaves out. The layout stays in whole px; only the cut uses the fraction, as `GlanceGrid` does.
-`MushroomInfoBoxTest` checks 127, 77.5 and 83.5.
+The fix: `TileCardView`'s Mushroom info lines take GeckoView's box for their cut (`exactInfoBoxes`): the card's exact
+width (`GridCardLayout.exactWidth`: a grid card's track, 106.5), less its padding (a card-mod `padding` on ha-card) and
+the border GeckoView draws, plus the variable on each side, less what Vitro's container leaves out. The layout stays
+as it was; only the cut uses the box, as `GlanceGrid` does. `MushroomInfoBoxTest` checks 127, 77.5 and 83.5.
+
+Two things the first try got wrong (**verified**, 2026-12-01):
+
+- **Laying the container out past the border, as `MushroomShellCardView` does,** gave the entity card its 127 px, but
+  a content-sized stack of these cards then ends 0.67 CSS px shorter than HA's, and the host harness's
+  `s1/d-mushroom-dense` went past its 2 px bounds gate (2.7 px; 2.0 without it). Keeping the layout and moving only
+  the cut's box fixes the five cases without it.
+- **The card's own padding.** `mushroom-template-picture` (card-mod `padding: 8px 14px`) and the first card of
+  `mushroom-template-vertical-grid` (`padding: 12px 10px`) showed their whole text clipped ("Water th", "Living"),
+  where GeckoView cuts "Water t…" and "Livi…": the box counted the padding as the container's. It's taken off now.
 
 ### (c) The entities card's title
 
@@ -181,9 +192,79 @@ spacing ([vitro-device-typesetting.md](vitro-device-typesetting.md#ligatures-und
 So something GeckoView on Android does differently decides it, and that isn't found yet. Turning ligatures off for
 every Vitro text would be a guess that changes every "fi" and "ffi" on every card: not done (**untested**).
 
+### The rest of Vitro's one-line texts
+
+Every `maxLines = 1`, `TruncateAt.END`, `setSingleLine` and `TextUtils.ellipsize` left in `engines/engine-vitro/src/main`
+(about 75 sites) was matched to the HA or HACS element it draws and that element's CSS (**read**: frontend 20261125.1,
+Mushroom v5.3.0, Bubble Card v3.4.3, mini-graph-card v0.13.0, mini-media-player v1.16.12, modern-circular-gauge
+v0.15.0, the pins in `cards.json`). A text moves to `GeckoCutText` only where HA's element is `white-space: nowrap;
+overflow: hidden; text-overflow: ellipsis`.
+
+| Vitro view | HA element and CSS | Sites |
+|---|---|---|
+| Tile and Mushroom info, vertical too (`TileCardView`, `MushroomShellCardView`) | `ha-tile-info` spans (ha-tile-info.ts:130-138); `mushroom-state-info` (state-info.ts:43-61) | 4 |
+| Entities card title | `.card-header .name` (hui-entities-card.ts:288-294), with ha-card's `-0.012em` | 1 |
+| Tile select feature's value; More Info's mode and preset pills | `ha-control-select-menu` `.content p` (ha-control-select-menu.ts:216-223) | 2 |
+| Heading card title | `.content .heading` (hui-heading-card.ts:238-249) | 1 |
+| Entity card name, value and unit | `.name`, `.info > *` (hui-entity-card.ts:354-362, 378-382) | 3 |
+| Area card's info | `ha-tile-info` | 2 |
+| Alarm panel's state chip; history graph's "+N" chip | `ha-assist-chip` `.label` (ha-chip-base.ts:403-407) | 2 |
+| Picture elements' state badge value | `ha-label-badge` `.value` in a `nowrap` badge (ha-label-badge.ts:67, 76-80) | 1 |
+| Picture elements' service button; entity rows' plain buttons | `ha-button` `.label` (ha-button.ts:289-292) in a `nowrap` button | 2 |
+| Entity rows' select value | `ha-combo-box-item` headline (ha-combo-box-item.ts:167-190) | 1 |
+| Gauge, thermostat and humidifier titles | `.title` (hui-gauge-card.ts:384-394, hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226) | 2 |
+| Weather condition and name | `.name, .state` (hui-weather-forecast-card.ts:854-859) | 2 |
+| Media control title and description | `.media-info` (hui-media-control-card.ts:804-808), `hui-marquee` | 2 |
+| Toggle group, shortcut, alert, statistic (`smallText`) | `ha-tile-info`; hui-statistic-card.ts:454-462, 477-481 | 5 |
+| Error card title | `.title` (hui-error-card.ts:117-121) | 1 |
+| More Info's state rows' time | state-info `.time-ago` (state-info.ts:121-128) | 2 |
+| Bubble Card separator name | `h4.bubble-name` (separator/styles.css:16-23) | 1 |
+| mini-graph-card legend | `span.ellipsis` (style.js:390-394) | 1 |
+| mini-media-player name | `.entity__info__name` (style.ts:306-311) | 1 |
+| modern-circular-gauge name | `.name` (modern-circular-gauge.ts:1594-1600) | 1 |
+
+37 views in 20 families. Left on Android's cut, and why:
+
+- **Clipped with no marker** (`nowrap; overflow: hidden` and no `text-overflow`, or the ellipsis on a parent while the
+  text sits in a nested block): the calendar's month events (FullCalendar's classic theme), the todo list's summary,
+  the picture entity card's footer with name and state ("Bedroom Strip Acc" in GeckoView, "Bedroom Strip…" in Vitro),
+  the More Info dialog's header title. `GeckoCutText` only clips where no letter fits before the "…"; a plain clip
+  mode is still to come.
+- **The entities card's own control rows** (`EntityRowLayout`): their name is `.info`'s ellipsis, but the row runs its
+  own squeeze (the name drawn into `.info`'s padding box), which would fight `GeckoCutText`'s.
+- **button-card**: its texts follow the card's styles, which can turn wrapping on and off with the state; a view
+  showing Gecko's cut doesn't go back to wrapping on its own yet.
+- **Text HA doesn't cut by CSS**: wrapping titles (calendar, alarm panel, iframe, stacks, section rows), `-webkit-line-clamp`
+  (todo descriptions, tile feature options), visible overflow (heading badges, picture elements' labels, bar card's
+  value), JS marquees (Bubble Card's scrolling names), fields.
+
+### The device run (2026-12-01, verified)
+
+The same emulator (API 29 `default` x86_64, read-only AVD, its own adb server with USB and mDNS off), with the six
+cases above, the Mushroom cards the tile draws, and every case of a switched card type that `device-known.json` held
+a `text-cut` for: 94 case patterns, 18 screens in 644 s.
+
+```
+$ node tools/vitro-parity/device.mjs --apk <androidTest.apk> --cases-file cases-final.txt --out run-final
+$ ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=run-final
+2 regression, 69 open, 4 unsettled, 351 match
+```
+
+- The six cases match: `w150/m-mushroom-entity-sensor-long-name`, `mushroom-entity`, `mushroom-entity-not-found`,
+  `mushroom-template-empty-parts`, `mushroom-template-vertical-grid` and `s-entities-title-living-room`.
+- 62 text checks on 51 card widths pass and leave `device-known.json` (19 entries go whole). Text is exact, so one run
+  is enough for them. Other checks that pass in this run (ink, region, shape, size, weight) stay for #1378's prune
+  over two full runs. Two `text-cut` entries stay too (`w150/tile-light`, `w150/x-sections-tile-cardmod-dark`): the
+  emulator's "Viewing full screen" notice covered them in this run, so its other checks there aren't evidence.
+- The two regressions (`w672/entities` weight on "Closed", `w672/m-tile-sensor-long-name` weight) are that same
+  system notice, drawn over the top right of the screen on both sides; the unsettled ones are a clock minute and the
+  media control's artwork.
+- Host side (WSL, CI's image): `:engine-vitro:testDebugUnitTest` and the host parity harness pass.
+
 ## Open questions
 
 - Why GeckoView on Android draws Roboto's "ffi" apart with no letter spacing, where desktop Firefox ligates it (above).
+- A no-marker clip in `GeckoCutText`, for the clipped texts above.
 - Multi-line wrapping (`-webkit-line-clamp`, `white-space: normal`) still uses Android's rules.
 - Other fractional boxes: a horizontal stack's `flex: 1 1 0` cards are fractions of a px too; only the grid card's
   track reaches its cards' cut so far.
