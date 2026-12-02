@@ -600,6 +600,51 @@ place HA's cards meet it. Vitro draws the end state, as HA means it to look, and
 (maintainer). Upstream: Mozilla (style invalidation), with Web Awesome as a possible workaround
 (`[part~=base]:has(input:disabled)` without `:host`, which Gecko invalidates). Not filed from here.
 
+### The first full device run after the batch merge (2026-12-01)
+
+**Question.** exp/vitro's push run 46804049500 (the 23-pull-request batch, c591f900a..68b4b516f) failed 10 of 12
+shards with 59 regressions, 56 of them `t-*` card-widths. Was the batch's merge breaking transitions, or were these
+differences there before?
+
+**How we got here.** Every regression was held against #1355's own device runs on its branch, before the other 22
+pull requests (46688785054 at 9711683f9, and 46769957022), read from the shards' `report.json`: 35 of the 56 card-widths
+failed there with the same numbers (the humidifier's ink 93.0/96.9/96.7%, the row button's 18.6-19.7%, the
+mushroom chips' 81%, the picture glance's SSIM 0.06-0.29, the logbook's added-to-removed 31.8-32.4%, the thermostat,
+the calendar and the media control). The other 21 sat in shards those runs cancelled, so they were never judged
+before. Shard 7's 40 unsettled cards are Bubble Card screens that were as unsettled there (36). So the batch broke no
+transition; #1355's first device run through the changes was never seen whole, and its leftovers merged with it.
+
+The common cause came from the strips. Every failing screen holds `removed-to-added` cases, and the cards whose HA
+keeps what it drew before a change (a logbook's dots, a button row's layout) showed Vitro's fresh look in *both*
+directions: `t-row-button-removed-to-added` grew the icon HA's row never gets, `-added-to-removed` lost the one HA
+keeps; `t-logbook-removed-to-added` gained dots, `-added-to-removed` lost them. Something drew the whole screen fresh
+after the change. It was `VitroView.rebuildWhenStatesLand`: a build notes every entity it reads without a state as a
+guess ("its states hadn't landed") and builds the whole view again when one lands. An entity HA has said it doesn't
+have counted as a guess too, so on a transition screen the first `removed-to-added` entity to come back rebuilt every
+card on it. On a panel, the same happened to a whole view whenever an entity it names was created.
+
+| Cases | Verdict | Done |
+|---|---|---|
+| `t-logbook-*`, `t-row-button-*`, `t-mushroom-chips-added-to-removed` (part), `t-picture-glance-added-to-removed` | **Vitro: the view rebuilt fresh** (above) | Fixed: an entity HA says it doesn't have isn't a guess (`VitroView.stateForBuild`, `CardModAndOverlayTest`); its arrival updates the cards in place, as a hass update does |
+| `t-mushroom-chips-added-to-removed` (every width, ink 81%) | **Vitro.** Mushroom's entity chip renders `nothing` without its entity, but the element stays a flex item, so the row's 8 px gap still falls after it and the next chip starts 8 px in (GeckoView and the Chromium reference alike). Vitro took the chip out of the row | Fixed: a missing chip is a 0 x 0 item that keeps its gap (`TransitionUpdatesTest`) |
+| `t-logbook-removed-to-added` text ("off" against "Off") | **Both.** Without a state object HA writes the raw state (`computeLogbookValue`: `stateObj ? localizeStateMessage(...) : item.state`) and draws it "Off" with `.primary-text:first-letter { text-transform: capitalize }`; the probe read the DOM's "off", and Vitro wrote HA's words for the state | Fixed: the probe reads a `::first-letter` text-transform (`devicepage.e2e.test.mjs`); the logbook writes the raw state for an entity HA doesn't have, and draws its rows again once HA has answered for each row's entity (`LogbookCardTest`) |
+| `t-glance-added-to-removed` at 324 (150 borderline) | **Vitro.** CSS start-aligns a line too wide for its box before the ellipsis cuts it; `GlanceLine` centered the cut text, about 6 device px right of HA's | Fixed: start-aligned when it doesn't fit (`GlanceCardTest`) |
+| `t-grid-added-to-removed` at 150 | **Vitro.** hui-error-card's `.header` (16 px padding, no `overflow`) lets the 24 px icon run into its right padding in a 44 px cell; Vitro's `LinearLayout` clipped it at its padding | Fixed: `clipToPadding = false` in `errorCardContent` |
+| `t-thermostat-removed-to-added`, `t-humidifier-removed-to-added` at 324-672 | **HA's own bug, in every browser.** `hui-thermostat-card.ts` (frontend 20261125.1, lines 29-35, 137-139) and `hui-humidifier-card.ts` (28-33, 138-139) size the dial from a `ResizeController` on the host that reads `.container`'s `clientHeight`. While the entity is missing the card is `hui-warning`, with no `.container`; when it comes back the host keeps its size, the observer never fires, and the dial has no `max-width` (the Chromium references show it too). Vitro draws the dial as a fresh render does | Known (`ink`, `region`, `shape`), pending the maintainer's call on copying it |
+| `t-todo-list-{available-to-unavailable,unavailable-to-available}` at 324-672 | The shopping list's Gecko `:has()` quirk (above): `hui-shopping-list-card` is the to-do card | Known, as the shopping list's |
+| `t-todo-list-*` at 150, `t-calendar-*` at 672, `t-layout-*` at 150, `t-media-control-*` at 324 | Static: the same checks and numbers as `s-todo-list-base`, `s-calendar-base`, `s-layout-base` and `s-media-control-base` at those widths | Known, with the static case's checks |
+| `t-media-control-available-to-unavailable` at 324 | The media control family's 324 px layout (shape 0.04, as every `m-media-control-*` there), plus its more-info button 4 CSS px left of HA's while unavailable (no static unavailable case to hold it against) | Known, the family's |
+| `t-alert-added-to-removed` and `t-light-available-to-unavailable` at 150; `s-markdown-text_only-true` and `x-sections-island-cardmod-dark` at 150 | **Not these cards.** HA's neighbour overflows into the crop (the alarm panel's "Disarmed" chip, the layout card at 150, a sections glass tile); the four matched where their screen held other neighbours | Not listed: the neighbours' own known differences |
+| `t-row-entity-sensor-available-to-unavailable` at 150 | Pixel-identical (ink 0.0%, SSIM 1.00); the probe reads "Unavaila", cut at an ancestor's box the text visibly draws past, and Vitro's dump "Unavailable" | Not listed: a probe reading to look into |
+| `sensor-graph-quiet` at 672 | The line a few px off along the time axis on one width only; matched in the run before | Not listed: looks like timing |
+
+**Result.** One common cause, older than the batch: the whole-view rebuild an entity's arrival set off. Five Vitro
+fixes, one probe fix, known entries for HA's dial bug, the to-do list's quirk and the static twins, and six
+single-width cases left visible. The batch's hand-merged spots (CssLineText, PictureFooterBoth, the calendar clip,
+`awaitReady`, `VitroDump`) play no part. Confidence: causes **read** (HA's source at the lines above, the shards'
+dumps and strips, #1355's runs); fixes **verified** by the unit tests named; their effect on the device run
+**untested** until CI's next run.
+
 ### How to reproduce
 
 ```sh
