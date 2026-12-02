@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.cards.CssMinContent
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardView.GridItem
 import dev.glassworks.engine.vitro.cards.LayoutCardView.Track
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -165,5 +166,14 @@ class LayoutCardMinContentTest {
         val (_, cards) = layoutCard("minmax(0, 1fr) minmax(0, 1fr)", 150, 220, 0)
         assertTrue(cards.none { (it as MinCard).asked })
         assertEquals(cards[0].width, cards[1].width)
+    }
+
+    @Test fun anIslandMeasuresItsMinContentAgainWhenAFontArrives() {
+        // Device run 46832386994: a Mushroom lock card in a Glass theme (Inter) reported its min-content before Inter loaded,
+        // Roboto's 7 css px narrower, and never again, so its `1fr` column came out narrower than HA's (x-layout-card-island-*-glass).
+        val html = WebIslandCardView.buildIslandHtml(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-lock-card", "entity": "lock.front_door"}""")))
+        assertTrue("on every batch of fonts that finishes", html.contains("document.fonts.addEventListener('loadingdone', fontsMoved)"))
+        assertTrue("and for those already loading", html.contains("document.fonts.ready.then(fontsMoved)"))
+        assertTrue("the forced report", html.contains("if (resizeNow) resizeNow(true)"))
     }
 }

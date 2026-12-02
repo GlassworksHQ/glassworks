@@ -268,6 +268,46 @@ class EntityRowViewTest {
         }
     }
 
+    /**
+     * The switch's pixels as GeckoView draws ha-switch at 1.5 (device run 46832386994, `d-masonry-home`, dark, on; the
+     * track's top-left corner is (0, 0), the strip's column 3 and row 158): the border is one device px (floored from
+     * 1.5), the thumb is 21 px across snapped to whole px (columns 32 to 52, rows 5 to 25), and `--ha-box-shadow-s`
+     * darkens the track's green channel (46) to 22, 28 and 35 in the three rows under the thumb and 41, 44 and 45 in
+     * the three above it. A centered circle and a 1.5 px border blended half a pixel into the next column and row.
+     */
+    @Test
+    fun theSwitchSitsOnWholePixelsAsGeckoDrawsIt() {
+        dark = true
+        val sw = HaSwitchView(ctx())
+        sw.setOn(true)
+        idle()
+        sw.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        sw.layout(0, 0, sw.measuredWidth, sw.measuredHeight)
+        assertEquals("a 38 x 20 css px track at 1.5", 57 to 30, sw.width to sw.height)
+        val bmp = Bitmap.createBitmap(sw.width, sw.height, Bitmap.Config.ARGB_8888)
+        sw.draw(Canvas(bmp))
+        fun rgb(x: Int, y: Int) = bmp.getPixel(x, y) and 0xFFFFFF
+        fun channel(x: Int, y: Int, shift: Int) = (bmp.getPixel(x, y) shr shift) and 0xFF
+        // The border: one solid row (the web's 158 is (0, 154, 199)), then the track's own fill.
+        assertEquals("the border row", 0x009AC7, rgb(20, 0))
+        assertEquals("the track under it", 0x002E3E, rgb(20, 1))
+        assertEquals("the border's far row", 0x009AC7, rgb(20, 29))
+        // The thumb's whole-pixel columns and rows: its edge pixels are the thumb's own color, the pixels beside them are not.
+        assertTrue("the thumb's first column", channel(32, 15, 0) >= 0xF0 && channel(32, 15, 8) >= 0xBE)
+        assertTrue("not a half-blended column before it: ${rgb(31, 15).toString(16)}", channel(31, 15, 0) < 0x50)
+        assertTrue("the thumb's last column", channel(52, 15, 0) >= 0xF0)
+        assertTrue("not a half-blended column after it", channel(53, 15, 0) < 0x50)
+        assertTrue("the thumb's first row", channel(42, 5, 0) >= 0xF0)
+        assertTrue("not a half-blended row above it", channel(42, 4, 0) < 0x50)
+        assertTrue("the thumb's last row", channel(42, 25, 0) >= 0xF0)
+        // The shadow rows (green channel): web 22, 28, 35 below the thumb and 41, 44, 45 above it, within 2.
+        val column = (0..29).map { channel(42, it, 8) }
+        val below = (26..28).map { channel(42, it, 8) }
+        val above = listOf(2, 3, 4).map { channel(42, it, 8) }
+        for ((i, want) in listOf(22, 28, 35).withIndex()) assertEquals("below the thumb, row ${26 + i}: $below, the column $column", want.toDouble(), below[i].toDouble(), 2.0)
+        for ((i, want) in listOf(45, 44, 41).withIndex()) assertEquals("above the thumb, row ${2 + i}: $above", want.toDouble(), above[i].toDouble(), 2.0)
+    }
+
     @Test
     fun otherScriptsDrawAsTheirViewsDid() {
         put("sensor.cjk", "开", "friendly_name" to "客厅温度传感器")

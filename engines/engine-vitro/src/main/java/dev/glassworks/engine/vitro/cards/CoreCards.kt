@@ -72,6 +72,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -3321,10 +3322,15 @@ internal class HaColorTempBarView(
  */
 internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = ctx.dp * 1f
-    }
+    /**
+     * The track's 1 css px border, which Gecko floors to whole device px (1 at 1.5): a crisp 1 px ring, not the 1.5 px
+     * one that blends into the next row (device run, d-masonry-home: web 158 and 187 solid, Vitro 158 and half of 159).
+     * Painted as a filled ring: a stroke of 1 px is a hairline to Skia, which leaves a tenth of it in the next row.
+     */
+    private val borderPx = kotlin.math.floor(ctx.dp).coerceAtLeast(1f)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val ring = android.graphics.Path()
+    private val innerRect = RectF()
     private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
     private var on = false
@@ -3390,30 +3396,42 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         fill.color = HaMotion.lerpColor(c.offTrack, c.onTrack, p)
         stroke.color = HaMotion.lerpColor(c.offBorder, c.onBorder, p)
         thumb.color = HaMotion.lerpColor(c.offThumb, c.onThumb, p)
-        val half = stroke.strokeWidth / 2f
-        rect.set(half, half, w - half, h - half)
-        val radius = rect.height() / 2f
+        // `background-clip: border-box`: the fill runs under the border, which is the ring between the two rounded rects.
+        rect.set(0f, 0f, w, h)
+        val radius = h / 2f
         canvas.drawRoundRect(rect, radius, radius, fill)
-        canvas.drawRoundRect(rect, radius, radius, stroke)
+        innerRect.set(borderPx, borderPx, w - borderPx, h - borderPx)
+        ring.rewind()
+        ring.fillType = android.graphics.Path.FillType.EVEN_ODD
+        ring.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
+        ring.addRoundRect(innerRect, radius - borderPx, radius - borderPx, android.graphics.Path.Direction.CW)
+        canvas.drawPath(ring, stroke)
         val thumbR = ctx.dp * 7f
-        val cx = HaMotion.lerp(h / 2f, w - h / 2f, p)
-        val cy = h / 2f
+        // The thumb's box, which Gecko snaps to whole device px as it settles (half up: 4.5 to 5, 31.5 to 32 at 1.5), so
+        // its edge is crisp where a centered circle blends half a pixel into the next row and column. Mid-slide it
+        // moves by fractions, as the transform it animates does.
+        val room = (h - 2f * thumbR) / 2f
+        val left = HaMotion.lerp(room, w - room - 2f * thumbR, p)
+        val top = room
+        val snapped = p <= 0f || p >= 1f
+        val cx = (if (snapped) floor(left + 0.5f) else left) + thumbR
+        val cy = (if (snapped) floor(top + 0.5f) else top) + thumbR
         // `--ha-box-shadow-s`: `0 1px 2px` and `0 1px 3px` of black (0.4 and 0.5 dark, 0.08 and 0.12 light) under the
-        // thumb. CSS blurs each with a Gaussian of half its length; a radial fade over the same span draws it on every
-        // canvas (a blur mask filter isn't drawn by Android 8's hardware canvas).
+        // thumb, each a disc blurred by a Gaussian of half its blur length: at distance d from the disc's center the
+        // shadow's alpha is `alpha x Phi((R - d) / sigma)` (the normal distribution's CDF). That is a radial gradient
+        // with a stop every half sigma, which draws on every canvas (a blur mask filter isn't drawn by Android 8's
+        // hardware canvas). Checked against the device run's strip (2026-12-02): below the thumb the track's green
+        // channel 46 reads 22, 28 and 35 in the three rows under it, and the model gives 21, 28 and 35.
         for ((i, layer) in (if (dark) SHADOW_DARK else SHADOW_LIGHT).withIndex()) {
             val (blur, alpha) = layer
             val sigma = blur / 2f * ctx.dp
-            val outer = thumbR + 2f * sigma
+            val outer = thumbR + SHADOW_SIGMAS * sigma
             val key = cx * 31f + cy * 7f + (if (dark) 0.5f else 0f)
             if (shadowKeys[i] != key) {
                 shadowKeys[i] = key
-                val color = android.graphics.Color.argb((alpha * 255).roundToInt(), 0, 0, 0)
+                val (colors, positions) = shadowStops(thumbR, sigma, alpha)
                 shadows[i].shader = android.graphics.RadialGradient(
-                    cx, cy + ctx.dp, outer,
-                    intArrayOf(color, color, android.graphics.Color.TRANSPARENT),
-                    floatArrayOf(0f, ((thumbR - sigma) / outer).coerceIn(0f, 1f), 1f),
-                    android.graphics.Shader.TileMode.CLAMP,
+                    cx, cy + ctx.dp, outer, colors, positions, android.graphics.Shader.TileMode.CLAMP,
                 )
             }
             canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
@@ -3470,6 +3488,48 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         val SHADOW_LIGHT = listOf(2f to 0.08f, 3f to 0.12f)
         const val SLIDE_MS = 180L
         const val DISABLED_OPACITY = 0.3f
+
+        /** A blurred shadow is drawn out to this many standard deviations past the thumb's edge (the tail beyond is 0.1%). */
+        const val SHADOW_SIGMAS = 3f
+
+        /**
+         * The radial gradient of a disc of radius [radius] blurred by a Gaussian of [sigma] (both px) at [alpha]: a stop
+         * every half sigma from 3 sigma inside the edge to 3 sigma outside it, each `alpha x Phi((radius - d) / sigma)`.
+         * The colors are black with that alpha, the positions shares of the gradient's outer radius
+         * (`radius + SHADOW_SIGMAS x sigma`). Where the inside would reach the center, the first stop is the center.
+         */
+        internal fun shadowStops(radius: Float, sigma: Float, alpha: Float): Pair<IntArray, FloatArray> {
+            val outer = radius + SHADOW_SIGMAS * sigma
+            val colors = ArrayList<Int>()
+            val positions = ArrayList<Float>()
+            var t = -SHADOW_SIGMAS
+            while (t <= SHADOW_SIGMAS + 1e-4f) {
+                val d = radius + t * sigma
+                if (d >= 0f) {
+                    val share = (d / outer).coerceIn(0f, 1f)
+                    // The first stop sits at the center when the blur reaches it, with the alpha it has there.
+                    if (positions.isEmpty() && share > 0f) { colors += alphaBlack(alpha * normalCdf(-t)); positions += 0f }
+                    colors += alphaBlack(alpha * normalCdf(-t))
+                    positions += share
+                }
+                t += 0.5f
+            }
+            // The last stop is exactly the outer edge, fully clear.
+            colors[colors.size - 1] = android.graphics.Color.TRANSPARENT
+            positions[positions.size - 1] = 1f
+            return colors.toIntArray() to positions.toFloatArray()
+        }
+
+        private fun alphaBlack(a: Float): Int = android.graphics.Color.argb((a * 255f).roundToInt().coerceIn(0, 255), 0, 0, 0)
+
+        /** The standard normal distribution's CDF (Abramowitz and Stegun 7.1.26, error under 1.5e-7). */
+        internal fun normalCdf(z: Float): Float {
+            val x = abs(z) / 1.4142135f
+            val t = 1f / (1f + 0.3275911f * x)
+            val poly = ((((1.061405429f * t - 1.453152027f) * t) + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f
+            val erf = 1f - poly * t * kotlin.math.exp(-x * x)
+            return if (z >= 0f) 0.5f * (1f + erf) else 0.5f * (1f - erf)
+        }
     }
 }
 

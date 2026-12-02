@@ -141,11 +141,11 @@ object VitroDump {
      * EntityRowView.squeezes) shows its first letters, the last of them clipped. Whitespace collapses as HTML's does,
      * so both sides' strings compare as they read.
      */
-    private fun run(d: Drawn, slotIndex: Int, density: Float): JSONObject? {
+    private fun run(d: Drawn, slot: View, slotIndex: Int, density: Float): JSONObject? {
         val layout = d.layout ?: return null
         val text = layout.text ?: d.text
-        val clip = Rect()
-        if (!d.view.getGlobalVisibleRect(clip)) return null
+        // Up to the card and no further, as the web probe reads it: the window's edge isn't a clip there (SlotClip).
+        val clip = SlotClip.visibleRect(d.view, slot) ?: return null
         val at = screen(d.view)
         if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
@@ -272,7 +272,7 @@ object VitroDump {
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
                     .put("type", v.javaClass.simpleName).put("section", section).put("island", island).put("islandIds", islandIds)
                     .apply { columns[v]?.let { put("column", it) } })
-                val runs = drawnTexts(v).mapNotNull { d -> run(d, i, density)?.let { d.view to it } }
+                val runs = drawnTexts(v).mapNotNull { d -> run(d, v, i, density)?.let { d.view to it } }
                 val under = covered(runs)
                 runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
