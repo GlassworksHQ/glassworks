@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,6 +44,104 @@ class ParityGatesTest {
         val heavier = ParityGates.inkProfile(bars(40, 10, 5, 15, y0 = 1, y1 = 9), 40, 10, intArrayOf(0, 0, 40, 10))!!
         assertTrue(heavier.weight > thin.weight)
         assertNull(ParityGates.inkProfile(bars(40, 10, 5, 15), 40, 10, intArrayOf(50, 0, 10, 10)))
+    }
+
+    /** [bars] with [ink] for the bars and [ground] around them, and one column of [fringe] on each side of them. */
+    private fun greyBars(ink: Int, ground: Int, fringe: Int, w: Int = 40, h: Int = 10, x0: Int = 5, x1: Int = 15) =
+        IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y !in 2 until h - 2 -> ground
+                x in x0 until x1 -> ink
+                x == x0 - 1 || x == x1 -> fringe
+                else -> ground
+            }
+        }
+
+    private fun grey(v: Int) = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+
+    @Test
+    fun faintTextIsWeighedAsPlainTextIs() {
+        val box = intArrayOf(0, 0, 40, 10)
+        // HA's dark card (#1c1c1c) under white text and under a disabled label (#5e5e5e), each with a fringe column at
+        // 35% of the way to its ink: ink for both, so the two weigh the same and are as wide. (A fixed 12% cut kept the
+        // white text's fringe, at 31% contrast, and dropped the label's, at 9%.)
+        val plain = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) * 35 / 100)), 40, 10, box)!!
+        val faint = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) * 35 / 100)), 40, 10, box)!!
+        assertEquals(plain.width, faint.width)
+        assertEquals(plain.weight, faint.weight, 0.01)
+        // A fringe at 10% of the way to its ink is fringe for both.
+        val plainSoft = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) / 10)), 40, 10, box)!!
+        val faintSoft = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) / 10)), 40, 10, box)!!
+        assertEquals(10, plainSoft.width)
+        assertEquals(10, faintSoft.width)
+        // A box over the bare card holds no ink.
+        assertEquals(0, ParityGates.inkProfile(IntArray(400) { grey(0x1c) }, 40, 10, box)!!.width)
+        // The same with each run's text color, as the device dumps give it.
+        val plainC = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) * 35 / 100)), 40, 10, box, grey(0xff))!!
+        val faintC = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) * 35 / 100)), 40, 10, box, grey(0x5e))!!
+        assertEquals(plainC.width, faintC.width)
+        assertEquals(plainC.weight, faintC.weight, 0.01)
+        assertEquals(plain.weight, plainC.weight, 0.01)
+        assertEquals(10, ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) / 10)), 40, 10, box, grey(0x5e))!!.width)
+        assertEquals(0, ParityGates.inkProfile(IntArray(400) { grey(0x1c) }, 40, 10, box, grey(0x5e))!!.width)
+    }
+
+    private fun rgb(r: Int, g: Int, b: Int) = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+
+    /**
+     * A light grey label (#e1e1e1) over a picture: the picture's white (#f1f3f8) around and under the glyphs (bars on
+     * columns 10 until 20, a fringe column at 35% on each side) and [image] on the box's first [imageCols] columns, with
+     * a column blended half into the white after it.
+     */
+    private fun labelOverImage(image: Int, imageCols: Int, w: Int = 40, h: Int = 12): IntArray {
+        val ground = rgb(0xf1, 0xf3, 0xf8); val ink = grey(0xe1)
+        fun mix(a: Int, b: Int, t: Double) = rgb(
+            ((a shr 16 and 0xff) + ((b shr 16 and 0xff) - (a shr 16 and 0xff)) * t).toInt(),
+            ((a shr 8 and 0xff) + ((b shr 8 and 0xff) - (a shr 8 and 0xff)) * t).toInt(),
+            ((a and 0xff) + ((b and 0xff) - (a and 0xff)) * t).toInt(),
+        )
+        return IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                x < imageCols -> image
+                x == imageCols -> mix(ground, image, 0.5)
+                y !in 2 until h - 2 -> ground
+                x in 10 until 20 -> ink
+                x == 9 || x == 20 -> mix(ground, ink, 0.35)
+                else -> ground
+            }
+        }
+    }
+
+    @Test
+    fun textOverAnImageIsWeighedByItsOwnStrokes() {
+        // A picture-elements card's "74%" over its picture: the two engines' boxes sit a pixel or two apart, so one
+        // holds more of the picture's blue than the other. The blue is no blend of the label into its background (it
+        // points another way from the white than the label's grey does), so with the label's color both sides weigh
+        // the label alone: the same weight, and the width of its strokes.
+        val box = intArrayOf(0, 0, 40, 12)
+        val label = grey(0xe1)
+        val blue = rgb(0x1d, 0xbc, 0xf0)
+        val a = ParityGates.inkProfile(labelOverImage(blue, 6), 40, 12, box, label)!!
+        val b = ParityGates.inkProfile(labelOverImage(blue, 4), 40, 12, box, label)!!
+        assertEquals(12, a.width)
+        assertEquals(12, b.width)
+        assertEquals(a.weight, b.weight, 1e-9)
+        // It weighs what the label over the bare white does.
+        val bare = ParityGates.inkProfile(labelOverImage(blue, -1), 40, 12, box, label)!!
+        assertEquals(bare.weight, a.weight, 1e-9)
+        // Without the color the blue sets the peak and is weighed as ink: the two sides differ past the weight gate,
+        // which is what a picture-elements label at 324 px did on the device.
+        val na = ParityGates.inkProfile(labelOverImage(blue, 6), 40, 12, box)!!
+        val nb = ParityGates.inkProfile(labelOverImage(blue, 4), 40, 12, box)!!
+        assertTrue(abs(nb.weight / na.weight - 1) > ParityGates.MAX_WEIGHT)
+        // A grey picture points the label's way, but far past the label's own contrast: not the label's ink either.
+        val darkGrey = grey(0x80)
+        val ga = ParityGates.inkProfile(labelOverImage(darkGrey, 6), 40, 12, box, label)!!
+        val gb = ParityGates.inkProfile(labelOverImage(darkGrey, 4), 40, 12, box, label)!!
+        assertEquals(12, ga.width)
+        assertEquals(ga.weight, gb.weight, 1e-9)
     }
 
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
