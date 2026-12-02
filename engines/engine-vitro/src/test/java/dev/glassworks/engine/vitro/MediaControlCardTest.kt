@@ -291,6 +291,61 @@ class MediaControlCardTest {
         assertEquals((12 * dp).toInt(), leftIn(name.parent as View) - leftIn(play))
     }
 
+    /**
+     * A 150 px card's name on two 22.4 px lines (33.6 device px at 1.5x), as GeckoView sets them: each line's top
+     * unrounded and its baseline snapped, 23.8 px under it (14 px Roboto's 20 + 6 rounded out, the rest split). The
+     * device run (2026-12-02, `media-control` at w150) has HA's baselines on canvas rows 1971 and 2004 from a first line
+     * at 1947: 24 and 57 px down, the block 67 px tall. Rounding the second line's top (34) before adding the split (24)
+     * put its text a row under HA's, and the card a px taller.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun aWrappedNamesSecondLineSitsWhereGeckoViewSnapsIt() {
+        val c = card(player("idle", 8321599, mapOf("friendly_name" to "Living Room Speaker", "media_content_type" to "music")))
+        measureAt(c, 150)
+        assertEquals(1.5f, activity.resources.displayMetrics.density)
+        val name = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Living Room Speaker" }
+        assertEquals(2, name.lineCount)
+        assertEquals(24, name.layout.getLineBaseline(0))
+        assertEquals(57, name.layout.getLineBaseline(1))
+        assertEquals(67, name.height)
+        // A 1 px border, 24 px of padding, the name, 24 px over the controls' 84 px row, no padding under it, the border:
+        // HA's 201.2 px card, which GeckoView ends on the canvas's whole px (2123 from 1922).
+        assertEquals(1 + 24 + 67 + 24 + 84 + 1, c.measuredHeight)
+    }
+
+    /**
+     * A narrow card (300 to 350 px) at 1.5x, as the device run drew HA's (2026-12-02, `media-control` at w324): the 36 px
+     * play icon 10.5 px into its 50 px button, and the 40 px end buttons 7.5 px down the 50 px row, each on the device
+     * px GeckoView snaps the half to (11 and 8, where Android's centering gave 10 and 7); and the join icon 28 px, as
+     * `.narrow ha-icon-button` sizes it (42 device px tall in HA's screenshot), browse's 24.
+     */
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aNarrowCardsIconsSitWhereGeckoViewSnapsThem() {
+        val c = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+        measureAt(c, 324)
+        val play = all(c).single { it.contentDescription == "Play" } as ViewGroup
+        assertEquals(75, play.height)
+        val icon = play.getChildAt(0)
+        assertEquals(54, icon.width)
+        assertEquals(11, icon.left)
+        assertEquals(11, icon.top)
+        val browse = all(c).single { it.contentDescription == "Browse media" } as ViewGroup
+        fun topIn(v: View, root: View): Int { var y = 0; var p: View = v; while (p !== root) { y += p.top; p = p.parent as View }; return y }
+        assertEquals(60, browse.height)
+        assertEquals(8, topIn(browse, play.parent.parent as View) - topIn(play, play.parent.parent as View))
+        assertEquals(36, browse.getChildAt(0).width)
+        val join = all(c).single { it.contentDescription == "Join" } as ViewGroup
+        assertEquals(42, join.getChildAt(0).width)
+        assertEquals(9, join.getChildAt(0).top)
+        // A 150 px card isn't `.narrow`: its join icon keeps 24 px.
+        val tiny = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+        measureAt(tiny, 150)
+        assertEquals(36, (all(tiny).single { it.contentDescription == "Join" } as ViewGroup).getChildAt(0).width)
+    }
+
     private fun measureAt(c: View, cssWidth: Int) {
         val dp = activity.resources.displayMetrics.density
         c.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -356,6 +411,10 @@ class MediaControlCardTest {
             assertFalse("${p.javaClass.simpleName} clips its children", (p as ViewGroup).clipChildren)
             p = p.parent as View
         }
+        // The player itself, which holds the row inside its 16 px padding: HA's `.player` doesn't clip, and the device
+        // run's w150 idle card (2026-12-02) drew the join icon cut in half at the padding's edge while it did.
+        assertFalse("the player clips at its padding", (p as ViewGroup).clipToPadding)
+        assertFalse("the player clips the rows to their bounds, which end at its padding", p.clipChildren)
         // With room to spare the end buttons sit at the row's right edge, as `.start { flex-grow: 1 }` puts them.
         val wide = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
         measureAt(wide, 498)
