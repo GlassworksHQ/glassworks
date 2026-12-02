@@ -21,12 +21,15 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -203,7 +206,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val ps = parts.style!!
         digitsPx = ps.fontSize
         digitsWeight = ps.fontWeight
-        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center")
+        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center", row.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
         hourView = MarkdownRenderer.cssLine(ctx.context, dp, "", hour.style!!)
         val colon = MarkdownRenderer.cssLine(ctx.context, dp, ":", hour.style!!)
         // The digits line's exact box and baseline, for [FlexColumn.layoutInFractions]: a numeric `line-height` only.
@@ -217,15 +220,10 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             )
         }
         minuteView = MarkdownRenderer.cssLine(ctx.context, dp, "", minute.style!!)
-        val digits = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            // `line-height: 0.8`: the digits paint above and below their line boxes, so nothing up the tree clips.
-            clipChildren = false
+        // `.hour:after { content: ":"; margin: 0 2px }`, between the hour and the minute.
+        val digits = DigitsRow(ctx.context, 2f * dp).apply {
             addView(hourView)
-            // `.hour:after { content: ":"; margin: 0 2px }`
-            addView(colon, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = (2 * dp).roundToInt(); rightMargin = (2 * dp).roundToInt()
-            })
+            addView(colon)
             addView(minuteView)
         }
         partsView.addView(digits)
@@ -548,21 +546,66 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     /**
+     * `.hour` with its `:` (`::after`, `margin: 0 2px`) and `.minute`, side by side where GeckoView puts them: each at
+     * its text's width in app units ([GeckoTextCut.advances]), the colon's margins unrounded, each part drawn at its
+     * fractional x (a whole-px layout and the fraction as a translation). Android's whole-px TextViews made `10`, `:`
+     * and `AM` 41, 10 and 24 device px at 1.5x where GeckoView has 40.9, 9.55 and 23.1: a medium clock's minutes sat a
+     * px right of HA's at w150, and a small clock's group came out 1.5 px wider, centered 1.3 px left (#1347).
+     */
+    private class DigitsRow(context: Context, private val colonMargin: Float) : ViewGroup(context) {
+        /** The row's width as GeckoView lays it out, device px: what [ClockParts] puts the side parts after. */
+        var geckoWidth = 0f
+            private set
+        private var widths = FloatArray(0)
+
+        // `line-height: 0.8`: the digits paint above and below their line boxes, so nothing up the tree clips.
+        init { clipChildren = false }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            if (widths.size != childCount) widths = FloatArray(childCount)
+            var h = 0
+            var w = 0f
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                c.measure(unspecified, unspecified)
+                h = max(h, c.measuredHeight)
+                widths[i] = geckoWidthOf(c)
+                w += widths[i] + if (i == 1) 2f * colonMargin else 0f
+            }
+            geckoWidth = w
+            setMeasuredDimension(ceil(w).toInt(), h)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            var x = 0f
+            for (i in 0 until childCount) {
+                if (i == 1) x += colonMargin
+                placeAt(getChildAt(i), x, 0f)
+                x += widths[i] + if (i == 1) colonMargin else 0f
+            }
+        }
+    }
+
+    /**
      * `.time-parts`: a grid of "hour minute second" over "hour minute am-pm". The digits span both rows; the
      * second sits in the top row and AM/PM in the bottom one, each aligned in its row by `align-self` (else the
-     * grid's `align-items`), with its `margin-left`.
+     * grid's `align-items`), with its `margin-left`. Its columns are GeckoView's ([DigitsRow]), and the grid sits in
+     * `.clock-container` where its `justify-content` ([justify]) puts it, unrounded: a centered grid wider than the card
+     * overflows both edges by the same fraction of a px.
      */
-    private class ClockParts(context: Context, private val alignItems: String) : ViewGroup(context) {
-        private class Side(val view: View, val marginLeft: Int, val align: String, val top: Boolean)
+    private class ClockParts(context: Context, private val alignItems: String, private val justify: Int) : ViewGroup(context) {
+        private class Side(val view: View, val marginLeft: Float, val align: String, val top: Boolean)
         private val sides = ArrayList<Side>()
 
         fun addSide(view: TextView, s: MdStyle, top: Boolean) {
-            sides += Side(view, (s.margin[3].takeIf { !it.isNaN() } ?: 0f).let { (it * resources.displayMetrics.density).roundToInt() }, s.alignSelf ?: alignItems, top)
+            sides += Side(view, (s.margin[3].takeIf { !it.isNaN() } ?: 0f) * resources.displayMetrics.density, s.alignSelf ?: alignItems, top)
             addView(view)
         }
 
         private var rowTop = 0
         private var rowBottom = 0
+        private var geckoWidth = 0f
 
         init { clipChildren = false }
 
@@ -570,12 +613,12 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val digits = getChildAt(0)
             digits.measure(unspecified, unspecified)
-            var sideW = 0
+            var sideW = 0f
             var topH = 0
             var bottomH = 0
             for (s in sides) {
                 s.view.measure(unspecified, unspecified)
-                sideW = max(sideW, s.view.measuredWidth + s.marginLeft)
+                sideW = max(sideW, geckoWidthOf(s.view) + s.marginLeft)
                 if (s.top) topH = max(topH, s.view.measuredHeight) else bottomH = max(bottomH, s.view.measuredHeight)
             }
             val h = max(digits.measuredHeight, topH + bottomH)
@@ -591,20 +634,32 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 else -> extra / 2
             }
             rowBottom = h - rowTop
-            setMeasuredDimension(digits.measuredWidth + sideW, h)
+            geckoWidth = digitsWidth(digits) + sideW
+            setMeasuredDimension(ceil(geckoWidth).toInt(), h)
         }
+
+        private fun digitsWidth(digits: View): Float = (digits as? DigitsRow)?.geckoWidth ?: digits.measuredWidth.toFloat()
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val digits = getChildAt(0)
             val h = b - t
+            // Where the container's `justify-content` puts the grid, unrounded, less where Android's whole px put it.
+            val shift = (parent as? View)?.let { p ->
+                val inner = p.width - p.paddingLeft - p.paddingRight
+                p.paddingLeft + when (justify) {
+                    Gravity.CENTER_HORIZONTAL -> (inner - geckoWidth) / 2f
+                    Gravity.END, Gravity.RIGHT -> inner - geckoWidth
+                    else -> 0f
+                } - l
+            } ?: 0f
             val dy = alignedOffset(alignItems, h, digits.measuredHeight)
-            digits.layout(0, dy, digits.measuredWidth, dy + digits.measuredHeight)
+            placeAt(digits, shift, dy.toFloat())
+            val digitsW = digitsWidth(digits)
             for (s in sides) {
                 val areaTop = if (s.top) 0 else rowTop
                 val areaH = if (s.top) rowTop else rowBottom
                 val y = areaTop + alignedOffset(s.align, areaH, s.view.measuredHeight)
-                val x = digits.measuredWidth + s.marginLeft
-                s.view.layout(x, y, x + s.view.measuredWidth, y + s.view.measuredHeight)
+                placeAt(s.view, shift + digitsW + s.marginLeft, y.toFloat())
             }
         }
 
@@ -617,6 +672,24 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     private companion object {
+        /** A one-line text view's width as GeckoView lays its text out, device px ([GeckoTextCut.advances]). */
+        fun geckoWidthOf(v: View): Float {
+            val tv = v as? TextView ?: return v.measuredWidth.toFloat()
+            val text = tv.text
+            if (text.isNullOrEmpty()) return 0f
+            val au = GeckoTextCut.appUnitsPerDevPx(tv.resources.displayMetrics.density)
+            return GeckoTextCut.advances(text, tv.paint, au).sum() / au.toFloat()
+        }
+
+        /** Lays [c] out at its measured size from the whole px at or left of ([x], [y]), moved right the fraction left. */
+        fun placeAt(c: View, x: Float, y: Float) {
+            val ix = floor(x).toInt()
+            val iy = y.toInt()
+            c.layout(ix, iy, ix + c.measuredWidth, iy + c.measuredHeight)
+            val fx = x - ix
+            if (c.translationX != fx) c.translationX = fx
+        }
+
         val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
         val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
 

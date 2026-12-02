@@ -3864,3 +3864,156 @@ The Firefox probe is a scratch script, not kept in the repo: the island page fro
 `"dark": false` needs a one-line local change there), served by a small Node server with a bridge socket, loaded in
 `firefox -headless --remote-debugging-port` with the extension's `holdClock` and `freeze` sources as a BiDi preload
 script. The request order is in every shard's `logcat-*.txt` (`island: [id] GET …`).
+
+## The last few cases of five issues: the thermostat's thermometer and dot, and the clock at 150 px (2026-12-02)
+
+### Question
+
+Five open issues were down to one or two cases each on `exp/vitro`'s last green device run (46891349949):
+`history-graph-two` (#1306), `tile-state-content-weather` (#1309), `markdown-table` (#1341), `s-clock-border-true`,
+`s-clock-clock_size-large` and `s-clock-clock_size-medium` (#1347), and `thermostat` and `m-thermostat-climate-off`
+(#1314). Which of them does batch 6 already close, and what holds the rest?
+
+### What batch 6 already covers
+
+Batch 6's own device run (46917921912, at 1e915199b) has every one of these cases. Read from its shard reports
+(**verified**, the artifacts):
+
+| Case | exp/vitro (46891349949) | batch 6 (46917921912) | Here |
+|---|---|---|---|
+| `history-graph-two` | w498 open: shape SSIM 0.31 | matches at all four widths (SSIM 0.65 to 0.82) | dropped: batch 6 |
+| `tile-state-content-weather` | w150 open: text-cut, text-missing | matches at all four widths | dropped: batch 6's "·" read as one cut run |
+| `s-clock-clock_size-large` | w150 open: region, text | matches at all four widths | dropped: batch 6's spill and digits |
+| `s-clock-border-true` | w150 open: ink 100% | w150 open: ink 17.5% | fixed below |
+| `s-clock-clock_size-medium` | w150 open: ink 100%, width | w150 open: ink 27.7% | fixed below |
+| `thermostat` | w324, w672 open: ink 16.2% | w150, w324, w672 open: ink 15.1 to 16.4% | fixed below (w324, w672) |
+| `m-thermostat-climate-off` | w324, w672 open: ink 15.3% | w150, w324, w672 open: ink 15.1 to 15.6% | fixed below (w324, w672) |
+| `markdown-table` | w150 open: text-chars, text-extra | w150 open: the same | left open, see below |
+
+### How we got here: the thermostat
+
+Every thermostat case in a heating or cooling mode passed (ink 0.2 to 1.5%). Only the two that are off failed, at
+15 to 16%, just past the 15% gate. Off, the dial has little ink: no colored arc, only the track, the text, the
+thermometer beside the current temperature and the current temperature's dot on the ring. The diff's worst square
+sat on the thermometer at every width.
+
+The strips were read pixel by pixel (the ink centroid of each blob in the line, the card's top-left corner as the
+origin; the scripts were scratch, below). HA's thermometer and Vitro's, w324, in device px:
+
+| | HA (GeckoView) | Vitro |
+|---|---|---|
+| the icon's ink centroid | (199.99, 344.34) | (199.50, 343.65) |
+| the text after it ("17.5", "°C"), across | 244.86, 286.95 | +0.16, +0.22 |
+| the dot on the ring | (73.37, 326.03) | (73.22, 325.20) |
+
+The same pattern held at w498, w672 and w150, and in `s-thermostat-base` (where it passes, drowned by the arc's ink).
+HA's icon centroid has the same fraction at every width (.49 across, .84 down): **GeckoView draws the icon's
+`<svg>` on whole device px**. Vitro's fraction moves with the layout.
+
+**Across: the line is narrower in GeckoView.** HA's dump gives the line exactly: "17.5 °C" is 52.98 CSS px wide and starts
+at 871.55 in a card centered on 888, so the line (icon, space, text) is 73.07 px and starts at 851.47: the icon's left is
+188.2 device px into the card, drawn at 188. The space is 4.08 px (Roboto's 3.96 and the info's `letter-spacing: 0.1px`).
+Vitro centered the line with Android's `measureText`, and a throwaway Robolectric probe of the dial's paint
+(`sans-serif-medium`, 24 px, the same letter spacing) answered 7.0 for " " and 80.0 for "17.5 °C", where GeckoView has
+6.09 and 79.47. Those are the numbers Vitro's pixels imply on the device too (its icon at 187.5, its text start 0.2 px
+right of HA's), so Robolectric reproduces the device here. The line came out 1.4 px wider, its icon 0.7 px left. With
+GeckoView's widths (`GeckoTextCut.advances`, which the cut and wrap code already use), the icon starts at 188.2 and
+GeckoView's rounding puts it at 188: HA's 212.2 → 212, 473.2 → 473 and 342.55 → 343 (w324, w672, w498 in strip px), and
+w150's 88.5 → 89 (**verified** against the strips; the rounding rule is inferred from these four).
+
+**Down: `vertical-align: middle` and `bottom: 5%` as GeckoView takes them.** HA's markup is
+`<p class="label secondary"><ha-svg-icon></ha-svg-icon> 17.5 °C</p>` (frontend 20261125.1,
+`ha-state-control-climate-temperature`), with `.label ha-svg-icon { bottom: 5% }` and `ha-svg-icon`'s own
+`position: relative; vertical-align: middle`. Vitro put the icon on the middle of the line box, raised 5% of the
+icon. Two things differ in GeckoView:
+
+- `middle` sets the icon's middle half the parent's x-height above the baseline, and GeckoView rounds that x-height to
+  a device px (`nsFontMetrics::XHeight`, as it rounds the ascent and descent up). Roboto's is 1082 of 2048: 12.68 px at
+  24 px, taken as 13 (**read**).
+- `bottom: 5%` on a relatively positioned box is 5% of its containing block's height: the `.label` paragraph's 1.6 line
+  (38.4 px), not the 24 px icon. 1.92 px, not 1.2.
+
+The line's top in HA's dump (its text's content box at 219.13 CSS px less 23 px of ascent and the 4.7 px half leading)
+is 324.0 px; the icon then sits 351.7 - 6.5 - 12 - 1.92 = 331.28 px down, drawn at 331. HA's pixels say 331 (its ink
+rows 333 to 352, the glyph two rows into its box). Vitro's old rule gave 330.3. The same rule gives HA's 382 in
+`s-thermostat-base` and 331 at w150 (**verified** against the strips). Unrounding the x-height gives the same answer at
+w324 and misses w150 by 0.03 px, so the rounding is the better reading, but only just.
+
+**The dot: HA's dash starts half a unit early.** The current temperature's dot is `<path class="current">` along the
+ring with `stroke-dasharray` and `stroke-dashoffset` from `_strokeCircleDashArc`: a zero-length dash with round caps
+at `-(p·L − 0.5)`, so its center is half a unit (of the 320-unit dial) before the value. Every colored arc's dash is
+offset the same way. Vitro put the dot on the value. At w324 that is 0.61 device px along the ring, clockwise. The
+device showed Vitro's dot 0.85 px clockwise of HA's low on the left (`thermostat`, 17.5 on 16 to 31) and 0.30 px at the
+top (`m-thermostat-climate-off`, 17.5 on 7 to 30). The rest, about 0.3 px either way, fits HA's ring being about
+half a device px wider than Vitro's and a quarter px right of it: its right edge is 0.4 to 0.6 px right of Vitro's
+and its left edge the same (**verified**, the track's edges in the strips). That is left alone here.
+
+### How we got here: the clock at 150 px
+
+At w150, `s-clock-border-true`'s digits sat 1.27 px (hour) and 0.75 px (minute) left of HA's, and
+`s-clock-clock_size-medium`'s minutes 1.0 px right. The dumps give each part's x. Vitro built the hour, the colon
+and the minute as a horizontal LinearLayout of TextViews, each as wide as its text rounded up: `10`, `:` and `AM` are
+41, 10 and 24 device px at 24 px and 10 px, where GeckoView lays them out at 40.9, 9.55 and 23.1. The small clock's group
+came out 1.55 px wider, and LinearLayout centered it with a floored half: 48 px into the card where HA has 49.28. The
+medium clock overflows its 150 px cell. HA centers the overflow on both sides (`justify-content: center` on
+`.clock-container`), and its minute starts 106.95 px after its hour, where Vitro's started 108 px after. At w324 and up
+the same error was there (179 against HA's 179.78) but under the gates.
+
+### `markdown-table` at 150 px: left open
+
+Both screenshots draw the same: the table is wider than the card, and "21." and "3." show past the card's right edge,
+cut at the crop's edge. The text gate differs because the two probes cut in different places. HA's markdown card is
+`ha-card { overflow-y: auto }`, so the web probe cuts at the card's padding box (1049 CSS px), which keeps "21." and
+"3." and drops "47%" and "49 W". Vitro's dump walks the clips up to the card and finds none, so it reads "21.4°", "3.4°",
+"47%" and "49 W" whole. What cuts HA's drawing at that edge, if anything, can't be told from strips cropped 8 px
+past the card. Neither can whether Vitro's card clips there on the device: the dump's walk (`SlotClip`) models
+`clipChildren` and padding, not a card's outline clip or a layer's bounds. A change to the dump's
+clip without that answer would move other cases' texts too, so this lane leaves it to a run that captures past the
+crop.
+
+### The fixes
+
+- `ThermostatDial.kt`, `drawCurrentRow`: the current temperature's line is measured with GeckoView's advances
+  (`measureCurRow`, cached per text and size), and the thermometer goes where `GeckoMiddleIcon` puts it: the rounded
+  x-height and 5% of the line, on whole device px across and down.
+- `ThermostatDial.kt`, `dashAngleOf`: the current temperature's dot, the marker on a colored arc, and the colored arcs
+  start half a unit before their value, an arc never before the ring's start (`DASH_SHIFT_DEG`). The thumbs keep the
+  value's angle, as HA rotates them there.
+- `ClockCard.kt`: `DigitsRow` lays the hour, the colon (its 2 px margins unrounded) and the minute out at GeckoView's
+  widths, and `ClockParts` places the seconds and AM/PM after them and the whole grid where `.clock-container`'s
+  `justify-content` puts it, unrounded. Each part keeps a whole-px layout and moves the fraction as a translation.
+
+### Tests
+
+| Test | What it checks | Before the fix |
+|---|---|---|
+| `ThermostatCurrentLineTest.theThermometerSitsOnTheDevicePxHaDrawsItOn` | w324: the icon's ink is HA's columns 195 to 204 and rows 333 to 352 | columns from 194, rows from 332 (the device's Vitro pixels) |
+| `ThermostatCurrentLineTest.theSmallDialsThermometerSitsInHasColumns` | w150: HA's columns 71 to 79 | 70 to 78 |
+| `ThermostatCurrentLineTest.theCurrentTemperaturesDotStartsHalfAUnitBeforeItsValueAsHasDashDoes` | the dot's center is 0.198° before 162° on the dial's own ring | x 73.20, 0.19 px off (the device's Vitro dot is at 73.22) |
+| `ThermostatCurrentLineTest.aGeckoMiddleIcon…` | the rule's arithmetic: 331.28 and 330.52, snapped to 331 | doesn't compile (no `GeckoMiddleIcon`) |
+| `ClockGeckoLayoutTest` (three tests) | each part's x at w150 (small and medium) and w324 against HA's dump, within 0.2 px | 48 for 49.28, 103 for 102.08, 179 for 179.78: the device's Vitro dump |
+
+Run with them, all passing: `NearClosedDeviceParityTest`, `NearClosedParityTest`, `ClimateRangeTest`,
+`StateControlCardsTest`, `GeckoLayoutParityTest`, `OutlineClipSdkTest`, `VitroClockTest`, and `VitroParityHarnessTest`
+for the clock, thermostat and humidifier cases.
+
+### What is unconfirmed
+
+- That the thermostat cases pass the ink gate at w324 and w672 on the device. On the strips, putting HA's icon pixels
+  in Vitro's place took a rough text-masked ink share from 5.0% to 1.9%, and the dot too to 0; the gate's own
+  measure scales from 16.4%. The device run is the judge.
+- w150 thermostat: the icon's columns now match, its rows stay one high. The whole small dial sits about half a px
+  above HA's (the ring's top edge too: 184.57 against 185.09), which this lane doesn't touch. Its known entries stay.
+- The dot's leftover 0.3 px and HA's half-px-wider ring.
+- The clock at w150: the x of each part is HA's in Robolectric. The AM's row is not touched: on the device it sat a
+  px low in `s-clock-border-true` and 0.8 px high in `s-clock-clock_size-medium`. Whether the ink passes with that left
+  is for the run.
+- `markdown-table`, above.
+
+### How to reproduce
+
+`gh run download 46917921912 -p 'vitro-parity-*'` into an empty directory. The strips are
+`vitro-parity-<n>/engines/engine-vitro/build/reports/vitro-parity-device/img/w<width>/<case>.png` (web, Vitro, diff,
+side by side, 522 px apart at w324). The dumps are `vitro-parity-<n>/build/vitro-parity-device/b<nnn>/{web,vitro}.json`,
+with `batch.json` mapping each section to its case and width. The centroids came from a scratch script that splits the
+current temperature's line into blobs by empty columns and weighs each pixel by its luma over the card's.
