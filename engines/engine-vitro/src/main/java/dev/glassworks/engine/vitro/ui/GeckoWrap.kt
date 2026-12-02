@@ -117,8 +117,11 @@ internal object GeckoWrap {
         out += Line(lineStart, lineEnd)
     }
 
-    /** One line as it shows: its [text] (cut, with its "…" where there is one) and whether it's start-aligned. */
-    data class Shown(val text: String, val startAligned: Boolean)
+    /**
+     * One line as it shows: its [text] (cut, with its "…" where there is one), whether it's start-aligned, and whether
+     * the "…" is Gecko's marker, put there by a cut ([cut]). A line whose own text ends in "…" isn't cut by that.
+     */
+    data class Shown(val text: String, val startAligned: Boolean, val cut: Boolean = false)
 
     /**
      * The lines of [text] as GeckoView shows them in a [box] device px wide box drawn with [paint] at [density]:
@@ -143,13 +146,13 @@ internal object GeckoWrap {
             val partAdv = adv.copyOfRange(line.start, line.end)
             if (index == clamp - 1 && lines.size > clamp) {
                 val keep = GeckoTextCut.keepForClamp(part, partAdv, boxAu, marker)
-                shown += Shown(part.substring(0, keep.coerceAtMost(part.length)).trimEnd() + GeckoTextCut.ELLIPSIS, true)
+                shown += Shown(part.substring(0, keep.coerceAtMost(part.length)).trimEnd() + GeckoTextCut.ELLIPSIS, true, cut = true)
                 continue
             }
             when (val keep = GeckoTextCut.keep(part, partAdv, boxAu, marker)) {
                 GeckoTextCut.WHOLE -> shown += Shown(part.toString(), false)
                 GeckoTextCut.CLIP -> shown += Shown(clipped(part, partAdv, boxAu), true)
-                else -> shown += Shown(part.substring(0, min(keep, part.length)) + GeckoTextCut.ELLIPSIS, true)
+                else -> shown += Shown(part.substring(0, min(keep, part.length)) + GeckoTextCut.ELLIPSIS, true, cut = true)
             }
         }
         return shown
@@ -332,7 +335,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         for (span in GeckoWrap.wholeSpans(wholeText)) built.setSpan(span, 0, built.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         // A cut line's "…" is a run of its own, as Gecko's marker is, so the letter before it isn't kerned against it.
         for ((i, line) in lines.withIndex()) {
-            if (line.startAligned && line.text.endsWith(GeckoTextCut.ELLIPSIS)) {
+            if (line.cut) {
                 val end = starts[i] + line.text.length
                 built.setSpan(GeckoMarkerRun(), end - 1, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }

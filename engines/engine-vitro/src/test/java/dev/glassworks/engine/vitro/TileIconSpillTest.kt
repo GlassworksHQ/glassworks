@@ -76,5 +76,17 @@ class TileIconSpillTest {
         t.layout(0, 0, t.measuredWidth, t.measuredHeight)
         assertFalse(t.iconSpills)
         assertTrue(t.clipChildren)
+        assertTrue("the padding box clips again too, as unspillContent puts it back", t.clipToPadding)
+    }
+
+    @Test fun aSpillingTileTellsItsViewSoItsLayerFollows() {
+        // Not clipping to its padding while the icon spills, and back to what it was once it fits.
+        val t = tile(66, "on")
+        assertTrue(t.iconSpills)
+        assertFalse("the padding box's clip comes off with the spill", t.clipToPadding)
+        t.measure(MeasureSpec.makeMeasureSpec(225, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        t.layout(0, 0, t.measuredWidth, t.measuredHeight)
+        assertTrue(t.clipToPadding)
+        assertFalse(t.contentSpills)
     }
 }

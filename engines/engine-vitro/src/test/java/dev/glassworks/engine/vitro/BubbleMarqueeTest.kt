@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
@@ -140,5 +142,94 @@ class BubbleMarqueeTest {
         assertTrue("held, the marquee doesn't move", a.sameAs(b))
         // And it isn't blank: the text is drawn from the port's start.
         assertFalse("the name is drawn", a.sameAs(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888)))
+    }
+
+    /** A canvas that records the text it is asked to draw, each call as (start, end, x). */
+    private class RecordingCanvas(bitmap: Bitmap) : Canvas(bitmap) {
+        val runs = mutableListOf<Triple<Int, Int, Float>>()
+        var wholeCalls = 0
+        override fun drawTextRun(text: CharSequence, start: Int, end: Int, contextStart: Int, contextEnd: Int, x: Float, y: Float, isRtl: Boolean, paint: Paint) {
+            runs += Triple(start, end, x)
+            super.drawTextRun(text, start, end, contextStart, contextEnd, x, y, isRtl, paint)
+        }
+
+        override fun drawText(text: String, start: Int, end: Int, x: Float, y: Float, paint: Paint) {
+            wholeCalls++
+            super.drawText(text, start, end, x, y, paint)
+        }
+    }
+
+    private fun marqueeBitmap(line: BubbleTextLine, name: String): Pair<Bitmap, RecordingCanvas> {
+        val bmp = Bitmap.createBitmap(600, 60, Bitmap.Config.ARGB_8888)
+        val canvas = RecordingCanvas(bmp)
+        val p = Paint(line.paint).apply { color = Color.WHITE }
+        line.drawGecko(canvas, name, 10f, 40f, p)
+        return bmp to canvas
+    }
+
+    private fun wholeBitmap(line: BubbleTextLine, name: String): Bitmap {
+        val bmp = Bitmap.createBitmap(600, 60, Bitmap.Config.ARGB_8888)
+        val p = Paint(line.paint).apply { color = Color.WHITE }
+        Canvas(bmp).drawText(name, 0, name.length, 10f, 40f, p)
+        return bmp
+    }
+
+    @Test
+    fun aLatinNameIsDrawnInFewRunsEachAtGeckosPlace() {
+        val (_, line) = nameAt(150)
+        val name = "Kitchen Pendant"
+        val (bmp, canvas) = marqueeBitmap(line, name)
+        assertEquals("no whole-string fallback", 0, canvas.wholeCalls)
+        assertTrue("fewer calls than chars: ${canvas.runs}", canvas.runs.size in 1 until name.length / 2)
+        // The runs tile the text, and each starts where Gecko's advances put its first char (drawnX is from -0.5 of the port).
+        var next = 0
+        for ((start, end, x) in canvas.runs) {
+            assertEquals(next, start)
+            assertEquals(line.drawnX(start)!! + 0.5f + 10f, x, 1e-3f)
+            next = end
+        }
+        assertEquals(name.length, next)
+        assertFalse(bmp.sameAs(Bitmap.createBitmap(600, 60, Bitmap.Config.ARGB_8888)))
+    }
+
+    @Test
+    fun anEmojiNameDrawsAsOneTextNotASurrogateAtATime() {
+        val name = "Kitchen \uD83C\uDF73 Pendant lamp over the island"
+        val (_, line) = nameAt(150, name)
+        val (bmp, canvas) = marqueeBitmap(line, name)
+        assertTrue(canvas.runs.isEmpty())
+        assertEquals(1, canvas.wholeCalls)
+        assertTrue(bmp.sameAs(wholeBitmap(line, name)))
+    }
+
+    @Test
+    fun aDecomposedAccentStaysOnItsLetter() {
+        val name = "Cafe\u0301 Pende\u0301nt lamp over the island"
+        val (_, line) = nameAt(150, name)
+        val (bmp, canvas) = marqueeBitmap(line, name)
+        assertTrue(canvas.runs.isEmpty())
+        assertEquals(1, canvas.wholeCalls)
+        assertTrue(bmp.sameAs(wholeBitmap(line, name)))
+    }
+
+    @Test
+    fun anArabicNameKeepsItsJoining() {
+        val name = "\u0645\u0635\u0628\u0627\u062D \u0627\u0644\u0645\u0637\u0628\u062E \u0627\u0644\u0631\u0626\u064A\u0633\u064A"
+        val (_, line) = nameAt(150, name)
+        val (bmp, canvas) = marqueeBitmap(line, name)
+        assertTrue(canvas.runs.isEmpty())
+        assertEquals(1, canvas.wholeCalls)
+        assertTrue(bmp.sameAs(wholeBitmap(line, name)))
+    }
+
+    @Test
+    fun otherLatinGreekAndCyrillicNamesStillDrawInRuns() {
+        for (name in listOf("Wohnzimmer Stehlampe", "\u041A\u0443\u0445\u043D\u044F \u043B\u0430\u043C\u043F\u0430 \u0432\u0435\u0440\u0445\u043D\u044F\u044F", "\u039A\u03BF\u03C5\u03B6\u03AF\u03BD\u03B1 \u03C6\u03C9\u03C4\u03B9\u03C3\u03BC\u03CC\u03C2")) {
+            val (_, line) = nameAt(150, name)
+            val (_, canvas) = marqueeBitmap(line, name)
+            assertEquals(name, 0, canvas.wholeCalls)
+            assertEquals(name, name.length, canvas.runs.last().second)
+            assertTrue(name, canvas.runs.size < name.length)
+        }
     }
 }

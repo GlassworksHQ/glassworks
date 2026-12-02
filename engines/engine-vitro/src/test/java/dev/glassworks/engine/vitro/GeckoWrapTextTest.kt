@@ -55,6 +55,26 @@ class GeckoWrapTextTest {
 
     private val long = "Upstairs Guest Bedroom Reading Nook Temperature"
 
+    private fun markerRuns(v: GeckoWrapText): Int =
+        (v.text as android.text.Spanned).getSpans(0, v.text.length, dev.glassworks.engine.vitro.ui.GeckoMarkerRun::class.java).size
+
+    @Test
+    fun onlyACutLineGetsTheMarkersRunNotOneWhoseOwnTextEndsInAnEllipsis() {
+        // "Wait for it…" fits whole: its "…" is the text's own, not Gecko's marker.
+        val own = view("Wait for it…")
+        own.layoutAt(400)
+        assertEquals(0, markerRuns(own))
+        // A clamped text ends in the marker, and so gets its run.
+        val cut = view(long) { clampLines = 1 }
+        cut.layoutAt(150)
+        assertTrue(cut.text.toString().endsWith("…"))
+        assertEquals(1, markerRuns(cut))
+        // A line cut with its own "…" kept before the cut: the run is on the marker, the last char.
+        val spans = cut.text as android.text.Spanned
+        val run = spans.getSpans(0, spans.length, dev.glassworks.engine.vitro.ui.GeckoMarkerRun::class.java).single()
+        assertEquals(spans.length - 1, spans.getSpanStart(run))
+    }
+
     @Test
     fun aMeasureWhoseLinesDontChangeKeepsTheTextAndAsksForNoLayout() {
         val v = view(long)

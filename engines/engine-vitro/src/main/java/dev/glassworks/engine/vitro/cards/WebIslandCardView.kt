@@ -315,6 +315,8 @@ class WebIslandCardView(
                         // grid answer resized while this socket was down, takes it before the card draws.
                         gridNow?.let { send(gridMessage(it)) }
                         if (minContentWanted) send(minContentMessage())
+                        // The window as it is now: a page kept across a rotation, or a hand-over, was built for another.
+                        currentViewport().let { send(viewportMessage(it.first, it.second)) }
                         // Where the connection is now: a page kept across a hand-over may still think it's down.
                         val up = ctx.haConnected()
                         sentConnected[send] = up
@@ -840,6 +842,37 @@ class WebIslandCardView(
         if (grid == null || slot == gridNow) return
         gridNow = slot
         synchronized(seedLock) { senders.forEach { it(gridMessage(slot)) } }
+    }
+
+    /** The dashboard's window in CSS px as the pages were last told it (the page's own copy is baked in at its start). */
+    private var viewportSent = currentViewport()
+
+    private fun currentViewport(): Pair<Float, Float> {
+        val dm = ctx.context.resources.displayMetrics
+        return dm.widthPixels / ctx.dp to dm.heightPixels / ctx.dp
+    }
+
+    /**
+     * Tells every page of this card the window's new size when it changed since they were told: an island's media
+     * queries answer for the dashboard's window, which a rotation or a multi-window resize moves (the generic app).
+     * The page rewrites its rules for it and fires `change` on the `matchMedia` lists the size flips. Main thread.
+     */
+    private fun syncViewport() {
+        val now = currentViewport()
+        if (now == viewportSent) return
+        viewportSent = now
+        val msg = viewportMessage(now.first, now.second)
+        synchronized(seedLock) { senders.forEach { it(msg) } }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        syncViewport()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        syncViewport()
     }
 
     /** Whether HA's error card stands in for the card while its script is late ([showWaitingError]). */
@@ -1565,9 +1598,14 @@ function vitroSeedStorage(store, origin, seed) {
          *
          * Each `(min-width: …)`, `(max-width: …)`, `(width: …)` and its range forms (`(width <= 250px)`) in px, em or
          * rem (em at the browser's 16 px, as a media query reads it) becomes a feature that is always true or always
-         * false, so the rest of the query (`screen and`, `not`, `,`) still decides. A sheet's rules are rewritten once
-         * each, when the sheet is made (`replaceSync`, `replace`, `insertRule`) or a `<style>` or `<link>` comes into the
-         * page or a shadow root. Other features (orientation, hover, prefers-color-scheme) are left as they are.
+         * false, so the rest of the query (`screen and`, `not`, `,`) still decides. A sheet's rules, its own media (a
+         * `<link media>` or `<style media>`) and an `@import`'s are rewritten once each per window size, when the sheet is
+         * made (`replaceSync`, `replace`), a rule goes in (`insertRule`: only that rule) or a `<style>` or `<link>` comes
+         * into the page or a shadow root (a scan of the sheets not yet done, queued on one animation frame, and only
+         * when a mutation added or changed a style or link: a page that redraws its text scans nothing). A list keeps
+         * the text the page gave it, so a new window size ([viewportMessage], `__vitroViewportResize`) rewrites it
+         * again, and `matchMedia(q).media` says `q`; a `MediaQueryList` the new size flips fires `change`. Other
+         * features (orientation, hover, prefers-color-scheme) are left as they are.
          */
         internal const val ISLAND_VIEWPORT_JS = """
 function vitroHostViewport(win, width, height) {
@@ -1614,25 +1652,43 @@ function vitroHostViewport(win, width, height) {
         return cmp(at, flip[op1], a) && cmp(at, op2, b) ? YES : NO;
       });
   };
-  const seen = new WeakSet();
-  const fixRules = (rules) => {
-    if (!rules) return;
-    for (let i = 0; i < rules.length; i++) {
-      const r = rules[i];
-      if (r.media && r.cssRules !== undefined && !seen.has(r)) {
-        seen.add(r);
-        try { const t = r.media.mediaText; const f = fix(t); if (f !== t) r.media.mediaText = f; } catch (e) {}
-      }
-      if (r.cssRules) fixRules(r.cssRules);
-    }
+  // Each media list (a rule's, a sheet's) is rewritten from the text it first had, so a new window size rewrites it
+  // again from the page's own words. The sheets known to be done at this size ([gen]) are skipped by a scan.
+  const original = new WeakMap();
+  const sheetGen = new WeakMap();
+  let gen = 0;
+  const retext = (owner) => {
+    const list = owner.media;
+    if (!list) return;
+    let o = original.get(owner);
+    if (o === undefined) { o = list.mediaText; original.set(owner, o); }
+    const f = fix(o);
+    if (f !== list.mediaText) list.mediaText = f;
   };
-  const fixSheet = (sheet) => { try { if (sheet) fixRules(sheet.cssRules); } catch (e) { /* another origin's sheet */ } };
-  const fixIn = (root) => {
+  const fixRule = (r) => {
+    try { retext(r); } catch (e) {}
+    const kids = r.cssRules;
+    if (kids) for (let i = 0; i < kids.length; i++) fixRule(kids[i]);
+    const imported = r.styleSheet;
+    if (imported) fixSheet(imported);
+  };
+  const fixSheet = (sheet) => {
+    if (!sheet) return;
+    sheetGen.set(sheet, gen);
+    try { retext(sheet); } catch (e) {}
     try {
-      for (const s of root.styleSheets || []) fixSheet(s);
-      for (const s of root.adoptedStyleSheets || []) fixSheet(s);
+      const rules = sheet.cssRules;
+      if (rules) for (let i = 0; i < rules.length; i++) fixRule(rules[i]);
+    } catch (e) { /* another origin's sheet */ }
+  };
+  const seenLinks = new WeakSet();
+  // Only the sheets this size hasn't done: a `<style>` whose text changed is a new sheet, a link's comes on its load.
+  const scan = (root) => {
+    try {
+      for (const s of root.styleSheets || []) if (sheetGen.get(s) !== gen) fixSheet(s);
+      for (const s of root.adoptedStyleSheets || []) if (sheetGen.get(s) !== gen) fixSheet(s);
       for (const l of root.querySelectorAll ? root.querySelectorAll('link[rel~="stylesheet"]') : []) {
-        if (!seen.has(l)) { seen.add(l); l.addEventListener('load', () => fixSheet(l.sheet)); }
+        if (!seenLinks.has(l)) { seenLinks.add(l); l.addEventListener('load', () => fixSheet(l.sheet)); }
       }
     } catch (e) {}
   };
@@ -1642,12 +1698,64 @@ function vitroHostViewport(win, width, height) {
     if (replaceSync) P.replaceSync = function (t) { const r = replaceSync.call(this, t); fixSheet(this); return r; };
     const replace = P.replace;
     if (replace) P.replace = function (t) { return replace.call(this, t).then((s) => { fixSheet(this); return s; }); };
+    // Only the rule that went in: CSS-in-JS inserts thousands, one at a time.
     const insertRule = P.insertRule;
-    if (insertRule) P.insertRule = function (rule, i) { const r = insertRule.apply(this, arguments); fixSheet(this); return r; };
+    if (insertRule) P.insertRule = function (rule, i) {
+      const at = insertRule.apply(this, arguments);
+      try { const r = this.cssRules[at]; if (r) fixRule(r); } catch (e) {}
+      return at;
+    };
   }
+  const G = win.CSSGroupingRule && win.CSSGroupingRule.prototype;
+  if (G && G.insertRule) {
+    const insertRule = G.insertRule;
+    G.insertRule = function (rule, i) {
+      const at = insertRule.apply(this, arguments);
+      try { const r = this.cssRules[at]; if (r) fixRule(r); } catch (e) {}
+      return at;
+    };
+  }
+  // The roots the page has (the document and every shadow root), to scan again when the window changes size.
+  const Ref = win.WeakRef || (typeof WeakRef !== 'undefined' ? WeakRef : null);
+  const roots = [];
+  const holdsSheet = (n) => n && n.nodeType === 1 && (n.nodeName === 'STYLE' || n.nodeName === 'LINK' || (n.querySelector ? !!n.querySelector('style, link') : false));
+  const raf = win.requestAnimationFrame ? (f) => win.requestAnimationFrame(f) : (f) => setTimeout(f, 16);
+  const dirty = new Set();
+  let queued = false;
+  const flush = () => { queued = false; const todo = Array.from(dirty); dirty.clear(); for (const root of todo) scan(root); };
+  const later = (root) => { dirty.add(root); if (!queued) { queued = true; raf(flush); } };
+  // A mutation only matters when a style or link came in, a `<style>`'s text changed, or its media attribute did: a
+  // page that draws text 100 times scans nothing.
+  const changed = (records) => {
+    let hit = false;
+    for (const rec of records) {
+      if (rec.type === 'childList') {
+        const t = rec.target;
+        if (t && t.nodeName === 'STYLE') hit = true;
+        else for (const n of rec.addedNodes) if (holdsSheet(n)) { hit = true; break; }
+      } else if (rec.type === 'characterData') {
+        const p = rec.target && rec.target.parentNode;
+        if (p && p.nodeName === 'STYLE') hit = true;
+      } else if (rec.type === 'attributes') {
+        const t = rec.target;
+        if (t && (t.nodeName === 'STYLE' || t.nodeName === 'LINK')) {
+          // The media attribute changed: the sheet's list is the page's words again.
+          const s = t.sheet;
+          if (s) { original.delete(s); sheetGen.delete(s); }
+          hit = true;
+        }
+      }
+      if (hit) return true;
+    }
+    return hit;
+  };
   const watch = (root) => {
-    fixIn(root);
-    try { new win.MutationObserver(() => fixIn(root)).observe(root, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+    roots.push(Ref ? new Ref(root) : { deref: () => root });
+    scan(root);
+    try {
+      new win.MutationObserver((records) => { if (changed(records)) later(root); })
+        .observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['media'] });
+    } catch (e) {}
   };
   const E = win.Element && win.Element.prototype;
   if (E && E.attachShadow) {
@@ -1655,11 +1763,66 @@ function vitroHostViewport(win, width, height) {
     E.attachShadow = function () { const root = attach.apply(this, arguments); watch(root); return root; };
   }
   if (win.document) watch(win.document);
+  // matchMedia answers for the dashboard's window too, and says the text it was asked. A list a size change flips
+  // fires `change`, as a resized window's would.
+  const lists = [];
+  const entries = new WeakMap();
   const mm = win.matchMedia;
-  if (mm) win.matchMedia = function (q) { return mm.call(win, fix(q)); };
+  if (mm) win.matchMedia = function (q) {
+    const f = fix(q);
+    const list = mm.call(win, f);
+    if (typeof q === 'string' && f !== q) {
+      try {
+        Object.defineProperty(list, 'media', { configurable: true, get: () => q });
+        entries.set(list, { q, f, matches: list.matches, live: list });
+        lists.push(Ref ? new Ref(list) : { deref: () => list });
+      } catch (e) {}
+    }
+    return list;
+  };
+  const announce = (list, matches, q) => {
+    try {
+      const Ev = win.MediaQueryListEvent;
+      const ev = typeof Ev === 'function' ? new Ev('change', { media: q, matches }) : Object.assign(new win.Event('change'), { media: q, matches });
+      list.dispatchEvent(ev);
+    } catch (e) {}
+  };
+  // The window is now w x h: every rule's list again from its own words, and the lists the answer flipped for.
+  const resize = (w, h) => {
+    if (!(w > 0) || !(h > 0) || (w === width && h === height)) return;
+    width = w; height = h; gen++;
+    for (let i = roots.length - 1; i >= 0; i--) {
+      const root = roots[i].deref();
+      if (root) scan(root); else roots.splice(i, 1);
+    }
+    let kept = 0;
+    for (let i = 0; i < lists.length; i++) {
+      const ref = lists[i];
+      const list = ref.deref();
+      const entry = list && entries.get(list);
+      if (!entry) continue;
+      lists[kept++] = ref;
+      const f = fix(entry.q);
+      if (f === entry.f) continue;
+      entry.f = f;
+      const now = mm.call(win, f);
+      const was = entry.matches;
+      entry.live = now;
+      entry.matches = now.matches;
+      try { Object.defineProperty(list, 'matches', { configurable: true, get: () => entry.live.matches }); } catch (e) {}
+      if (now.matches !== was) announce(list, now.matches, entry.q);
+    }
+    lists.length = kept;
+  };
+  win.__vitroViewportResize = resize;
+  fix.resize = resize;
   return fix;
 }
 """
+
+        /** The dashboard's window as the island's page is told it (`viewport`): CSS px, as [hostViewportScript] bakes in. */
+        internal fun viewportMessage(widthCss: Float, heightCss: Float): JSONObject =
+            JSONObject().put("type", "viewport").put("width", Math.round(widthCss * 1000.0) / 1000.0).put("height", Math.round(heightCss * 1000.0) / 1000.0)
 
         /** The island's script that runs [ISLAND_VIEWPORT_JS] for the dashboard's window, before any other. */
         internal fun hostViewportScript(widthCss: Float, heightCss: Float): String =
@@ -3671,6 +3834,9 @@ function connectBridge() {
           const v = Number(m[k]);
           if (Number.isFinite(v)) root.setProperty('--vitro-backdrop-' + k, v + 'px');
         }
+      } else if (m.type === 'viewport') {
+        // The dashboard's window changed size (a rotation, a multi-window resize): the media queries answer for it again.
+        if (typeof window.__vitroViewportResize === 'function') window.__vitroViewportResize(Number(m.width), Number(m.height));
       } else if (m.type === 'minContent') {
         // A container sizes a grid column by the card's min-content (layout-card's `1fr`): each resize reports it.
         wantMinContent = true;

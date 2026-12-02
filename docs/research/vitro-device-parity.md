@@ -3225,6 +3225,38 @@ cases again on a fresh boot of the same code.
   rewrites Bubble's three queries, min/max/exact and range forms in px, em and rem, leaves other features alone,
   rewrites `matchMedia` and constructed and shadow-root sheets once each.
 
+### Review follow-ups to the two fixes above (PR #1419's in-house review, 2026-12-02)
+
+Both fixes ran on every production page or frame, on a slow panel, so the review looked at what they cost. **Read** and
+tested off the device (Robolectric and node); not run on the S1.
+
+- **The marquee drew a char at a time.** Its cluster loop grouped chars whose Gecko start equalled the first's, and a base
+  char has a non-zero advance, so every cluster was one char: an emoji's surrogates were drawn apart, a combining accent
+  came loose and Arabic lost its joining, on a name that overflows and scrolls, and a frame cost two `drawText` calls a
+  char. `BubbleTextLine.drawGecko` now draws runs: a run keeps Android's own advances and ends where they would drift
+  from Gecko's by more than an eighth of a device px (Skia places glyphs on quarter px), at a cluster's edge (a char and
+  the chars after it that advance 0), through `drawTextRun` on the whole text as the shaping context. "Kitchen Pendant"
+  is a few calls. A name with a char outside Latin, Greek and Cyrillic, or with a surrogate, a combining mark or a bidi
+  control (`isSimpleText`, by code point range because the engine runs down to API 23), is drawn by one `drawText` of
+  the whole string, as Android shapes it. The clip decision (`drawnX`) still follows Gecko's advances.
+- **The viewport script's cost.** It re-walked every style sheet on each DOM mutation, and the whole sheet after each
+  `insertRule`, which is quadratic for CSS-in-JS. It now scans only after a mutation that added a `<style>` or `<link>`
+  (or a node holding one), changed a `<style>`'s text or a `media` attribute, queued on one animation frame; skips the
+  sheets already done at the current size (a `<style>` whose text changes is a new sheet); and rewrites only the rule
+  `insertRule` inserted (`CSSGroupingRule.insertRule` too). `IslandViewportTest` counts the rules visited: 100 redraws
+  of other content visit none, and 100 `insertRule` calls visit 100 rules, not about 5,000.
+- **A rotation.** The window's size was baked into the page, so after a rotation or a multi-window resize an open
+  island answered for the old one. The island card tells its pages the new size (`viewport` message, from
+  `onSizeChanged` and `onConfigurationChanged`, and to every page that connects); the script rewrites its rules from the
+  text each list first had and fires `change` on the `matchMedia` lists the new size flips
+  (`__vitroViewportResize`; `IslandViewportSyncTest` and `IslandViewportTest`).
+- **Also.** `<link media>` and `<style media>` (the sheet's own list) and an `@import`'s media are rewritten, and
+  `matchMedia(q).media` is the text the page asked.
+- **Smaller.** A tile whose icon fits again restores `clipToPadding` and tells the view (the layer budget); a history
+  graph's header row leaves its card's spillers when it leaves the window; a wrapped line gets Gecko's marker run only
+  when it was cut (`GeckoWrap.Shown.cut`), not when its own text ends in "…"; the heading badges' fade gradient is
+  made once per width.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

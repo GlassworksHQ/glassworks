@@ -506,6 +506,16 @@ class VitroPerfLeversTest {
         assertTrue(graph.contentSpills)
         assertEquals(View.LAYER_TYPE_NONE, layered.layerType)
         assertFalse(budget.holds(layered))
+
+        // A card whose header row leaves the window (the card was rebuilt) isn't left spilling for a row nobody holds.
+        activity.setContentView(vv)
+        idle()
+        lay(150)
+        assertTrue("spilling in a window", graph.contentSpills)
+        val row = all(graph).filterIsInstance<dev.glassworks.engine.vitro.cards.CardHeaderRow>().single()
+        assertTrue(row.isAttachedToWindow)
+        (row.parent as ViewGroup).removeView(row)
+        assertFalse("the detached row no longer spills its card", graph.contentSpills)
     }
 
     @Test
