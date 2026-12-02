@@ -5838,3 +5838,91 @@ python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <dir>   # HA's 
   GeckoView's canvas picks up a font set's new faces on the next draw (**read**).
 - The `device-known.json` entries for these cases (`w150/media-control`, `w324/media-control`,
   `w498/history-graph-two`) stay until a run prunes them.
+## Glance (#1310), the alert going unavailable (#1402) and the next prune, on batch 6 (2026-12-02)
+
+### Question
+
+Two glance cases, `m-glance-binary-sensor` and `m-glance-cover`, failed on exp/vitro's last green device run
+([46891349949](https://github.com/GlassworksHQ/glassworks/actions/runs/46891349949), `9c2a30787`). Batch 6's
+list-transitions lane had fixed `t-alert-available-to-unavailable` at 150 px. Does anything of either still fail at any
+width? And which of the text families' known checks (#1109, #1110, #1128) can now leave `device-known.json` with evidence?
+
+### How we got here
+
+The first step was to read batch 6's own full run
+([46917921912](https://github.com/GlassworksHQ/glassworks/actions/runs/46917921912), `1e915199b`, every shard) next to
+the green one, before touching any code. Both runs' `report.json` files were downloaded into a fresh folder and read as
+data: each card's verdict, its measures and its `stale` list.
+
+| Card | exp/vitro (46891349949) | batch 6 (46917921912) |
+|---|---|---|
+| `w324/m-glance-binary-sensor` | match, ink 12.8%, SSIM 0.77 | match, ink 0.0%, SSIM 1.00 |
+| `w672/m-glance-binary-sensor` | ink 16.2% (known) | match, ink 0.0%, SSIM 1.00 |
+| `w150/m-glance-cover` | "Of" read as "Off" six times (known) | match, ink 10.5%, SSIM 0.74, no text problem |
+| `w324/m-glance-cover` | ink 17.1%, cut "Office …" against HA's "Office…" (known) | match, ink 0.0%, SSIM 1.00 |
+| `w672/m-glance-cover` | ink 17.6% (known) | match, ink 0.0%, SSIM 1.00 |
+| `w150/t-alert-available-to-unavailable` | "Unavailable · …" cut against HA's "Unavailable", "·" and "1" missing (known) | match, "Unavailable · …" on both sides |
+| `t-alert-available-to-unavailable`, w324–w672 | match | match |
+
+Batch 6 had already fixed all three before this branch began. The glance icons sit at the device pixel GeckoView snaps
+them to (`d49eea180`), which takes the ink to zero at w324 and up. Glance names no longer use the `ff` ligature
+(`51fffd363`), which fixes "Of"/"Off" and "Office …". The alert's line cuts at `ha-tile-container`'s box (`a2513b0ee`)
+with exact line boxes (`d562d8641`), at 150 px as everywhere else. The strips agree: at w150 both sides read
+"Back Door / Unavailable · …" in the same place, and the glance cover's five columns cut "Of", "Op", "Clo" and "Un" alike.
+So neither issue needed a code change. All 20 of #1310's known entries reported as stale on batch 6's run, every
+check of each, `w150/glance`, `w150/glance-timestamp` and the `s-glance-*` entries included. That left the evidence a
+prune needs.
+
+### The emulator pass
+
+`device.sh` on this Mac's emulator (`gw_devparity_api29`, API 29 `google_apis` arm64, `-gpu swiftshader_indirect`), with
+a local edit to `lib/emulator.mjs` that restarts zygote alone (`setprop ctl.restart zygote`) for the app heap, since
+`stop`/`start` takes this host's QEMU down (restored after each run). One attempt under `-gpu swangle_indirect` hung on that restart and QEMU then segfaulted on
+the fallback reboot, so nothing was drawn.
+
+**Run 1** (**verified** 2026-12-02): `--cases 't-picture-elements-*,layout-card-horizontal,layout-card-vertical,
+m-glance-*,locale-fr-clock,clock-date,heading-badges,glance,glance-timestamp,s-glance-*,t-alert-*'`, 32 cases on 4 screens.
+The compare failed on one card it doesn't list, `w498/m-glance-binary-sensor` (ink 16.6%, SSIM -0.03, region Δ0.19),
+and `w150/glance` failed its listed `shape` (SSIM -0.12). Neither difference is the glance card's. In this
+selection, `w150/clock-date` sits between them on the screen (slots 20, 21 and 22 of the first screen). Its 64 px clock
+spills past a 150 px column on both sides, as HA's does, and Vitro draws that clock lower than HA (#1347, region Δ0.38–0.47 on batch 6
+too). The failing squares are that spill: a digit's edge in the gutter right of the w498 card, and a letter left of
+the w150 glance. On CI's full run the clock has other neighbors, and both glance cards match.
+
+**Run 2** (**verified** 2026-12-02): the same without `clock-date` and `locale-fr-clock`, 30 cases (120 cards) on 3
+screens. No card failed alone, and the compare passed. `device.sh --compare-only --prune-known` then dropped 28 entries,
+every check of each card at its width, all of which also pass by a clear margin on batch 6's CI run:
+
+| Issue | Entries pruned | Worst measure in run 2 |
+|---|---|---|
+| #1310 | `w150/glance`, `w150/glance-timestamp`, `w150/m-glance-cover`, `w150/m-glance-lock`, `w150/s-glance-columns-3`, `w324/m-glance-binary-sensor`, `w324/m-glance-cover`, `w324/m-glance-sensor`, `w324/m-glance-switch`, `w498/s-glance-*` (7), `w672/m-glance-binary-sensor`, `w672/m-glance-cover`, `w672/s-glance-show_name-true`, `w672/s-glance-title-empty` | `w150/m-glance-cover`: ink 10.5%, SSIM 0.74 |
+| #1109 | `w150/t-picture-elements-*` (4, weight) | weight +3.4% on "74%" (gate ±8% for three glyphs) |
+| #1110, #1338 | `w150/layout-card-horizontal`, `-vertical` (width, and their ink, region, shape and pending weight) | ink 0.4%, SSIM 0.90, weight -4.6% |
+| #1110, #1116 | `w150/m-glance-switch` (width, weight) | width 0, weight +2.9% |
+| #1128 | `w150/heading-badges` (width, pending weight) | width 0, weight +1.0% |
+
+With these entries gone, `device-known.json` lists no #1310 check. `t-alert-available-to-unavailable` matched at every
+width in both runs (SSIM 0.66 at w150 and w498, the same as on CI).
+
+### What still holds
+
+- **#1310:** nothing in the known list. The reporter closes it once a complete run matches every case it recorded.
+- **#1402:** `w672/t-calendar-available-to-unavailable` (shape SSIM 0.57 on batch 6, under the 0.65 a stale check needs),
+  and the to-do and shopping-list cases at every width (ink 59–64%, region Δ0.23). Those wait on a maintainer decision
+  about GeckoView's `:has()` quirk, and this pass didn't touch them.
+- **`clock-date` width (#1128) and `locale-fr-clock` width (#1110, #1128) stay.** Both fail on batch 6's CI run and on
+  run 1: "10" draws 8.2% wider at w324–w672 on `clock-date`, and "08" 5.0–6.0% wider on `locale-fr-clock`, the latter
+  unsettled on CI. They are the large clock's digits (64 px, `line-height: 0.8`), and the same cards carry the clock's
+  vertical offset (#1347): Vitro's date line sits 16 CSS px lower than HA's in `clock-date` (web dump at 767.6 against
+  Vitro's 784, card top 693.3). The plain `clock` card's "10" matches at every width. **Read**, from the dumps; the
+  clock card's own lane owns both.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own> ANDROID_SERIAL=<the emulator>
+tools/vitro-parity/device.sh --cases 't-picture-elements-*,layout-card-horizontal,layout-card-vertical,m-glance-*,heading-badges,glance,glance-timestamp,s-glance-*,t-alert-*' --out <dir>
+tools/vitro-parity/device.sh --compare-only --prune-known --out <dir>
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceKnownTest*'   # 10 pass (2026-12-02)
+python3 -m unittest discover -s tools/vitro-parity/test -p 'test_backfill_known.py'   # and test_affected, test_summary, test_report_issues: OK
+```
