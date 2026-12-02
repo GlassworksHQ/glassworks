@@ -70,6 +70,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private var generation = 0
 
     private val titleView = label(24f, ctx.theme.primaryTextColor)
+    /** ha-full-calendar's header as HA draws it on any card under 870 px (`narrow`). */
+    private var toolbar: NarrowHeader? = null
+
+    /** The month grid's scroll at its last layout, CSS px (tests). */
+    internal var monthScrollCss = 0f
+        private set
     private val body = FrameLayout(ctx.context)
     private val toggles = ArrayList<Pair<String, FrameLayout>>()
 
@@ -130,8 +136,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 toggles += v to b
                 group.addView(b, LinearLayout.LayoutParams(ctx.px(46f), ctx.px(32f)).apply { if (i > 0) marginStart = ctx.px(1f) })
             }
-        header.addView(NarrowHeader(titleView, iconButton("mdi:chevron-left", "Previous") { step(-1) },
-            iconButton("mdi:chevron-right", "Next") { step(1) }, today, group), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val bar = NarrowHeader(titleView, iconButton("mdi:chevron-left", "Previous") { step(-1) },
+            iconButton("mdi:chevron-right", "Next") { step(1) }, today, group)
+        toolbar = bar
+        header.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.clipChildren = false
         col.clipToPadding = false
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -367,6 +375,22 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private var wrapped = false
         private var controlsH = 0f
 
+        /** The header's height at the last measure, its 8 px padding below included (CSS px, unrounded), and the width it had. */
+        var heightCss = 0f
+            private set
+        private var measuredAt = -1
+
+        /**
+         * [heightCss] for a card [innerCss] wide inside its padding. The month grid can be measured before the header
+         * in a pass (a layout the window starts at its own size, then the card's), so it measures the header at that
+         * width first when its last measure was at another: the same measure the header's own parent gives it.
+         */
+        fun heightCssAt(innerCss: Float): Float {
+            val a = ((innerCss - 16f) * dp).roundToInt()
+            if (a != measuredAt) measure(MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            return heightCss
+        }
+
         init {
             listOf(title, prev, next, today, group).forEach { addView(it) }
             clipChildren = false
@@ -403,7 +427,40 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             controlsH = kotlin.math.max(title.measuredHeight + 2 * H1_MARGIN * dp, (if (stacked) 2 * btn else btn).toFloat())
             wrapped = today.measuredWidth + 20f * dp + group.measuredWidth > a
             val rowH = 37f * dp
+            heightCss = (controlsH + (if (wrapped) 2 * rowH else rowH)) / dp + 8f
+            measuredAt = MeasureSpec.getSize(widthMeasureSpec)
             setMeasuredDimension(a.toInt(), (controlsH + (if (wrapped) 2 * rowH else rowH)).roundToInt())
+        }
+
+        /**
+         * The header's height while the card still draws it wide, CSS px, [innerCss] being the card's width inside
+         * its border and 8 px padding (the grid's): HA's card starts
+         * with `narrow` false and measures itself through a 250 ms debounced ResizeObserver (hui-calendar-card.ts:
+         * 298-311), so FullCalendar first lays out under the wide header (ha-full-calendar.ts: the navigation, the h1
+         * and the view toggles in one flex row). The row is as wide as its content, between its min-content and its
+         * max-content (measured in GeckoView: 454.72 px at 498 and 672, 394.83 at 150 and 324 for "November 2026"),
+         * with no padding (`--calendar-header-padding` is unset): Today (its text, 12 px of padding and a 1 px border
+         * each side, Gecko's border one device px) and 20 px after it, two 32 px buttons, the h1 and the 138 px group.
+         * The h1 wraps at its spaces in what's left; it's 28.8 px a line between 16.08 px margins, and 8 px under all.
+         */
+        fun wideHeightCss(innerCss: Float): Float {
+            val text = title.text.toString()
+            val words = text.split(' ').filter { it.isNotEmpty() }
+            val paint = title.paint
+            val border = kotlin.math.max(1f, kotlin.math.floor(dp)) / dp
+            val nav = today.paint.measureText(today.text.toString()) / dp + 2 * (12f + border) + 20f + 2 * 32f
+            val maxContent = paint.measureText(text) / dp
+            val minContent = words.maxOfOrNull { paint.measureText(it) / dp } ?: 0f
+            val rowW = innerCss.coerceIn(nav + minContent + WIDE_GROUP, nav + maxContent + WIDE_GROUP)
+            val h1 = rowW - nav - WIDE_GROUP
+            val space = paint.measureText(" ") / dp
+            var lines = 1
+            var line = 0f
+            for ((i, word) in words.withIndex()) {
+                val ww = paint.measureText(word) / dp
+                if (i > 0 && line + space + ww > h1 + 0.01f) { lines++; line = ww } else line += (if (i > 0) space else 0f) + ww
+            }
+            return lines * 28.8f + 2 * H1_MARGIN + 8f
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -621,7 +678,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     }
                 }
             }
-            layoutRows(h / dp)
+            layoutRows(h / dp, w / dp)
             placeEvents(colCss)
             val cell = cellCss(w)
             val cw = cell * dp
@@ -736,8 +793,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             for (i in moreLinks.indices) moreLinks[i]?.visibility = if (fits[i]) GONE else VISIBLE
         }
 
-        /** Each week's top, height and day top, and the scroll, CSS px, for a grid [hCss] tall. */
-        private fun layoutRows(hCss: Float) {
+        /** Each week's top, height and day top, and the scroll, CSS px, for a grid [hCss] tall and [wCss] wide. */
+        private fun layoutRows(hCss: Float, wCss: Float) {
             for (r in 0 until rows) rowDayTops[r] = (0 until cols).maxOf { c -> dayTop(r, days[r * cols + c] == today) }
             // A row holds its line at its bottom; the last one's is the box's own border. Lines are GeckoView's ([lineCss]).
             val line = lineCss
@@ -763,13 +820,33 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 rowHs[r] = if (r == rows - 1) ext[r] - line else ext[r]
                 y += ext[r]
             }
+            // What scrolls, in Gecko's lines: the weeks less the last one's line, in the box less its two borders.
             val content = y - line
             val visible = hCss - 2f * line - headerCss
-            // FullCalendar starts a scrolling grid at today's week, a px under its top (`updateScrollY`: `n && n++`, from
-            // the rows' measured heights), as far as the grid scrolls.
-            val todayRow = (0 until rows).firstOrNull { r -> (0 until cols).any { c -> days[r * cols + c] == today } }
-            val todayTop = todayRow?.let { rowTops[it] }?.let { if (it > 0f) it + 1f else it }
-            scrollCss = if (content > visible + 0.5f && todayTop != null) todayTop.coerceIn(0f, content - visible) else 0f
+            scrollCss = scrollFor(content, visible, wCss)
+            monthScrollCss = scrollCss
+        }
+
+        /**
+         * Where FullCalendar leaves a grid of [content] px scrolled in a [visible] px window. It scrolls to today's
+         * week (its top, plus 1 for the line above it) each time a row's measured height changes, and the browser
+         * clamps that to the scroll there is then (DayGridLayout.updateScrollY, fullcalendar 7.1.5 chunks/34962c89.js:
+         * 230-244). HA's card lays out under its wide header first and switches to the narrow one 250 ms later
+         * ([NarrowHeader.wideHeightCss]). When the rows already sat at their least height under the wide header, the
+         * switch only shrinks the window: no row changes, so the scroll stays where the wide window clamped it, short
+         * of today's week. Otherwise the rows shrink at the switch and the scroll lands on today's week, clamped to the
+         * narrow window. Read in GeckoView on the emulator (2026-12-02, docs/research/vitro-device-parity.md): a
+         * titled month at 324 px stays at 3.17 (the wide window's limit) where today's week is at 31.87, and at 498
+         * and 672 px goes to the narrow window's limit, 11.37 and 14.73.
+         */
+        private fun scrollFor(content: Float, visible: Float, innerCss: Float): Float {
+            if (content <= visible + 0.5f) return 0f
+            val todayRow = (0 until rows).firstOrNull { r -> (0 until cols).any { c -> days[r * cols + c] == today } } ?: return 0f
+            val target = rowTops[todayRow].let { if (it > 0f) it + 1f else 0f }
+            val bar = toolbar
+            val wide = if (bar == null) visible else visible + bar.heightCssAt(innerCss) - bar.wideHeightCss(innerCss)
+            val window = if (wide >= visible && content > wide + 0.5f) wide else visible
+            return target.coerceIn(0f, content - window)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -966,6 +1043,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /** The header's h1 margin (0.67em of 24 px) and the space between previous and next (CSS px). */
         private const val H1_MARGIN = 16.075f
+
+        /** The wide header's view toggles (`ha-button-toggle-group`, three buttons), measured in GeckoView. */
+        private const val WIDE_GROUP = 138f
         private const val BUTTON_SPACE = 3.47f
         private val DATE_ONLY = Regex("""^\d{4}-\d{2}-\d{2}$""")
 

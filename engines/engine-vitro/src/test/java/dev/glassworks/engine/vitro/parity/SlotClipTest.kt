@@ -91,4 +91,29 @@ class SlotClipTest {
         off.layout(120, 0, 140, 20)
         assertNull(SlotClip.visibleRect(off, card))
     }
+
+    @Test
+    fun aCardThatClipsToItsOutlineCutsAtItsEdge() {
+        // Neither the window nor the card clips children, but the card clips to its outline, as Vitro's Markdown card
+        // does: its spilling table's "21.4°" draws as "21." at the card's edge (device run 2026-12-02, w150/markdown-table).
+        val (_, card, text) = spill(windowClips = false, cardClips = false)
+        card.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+        card.clipToOutline = true
+        val r = SlotClip.visibleRect(text, card)!!
+        assertEquals("cut at the card's 100 px", 0 to 100, r.left to r.right)
+        // Without the outline clip the text is read whole, as before.
+        card.clipToOutline = false
+        assertEquals(0 to 200, SlotClip.visibleRect(text, card)!!.let { it.left to it.right })
+    }
+
+    @Test
+    fun aCardOnAHardwareLayerCutsAtItsEdge() {
+        // The layer is the card's size: what spills past the card isn't drawn, as Vitro's Markdown card shows its
+        // spilling table at 150 px ("21." on both screens, device run 2026-12-02).
+        val (_, card, text) = spill(windowClips = false, cardClips = false)
+        card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        assertEquals("cut at the card's 100 px", 0 to 100, SlotClip.visibleRect(text, card)!!.let { it.left to it.right })
+        card.setLayerType(View.LAYER_TYPE_NONE, null)
+        assertEquals("read whole without it", 0 to 200, SlotClip.visibleRect(text, card)!!.let { it.left to it.right })
+    }
 }

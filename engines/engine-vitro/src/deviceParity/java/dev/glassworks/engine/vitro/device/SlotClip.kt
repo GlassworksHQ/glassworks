@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.graphics.Outline
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
@@ -22,6 +23,12 @@ import android.view.ViewGroup
  * `ViewGroup.getChildVisibleRect`'s, level by level (a child's matrix and offset; the group's bounds when its own
  * parent clips children, as AOSP asks it; its padding when it clips to padding and has some), and it stops at [slot], the card, as
  * the web's does.
+ *
+ * A group that clips to its outline (`clipToOutline`, a card's rounded surface among them) cuts its children there too,
+ * when it draws, which `getChildVisibleRect` doesn't know: Vitro's Markdown card at 150 px cut its nowrap table's
+ * "21.4°" to "21." at its edge, as HA's does, while the dump read "21.4°" and "47%" past the card as shown (device run,
+ * 2026-12-02, `w150/markdown-table`: ink 0.0%, SSIM 1.00, and four text failures). The outline's rect counts, the
+ * corners' rounding doesn't.
  */
 internal object SlotClip {
     /** [view]'s visible rect in screen px, or null when a clip below [slot] hides it all. [slot] is an ancestor of [view]. */
@@ -42,14 +49,32 @@ internal object SlotClip {
             if (group.clipToPadding && (group.paddingLeft or group.paddingTop or group.paddingRight or group.paddingBottom) != 0) {
                 if (!r.intersect(group.paddingLeft.toFloat(), group.paddingTop.toFloat(), (group.width - group.paddingRight).toFloat(), (group.height - group.paddingBottom).toFloat())) return null
             }
+            outlineRect(group)?.let { if (!r.intersect(it)) return null }
             if (group === slot) break
             child = group
         }
         if (view === slot) r.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        // The card's own bounds, where it's cut there as it draws: on a hardware layer (the layer is the card's size)
+        // or under a parent that clips its children. HA's `ha-card` sits inside the web's slot, so its own clip counts
+        // there too (the Markdown card's spilling table at 150 px, cut to "21." on both screens).
+        if (view !== slot && (slot.layerType == View.LAYER_TYPE_HARDWARE || (slot.parent as? ViewGroup)?.clipChildren == true)) {
+            if (!r.intersect(0f, 0f, slot.width.toFloat(), slot.height.toFloat())) return null
+        }
         // The card's screen position (its ancestors' offsets and any transform, as getLocationOnScreen reads them).
         val at = IntArray(2)
         slot.getLocationOnScreen(at)
         r.offset(at[0].toFloat(), at[1].toFloat())
         return Rect(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom))
+    }
+
+    /** The rect [group] clips its children to when it clips to its outline (its own px), or null when it doesn't. */
+    fun outlineRect(group: View): RectF? {
+        if (!group.clipToOutline) return null
+        val o = Outline()
+        group.outlineProvider?.getOutline(group, o)
+        val rect = Rect()
+        // A path outline Android can't clip to (no rect) clips nothing; an empty one, everything (rect 0).
+        if (o.isEmpty || !o.canClip()) return null
+        return if (o.getRect(rect)) RectF(rect) else RectF(0f, 0f, group.width.toFloat(), group.height.toFloat())
     }
 }
