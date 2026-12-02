@@ -121,6 +121,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   to a thermostat's current temperature sits where Home Assistant draws it instead of a pixel up and to the left, and
   the dot for the current temperature on the ring sits in the same spot. A clock's hours, minutes and AM/PM keep Home
   Assistant's spacing, so a clock in a narrow column is centered exactly as it is there.
+- **A clock with a date sits in the middle of its card in Vitro.** With Vitro on, a clock card that shows the date drew
+  its time and date about a line lower than Home Assistant does, with the date close to the card's bottom edge. The time
+  and date are now centered together, as Home Assistant centers them, and AM/PM sits on the same line as Home
+  Assistant's instead of a pixel above or below it.
 - **Vitro text lines up with Home Assistant's in a few more places.** With Vitro on, a long weather condition in a
   narrow card ("Partly cloudy") runs past the card's edge instead of being cut a pixel inside it. A cut name's "…" no
   longer tucks under its last letter ("P…" in a glance card), a heading's badges fade out at their end
