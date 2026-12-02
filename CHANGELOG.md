@@ -130,8 +130,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   and making the card taller. A to-do item with a due date wraps its name and due time onto more lines in a narrow
   card instead of cutting them short. The alarm panel's arm and disarm buttons use Home Assistant's lighter button
   colors, its keypad digits are as soft as Home Assistant's, and its clear key turns red once you enter a code. In a
-  narrow column the alarm panel's name wraps, its buttons stack, and its keypad stays whole past the card's edges, as
-  in Home Assistant. An
+  narrow column the alarm panel's name wraps, its buttons stack, and its state chip and keypad stay whole past the
+  card's edges, as in Home Assistant. An
   unavailable light's icon on an entity card turns grey, and a compact area card's icon sits where Home Assistant puts
   it.
 - **Vitro no longer cuts off a big clock or a long weather condition in a narrow card.** With Vitro on, a large clock
@@ -199,6 +199,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   of a heat/cool range side by side. Names and states in a narrow card show their first letters instead of a lone
   "…", the icon and controls sit where Home Assistant puts them, and a template card with nothing to show takes no
   room.
+- **Vitro's Mushroom icons match Mushroom's size and dimmed look.** With Vitro on, the icon in a Mushroom light, fan,
+  cover, climate, vacuum, number, select or alarm card is as large as in Home Assistant. A number, select, lock,
+  media player or humidifier card whose entity is off or unavailable dims its icon the way Mushroom does, and the
+  arrow on a select menu is as bright as in Home Assistant. Template cards in a grid or a stack are exactly as tall
+  as Home Assistant draws them, so the cards under them no longer sit a pixel or two low.
 - **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
   half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
   until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
