@@ -304,6 +304,33 @@ class LogbookCardTest {
     }
 
     @Test @Config(qualifiers = "hdpi")
+    fun aWidthTheListWasMeasuredAtBeforeMeasuresItsRowsAgainNotFromTheMeasureCache() {
+        // View.measure answers a spec it has seen from its cache without measuring the row's value again, so the list
+        // read the line counts of the width before: back at 150 after 324, the rows were laid out by 324's lines.
+        val rows = JSONArray().put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 72_000.0))
+        val c = card(rows)
+        show(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val lines = all(c).filterIsInstance<LogbookInlineLine>()
+        val values = lines.map { l -> all(l).filterIsInstance<TextView>().first() }
+        fun tops() = (0 until list.childCount).map { list.getChildAt(it).top }
+        fun pass(widthCss: Int) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        }
+        val narrow = tops()
+        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        pass(324)
+        assertEquals(listOf(1, 1, 1), values.map { it.lineCount })
+        val wide = tops()
+        assertTrue("the rows are shorter at 324 ($wide against $narrow)", wide.last() < narrow.last())
+        pass(150)
+        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        assertEquals("150 again lays the rows out as 150 did", narrow, tops())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
     fun aCssLineBoxSpanWithCumulativeRoundingStacksThreeLinesOf33Point6PxAs101() {
         val paint = android.text.TextPaint().apply { textSize = 21f }
         val text = android.text.SpannableString("a\nb\nc")

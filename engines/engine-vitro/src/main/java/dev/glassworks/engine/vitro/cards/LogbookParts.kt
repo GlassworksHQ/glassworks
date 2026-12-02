@@ -280,17 +280,6 @@ internal class LogbookValueText(context: Context) : TextView(context) {
     }
 }
 
-/** A view whose height HA's layout leaves unrounded, which [LogbookList] places to the device px the running total rounds to. */
-internal interface FractionalHeight {
-    fun fractionalHeight(): Float
-
-    /**
-     * The view has been laid out at [top] px in the list, where Gecko's top is the unrounded [exactTop]: what is placed
-     * inside it by its own fractional offsets settles here.
-     */
-    fun placeAt(exactTop: Float, top: Int) {}
-}
-
 /**
  * A day header (`.date`): its text on 22.4 CSS px lines ([lineBox] with `cumulative`) under its padding. Its height is
  * the padding and the lines unrounded, as [LogbookList] needs it: its own padding, not TextView's total padding, which
@@ -301,95 +290,14 @@ internal class LogbookDate(context: Context, private val linePx: Float) : TextVi
 }
 
 /**
- * The logbook's rows and day headers, one under another as HA's flex column stacks them: Gecko keeps each block's height
- * unrounded (a three-line value is 101.8 device px with its border) and snaps every edge to a device px where it falls,
- * so an edge is off by half a px at most however many rows lie above it. A [LinearLayout] gives each child a whole number
- * of px, and rows of 102 or 100.8 each added a pixel: three rows put the next day's header 3 px low. Each
- * [FractionalHeight] child is given the difference between the running total rounded now and one child before.
+ * The logbook's rows and day headers, one under another as HA's flex column stacks them ([FractionalColumn]): a
+ * three-line value is 101.8 device px with its border, and rows of 102 or 100.8 each added a pixel when they were whole,
+ * so three rows put the next day's header 3 px low. Its [originOffset] is the card's title lines' remainder: the header
+ * is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a two-line title
+ * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row's height is fixed.
  */
-internal class LogbookList(context: Context) : android.widget.LinearLayout(context) {
-    init { orientation = VERTICAL }
-
-    /** How many times the last measure measured the rows (tests): twice only when a child's height changed. */
-    internal var lastPasses = 0
-        private set
-
-    /**
-     * How far the list's own top lies below the whole px Vitro placed it at, in px (-0.5 to 0.5 or more): the card's
-     * header is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a
-     * two-line title starts its list 0.4 px lower than the px it sits on. Gecko snaps an edge where its unrounded
-     * position falls, so every row's rounding starts from that offset: in the device run's titled w150 logbook all of the
-     * rows lay a px high without it (`s-logbook-title-living-room`).
-     */
-    var originOffset: () -> Float = { 0f }
-
-    /**
-     * [originOffset] as the last layout read it. The card measures its header more than once a pass, and the list can be
-     * measured between those (one line of a title that has two, a 0.2 px offset for 0.4), so a measure takes the answer a
-     * layout found, once the header was settled; a layout that finds another asks for one more pass.
-     */
-    private var offset = 0f
-
-    /** The child [FractionalHeight] places by its running total; a listed row's fixed height and anything else is its own. */
-    private fun exact(c: View): FractionalHeight? = (c as? FractionalHeight)?.takeUnless { it is LogbookRow && it.line == null }
-
-    /**
-     * A child's unrounded height comes from its lines at its width, never from the height it's given, so the rows are
-     * measured at the heights the last measure gave them, and again only where the running total now gives one another:
-     * a second measure at the same width measures each row once.
-     */
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        lastPasses = 1
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        var total = offset
-        var prev = 0
-        var changed = false
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (c.visibility == GONE) continue
-            val lp = c.layoutParams as LayoutParams
-            val exact = exact(c)
-            if (exact == null) {
-                total += c.measuredHeight + lp.topMargin + lp.bottomMargin
-                prev = Math.round(total)
-                continue
-            }
-            total += exact.fractionalHeight()
-            val end = Math.round(total)
-            val h = (end - prev).coerceAtLeast(0)
-            prev = end
-            if (h != c.measuredHeight) { lp.height = h; changed = true }
-        }
-        if (changed) {
-            lastPasses = 2
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        }
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        val settled = originOffset()
-        if (kotlin.math.abs(settled - offset) > 0.01f) {
-            offset = settled
-            // Intended: a request from onLayout runs one more pass. The card lays its header out before this list, so the
-            // offset it reports is settled by now and the second pass finds it unchanged: it converges in one extra pass.
-            requestLayout()
-        }
-        // The rows' own contents settle where Gecko's fractional offsets put them, now the rows have their tops.
-        var total = offset
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (c.visibility == GONE) continue
-            val lp = c.layoutParams as LayoutParams
-            val exact = exact(c)
-            if (exact == null) {
-                total += c.height + lp.topMargin + lp.bottomMargin
-                continue
-            }
-            exact.placeAt(total, c.top)
-            total += exact.fractionalHeight()
-        }
-    }
+internal class LogbookList(context: Context) : FractionalColumn(context) {
+    override fun exact(c: View): (() -> Float)? = if (c is LogbookRow && c.line == null) null else super.exact(c)
 }
 
 /** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */

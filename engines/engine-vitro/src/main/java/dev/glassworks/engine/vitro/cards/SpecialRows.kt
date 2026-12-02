@@ -91,11 +91,125 @@ internal object SpecialRows {
      * A row as the entities card holds it, 16 px in from the card: 40 px tall with an icon (its 8 px padding round 24),
      * else as tall as the rest of it ([showIcon]).
      */
-    private fun rowLayout(ctx: VitroCardContext): LinearLayout = LinearLayout(ctx.context).apply {
+    private fun rowLayout(ctx: VitroCardContext): IconRowLayout = IconRowLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = ctx.px(40f)
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+    }
+
+    /**
+     * A special row whose `ha-icon` (or `ha-state-icon`) makes it as tall as it is: the icon's 8 px padding round its
+     * line box ([haIconLinePx]), unrounded. Gecko stacks these rows at 40.17 px (60.25 device px at 1.5, in Roboto) or
+     * 40.39 (60.58, in the glass theme's Inter), where a whole 40 put each one under the first a quarter of a px higher:
+     * the device run's `entities-special-rows` had its fifth row 1.2 px high and its buttons 1.7, at every width.
+     */
+    internal class IconRowLayout(private val ctx: VitroCardContext) : LinearLayout(ctx.context), FractionalHeight {
+        /** Whether the icon shows ([showIcon]): without one the row is as tall as the rest of it, in whole px. */
+        var iconShown = true
+
+        /** A text of the row in its font, whose metrics the icon's line box takes (`ha-icon` inherits the row's font). */
+        var strut: TextView? = null
+
+        /** The row's icon ([addIcon]), placed in its line box where Gecko puts it ([placeAt]). */
+        var icon: View? = null
+
+        /**
+         * Texts that share what's left of the row equally (`hui-text-row`'s two `div { flex: 1 }`): each is cut at its
+         * exact share ([GeckoCutText.exactBox]), where LinearLayout's whole px gave one of them half a px more (at 150 px
+         * in the glass theme, a 46 px box kept "Ga…" where Gecko's 45.5 keeps "G…").
+         */
+        var halves: List<GeckoCutText> = emptyList()
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (halves.isNotEmpty() && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                var rest = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()
+                for (i in 0 until childCount) {
+                    val c = getChildAt(i)
+                    if (c.visibility == GONE || c in halves) continue
+                    val lp = c.layoutParams as LayoutParams
+                    rest -= lp.leftMargin + lp.rightMargin + kotlin.math.max(0, lp.width)
+                }
+                val share = (rest / halves.size).coerceAtLeast(0f)
+                for (h in halves) h.exactBox = (share - h.compoundPaddingLeft - h.compoundPaddingRight).coerceAtLeast(0f)
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        override fun fractionalHeight(): Float {
+            val exact = exactHeight() ?: return measuredHeight.toFloat()
+            return if (kotlin.math.abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
+        }
+
+        private fun exactHeight(): Float? {
+            val paint = strut?.paint
+            if (!iconShown || paint == null) return null
+            return 16f * ctx.dp + haIconLinePx(paint, ctx.dp)
+        }
+
+        /**
+         * What's in the row, where Gecko puts it from the row's unrounded top ([exactTop], in the column's px; [top] is
+         * where the row was laid out). The row is a flex row whose items are centered: a text sits on the card's 1.6
+         * line, centered, its baseline snapped to the nearest device px (`round(top + (H − 33.6) / 2 + above)`: 37.125 px
+         * into a Roboto row, 37.79 into an Inter one), a button box and the icon's 8 px padding box snap to the nearest
+         * px. Centering in the rounded row put the text of the second row and the next a px high (the device run's
+         * `entities-special-rows`, its glyphs' ink 192 against 193 px; the glass theme's in four rows of five).
+         */
+        override fun placeAt(exactTop: Float, top: Int) {
+            val h = exactHeight() ?: return
+            if (fractionalHeight() != h) return
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c.visibility == GONE || c.height == 0) continue
+                val want = when {
+                    c === icon -> {
+                        val paint = strut?.paint ?: continue
+                        Math.round(exactTop + 8f * ctx.dp + haIconOffsetPx(paint, ctx.dp)) - top
+                    }
+                    c is TextView && c.background == null -> {
+                        val fm = c.paint.fontMetrics
+                        val line = 1.6f * c.paint.textSize
+                        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, c.paint.textSize, line)
+                        Math.round(exactTop + (h - line) / 2f + above) - top - c.baseline
+                    }
+                    else -> Math.round(exactTop + (h - c.height) / 2f) - top
+                }
+                c.offsetTopAndBottom(want - c.top)
+            }
+        }
+    }
+
+    /** Gecko's strut and icon, as [haIconLinePx] lays them out: how far each reaches above the baseline, px. */
+    private fun haIconParts(paint: android.graphics.Paint, dp: Float): FloatArray {
+        val fm = paint.fontMetrics
+        val line = 1.6f * paint.textSize
+        val strutAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, line)
+        val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+        val bounds = android.graphics.RectF().also { x.computeBounds(it, true) }
+        val halfX = bounds.height() / 2f
+        val halfIcon = 12f * dp
+        return floatArrayOf(strutAbove, line - strutAbove, halfX + halfIcon, halfIcon - halfX)
+    }
+
+    /**
+     * The height of `ha-icon`'s line box in px, as GeckoView lays it out: `ha-icon` is a block (a flex item of the row)
+     * whose one line holds `ha-svg-icon`, a 24 px `inline-flex` box with `vertical-align: middle`, on the strut of the
+     * row's font at HA's 1.6 line height. Middle puts the icon's center half the font's x-height above the baseline;
+     * the strut reaches `(line + ascent − descent) / 2` above it and `(line − ascent + descent) / 2` below, with the
+     * ascent and descent in whole device px as Gecko rounds a font's metrics ([CssLineBoxSpan.geckoAbove]), the
+     * x-height not. The line box is what reaches furthest each way: in Roboto 14 px at 1.5 the strut's top (23.8 px
+     * above the baseline) and the icon's bottom (12.45 below), 36.25 px; in Inter, 36.58. Both are what the device run
+     * measured (40.17 and 40.39 CSS px rows).
+     */
+    internal fun haIconLinePx(paint: android.graphics.Paint, dp: Float): Float {
+        val (strutAbove, strutBelow, iconAbove, iconBelow) = haIconParts(paint, dp)
+        return kotlin.math.max(strutAbove, iconAbove) + kotlin.math.max(strutBelow, iconBelow)
+    }
+
+    /** How far below the top of `ha-icon`'s line box ([haIconLinePx]) the icon starts, px. */
+    private fun haIconOffsetPx(paint: android.graphics.Paint, dp: Float): Float {
+        val (strutAbove, _, iconAbove, _) = haIconParts(paint, dp)
+        return kotlin.math.max(strutAbove, iconAbove) - iconAbove
     }
 
     /** `ha-icon { padding: 8px; color: var(--state-icon-color) }` and the 16 px margin of what follows it. */
@@ -104,6 +218,7 @@ internal object SpecialRows {
         parent.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
             marginStart = ctx.px(8f); marginEnd = ctx.px(8f + 16f)
         })
+        (parent as? IconRowLayout)?.icon = icon
         return icon
     }
 
@@ -123,6 +238,7 @@ internal object SpecialRows {
         }
         icon.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         row.minimumHeight = if (shown) ctx.px(40f) else bareHeight
+        (row as? IconRowLayout)?.iconShown = shown
     }
 
     /**
@@ -139,6 +255,7 @@ internal object SpecialRows {
         // runs to the button's edge.
         val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context))
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
         val label = row.raw?.optString("action_name", "")?.ifEmpty { null } ?: haUi("ui.card.service.run", "Run")
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
@@ -202,11 +319,20 @@ internal object SpecialRows {
         row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
         // Without an icon the row is the text's line box: 14 px on HA's 1.6 line height.
         showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
-        layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply { text = row.name }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        // Both are `div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`, cut where
+        // GeckoView cuts them ([GeckoCutText]): Gecko's advances for "Bins go out tonight" overrun the text's 176 px
+        // box at 324 px by a fraction where Android's fit it (s-row-text-icon-mdi-lamp, "Bins go out tonig…").
+        val name = GeckoCutText(ctx.context)
+        text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
+        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
+        val value = GeckoCutText(ctx.context)
+        text(ctx, 14f, ctx.theme.primaryTextColor, view = value).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }
+        layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.halves = listOf(name, value)
         return layout
     }
 
@@ -227,6 +353,7 @@ internal object SpecialRows {
             text = row.name
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
         val url = row.raw?.optString("url", "").orEmpty()
         layout.setOnClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
         // An empty name (`name: ""`) draws no text; the link is still named, by its address.

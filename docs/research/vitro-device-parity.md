@@ -4719,4 +4719,149 @@ changes. With it, the dump keeps a character whose middle is inside the card's 2
 
 ```sh
 ./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*SlotClipTest' --tests '*MarkdownEngineTest'   # 51 pass (2026-12-02)
+## The entities card's rows at their unrounded heights (#1305, 2026-12-02)
+
+### Question
+
+The first entities lane fixed the flex rows at 150 px but ran no emulator. On the batch (ef9a53e52, which holds that lane),
+which of #1305's cases still differ, and why?
+
+### Before
+
+A local device run of every `entities*`, `s-entities-*`, `m-entities-*`, `locale-*-entities` and `s-row-*` case (121 cases,
+83 drawn: the device doesn't run the generated cases it lists as not run) at the batch head, on `gw_devparity_api29`, gave
+312 card-widths matching, 10 open and 10 borderline, the same cases and the same numbers as the batch's CI run
+(46863748797), so the CI shards' dumps could be read for the causes:
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `entities` | SSIM 0.43 | borderline 0.45 | borderline 0.44 | borderline 0.45 |
+| `entities-secondary-info` | SSIM 0.44 | borderline 0.43 | SSIM 0.44 | borderline 0.43 |
+| `entities-special-rows` | SSIM 0.49 | borderline 0.49 | borderline 0.44 | borderline 0.49 |
+| `entities-number` | SSIM 0.06, "Bo"/"B", weight +188% | match | match | match |
+| `entities-timestamp` | weight -52.8% ("3 days") | match | match | match |
+| `locale-de-entities` | weight -40.9% | match | borderline 0.46 | match |
+| `locale-fr-entities` | match | match | borderline 0.46 | match |
+| `m-entities-alarm` | weight -32.1% ("Armed away") | match | match | match |
+| `s-row-text-icon-mdi-lamp` | match | "Bins go out tonig…" / whole | match | match |
+| `entities-nested-conditional` | "Hal" / "Hall" | match | match | match |
+
+### How we got here
+
+**The rows drift.** The SSIM cases fail at every width, so not a flex row at 150. The dumps' text tops, card-relative in
+device px (`tools/vitro-parity/debug/device-dump-read.py slot`), put Vitro's rows 0.2 px high at the top of `entities` and
+a whole px high after its divider; `entities-secondary-info` drifts 0.2 px a row to 1.6 px by its seventh row; and
+`entities-special-rows` 0.25 px a row to 1.7 at its buttons. Every one of those is a height Vitro rounds and Gecko doesn't.
+The dumps hold no row boxes, so a probe of HA's page reads them (`tools/vitro-parity/debug/entities-rows.mjs`, Chromium's
+layout of the same CSS): the header is 20 + 28.8 + 16 = 64.8 px, a divider row 1 px, a row with a secondary line 44.78,
+the button, call-service, text and weblink rows 40.30, and `#states` is a flex column with an 8 px gap. Gecko's own
+heights come from the web text's pitch on the device: 79.2 device px between two-line rows (44.8 CSS px with the gap
+taken off), 72.25 between the icon rows in Roboto (40.17) and 72.58 in the glass theme's Inter (40.39). Each of those is
+a whole number of Gecko's app units (1/60 px), not a whole device px. **Verified** (the dumps of 46863748797 and of the
+local before-run).
+
+**Why an icon row is 40.17.** The rows whose start is an `ha-icon` (`padding: 8px` round a 24 px `ha-svg-icon`,
+`vertical-align: middle`) are as tall as the icon's line box: the strut of the row's font on HA's 1.6 line height
+(33.6 device px), and the icon centered half the x-height above the baseline. Gecko rounds a font's ascent and descent out
+to whole device px (`CssLineBoxSpan.geckoAbove`, as `MarkdownRenderer` already had it), not the x-height. In Roboto 14 px
+at 1.5 the strut reaches 23.8 px above the baseline and the icon 12.45 below: 36.25, so 60.25 with the padding; in Inter,
+36.58 and 60.58. Both are the measured rows to the hundredth. Chromium's 40.30 is its own rounding of the same model.
+**Verified** against both cases' pitch.
+
+**Why the text in a row is a px off.** With the rows in place (the first after-run below), the glyphs' ink
+(`tools/vitro-parity/debug/text_ink.py`, which reads each text's first and last pixel row on both sides, since the two
+engines' text boxes come from different font metrics) still had a row's text a px high where its exact top's fraction
+crossed a half. Gecko centers the text's 33.6 px line in the row's unrounded height and snaps the baseline to the nearest
+device px: `round(top + (H − 33.6) / 2 + above)`, 37.125 px into a Roboto icon row and 37.79 into an Inter one. That rule
+gives every web row's ink in both cases. **Verified**.
+
+**A wrapped state's weight.** `entities-timestamp`, `locale-de-entities` and `m-entities-alarm` failed only on the text
+weight of a state that wraps at 150 px. The strips match. `EntityRowView` draws such a state a line every 22.4 CSS px
+(`RowText.drawLines`), but the parity dump read its lines' baselines from the layout, a line every Android line height: a
+two-line box of 50 px where the web's is 59.6, which cut half the second line out of the box the weight is judged in. The
+dump now adds each line's shift (`DrawnText.lineShift`). **Verified** on the device (the three cases match).
+
+**A number's field.** At 150 px the web's `number.boiler_offset` field is 90 px wide in a 45 px `.box`, running out over
+the name and the icon to the left. `hui-number-entity-row` sets no width on its `ha-input`, so the flex item keeps its
+content's width, and `.box`'s `justify-content: flex-end` pushes the overflow out of its start edge.
+`hui-input-number-entity-row` sets `ha-input { width: 100% }`, so that field shrinks with its box (the first lane's
+model, still right for it). The name under the field keeps what a 45 px box leaves it ("Bo", "Se"). **Read** from both
+rows' styles (frontend 20261125.1) and **verified** on the strips.
+
+**Two text cuts.** `s-row-text-icon-mdi-lamp` at 324: both engines give the text 176 device px; Android's advances fit
+"Bins go out tonight" with a px to spare and Gecko's don't, so its `div`s are `GeckoCutText` now. In the glass theme at
+150 px that alone kept "Ga…" where Gecko keeps "G…": LinearLayout gave the two halves 45 and 46 px where Gecko's are 45.5
+each, so the row now tells each its exact share (`exactBox`).
+
+**"Hall" and "Hal".** Both engines clip the name at 143 device px. Gecko's "Hal" is 31.5 px wide where Android's is 31.0, so
+the fourth letter's middle lands at 143.0 in Gecko, on the edge the probe doesn't count, and 142.5 in Vitro. That's the
+text-advances family (#1070, [vitro-gecko-text-advances.md](vitro-gecko-text-advances.md)), not layout. **Read** from the
+dumps.
+
+### The fix
+
+- `FractionalColumn` (`cards/FractionalColumn.kt`): the logbook's list, generalized. Each child with an exact height is
+  given the difference between the running total rounded now and one child before, and is told its exact top
+  (`placeAt`). The entities card's column is one: the titled header (64.8 px), a divider (1 px), a two-line row
+  (`TwoLineLabels.exactHeight`, 44.8), an icon row (`SpecialRows.IconRowLayout`, 16 px and `haIconLinePx`), a wrapped
+  state (`EntityRowView`, its lines at 22.4), and a conditional row as its row.
+- `IconRowLayout.placeAt`: the text, the button box and the icon where Gecko snaps them from the row's exact top.
+- `NumberBox.keepsField`: a `number` row's field keeps its width and starts before its box; the row and the control's
+  holder no longer clip to their own bounds, only at the row's end.
+- The text row's `div`s are `GeckoCutText`, at their exact share.
+- `EntityRowView.DrawnText.lineShift`, read by `VitroDump`.
+- The list measures its rows again when its width changes (`FractionalColumn.onMeasure`, `forceMeasure`). `View.measure`
+  answers a width spec it has cached without measuring the row's value, so a card back at 150 after 324 laid its logbook
+  rows out by 324's line counts. **Verified** by a test that fails without it (`[0, 58, 118, 178, 235]` against
+  `[0, 91, 193, 294, 419]`).
+
+Tests: `EntitiesColumnTest` (the row tops of `entities`, `entities-secondary-info` and `entities-special-rows`, the icon
+line box in Roboto and Inter, the text baselines, an untitled card's padding, the number field, the text row's cuts and
+exact shares, a wrapped state's line shift) and `LogbookCardTest.aWidthTheListWasMeasuredAtBeforeMeasuresItsRowsAgainNotFromTheMeasureCache`.
+
+**A mistake on the way.** The second after-run moved every untitled card's single special row 24 px up: the column's
+running total started at its own top, not under its 16 px padding, so `placeAt` put the row's contents where a titled
+card's would be. The titled cases hid it. `anUntitledCardsRowsArePlacedUnderTheColumnsTopPadding` pins it.
+
+### Result
+
+The same 121 cases on the same emulator at this lane's head, with the regression set beside them (every `tile*`, `glance*`,
+`button*`, `logbook*` and `s-logbook-*` case): of the entities family's 332 card-widths, 326 match (312 before), 4 are
+open and 2 borderline (10 and 10 before). **Verified**, 2026-12-02.
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `entities`, `entities-special-rows`, `entities-number`, `entities-timestamp`, `locale-de-entities`, `locale-fr-entities`, `m-entities-alarm`, `s-row-text-icon-mdi-lamp` | match | match | match | match |
+| `entities-secondary-info` | SSIM 0.48 | borderline 0.48 | SSIM 0.45 | borderline 0.48 |
+| `entities-special-rows-theme-primary` | match | match | SSIM 0.45 (match before) | match |
+| `entities-nested-conditional` | "Hal" / "Hall" | match | match | match |
+
+The regression set: 212 of 217 card-widths match; `tile-state-content-weather` at 150 ("Partly cloudy" cut) and
+`tile-timer` (unsettled: its clock moves) are as they are in the batch's CI run. `device.sh --prune-known` on this run took
+the entities, `s-entities-*`, `s-row-*` and logbook checks it passes by a clear margin out of `device-known.json`; the two
+glance ones it also found stale stay (no change here reaches the glance card).
+
+### What's left
+
+- **`entities-secondary-info`.** The rows now stand where Gecko's do (their names' ink is the web's to the px in every
+  row but one), but the secondary lines still differ by a px in three rows of seven, and two texts at the rows' end (`Run`,
+  `12.4 °C`) are a px high. Their web ink lands 37.0 to 38.4 px
+  under rows whose exact tops are 79.2 px apart, and no one snapped offset gives that (37.0 at a top's fraction .0 and
+  38.4 at .6 need offsets that don't overlap), so this isn't the rows. **Read** from the after-run's pixels; not pursued.
+- **`entities-special-rows-theme-primary` at 498.** It matched before, its rows 2 to 4 px high all together, which the
+  shape gate's shift tolerance absorbs. Now its rows are in place and three things are a px high: the `Run` and `Go` labels
+  inside their pills, the conditional entity row's name, and the chips. All three are texts Vitro centers itself in Inter,
+  whose line Android makes taller than Gecko. Giving `EntityRowView` the icon rows' baseline rule fixed its name but broke
+  `EntityRowViewTest`'s pixel equivalence between the flat row and the view row in five cases (other scripts, whose
+  fallback fonts `geckoAbove`'s face table doesn't know), so it was taken back: both row paths would have to change
+  together. The card is in `device-known.json` (its weight at 498), so the run lists it, not fails.
+- **"Hall"** is the text-advances family (#1070).
+
+### How to reproduce
+
+```sh
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntitiesColumnTest*' --tests '*LogbookCardTest*' --tests '*EntityRowViewTest*'
+node tools/vitro-parity/debug/entities-rows.mjs engines/engine-vitro/src/test/parity/corpus/entities-special-rows.json --widths 324
+python3 -I tools/vitro-parity/debug/text_ink.py <device.sh --out> entities-special-rows 498      # glyph rows, both sides
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'entities*,s-entities-*,m-entities-*,locale-*-entities,s-row-*'
 ```
