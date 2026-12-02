@@ -166,8 +166,10 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = true
             setPadding(ctx.px(16f), 0, ctx.px(16f), ctx.px(16f))
-            addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 0f))
-            addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
+            // `.first-part { margin-right: 4px }` is the value's, with or without a unit after it
+            // (hui-entity-card.ts:391-397): a value that doesn't fit ("Unknown" in a 150 px card) is cut 4 px sooner.
+            addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 0f).apply { marginEnd = ctx.px(4f) })
+            addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         lineBox(valueView, 28f)
         lineBox(unitView, 16f)
