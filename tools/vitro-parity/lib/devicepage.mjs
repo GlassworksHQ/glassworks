@@ -211,6 +211,23 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+  // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
+  // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
+  // that isn't inline; a flex item such as that span is blockified) and reaches only the text its first letter is in.
+  const BLOCK_CONTAINERS = new Set(['block', 'inline-block', 'list-item', 'flow-root', 'table-cell', 'table-caption']);
+  const firstLetter = (n, box) => {
+    let e = box;
+    while (e && e.nodeType === 1 && ['inline', 'contents'].includes(getComputedStyle(e).display)) e = e.parentElement;
+    if (!e || e.nodeType !== 1 || !BLOCK_CONTAINERS.has(getComputedStyle(e).display)) return null;
+    const how = getComputedStyle(e, '::first-letter').textTransform;
+    if (how !== 'uppercase' && how !== 'lowercase' && how !== 'capitalize') return null;
+    const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      if (/\S/.test(t.textContent)) return t === n ? how : null;
+    }
+    return null;
+  };
+  const transformFirstLetter = (t, how) => how ? t.replace(/[\p{L}\p{N}]/u, (c) => how === 'lowercase' ? c.toLowerCase() : c.toUpperCase()) : t;
 
   const texts = [];
   const onText = (n) => {
@@ -359,10 +376,11 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     });
     if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
-    const vis = transform(out.replace(/\s+/g, ' ').trim(), st.textTransform);
+    const letter = firstLetter(n, box);
+    const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
     if (!vis) return;
     texts.push({
-      slot, text: transform(text, st.textTransform), visible: vis, lines, ellipsized,
+      slot, text: transformFirstLetter(transform(text, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
     });

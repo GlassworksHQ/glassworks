@@ -2783,6 +2783,37 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         unsub?.let { runCatching { it() } }
         unsub = null
         usersFeed.stop()
+        awaitAnswer?.let { runCatching { it() } }
+        awaitAnswer = null
+    }
+
+    /**
+     * Follows HA's answer while a row's entity has none yet ([EntityStore.isAnswered]: no state, and HA hasn't said it
+     * has no such entity, as before the first `subscribe_entities` event or while the panel subscribes again). HA's
+     * frontend never draws a row then: its `hass.states` is whole before any card renders. A row drawn before the
+     * answer can't know whether HA has the entity (a dot and its state's words, or neither), so it's drawn again once
+     * the answer lands, as HA would have drawn it. Null while every row's entity is answered.
+     */
+    private var awaitAnswer: (() -> Unit)? = null
+
+    private fun unanswered(e: LogbookEntry): Boolean =
+        e.entityId != null && ctx.store[e.entityId] == null && !ctx.store.isAnswered(e.entityId)
+
+    private fun followAnswer(entries: List<LogbookEntry>) {
+        val waiting = entries.any(::unanswered)
+        if (!waiting) {
+            awaitAnswer?.let { runCatching { it() } }
+            awaitAnswer = null
+            return
+        }
+        if (awaitAnswer != null) return
+        val gen = generation
+        awaitAnswer = ctx.store.subscribeSnapshot {
+            ctx.main.post {
+                if (gen != generation || !isAttachedToWindow || failure != null) return@post
+                if (rows.none(::unanswered)) render(rows)
+            }
+        }
     }
 
     override fun onCardFailed() = stop()
@@ -2838,6 +2869,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         list.removeAllViews()
         rowViews.clear()
         updateFloating()
+        followAnswer(entries)
         if (entries.isEmpty()) {
             list.addView(extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                 text = HaText.ui("ui.components.logbook.entries_not_found")
@@ -2880,12 +2912,15 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     private fun row(e: LogbookEntry, firstOfDay: Boolean, lastOfDay: Boolean): View {
         val unavailable = e.state == "unavailable"
+        // HA has no state object for the entity (`computeLogbookItem` reads `hass.states[entity_id]`).
+        val missing = e.entityId != null && ctx.store[e.entityId] == null && ctx.store.isMissing(e.entityId)
         val color = when {
             unavailable -> Color.TRANSPARENT
             // `_renderNode` reads the glyph HA made with the entity's state object when it processed the entry: for an
             // entity HA doesn't have, there is none, and no dot is drawn (the rail keeps its gap). Like HA, the rows
-            // keep the dots they were drawn with when the entity appears or goes later (t-logbook-removed-to-added).
-            e.entityId != null && ctx.store[e.entityId] == null && ctx.store.isMissing(e.entityId) -> Color.TRANSPARENT
+            // keep the dots they were drawn with when the entity appears or goes later (t-logbook-removed-to-added):
+            // HA's renderer draws its rows again only for new rows, its users or its locale, never for a state.
+            missing -> Color.TRANSPARENT
             e.entityId != null && e.state != null -> HaTimelineChart.stateColor(ctx, e.entityId, e.state).takeIf { it != Color.TRANSPARENT }
                 ?: ctx.theme.secondaryTextColor
             category(e) == "automation" -> ThemeResolver.parseColor(ctx.theme.vars["light-blue-color"]) ?: 0xFF03A9F4.toInt()
@@ -2902,7 +2937,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })
 
         val body = FrameLayout(ctx.context)
-        val value = valueText(e).replaceFirstChar { it.uppercaseChar() }
+        // `.primary-text:first-letter { text-transform: capitalize }`: the value's first letter, whatever wrote it.
+        val value = valueText(e, missing).replaceFirstChar { it.uppercaseChar() }
         if (inline) {
             body.addView(inlineLine(e, value), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // The value's lines and the trailing block that runs on past a narrow row aren't clipped at the row:
@@ -2981,9 +3017,12 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         e.name ?: e.entityId?.let { ctx.store[it]?.displayName ?: it }
 
     /** HA's `_renderValue`: the state as HA shows it for a state change, else the row's message. */
-    private fun valueText(e: LogbookEntry): String {
+    private fun valueText(e: LogbookEntry, missing: Boolean): String {
         val state = e.state
         val eid = e.entityId
+        // `computeLogbookValue`: the state in the entity's words (`localizeStateMessage`) only with its state object;
+        // without one, the state as HA core wrote it ("off", drawn "Off" by the first letter's capitalize).
+        if (state != null && eid != null && missing) return state
         if (state != null && eid != null) {
             val live = ctx.store[eid] ?: EntityState(eid, state, emptyMap())
             return live.copy(state = state).plainState()
@@ -3095,7 +3134,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 /** `.node`: the logbook's rail (2 px, the divider color, 9 px clear of the dot) and its 10 px dot. */
 internal class LogbookNode(
     context: Context,
-    private val color: Int,
+    /** The dot's color; transparent for none (tests). */
+    internal val color: Int,
     private val rail: Int,
     private val disabled: Int,
     private val unavailable: Boolean,

@@ -78,6 +78,15 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Fixed
+- **A new entity no longer redraws the whole Vitro view.** With Vitro on, when Home Assistant adds an entity a view
+  names (one you just created, or one that comes back), the cards take it in place as Home Assistant's do, instead of
+  the whole view being built again from scratch. A Mushroom chip whose entity is missing keeps its spacing in the row,
+  so the chips after it sit where Home Assistant puts them.
+- **Vitro's glance, logbook and warning cards draw as Home Assistant does after an entity comes or goes.** With Vitro
+  on, a glance item too long for its column starts at its left edge with the "…" at the end, as in Home Assistant,
+  instead of sitting off-center. A card whose entity is missing keeps its whole warning icon in a narrow grid cell
+  instead of half of it. A logbook card that opened before Home Assistant had sent the panel its entities now draws
+  its entries again once it has, so an entity Home Assistant doesn't have shows no colored dots, as in Home Assistant.
 - **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
   alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
   does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its

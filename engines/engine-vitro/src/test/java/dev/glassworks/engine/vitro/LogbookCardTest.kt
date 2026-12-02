@@ -132,4 +132,39 @@ class LogbookCardTest {
         assertEquals(1, value.lineCount)
         assertEquals((40 * activity.resources.displayMetrics.density).toInt(), line.height)
     }
+
+    @Test
+    fun aRowDrawnBeforeHaAnswersForItsEntityIsDrawnAgainAsHaDrawsItThenKept() {
+        // device_tracker.phone: HA's words for "not_home" are "Away"; without a state object HA writes the raw state.
+        val store = EntityStore()
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { JSONObject().put("is_admin", false) },
+            subscribeWs = { _, onEvent, _ ->
+                onEvent(JSONObject().put("events", JSONArray().put(JSONObject().put("entity_id", "device_tracker.phone")
+                    .put("state", "not_home").put("when", nowSec - 600.0))))
+                val unsubscribe: () -> Unit = {}
+                unsubscribe
+            },
+            now = { now },
+        )
+        val c = LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["device_tracker.phone"]}""")))
+        fun dots() = all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookNode>().map { it.color }
+        // Drawn before HA's first subscribe_entities event: nobody knows yet whether HA has the entity.
+        show(c, 498)
+        // HA answers: it has no such entity. The row is drawn again as HA draws it with no state object: no dot, and
+        // the state as core wrote it (its first letter capitalized by `.primary-text:first-letter`).
+        store.markSnapshot(setOf("device_tracker.phone"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(android.graphics.Color.TRANSPARENT), dots())
+        assertTrue(texts(c).toString(), "Not_home" in texts(c))
+        // The entity appears later: HA's renderer doesn't draw its rows again for a state, so they stay as they were.
+        store.putLocal(EntityState("device_tracker.phone", "home", mapOf("friendly_name" to "Phone")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(android.graphics.Color.TRANSPARENT), dots())
+        assertTrue(texts(c).toString(), "Not_home" in texts(c))
+    }
 }
