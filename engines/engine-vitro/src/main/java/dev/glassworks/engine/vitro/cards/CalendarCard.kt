@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -548,7 +549,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val day = days[i]
                 val next = addDays(day, 1, tz)
                 val any = bars.any { it.row == i / cols && i % cols in it.from..it.to } || dots.any { it.row == i / cols && it.col == i % cols }
-                moreLinks += if (!any) null else label(11f, ctx.theme.primaryTextColor).apply {
+                moreLinks += if (!any) null else label(11f, ctx.theme.primaryTextColor, link = true).apply {
                     tag = MORE
                     maxLines = 1
                     includeFontPadding = false
@@ -811,7 +812,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 3f * dp + border
                 val lineTop = rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 7f) * dp + border
                 val left = x.roundToInt()
-                val top = moreLinkTop(link, lineTop, (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp)
+                val lineHeight = (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp
+                (link as? MoreLink)?.cssLineHeightPx = lineHeight
+                val top = moreLinkTop(link, lineTop, lineHeight)
                 link.layout(left, top, left + link.measuredWidth, top + link.measuredHeight)
             }
         }
@@ -852,8 +855,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     // --------------------------------------------------------------------------------------------- helpers
 
-    private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR, clip: Boolean = false): TextView =
-        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else TextView(ctx.context)).apply {
+    private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR, clip: Boolean = false, link: Boolean = false): TextView =
+        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else if (link) MoreLink(ctx.context) else TextView(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
@@ -872,6 +875,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun theme(name: String): Int? = ThemeResolver.parseColor(ctx.theme.vars[name])
 
     private fun contrast(bg: Int): Int = if (HaGraphColors.luminosity(bg) > 0.179) Color.BLACK else Color.WHITE
+
+    /** A "+N" link: drawn by its baseline on the CSS line [moreLinkTop] places it on, which it tells the device run's dump. */
+    private class MoreLink(context: android.content.Context) : TextView(context), CssLineHeight {
+        override var cssLineHeightPx = 0f
+    }
 
     companion object {
         /**

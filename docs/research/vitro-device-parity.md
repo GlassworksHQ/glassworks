@@ -2818,6 +2818,141 @@ text is identical, so the two merge), the other two are new here and don't touch
 - Whether Gecko can paint a transparent canvas (a GeckoView setting this lane didn't find). If it can, (a) draws HA's order
   exactly and the replay goes.
 
+## The whole views, the clock's seconds and media control under the held clock (#1254, #1293, #1347, #1332, 2026-12-02)
+
+### Question
+
+With [one held clock](#one-held-clock-and-bubble-names-at-150-px-2026-12-02) on both sides, cards that had never settled
+were judged for the first time, and four families came back with real-looking differences that the last lane listed as
+known: the two whole views `view/r-tablet-home` (#1254) and `view/d-sections-home` (#1293), the clock card with
+`show_seconds` (#1347, weight −12% at w150 and w498, −8.5% at w324 and w672), and media control at w498 and w672
+(#1332, ink about 31%). Which of these are Vitro drawing differently, and which are something else?
+
+### How we got here
+
+**The views were one card.** A per-slot comparison of the last lane's r3 draw (`tools/vitro-parity/debug/view_slots.py`: each
+slot's crop on both sides, the share of pixels whose luma differs by more than 24, and each crop's mean color) put almost
+all of each view's difference in one slot, the media control card. In `d-sections-home` its crop differed at 82% of
+pixels, with a mean color of (67, 47, 89) on HA's page and (140, 88, 98) in Vitro. In `r-tablet-home` the same card
+inside its `stack-in-card` differed at 66%. Every other slot stayed under 5%. That's the album cover's color
+extraction that [batch 5 fixed](#calendar-and-media-control-transitions-a-covers-colors-and-a-n-a-row-low-1308-1332-14001403-2026-12-02)
+(`ArtworkColors.downscale`, Gecko's plain bilinear sampling), which this branch didn't have when r3 ran. After the
+merge the same slots differ at 0.6% and 0.5%, with the same mean color on both sides (**verified**, run a4 below). The
+media control cases at w498 and w672 were the same cover, so the merge took them too.
+
+What the views still show is smaller. A card under one with a fractional height sits a device pixel higher in Vitro:
+HA's media control is 200.067 CSS px tall and Vitro's 300 device px, so `d-sections-home`'s second row of sections
+starts at 807 on HA's aligned page and 806 in Vitro, and the cards under `r-tablet-home`'s 25.6 px heading do the same.
+`HaGridLayout` places whole-px children, so the fraction is lost. Both views now pass every gate with that offset
+(SSIM 0.77 and 0.70), so it's noted here and not fixed.
+
+**The seconds were weighed in two different boxes.** The weight gate reads each run's ink inside its text box and
+divides by the run's own peak contrast. The last lane's numbers came back exactly from a Python port of
+`ParityGates.inkProfile` (`tools/vitro-parity/debug/run_weight.py`) on r3's screenshots (−12.23% at w150, −8.48% at w324, −12.05% at w498, −8.49% at w672). The
+boxes weren't the same shape:
+
+| Side | "00" box at w150 | What's in it |
+|---|---|---|
+| HA's page | y 2408, 14 px (9 CSS px: `line-height: 0.9` of 10 px) | the seconds' strokes, rows 2409 to 2420 |
+| Vitro | y 2407, 18 px (the font's ascent and descent, each rounded up) | the seconds, and rows 2423 and 2424: the top of the "AM" under them |
+
+The AM/PM is drawn at 0.6 opacity and the seconds at 0.4, so the AM's top rows set the peak in Vitro's box (0.349 against
+0.31), and the seconds' own strokes then counted for less of it. In a 14-row box Vitro's "00" weighs 88.75 against the
+web's 89.24 (−0.5% in mass). What's left is one extra column of antialiasing, because Vitro draws the "00" about
+0.6 px left of HA's (197 against 197.625): −6%, inside the ±12% two-glyph gate with room to spare.
+
+Two lanes had crossed. One, near-closed (`a02389754`), taught the web probe to cut a one-line run to its line box when the
+`line-height` is at most 0.9 of its glyph box, "as Vitro's dump reads it". The other, graphs-3 (`6fbc2c08a`), changed
+Vitro's dump from the line box to Gecko's range rect. Each was right on its own branch. On `exp/vitro` neither side
+cuts. On the held-clock branch the web cuts and Vitro doesn't, and that's the branch these numbers came from.
+
+The first fix cut Vitro's `box` the same way, and a draw (a1) showed the cost. The ink and shape gates mask every
+run's box, so a glyph's subpixel placement isn't judged twice, and a large clock's digits at `line-height: 0.8` reach
+well past their line box. Cut, those overflow rows came out of the mask: `w150/clock` and `clock-date` at w324 to
+w672 went from ink 0% to 95–100% (of about 22 sample cells, almost all subpixel edges). The known list held those
+cards, so the run passed, but that was the list hiding a difference this change made. So the dump keeps `box` as the
+glyph box, for the masks, and adds `weighBox`, the cut box, which only the weight and width gates read
+(`DeviceParityReportTest.profiles`). On the web side `box` is already the cut one.
+
+**The calendar's "+N" had the same mismatch**, and the regression set showed it: `w324/s-calendar-base` weighed +39.8%
+and its width +20% on this branch, where batch 5 measured about +10% on `exp/vitro`. HA's link is 11 px text on a 12 px
+line, so the web probe cuts it, but Vitro draws it as a plain `TextView` placed by its baseline, whose own line is the
+font's, and nothing cut it. The link now says its CSS line (`CssLineHeight`), and the dump weighs it in that. That
+brings w324 to +26 to +29% and w150 to +13%. The rest is real: on the held clock's month, the "+N" baseline in the first
+two week rows is a device row under HA's at w324 and w498 (HA's at 324 and 384 px into the card, Vitro's at 325 and
+385), and at w150 in rows two to four. The day numbers match, so it's the link's line top, which is what batch 5 left
+open under #1308 ("placing them exactly needs HA's row frames"). Those checks are listed under #1308.
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| Vitro's dump gives a one-line run a `weighBox`, its line box about the glyph box's middle, when its line is at most 0.9 of its glyph box, rounded as the report rounds the web's box | `RunBox.cut` (`src/deviceParity`), `VitroDump.run` | `RunBoxTest`: r3's seconds (glyph box 2407 to 2425 → 2409 and 14 rows, above the AM's 2424), the digits' 28.8 px line, runs that keep their glyph box, and the gate's own arithmetic on a made-up crop where a brighter line under the run sets the peak |
+| The weight and width gates read `weighBox` when a run has one; the ink and shape masks keep `box` | `ParityGates.Run.weighBox`, `DeviceParityReportTest.runs`/`profiles` | `ParityGatesTest`, `DeviceKnownTest` (unchanged, still pass) |
+| The clock's seconds and AM/PM keep their 9 px CSS line through each tick, so the dump has a line to cut to | (as it was: `ClockCardView`, `MarkdownRenderer.cssLine`) | `RunBoxTest`: 13 or 14 device px per tick, under 0.9 of 18 |
+| A calendar "+N" link tells the dump its CSS line: 12 px narrow, 16 wide | `CalendarCardView.MoreLink`, `ui/CssLineHeight` | `CalendarCardTest.aMoreLinkTellsTheDeviceRunItsCssLine` |
+
+No drawing changed: the clock, the calendar and every other card draw the same pixels as before.
+
+### Result
+
+Emulator `gw_devparity_api29` (API 29), this branch with the fixes above (a4 and a5), against the last lane's r3 on the
+held-clock branch before the merge:
+
+| Case | r3 (before) | a4 (after) |
+|---|---|---|
+| `view/d-sections-home` | regression: ink 31.2%, SSIM 0.15, region Δ0.26 | **match**: ink 0.6%, SSIM 0.77, region Δ0.03 |
+| `view/r-tablet-home` | regression: ink 19.4%, SSIM 0.02, region Δ0.26 | **match**: ink 9.6%, SSIM 0.70, region Δ0.02 |
+| `view/d-mushroom-dense` | (not drawn) | match: ink 11.9%, SSIM 0.63 |
+| `s-clock-show_seconds-true` w150 / w324 / w498 / w672 | borderline −12.2% / match −8.5% / borderline −12.1% / match −8.5% | **match** −6.1% / −6.4% / −6.0% / −6.4% |
+| `media-control-playing` w498 / w672 | regression: ink 30.8% / 31.8% | **match**: ink 0.3% / 0.2% |
+| `m-media-control-media-player-playing`, `s-media-control-base` w150 to w672 | ink 27 to 45%, SSIM 0.15 to 0.40 | **match** at every width (SSIM 0.72 to 0.99) |
+| `media-control` (no artwork) w150 / w324 | | open: SSIM 0.49 / 0.50 against the 0.50 gate (as in batch 5) |
+| `clock`, `clock-date`, `locale-fr-clock` | as before | as before: the ink is back to r3's after the `weighBox` split; `locale-fr-clock` at w324 and w672 reads ink 100% in both |
+
+`w150/clock-weather-card` failed in the focus batch (shape SSIM −0.12) and matched with SSIM 0.99 drawn alone. In that
+batch it sits right of `w150/clock-date`, whose date line spills into its crop and still moves on HA's page with the
+clock held (the last lane's note), so the difference is the neighbor's, not this card's.
+
+The regression set (a5: every tile case, the glance, Mushroom, calendar month, heading, thermostat, weather, gauge,
+entity and sensor graph cases, and `d-masonry-home` and `d-bubble-sections`: 116 cases, 456 cards and 2 views) passes
+the gate: 449 match, 9 open, none unlisted. That's the same 449 as before the `weighBox` split (a1), whose 4
+regressions were the calendar's "+N" weight. `--prune-known` on it dropped 38 checks that a1 and a5 both pass by a
+clear margin, most of them fixed by batch 5 and the held clock rather than here: glance at w150 to w672
+(#1310), Mushroom's chips and unavailable alarm (pending), the thermostat at w150 (#1314), `entity-filter`,
+`weather-current` and `tile-state-content-weather` at w150, and `d-masonry-home`'s ink (#1413, which keeps `shape`).
+
+Two draws were lost to this Mac's emulator crash ("Failed to find ColorBuffer", then a segfault after the framework
+restart), not to the app: a3's first screen and a4's regression set, which a5 drew again on a fresh boot.
+
+`device.sh --compare-only --prune-known` on a4's focus, calendar and clock-weather-card draws dropped both views'
+entries, every media control check at w498 and w672 and the playing ones at w150 and w324 (`w324/media-control-playing`
+keeps `shape` at SSIM 0.52, too near its gate to drop), the seconds' weight at w150 and w498, and the clock checks the
+`weighBox` made stale (`s-clock-clock_size-large` and `-medium` at w150, `width` on `clock-date` and `locale-fr-clock`).
+The calendar's "+N" weight and width at w324 and its weight at w498 are listed under #1308 for the row placement above.
+
+### What it rules out and what's left
+
+- **The views aren't a layout bug.** Their differences were the media control card's cover colors. What's left there is
+  a device pixel of fractional height that `HaGridLayout` rounds away, under every gate.
+- **The clock's seconds aren't light.** Weighed in the same box, Vitro's strokes carry the web's ink to half a percent.
+  The "00" sits about 0.6 px left of HA's and a row lower, inside the gates.
+- **A cut box can't mask.** Whatever box the weight is read in, the ink and shape gates need the whole glyphs.
+- **Not fixed:** the calendar "+N" a row low in the narrow month's first rows (#1308); a plain `TextView` on a CSS line
+  under 0.9 of its font that doesn't say so (`CssLineHeight`) is still weighed in its glyph box against the web's line
+  box; `media-control` without artwork at w150 and w324 sits at the SSIM gate.
+
+### How to reproduce
+
+```sh
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*RunBoxTest*' --tests '*CalendarCardTest*' \
+  --tests '*ParityGatesTest*' --tests '*DeviceKnownTest*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'd-sections-home,r-tablet-home,d-mushroom-dense,*clock*,*media-control*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'calendar-*,s-calendar-*'
+python3 -I tools/vitro-parity/debug/view_slots.py <out>/b002                    # a whole view's slots, both sides
+python3 -I tools/vitro-parity/debug/run_weight.py <out>/b003 198,2408,17,14 197,2409,18,14   # one run's weight, any boxes
+```
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
@@ -161,6 +162,7 @@ object VitroDump {
         var lines = 0
         var ellipsized = false
         var box: Rect? = null
+        var lineHeight = 0f
         val fm = d.paint.fontMetrics
         for (line in 0 until layout.lineCount) {
             val top = oy + layout.getLineTop(line)
@@ -217,7 +219,17 @@ object VitroDump {
                     kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(baseline + kotlin.math.ceil(fm.descent)).toInt(),
                 )
                 box = box?.apply { union(r) } ?: r
+                lineHeight = bottom - top
             }
+        }
+        // A one-line run on a line well under its glyph box (a clock's digits, seconds and AM/PM) is weighed in its line
+        // box, as the web probe weighs it (RunBox): `weighBox`. `box` keeps the glyphs whole, which the ink and shape
+        // gates leave out. A view placed by its baseline on a CSS line it doesn't lay out says how tall that line is
+        // (CssLineHeight).
+        val cssLine = (d.view as? CssLineHeight)?.cssLineHeightPx?.takeIf { it > 0f }
+        val weighBox = box?.takeIf { lines == 1 }?.let { b ->
+            RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight).takeIf { (t, h) -> t != b.top || h != b.height() }
+                ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
         // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
         val shown = visible.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim()
@@ -229,6 +241,7 @@ object VitroDump {
             .put("lines", lines)
             .put("ellipsized", ellipsized)
             .put("box", box?.let(::rect) ?: JSONObject.NULL)
+            .apply { weighBox?.let { put("weighBox", rect(it)) } }
             .put("size", (d.paint.textSize / density).toDouble())
             .put("weight", weightOf(d.paint))
             .put("color", String.format("#%08x", d.paint.color))

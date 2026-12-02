@@ -54,7 +54,7 @@ class DeviceParityReportTest {
             out += ParityGates.Run(
                 visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
                 box = t.optJSONObject("box")?.let(toPx), size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
-                color = textColor(t.optString("color")),
+                color = textColor(t.optString("color")), weighBox = t.optJSONObject("weighBox")?.let(toPx),
             )
         }
         return out
@@ -442,8 +442,8 @@ class DeviceParityReportTest {
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
             if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
-            val wb = p.web.box ?: return@mapNotNull null
-            val vb = v.box ?: return@mapNotNull null
+            val wb = p.web.weighBox ?: p.web.box ?: return@mapNotNull null
+            val vb = v.weighBox ?: v.box ?: return@mapNotNull null
             val pw = ParityGates.inkProfile(a, aw, ah, wb, p.web.color) ?: return@mapNotNull null
             val pv = ParityGates.inkProfile(b, bw, bh, vb, v.color) ?: return@mapNotNull null
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
