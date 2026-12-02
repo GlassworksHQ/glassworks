@@ -1107,6 +1107,75 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
   stay.
 
+## Logbook rows and the alert tile at 150 px (#1312, #1334, #1050, 2026-12-02)
+
+### Question
+
+PR #1416's device run (46820072777, all twelve shards) left 8 logbook cases and 7 alert card-widths failing. All of them
+were at the narrowest width except the vertical alert's four. What differs in each, and is it Vitro's?
+
+### How we got here
+
+The shards' `report.json` and dumps (`web.json`, `vitro.json`) were read for every non-matching `logbook` and `alert` case.
+At 324, 498 and 672 px the logbook cases already matched (the issue's 31 cases came from an older run), so what was left
+was `w150`: SSIM 0.17 and "shows other characters" on the time ("9:03:00 A" on the web, "9:03:0" in Vitro). The alert
+had three kinds of failure: a text cut (`alert-clear`: "Locked · 3 hr.…" against "Locked · 3 hr…"), a neighbor's bleed
+(`alert` and `s-alert-entity-unset`: SSIM and region color on the card's left margin) and the vertical card's slot (a size
+of 16.7 px at all four widths).
+
+**The logbook's time.** The strips show HA's time chip running on over the chevron to the card's edge, and Vitro's cut
+off 17 CSS px short of it, with no chevron at all. 17 is the row's 16 px of padding plus the card's border: `row` cleared
+its children (`clipChildren = false`) but not `clipToPadding`, which a `ViewGroup` with padding has on, so everything the
+trailing block spilled past the padding was cut. HA's scroller (`ha-logbook`'s `.container`) clips at the card's border.
+**Read** (the code's own comment said the card's scroller does the clipping) and **verified** against the strips.
+
+**The logbook's rows, a few px low.** With the clip understood, the strips showed a second difference: Vitro's second day
+header ("Yesterday") sat 2 px lower than HA's at its first line and 3 px by its third. Measured on the strips, the text
+bands drift apart by about 1 px per three-line value. `CssLineBoxSpan` rounds each line's height on its own (22.4 CSS px
+is 33.6 device px, so 34), where Gecko stacks line boxes unrounded and snaps each edge where it falls: three lines are
+101 px, not 102. The rows have the same problem one level up. A three-line value's track is 33.6 × 3 plus `.body`'s 1 px
+border, 101.8 px; a day's last row (no border) is 100.8; `LinearLayout` gave each a whole number. Over a header of two
+lines, three rows and the next header that adds up to 2.4 px, against the 2 px seen in the strips (**verified**: the same
+arithmetic from both sides).
+
+**The alert's width.** `web.json` has HA's info box at 84.67 CSS px (127 device px) and Vitro's at 126.
+`ha-tile-container`'s `margin: calc(-1 * var(--ha-card-border-width, 1px))` is 1.5 device px where GeckoView draws the
+border at 1 (floored), so the container runs half a px past each edge and snaps to a px past the far one (`TileCardView`
+already does this, #1284). `HaTileLikeCardView` didn't, so "3 hr." missed fitting by a pixel. The vertical alert's
+"Open · 5 min. ago · Ha…" (web) against "… · H…" (Vitro) is the same pixel (an info of 202 and 201). **Read**: the web's
+text starts at 955.667 CSS px, the card at 900, so the container starts at 899.667.
+
+**The neighbor's bleed.** The gray at the left of `w150/alert` is the alarm panel's state chip in the cell beside it. HA
+draws it past the card's edge into the 24 px gap, and Vitro cut it at the header's 16 px of padding (`AlarmHeader` had
+`clipChildren = false` but not `clipToPadding = false`, the logbook's bug again). The alert's own pixels match.
+**Read** from the strips' pixels (158 gray in the alert's margin only on the web side); **untested** as a fix.
+
+**The vertical alert's slot.** `hui-alert-card`'s host is a block that fills its two-row cell (120 px) around an `ha-card` as
+tall as its content (103 px). Vitro made the view the card, so the slot HA's page reports (the host) and Vitro's (the
+view) differed by 16.7 px, with the pixels matching. The view is now the host: it fills the cell, and its surface, border
+and shadow stop at the card (`HaCardDrawable.bottomInset`); a touch below the card isn't the card's.
+
+| Cases | Cause | Fix |
+|---|---|---|
+| `w150/logbook`, `logbook-user`, `s-logbook-*` (6), and `t-logbook-*` at 150 | the row clipped at its padding; line boxes rounded one by one; rows in whole px | `row.clipToPadding = false`; `CssLineBoxSpan(cumulative)`; `LogbookList` places each row at the rounded running total (`LogbookCardTest`) |
+| `w150/alert-clear`, `s-alert-vertical-true` text | the info a px narrow | `AlertCardView`'s container margin (`ConfigOptionParityTest`) |
+| `w150/alert`, `s-alert-entity-unset` | the alarm panel's chip clipped at its header's padding | `AlarmHeader.clipToPadding = false` (`CoreCardParityTest`) |
+| `s-alert-vertical-true` at every width | the view was the card, not HA's host | the host fills the cell, the surface stops at the card (`ConfigOptionParityTest`) |
+
+### Result
+
+Four causes, each a few lines. The known entries of every case they explain left `device-known.json`, and the vertical alert
+left `open.json`. **Untested on the device**: the host tests pin each number, but the device run on this branch's pull
+request is what shows whether the eight logbook cases and the alert's seven card-widths match.
+
+### How to reproduce
+
+```sh
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*LogbookCardTest*' --tests '*ConfigOptionParityTest*' --tests '*CoreCardParityTest*'
+gh run download 46820072777 -p "vitro-parity-[0-9]*" -D <an empty folder>   # the shards the numbers above come from
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'logbook*,s-logbook-*,alert*,s-alert-*'
+```
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

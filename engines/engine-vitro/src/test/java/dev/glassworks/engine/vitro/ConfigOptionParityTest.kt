@@ -341,6 +341,7 @@ class ConfigOptionParityTest {
         assertTrue("${a.cardBoxHeight}", a.cardBoxHeight < px(a, 120f))
         assertEquals(px(a, 102.8f).toFloat(), a.cardBoxHeight.toFloat(), 2f)
         a.layout(0, 0, a.measuredWidth, a.measuredHeight)
+        a.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(a.measuredWidth, a.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)))
         // Its surface, border and shadow are the card's, not the host's.
         assertEquals(a.cardBoxHeight, a.background.bounds.height())
     }

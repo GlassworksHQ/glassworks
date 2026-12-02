@@ -130,7 +130,9 @@ class LogbookCardTest {
     fun aNarrowRowsTimeAndChevronDrawPastTheRowsPaddingUpToTheCardsEdge() {
         // HA's `.container` (the card's scroller) is what clips the trailing block, at the card's border; the row's own 16 px
         // of padding doesn't. At 150 px the time chip runs on over the chevron, whose place is the row's last 16 + 24 px.
-        val c = card(JSONArray().put(row("off", 600.0)))
+        // A change by a person: the cause's 20 px badge and its 8 px gap move the time chip 28 px along.
+        val c = card(JSONArray().put(row("off", 600.0, "context_user_id" to "user-alex", "context_event_type" to "call_service",
+            "context_domain" to "light", "context_service" to "turn_on")))
         show(c, 150)
         val dp = activity.resources.displayMetrics.density
         val line = all(c).filterIsInstance<LogbookInlineLine>().single()
@@ -154,8 +156,8 @@ class LogbookCardTest {
         // px (33.6 device px) a row. GeckoView stacks line boxes unrounded and snaps each edge, so a three-line value is
         // 33.6 x 3 = 100.8 px (101 as laid out, not 3 x 34 = 102), and its row's track holds `.body`'s 1 px border too.
         val rows = JSONArray()
-            .put(row("off", 600.0)).put(row("on", 3600.0)).put(row("off", 7200.0))
-            .put(row("on", 86_400.0 + 3600.0))
+            .put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 7200.0))
+            .put(row("off", 72_000.0))
         val c = card(rows)
         show(c, 150)
         val dp = activity.resources.displayMetrics.density
