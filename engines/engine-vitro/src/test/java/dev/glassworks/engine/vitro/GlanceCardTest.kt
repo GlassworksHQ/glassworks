@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
-import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -108,9 +107,11 @@ class GlanceCardTest {
         // An 11 px column: no letter fits before the "…", so the name is cut at its box, from its start.
         assertNull(narrow.ellipsize)
         assertTrue(narrow.paint.measureText(narrow.text.toString()) > narrow.width)
-        // Where a letter and the "…" fit, it keeps its ellipsis.
+        // Where a letter and the "…" fit, it shows its ellipsis: Android's, or Gecko's cut where Android keeps other
+        // characters (GeckoCutText).
         val wide = texts(glance(entities = six, cssWidth = 672)).first { it.text.toString() == "Living Room Temperature" }
-        assertEquals(TextUtils.TruncateAt.END, wide.ellipsize)
+        val line = wide.layout
+        assertTrue(line.getEllipsisCount(0) > 0 || line.text.endsWith("…"))
         assertFalse(wide.paint.measureText("L…") > wide.width)
     }
 }

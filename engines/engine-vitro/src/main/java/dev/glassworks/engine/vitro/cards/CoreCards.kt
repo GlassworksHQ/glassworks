@@ -45,6 +45,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
@@ -3996,7 +3998,7 @@ private class TwoLineLabels(
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         for ((v, shown) in listOf(first to w, second to content)) {
-            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
+            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl, resources.displayMetrics.density)
             // Only a change is set: each asks for a layout again.
             val ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
             if (v.ellipsize != ellipsize) v.ellipsize = ellipsize
@@ -4062,7 +4064,7 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         super.onLayout(changed, l, t, r, b)
         val n = name ?: return
         val boxWidth = n.width
-        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
+        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL, resources.displayMetrics.density)
         // Each change asks for one more layout; the next pass finds it already set.
         n.ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
         n.setHorizontallyScrolling(squeezed)
@@ -4226,8 +4228,26 @@ internal class GlanceGrid(
     val cells = ArrayList<Cell>()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) columns(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
         place()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * Each line's box as the browser has it, to a fraction of a px: `.entity` is `calc(100% / columns)` of a [rowWidth]
+     * px row, less its padding (and a warning's margins), where a LinearLayout gives each column whole px (88 and 87
+     * of 175). GeckoView cuts a name at that box ([GeckoCutText.exactBox]): "Route…" in its 75.5 px, not "Router…".
+     */
+    private fun columns(rowWidth: Int) {
+        for (c in cells) {
+            val line = c.name ?: c.icon ?: c.state ?: continue
+            val cell = line.parent as? View ?: continue
+            val row = cell.parent as? LinearLayout ?: continue
+            if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
+            val box = rowWidth * c.lp.weight / row.weightSum - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+            (c.name as? GeckoCutText)?.exactBox = box
+            (c.state as? GeckoCutText)?.exactBox = box
+        }
     }
 
     private fun place() {
@@ -4280,7 +4300,7 @@ internal class GlanceGrid(
  * marker: the line is start-aligned, as CSS aligns a line that overflows, and clipped at the div's box, so its first
  * letters show cut ("Liv" and "21" in a 150 px card's five columns).
  */
-internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
+internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     private var squeezed = false
 
     init {
@@ -4301,7 +4321,10 @@ internal class GlanceLine(ctx: VitroCardContext) : TextView(ctx.context) {
     }
 
     private fun check(width: Int) {
-        val on = EntityRowView.squeezes(text, paint, width - compoundPaddingLeft - compoundPaddingRight, layoutDirection == LAYOUT_DIRECTION_RTL)
+        // The box GlanceGrid gives it to a fraction of a px, else its own.
+        val box = exactBox ?: (width - compoundPaddingLeft - compoundPaddingRight).toFloat()
+        val on = text.isNotEmpty() && (box <= 0f ||
+            layoutDirection != LAYOUT_DIRECTION_RTL && GeckoTextCut.keep(text, paint, box, resources.displayMetrics.density) == GeckoTextCut.CLIP)
         if (on != squeezed) squeeze(on)
     }
 
