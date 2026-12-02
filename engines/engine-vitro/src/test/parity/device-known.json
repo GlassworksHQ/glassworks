@@ -52,8 +52,6 @@
  "w150/m-bubble-state-cover-closed-position": {"ink": "pending", "region": "pending", "shape": "pending"},
  "w150/m-bubble-state-wrap-sensor-long-name": {"region": "pending", "text-cut": "pending"},
  "w150/m-entities-alarm": {"ink": "pending", "region": "pending", "shape": "pending", "size": "pending", "text-chars": "pending"},
- "w150/m-entities-binary-sensor": {"ink": "pending", "region": "pending", "text-chars": "pending", "width": "pending"},
- "w150/m-entities-sensor": {"region": "pending", "text": "pending", "text-chars": "pending", "width": "pending"},
  "w150/m-entity-light-unavailable": {"ink": "pending"},
  "w150/m-entity-sensor-unknown": {"region": "pending", "text-cut": "pending"},
  "w150/m-glance-cover": {"ink": "pending", "region": "pending", "shape": "pending", "text": "pending"},

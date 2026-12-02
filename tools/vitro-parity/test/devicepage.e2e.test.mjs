@@ -320,3 +320,23 @@ test("slots: a text belongs to the cell that holds it, wherever it starts", { sk
   }
 });
 
+test('visible text: `overflow` clips a block host and not an inline one', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's `#states > div > * { overflow: clip visible }` on an entity row's host: `hui-input-number-entity-row` is
+    // `display: block` and clips at its box; `hui-sensor-entity-row` and the script, scene and lock rows have no
+    // `:host { display }`, stay inline, and `overflow` doesn't apply to them: their state and button run past the card's
+    // padding (the device run draws "Unavailable" and "Activate" whole, a clip would read "Unavaila" and "Activa").
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.row{width:60px}.row > *{overflow:clip visible}.block{display:block}</style>
+      <masonry-layout><hui-card><div class="row"><span class="inline"><span style="white-space:nowrap">Unavailable state</span></span></div>
+      <div class="row"><div class="block"><span style="white-space:nowrap">Unavailable state</span></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inline, block] = r.texts;
+    assert.equal(inline.visible, 'Unavailable state');
+    assert.ok(block.visible.length < 'Unavailable state'.length, block.visible);
+  } finally {
+    await browser.close();
+  }
+});

@@ -504,6 +504,41 @@ class EntityRowControlsTest {
         assertTrue("area" in EntityRowControls.SECONDARY_INFO)
     }
 
+    @Test fun aNumberBoxShrinksLikeHaFlexItemDownToItsUnit() {
+        // The device run's `entities-number` at 150 px (1.5 px per CSS px): the row is 118 px of content. The "°C" box
+        // (16 + a 4-column field + 14.4 + 16) shrinks to its least, the unit and the 32 px of sides: 46.4 px. The "min"
+        // one stops at 32 + 23.4 = 55.4 px, wider than the 45 px `min-width`.
+        val d = 1.5f
+        val row = (118 * d).toInt()
+        assertEquals(Math.round(46.4f * d), EntityRowControls.numberBoxWidthPx(d, row, (90 * d).toInt(), Math.round(14.4f * d)))
+        assertEquals(Math.round(55.4f * d), EntityRowControls.numberBoxWidthPx(d, row, (100 * d).toInt(), Math.round(23.4f * d)))
+        // No unit: 45 px.
+        assertEquals(Math.round(45f * d), EntityRowControls.numberBoxWidthPx(d, row, (90 * d).toInt(), 0))
+        // A wide row has room: the box is as wide as its field and unit make it.
+        assertEquals((90 * d).toInt(), EntityRowControls.numberBoxWidthPx(d, (672 * d).toInt(), (90 * d).toInt(), Math.round(14.4f * d)))
+    }
+
+    @Test fun buttonsShrinkLikeHaFlexItemsDownToTheirWidestWord() {
+        // The device run's `entities-buttons` at 150 px (1.5 px per CSS px, 118 px of row content): "Cancel 2" is a
+        // 79.3 px button (label 54 + 25.33 of sides), its end margin -6.83. It would shrink to 42 px, so it stops at its
+        // widest word, "Cancel" (43.3 + 25.33 = 68.6 px), and wraps there.
+        val d = 1.5f
+        val cancel = EntityRowControls.flexShrink(d, 118f * d, listOf(79.3f * d), listOf(68.6f * d), -6.83f * d)
+        assertEquals(68.6f * d, cancel.single(), 0.01f)
+        // A one-word button can't wrap: it keeps its width however tight the row is.
+        val run = EntityRowControls.flexShrink(d, 118f * d, listOf(50.3f * d), listOf(50.3f * d), -6.83f * d)
+        assertEquals(50.3f * d, run.single(), 0.01f)
+        // Room for it: no shrink.
+        val wide = EntityRowControls.flexShrink(d, 500f * d, listOf(79.3f * d), listOf(68.6f * d), -6.83f * d)
+        assertEquals(79.3f * d, wide.single(), 0.01f)
+        // Two buttons that share the overflow by their widths while both stay over their least.
+        val both = EntityRowControls.flexShrink(d, 300f * d, listOf(120f * d, 80f * d), listOf(10f * d, 10f * d), 0f)
+        val over = 40f * d + 24f * d + 0.3f * 300f * d + 200f * d - 300f * d
+        val share = over / (0.3f * 300f * d + 200f * d)
+        assertEquals(120f * d * (1 - share), both[0], 0.01f)
+        assertEquals(80f * d * (1 - share), both[1], 0.01f)
+    }
+
     @Test fun aRowShowsItsSecondaryLine() {
         store.putLocal(EntityState("switch.kettle", "off", mapOf("friendly_name" to "Kettle"), lastChanged = (NOW - 300_000) / 1000.0))
         val c = entities("{\"entity\": \"switch.kettle\", \"secondary_info\": \"entity-id\"}")

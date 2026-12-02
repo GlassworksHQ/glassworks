@@ -186,6 +186,20 @@ internal class EntityRowView(
     fun setState(text: CharSequence): Boolean = (state?.set(text) ?: false).also { if (it) textSets++ }
 
     /**
+     * The entity's unit, for a state that ends with it: HA writes the blank before it as a no-break space, so the state
+     * never wraps between its number and its unit (Vitro's formatted state has a plain blank there). A change needs
+     * [commit], as a new state does.
+     */
+    var stateUnit: String?
+        get() = state?.glue
+        set(v) {
+            val st = state ?: return
+            if (st.glue == v) return
+            st.glue = v
+            textSets++
+        }
+
+    /**
      * After a change of text: lays the row out again, on its own when it keeps its height (a new state is a new width
      * for the name and the state, never for the row), else asks its parent.
      */
@@ -198,7 +212,7 @@ internal class EntityRowView(
             return
         }
         // Against the size the parent gave it: a row held shorter than its text stays that height, and lays out alone.
-        if (resolveSize(rowHeight(), lastHeightSpec) != height) {
+        if (resolveSize(rowHeight(width), lastHeightSpec) != height) {
             requestLayout()
         } else {
             placedFor = -1
@@ -218,14 +232,62 @@ internal class EntityRowView(
     private fun textDir(): TextDirectionHeuristic =
         if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
 
-    /** The end's height: the toggle's, or the state's line. */
-    private fun endHeight(): Int = switch?.measuredHeight ?: state!!.height(textDir())
+    /**
+     * The end's height: the toggle's, the state's line, or for a state that wraps its lines, each [STATE_LINE_CSS] tall
+     * (`.state` inherits the card's 22.4 px line height: a two-line "Armed away" makes a 44.8 px row, a three-line
+     * "2 days ago" one 67.2 px tall).
+     */
+    private fun endHeight(): Int {
+        switch?.let { return it.measuredHeight }
+        val st = state!!
+        return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(textDir())
+    }
+
+    private fun stateLinePx(): Float = STATE_LINE_CSS * ctx.dp * ctx.theme.fontScale
+
+    /**
+     * Where the state box ends up and how its text wraps, for a row [w] px wide: `hui-generic-entity-row`'s flex row of
+     * the 40 px badge, `.info` (`flex: 1 1 30%` with 24 px of padding, no minimum: it clips its text) and the
+     * state's `div` (its text's width to start with, `min-width: auto`: it shrinks, wrapping at its blanks, down to
+     * its widest word). When the three don't fit, the shrink is shared by their flex bases, so the state gives up
+     * `over × state / (30 % + state)` unless that goes below its widest word, which then keeps the width and `.info`
+     * takes the rest. A state of one word keeps its width, and so does one that fits.
+     */
+    private fun fitState(w: Int) {
+        if (switch != null) {
+            endWidth = switch.measuredWidth
+            return
+        }
+        val dir = textDir()
+        val st = state!!
+        val content = (w - padStart - padEnd).coerceAtLeast(0)
+        val full = st.desiredWidth(dir)
+        val widest = st.minContentWidth(dir)
+        var width = minOf(full, content)
+        if (widest < full && full <= content) {
+            val d = ctx.dp
+            val basis = 0.3f * content
+            val over = 40f * d + 24f * d + basis + full - content
+            if (over > 0f) {
+                val shrunk = full - over * full / (basis + full)
+                width = ceil(max(shrunk, widest.toFloat()).toDouble()).toInt().coerceAtMost(full)
+            }
+        }
+        endWidth = width
+        st.layOut(width, dir, ellipsize = false)
+        // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
+        stateWraps = st.lineCount > 1 && width >= widest
+    }
+
+    /** The state wraps at its blanks over more than one line ([fitState]). */
+    private var stateWraps = false
 
     /**
      * The row's height, as LinearLayout found it: the tallest child, or for the texts (aligned by their baselines) the
      * deepest ascent and descent together, and at least 40 px.
      */
-    private fun rowHeight(): Int {
+    private fun rowHeight(w: Int): Int {
+        fitState(w)
         val dir = textDir()
         var ascent = name.baseline(dir)
         var descent = name.height(dir) - ascent
@@ -244,7 +306,7 @@ internal class EntityRowView(
         textCap = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(heightMeasureSpec)
         switch?.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         placedFor = -1
-        setMeasuredDimension(w, resolveSize(rowHeight(), heightMeasureSpec))
+        setMeasuredDimension(w, resolveSize(rowHeight(w), heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -263,13 +325,12 @@ internal class EntityRowView(
         placedFor = w
         val dir = textDir()
         val content = (w - padStart - padEnd).coerceAtLeast(0)
-        endWidth = switch?.measuredWidth ?: minOf(state!!.desiredWidth(dir), content)
+        fitState(w)
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
         squeezed = squeezes(name.text, name.paint, nameWidth, rtl, ctx.dp)
         // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out.
         name.layOut(if (squeezed) VERY_WIDE else nameWidth, dir, ellipsize = !squeezed)
-        state?.layOut(endWidth, dir, ellipsize = false)
         val h = height.takeIf { it > 0 } ?: measuredHeight
         iconTop = (h - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
@@ -294,7 +355,7 @@ internal class EntityRowView(
         if (placedFor != width) place(width)
         drawIcon(canvas)
         name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight)
-        state?.draw(canvas, endLeft, endTop, endWidth, endHeight)
+        state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
     }
 
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box. */
@@ -331,6 +392,23 @@ internal class EntityRowView(
 
         var text: CharSequence = ""
             private set
+
+        /**
+         * What the layout is made of: [text], with the blank before [glue] (a state's unit) as HA writes it, a
+         * no-break space (`blankBeforeUnit`), so "21.4 °C" never wraps between its number and its unit. Vitro's own
+         * formatted state keeps a plain space there ([HaFormat.blankBeforeUnit]).
+         */
+        private var layoutText: CharSequence = ""
+        var glue: String? = null
+            set(v) {
+                if (field == v) return
+                field = v
+                relayoutText()
+                desired = -1
+                layout = null
+                boringDir = null
+                probe = null
+            }
         private var desired = -1
         private var layout: Layout? = null
         private var laidWidth = -1
@@ -351,6 +429,7 @@ internal class EntityRowView(
         fun set(t: CharSequence): Boolean {
             if (TextUtils.equals(text, t)) return false
             text = t
+            relayoutText()
             desired = -1
             layout = null
             boringDir = null
@@ -358,15 +437,47 @@ internal class EntityRowView(
             return true
         }
 
+        private fun relayoutText() {
+            val g = glue
+            layoutText = if (!g.isNullOrEmpty() && text.length > g.length && text.endsWith(" $g")) {
+                text.substring(0, text.length - g.length - 1) + " " + g
+            } else {
+                text
+            }
+        }
+
+        /**
+         * The width of the widest unbreakable run, what `min-width: auto` gives a flex item that wraps (the state's
+         * `div`): the text broken at its blanks, never at a no-break space.
+         */
+        fun minContentWidth(dir: TextDirectionHeuristic): Int {
+            val t = layoutText
+            var widest = 0f
+            var start = 0
+            for (i in 0..t.length) {
+                if (i == t.length || Character.isWhitespace(t[i])) {
+                    if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, paint))
+                    start = i + 1
+                }
+            }
+            return ceil(widest.toDouble()).toInt()
+        }
+
+        /** How many lines the laid-out text has (1 before a layout). */
+        val lineCount: Int get() = layout?.lineCount ?: 1
+
+        /** A line's own height, as Android lays the text out. */
+        fun naturalLine(dir: TextDirectionHeuristic): Int = layout?.let { it.getLineBottom(0) - it.getLineTop(0) } ?: height(dir)
+
         /** [text]'s boring metrics for [dir], or null when a TextView would lay it out with a StaticLayout. */
         private fun boring(dir: TextDirectionHeuristic): BoringLayout.Metrics? {
             if (boringDir === dir) return boring
             boring = when {
                 // Android 13's TextView asks with its direction and fallback fonts' line heights.
-                Platform.hasBoringFallbackLineSpacing -> Api33.isBoring(text, paint, dir)
+                Platform.hasBoringFallbackLineSpacing -> Api33.isBoring(layoutText, paint, dir)
                 // Before it, the hidden form TextView uses refuses text its direction makes right-to-left first.
-                dir.isRtl(text, 0, text.length) -> null
-                else -> BoringLayout.isBoring(text, paint)
+                dir.isRtl(layoutText, 0, layoutText.length) -> null
+                else -> BoringLayout.isBoring(layoutText, paint)
             }
             boringDir = dir
             desired = -1
@@ -375,7 +486,7 @@ internal class EntityRowView(
 
         /** The width the text wants, rounded up, as a TextView sized to its text takes. */
         fun desiredWidth(dir: TextDirectionHeuristic): Int {
-            if (desired < 0) desired = boring(dir)?.width ?: ceil(Layout.getDesiredWidth(text, paint).toDouble()).toInt()
+            if (desired < 0) desired = boring(dir)?.width ?: ceil(Layout.getDesiredWidth(layoutText, paint).toDouble()).toInt()
             return desired
         }
 
@@ -414,13 +525,13 @@ internal class EntityRowView(
             boring(dir)?.let { m ->
                 if (m.width <= w) {
                     return if (Platform.hasBoringFallbackLineSpacing) {
-                        Api33.make(text, paint, w, alignment, m)
+                        Api33.make(layoutText, paint, w, alignment, m)
                     } else {
-                        BoringLayout.make(text, paint, w, alignment, 1f, 0f, m, false)
+                        BoringLayout.make(layoutText, paint, w, alignment, 1f, 0f, m, false)
                     }
                 }
             }
-            val b = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
+            val b = StaticLayout.Builder.obtain(layoutText, 0, layoutText.length, paint, w)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
                 .setLineSpacing(0f, 1f)
@@ -447,6 +558,25 @@ internal class EntityRowView(
             val m = (if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
                 else BoringLayout.make(shown, paint, width, alignment, 1f, 0f, m, false)
+        }
+
+        /**
+         * Draws a wrapped text's lines [pitch] px apart (the block's line height), each centered in its line box where
+         * Android's own lines are [naturalLine] tall, clipped to [width] x [height] from ([left], [top]).
+         */
+        fun drawLines(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, pitch: Float) {
+            val l = layout ?: return
+            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
+            canvas.save()
+            canvas.clipRect(left, top, left + width, top + height)
+            for (i in 0 until l.lineCount) {
+                canvas.save()
+                canvas.translate(left.toFloat(), top + (i + 0.5f) * extra)
+                canvas.clipRect(0f, l.getLineTop(i).toFloat(), width.toFloat(), l.getLineBottom(i).toFloat())
+                l.draw(canvas)
+                canvas.restore()
+            }
+            canvas.restore()
         }
 
         /** Draws the line at ([left], [top]), clipped to [width] x [height], as a TextView clips to itself. */
@@ -482,6 +612,9 @@ internal class EntityRowView(
             if (rtl) return false
             return GeckoTextCut.keep(text, paint, width.toFloat(), density) == GeckoTextCut.CLIP
         }
+
+        /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */
+        private const val STATE_LINE_CSS = 22.4f
 
         /** `TextView.VERY_WIDE`: the width a horizontally scrolling TextView lays its line out at. */
         private const val VERY_WIDE = 1024 * 1024

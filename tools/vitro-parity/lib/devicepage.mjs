@@ -254,7 +254,12 @@ export async function pageProbe(opts, topLevelViewCards) {
         const cr = e.getBoundingClientRect();
         clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
       }
-      if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
+      // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
+      // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
+      // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
+      // have no `:host { display }`), whose state and button run on past the card's padding: GeckoView draws "Unavailable"
+      // and "Activate" whole there, where a clip at that edge would read "Unavaila" and "Activa".
+      if ((es.overflowX !== 'visible' || es.overflowY !== 'visible') && es.display !== 'inline' && es.display !== 'contents') {
         const er = e.getBoundingClientRect();
         const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
         if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
