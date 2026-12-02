@@ -96,9 +96,9 @@ gh secret set S1_KEY_ALIAS --env release-signing --repo GlassworksHQ/glassworks 
 gh secret list --env release-signing --repo GlassworksHQ/glassworks
 ```
 
-The same `release-signing` environment also holds Glassworks' own key for the generic app and its legacy build
-(`GENERIC_*`, since 2026-11-17), which `generic-test-build.yml` and the release's `build-apps` job use (see
-[frames/generic-android/README.md](../frames/generic-android/README.md#signing)), and the tag deploy key the release's
+The same `release-signing` environment also holds Glassworks' own key for the generic app, its legacy build, and the
+Shelly Wall Display XL app (`GENERIC_*`, since 2026-11-17), which `generic-test-build.yml` and the release's `build-apps`
+job use (see [frames/generic-android/README.md](../frames/generic-android/README.md#signing)), and the tag deploy key the release's
 `publish` job pushes tags with, `RELEASE_TAG_DEPLOY_KEY` ([Settings for the button](#settings-for-the-button-admin-once)).
 The release workflow uses only these secrets, the radio bundle key below, and the jobs' own `GITHUB_TOKEN`.
 

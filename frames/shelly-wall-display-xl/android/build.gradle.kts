@@ -1,6 +1,7 @@
 // Glassworks for the Shelly Wall Display XL (frames/shelly-wall-display-xl): the core, the panes the panel's hardware
 // runs (Assist with its timers, Sendspin, notifications, the Bluetooth proxy, diagnostics) and its own relay pane, as
-// its own app. Its own applicationId and signing key: it never installs over the S1 app or the generic app.
+// its own app. Its own applicationId (so it never installs over the S1 app or the generic app), signed with Glassworks'
+// shared generic release key (GENERIC_KEYSTORE_* / generic-release-cert.sha256).
 // The wiring is the generic app's (frames/generic-android/android), with the XL's frame instead of GenericAndroid.
 plugins {
     id("com.android.application")
@@ -39,8 +40,8 @@ val haveReleaseKey = signingEnv.values.all { it != null }
 android {
     namespace = "dev.glassworks.shelly_xl"
     defaultConfig {
-        // Never another app's id: this one has its own data and key. The XL's update service installs only this id
-        // (frames/shelly-wall-display-xl/tools/root/glassworks_update.sh).
+        // Never another app's id: this one has its own package and data (signed with Glassworks' shared generic release
+        // key). The XL's update service installs only this id (frames/shelly-wall-display-xl/tools/root/glassworks_update.sh).
         applicationId = "dev.glassworks.shelly_xl"
         // The XL runs Android 11 (API 30); 35 as the other apps, so Android 17 would update it without a tap (#277).
         targetSdk = 35
