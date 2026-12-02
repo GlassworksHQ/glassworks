@@ -250,6 +250,17 @@ class EntityRowViewTest {
         assertEquals("21.4 °C", rows[2].stateText.toString())
         assertEquals("one word keeps its line", 1, rows[3].drawnTexts().last().layout.lineCount)
         assertEquals(Math.round(40 * d), rows[3].height)
+        // The widest word is the new state's: one word now keeps its line, and two wrap again at the new widest one.
+        put("sensor.alarm", "Disarmed", "friendly_name" to "House Alarm")
+        repeat(3) { idle() }
+        assertEquals("Disarmed", rows[0].stateText.toString())
+        assertEquals(1, rows[0].drawnTexts().last().layout.lineCount)
+        assertEquals(Math.round(40 * d), rows[0].height)
+        put("sensor.alarm", "Armed night", "friendly_name" to "House Alarm")
+        repeat(3) { idle() }
+        val night = rows[0].drawnTexts().last()
+        assertEquals(2, night.layout.lineCount)
+        assertEquals("…at the new widest word", widest("Armed night"), night.clipWidth)
         // A wide row has room for all of it.
         val (wide, _) = render("""{"type": "entities", "entities": ["sensor.alarm"]}""", widthPx = (500 * d).roundToInt())
         val one = all(wide).filterIsInstance<EntityRowView>().single()
