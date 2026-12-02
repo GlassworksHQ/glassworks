@@ -437,10 +437,12 @@ class VitroCardContext(
      * Loads an HA-hosted image asynchronously on a shared daemon pool and delivers on the main thread.
      * Images are downsampled to at most [MAX_IMAGE_DIM] px on the long edge and decoded as RGB_565, and kept
      * in a shared 12 MB LRU cache. URLs carrying a `t=` query parameter (live camera polls) are never cached.
-     * A [public] image (one of HA's static assets) goes without the panel's token.
+     * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
+     * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
+     * the media control card scales up and draws big) into steps a browser's picture doesn't have.
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, done) else whenShown(owner) { fetchImage(rawUrl, public, done) }
+    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, done: (Bitmap?) -> Unit) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner) { fetchImage(rawUrl, public, fullColor, done) }
     }
 
     /**
@@ -480,9 +482,11 @@ class VitroCardContext(
         view.addOnAttachStateChangeListener(detach)
     }
 
-    private fun fetchImage(rawUrl: String, public: Boolean, done: (Bitmap?) -> Unit) {
+    private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         val fullUrl = absoluteUrl(rawUrl)
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
+        // The same picture at the two depths is two cache entries.
+        val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
         pendingImageLoads.incrementAndGet()
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card.
@@ -497,7 +501,7 @@ class VitroCardContext(
             }
         }
         if (cacheable) {
-            IMAGE_CACHE.get(fullUrl)?.takeIf { !it.isRecycled }?.let { hit ->
+            IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled }?.let { hit ->
                 deliver(hit)
                 return
             }
@@ -511,13 +515,13 @@ class VitroCardContext(
                 }
                 try {
                     // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
-                    if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }) else null
+                    if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
                 } finally {
                     conn.disconnect()
                 }
             }.getOrNull()
             if (bmp != null && cacheable) {
-                synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(fullUrl, bmp) }
+                synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, bmp) }
             }
             deliver(bmp)
         }
@@ -743,7 +747,7 @@ class VitroCardContext(
             return Embedded(bmp, w, h)
         }
 
-        private fun decodeDownsampled(bytes: ByteArray): Bitmap? {
+        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val longest = max(bounds.outWidth, bounds.outHeight)
@@ -752,7 +756,7 @@ class VitroCardContext(
             while (longest / sample > MAX_IMAGE_DIM) sample *= 2
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565
+                inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
             }
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
         }
