@@ -192,10 +192,12 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         // .clock-container is a full-width flex row; its justify-content places the digits.
         val cs = container.style!!
+        // Kept here: LinearLayout.getGravity is API 24, and the legacy build runs on Android 6 (api23 check).
+        val justify = flexGravity(cs.justifyContent ?: "normal", horizontal = true)
         val row = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            gravity = flexGravity(cs.justifyContent ?: "normal", horizontal = true)
+            gravity = justify
         }
         horizontalGravity = when {
             cross == Gravity.START && (cs.justifyContent == null || cs.justifyContent in START_KEYWORDS) -> Gravity.START
@@ -207,7 +209,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         digitsPx = ps.fontSize
         digitsWeight = ps.fontWeight
         // The relative mask keeps START and END as they are: the plain one made them LEFT and RIGHT.
-        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center", row.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center", justify and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
         hourView = MarkdownRenderer.cssLine(ctx.context, dp, "", hour.style!!)
         val colon = MarkdownRenderer.cssLine(ctx.context, dp, ":", hour.style!!)
         // The digits' line box as GeckoView lays it out: with a numeric `line-height` the column is laid out in fractions
