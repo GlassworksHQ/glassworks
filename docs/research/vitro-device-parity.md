@@ -2032,9 +2032,9 @@ for Gecko-cut text has no evidence behind it here, so it isn't done.
   on the data first (the web's screenshots, the same runs with a content-area box about Vitro's center): it failed 24 more weight
   checks than it passed, mostly calendar day numbers, because the center isn't the baseline. It needs Vitro's baseline in the
   dump, so only the web's short line boxes were changed, where the two clearly disagree.
-- **`heading-badges-options` stays *unsettled* at w498 and w672**: the laundry timer counts down, so "12:31" (web) and "12:32"
-  (Vitro) are a second apart between the two captures. That is the corpus's fixture, not Vitro: a paused timer would fix it, and
-  the references would have to be captured again.
+- **`heading-badges-options` was *unsettled* at w498 and w672** (and moving at w150): the laundry timer counted down, so "12:31" (web)
+  and "12:32" (Vitro) were a second apart between the two captures. That was the corpus's fixture, not Vitro. See
+  [Fixtures that read the clock](#fixtures-that-read-the-clock-2026-12-02) for the fix and for the other cases that read the clock.
 - **Nothing here ran on a device.** The weather clip, the fade, the kerning and the Markdown size were verified on the host's
   native graphics (Robolectric's Roboto and Inter). How far the kerning and the fade match the emulator's GeckoView (the dots'
   exact place, the fade's easing) is **untested** until the next device run.
@@ -2047,6 +2047,57 @@ for Gecko-cut text has no evidence behind it here, so it isn't done.
   faded last column, and none with room; the Markdown run's 22.5 px span.
 - `devicepage.e2e.test.mjs`: the clock digits' box is the line box about the content area's center, and the other line heights
   keep theirs (`GW_VITRO_DEVICEPAGE_E2E=1`, Chrome).
+
+## Fixtures that read the clock (2026-12-02)
+
+### Question
+
+Run 46832386994 left `heading-badges-options` (#1173) unsettled at w150, w498 and w672. The device run captures HA's page and
+Vitro a few seconds apart on an emulator whose clock is set back to the fake's instant every 20 s (`device.mjs`), so anything
+that shows a running clock moves between the two captures. Which corpus cases do that, and which of them are the fixture's doing?
+
+### How we got here
+
+The case's timer badge is the only text that differs ("12:31" on the web, "12:32" in Vitro, no other text problem at w498 and
+w672). A running timer's time left is `finishes_at` minus the device's clock, to the second, so the two sides can't agree
+unless both capture inside the same second. Pinning `finishes_at` to the fixed instant doesn't help: the instant is fixed, the
+emulator's clock isn't (it runs up to 20 s between resets). A **paused** timer has no `finishes_at` (core's `Timer.async_pause`
+clears `_end` and keeps `remaining`), so HA's `timerTimeRemaining` and Vitro's `HaStateDisplay.timerRemaining` both read the
+`remaining` attribute and print "12:34 (Paused)" whatever second it is. The badge still shows the time, and its option
+(`show_icon: false`) is unchanged, so the case still tests what it was for.
+
+To find the other cases, the 12 shards' `report.json` were read for every non-match whose text problems mention a digit, a
+relative word or a time, and the web side's text for "ago", "In n", "Today" and clock digits was listed per batch.
+
+### Findings
+
+| Case | What reads the clock | Run 46832386994 | Fixed? |
+|---|---|---|---|
+| `heading-badges-options` | `timer.laundry` active, its time left counts down | unsettled w150, w498, w672 (the web moved) | **Yes**: the timer is paused, `remaining: 0:12:34`, no `finishes_at`; references recaptured |
+| `tile-timer` | The same active timer, shown as the tile's state ("12:31" web, "12:29/12:30" Vitro) | unsettled at all four widths | **No**: the case is the countdown, so it needs an active timer, and no fixture value holds the time still. `tile-timer-paused` already covers the paused look and the time format. It needs the run to hold the emulator's clock still (a `device.mjs` change), or a case that is allowed to be unsettled |
+| `s-clock-show_seconds-true` | The clock card's seconds ("03" web, "02" Vitro) | unsettled at all four widths | **No**: a clock reads the clock by design; same remedy as above |
+| `clock-date` (w150), `locale-fr-clock` | The clock card's digits and date | unsettled (w150; all four widths for the French clock) | **No**, and not a fixture problem: the two sides cut the text differently ("10" against "0", "AM" missing; "eudi 12 nov" against "2 novembre 2"), and each moved on both sides. The time shown holds at 10:08 inside the 20 s window |
+| `tile-timer-finishes-at`, `ha2611-tile-timer-finishes-at` | An active timer, shown as its finish *date and time* | match at every width | Nothing to fix: the finish time is a fixed date |
+| Relative times ("5 min. ago", "35 minutes ago", "3 hours ago") in `entities-timestamp`, `alert*`, the Mushroom `last-changed` and `last-updated` sweeps, `tile-*-relative` | `last_changed`, a whole number of minutes or hours before the instant | match; the ones *open* (`alert-clear`, `s-alert-vertical-true`, `entities-timestamp` w150) differ in how the line is cut or wrapped, not in the time | Nothing to fix. **Read** (not run): HA rounds a relative time to the nearest unit, so a drift of up to 20 s flips one only if a fixture's seconds sit near the half-minute; the corpus's are whole minutes and hours |
+| Bubble Card relative times (`t-bubble-*`, `m-bubble-*`, `s-bubble-*`: "text: 1") | `last_changed` | unsettled w150 | Left to the Bubble Card lane |
+| `sun`, next dawn, `relative_time` templates | `home.json`'s fixed instant, resolved by the fake (`"@D+1 14:30"`) | match | Nothing to fix |
+
+### What it rules out and what's left
+
+- **Pinning `finishes_at`** can't settle an active timer on the device: the clock is only held within 20 s.
+- **Nothing here ran on a device.** The paused badge is wider than the active one by " (Paused)", so w150 and w324 (already
+  *open* with `pending` text-cut and text-extra entries in `device-known.json`) will cut it at another letter. The next run
+  decides whether those entries still describe it. The three references were recaptured on a Linux WSL host whose Chromium draws
+  Roboto text about 3% wider than the committed references' host (an untouched case, `tile-timer-paused`, came out the same
+  way: 32.2 to 33.41 and 86.67 to 88.61 CSS px), so their texts' widths read a little different from their neighbors'.
+- `tile-timer` and `s-clock-show_seconds-true` stay unsettled until the harness holds the emulator's clock still for the
+  capture, which isn't a fixture change.
+
+### Tests
+
+- `test_fakehome.py`: `heading-badges-options`' timer is paused with `remaining: 0:12:34`, no `finishes_at`, and `expect` says
+  paused; the badge keeps `show_icon: false`; and no other case may hold an active timer except the three above, so the next
+  one that counts down fails here instead of showing up as unsettled in a device run.
 
 ## Merging the near-closed and text-widths lanes onto batch 6 (2026-12-02)
 
