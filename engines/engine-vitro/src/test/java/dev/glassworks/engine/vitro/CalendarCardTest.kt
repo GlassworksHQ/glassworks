@@ -73,13 +73,13 @@ class CalendarCardTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
 
-    private fun show(c: View) {
+    private fun show(c: View, w: Int = 500, h: Int = 376) {
         activity.setContentView(c)
         val dp = activity.resources.displayMetrics.density
-        c.measure(View.MeasureSpec.makeMeasureSpec((500 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((376 * dp).toInt(), View.MeasureSpec.EXACTLY))
+        c.measure(View.MeasureSpec.makeMeasureSpec((w * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((h * dp).toInt(), View.MeasureSpec.EXACTLY))
         c.layout(0, 0, c.measuredWidth, c.measuredHeight)
         shadowOf(Looper.getMainLooper()).idle()
-        c.measure(View.MeasureSpec.makeMeasureSpec((500 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((376 * dp).toInt(), View.MeasureSpec.EXACTLY))
+        c.measure(View.MeasureSpec.makeMeasureSpec((w * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((h * dp).toInt(), View.MeasureSpec.EXACTLY))
         c.layout(0, 0, c.measuredWidth, c.measuredHeight)
     }
 
@@ -155,5 +155,34 @@ class CalendarCardTest {
         assertEquals("the whole title on one line, no …", "Pre Filter Clean", event.layout.text.toString())
         assertEquals(0, event.layout.getEllipsisCount(0))
         assertTrue(event.layout.getLineWidth(0) > 40)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theTitleStaysOnOneLineAndRunsPastANarrowCard() {
+        // `.header`: `white-space: nowrap` and no `overflow` (hui-calendar-card.ts:322-332): ha-card cuts it, unwrapped.
+        val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"], "title": "Living Room Downstairs"}""")
+        show(c, w = 150)
+        val title = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Living Room Downstairs" }
+        assertEquals(1, title.lineCount)
+        assertTrue("${title.width} px against the card's ${c.width}", title.width > c.width)
+        val dp = activity.resources.displayMetrics.density
+        // 24 px on --ha-line-height-condensed (1.2), under 16 px.
+        assertEquals((28.8f * dp).toDouble(), title.height.toDouble(), 1.0)
+        assertEquals((16 * dp).toDouble(), title.top.toDouble(), 1.0)
+    }
+
+    @Test
+    fun aBarSitsInItsDayAsFullCalendarSizesTheDays() {
+        // A 500 px card's grid is 484 px: its box's 1 px border on each side, then seven days of one inner width, each
+        // after the first behind a 1 px line (computeSpanWidth), (484 - 2 - 6) / 7 = 68 px. Narrow days (68 <= 80): a
+        // rounded start and end 1 px in, so Thursday the 26th's all-day event is 66 px from 1 + 4 * 69 + 1.
+        val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""")
+        show(c, h = 632)
+        val dp = activity.resources.displayMetrics.density
+        val bar = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Pre Filter Clean" }
+        assertEquals(View.VISIBLE, bar.visibility)
+        assertEquals((278 * dp).toDouble(), bar.left.toDouble(), 1.0)
+        assertEquals((66 * dp).toDouble(), bar.width.toDouble(), 1.0)
     }
 }
