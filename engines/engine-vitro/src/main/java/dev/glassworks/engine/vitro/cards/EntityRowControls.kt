@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -38,6 +39,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.math.BigDecimal
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -67,6 +69,12 @@ internal object EntityRowControls {
         val view: View,
         val hideName: Boolean = false,
         val rowHeightDp: Float? = null,
+        /**
+         * The row's host is a block (`hui-input-number-entity-row`, `hui-number-entity-row`: `:host { display: block }`),
+         * which the card's `#states > div > * { overflow: clip visible }` clips at its end edge, where the control runs
+         * past it (a slider's thumb, a box wider than what's left). The inline hosts of the other rows aren't clipped.
+         */
+        val clipsRowEnd: Boolean = false,
         val update: (EntityState?) -> Unit,
     )
 
@@ -83,14 +91,14 @@ internal object EntityRowControls {
         when (row.entity.substringBefore('.')) {
             "input_number", "number" -> numberControl(ctx, row, name, rowContentWidth)
             "input_select", "select" -> selectControl(ctx, row, name, rowContentWidth)
-            "script" -> scriptControl(ctx, row, name)
-            "scene" -> singleButton(ctx, row, name, { HaText.ui("ui.card.scene.activate") }) { _ ->
+            "script" -> scriptControl(ctx, row, name, rowContentWidth)
+            "scene" -> singleButton(ctx, row, name, rowContentWidth, { HaText.ui("ui.card.scene.activate") }) { _ ->
                 ctx.callService("scene", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }
-            "button", "input_button" -> singleButton(ctx, row, name, { HaText.ui("ui.card.button.press") }) { _ ->
+            "button", "input_button" -> singleButton(ctx, row, name, rowContentWidth, { HaText.ui("ui.card.button.press") }) { _ ->
                 ctx.callService(row.entity.substringBefore('.'), "press", JSONObject().put("entity_id", row.entity), null)
             }
-            "lock" -> lockControl(ctx, row, name)
+            "lock" -> lockControl(ctx, row, name, rowContentWidth)
             else -> null
         }
 
@@ -149,15 +157,18 @@ internal object EntityRowControls {
     // ---- plain buttons: script, scene, button, input_button, lock ----
 
     /**
-     * `ha-button appearance="plain" size="s"`: a 14 px medium label 13 px in on both sides (two side by side have
-     * 26 px between their labels), the last one 6.83 px past the row's content (`margin-inline-end: -0.57em`), so its
+     * `ha-button appearance="plain" size="s"`: a 14 px medium label 12 px in plus the 1 px border on both sides (two
+     * side by side have 25.33 px between their labels at 1.5), the last one 6.83 px past the row's content (`margin-inline-end: -0.57em`), so its
      * label ends 6.17 px inside it.
      */
     // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
     // nowrap` button.
     private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, cut = true).apply {
         gravity = Gravity.CENTER
-        val p = (13f * ctx.dp).roundToInt()
+        // 12 px in (`size="s"`) inside a transparent 1 px border that GeckoView lays out in whole device px, as the
+        // button row's pill does ([SpecialRows.buttonRow]): 19 device px a side at 1.5, not the 20 that 13 px round to
+        // (the device run's `entities-controls`: "Run" starts 1.3 px further left in Vitro, "Activate" 1.3 px right).
+        val p = ctx.px(12f) + CardSurface.borderPx(1f, ctx.dp)
         setPadding(p, 0, p, 0)
         isClickable = true
         applyHaRipple(this, 999f, ctx.theme.dark)
@@ -189,19 +200,22 @@ internal object EntityRowControls {
         ctx: VitroCardContext,
         row: EntityRowConfig,
         name: () -> String,
+        rowContentWidth: () -> Int,
         label: (EntityState?) -> String,
         press: (EntityState) -> Unit,
     ): Control {
         val button = plainButton(ctx)
+        val strip = ButtonStrip(ctx, rowContentWidth)
+        strip.addView(button, buttonParams(ctx, last = true))
         var current: EntityState? = null
         // A disabled button doesn't press (HA's `.disabled`), even when clicked from code or TalkBack.
         button.setOnClickListener { current?.takeIf { it.state != "unavailable" }?.let(press) }
-        return Control(button, update = { s ->
+        return Control(strip, update = { s ->
             current = s
             button.text = row.actionName?.takeIf { row.entity.startsWith("scene.") } ?: label(s)
             button.contentDescription = "${button.text} ${name()}".trim()
             setEnabled(ctx, button, s != null && s.state != "unavailable", brandText(ctx))
-        }).also { button.layoutParams = buttonParams(ctx, last = true) }
+        })
     }
 
     /**
@@ -209,11 +223,8 @@ internal object EntityRowControls {
      * Run while it's off or can run again (`max`). Run opens More Info for a script with fields, as HA does, so they
      * can be filled in; else it turns the script on.
      */
-    private fun scriptControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String): Control {
-        val box = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+    private fun scriptControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control {
+        val box = ButtonStrip(ctx, rowContentWidth)
         val cancel = plainButton(ctx).apply { setTextColor(dangerText(ctx)) }
         val run = plainButton(ctx)
         box.addView(cancel, buttonParams(ctx, last = false))
@@ -242,6 +253,103 @@ internal object EntityRowControls {
                 marginEnd = if (showRun) 0 else -(6.83f * ctx.dp).roundToInt()
             }
         })
+    }
+
+    /**
+     * The `ha-button`s of a row, as flex items of `hui-generic-entity-row`'s row (the badge, `.info` with
+     * `flex: 1 1 30%` and 24 px of padding that clips its text, then the buttons, each `flex: 0 1 auto`): when they don't
+     * fit, each gives up its share of the overflow, `over × width / (30 % + all the buttons)`, down to its widest word
+     * (`min-width: auto`), and a label with blanks wraps there, 14 px a line (`line-height: 1`) in a button 32 px tall at
+     * least, with the label's 4 px above and below. The device run's `entities-buttons` at 150 px has "Cancel 2" as
+     * "Cancel" over "2". A button that fits keeps one line, cut with an ellipsis as before.
+     */
+    private class ButtonStrip(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : LinearLayout(ctx.context) {
+        init {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        private fun texts() = (0 until childCount).map { getChildAt(it) }.filterIsInstance<TextView>()
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            for (b in texts()) unwrap(b)
+            val shown = texts().filter { it.visibility != View.GONE }
+            for (b in shown) b.measure(unspecified, unspecified)
+            val widths = flexWidths(shown, rowContentWidth())
+            shown.forEachIndexed { i, b -> if (widths[i] < b.measuredWidth) wrap(b, widths[i]) }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        /** The buttons' widths in a row [rowPx] wide: [flexShrink]. */
+        private fun flexWidths(shown: List<TextView>, rowPx: Int): IntArray {
+            val natural = shown.map { it.measuredWidth.toFloat() }
+            if (rowPx <= 0 || shown.isEmpty()) return natural.map { it.toInt() }.toIntArray()
+            val least = shown.map { b -> widestWord(b) + b.paddingLeft + b.paddingRight }
+            val margins = shown.sumOf { (it.layoutParams as MarginLayoutParams).marginEnd }.toFloat()
+            return flexShrink(ctx.dp, rowPx.toFloat(), natural, least, margins).map { it.roundToInt() }.toIntArray()
+        }
+
+        private fun widestWord(b: TextView): Float {
+            var widest = 0f
+            for (w in b.text.split(' ')) if (w.isNotEmpty()) widest = max(widest, b.paint.measureText(w))
+            return ceil(widest.toDouble()).toFloat()
+        }
+
+        private fun unwrap(b: TextView) {
+            if (b.maxLines == 1) return
+            b.maxLines = 1
+            b.ellipsize = TextUtils.TruncateAt.END
+            b.setLineSpacing(0f, 1f)
+            b.setPadding(b.paddingLeft, 0, b.paddingRight, 0)
+            (b.layoutParams as MarginLayoutParams).apply { width = ViewGroup.LayoutParams.WRAP_CONTENT; height = ctx.px(32f) }
+        }
+
+        /** Wraps [b]'s label in [width] px: lines of 14 px, centered in a box of 4 px above and below at least 32 px tall. */
+        private fun wrap(b: TextView, width: Int) {
+            val line = ctx.px(14f)
+            val natural = b.lineHeight
+            b.maxLines = Int.MAX_VALUE
+            b.ellipsize = null
+            b.setLineSpacing((line - natural).toFloat(), 1f)
+            // CSS centers the glyphs in a line box shorter than the font's own height: half the difference higher.
+            b.setPadding(b.paddingLeft, 0, b.paddingRight, max(0, natural - line))
+            val lp = b.layoutParams as MarginLayoutParams
+            lp.width = width
+            b.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            lp.height = max(ctx.px(32f), b.lineCount * line + ctx.px(8f))
+        }
+    }
+
+    /**
+     * `hui-generic-entity-row`'s flex shrink for [natural] button widths (px, their end margins totalling [margins]):
+     * the row is [rowPx] wide with a [density]-scaled 40 px badge and a `.info` of 24 px padding around a 30 % basis,
+     * and each button gives up its share of the overflow by its own width, unless that goes under its [least] width,
+     * where it stops and the others share the rest.
+     */
+    internal fun flexShrink(density: Float, rowPx: Float, natural: List<Float>, least: List<Float>, margins: Float): List<Float> {
+        val basis = 0.3f * rowPx
+        val fixed = 40f * density + 24f * density + margins + basis
+        val target = natural.toMutableList()
+        val frozen = BooleanArray(natural.size)
+        repeat(natural.size + 1) {
+            val live = natural.indices.filter { !frozen[it] }
+            val liveBase = live.sumOf { natural[it].toDouble() }.toFloat() + basis
+            val used = fixed + natural.indices.sumOf { (if (frozen[it]) target[it] else natural[it]).toDouble() }.toFloat()
+            val over = used - rowPx
+            if (over <= 0f) return target
+            var violated = false
+            for (i in live) {
+                target[i] = natural[i] - over * natural[i] / liveBase
+                if (target[i] < least[i]) {
+                    target[i] = least[i]
+                    frozen[i] = true
+                    violated = true
+                }
+            }
+            if (!violated) return target
+        }
+        return target
     }
 
     /** HA's `canRun`: off, or running in `queued` / `parallel` mode below its `max`. */
@@ -298,8 +406,8 @@ internal object EntityRowControls {
      * `code_format` and no `default_code` in its entity registry options asks for the code first (HA's enter-code
      * dialog, titled and confirmed with the action), and the code goes with the call.
      */
-    private fun lockControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String): Control =
-        singleButton(ctx, row, name, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }) { s ->
+    private fun lockControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control =
+        singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }) { s ->
             val service = if (s.state == "locked") "unlock" else "lock"
             val send = { code: String? ->
                 val data = JSONObject().put("entity_id", row.entity)
@@ -511,11 +619,11 @@ internal object EntityRowControls {
         stateCardFlex: (() -> Float)? = null,
     ): Control {
         val slider = SliderRow(ctx, row.entity, name, rowContentWidth, stateCardFlex)
-        val box = NumberBox(ctx, row.entity, name)
+        val box = NumberBox(ctx, row.entity, name, if (stateCardFlex == null) rowContentWidth else null)
         val holder = object : android.widget.FrameLayout(ctx.context) {}
         holder.addView(slider, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
         holder.addView(box, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
-        val control = Control(holder, update = { s ->
+        val control = Control(holder, clipsRowEnd = true, update = { s ->
             val asSlider = showsSlider(s)
             slider.visibility = if (asSlider) View.VISIBLE else View.GONE
             box.visibility = if (asSlider) View.GONE else View.VISIBLE
@@ -773,6 +881,25 @@ internal object EntityRowControls {
     }
 
     /**
+     * A number box's width in a row [rowPx] wide, in px at [density]: `.box` is a flex item (`flex-grow: 0`,
+     * `min-width: 45px`) beside the badge (40 px) and `.info` (`flex: 1 1 30%` with 24 px of padding, nothing to hold it
+     * open), so when the three don't fit it shrinks by its share of the overflow (`over × box / (30 % + box)`). It is as
+     * wide as its field and unit make it ([naturalPx]) when they fit. `ha-input`'s field shrinks to nothing, so the
+     * least is its 16 px sides and the unit ([unitPx]), or 45 px: the device run's `entities-number` at 150 px has the
+     * "°C" box 46.4 px wide and the "min" one 55.4, clipped at the row's end.
+     */
+    internal fun numberBoxWidthPx(density: Float, rowPx: Int, naturalPx: Int, unitPx: Int): Int {
+        val row = rowPx / density
+        val box = naturalPx / density
+        val basis = 0.3f * row
+        val over = 40f + 24f + basis + box - row
+        if (over <= 0f) return naturalPx
+        val shrunk = box - over * box / (basis + box)
+        val least = max(45f, 32f + unitPx / density)
+        return (max(least, shrunk) * density).roundToInt().coerceAtMost(naturalPx)
+    }
+
+    /**
      * `ha-input type="number"` in box mode (`hui-number-entity-row.ts`, `.box` and `ha-input`, 2026.11): a 56 px field
      * like the dropdown's, the value (JavaScript's `Number(state).toString()`, 14 px) right-aligned in an input as wide
      * as GeckoView makes a number input, then the unit right after it in the end slot, 16 px in from both edges.
@@ -785,7 +912,13 @@ internal object EntityRowControls {
      * `set_value` when it changed.
      */
     @SuppressLint("ViewConstructor")
-    private class NumberBox(private val ctx: VitroCardContext, private val entityId: String, private val name: () -> String) : ViewGroup(ctx.context) {
+    private class NumberBox(
+        private val ctx: VitroCardContext,
+        private val entityId: String,
+        private val name: () -> String,
+        /** The entities row's content width, px, for the flex shrink ([numberBoxWidthPx]); null in More Info, which doesn't shrink it. */
+        private val rowContentWidth: (() -> Int)? = null,
+    ) : ViewGroup(ctx.context) {
         val input = EditText(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
@@ -873,8 +1006,11 @@ internal object EntityRowControls {
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             unit.measure(unspecified, unspecified)
             val h = ctx.px(56f)
-            input.measure(MeasureSpec.makeMeasureSpec(inputWidthPx(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
-            val w = (16f * ctx.dp + inputWidthPx() + unit.measuredWidth + 16f * ctx.dp).roundToInt()
+            val natural = (16f * ctx.dp + inputWidthPx() + unit.measuredWidth + 16f * ctx.dp).roundToInt()
+            val w = rowContentWidth?.let { numberBoxWidthPx(ctx.dp, it(), natural, unit.measuredWidth) } ?: natural
+            // The field takes what the padding and the unit leave, nothing when that's none (the value is then clipped away).
+            val inputW = (w - 2 * ctx.px(16f) - unit.measuredWidth).coerceIn(0, inputWidthPx())
+            input.measure(MeasureSpec.makeMeasureSpec(inputW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             setMeasuredDimension(w, ctx.px(64f))
         }
 

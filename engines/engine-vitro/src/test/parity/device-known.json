@@ -38,8 +38,6 @@
  "w150/m-alarm-panel-alarm-control-panel-unavailable": {"ink": "#1336", "region": "#1336", "shape": "#1336", "size": "#1336", "text-chars": "#1336", "text-missing": "#1336"},
  "w150/m-bubble-state-cover-closed-position": {"ink": "#1311", "region": "#1311", "shape": "#1311"},
  "w150/m-entities-alarm": {"ink": "#1305", "region": "#1305", "shape": "#1305", "size": "#1305", "text-chars": "#1305"},
- "w150/m-entities-binary-sensor": {"ink": "#1305", "region": "#1305", "text-chars": "#1305", "width": "pending"},
- "w150/m-entities-sensor": {"region": "#1305", "text": "#1305", "text-chars": "#1305", "width": "pending"},
  "w150/m-entity-light-unavailable": {"ink": "#1344"},
  "w150/m-entity-sensor-unknown": {"region": "#1344", "text-cut": "#1344"},
  "w150/m-glance-cover": {"ink": "#1310", "region": "#1310", "shape": "#1310", "text": "#1310"},

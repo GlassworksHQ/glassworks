@@ -3879,6 +3879,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                         switchView.isEnabled = s?.state != "unavailable"
                     } else {
                         // hui-sensor-entity-row and hui-simple-entity-row draw a timestamp with hui-timestamp-display.
+                        row.stateUnit = s?.unit
                         TimestampText.showRowState(row, getState, setState, s, s?.formattedState() ?: "…", ctx.now, { ctx.store[it] }, ctx.main)
                     }
                 } finally {
@@ -3945,6 +3946,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     null
                 }
             control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
+            row.clipsEnd = control?.clipsRowEnd == true
 
             // state-badge: a 24 px icon in a 40 px box, then the name 16 px after it (a dropdown takes the name's
             // place right after the box: HA's `hide-name`).
@@ -4277,6 +4279,20 @@ private class TwoLineLabels(
  */
 private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context) {
     var name: TextView? = null
+
+    /**
+     * Whether what's inside is clipped at the row's end edge (inside its padding), as HA clips a block host with
+     * `overflow: clip visible`: only sideways, so a thumb or a box may still reach past the row above and below.
+     */
+    var clipsEnd = false
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (!clipsEnd) return super.dispatchDraw(canvas)
+        canvas.save()
+        canvas.clipRect(-1e5f, -1e5f, (width - paddingRight).toFloat(), 1e5f)
+        super.dispatchDraw(canvas)
+        canvas.restore()
+    }
 
     /** The row's width inside its padding, as last measured: what HA's flex row shares between a name and a slider. */
     var contentWidth: Int = 0

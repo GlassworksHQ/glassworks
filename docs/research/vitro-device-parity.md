@@ -1580,6 +1580,70 @@ should follow; **untested** on a device.
 - That the switch's new pixels hold at the other widths and in the light theme (the test is dark, at 1.5).
 - That no case's text now reads as *more* than HA's because it lies off the canvas: the web probe has no viewport clip
   either, so the two should agree.
+## The entities card at 150 px: a flex row that shrinks, and a probe that clipped too much (2026-12-01)
+
+### Question
+
+#1305 held 77 card-widths of the entities card (`entities*`, `m-entities-*`, `locale-*-entities`, the `s-row-*` leftovers),
+most of them at w150. After the earlier fixes, 15 were still `open` in the last full run (46804049500). Which causes are
+left, and which of them are Vitro's?
+
+### How we got here
+
+The run's shards hold both sides' dumps (`web.json`, `vitro.json`) and screenshots for every screen, so the first step
+was a script that lines up each case's texts (visible text, box, lines) on the two sides and crops both renders at the
+card's slot. Three symptoms came out of it, and each pointed at HA's CSS rather than at a Vitro constant.
+
+**1. The web side read texts clipped that GeckoView draws whole.** `m-entities-sensor` and `-binary-sensor` differed only
+as "web “Unavaila”, Vitro “Unavailable”". The strip shows "LUnavailable" running to the card's edge on both sides, and
+the ink of a scene row's "Activate" (93.3 to 144.7 px in a 150 px card) ends well past the row's 134 px content edge. The
+probe (`lib/devicepage.mjs`) clips a text at every ancestor with `overflow` set. HA's card has
+`#states > div > * { overflow: clip visible }` (hui-entities-card.ts), which reaches each row's host. `overflow` doesn't
+apply to a non-replaced inline box, and `hui-sensor-entity-row` and the script, scene, lock and select rows declare no
+`:host { display }`, so they're inline and clip nothing: their state or button runs on to the card's own edge. The block
+hosts (`hui-input-number-entity-row`, `hui-number-entity-row`: `:host { display: block }`) do clip, at 134 px. The probe
+ignored `display`; it now skips an ancestor that is `inline` or `contents` (**verified**, `devicepage.e2e.test.mjs`).
+That changes what the web side *reads*, not a gate.
+
+**2. A state wraps.** `m-entities-alarm` has "Armed away" as two lines ("Armed" 41.5 px wide, the row 44.8 px tall) and
+`entities-timestamp` "In 3 hours" over 2 lines and "2 days ago" over 3 (a 67.2 px row), at 150 px. The state sits in
+`<div class="text-content value"><div class="state">`, a flex item of the row with no `white-space: nowrap` and no
+overflow, so its `min-width: auto` is its widest word. The row is the 40 px badge, `.info` (`flex: 1 1 30%`, 16 + 8 px of
+padding, `overflow: hidden` so it can shrink to nothing) and that state. When they don't fit, the shrink is shared by flex
+base size: the state gives up `over × state / (30 % + state)`, but not below its widest word, which then keeps the width
+and `.info` takes the rest. The lines are 22.4 px apart (the card's 1.6 × 14 px), and the height of two of them is the
+row's. `21.4 °C` doesn't wrap because HA writes the blank before a unit as a no-break space (`blank_before_unit.ts`), where
+Vitro's formatted state has a plain blank (`HaFormat.blankBeforeUnit`, which the other cards' tests pin), so the row glues
+the unit on for its layout only (`EntityRowView.stateUnit`). **Verified** against the strips and the probe's boxes.
+
+**3. The control rows are flex items too.** The same flex algorithm explains three more things in `entities-number`,
+`entities-controls*` and `entities-buttons`:
+
+| What | HA at 150 px | Cause |
+|---|---|---|
+| Number box ("Away target", `°C`) | 46.4 px wide, the value gone, the unit 16 px in | `.box` (`min-width: 45px`) shrinks to its least: `ha-input`'s field goes to nothing, so the 16 + 16 px sides and the unit. The "min" box stops at 55.4, wider than 45 |
+| A slider's thumb and track end | clipped at 134 px | the block host's `overflow: clip visible` |
+| "Cancel 2" | "Cancel" over "2", the button 36 px tall | a button shrinks to its widest word and wraps, `line-height: 1`, 4 px of label padding above and below |
+| Every button pill | 1 device px narrower on each side than Vitro's 13 px (20 device px at 1.5) | 12 px plus the 1 px border GeckoView floors to whole device px, as the button row already counted |
+
+Vitro's rows were a `LinearLayout` with one weighted name, so none of them shrank.
+
+### What we didn't do
+
+- **The text's own advances.** "Hall" against "Hal" in `entities-nested-conditional` and the `locale-*` name cuts are the
+  text-metrics family (#1070, the cut in [vitro-gecko-text-cut.md](vitro-gecko-text-cut.md)); the row boxes agree.
+- **Sub-device-pixel offsets** of toggles and icons (`entities`, `entities-secondary-info`): the diffs are 1 device px
+  rims, from the divider row's 1.5 px and a toggle's outline. Not measured further.
+- **Select rows' label by 1.2 px** (`entities-controls`): the dropdown's own offsets.
+
+### Result
+
+- The probe reads an inline host's text unclipped (`lib/devicepage.mjs`).
+- `EntityRowView` wraps a state at its blanks by `fitState` (HA's flex shrink), 22.4 px a line, and glues a unit.
+- `EntityRowControls`: the number box shrinks (`numberBoxWidthPx`), buttons shrink and wrap (`ButtonStrip`,
+  `flexShrink`), a number row clips at its end, and a button's sides are 12 px + the border.
+- Host tests pin HA's measurements above (`EntityRowViewTest`, `EntityRowControlsTest`); **untested on the device**: no
+  emulator was run for this change, the run that counts is the next full exp/vitro one.
 
 ## Open questions
 
