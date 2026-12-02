@@ -245,6 +245,14 @@
    * (it has no other address of the fake, and the extension's storage never reached an island page). No answer, or none
    * for the screen: the clock is the emulator's own (device.mjs pins it to the same instant every 20 s).
    *
+   * Held, but never two reads at one millisecond: each read of the clock is 1 ms after the one before it, up to 999 ms
+   * past the instant (a page reads it a few hundred times in all), so the second, the minute and every text printed
+   * from them stay the instant's. A chart that asks for its history from "now - 6 h" and then sets its x-axis to start
+   * at "now - 6 h" asks twice: on a live clock the request is a few ms before the axis, and the line's step up from the
+   * point HA's chart puts before the window falls just outside the plot, where it is clipped. On a clock that stood
+   * still both were the same millisecond, and that step stood on the plot's left edge, a vertical stub that is HA's
+   * only because the clock never moved (`s-history-graph-hours_to_show-6` at 672 px, CI run 46917921912).
+   *
    * Only the wall clock is held: `new Date(x)` with an argument, `Date.parse`, `Date.UTC`, `performance.now()`, timers,
    * `requestAnimationFrame` and every CSS animation still run, so the page keeps settling and redraws on its own timers
    * (to the same text). `Intl` formatters called without a date read the engine's own clock (HA always hands them one).
@@ -261,13 +269,16 @@
     } catch (e) { /* not the run's fake */ }
     if (!(at > 0)) return;
     const RealDate = Date;
+    // The instant, and then each later read 1 ms on from the one before, to 999 ms: the second never changes.
+    let reads = 0;
+    const read = () => at + (reads < 999 ? reads++ : 999);
     // Date() without new returns a string of the time now, as the real one does.
     function HeldDate(...args) {
-      if (!new.target) return new RealDate(at).toString();
-      return Reflect.construct(RealDate, args.length ? args : [at], new.target);
+      if (!new.target) return new RealDate(read()).toString();
+      return Reflect.construct(RealDate, args.length ? args : [read()], new.target);
     }
     HeldDate.prototype = RealDate.prototype;
-    HeldDate.now = () => at;
+    HeldDate.now = read;
     HeldDate.parse = RealDate.parse;
     HeldDate.UTC = RealDate.UTC;
     Object.defineProperty(HeldDate, 'name', { value: 'Date' });
@@ -311,8 +322,22 @@
         return !(svg && svg.path);
       }).length;
       const s = window.__vitroIsland;
+      // What each icon looks like now (the first 8): whether it has a path, and what the page draws it with. An island
+      // that passed every wait with its icons missing (x-sections-island-plain-light at 498 px, runs 46908809976 and
+      // 46917921912: the circle and the button drawn, their icons not) says here whether they have a path, a fill that
+      // is the background's, no box or no opacity. device.mjs keeps the last report of each page in the screen's islands.json.
+      const icons = all.filter((e) => e.localName === 'ha-svg-icon').slice(0, 8).map((e) => {
+        const cs = getComputedStyle(e);
+        const r = e.getBoundingClientRect();
+        const host = e.getRootNode() && e.getRootNode().host;
+        const p = e.shadowRoot && e.shadowRoot.querySelector('path');
+        const pcs = p ? getComputedStyle(p) : null;
+        return { icon: String((host && host.getAttribute && host.getAttribute('icon')) || ''), path: !!e.path, w: Math.round(r.width), h: Math.round(r.height),
+          display: cs.display, visibility: cs.visibility, opacity: cs.opacity, color: cs.color, fill: cs.fill, pathFill: pcs ? pcs.fill : null, pathOpacity: pcs ? pcs.opacity : null };
+      });
       return {
         card: !!s, settled: !!(s && s.settled), error: !!(s && s.error), waiting: !!(s && s.waiting),
+        icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
         updating: all.filter((e) => e.isUpdatePending === true).length,
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
