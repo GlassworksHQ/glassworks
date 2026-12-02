@@ -154,6 +154,7 @@ object VitroDump {
         var lines = 0
         var ellipsized = false
         var box: Rect? = null
+        var lineBox = 0f
         val fm = d.paint.fontMetrics
         for (line in 0 until layout.lineCount) {
             val top = oy + layout.getLineTop(line)
@@ -193,6 +194,8 @@ object VitroDump {
             val s = sb.toString()
             if (s.isBlank()) continue
             lines++
+            // What the view draws of the line: its own height, or the view's draw clip when that's shorter.
+            lineBox = min(bottom - top, d.clip.height().toFloat())
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(s)
             if (lineRight > lineLeft) {
@@ -208,6 +211,7 @@ object VitroDump {
                 box = box?.apply { union(r) } ?: r
             }
         }
+        if (lines == 1) box = box?.let { RunBox.cut(it, lineBox) }
         // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
         val shown = visible.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim()
         if (shown.isEmpty()) return null

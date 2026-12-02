@@ -2107,6 +2107,127 @@ branches, so nothing was added or removed there.
 - **Untested on a device**: the marker run and the CJK hand-off. The next full exp/vitro device run is the one that
   counts.
 
+## Inter at 15 px and the calendar's scroll (#1341, #1308, 2026-12-02)
+
+### Question
+
+Run 46832386994 (PR #1416's full device run) left `markdown-table` failing on its text characters at 150 px ("21." on
+the web, "21" in Vitro), which [The date card's lines](#the-date-cards-lines-a-bubble-names-ellipsis-and-a-runs-box-1405-1341-1311-2026-12-02)
+traced to Vitro's 15 px Inter measuring wider on the API 29 emulator than on the host, and `s-calendar-title-living-room`
+failing at all four widths with its rows right and its scroll wrong. Why does the emulator measure Inter wider, and
+where does HA's page leave the titled month scrolled, and why there?
+
+### How we got here
+
+**Inter's width.** The open question named the suspects: hinting, the font file or its version, the text size
+rounded to a whole pixel, the paint's flags, and the optical size axis. They can't be told apart from a dump, so the
+new androidTest `InterAdvanceProbe` measures them on the emulator (`gw_devparity_api29`, API 29 `google_apis`
+arm64-v8a): each of "Living Room", "Fridge", "Humidity 47%" and three more at 12 to 24 CSS px and weights 400 and 600,
+with Vitro's paint (`setCssText`) on the face Vitro builds (`Inter.typeface`), and beside it the size rounded to a
+whole pixel, ±0.01 px, Android's hinted default and `getRunAdvance`, in both orders of building the faces.
+
+| "Living Room", 15 px (22.5 device px) | Device px |
+|---|---|
+| HarfBuzz on core's `inter.ttf`, wght 400, opsz 15 (host) | 129.99 |
+| GeckoView on the emulator (run 46832386994's web dump) | 130.0 |
+| Vitro's paint, `getRunAdvance` (emulator) | **129.97** |
+| Vitro's paint, `measureText` (emulator, rounded up) | 130 |
+| The same paint at 23 px | **133** |
+| Hinted default paint | 125 |
+| wght 600 at 22.5 px | 132.78 |
+
+So Android measures Inter exactly as Gecko does on API 29 (**verified** 2026-12-02, and "Fridge" 67.13 against 67.15,
+"Humidity 47%" 149.81 against 149.84). The run's 133, 69 and 154 are the three strings at 23 px, which the paint gives
+exactly, and the order of building the faces changes nothing. The wider text was the size: the Markdown renderer gave a
+run's size through `AbsoluteSizeSpan`, which takes whole pixels, so 15 px at 1.5x drew at 23. The near-closed and
+text-widths lanes had fixed that already (`MdSizeSpan`, after run 46832386994 was built), and the "only 15 px is
+wide" pattern was this case alone: every 15 px Inter run in the corpus is in that card. The 12 px runs' +0.22 px a
+character in the width table is Vitro's box rounded up to a whole device px ("8": 10.13 against 11), not the text.
+
+With the size fixed, the emulator (this branch, two runs) draws the table's third column at 333.33 CSS px against
+GeckoView's 332.67, and `w324`, `w498` and `w672` match. At 150 px the pixels matched too (ink 0.0%, SSIM 1.00, "21." cut
+at the same pixel on both), but the text check still failed: Vitro's dump read "21.4°", "3.4°" and "47%" as shown.
+`SlotClip`, which reads the clips up to the card the way the web probe reads HA's, stops at the card and leaves out
+the card's own bounds. On the web side `ha-card` sits inside the probe's slot (the grid cell), so its own clip counts
+there; in Vitro, a card that doesn't spill is cut at its bounds as it draws, by its hardware layer or by a parent that
+clips children. `SlotClip` now counts that, and a group's outline clip (`clipToOutline`) too, and the case matches at
+all four widths in both runs (**verified**).
+
+**The calendar's scroll.** The previous lane's reading was that the web stops scrolling short of today's week. Two
+sources say how that can happen. FullCalendar 7.1.5 scrolls the day grid to today's week (its top, plus 1 for the
+line above it) each time a row's measured height changes (`DayGridLayout.updateScrollY`, chunks/34962c89.js:230-244,
+through `rowHeightRefMap`), and the browser clamps that to the scroll there is at that moment. HA's calendar card
+starts with `_narrow` false and sets it through a 250 ms debounced ResizeObserver (hui-calendar-card.ts:298-311), so
+FullCalendar first lays out under the wide header. Reading the order from the source wasn't enough, so a temporary
+logger in the parity extension (local only, not committed) recorded the web scroller's `scrollTop`, its height, each
+week's top and height, and the header's height in every animation frame, in three runs of `s-calendar-title-living-room`
+and `s-calendar-base` and one more of the titled case alone, with the header's children in its wide state.
+
+What it showed, for the titled month (CSS px; the weeks at their least are 30.87, 36.67, 35.87, 35.87, 35.87 and 35.2,
+210.33 in all, today's week the second):
+
+| Width | Wide header | Its window | Narrow header | Its window | Final `scrollTop` |
+|---|---|---|---|---|---|
+| 150 | 97.77 (h1 on 2 lines) | 207.17 | 171.77 | 133.17 | 3.17 in 3 runs of 5 (CI's included), 31.87 in 2 |
+| 324 | 97.77 | 207.17 | 105.97 | 198.97 | 3.17 (5 of 5) |
+| 498 | 68.97 (h1 on 1 line) | 236 (rows stretched) | 105.97 | 198.97 | 11.37 (5 of 5) |
+| 672 | 68.97 | 233 | 105.97 | 195.6 | 14.73 (5 of 5) |
+
+At 324 px the weeks already overflow the wide window, so they sit at their least height there: FullCalendar scrolls to
+31.87, the browser clamps it to 210.33 - 207.17 = 3.17, and when the header turns narrow only the window shrinks. No row
+changes height, so nothing scrolls again. At 498 and 672 px the wide window holds the weeks stretched; the narrow header
+shrinks them to their least, that's a row change, and the scroll goes to today's week clamped to the narrow window.
+At 150 px the order is a race: in two runs of five a row changed once more after the switch (the log caught the
+scroller at 141 px, between the two headers) and the scroll went to today's week. 3.17 is the more common outcome and
+the one CI's run drew.
+
+The wide header is HA's flex row: Today (its text, 12 px of padding and a 1 px border each side, Gecko's border one
+device px: 62.6), 20 px, two 32 px buttons, the h1 and the 138 px view toggles, as wide as its content between its
+min-content (394.83 for "November 2026") and its max-content (454.72), with no padding; the h1 wraps at its spaces in
+what's left, 28.8 px a line between 16.08 px margins, 8 px under all (**verified**, the logger's rects).
+
+Vitro's rows also differed by a third of a pixel each: a row's least height was its day top and 2 px, where Gecko's is
+its day top, 1 px and its line, which it draws one device px wide (2/3 px at 1.5x). That left a scrolling grid 1.6 px
+too long. The grid's stretched layout keeps its old arithmetic; only the least height and the scroll's content and
+window use Gecko's line.
+
+**The "+N more" link, and where its failures came from.** The confirmation runs on this branch failed 32 calendar
+checks no entry holds: the link's weight at 324 and 498 px (+39% on "+1"), with the link's glyphs about a device px
+under GeckoView's. They were the same with this lane's calendar changes and without them, so a run of
+`edu/vitro-calendar-2` alone told where they came from: there `calendar-month` and `s-calendar-base` match at all four
+widths. The difference is in the web probe: the near-closed lane's probe (a02389754) cuts a one-line run's box to its
+line box when `line-height` is at most 0.9 of the content area, and the link's 11 px text on its 12 px line qualifies,
+so the web read "+1" in a 12 px box (206.28 to 218.28 CSS px in the card) where it had read 14 (205.28 to 219.28).
+Vitro's dump kept the glyph box, 21 device px, whose bottom takes in the top of the day number under the link. The dump
+now cuts the same way (`RunBox`: what the view draws of the line, its own height or the view's when that's shorter),
+and the link's weight went from +39% to +29% at 324 px, +15.7% to +11% at 498 and +23% to +17% at 150 (one run,
+**verified**). What's left is the link itself: Vitro's sits 0.62 CSS px lower in its week than GeckoView's (its line
+top 43.28 px under the week's top against 42.66, `w324/s-calendar-base`, the week of the 8th). Setting its text in a
+CSS line box with Gecko's split moved nothing (the baseline lands on the same pixel row, 14.5 against 14.65 device px
+down), so that was reverted. **Not fixed**: the 0.62 px wants FullCalendar's more-link placement read from its source.
+
+**The clock, seen in passing.** The same branch draws `clock-date` 20 CSS px lower in Vitro than GeckoView at 498 px
+(ink 100%), where run 46832386994 matched. None of this lane's changes touch the clock card, so it comes with the
+near-closed lane's clock change or the merge; it's listed below and not fixed here.
+
+### Result
+
+- `CalendarCard`: the scroll rule above (`MonthGrid.scrollFor`), the wide header's height (`NarrowHeader.wideHeightCss`),
+  the narrow header measured at the grid's width before it's read (`heightCssAt`), and a row's least height in Gecko's
+  line. Host test `CalendarScrollTest` (native graphics, 1.5x): the titled month at 3.17, 3.17, 11.37 and 14.73 px (Vitro
+  3.13, 3.46, 11.53, 14.90), the untitled one at 31.87 at 150 px and 0 wider.
+- `SlotClip`: the card's own bounds and outline clips (`SlotClipTest`). `RunBox`: a one-line run's box cut to its line
+  box as the web probe cuts it (`RunBoxTest`).
+- On the emulator (`gw_devparity_api29`, every calendar and Markdown case, five runs over the day, and the clock and date
+  cases in the last): `markdown-table` matches at all four widths in every run after the `SlotClip` fix (3 of 3), and so
+  do the other Markdown cases. `s-calendar-title-living-room` draws its weeks where GeckoView's are at every width (the
+  strips agree row for row; its ink, region and shape checks pass at 324, 498 and 672 in every run), and fails only on
+  the "+1" link's weight at 150 (+12.2%, a gate of ±12.0%) and on single digits at the grid's clipped edge (a "7" at
+  498, -27.7%; a "4" under the names at 672, -54.8%).
+- `device-known.json`: the stale checks those runs pass by a clear margin go (`markdown-table`'s text characters, the
+  titled month's ink, region and shape at 324, the transition cases' checks at 672). Nothing was added.
+- Not fixed: the link's 0.62 px, the 150 px race (no rule can match every run), and the clock's 20 px (not this lane's).
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
@@ -2121,8 +2242,8 @@ branches, so nothing was added or removed there.
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
 - Why GeckoView on the API 29 emulator measures "R…" and "Bins go out tonight" 1-2 px wider than desktop Gecko
   with the same Roboto files ([Special rows](#special-rows-a-button-1-px-short-and-text-that-fits-by-a-pixel-2026-12-01)).
-- Why Inter at 15 px, weight 400, measures 0.3 px a character wider in Vitro on the API 29 emulator than in Gecko, and
-  the other sizes don't ([The date card's lines](#the-date-cards-lines-a-bubble-names-ellipsis-and-a-runs-box-1405-1341-1311-2026-12-02)):
-  `markdown-table`'s text characters wait on it.
+- Where FullCalendar puts the "+N more" link in its week: Vitro's is 0.62 px lower on the emulator, enough to fail the
+  link's weight at 150, 324 and 498 px ([Inter at 15 px and the calendar's scroll](#inter-at-15-px-and-the-calendars-scroll-1341-1308-2026-12-02)).
+- Why `clock-date` draws 20 px lower in Vitro after the near-closed and calendar lanes met (it matched in run 46832386994).
 - Whether Vitro's alarm panel should draw its state chip past the card's edge, as HA does at 150 px: its neighbor's
   crop (`m-bubble-state-cover-closed-position`) holds the chip's end until it does.
