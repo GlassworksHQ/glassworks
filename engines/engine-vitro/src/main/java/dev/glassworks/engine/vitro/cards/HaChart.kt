@@ -643,7 +643,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         var text = t.text
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
-        canvas.drawText(text, t.x, t.cy + middleBaseline(textPaint), textPaint)
+        canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
     }
 
     /** ECharts' `overflow: 'truncate'`: cut to fit with an ellipsis. */
@@ -657,18 +657,26 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         /**
-         * How far below a label's center its baseline sits: where GeckoView's canvas puts `textBaseline: 'middle'`,
-         * which zrender draws every label with. Gecko takes the middle of the em box, split as the font's ascent and
-         * descent split its height (`emAscent = emHeight * ascent / (ascent + descent)`), so Roboto's baseline sits
-         * size * (A - D) / (2 * (A + D)) under the center, 3.5 px at 12 px. Chrome's middle, (A - D) / 2 = 4.1 px,
-         * put Vitro's labels 1 device px under HA's on the device.
+         * How far below a label's center its baseline sits, in em: where GeckoView's canvas puts a `textBaseline:
+         * 'middle'` label drawn in a web font, which is how HA's chart draws every label (HA's `@font-face` rules
+         * define "Roboto", so the canvas takes the user font even when `local()` resolves them to Android's own file).
+         * On the device a 12 px label at 1.5x sits 5.4975 device px under its center before Gecko rounds the baseline,
+         * 5.4975 / 18 em: a label whose center is at .003 of a device row or more steps down a row, and one at a whole
+         * row doesn't. The probe (`canvas_baseline.py`) read the .003, and the y labels of the statistics graphs in
+         * device run 46832386994 read the same wherever the face was loaded when the chart drew. A chart that drew
+         * before it was loaded took the system Roboto by name, which steps at .205 (5.3 px); the harness now loads
+         * HA's faces first. The hhea split Vitro had here was 5.25 px, stepping at .25.
          */
-        fun middleBaseline(paint: Paint): Float {
-            val fm = paint.fontMetrics
-            val a = -fm.ascent
-            val d = fm.descent
-            return if (a + d <= 0f) 0f else paint.textSize * (a - d) / (2f * (a + d))
-        }
+        const val MIDDLE_EM = 0.305417f
+
+        /**
+         * Where a label's baseline sits (CSS px) when its center is at [cy]: GeckoView draws the glyphs on the bitmap
+         * row nearest the center's, [MIDDLE_EM] under it, in the canvas' own device pixels (zrender's bitmap is whole
+         * pixels), and the bitmap is stretched over the canvas' box afterwards, so the row is found before the
+         * stretch and drawn as that row.
+         */
+        fun baselineY(cy: Float, size: Float, density: Float): Float =
+            floor((cy + size * MIDDLE_EM).toDouble() * density + 0.5).toFloat() / density
 
         /** HA's `measureTextWidth(text, size)`: the width of [text] in its chart font, rounded up (CSS px). */
         fun measure(text: String, size: Float = 12f, bold: Boolean = false): Float =

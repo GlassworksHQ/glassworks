@@ -1093,6 +1093,205 @@ thousandth of an app unit as whole.
 - **The text at 150 px.** "Livin…" against "Livi…" in the legend is #1367's, and the statistics graph's
   "Temperatur" clip belongs to the text-metrics lane.
 
+## History graphs: the window's first point, and titles past the card (2026-12-01)
+
+### Question
+
+After #1370 (the canvas stretch and the grid cell's exact width), the graphs were still the biggest family in
+`device-known.json`: 154 cards of `history-graph-*`, `s-history-graph-*`, `s-statistics-graph-*` and
+`statistics-graph*` with 256 checks. Which of them still differ at `exp/vitro`'s head (68b4b516f), and why?
+
+### How we got here
+
+A local device run of the 53 graph cases that draw on the device (212 cards: API 29 `google_apis` arm64-v8a,
+`-gpu swangle_indirect`, the fake HA) at 68b4b516f matched 171 cards, and 201 of the listed checks already passed by a
+clear margin: #1370 had fixed most of the family without pruning it. 34 cards were open, in four groups:
+
+| Cards | What differed | Cause |
+|---|---|---|
+| w150 titles (`history-graph-legend-*`, `statistics-graph*`) | "Temperatur" where GeckoView shows "Temperatures" | Vitro clips the title at the card |
+| w150 `history-graph-rows`, `-legend-more` (shape, SSIM 0.04) | A "›" in the crop's left margin on the web side only | The neighbouring 150 px card's title chevron, spilling into this card's margin in HA |
+| w672 `s-history-graph-hours_to_show-6` (shape 0.21) | A short vertical stub per series at the plot's left edge in Vitro | A statistics point before the window |
+| w150 and w324 statistics graphs (shape 0.46) | One y label a device row off | Not found (below), found on 2026-12-02 (the section on graph labels) |
+
+**The stub.** The history graph merges long-term statistics before the first recorded state (`mergeHistoryResults`,
+`src/data/history.ts`): with a 6 h window from 10:08, the last hourly mean before it ends at 10:00. Vitro drew a step
+from that point, at 1013.5, up to the first state at 10:08, a vertical at the plot's edge. HA didn't. `ha-chart-base`
+gives an all-line chart a `dataZoom` with `filterMode: "boundaryFilter"` (`_getDataZoomFilterMode`,
+`src/components/chart/ha-chart-base.ts`), and the pinned ECharts 6.1.0 has no such mode: `AxisProxy.filterData`
+(`lib/component/dataZoom/AxisProxy.js`) treats anything but `none`, `weakFilter` and `empty` as `filter`, a strict
+`selectRange` on the window (`DataStore.selectRange`), so no point outside it is kept, not even the nearest one (**read**).
+Vitro had ported the intent (`boundaryFilter`), not what runs.
+
+Filtering at the time axis' start broke 28 cards that matched before (shape 0.09 to 0.33). The first state the
+history stream sends sits at the moment the card subscribed (the request's `start_time`), and the chart's window is
+`now - hours_to_show` when it computes the chart (`state-history-charts.ts`), so a monotonic clock would put the
+first state just outside the window and HA would drop it too. On the device run HA keeps it: the run sets the
+emulator's clock back to the fake's instant every 20 s (`device.mjs`), so HA's window can start before the stream's
+first state (**verified**: the web side draws the first state's segment at the edge in every history case). Vitro's
+window now starts at the window's start or the first state, whichever is earlier (`historyWindowStart`), and drops
+what's before it: the statistics, an hour or more before the window.
+
+**The titles.** `ha-card` has no `overflow: hidden` (`src/components/ha-card.ts`), and neither do the graph cards'
+`.card-header` styles (`hui-history-graph-card.ts`, `hui-statistics-graph-card.ts`), so a title word wider than the
+card runs past its end, over the gap and into the next column, and its chevron with it. Vitro's header row already
+laid the word out at its own width (`CardHeaderRow`, min-content); three things cut it, found one run at a time:
+
+1. the header row's padding box (`clipToPadding`, its 16 px sides): "Temperatur";
+2. the card's hardware layer, which the view gives a card as it builds it, before anything is measured;
+3. the card's own padding box, its border inset: "Temperature", the last letter cut at the card's edge. A ViewGroup
+   clips to its padding whatever `clipChildren` says. Logging on the device showed the layer gone and
+   `clipToOutline` off while the letter was still cut (**verified**).
+
+`CardHeaderRow` now finds the spill as it measures and calls `CardSurface.spillContent()`, which sets `contentSpills`
+(no child or outline clip), clears the card's padding clip and its layer, and the view's layer rule skips such a card
+on later layouts. The neighbour's chevron in the w150 crops came with it.
+
+### Dead end: the statistics labels
+
+At w150 and w324 one y label of a statistics graph sits a device row above or below HA's ("23" one row lower, "20"
+one row higher, the rest equal), which is the whole shape failure (SSIM 0.46, the gate is 0.50). ECharts lays the
+grid out exactly as Vitro does: a temporary probe in the web dump read the grid rect (25.5, 21, 264.5 × 159 at w324)
+and every label's zrender position (y 52.8 for "23", 148.2 for "20") from the chart itself (**verified**). The rows
+differ after that, in how the glyphs land.
+
+A probe page (`tools/vitro-parity/text-advances/canvas_baseline.py`) drew "23" in GeckoView's canvas at 200
+fractional positions, as zrender draws a label: GeckoView steps the glyph down a row where the label's middle passes
+.205 of a device row with the system Roboto, and .003 with HA's woff2 Roboto (**verified**). The system Roboto's rule
+puts every label where Vitro puts it; the web chart has "23" and "20" a row off in opposite directions, which neither
+rule gives. Which screens show it changes from run to run (two in one run, four in the next), so something about the
+page when the chart draws (a font still loading when its labels are drawn, say) decides it. Left open; those checks
+stay listed.
+
+### Result
+
+Local device runs of the 53 graph cases (212 cards), same emulator and fake HA (2026-12-01, **verified**):
+
+| | 68b4b516f | This change, run 1 | Run 2 |
+|---|---|---|---|
+| Cards that match | 171 | 193 | 184 |
+| Open | 34 | 16 | 23 |
+| Borderline | 7 | 3 | 5 |
+| History graph cards (88) open | 4 | 0 | 3 |
+
+Every history graph title and every `hours_to_show-6` width matches in both runs. Most history cards matched before too (#1370): for them what changes is the list, below. The history cards still open in one
+run but not the other are a titled w498 card's title a row off (`history-graph-two`, `s-history-graph-title-pressure`,
+SSIM 0.31) and `w672/s-history-graph-max_y_axis-2` (0.42), the fractional canvas y of #1306's "What's left"; the rest
+are the statistics labels above. `device.sh --compare-only --prune-known` on run 2, less the two checks run 1 didn't
+also pass clearly, removed 197 checks (95 entries gone, 22 trimmed) from `device-known.json`.
+
+The prune's writer (`DeviceParityReportTest`) wrote every key's `/` as `\/` (Android's `JSONObject.quote`), so the
+list's whole diff changed; it now writes `/` as the file has it.
+
+## Graph labels by the font's rule, and text boxes that held too much (#1333, #1116, 2026-12-02)
+
+### Question
+
+Two families were left. The statistics graphs at w150 and w324 (`statistics-graph`, `statistics-graph-rows` and 36
+checks of `s-statistics-graph-*`) failed the shape gate (SSIM 0.46 against 0.50) on one y label a device row off, which
+the previous lane couldn't explain. And #1116's three cases, `calendar-month`, `media-control-playing` and
+`s-media-control-name-reading-lamp`, read text clearly heavier than HA's. Data: run 46832386994's shards 0, 4, 9 and 10,
+the screenshots and dumps of their batches. There was no device run of my own: the emulators on this machine were other
+lanes'.
+
+### How we got here: the y labels
+
+The previous lane had read ECharts' own positions for the labels and they matched Vitro's, so the glyphs had to land
+differently. The screenshots show it directly. For each chart whose bitmap isn't stretched vertically (a height whose
+device size is whole: 200, 146, 114 and 232 CSS px, so every w150, w324 and w498 chart) I took the y labels' last ink
+row on both sides and set it against the label's center, `21 + (H - 41) * i / (n - 1)` CSS px from the canvas' top
+(the grid's top inset and its 20 px bottom inset, which the dumps' first and last labels confirm), times 1.5. The
+glyphs are the same bitmaps on both sides (same peak values, same shape), so only the baseline row differs, and the
+row is a step function of the center's fractional device row `f`:
+
+| Side | Baseline row for a label centered at row `y` | Steps down a row at |
+|---|---|---|
+| HA's chart in GeckoView (every chart of shard 4 and most of 9 and 10) | `floor(y) + 5`, `+ 6` from the first `f` over 0 | `f` between 0.0 and 0.1 |
+| Vitro, before this change | `round(y + 5.25)` | `f` between 0.2 and 0.3 |
+
+Labels at `f` of 0.1 and 0.2 ("23" at w324 is 79.2 device px, "22" at w498 146.1) are HA a row lower and Vitro a row
+higher: one label per chart, which is the whole shape failure. The step at .003 is what the canvas probe of the previous
+section read for HA's woff2 Roboto, and the one at .205 is the system Roboto's, which the previous lane took for the
+rule everywhere. Gecko draws a canvas label in a `@font-face` face by a different rule than in the system font the
+page names directly. HA's page defines "Roboto", so its canvas takes the user font even where `local()` resolves it to
+Android's file (**verified** by the 145 labels below, **read** for the reason).
+
+**What changed from page to page** (the lead from another lane). In one page, batch b082 of shard 10,
+`s-statistics-graph-stat_types-mean` at w324 draws its y labels by the first rule, and the same case at w498, on the
+same screen, by the second. Its `-min`, `-unit-empty` and `-unit-kwh` w498 charts take the second too, while b081 of
+shard 9 draws w498 charts by the first. A chart that draws before its font face is loaded takes the next family of
+"Roboto, Noto, sans-serif": the system Roboto, step at .205. That is a draw-time race, and it explains why the failing
+screens changed from run to run (**verified** that both rules occur in one page; **read** that the cause is the face's
+load, since nothing in the dumps says when each chart drew). The harness's probe already waits for
+`document.fonts.ready`, but the charts had drawn before it, and ECharts doesn't redraw its labels when a face arrives
+(zrender caches text widths by font string, and nothing marks the labels dirty).
+
+### The fix
+
+- **Vitro draws a chart label on the row HA draws it** (`ChartView.baselineY`, `HaChart.kt`): the baseline sits
+  `MIDDLE_EM` = 0.305417 em (5.4975 device px at 12 px, 1.5x) under the label's center, the row is the nearest whole
+  bitmap row, and that row is what's drawn (#1306's stretch applies to the row, as the browser stretches the bitmap).
+  The old split was the hhea one, 0.2917 em. Modelling the 145 labels of the four shards whose chart layout matches
+  Vitro's (heights 200, 146, 114 and 232): the old rule agrees with HA on 126, the new on 139. The other 6 are two
+  w498 charts of b082 drawn by the system rule (above) and four `t-history-graph-*` charts whose rows aren't on the grid
+  the model assumes.
+- **HA's side is made deterministic** (`parity-extension/content.js`): the extension adds HA's six Roboto faces
+  (`src/resources/roboto.ts`: the same `local()` names and woff2 sources) to `document.fonts` at document start and
+  loads them, so the faces are in place before any chart draws and the canvas never falls back. They come after the
+  page's own faces, so a "Roboto" text or canvas takes them. **Untested on a device**:
+  `tools/vitro-parity/test/parity-extension.test.mjs` runs the script on a stub page and pins the faces and their
+  sources, nothing more. If a later run still shows a chart by the .205 rule (a baseline one row above `ceil(y) + 5`),
+  the race isn't closed.
+
+Both halves are needed. With only Vitro changed, the charts that drew early would be a row off in the other direction
+(the 6 above). With only the harness changed, every label with `f` in (.003, .2) would still be a row high in Vitro.
+
+`device-known.json` isn't pruned: that comes from a device run (`device.sh --compare-only --prune-known`), which this
+lane didn't have. The 36 `s-statistics-graph-*` checks and the two `statistics-graph` cases should come off it then.
+
+### How we got here: the weight
+
+The weight gate is ink per column of a run's box. For a Vitro run the box comes from the layout's lines, for the web
+from Range rects, and the two aren't the same shape.
+
+**The media control card at w150** ("Living Room Speaker" +19.1%, "Reading Lamp" +13.8%; both 2-line names). The card
+gives the name 22.4 px lines (`lineBox(..., 1.6f)`: 33.6 device px). Gecko's range rect for a line is the font's glyph
+box, the ascent and the descent each rounded up to a device px: 21, 26 and 31 device px at 16.5, 21 and 25.2 px text,
+which are all three box heights in the dumps (14, 17.33 and 20.67 CSS px). So the web's box is 33.6 + 26 = 59.6 px
+tall, and the TextView's is 2 * 33.6 = 67.2, which VitroDump rounded to 68. The extra 8 px reach down over the
+artwork's pale sun, which the gate reads as ink in the text's color direction. Re-running the gate's ink profile on the
+same Vitro screenshot gives +19.6% in the 68 px box and -0.5% in a 60 px one, and +14.4% against -1% to -3% for
+"Reading Lamp" (**verified** from the screenshots). The glyphs are equal (SSIM 0.76 at w150, no ink share over the
+gate), so this is a measurement of Vitro's box, not a difference in how the text is drawn.
+
+`VitroDump.run` now takes each line's box as its glyph box around the baseline, ceil(ascent) above and ceil(descent)
+below (`GeckoTextBoxTest` pins the rule with the dumps' numbers). **Untested on a device**: the effect is the gate's
+own arithmetic on the saved screenshots.
+
+**The calendar's "+1"** (w324, +12.0% against a ±12.0% limit for a run of one to three glyphs) has another cause. The
+"+N" link sits right above the day's number, and each side's box takes in some of the number's glyph tops. Vitro's
+link text is 1 to 3 device rows below HA's: the "+" glyph's centroid, by week row, is +2.9, +3.5 and +2.3 at w324, +2.0,
++2.0 and +1.0 at w498, and +1.0 in every row at w672. So its box holds more of the number. The offset is 2 rows in the
+first week rows and 1 in the last, which a single constant doesn't fix: the week rows' tops differ by a rounding as
+well. I didn't change `CalendarCard`'s link placement without a device to read the rows back (**not fixed**). It needs
+the rows' device tops from HA's page (`.fc-daygrid-day-frame` rects) to place the link by its row.
+
+**w672's "+1 more" +81.9%** is a different failure. HA shows Fri Nov 6's one event as a dot, and Vitro, whose first
+week row is short, says it doesn't fit and draws "+1 more" there (the "extra in Vitro" text check). A run with no
+partner has no weight to compare, and the 81.9% is the gate pairing it with a neighbor. That row's fit rule is off by
+under a CSS pixel at that width (**not fixed**; **read** from the screenshot and the dump's boxes).
+
+### Result
+
+No device run, so the effects are **verified** only by the gate's arithmetic on the saved screenshots and dumps, with
+host tests for the rest.
+
+- #1333: the statistics graphs' labels should match at w150 and w324, and every other chart with a label at `f` in
+  (.003, .2). Confirm with a device run, then prune.
+- #1116: `media-control-playing` and `s-media-control-name-reading-lamp` should lose their weight failure at w150 (their
+  w324 shape, SSIM 0.06, is a separate known check). `calendar-month` keeps its weight at w324 and its text at w672,
+  for the causes above.
+
 ## Special rows: a button 1 px short, and text that fits by a pixel (2026-12-01)
 
 ### Question

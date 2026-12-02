@@ -157,6 +157,20 @@
         ha.dispatchEvent(new CustomEvent('settheme', { detail: { theme: 'default', dark: ${dark} }, bubbles: true, composed: true }));
       }
     }, 100);
+    // HA's Roboto, loaded before HA's code can draw a chart. HA's \`@font-face\` rules (src/resources/roboto.ts) ask for
+    // \`local()\` Roboto and then their woff2, and a face loads when something first uses it, so a canvas drawn in the
+    // meantime takes the next family of "Roboto, Noto, sans-serif": the system Roboto by name, which GeckoView puts a
+    // label's middle baseline 0.2 of a device pixel higher than the web font does (the same chart on one page drew its
+    // y labels by one rule or the other, run 46832386994). Faces added here come after the page's own, with the same
+    // sources, so they're the ones every Roboto text and canvas takes, and they load now.
+    try {
+      const faces = [[100, 'Thin'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [700, 'Bold'], [900, 'Black']];
+      for (const [weight, name] of faces) {
+        const face = new FontFace('Roboto', 'local("Roboto ' + name + '"), local("Roboto-' + name + '"), url(' + origin + '/static/fonts/roboto/Roboto-' + name + '.woff2) format("woff2")', { weight: String(weight), style: 'normal' });
+        document.fonts.add(face);
+        face.load().catch(() => {});
+      }
+    } catch (e) {}
     const control = ${JSON.stringify(control)};
     if (!control) return;
     // Inter, as Vitro bundles it, for a theme that names it (device.mjs serves the pinned file): Android has no

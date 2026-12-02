@@ -870,6 +870,20 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             applyOutlineClip()
         }
 
+    /**
+     * [contentSpills], once the card's content turns out wider than the card as it lays out: a history graph's title
+     * whose longest word is wider than a narrow card ([CardHeaderRow]). Takes the card off its hardware layer, which the
+     * view only otherwise reconsiders when the card's size changes, and its children off its padding box (the border's
+     * inset), which clipped the word's last letter at the card's edge on the device run.
+     */
+    internal fun spillContent() {
+        if (contentSpills) return
+        contentSpills = true
+        // Nor at its padding box: the border inset, which a ViewGroup clips to whatever clipChildren says.
+        clipToPadding = false
+        if (layerType == LAYER_TYPE_HARDWARE) setLayerType(LAYER_TYPE_NONE, null)
+    }
+
     init {
         applyTheme(ctx.theme)
         // Every card's draw goes through [draw], where a throw is caught: a ViewGroup that draws nothing of its own
