@@ -1012,16 +1012,17 @@ internal object EntityRowControls {
 }
 
 /**
- * An entities row's plain `ha-button` (`appearance="plain" size="s"`). Its `.button` sets `text-wrap: wrap`, so in a
- * row with no room for the label on one line (hui-generic-entity-row's `.info` shrinks down to its padding first), the
- * button takes what the row leaves it, but never less than its longest word (its min-content, as a flex item's
- * automatic minimum), and the label wraps between words onto 14 px lines (`line-height: 1`), centered on the button:
- * a running script's "Cancel 2" reads "Cancel" over "2" in a 150 px card, and the button runs past the row's end,
- * which nothing clips (the row is an inline element, so its `overflow: clip` does nothing). With room it is one line,
- * as before. [room] is what the row leaves it, margins out ([CoreCards]' EntityRowLayout sets it).
+ * An entities row's plain `ha-button` (`appearance="plain" size="s"`). Its `.button` sets `text-wrap: wrap`, and the
+ * button is a flex item of hui-generic-entity-row's row, as the name's `.info` is: when the row is too narrow, they
+ * shrink together (CSS flexbox), the name down to its padding, a button never below its longest word (its
+ * min-content, a flex item's automatic minimum). [room] is the width the row resolved for it ([CoreCards]'
+ * EntityRowLayout): narrower than its label, the label wraps between words onto 14 px lines (`line-height: 1`),
+ * centered on the button. A running script's "Cancel 2" reads "Cancel" over "2" in a 150 px card and the button runs
+ * past the row's end, which nothing clips (the row is an inline element, so its `overflow: clip` does nothing). With
+ * room it is one line, as before.
  */
 internal class RowButtonText(private val ctx: VitroCardContext) : TextView(ctx.context) {
-    /** The widest the row lets the button be, px; [Int.MAX_VALUE] while the row has room for it. */
+    /** The width the row resolved for the button, px; [Int.MAX_VALUE] while it has room for its label on one line. */
     var room: Int = Int.MAX_VALUE
         set(v) {
             if (field == v) return
@@ -1037,24 +1038,27 @@ internal class RowButtonText(private val ctx: VitroCardContext) : TextView(ctx.c
         ellipsize = TextUtils.TruncateAt.END
     }
 
+    /** The button's width with its label on one line (its max-content), px. */
+    fun maxContentWidth(): Int =
+        kotlin.math.ceil(android.text.Layout.getDesiredWidth(text.toString(), paint)).toInt() + compoundPaddingLeft + compoundPaddingRight
+
+    /** The button's width at its longest word (its min-content), px. */
+    fun minContentWidth(): Int = (text.toString().split(WHITESPACE).filter { it.isNotEmpty() }
+        .maxOfOrNull { kotlin.math.ceil(paint.measureText(it)).toInt() } ?: 0) + compoundPaddingLeft + compoundPaddingRight
+
     override fun setText(text: CharSequence?, type: BufferType?) {
         // Called from TextView's constructor too, while [wrapped] is still false: plain text then.
         super.setText(if (wrapped && text != null) lineBoxed(text) else text, type)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val pad = compoundPaddingLeft + compoundPaddingRight
-        val plain = text.toString()
-        val maxContent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(plain, paint)).toInt() + pad
-        if (room >= maxContent) {
+        if (room >= maxContentWidth()) {
             wrap(false)
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        val minContent = plain.split(WHITESPACE).filter { it.isNotEmpty() }
-            .maxOfOrNull { kotlin.math.ceil(paint.measureText(it)).toInt() }?.plus(pad) ?: pad
         wrap(true)
-        super.onMeasure(MeasureSpec.makeMeasureSpec(max(room, minContent), MeasureSpec.EXACTLY), heightMeasureSpec)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(max(room, minContentWidth()), MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 
     private fun wrap(on: Boolean) {
@@ -1076,7 +1080,37 @@ internal class RowButtonText(private val ctx: VitroCardContext) : TextView(ctx.c
         }
     }
 
-    private companion object {
-        val WHITESPACE = Regex("\\s+")
+    companion object {
+        private val WHITESPACE = Regex("\\s+")
+
+        /**
+         * CSS flexbox's shrink (css-flexbox-1 9.7, "Resolve Flexible Lengths", every flex-shrink 1) of [bases] into
+         * [space] px: each item gives up space in proportion to its base, none goes under its [mins], and those that
+         * would are frozen at their minimum while the rest share what's left. Null when they fit, with nothing to shrink.
+         */
+        fun shrink(bases: FloatArray, mins: FloatArray, space: Float): FloatArray? {
+            if (bases.sum() <= space) return null
+            val target = bases.copyOf()
+            val frozen = BooleanArray(bases.size)
+            repeat(bases.size + 1) {
+                val open = bases.indices.filter { !frozen[it] }
+                if (open.isEmpty()) return target
+                val free = space - bases.indices.sumOf { (if (frozen[it]) target[it] else bases[it]).toDouble() }.toFloat()
+                val scaled = open.sumOf { bases[it].toDouble() }.toFloat()
+                var violation = 0f
+                val clamped = BooleanArray(bases.size)
+                for (i in open) {
+                    val t = if (scaled > 0f) bases[i] + free * bases[i] / scaled else bases[i]
+                    target[i] = max(t, mins[i])
+                    if (target[i] > t) {
+                        clamped[i] = true
+                        violation += target[i] - t
+                    }
+                }
+                if (violation <= 0f) return target
+                for (i in open) if (clamped[i]) frozen[i] = true
+            }
+            return target
+        }
     }
 }

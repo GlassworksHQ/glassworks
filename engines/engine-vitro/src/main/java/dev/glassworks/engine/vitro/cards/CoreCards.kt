@@ -4071,8 +4071,9 @@ private class TwoLineLabels(
 
 /**
  * An entities-card row as hui-generic-entity-row lays it out. Its `.info` (`flex: 1 1 30%`) shrinks down to its
- * padding when the controls need the room, a plain button then wraps its label down to its longest word
- * ([RowButtonText]), and the controls run on past the row: nothing is clipped to the row's padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
+ * padding when the controls need the room, shrinking with the plain buttons at the end, which wrap their labels down
+ * to their longest word ([RowButtonText]), and the controls run on past the row: nothing is clipped to the row's
+ * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
  * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
 private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context) {
@@ -4107,42 +4108,61 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
         contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        // A plain button at the end gets what the row leaves it once the name has shrunk to its padding, and wraps its
-        // label to fit, down to its longest word ([RowButtonText]). LinearLayout offers it the whole row (a weighted
-        // name comes before it), so the row works out the room and measures again when it changed.
-        val button = endButton() ?: return
-        val room = roomFor(button)
-        if (room != button.room) {
-            button.room = room
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // The name's `.info` (`flex: 1 1 30%`) and the plain buttons at the end shrink together when the row is too
+        // narrow, as hui-generic-entity-row's flex row does ([RowButtonText.shrink]). LinearLayout offers each button
+        // the whole row (a weighted name comes before it), so the row resolves their widths and measures again when one
+        // changed.
+        val buttons = endButtons() ?: return
+        val sizes = resolveButtons(buttons)
+        var changed = false
+        buttons.forEachIndexed { i, b ->
+            if (b.room != sizes[i]) {
+                b.room = sizes[i]
+                changed = true
+            }
         }
+        if (changed) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    /** The row's last shown view, when it is a plain button, or a box whose only shown view is one (a script's). */
-    private fun endButton(): RowButtonText? {
+    /** The row's last shown view when it is a plain button, or a box whose shown views all are (a script's), else null. */
+    private fun endButtons(): List<RowButtonText>? {
         val end = (childCount - 1 downTo 0).map { getChildAt(it) }.firstOrNull { it.visibility != GONE } ?: return null
-        if ((end.layoutParams as? LayoutParams)?.weight?.let { it > 0f } == true) return null
-        if (end is RowButtonText) return end
+        if (((end.layoutParams as? LayoutParams)?.weight ?: 0f) > 0f) return null
+        if (end is RowButtonText) return listOf(end)
         val box = end as? android.view.ViewGroup ?: return null
         val shown = (0 until box.childCount).map { box.getChildAt(it) }.filter { it.visibility != GONE }
-        return shown.singleOrNull() as? RowButtonText
+        return shown.takeIf { it.isNotEmpty() && it.all { v -> v is RowButtonText } }?.map { it as RowButtonText }
     }
 
     /**
-     * The widest [button] may be: the row's content less every other view and every margin. The weighted name counts
-     * its margins only (`.info` shrinks to its padding), and the button's negative end margin gives it room.
+     * Each button's width, px ([Int.MAX_VALUE]: its label on one line): what's left of the row's content once every
+     * other view and margin is taken out is shared by the name's `.info` (its base 30% of the row, down to nothing) and
+     * the buttons (their one-line width, down to their longest word).
      */
-    private fun roomFor(button: View): Int {
-        var used = 0
+    private fun resolveButtons(buttons: List<RowButtonText>): IntArray {
         fun margins(v: View) = (v.layoutParams as? MarginLayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
+        val end = buttons.first().parent
+        var used = 0
+        var named = false
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            if (c.visibility == GONE) continue
+            // A button's own margins are counted below, with the box's buttons.
+            if (c.visibility == GONE || c is RowButtonText) continue
             val weighted = ((c.layoutParams as? LayoutParams)?.weight ?: 0f) > 0f
-            used += margins(c) + if (weighted || c === button || c === button.parent) 0 else c.measuredWidth
+            named = named || weighted
+            used += margins(c) + if (weighted || c === end) 0 else c.measuredWidth
         }
-        if (button.parent !== this) used += margins(button)
-        return (contentWidth - used).coerceAtLeast(0)
+        for (b in buttons) used += margins(b)
+        val space = (contentWidth - used).toFloat()
+        val bases = FloatArray(buttons.size + 1)
+        val mins = FloatArray(buttons.size + 1)
+        bases[0] = if (named) 0.3f * contentWidth else 0f
+        buttons.forEachIndexed { i, b ->
+            bases[i + 1] = b.maxContentWidth().toFloat()
+            mins[i + 1] = b.minContentWidth().toFloat()
+        }
+        val shrunk = RowButtonText.shrink(bases, mins, space) ?: return IntArray(buttons.size) { Int.MAX_VALUE }
+        return IntArray(buttons.size) { kotlin.math.ceil(shrunk[it + 1] - 0.001f).toInt() }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

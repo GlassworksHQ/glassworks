@@ -246,7 +246,8 @@ class CoreCardParityTest {
         // button takes what's left, but never less than its longest word, so "Cancel 2" wraps to "Cancel" over "2" and
         // runs past the row's end (w150/entities-buttons). With room, one line as before.
         put("script.water", "on", "mode" to "single", "current" to 1, "friendly_name" to "Water garden")
-        put("script.chime", "on", "mode" to "parallel", "current" to 2, "friendly_name" to "Chime")
+        // Queued with a `max`: HA shows Run after Cancel, and both buttons shrink with the name.
+        put("script.chime", "on", "mode" to "queued", "current" to 2, "max" to 10, "friendly_name" to "Chime")
         fun at(widthDp: Int) = show(EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["script.water", "script.chime"]}"""))), widthDp)
         fun label(card: View, text: String) = all(card).filterIsInstance<TextView>().first { it.text.toString() == text && it.isShown }
         val narrow = at(150)
@@ -261,6 +262,9 @@ class CoreCardParityTest {
         // Its two lines are HA's 14 px line boxes (`line-height: 1`), in the middle of the 32 px button.
         assertEquals(28f * dp, two.layout.height.toFloat(), 1.5f)
         assertEquals(32f * dp, two.height.toFloat(), 1f)
+        val run = label(narrow, "Run")
+        assertEquals(1, run.layout.lineCount)
+        assertTrue("Run after Cancel 2, past the row", run.parent === two.parent && run.left >= two.right)
         assertEquals(1, label(at(324), "Cancel 2").layout.lineCount)
     }
 
