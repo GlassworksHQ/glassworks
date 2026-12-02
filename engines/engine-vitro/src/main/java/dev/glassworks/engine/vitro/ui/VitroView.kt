@@ -1346,10 +1346,17 @@ class VitroView(
     /** [card]'s state now, or null: [stateForBuild] without noting a missing one (no build is waiting on it). */
     private fun peekState(card: CardConfig): EntityState? = card.entity?.let { store[it] }
 
-    /** The build's look at [card]'s state; a missing one is noted, so the view is built again when it lands. */
+    /**
+     * The build's look at [card]'s state; one that hasn't arrived yet is noted, so the view is built again when it
+     * lands. An entity HA has said it doesn't have ([EntityStore.isMissing]) isn't a guess: HA's frontend draws the
+     * view without it too, and when HA adds it later each card takes it in place, as a hass update does, keeping what
+     * it drew before (a logbook's rows, a button row's layout). Built again whole, every card on the view was drawn
+     * fresh instead: on the device run's transition screens, one entity coming back redrew every other card's change
+     * from scratch (the `t-*` cards of exp/vitro's run 46804049500).
+     */
     private fun stateForBuild(card: CardConfig): EntityState? {
         val id = card.entity ?: return null
-        return store[id] ?: run { guessedStates += id; null }
+        return store[id] ?: run { if (!store.isMissing(id)) guessedStates += id; null }
     }
 
     /**
