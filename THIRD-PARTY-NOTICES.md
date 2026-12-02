@@ -329,6 +329,13 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
   - Copyright: Home Assistant contributors
   - Upstream: https://github.com/home-assistant/frontend (tag `20261125.1`)
+- `dev/glassworks/engine/vitro/ui/HaBrandIcons.kt` (in APKs that carry the Vitro engine): the **Home Assistant
+  frontend**'s five icon paths that its `ha-icon` draws in place of Material Design Icons' (`home-assistant`,
+  `music-assistant`, `esphome`, `matter`, `mqtt`), the path data of `src/resources/*-logo-svg.ts` at frontend
+  20261125.1 (HA 2026.12), unmodified. Those paths stay under Apache-2.0.
+  - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
+  - Copyright: Home Assistant contributors
+  - Upstream: https://github.com/home-assistant/frontend (tag `20261125.1`)
 - `dev.glassworks.platform.HttpsTrust` (in the code, as text): **ISRG Root X1**, Let's Encrypt's root CA
   certificate, unmodified, from https://letsencrypt.org/certs/isrgrootx1.pem (SHA-256
   `96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6`, the same file as AOSP's

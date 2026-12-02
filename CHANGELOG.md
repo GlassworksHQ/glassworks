@@ -129,6 +129,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   in a narrow column shows all of its digits and its AM or PM, running past the card's edges as Home Assistant's
   does, and a narrow weather card shows the whole condition, such as "Partly cloudy", instead of stopping at the
   card's edge.
+- **Vitro draws Home Assistant's own logo icons, and Markdown tables that don't wrap.** With Vitro on, an icon set to
+  `mdi:home-assistant` shows Home Assistant's current logo instead of an older house, and `mdi:esphome`,
+  `mdi:matter`, `mdi:mqtt` and `mdi:music-assistant` show their logos instead of a plain house, as on Home
+  Assistant's own dashboard. A Markdown table whose cells are styled not to wrap keeps each cell on one line in a
+  narrow column, and the card cuts it at its edge as Home Assistant does, instead of breaking the words letter by
+  letter.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the
