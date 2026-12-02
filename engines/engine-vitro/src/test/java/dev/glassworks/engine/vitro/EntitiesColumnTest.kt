@@ -139,6 +139,18 @@ class EntitiesColumnTest {
         assertEquals(listOf(134, 207, 279, 351), listOf("Hall Lamp", "Bed time", "Guest Wi-Fi", "Help").map(::baseline))
     }
 
+    @Test fun anUntitledCardsRowsArePlacedUnderTheColumnsTopPadding() {
+        // Without a header the column has 16 px (24 device px) of padding above its first row: a row's exact top counts
+        // from under it. Counting from the column's own top put the row's contents 24 px high (s-row-weblink-base).
+        val c = card("""{"type": "entities", "entities": [{"type": "weblink", "name": "Help", "url": "/config/integrations"}]}""")
+        layout(c, 324)
+        val col = column(c)
+        val row = col.getChildAt(0)
+        assertEquals(24, row.top)
+        val link = all(row).filterIsInstance<TextView>().first { it.text.toString() == "Help" }
+        assertEquals("24 + 13.325 + 23.8, rounded", 61, row.top + link.top + link.baseline)
+    }
+
     @Test fun aTextRowsTwoHalvesAreCutAtTheirExactShare() {
         // At 150 px the text row's two halves are 45.5 px each (the row's 175 less the icon's 84, halved), where
         // LinearLayout makes them 45 and 46: each is cut at 45.5, as Gecko cuts it.

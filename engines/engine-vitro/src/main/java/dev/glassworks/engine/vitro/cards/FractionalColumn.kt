@@ -86,8 +86,9 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
             assigned.remove(c)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        var total = offset
-        var prev = 0
+        // In the column's px, as its children's tops are: from under its top padding.
+        var total = offset + paddingTop
+        var prev = paddingTop
         var changed = false
         for (i in 0 until childCount) {
             val c = getChildAt(i)
@@ -126,7 +127,7 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
             requestLayout()
         }
         // What the children place by their own fractional offsets settles now they have their tops.
-        var total = offset
+        var total = offset + paddingTop
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
