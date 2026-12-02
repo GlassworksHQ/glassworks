@@ -54,10 +54,13 @@ const el = (style, extra = {}) => ({ style: new Style(style), isConnected: true,
 
 function page() {
   const timers = [];
+  let afterUpdates = 0;
   const ctx = vm.createContext({
     Promise,
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    // The page's own re-measure once the card has drawn (it reports the card's now transparent fill); not this test's.
+    vitroAfterUpdate: () => { afterUpdates += 1; },
   });
   vm.runInContext(`var cardEl = null;\n${SOURCE}\nglobalThis.api = {
     style: (c) => vitroStackStyleCard(c),
@@ -66,7 +69,7 @@ function page() {
   };`, ctx);
   const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
   const runTimers = async () => { while (timers.length) timers.shift()(); await settle(); };
-  return { api: ctx.api, settle, runTimers };
+  return { api: ctx.api, settle, runTimers, afterUpdates: () => afterUpdates };
 }
 
 // A card that holds a card of its own in #root (a stack inside the island), whose ha-card has inline styles.
@@ -79,13 +82,14 @@ function cards() {
 }
 
 test("stack-in-card's style goes on, and comes off with the card's own inline values back", async () => {
-  const { api, settle, runTimers } = page();
+  const { api, settle, runTimers, afterUpdates } = page();
   const { card, inner, haCard } = cards();
   api.card(card);
   api.keep({ background: false, border_radius: false, box_shadow: false, margin: false });
   api.style(card);
   await settle();
   await runTimers();
+  assert.equal(afterUpdates(), 1, 'the page re-measures once the fill is off, so the panel hears the card is see-through');
   assert.equal(inner.style.getPropertyValue('margin-top'), '0px');
   assert.equal(inner.style.getPropertyValue('margin-left'), '0px');
   assert.equal(haCard.style.getPropertyValue('box-shadow'), 'none');
