@@ -2352,6 +2352,223 @@ On the emulator (`gw_devparity_api29`, API 29, 2026-12-02), every case below hel
 The live camera (`picture-glance-camera-live`, #1275) stays unsettled by rule. Two streams never show the same frame,
 so this case can close only when the video area is masked on the device as the host harness masks it (its `masks`).
 
+## One held clock, and Bubble names at 150 px (2026-12-02)
+
+### Question
+
+Two lanes each built a way to hold time still during a device capture, and they overlapped:
+[Frozen clocks](#frozen-clocks-for-the-cases-that-read-the-clock-2026-12-02) froze `Date` in HA's page for clock and
+timer cases only and added `VitroClock`; [Cards that never held still](#cards-that-never-held-still-2026-12-02) held
+`Date.now()` on every screen, but only at the capture's probe, and gave `VitroEngine` a `now`. Which one should stay,
+on each side? And the second lane left about 20 Bubble cases at w150 reading "Kitchen Pen" on HA's page and "Kitchen
+Pend" in Vitro, plus `s-bubble-card_type-media-player` at w150 drawing other buttons in its island.
+
+### How we got here
+
+**Vitro's side** had to be one source of truth. `VitroEngine.now` reached only `VitroCardContext.now`, so everything
+that reads the clock without a card context stayed on the system clock: `EntityStore.relativeLastChanged`,
+`HaFormat.formatShortDateTimeWithConditionalYear`, the visibility conditions in `LovelaceModel`, `VitroView`'s periodic
+check, `HaDashboardClient.fetchHistory`, `mediaProgressFraction` and the clock card. `VitroClock` is the default of
+every one of those and of `VitroCardContext.now`, so it stays, and `VitroEngine`'s `now` goes. Two more reads joined
+it: `VisibilityCondition.evaluate`'s and `currentLocalSeconds`' `Calendar.getInstance()` (**read**,
+`engines/engine-vitro/src/main`).
+
+**The page's side** had to be in place before HA's first `new Date()`, on HA's page and in every island page. Neither
+lane's was:
+
+| | Frozen clocks | Cards that never held still | Kept |
+|---|---|---|---|
+| What it holds | `Date`, `Date.now()`, `new Date()` | `Date.now()` only | `Date`, `Date.now()`, `new Date()` |
+| When, on HA's page | document start (the URL's `gw_now`) | the capture's probe, after the page had drawn with the running clock | document start |
+| When, in an island | after `browser.storage.local.get` answers (asynchronous) | the first answer of a 300 ms poll of the fake | document start |
+| How an island learns it | the extension's storage, written by HA's page | `GET /api/vitro-parity/held` through Vitro's island proxy | the same request, synchronous |
+
+The storage hand-off was the weak point: the second lane found that an island page never got the control server's
+address that way (**verified** 2026-12-02, its "What we tried"). Its request to the fake did reach the fake, but
+only after the island's own scripts had run. So the extension's content script (`holdClock`, at `document_start`)
+now asks the fake once, synchronously, for both pages: HA's page on its own origin, and an island under its
+capability path, through the island proxy. The fake answers whatever `device.mjs` set as the engine's screen began
+(`POST /vitro-parity/held` right after `POST /vitro-parity/case`, which clears it). The answer is in place before any
+page script runs. The probe's late `Date.now()` hold and the island's poll are gone, and so is the URL's `gw_now`.
+
+**Which screens.** Frozen clocks argued that HA's code isn't written for a `Date` that never moves. The other lane had
+held every screen, but only at capture time and only `Date.now()`, which is a weaker test. So both were run on the
+emulator with the single mechanism above, on the same APK: a mixed selection of 25 cases (the clock and timer cases,
+Bubble, media control and mini-media-player, clock-weather-card, `r-tablet-home`, `d-sections-home`, tiles, entities,
+an alert, two graphs) at all four widths.
+
+| Moved between the last two screenshots (`gw_devparity_api29`, 2026-12-02) | Clock and timer cases held | Every case held |
+|---|---|---|
+| `media-control-playing`, `m-media-control-media-player-playing` at w498 and w672 | web and Vitro | still |
+| `mini-media-player` | web at w150, both at w498 | still |
+| `s-bubble-card_type-media-player` at w498 | web | still |
+| `d-sections-home`, `r-tablet-home` | web (one card each, the media cluster) | still |
+| `clock-date`, `locale-fr-clock` at w150 | web | web |
+| Every other card at every width (75 of 88) | still | still |
+| The 7 screens took | 584 s | 423 s |
+
+The movers in the first column sit where a media control card draws its progress bar (`moved within (660, 264)–(675,
+277) px of its 1008×300`, the per-slot log), and they all held still once every screen was held. Nothing that held
+still with the clock running moved with it held: no graph, no relative time, no card that waits on a timer. **Every
+screen is held**, and a case can still keep the running clock with `"freeze_clock": false` (`holdsClock` in
+`lib/batches.mjs`); none does. The two clock cases at w150 moved in the same place in both runs, in the date line
+under the digits (x 25 to 201, y 118 to 153 of the 225×180 card), with the clock held, so the clock isn't what
+moves there. That's left to the clock card's own issue.
+
+The animation holds of the second lane stay as they were: the probe's `freeze` on HA's page, `HoldsStill` in Vitro and
+the island pages' own loop.
+
+### Bubble names at 150 px: Gecko's border, at whole device px
+
+A debugging probe printed the clip and each character's middle on HA's page (a temporary `debug` option of the
+probe, not kept; **verified** on `gw_devparity_api29`, 2026-12-02). For `m-bubble-state-light-off` at w150, the clip and
+the characters relative to the card:
+
+```
+clip [60, 133.667]   (the name's box: 60 to 134)
+chars ... ('n', 126.375), ('d', 133.683), ('a', 140.833) ...
+div.scrolling-container 959.000..1034.333   (border box, page px; the card starts at 900)
+div.bubble-name         960.000..1034.000
+```
+
+Bubble's marquee is a `.scrolling-container` with `width: 100%`, `border-inline: 1px solid transparent` and
+`margin-inline: -1px` (its stylesheet says the border is there to give the mask a pixel of slack). The margin is 1 CSS
+px, 1.5 device px at the canvas's density. Gecko draws the border at whole device px, rounded down and at least one
+(`NS_ROUND_BORDER_TO_PIXELS` in nsStyleStruct.h, **read**, not at a pinned revision; the measured border box is what it
+gives): 1 device px, 0.667 CSS px. So the container's border box is 75.33 px wide where
+Chromium's is 76, and its content box, which clips the text and where the text starts, is 59.67 to 133.67 of the card,
+half a device px left of the name's box. Chromium lays the same card out at exactly 60 to 134 (**verified** in headless
+Chromium on the fake HA, 2026-12-02). The "d" of "Kitchen Pendant" has its middle at 133.683, just past 133.667, so HA's
+page reads "Kitchen Pen".
+
+Vitro's name view is 90 to 201 device px (60 to 134). Its dump counts a character whose middle is up to half a device
+px past a whole-px clip, standing for a fraction a whole-px clip can't hold, and the "d" (middle at about 201) counted.
+The first fix gave Vitro's marquee Gecko's geometry. While the name overflows, `BubbleTextLine` draws the text
+`ExactTextClip.hairlineShift(density)` device px left (0.5 at 1.5x, 0 at whole densities), clips it that much short of
+its right edge, and lays the fade over the container's border box. `ExactTextClip` tells the dump both fractions, and
+the dump then cuts at the exact edge with no slack.
+
+That wasn't enough: the next emulator run still read "Kitchen Pend" (the dump's text now started at 89, so the shift was
+in). The "d" is a hair from the edge: its middle is 74.016 CSS px, 111.024 device px, from the text's start on HA's page,
+and the port's edge is 111.0 from it. A throwaway host test printed both models for the same paint:
+
+```
+TMPPROBE n android mid=100.006 gecko-model mid=100.063
+TMPPROBE d android mid=110.963 gecko-model mid=111.025
+TMPPROBE a android mid=121.688 gecko-model mid=121.750
+```
+
+Gecko rounds each glyph's advance to an app unit (1/40 device px at 1.5x) at FreeType's 26.6 size, and the rounding
+adds up over the line. `GeckoTextCut.advances` models that, and it lands within 0.001 px of what HA's page measured.
+Android's own layout puts the "d" 0.06 px further left, inside the edge. So the marquee now draws each cluster at
+Gecko's advance (`BubbleTextLine.geckoStarts`), and `ExactTextClip.drawnX` gives the dump those places. In this card
+that puts the "d" at 110.525 from the view's left against an edge at 110.5: out, as on HA's page.
+
+A second w150 card on the same screen (`s-bubble-base`) had no marquee on HA's page at capture time (Bubble hadn't
+set it up), so its clip was the name's box itself, 60 to 134, with the "d" at 134.017. Vitro read it in through the
+same half-px slack. With the fix both cards cut at the same place in Vitro.
+
+### `s-bubble-card_type-media-player` at w150: the island's viewport
+
+Bubble's media player hides buttons by the viewport's width, not its own:
+
+```css
+@media screen and (max-width: 250px) { .bubble-previous-button { display: none; } }
+@media screen and (max-width: 206px) { .bubble-next-button { display: none; } }
+@media screen and (max-width: 160px) { .bubble-volume-button { display: none; } }
+```
+
+HA's page is the dashboard's 720 CSS px window, so none of them matches. An island's page is as wide as its card, 150
+px, so all three did, and the name took the buttons' room. The island page now starts with `vitroHostViewport`
+(`WebIslandCardView.ISLAND_VIEWPORT_JS`). It rewrites every viewport width and height feature in the page's media
+queries to one that always or never matches, as it would for the display's CSS size, which is what HA's page has. That
+covers style sheets in the document and in every shadow root (as each is attached, and as a `<style>` or `<link>` comes
+in) and constructed sheets (`replaceSync`, `replace`, `insertRule`), and `matchMedia` gets the rewritten query. Other
+features (hover, orientation, color scheme) stay as they are. In headless Chromium, with Bubble's pinned script and
+the island page at 150 px (`island-probe.mjs`), a host width of 720 showed three media buttons and gave the name no
+width, as HA does. A host width of 150 showed one button and a 36 px name, which is what the device run saw
+(**verified** 2026-12-02).
+
+### Result
+
+On the emulator (`gw_devparity_api29`, API 29), with every fix above:
+
+Each draw's statuses are against `device-known.json` as it stood before this change (`regression`: a difference the list
+didn't hold). r1 ran before the Bubble fixes, r3 with all of them.
+
+**The mixed selection, every screen held, final code (r3)**, 88 cards: 54 match, 7 borderline, 14 open, 11 regression,
+2 unsettled. Under the clock-only hold (r1) the same cards gave 48 match, 13 unsettled.
+
+| Case | w150 | w324 | w498 | w672 | Clock-only hold (r1) |
+|---|---|---|---|---|---|
+| `tile-timer`, `tile-timer-finishes-at`, `tile-timer-paused`, `heading-badges-options`, `tile-light`, `alert-clear`, `ha2611-sensor-graph-quiet`, `history-graph-two` | match | match | match | match | the same |
+| `clock` | open (#1347) | match | match | match | the same |
+| `s-clock-show_seconds-true` | borderline (weight −12.2%) | match | borderline (−12.1%) | match | w150 regression (ink 97%) |
+| `clock-date` | unsettled (date line moves) | open | regression (width +8.2%) | open | the same |
+| `locale-fr-clock` | unsettled (date line moves) | open | open | open | the same |
+| `entities`, `entities-secondary-info`, `entities-timestamp` | open | borderline or match | borderline, open or match | borderline or match | the same |
+| `clock-weather-card` | match | | match | | the same |
+| `mini-media-player` | match | | match | | unsettled at both |
+| `media-control-playing` | open | open | regression (ink 31%) | regression (ink 32%) | unsettled at w498, w672 |
+| `m-media-control-media-player-playing`, `s-media-control-base` | regression (ink 45%) | open | regression (ink 31%) | regression (ink 32%) | unsettled at w498, w672 |
+| `m-bubble-state-light-off`, `s-bubble-base` | **match** | match | match | match | w150 regression ("Kitchen Pend") |
+| `s-bubble-card_type-media-player` | **match** | | match | | w150 regression (ink 84.5%) |
+| `d-sections-home`, `r-tablet-home` (whole views) | regression (ink 31% and 19%, the media cluster) | | | | unsettled |
+
+Held, the media control cards and both views are judged for the first time, and what they show is a real difference,
+of the media control card's family (#1332), which already had them open at w324 with the same kind of ink difference. `device.sh
+--update-known` on r3 listed them with their families' issues (#1332, #1254, #1293, #1347; `backfill_known.py` filled
+those, and four checks it had no family for were linked by hand to the view's and the clock card's issues), and
+dropped the checks r3 passes, so the next full run starts from what the held clock shows.
+
+**Every Bubble case** (69 cases, 234 cards):
+
+| Draw | Code | Match | Regression | What differed |
+|---|---|---|---|---|
+| r1 | before both Bubble fixes | 208 | 26 | 25 cards at w150 read "Kitchen Pen" on HA's page and "Kitchen Pend" in Vitro (`m-bubble-state-light-off` and `-on-dimmed`, the five `m-bubble-switch-light-*` and `m-bubble-switch-details-light-on-dimmed`, twelve `s-bubble-*` sweep cases, five `t-bubble-*` transitions), and `s-bubble-card_type-media-player` at w150 (ink 84.5%) |
+| r2 | the island viewport and the port's edge, not the advances | 209 | 25 | the same 25 names; the media player matches |
+| r4 | final | **234** | 0 | nothing; every card holds still on both sides |
+
+Every Bubble card at every width matches, and none moves. The ten island cards that are one flat fill inside
+(`s-bubble-card_type-empty-column`, `-horizontal-buttons-stack`, `-n-a`, `-sub-buttons`, `s-bubble-entity-n-a`, at w150
+and w498) were the same in every draw, and the report judges them, since HA's card is the same fill.
+`device.sh --prune-known` on r4 dropped three Bubble checks it passes by a clear margin
+(`w150/m-bubble-state-cover-closed-position`, `w150` and `w498/s-bubble-card_type-separator`).
+
+r3's own Bubble draw never ran: the emulator's QEMU died at the end of its first draw ("Failed to find ColorBuffer",
+this Mac's known emulator crash, not the app), after every screen of the mixed selection was in. r4 drew the Bubble
+cases again on a fresh boot of the same code.
+
+### What it rules out and what's left
+
+- **Holding only the cases that show the time** leaves every playing media player unsettled, on both sides.
+- **A capture-time hold** comes after the page has drawn with the running clock, and an asynchronous one after an
+  island's first script. Only a hold in place before the first script gives both pages the same instant.
+- `clock-date` and `locale-fr-clock` at w150 still move in their date line on HA's page with the clock held.
+  Something else redraws there.
+- The island viewport covers width and height media features in px, em and rem. A card that reads
+  `window.innerWidth` itself still sees its island's width.
+
+### Tests
+
+- `parity-extension.test.mjs`: the page asks the fake once, synchronously, before anything else it injects. The
+  held clock reads the instant for `Date.now()`, `new Date()` and `Date()` (a timer's time left and a media position
+  among them), and doesn't move with real time. Dates with arguments, `Date.parse`, `Date.UTC`, subclasses and
+  `performance.now()` are the real ones. No instant, a bad one or no fake leaves the real clock. An island page asks
+  through its capability path, holds the same instant and runs its animation loop.
+- `batches.test.mjs`: every case is held unless it says `freeze_clock: false`, which gets a screen of its own kind;
+  no corpus case opts out.
+- `test_fakehome.py`: the held instant, cleared by the next case, rejecting a bad value (a `true` read as 1 ms before);
+  no active timer runs on a live clock.
+- `VitroClockTest` (kept as it was).
+- `devicepage.e2e.test.mjs`: the probe's freeze cancels endless animations and holds no clock.
+- `BubbleMarqueeTest`: Gecko's border rounding at 1, 1.5, 2, 2.625, 3 and 0.75x. A scrolling name at w150 is 90 to
+  201 device px, drawn from half a px left and cut at 110.5. With the emulator's numbers the "d" is out and the "n"
+  in. A name that fits is drawn as its box says. The held marquee draws the same frame as time passes.
+- `IslandViewportTest`: the viewport script is the island's first, with the display's CSS size, and under node it
+  rewrites Bubble's three queries, min/max/exact and range forms in px, em and rem, leaves other features alone,
+  rewrites `matchMedia` and constructed and shadow-root sheets once each.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
