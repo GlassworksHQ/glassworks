@@ -101,9 +101,10 @@ class CalendarCardTest {
 
     @Test
     fun aMoreLinkTellsTheDeviceRunItsCssLine() {
-        // The device run weighs a "+N" in its CSS line box, as the web probe does: 11 px text on a 12 px line when the
-        // month is narrow, 16 px wide (CalendarCardView.moreLinkTop's lines). Its own layout line is the font's, so the
-        // link says the CSS one (CssLineHeight), and VitroDump cuts its 21 device px glyph box to it (RunBoxTest).
+        // The "+N" says its CSS line to the device run's dump: 11 px text on a 12 px line when the month is narrow, 16 px
+        // wide (CalendarCardView.moreLinkTop's lines). Its own layout line is the font's, so the link says the CSS one
+        // (CssLineHeight). Both lines are over 0.9 of the font size, so the dump keeps the glyph box, as the web probe
+        // does (RunBoxTest).
         val dp = activity.resources.displayMetrics.density
         for ((w, line) in listOf(700 to 16f, 500 to 12f, 324 to 12f)) {
             val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""")

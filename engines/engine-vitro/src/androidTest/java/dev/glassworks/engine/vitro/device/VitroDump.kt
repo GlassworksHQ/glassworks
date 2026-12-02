@@ -235,7 +235,7 @@ object VitroDump {
         // (CssLineHeight).
         val cssLine = (d.view as? CssLineHeight)?.cssLineHeightPx?.takeIf { it > 0f }
         val weighBox = box?.takeIf { lines == 1 }?.let { b ->
-            RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight).takeIf { (t, h) -> t != b.top || h != b.height() }
+            RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, d.paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
                 ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
         // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.

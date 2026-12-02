@@ -96,15 +96,21 @@ class CalendarWeeksTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
         val grid = all(c).first { it.javaClass.simpleName == "MonthGrid" }
-        grid.measure(View.MeasureSpec.makeMeasureSpec(grid.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(gridPx, View.MeasureSpec.EXACTLY))
-        grid.layout(grid.left, grid.top, grid.left + grid.measuredWidth, grid.top + gridPx)
+        // The grid at the card's width, inside its two 1 device px borders and 8 px of padding each side: the looper's
+        // layout above leaves it at the test window's width when the card is wider than the window (672 px), and the
+        // scroll then reads the wide header at that width (two lines, not one).
+        val gridW = (cssWidth * 1.5f).toInt() - 2 - 2 * 12
+        val gridH = gridPx
+        grid.measure(View.MeasureSpec.makeMeasureSpec(gridW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(gridH, View.MeasureSpec.EXACTLY))
+        grid.layout(grid.left, grid.top, grid.left + grid.measuredWidth, grid.top + gridH)
         fun f(n: String) = grid.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(grid)
-        return Weeks(f("rowTops") as FloatArray, f("rowHs") as FloatArray, f("scrollCss") as Float, gridPx / 1.5f, f("headerCss") as Float)
+        // The grid's exact height: from its exact top (a fraction off its view's, the header's unrounded height) down.
+        return Weeks(f("rowTops") as FloatArray, f("rowHs") as FloatArray, f("scrollCss") as Float, (gridH - f("shift") as Float) / 1.5f, f("headerCss") as Float)
     }
 
     @Test
     fun weeksShareTheBodyWithGeckoViewsLines() {
-        // HA's w324 body is 243.73 px, its weeks 40.733 apart: (243.73 + 0.667) / 6. A 1 CSS px line gave 40.789.
+        // HA's w324 body is 243.78 px, its weeks 40.733 and 40.75 apart by turns: (243.78 + 0.667) / 6. A 1 CSS px line gave 40.789.
         val w = weeks(324, 391)
         val body = w.gridCss - 2 * line - w.headerCss
         val week = (body + line) / 6
@@ -118,7 +124,10 @@ class CalendarWeeksTest {
     fun weeksThatDontFitKeepHasMinimumsAndScrollToTodaysWeekPlusOne() {
         // A month that doesn't fit: each week its day top, 1 px and its line, as HA's rows measure: 30.867 (the first,
         // with no 5 px over its numbers), 36.667 (today's 26 px disc), 35.867, and the last 35.2 (no line).
-        val w = weeks(150, 226)
+        // The 150 px card's grid in a 376 px card (292 px, HA's 178 px window): short of the weeks, and the wide header's
+        // window holds them, so FullCalendar's scroll to today's week stands (CalendarScrollTest). A grid shorter than
+        // the wide window too (226 px) stays where that window clamped it, as GeckoView does under a title.
+        val w = weeks(150, 292)
         val heights = floatArrayOf(30.867f, 36.667f, 35.867f, 35.867f, 35.867f, 35.2f)
         for (k in 0 until 6) assertEquals("week $k", heights[k], w.heights[k], 0.001f)
         // FullCalendar's updateScrollY: today's week's top, plus 1 (HA's 31.867 at w150 when it scrolls there).
