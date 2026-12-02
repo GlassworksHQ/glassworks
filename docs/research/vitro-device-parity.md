@@ -3421,6 +3421,86 @@ python3 -I tools/vitro-parity/debug/link_rows.py <device.sh --out>/b001 s-calend
 
 Each `web.json` now holds `dump.calendars`: for a card's section, `rows[k].y` less the slot's `y`, times 1.5, gives
 the device px tables above.
+## `s-sensor-graph-line`: a viewBox measured alone left HA's line in 149 px (run 46917921912, 2026-12-02)
+
+### Question
+
+In batch 6's device run (`edu/vitro-batch-6` at 1e915199b, run 46917921912, shard 3) `s-sensor-graph-line` fails at w324 (ink
+76.1%, shape SSIM -0.08, weight -10.8%) and w498 (84.3%, -0.08, -12.0%), where `exp/vitro`'s green run (46891349949) had it
+at ink 0.0%. Which side changed, HA's or Vitro's, and which batch-6 lane did it: `graphSettle`, the narrowed line-box cut, or
+the held clock?
+
+### How we got here
+
+**Which side.** Both runs' strips and dumps (shard 3, screen b075). Vitro's side is the same picture in both runs. The web's
+isn't: in the green run HA's line and fill span the card; in the failing run the fill ends partway across, and the line is a
+different shape (the wave seen over part of the card, at another scale). The dump's other fields (`ready`, `stable`, `moving`,
+`chartsPending`) are the same and the card's text matches, so the line-box cut isn't involved: the failures are the line's
+ink, and "hPa" weighs less only because the line crosses it.
+
+**Where the fill ends.** The rightmost fill-colored pixel on the card's bottom row of the web panel, per width (strip
+pixels; **verified** from the two artifacts, 2026-12-02):
+
+| Width | green run | failing run |
+|---|---|---|
+| w150 | 241 | 241 |
+| w324 | 502 | 247 |
+| w498 | 763 | 248 |
+| w672 | 1024 | 247 |
+
+In the failing run the fill's right edge sits at the same distance from the card's left at all three wider cards, 148-149
+CSS px: 46%, 30% and 22% of 324, 498 and 672 px, which is `149 / width`. 149 is the footer's width in the 150 px card. So
+HA's points in those three cards are laid out for a footer 149 px wide.
+
+**Why that is a state HA can be in.** `hui-graph-header-footer._computeCoordinates` (frontend 20261125.1, **read**) lays its
+points out in its own `clientWidth`: `x = (lu - minX) / (maxX - minX) * width`, and the last point is `[width, y]`. It runs
+when the history arrives and from a timer every minute (`_redrawGraph`). The base measures its size (`_measureSize`) when
+its points change. A footer that took its points while its card was 149 px wide (the screen draws a 150 px section and three
+wider ones, and a section may not be at its width yet) has points in 149 px *and* a viewBox of 149 x 30, and the svg
+stretches that viewBox over the card as it is (`preserveAspectRatio="none"`): the line still fills the card, at about a
+fifth of its width in height. That is what the green run drew, and it is the stale viewBox the section above chased as 1-2
+px of height.
+
+**What batch 6 changed.** `graphSettle` measured the base again whenever its viewBox wasn't `round(w) x round(w / 5)`. A
+149 x 30 viewBox in a 323 px footer isn't, so it was measured again at 323 x 65 while the points stayed in 149 px: the line
+now fills 46% of the card. The settle loop's last dump (`graphs`) shows `was` equal to `now` and `reset: false` for all four
+footers, because by then they had been measured again and a later probe finds nothing to do; it can't show the earlier step,
+and it had no field for the points' width. The rule was written for a footer whose *height* differs, on the assumption that
+HA's points are right as they stand, which fails whenever the width differs.
+
+**Ruled out.** The held clock: `minX`, `maxX` and the history request all read the held `Date`, and the fake's history is
+relative to the same instant, so the x axis is the same; the other graph cases of that run (the w672 `sensor-graph-quiet`
+the settle was made for among them) are fine under the same clock. The line-box cut (it changes a text's box, not a path).
+Vitro (the same picture in both runs).
+
+### Fix
+
+- `lib/devicepage.mjs` (`graphSettle`): a footer whose points were laid out for another width than it has (the largest x of
+  `b.coordinates` differs from its `clientWidth` by more than 1 px) has its `hui-graph-header-footer` lay them out again with
+  HA's own `_computeCoordinates`, as its next minute's redraw does, and then goes through the same fresh-measure steps as
+  before (hidden svg, measure, show, measure, the glide ended on the same points). The result carries the width the points
+  were laid out for (`graphs[].points`) and `recomputed`. A capture's probe (`freeze`) still only reads. A footer whose points
+  are in the card's width and only its height was stale (the w672 `sensor-graph-quiet` case) takes the old path, unchanged.
+
+### What is not confirmed
+
+- **Untested on the device run.** The cause fits the artifacts (the fill's edge at 149 px on every width, the viewBox right in
+  the dump, the green run drawing the stretched version), but nothing recorded the points' width, so that the footers' points
+  were 149 wide in the failing run is inferred from the picture. The next web dump says (`graphs[].points`, `recomputed`).
+- **Why the three footers took their points at 149 px** isn't known: a section laid out at the first screen's width, or a
+  card measured before the grid theme applied, are the guesses. The fix doesn't depend on it, since it settles whatever the
+  width was.
+- With the points laid out at the card's width, HA's line has Vitro's shape (the same history, `minX` and `maxX`;
+  `GraphFooterRowsTest` pins Vitro's rows). The green run's line came from a stretched 149 x 30 viewBox, so a px or so of
+  difference from the green run's rows at w324 and w498 is possible; Vitro's rows are the ones this is for.
+
+### Tests
+
+- `graphsettle.e2e.test.mjs` ("points laid out for another width"; `GW_VITRO_DEVICEPAGE_E2E=1`, Chrome; **verified**
+  2026-12-02): a footer with points for 149 px and a 149 x 30 viewBox, in a 670 px card. A `freeze` probe leaves it. The
+  settle probe has the footer lay the points out again (last x 670), the base measures 670 x 134 and shows, `graphs` carries
+  `points: 149` and `recomputed`, and the next probe does nothing. Against the old `graphSettle` the test fails (the points
+  stay at 149).
 
 ## Open questions
 
@@ -3816,3 +3896,262 @@ is dropped by a run's own `--prune-known`.
 - `IslandSpillTest.aReplayedCardPaintsItsContentAndBorderButNotItsFillSoTheIslandsInkStaysVisible`: a tile with an
   `HaCardDrawable` fill and border, spilled onto a transparent island: its fill isn't over the page (blue), its
   content and its border are.
+
+## Batch 6's three regressions: the held clock met a chart's window, and two lanes disagreed about the screen's edge (2026-12-02)
+
+### Question
+
+Run 46891349949 (`exp/vitro`, green) matched three cases that batch 6 (PR #1419) fails: `w498/x-sections-island-plain-light`
+and `-cardmod-light` (ink about 96%, SSIM 0.00), `w150/t-layout-removed-to-added` (text-chars 2) and
+`w672/s-history-graph-hours_to_show-6` (shape SSIM 0.30, was 0.66). Which side changed in each, and why?
+
+### How we got here
+
+The artifacts of shards 0, 1 and 5 of the green run, of 46908809976 (shard 0) and of 46917921912 were downloaded into a
+fresh folder and read as data: each case's strip, `report.json` entry, both dumps and the screen's logcat. Two of the three
+causes then reproduced without an emulator, in desktop Firefox 160 (the panels' engine) with HA's pinned frontend and the
+fake HA, through the BiDi harness `graph-footer-probe.mjs` is built on.
+
+#### `t-layout-removed-to-added` at 150: two lanes, one screen edge
+
+The strip is the same pixel for pixel in both runs. Only the web dump's text moved. Slot 35, the last column's tile
+(`x` 963.7 CSS px, 139.5 wide), reads `visible: "Bedroom Strip Accent"` in the green run and `"Bedroom Strip Acc"` in
+batch 6, with Vitro's dump reading it whole in both. The two lanes that met in batch 6 had opposite beliefs about the same
+edge:
+
+- `a2513b0ee` (list transitions) made the probe's first clip the viewport (`window.innerWidth`), believing "Vitro's dump
+  stops at the window".
+- `b0a055430` (layout-card tiles off the canvas, already in the green run) made Vitro's dump read a text up to its card and
+  no further (`SlotClip`: "the window's edge isn't a clip there") and left the probe unclipped, so the web read whole.
+
+After the merge the probe clipped and Vitro's dump didn't: the web read less than Vitro (**verified**, the two dumps above).
+Both screenshots cut the name at the screen's edge, so the pixels never disagreed.
+
+#### `s-history-graph-hours_to_show-6` at 672: the held clock put a chart's step on its edge
+
+The web's strip differs from the green run's by 141 pixels over the threshold, all at the left edge of the plot: a vertical
+segment from the 1013 line up to 1014 at the axis' minimum, in both series, which the green run's web and Vitro don't have.
+Held-clock (`holdClock`) is batch 6's, and `graphSettle` only touches `hui-graph-base` footers, not ECharts, so the held clock
+was the suspect.
+
+It reproduces in Firefox (**verified** 2026-12-02): the case at span 4, HA's frontend, `prefers-reduced-motion` on as on the
+emulator (`animator_duration_scale 0`), a `Date` held at the fake's instant against one running from it. The held page draws
+the same stub as CI's strip (three crops side by side were compared); the running one draws none. Reading the chart's
+option shows why:
+
+| | held clock | running clock |
+|---|---|---|
+| x-axis `min` | 04:08:00.000 | 04:08:00.534 |
+| first points of "Living room" | `[04:00:00, 1013.5]`, `[04:08:00.000, 1014]` | `[04:00:00, 1013.5]`, `[04:08:00.498, 1014]` |
+
+(Times are the chart's, as its x-axis shows them; the offsets are what matters.) HA's chart puts a point before the window
+(1013.5) and steps to the first state at the window's start, which is the history request's `start_time`, `now - 6 h`
+read when the card subscribes. The axis' `min` is `now - 6 h` read again when the chart draws. On a live clock the request
+is a few ms before the axis, so that step sits just left of the plot and ECharts clips it. On a clock that stands still both
+reads are the same millisecond, and the step stands on the plot's edge and is drawn. It is HA's, drawn only because time
+never moved; Vitro, which has no point before the window, draws none.
+
+Also found: with the held clock and *normal* motion the whole chart stays empty. zrender, ECharts' animation clock, reads
+`(new Date).getTime()` (`P()` in the pinned frontend's `frontend_latest/19141…js`), so its 500 ms entry animation never
+advances under a held `Date`. On the emulator `prefers-reduced-motion` turns that animation off (`animation:
+!this._reducedMotion`), which is why CI's chart was complete. A chart whose animation is on would be empty under the
+hold; none of the corpus's seems to be on the device.
+
+#### `x-sections-island-plain-light` at 498 (and `-cardmod-light`): not explained
+
+What the artifacts say:
+
+- Both batch 6 runs draw the island, its circle, its texts and its button, with **neither lock icon** (the header's and
+  the button's). The wide direct Mushroom lock islands are slots 2 and 3 of `b120` (8 islands, light theme); the same card
+  at 225 px (slots 6, 7), inside a layout card (slots 0, 1, 4, 5), and all of the 12-island screens `b060` and `b072` are
+  pixel-identical to the green run (0 differing pixels in both runs). So it is specific to this screen, not to islands in
+  batch 6 in general.
+- The missing icons are not drawn in any colour: the card region has no `(76,175,80)` or `(20,20,20)` pixel left; its circle
+  colour has 603 more pixels than green's and the button's grey 472 more, the area the icons covered. Either the icons are
+  absent, or they are drawn in their background's colour.
+- Run 1 lost one island (slot 3), run 2 two (slots 2 and 3); the pages said they were done each time (`card`, `settled`,
+  `iconsPending` 0), and the island server was asked for the same number of icons.
+- Island pages were slower in batch 6: "all pages done at" 251 ms in the green run against 997 ms and 2743 ms, and 293 ms
+  against 5172 ms on a 12-island screen. Whether that is the cause or the load is not known.
+
+Ruled out by reading (**read**): Mushroom 5.3.0 has no `@media` rule in its card CSS, only in an editor's (`max-width:
+450px`), and no `matchMedia`; so `ISLAND_VIEWPORT_JS` has nothing of the card's to rewrite, and its `viewport` message on
+connect (`currentViewport()`) equals the size baked into the page, so `__vitroViewportResize` returns at once. `IslandSpill`
+and `cacheCardAsLayer` for an island (it stays off a layer) are unchanged; the only change in `WebIslandCardView` is the
+viewport. The island's own JavaScript reads `Date` for a relative time and a theme event only, nothing for icons. A held
+`Date` and the island `freeze` loop were tried on HA's own page in Firefox with the same light theme at span 3: its lock
+icons draw (506 green pixels both ways), which says nothing about the island page.
+
+Not done: no change of behaviour for this case. The island's DOM at capture is the thing not in the artifacts, and a guess at
+the cause would be a guess. What this lane adds is to record it: each island page's report now lists its first eight
+`ha-svg-icon`s with whether they have a path, their size, display, visibility, opacity, colour and fill, and `device.mjs`
+writes the last report of every island of a screen to `islands.json` beside `batch.json`. A re-run of shard 0 says whether
+the icons are absent or the colour of their background (`tools/vitro-parity/device.sh --cases 'x-sections-island-*-light'`).
+
+### The fixes
+
+| Case | Which side changed | Fix | Test |
+|---|---|---|---|
+| `t-layout-removed-to-added` (150) | Probe: the viewport clip from `a2513b0ee` against `SlotClip` from `b0a055430` | `devicepage.mjs`: no screen in the probe's clips again, a text is read up to its card, as Vitro's dump does | `devicepage.e2e.test.mjs`: a name past the viewport's right edge reads whole (it read "Bedroom Strip" with the clip, **verified**) |
+| `s-history-graph-hours_to_show-6` (672) | Web: the held clock (batch 6) made two reads of "now" the same millisecond | `parity-extension/content.js` (`holdClock`): each read is 1 ms after the one before, to 999 ms past the instant | `parity-extension.test.mjs`: three tests (reads differ, the second never changes over 5000 reads, a window start read twice differs), failing on the old clock (**verified**) |
+| `x-sections-island-{plain,cardmod}-light` (498) | Not found | A record of the island's icons (`islands.json`), no change of behaviour | |
+
+### What is unconfirmed
+
+- That the `holdClock` change closes the history graph on the emulator: it is **verified** in desktop Firefox with the
+  case's frontend (the stub appears with the held clock and not with a clock that moves, and the 1 ms-per-read clock draws
+  none), not on GeckoView in the device run. A page reads the clock about 80 times by the chart's draw there, far below 999,
+  so the clock doesn't saturate before the chart reads its window twice.
+- That removing the probe's viewport clip closes `t-layout-removed-to-added`: the dump says both sides read the name whole
+  then (Vitro already did), and the unit test shows the probe doing so; the device run is the judge.
+- The island case, all of it.
+
+### How to reproduce
+
+```sh
+# The history graph's stub, in desktop Firefox (tools/vitro-parity/clock-probe.mjs, built on graph-footer-probe.mjs):
+REDUCED=1 node tools/vitro-parity/clock-probe.mjs s-history-graph-hours_to_show-6 --span 4 --clock held    # the stub
+REDUCED=1 node tools/vitro-parity/clock-probe.mjs s-history-graph-hours_to_show-6 --span 4 --clock mono    # none: 1 ms per read
+node --test tools/vitro-parity/test/parity-extension.test.mjs
+GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.test.mjs
+```
+
+## Batch 6's wide island locks without icons: the island pages' held clock waited behind their card scripts (2026-12-02)
+
+### Question
+
+`w498/x-sections-island-plain-light` and `-cardmod-light` were green on `exp/vitro` (run 46891349949) and fail on batch 6
+(runs 46908809976, 46917921912). The section above narrowed it down to the two wide, direct Mushroom lock islands of
+`b120`, which draw their circle, texts and button with **neither lock icon**, while the pages say they're done
+(`iconsPending` 0). What changed for them?
+
+### How we got here
+
+Only the island side changed: the web strip and dump match the green run. Batch 6 changed three things in an island page.
+`ISLAND_VIEWPORT_JS` is in the page itself, and the parity extension adds two more on the device run: `holdClock`, a
+synchronous `GET /api/vitro-parity/held` at the page's start, and the per-frame `freeze` loop. The leads were the light
+theme (a colour or theme race), the held clock and the cancelled animations, and the slowdown (all pages done at 251 ms
+on green, 2743 ms on batch 6).
+
+**The theme lead doesn't hold.** `b120` is the light screen, but it is also the last screen of shard 0, and the dark and
+glass cases sit on other screens of other shards. The same card at 225 px and inside a layout card, on the same screen in
+the same theme, draws its icons. So "light only" says where the cases landed. It says nothing about colour.
+
+**The slowdown is the held clock's request.** The island server numbers each request as it arrives, so its log orders
+them. On `b120` (logcat of shard 0, read as data):
+
+| | green (46891349949) | batch 6 (46917921912) |
+|---|---|---|
+| island pages | 6 at 00.62 | 8 at 00.32–01.35 |
+| card scripts (`hacsfiles`) | 104 at 00.93–03.43 | 96 at 02.56–05.31, then 8 more at 05.42–06.58 |
+| held clock (`/api/`) | none | 8 at 05.35–05.40, **request ids 711–718, after all 96 scripts (615–710)** |
+| bridges (`/__vitro/ws/`) | 03.59–03.95 | 06.75–08.95 |
+| lock icons | 03.84 | 07.57 |
+
+(Seconds past 10:08 on the emulator's clock, **verified** from the artifacts.) Each island page's first line was the
+extension's synchronous request. Gecko had already preloaded every card script the pages name, and the request for the
+instant reached the island server only after all of them, about 100 (**verified**, the ids). Why it queued there is
+**read**, not measured: Gecko keeps a few connections per server (6 by default), and all island pages share one server. Every island page sat at
+its first line until the answer came back. Its bridge connected 2.4 s later than on green, and on the 12-island screens
+"all pages done" went from 293 and 245 ms to 5172 and 9997 ms.
+
+**The DOM is right, and the island page draws in Gecko.** The page Vitro serves for the card (`IslandPageDumpTest`, light
+theme, `grid` 120) was run in headless desktop Firefox 161 over WebDriver BiDi, with a fake island server and bridge (the
+theme, grid, viewport, `conn` and snapshot messages Vitro sends on connect) and the extension's island scripts injected
+before the page's first script. It drew both lock icons in all four combinations (no extension, the held clock alone with
+a 2.5 s answer, the `freeze` loop alone, both). The page reported the same as the device run: both `ha-svg-icon`s with a
+path, 24 and 21 px, `opacity` 1, `fill` (76,175,80) and (20,20,20) (**verified** 2026-12-02). So a single page's DOM and style
+aren't what loses the icons. The device's screenshot shows a frame of the island drawn before its icons arrived: the
+circle and button are there, and the icon areas hold their background. That points at a frame the island's surface
+never presented after the late load, with eight GeckoView pages loading at once on CI's emulator. This could not be run
+here (no emulator on this machine), so the last step is **untested**.
+
+### The fix
+
+The island page no longer asks for the instant. Vitro holds its own clock for the run already (`VitroClock`, which
+`DeviceParityRun` freezes at the screen's instant before the view is built), and an island is Vitro's page:
+
+- `WebIslandCardView.heldClockScript` writes `vitroHoldClock(window, <VitroClock.now()>)` as the page's first script while
+  `VitroClock` is frozen. It reads like the extension's clock: 1 ms per read, up to 999 ms past the instant. While the
+  clock runs (always, in an app) it writes nothing.
+- The parity extension's `holdClock` runs on HA's page only. An island page makes no request before its first script.
+
+The island pages then load in the order they did on `exp/vitro` (scripts, bridge, icons), with the held clock the screen
+needs.
+
+Ruled out along the way (**read** unless marked): the viewport script has nothing of Mushroom's to rewrite (the section
+above). Mushroom 5.3.0's lock card sets no animation on its icon in any state (the `pulse` class is the alarm panel
+card's), so the `freeze` loop cancels nothing on it. Its only transitions are `color 280ms` on the slotted icon and the
+shape's `background-color`, which the loop finishes to their end values. The held `Date` reaches no icon code: the
+island's `ha-icon` fetches by name, and Mushroom 5.3.0 has no `Date.now()`. The island server's icon count is the same
+as on green (one `lock`, one `lock-open`, from Gecko's cache after that). The spill replay over an island
+(`IslandSpill`) draws only where the card lets the view through, which the plain card's opaque `ha-card` doesn't.
+
+### Tests
+
+| Test | What it checks | Before the fix |
+|---|---|---|
+| `parity-extension.test.mjs`: "an island page … asks for no instant" | the extension makes no request on an island page, injects no held clock there, and still injects the `freeze` loop | fails (it asked `/<cap>/api/vitro-parity/held` synchronously) |
+| `IslandHeldClockTest` (Robolectric) | with `VitroClock` frozen, the page's first script holds the clock at its instant, before the viewport and the card's script, and nothing in the page asks for it; with the clock running, no script | doesn't compile (no `heldClockScript`) |
+| `IslandHeldClockTest.thePageReadsTheInstantAsHasPageDoes` (node) | `Date`, `Date.now()`, `Date()` read the instant, 1 ms per read up to 999 ms; dates with arguments, `parse`, `UTC` and subclasses are real; a missing or bad instant leaves `Date` alone | doesn't compile |
+
+### What is unconfirmed
+
+- That the icons come back. The fix restores the green run's order of loading, which is what changed. That the late load
+  is what left the icons unpainted is inferred, since the page's DOM is right and desktop Gecko draws it. The device
+  run is the judge: `tools/vitro-parity/device.sh --cases 'x-sections-island-*-light'`, then the island report in
+  `b120/islands.json` from the section above.
+- The `freeze` loop still walks every island page's tree on every frame. It wasn't the slowdown (the request order above
+  accounts for it), but it costs a little CPU on a slow emulator.
+
+### How to reproduce
+
+The Firefox probe is a scratch script, not kept in the repo: the island page from `IslandPageDumpTest` (a case's
+`"dark": false` needs a one-line local change there), served by a small Node server with a bridge socket, loaded in
+`firefox -headless --remote-debugging-port` with the extension's `holdClock` and `freeze` sources as a BiDi preload
+script. The request order is in every shard's `logcat-*.txt` (`island: [id] GET …`).
+
+## Batch 6's tile timer: a held clock that moves reads past the instant on both sides (2026-12-02)
+
+### Question
+PR #1419's run on 6335496c3 failed `tile-timer` at all four widths on text alone: HA showed "12:33" and Vitro "12:34". The fixture's timer finishes at the held instant + 12 min 34 s. The case matched on exp/vitro's green run 46891349949.
+
+### How we got here
+- The batch's history-graph fix makes HA's held `Date` move 1 ms per read, up to 999 ms past the instant. Without it, a chart's window start and its axis minimum were the same millisecond.
+- By the time HA's timer reads the clock, it stands a few ms past the instant. `timerTimeRemaining` gives 753.99 s, and `secondsToDuration` floors it to 12:33.
+- Vitro's clock stood exactly at the instant, giving 754 s, or 12:34. On a live clock both sides would read a few ms past any whole second, and both would show 12:33.
+- **Verified:** from the shard's report (`not in Vitro: "12:33"`, `extra in Vitro: "12:34"`, ink 0 %, SSIM 1.00). **Read:** HA's `timerTimeRemaining` and `secondsToDuration`.
+
+### The fix
+`DeviceParityRun` freezes `VitroClock` 1 ms past the screen's instant (`HELD_PAST_MS`). Both sides then read just after the instant, and a time HA floors at a whole second from it floors the same way in Vitro. Island pages start their held clock at `VitroClock.now()`, so they also start 1 ms past the instant. No time that a card prints at minute or second precision moves.
+
+### What is unconfirmed
+The next device run is the first check. A fixture that rounds, rather than floors, at a whole second from the instant would still agree, because both sides stay within the same millisecond window.
+
+## Batch 6's island icons, again: the island pages' animation loop kept them painting every frame (2026-12-02)
+
+### Question
+After the island clock fix (6335496c3), `w498/x-sections-island-cardmod-light` and `w150/x-sections-island-plain-light` still failed, with 97 % ink and both lock icons missing from Vitro's islands. Run 46932897871, shard 0.
+
+### How we got here
+- **The page had its icons.** `b120/islands.json` from that shard lists both `ha-svg-icon`s in every lock island with a path, 24 × 24 and 21 × 21 boxes, visible, opacity 1, and HA's colors (`rgb(76, 175, 80)`, `rgb(20, 20, 20)`). So the page drew them and the screen didn't show them yet.
+- **Islands drew far behind their pages.** The logcat's `islands:` lines for the same shard:
+
+  | Screen | Pages done | Islands drawn |
+  |---|---|---|
+  | 12 islands | 3000 ms | 8328 ms |
+  | 12 islands | 3221 ms | 2 never drawn, captured on the empty-page rule |
+  | `b120` | 1062 ms | 1062 ms |
+
+  On green run 46891349949, pages were done and drawn together at about 250 ms.
+- **The batch's change:** `holdStill` for island pages (`edu/vitro-held-clock`) injects a `requestAnimationFrame` loop into every island page. It walks the page and its shadow roots and cancels endless animations before every frame. A page that asks for a frame on every frame keeps Gecko's refresh driver and compositor running for that page. On CI's software-drawn emulator, a screen of up to twelve island pages then competed for every frame.
+- **Why the capture missed it:** the device run waits for each island's page to be done and its crop to be the same on two screenshots in a row. An island whose last paint hasn't been composited yet is the same on both.
+- **Confidence:** the page state and the timings are **verified** from the shard's artifacts. That the frame loop is what slowed the compositing is **read** and inferred: it's the only per-frame work batch 6 added to island pages, and the run is the check.
+
+### The fix
+`parity-extension/content.js` stills an island page's animations on a 100 ms timer instead of on animation frames. A timer asks for no frame, so a page with nothing moving paints nothing. The steps are the same: walk the shadow roots, cancel endless animations, finish the rest.
+- `parity-extension.test.mjs` checks that the injected script requests no animation frame, sets one 100 ms timer, and cancels or finishes as before. It fails on the old loop.
+
+### What is unconfirmed
+- The next device run is the check.
+- An animation a card starts again can move for up to 100 ms before it's stilled. The two-screenshot wait covers that.

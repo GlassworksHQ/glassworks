@@ -415,9 +415,9 @@ async function main() {
         islandStates = new Map();
         const batch = views.get(b.batch);
         await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
-        // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date and each of Vitro's
-        // island pages' there before their first script, asking the fake (GET /api/vitro-parity/held, through Vitro's
-        // island proxy for an island), and DeviceParityRun holds Vitro's own clock (VitroClock) at the same instant.
+        // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
+        // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
+        // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).
         await fake.post('/vitro-parity/held', { now: heldNow(batch) });
         // The clock every card reads (relative times, the clock card): the fake's instant, set again before each
         // engine draws so a long batch doesn't drift a minute.
@@ -520,6 +520,8 @@ async function main() {
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
             id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
           }, null, 1));
+          // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
+          if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
           current = null;

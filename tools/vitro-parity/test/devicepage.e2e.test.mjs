@@ -594,30 +594,26 @@ test('visible text: `overflow` clips a block host and not an inline one', { skip
   }
 });
 
-test('visible text: a text that runs past the screen is read up to its edge, as the screenshot shows it', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+test('visible text: a text that runs past the screen is read whole, up to its card, as the Vitro dump reads it', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     // A card in the screen's last column whose content spills past it (layout-card's `1fr` track at a tile's
-    // min-content): the name runs on past the viewport's right edge.
+    // min-content): the name runs on past the viewport's right edge. VitroDump reads it whole (SlotClip), so the probe
+    // does too: with the screen as a clip the web read "Bedroom Strip Acc" against Vitro's whole name (CI, batch 6).
     await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}</style>
       <masonry-layout><hui-card style="position:absolute;left:300px;top:0;width:90px"><div style="white-space:nowrap">Bedroom Strip Accent</div>
       </hui-card></masonry-layout>`);
-    const edge = await page.evaluate(() => {
-      const n = document.querySelector('hui-card div').firstChild;
-      const r = document.createRange();
-      let kept = '';
-      for (let i = 0; i < n.textContent.length; i++) {
-        r.setStart(n, i); r.setEnd(n, i + 1);
-        const b = r.getBoundingClientRect();
-        if ((b.left + b.right) / 2 <= window.innerWidth) kept += n.textContent[i];
-      }
-      return kept.trim();
-    });
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
-    assert.ok(edge.length < 'Bedroom Strip Accent'.length, edge);
-    assert.equal(r.texts[0].visible, edge);
+    const right = await page.evaluate(() => {
+      const n = document.querySelector('hui-card div').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return range.getBoundingClientRect().right;
+    });
+    assert.ok(right > 400, `the name runs past the viewport (${right})`);
+    assert.equal(r.texts[0].visible, 'Bedroom Strip Accent');
   } finally {
     await browser.close();
   }
