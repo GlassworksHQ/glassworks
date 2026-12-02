@@ -1978,3 +1978,68 @@ ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-calendar-*,
   `markdown-table`'s text characters wait on it.
 - Whether Vitro's alarm panel should draw its state chip past the card's edge, as HA does at 150 px: its neighbor's
   crop (`m-bubble-state-cover-closed-position`) holds the chip's end until it does.
+
+## The logbook's badges and times at 150 px, and two sensor graphs a px or two off (2026-12-02)
+
+### Question
+
+The batch's device run (46863748797, head fa0a800b7) listed 10 logbook cases at 150 px as regressions (shape SSIM 0.26,
+against 0.17 in the run before the logbook lane was merged) and `sensor-graph-quiet` and `sensor-graph-no-state-class` at
+672 px (ink 37.6% and 26.5%). Did another lane's change interact with the logbook lane's fix, and is the sensor's the
+graph lanes'?
+
+### How we got here
+
+**Not an interaction.** The logbook card's code is the same in the batch as in the lane (`git diff c1b700acd fa0a800b7`
+over `LogbookParts.kt` and the card is the lane's own); the batch's other changes (`GeckoWrapText`, `recut()`, the graph
+lanes' `spillContent`) don't reach it. The lane's note said its fix was untested on a device, and it was: 0.17 became 0.26,
+better, but under the 0.5 gate. The reporter calls a case a regression once its known entry has gone.
+
+**What was left.** The strips of `w150/logbook` look the same; aligned on each card's own top (the harness crops each
+side at its card) the rows' text, dividers and dots sit on the same pixels. The worst square (the gate's 16 CSS px SSIM,
+text boxes excluded; a port of `ParityGates.worstSsim` found it at 0.30 against the report's 0.26) is the card's bottom
+right: HA draws the top pixel row of the fourth row's time chip and chevron under the scroller's clip, Vitro none. The
+rows themselves are a pixel off in a few places (**verified**, from the shards' pixels, card-relative):
+
+| | HA | Vitro |
+|---|---|---|
+| Badge of rows 1-3 (glyph top) | 155, 240, 325 | 154, 239, 324 |
+| Time of row 4 (glyph top) | 538 | 539 |
+| Time of the first two rows at 324 | 105, 165 | 106, 166 |
+
+**Gecko's rule.** `.primary` is a flex row with `align-items: center`, so the badge (30 px) and the chip (a 22 px line) sit
+at `rowTop + (content - h) / 2` of the *unrounded* row top, and Gecko snaps them where they fall: a box to the nearest
+device px, a text's baseline down. With the first header 91.2 px (24 and two lines of 33.6), the rows 101.8, 68.2 and
+100.8: the badge of row 1 is round(91.2 + 35.4) = 127 from the list's top, Vitro's whole-px centering 126.4 -> 126; the
+chip of row 4 has its baseline at floor(486.8 + 22.6 + 17.5) = 526, where Vitro's (67 - 21) / 2 centering under the row's rounded top put it a px lower.
+The formula reproduces every measured badge and time at 150 (8 values) and 324 (4 values). **Verified** against the
+shards' pixels, 2026-12-02.
+
+**The titled card.** `s-logbook-title-living-room` (0.94, passing) had every row a px high: its two title lines are 43.2
+px each in Gecko and 43 in Vitro, so the list starts 0.4 px lower than the px it sits on, and every rounding starts from
+there (the web's badge boxes at 244, 329 and 414, Vitro's at 243, 328 and 413).
+
+**A feedback in the day header.** `LogbookDate.fractionalHeight` read `totalPaddingBottom`, which for a taller view adds
+the room under its text: the px the list rounded the header up to came back as padding, and every row under it moved a
+px. It reads `paddingBottom` now.
+
+### The fix
+
+`LogbookInlineLine.placeAt` puts the badge and the time at those positions (the list tells each row its exact top after it
+lays out); `LogbookList` starts its running total at `originOffset`, the card's title lines' remainder
+(`CardHeaderRow.titleLinesRemainder`), read at layout because the header is measured more than once a pass. Tests:
+`LogbookCardTest` (`aRowsBadgeAndTimeSitWhereGeckoSnapsThemNotWhereTheRoundedRowCentersThem`,
+`aTwoLineTitlesUnroundedLinesPushTheListsRowsDownTheTenthsTheyLeftOut`). **Untested on the device.**
+
+### The sensor graphs
+
+Not the graph lanes'. `w672/sensor-graph-quiet` is the open #1408's case (28.8% in its first run, 29.0% in the run before
+this one). Vitro's footer is the same at the run before this one and at this head (read with a Robolectric probe: a 180 px
+card at 672 px has its 201 px footer from -22 to 179, the same at ba931998b and fa0a800b7). The line is a pure translation
+between the two sides (**verified**: the web's line is 1 px higher at 498, 2 px at 672, 0 at 324 and 150; it was 1 px at
+498 and 672 in the run before): HA's footer sits 1 or 2 px higher, growing with its height, and the run before it was 1.
+`hui-graph-base` takes its svg's viewBox height from its own `clientHeight` each time its coordinates change
+(`_measureSize`), and the svg is as tall as its width times that ratio, so the footer's top, pinned to the card's bottom,
+follows how many times the page measured it. That would be the web page's state, which a fixed Vitro can't follow; the only web-side change between the two runs is
+the parity extension's early Roboto faces (6fbc2c08a), which would change when the page measures. **Read** from HA's
+bundle (`hui-graph-base`, frontend 20261125.1) and the shards' pixels, **not reproduced**: it needs a web page run. Left as #1408's.
