@@ -4091,6 +4091,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     val inner = built as? FractionalHeight
                     return if (inner != null && built.visibility != GONE) inner.fractionalHeight() else measuredHeight.toFloat()
                 }
+
+                override fun placeAt(exactTop: Float, top: Int) {
+                    if (built.visibility != GONE) (built as? FractionalHeight)?.placeAt(exactTop, top + built.top)
+                }
             }.apply { addView(built, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
             val widthDp = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt()
             val update = {
@@ -4320,6 +4324,12 @@ private class EntityRowLayout(context: android.content.Context, private val endP
      * `overflow: clip visible`: only sideways, so a thumb or a box may still reach past the row above and below.
      */
     var clipsEnd = false
+        set(v) {
+            field = v
+            // Only that edge: a number's field runs out of its box's start over the name, and a slider's thumb past
+            // the row above and below, inside the column.
+            clipChildren = !v
+        }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (!clipsEnd) return super.dispatchDraw(canvas)

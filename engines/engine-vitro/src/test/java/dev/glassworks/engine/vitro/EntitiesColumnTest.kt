@@ -126,6 +126,26 @@ class EntitiesColumnTest {
         val rows = stack(c)
         // 97.2, then 60.25 + 12 a row: 169.45, 241.7, 313.95, and the conditional row at 386.2.
         assertEquals(listOf(0, 97, 169, 242, 314, 386), rows.map { it.first })
+        // Each row's text on the card's 33.6 px line, centered at the row's unrounded top, its baseline at the nearest px:
+        // round(top + 13.325 + 23.8). Centering in the rounded row put the second row's a px high (ink 191 against 192).
+        val col = column(c)
+        fun baseline(label: String): Int {
+            val t = all(c).filterIsInstance<TextView>().first { it.text.toString() == label }
+            var y = t.top + t.baseline
+            var p = t.parent as View
+            while (p !== col) { y += p.top; p = p.parent as View }
+            return y
+        }
+        assertEquals(listOf(134, 207, 279, 351), listOf("Hall Lamp", "Bed time", "Guest Wi-Fi", "Help").map(::baseline))
+    }
+
+    @Test fun aTextRowsTwoHalvesAreCutAtTheirExactShare() {
+        // At 150 px the text row's two halves are 45.5 px each (the row's 175 less the icon's 84, halved), where
+        // LinearLayout makes them 45 and 46: each is cut at 45.5, as Gecko cuts it.
+        val c = card("""{"type": "entities", "entities": [{"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"}]}""")
+        layout(c, 150)
+        val halves = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>()
+        assertEquals(listOf(45.5f, 45.5f), halves.map { it.exactBox })
     }
 
     @Test fun anIconsLineBoxIsTheStrutAboveAndTheIconBelowInRobotoAndInInter() {
