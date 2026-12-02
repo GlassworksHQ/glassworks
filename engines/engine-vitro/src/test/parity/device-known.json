@@ -328,6 +328,8 @@
  "w672/s-statistics-graph-stat_types-max": {"shape": "#1333"},
  "w672/s-statistics-graph-stat_types-mean": {"shape": "#1333"},
  "w672/s-statistics-graph-stat_types-min": {"shape": "#1333"},
+ "w672/sensor-graph-no-state-class": {"ink": "#1408"},
+ "w672/sensor-graph-quiet": {"ink": "#1408"},
  "w672/t-calendar-added-to-removed": {"shape": "#1400"},
  "w672/t-calendar-available-to-unavailable": {"shape": "#1402"},
  "w672/t-calendar-removed-to-added": {"shape": "#1401"},
