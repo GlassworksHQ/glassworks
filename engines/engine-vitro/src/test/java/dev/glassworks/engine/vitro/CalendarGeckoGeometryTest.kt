@@ -31,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 /**
  * The month card's geometry as GeckoView lays HA's page out at 1.5x, from the device run's web probe (2026-12-02,
@@ -223,6 +224,32 @@ class CalendarGeckoGeometryTest {
         check(box.parent === g)
         assertEquals(256.575f, at(c, box).second.toFloat(), 0.5f)
         assertTrue("Nov 4 at ${nov4.top}..${nov4.bottom} in the weeks' box", nov4.bottom <= nov4.height / 2)
+    }
+
+    @Test
+    fun theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs() {
+        // HA's `.ha-fc-table-header` paints `--table-header-background-color` (5% white in dark) over the card: luma 39
+        // to 40 in the row against the card's 28, and its bottom line (the 12% divider) 62 over the fill where a week's is
+        // 52 over the card (device run 2026-12-02, `s-calendar-title-living-room` at 498 px). Vitro's row was 28.
+        val c = card(498, "Living Room")
+        val g = grid(c)
+        val bmp = android.graphics.Bitmap.createBitmap(c.width, c.height, android.graphics.Bitmap.Config.ARGB_8888)
+        c.draw(android.graphics.Canvas(bmp))
+        val (gx, gy) = at(c, g)
+        fun luma(x: Int, y: Int) = bmp.getPixel(gx + x, gy + y).let { (android.graphics.Color.red(it) * 299 + android.graphics.Color.green(it) * 587 + android.graphics.Color.blue(it) * 114) / 1000f }
+        // The row's line ends at its exact bottom (24.515 device px into the grid). The device draws it on one row; this
+        // canvas spreads a line at a fractional y over the two rows it crosses, so the line is checked by its ink: one
+        // line of the 12% divider is 22.6 over the fill (39.6 to 62.2) and 24 over the card (28 to 52).
+        val headerBottom = (field(g, "shift") as Float + 1f + (field(g, "headerCss") as Float) * 1.5f).roundToInt()
+        // 10 px into the first day, left of its centered name, from under the box's border to the line's rows.
+        for (y in 1 until headerBottom - 2) assertEquals("the row at $y", 39.6f, luma(10, y), 1f)
+        assertEquals("the row's line, over the fill", 22.6f, (headerBottom - 2 until headerBottom).sumOf { (luma(10, it) - 39.6f).toDouble() }.toFloat(), 2f)
+        for (y in headerBottom until headerBottom + 3) assertEquals("under the row at $y", 28f, luma(10, y), 0.5f)
+        // The line between the first two days, on the row's third row (over the names' glyphs) and under the row.
+        val line = (8 until g.width / 4).filter { luma(it, 3) > 41f }
+        check(line.isNotEmpty() && line.last() - line.first() < 2) { "the day line at $line" }
+        assertEquals("the day line in the row", 22.6f, line.sumOf { (luma(it, 3) - 39.6f).toDouble() }.toFloat(), 2f)
+        assertEquals("the day line under it", 24f, line.sumOf { (luma(it, headerBottom + 2) - 28f).toDouble() }.toFloat(), 2f)
     }
 
     @Test
