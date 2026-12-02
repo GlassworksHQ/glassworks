@@ -1,5 +1,5 @@
 // The device parity run's emulator setup (device.mjs's `prepare`): adbd as root, the app heap, the time zone,
-// animations and automatic time off, the screen's size and density. Run at the start and again after Android
+// animations and automatic time off, Android's full-screen notice confirmed, the screen's size and density. Run at the start and again after Android
 // restarts its system.
 //
 // Touches: only what the `adb` and `shell` it's given touch. device.mjs gives it the one emulator ANDROID_SERIAL names
@@ -82,6 +82,10 @@ export async function prepareEmulator(env, state) {
     log(`device parity: time zone ${deviceTz || '(none)'} -> ${env.tz} (start the emulator with -timezone ${env.tz} to skip this)`);
   }
   for (const cmd of [
+    // ParityActivity hides the bars (immersive sticky), and on an emulator that never confirmed it Android draws its
+    // "Viewing full screen" notice over the top of the first screens, on both sides (ImmersiveModeConfirmation, which
+    // reads this setting and shows nothing once it's `confirmed`). Before the first screen, so no capture shows it.
+    'settings put secure immersive_mode_confirmations confirmed',
     'settings put global window_animation_scale 0', 'settings put global transition_animation_scale 0',
     'settings put global animator_duration_scale 0', 'settings put global auto_time 0', 'settings put global auto_time_zone 0',
     'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',
