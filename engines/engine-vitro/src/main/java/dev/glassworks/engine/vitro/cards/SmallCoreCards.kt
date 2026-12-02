@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -719,8 +720,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // `max-width: 100%; text-align: center`, from the top of its box when the card squeezes it.
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
             // `white-space: pre-line`: a `separator-new-line` part starts a line.
-            maxLines = Int.MAX_VALUE
-            ellipsize = null
+            breakLines()
         }
         col.addView(dateView)
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -767,23 +767,127 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      * center`), where a LinearLayout would squeeze its last child (parity cases s-date-*, #1043).
      */
     private class CssLineText(context: android.content.Context, private val lineHeightPx: Float) : TextView(context) {
+        /** The text as CSS has it, before [breakLines] cuts it into the lines GeckoView draws. */
+        private var source = ""
+        var breaksLines = false
+            private set
+        private var shownBox = Float.NaN
+
+        /** How far a line's baseline sits under its top, as [showLines] set it up. */
+        var above = 0f
+            private set
+
+        /** The text's height as CSS has it, unrounded: its lines at the line height. */
+        fun cssHeight(): Float = if (text.isEmpty()) 0f else lineHeightPx * (layout?.lineCount ?: 1)
+
+        /**
+         * Lays the text out as `white-space: pre-line; overflow: hidden; text-overflow: ellipsis` does in GeckoView
+         * (`.date-text`, hui-date-card.ts): a line breaks at a space where the next word doesn't fit, a word wider than
+         * the box is never broken (Android would split "Thursday," in two), and each line that still runs past the box
+         * ends where GeckoView cuts it, with its own "…" ([GeckoTextCut.keep]). The lines are written out as they are,
+         * and the box is a few px wider than the column ([SLACK]) so Android's own wrapping never meets them.
+         */
+        fun breakLines() {
+            breaksLines = true
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+        }
+
         fun setLineBox(value: String) {
+            source = value
+            shownBox = Float.NaN
+            showLines(listOf(value to false), value)
+        }
+
+        /**
+         * Writes [lines] one to a paragraph (`text` is what they join to). A line that runs past its box (the pair's
+         * second) starts at the box's start whatever `text-align: center` says, as any overflowing line does.
+         */
+        private fun showLines(lines: List<Pair<String, Boolean>>, text: String) {
             // Blink in device pixels: the font's ascent and descent rounded, the half-leading floored over them.
             val fm = paint.fontMetrics
             val ascent = Math.round(-fm.ascent)
             val descent = Math.round(fm.descent)
-            val above = (kotlin.math.floor((lineHeightPx - ascent - descent) / 2f) + ascent)
-            text = android.text.SpannableString(value).apply {
-                if (value.isNotEmpty()) {
-                    setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, value.length, above, lineHeightPx - above)), 0, value.length,
-                        android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-                }
+            above = (kotlin.math.floor((lineHeightPx - ascent - descent) / 2f) + ascent)
+            val sb = android.text.SpannableStringBuilder(text)
+            if (text.isNotEmpty()) {
+                sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, text.length, above, lineHeightPx - above)), 0, text.length,
+                    android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             }
+            var at = 0
+            for ((line, overflows) in lines) {
+                val end = minOf(text.length, at + line.length + 1)
+                if (overflows && end > at) {
+                    sb.setSpan(android.text.style.AlignmentSpan.Standard(android.text.Layout.Alignment.ALIGN_NORMAL), at, end,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    // The box is [SLACK] narrower than the view on each side.
+                    sb.setSpan(android.text.style.LeadingMarginSpan.Standard(SLACK), at, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    // GeckoView draws its "…" as a run of its own, so the letter before it isn't kerned against it; a span
+                    // of no effect makes Android shape it apart too.
+                    if (line.endsWith(GeckoTextCut.ELLIPSIS)) {
+                        sb.setSpan(android.text.style.ScaleXSpan(1f), at + line.length - 1, at + line.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                at = end
+            }
+            this.text = sb
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val fixed = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+            if (breaksLines && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+                val box = (MeasureSpec.getSize(widthMeasureSpec) - 2 * SLACK - compoundPaddingLeft - compoundPaddingRight).coerceAtLeast(0).toFloat()
+                if (box != shownBox) {
+                    shownBox = box
+                    val lines = geckoLines(source, box)
+                    showLines(lines, lines.joinToString("\n") { it.first })
+                }
+            }
             super.onMeasure(widthMeasureSpec, if (fixed) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        }
+
+        /** [value] broken and cut for a [box] px wide box: its lines, each with whether it runs past the box. */
+        private fun geckoLines(value: String, box: Float): List<Pair<String, Boolean>> {
+            // Gecko breaks Thai and CJK text between words and characters without a space; Android keeps doing that here.
+            if (value.any { it.code in 0x0E00..0x0EFF || it.code in 0x2E80..0xFAFF || it.code in 0xFF00..0xFFEF }) return listOf(value to false)
+            val density = resources.displayMetrics.density
+            val au = GeckoTextCut.appUnitsPerDevPx(density)
+            val boxAu = GeckoTextCut.toAppUnits(box, au)
+            val marker = GeckoTextCut.markerWidth(paint, au)
+            val lines = ArrayList<Pair<String, Boolean>>()
+            for (para in value.split('\n')) {
+                // pre-line: runs of white space collapse to one space, and none starts or ends a line.
+                val words = para.split(Regex("[ \t\r\u000c]+")).filter { it.isNotEmpty() }
+                var line = ""
+                for (word in words) {
+                    val next = if (line.isEmpty()) word else "$line $word"
+                    if (line.isNotEmpty() && width(next, au) > boxAu) {
+                        lines += cut(line, boxAu, marker, au)
+                        line = word
+                    } else {
+                        line = next
+                    }
+                }
+                lines += cut(line, boxAu, marker, au)
+            }
+            return lines
+        }
+
+        private fun width(line: String, au: Int): Long = GeckoTextCut.advances(line, paint, au).sumOf { it.toLong() }
+
+        /** [line] as GeckoView draws it in a box [boxAu] app units wide: whole, or cut after [GeckoTextCut.keep] chars with "…". */
+        private fun cut(line: String, boxAu: Long, marker: Int, au: Int): Pair<String, Boolean> {
+            val keep = GeckoTextCut.keep(line, GeckoTextCut.advances(line, paint, au), boxAu, marker)
+            return when {
+                keep == GeckoTextCut.WHOLE || keep >= line.length -> line to false
+                keep == GeckoTextCut.CLIP -> line to true
+                else -> (line.substring(0, keep) + GeckoTextCut.ELLIPSIS) to true
+            }
+        }
+
+        companion object {
+            /** Device px the box is wider than the column on each side, so Android doesn't wrap a line Gecko keeps whole. */
+            const val SLACK = 2
         }
     }
 
@@ -795,25 +899,45 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      */
     private class DateColumn(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
         private var heights = IntArray(0)
+        private var tops: IntArray? = null
+        private var inner = 0
+
+        /** A line-breaking text is a few px wider than the column on each side ([CssLineText.SLACK]). */
+        private fun innerFor(child: View) = if (child is CssLineText && child.breaksLines) inner + 2 * CssLineText.SLACK else inner
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
-            val inner = (w - paddingLeft - paddingRight).coerceAtLeast(0)
+            inner = (w - paddingLeft - paddingRight).coerceAtLeast(0)
             val natural = IntArray(childCount) { i ->
-                getChildAt(i).apply { measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }.measuredHeight
+                getChildAt(i).apply { measure(MeasureSpec.makeMeasureSpec(innerFor(this), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }.measuredHeight
             }
             val gaps = gap * (childCount - 1).coerceAtLeast(0)
             val total = natural.sum() + gaps
             val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else total + paddingTop + paddingBottom
             val space = h - paddingTop - paddingBottom - gaps
+            tops = null
             heights = if (natural.sum() <= space || natural.sum() == 0) natural else {
-                // Shrunk by their share; the rounding remainder goes to the last.
-                val sum = natural.sum().toFloat()
-                val room = space.coerceAtLeast(0)
-                IntArray(natural.size) { i -> (natural[i] * room / sum).toInt() }.also { it[it.lastIndex] += room - it.sum() }
+                // Shrunk by their share of their heights, in fractions of a px as GeckoView lays the flex column out (a 28.8 px
+                // title and 144 px of date at 1.5x shrink to 15.5 and 77.5 device px, not 15 and 78), and each edge rounded
+                // once: a text's baseline on the nearest device px, the box's bottom (its clip) on the nearest one too.
+                val exact = FloatArray(natural.size) { i -> (getChildAt(i) as? CssLineText)?.cssHeight()?.takeIf { it > 0f } ?: natural[i].toFloat() }
+                val sum = exact.sum()
+                val room = space.coerceAtLeast(0).toFloat()
+                val top = IntArray(natural.size)
+                val out = IntArray(natural.size)
+                var y = paddingTop.toFloat()
+                for (i in exact.indices) {
+                    val h = exact[i] * room / sum
+                    val text = getChildAt(i) as? CssLineText
+                    top[i] = if (text != null && text.cssHeight() > 0f) Math.round(y + text.above) - Math.round(text.above) else Math.round(y)
+                    out[i] = (Math.round(y + h) - top[i]).coerceAtLeast(0)
+                    y += h + gap
+                }
+                tops = top
+                out
             }
             for (i in 0 until childCount) {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY))
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(innerFor(getChildAt(i)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY))
             }
             setMeasuredDimension(w, h)
         }
@@ -823,7 +947,9 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             var y = paddingTop + ((b - t - paddingTop - paddingBottom - total) / 2).coerceAtLeast(0)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                c.layout(paddingLeft, y, paddingLeft + c.measuredWidth, y + heights[i])
+                val x = paddingLeft - (c.measuredWidth - inner) / 2
+                val top = tops?.get(i) ?: y
+                c.layout(x, top, x + c.measuredWidth, top + heights[i])
                 y += heights[i] + gap
             }
         }
