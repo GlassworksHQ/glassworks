@@ -66,7 +66,7 @@ describe('Undo, keeping the settings', () => {
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
       locked: true,
-      note: { kind: 'err', title: 'Aqara\'s apps are restored, but Glassworks is still active', sub: expect.stringMatching(/would not turn Glassworks off[\s\S]*"Reset to Aqara factory settings"/) },
+      note: { kind: 'err', title: 'Aqara\'s apps are back on, but Glassworks is still active', sub: expect.stringMatching(/would not turn Glassworks off[\s\S]*"Reset to Aqara factory settings"/) },
     });
     expect(panel.close).toHaveBeenCalledTimes(1); // "Try again" picks the panel afresh
   });
@@ -78,7 +78,7 @@ describe('Undo, keeping the settings', () => {
       : cmd === 'pm uninstall sh.edm.s1kiosk' ? { out: 'Success\n', code: 0 }
       : { out: '', code: 0 }));
     await session.undoContinue();
-    expect(session.store.state.undo).toMatchObject({ appsBack: true, note: { kind: 'ok', sub: expect.stringMatching(/^Glassworks is removed\. Click Continue/) } });
+    expect(session.store.state.undo).toMatchObject({ appsBack: true, note: { kind: 'ok', title: 'Glassworks is removed and Aqara\'s apps are back on', sub: expect.stringMatching(/^Glassworks is removed\.?$/) } });
     expect(panel.close).toHaveBeenCalledTimes(1);
   });
 

@@ -283,13 +283,10 @@ export class Session extends StandardSession {
    * that can't be restored stops here, with nothing on the panel changed, at either depth.
    */
   private async giveBack(picked: Promise<PanelShell>, files: ReadonlyMap<string, Uint8Array>, depth: UndoDepth) {
-    const { keep, factory } = this.d.frame.undo;
+    const { giveBack: words, factory } = this.d.frame.undo;
     const wipes = depth === 'factory' && !!this.d.frame.wayBack?.wipe;
-    // what Continue does next (factory: whatever the clean-up came to)
-    const next = wipes
-      ? 'Click Continue to enter recovery mode, restore the original software, and reset the panel.'
-      : 'Click Continue to enter recovery mode and restore the original software.';
-    const busy = (sub: string) => this.dispatch({ type: 'undo', patch: { note: { kind: 'busy', title: keep.giving, sub } } });
+    // what comes next is on the screen (its two steps): the notes say only how this one went
+    const busy = (sub: string) => this.dispatch({ type: 'undo', patch: { note: { kind: 'busy', title: words.giving, sub } } });
     const pick = `Select ${this.d.frame.asks.connect.pick} in your browser's device list.`;
     busy(depth === 'factory' ? `${pick} If your panel isn't listed or won't start, close the list to continue without it.` : pick);
     /**
@@ -322,15 +319,15 @@ export class Session extends StandardSession {
       // Still on: the apps are back against this backup (locked), but the give-back isn't done. "factory" goes on.
       if (r.app === 'running') {
         if (depth === 'factory') {
-          const after = wipes ? `The factory reset will remove it anyway. ${next}` : next;
-          this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: wipes ? 'ok' : 'err', title: keep.stillOn, sub: `${r.note} ${after}` } } });
+          const after = wipes ? ' The factory reset will remove it.' : '';
+          this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub: `${r.note}${after}` } } });
           return;
         }
         const or = undoDepths(this.d.frame).includes('factory') ? `, or switch to "${factory.title}"` : '';
-        this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: 'err', title: keep.stillOn, sub: `${r.note} Try again${or}.` } } });
+        this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: 'err', title: words.stillOn, sub: `${r.note} Try again${or}.` } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: keep.back, sub: `${r.note} ${next}` } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
     } catch (e) {
       const msg = notPicked(e) ? 'No panel was selected.' : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
@@ -338,8 +335,8 @@ export class Session extends StandardSession {
         // the restore needs no Android: go on without the clean-up, for a backup it can restore (the same check the
         // give-back runs, so a refused backup never sends the panel to recovery mode for nothing)
         if (!started && !(await restorable())) return;
-        const without = wipes ? `The factory reset will remove ${this.d.frame.app} anyway.` : 'Kiln can still restore the original software.';
-        this.dispatch({ type: 'undo', patch: { tried: true, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Continuing to recovery mode', sub: `${sent} ${without} ${next}` } } });
+        const without = wipes ? `The factory reset will remove ${this.d.frame.app} instead.` : 'Kiln can still restore the original software.';
+        this.dispatch({ type: 'undo', patch: { tried: true, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Kiln couldn\'t reach the panel over USB', sub: `${sent} ${without}` } } });
         return;
       }
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Couldn\'t connect to the panel', sub: `${sent} Make sure the panel is powered on and plugged into this computer, then try again.${started ? '' : ' Nothing was changed.'}` } } });

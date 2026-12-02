@@ -71,7 +71,7 @@ describe('a double click starts one action', () => {
     const { session, requestAdb } = setup('undo');
     await act(() => session.undoFromBrowser());
     act(() => session.store.dispatch({ type: 'undo', patch: { depth: 'keep' } }));
-    const give = screen.getByRole('button', { name: s1PlusUi.undo.keep.button });
+    const give = screen.getByRole('button', { name: 'Remove Glassworks' });
     fireEvent.click(give);
     fireEvent.click(give);
     await settle();

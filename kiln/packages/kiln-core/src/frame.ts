@@ -28,10 +28,15 @@ export interface FrameWords {
   felPick: string;
   drivers: { win: string; linux: string };
   help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string };
-  /** Undo's two depths (UndoDepth). `keep` gives the device back to its own apps over adb first. */
+  /**
+   * Undo's two depths (UndoDepth), and `giveBack`, its first step at either depth: the device back on its own apps over
+   * adb. `step`: that step as Undo lists it; `giving`: while it runs; `back`: when it's done; `stillOn`: when the apps
+   * are back but the app is still on.
+   */
   undo: {
     factory: { title: string; detail: string; restored: string };
-    keep: { title: string; detail: string; button: string; giving: string; back: string; stillOn: string; restored: string };
+    keep: { title: string; detail: string; restored: string };
+    giveBack: { step: string; giving: string; back: string; stillOn: string };
   };
   /** Done's Silent updates block, by the state `updates` reads. */
   silent: Record<string, SilentWords>;
@@ -175,7 +180,8 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   need(o.drivers, 'drivers.', ['win', 'linux']);
   need(o.help, 'help.', ['recovery', 'undo', 'undoCli', 'drivers', 'learn']);
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
-  need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'button', 'giving', 'back', 'stillOn', 'restored']);
+  need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
+  need(o.undo?.giveBack, 'undo.giveBack.', ['step', 'giving', 'back', 'stillOn']);
   for (const k of silent) if (!o.silent?.[k]) throw new Error(`installer.json words.silent.${k}: missing`);
   for (const [k, s] of Object.entries(o.silent ?? {})) {
     need(s, `silent.${k}.`, ['word', 'line']);

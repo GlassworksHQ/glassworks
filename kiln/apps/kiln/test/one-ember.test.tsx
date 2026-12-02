@@ -45,7 +45,7 @@ describe('one ember action per screen', () => {
     ['home-assistant-signed-in', 'Continue'], // signed in with custom dashboards: Continue saves the pick and moves on
     ['radio', 'Finish'],
     ['radio-next', 'Finish'],
-    ['undo', 'Restore Aqara\'s apps'], // keep your settings, the S1's first depth (installer.json wayBack.depths)
+    ['undo', 'Remove Glassworks'], // Undo's first step, at either depth
     ['undo-connect', 'Connect'],
     ['error', 'Try again'],
     ['error-written', 'Undo with your backup'],

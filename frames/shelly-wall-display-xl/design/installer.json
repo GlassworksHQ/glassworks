@@ -81,11 +81,13 @@
       "keep": {
         "title": "Keep your settings",
         "detail": "Restores Shelly's original software and launcher while keeping your Wi-Fi and panel settings.",
-        "button": "Restore Shelly's launcher",
-        "giving": "Restoring Shelly's launcher",
-        "back": "Shelly's launcher is restored",
-        "stillOn": "Shelly's launcher is restored, but Glassworks is still active",
         "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
+      },
+      "giveBack": {
+        "step": "Remove Glassworks and turn Shelly's launcher back on",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and Shelly's launcher is back on",
+        "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
       }
     },
     "silent": {

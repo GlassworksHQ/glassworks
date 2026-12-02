@@ -357,37 +357,71 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
   );
 }
 
-/** 8 · Undo: how far back, as the frame's choices (installer.json `wayBack.depths`), its first picked. It asks for a file only if this browser has no backup. */
+/**
+ * 8 · Undo, in two steps it lists: the device back on its own apps over adb (`undo.giveBack`), then the restore in
+ * recovery mode. First the frame's choices (installer.json `wayBack.depths`, its first picked) and the backup; once the
+ * first step is behind it, a checkpoint: the choice made, the backup it was checked against, and what Continue does.
+ * It asks for a file only if this browser has no backup.
+ */
 export function Undo({ s, session, frame }: P) {
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
+  const [changing, setChanging] = useState(false);
   const depth = undoDepth(u, frame);
-  const keep = depth === 'keep';
+  const words = frame.undo.giveBack;
+  const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
+  const past = undoGivenBack(u, frame); // the first step is behind it: Continue restores
+  const giving = u.note?.kind === 'busy';
+  // the first step ran and stopped short (the app still on): its row says so, with what to do
+  const stopped = !past && !giving && !!u.tried && u.note?.kind === 'err';
+  const restore = wipes ? 'Restore the original software and erase the panel' : 'Restore the original software';
+  const first = past
+    ? (u.appsBack ? words.back : u.note?.title ?? words.step)
+    : stopped ? u.note!.title : giving ? words.giving : words.step;
+  const rows: ProgressRow[] = [
+    { id: 'give', label: first, state: past ? (u.appsBack ? 'done' : 'skip') : stopped ? 'bad' : giving ? 'now' : 'next', ...((giving || stopped || (past && !u.appsBack)) && u.note ? { note: u.note.sub } : {}) },
+    { id: 'restore', label: restore, state: 'next' },
+  ];
+  // after the first step the note is only worth showing when it says something the list doesn't
+  const note = u.note && !past && !giving && !stopped ? u.note : undefined;
+  const choices = (
+    <RadioGroup.Root className="list" value={depth} onValueChange={(v) => { setChanging(false); session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth, note: undefined } }); }} aria-label="Restore option">
+      {undoDepths(frame).map((d) => (
+        <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
+  );
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Restore original software</h2>
-      <p className="lede">Choose how you want to restore the panel. Kiln restores from your backup and verifies every part.</p>
-      <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth, note: undefined } })} aria-label="Restore option">
-        {undoDepths(frame).map((d) => (
-          <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
-        ))}
-      </RadioGroup.Root>
-      {u.note && <p className={`status ${u.note.kind === 'err' ? 'err' : u.note.kind === 'ok' ? 'ok' : 'work'}`} role="status"><b style={{ fontWeight: 500 }}>{u.note.title}</b> {u.note.sub}{u.note.link && <> <a className="link" href={u.note.link.href} target="_blank" rel="noopener">{u.note.link.text}</a></>}</p>}
+      <h2 id="h">{!past ? 'Restore original software' : u.appsBack ? `${frame.app} is removed` : 'Ready to restore'}</h2>
+      <p className="lede">{!past
+        ? 'Choose how to restore the panel. Kiln does it in two steps and verifies every part.'
+        : `Next, the panel restarts in recovery mode and Kiln puts the original software back from your backup${wipes ? ', then the panel erases itself' : ''}.`}</p>
+      {!past || changing ? choices : (
+        <div className="well">
+          <span className="grow"><span>{frame.undo[depth].title}</span><span className="small">{frame.undo[depth].detail}</span></span>
+          {undoDepths(frame).length > 1 && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => setChanging(true)}>Change</button>}
+        </div>
+      )}
+      <Progress rows={rows} label="Undo" live={false} />
+      {note && <p className={`status ${note.kind === 'err' ? 'err' : note.kind === 'ok' ? 'ok' : 'work'}`} role="status"><b style={{ fontWeight: 500 }}>{note.title}</b> {note.sub}{note.link && <> <a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}</p>}
+      {giving && <p className="visually-hidden" role="status">{words.giving}. {u.note?.sub}</p>}
       {u.source === 'browser' && u.inBrowser && (
         <div className="well">
-          <span className="grow"><span>Backup saved in this browser</span><span className="small">{u.inBrowser}</span></span>
+          <span className="grow"><span>{u.locked ? 'Kiln will restore this backup' : 'Backup saved in this browser'}</span><span className="small">{u.inBrowser}</span></span>
           <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>Download backup</button>
         </div>
       )}
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
-      {u.source !== 'browser' && <p className="small">{u.file ?? 'No backup is saved in this browser yet. Choose a backup .zip file to continue.'}</p>}
+      {u.source !== 'browser' && <p className="small">{u.file ? (u.locked ? `Kiln will restore this backup: ${u.file}` : u.file) : 'No backup is saved in this browser yet. Choose a backup .zip file to continue.'}</p>}
       <Foot back={{ href: '/' }} busy={!!s.busy}>
-        <span className="links">
-          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || u.locked || !!s.busy} onClick={() => void session.undoFromBrowser()}>Use browser backup</button>}
-          <button type="button" className="btn ghost" disabled={u.checking || u.locked || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? 'Choose another file' : 'Choose a backup file'}</button>
-        </span>
+        {/* the panel was changed against this backup: no other may be picked now */}
+        {u.locked ? <span /> : <span className="links">
+          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => void session.undoFromBrowser()}>Use browser backup</button>}
+          <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? 'Choose another file' : 'Choose a backup file'}</button>
+        </span>}
         <button type="button" className="btn ember" disabled={!u.ready || !!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>
-          {keep && !undoGivenBack(u, frame) ? frame.undo.keep.button : 'Continue'}
+          {stopped ? 'Try again' : !past ? `Remove ${frame.app}` : wipes ? 'Restore and erase' : 'Restore original software'}
         </button>
       </Foot>
       <p className="small">Prefer the command line? <code>{frame.help.undoCli}</code></p>

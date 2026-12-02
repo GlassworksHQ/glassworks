@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The Undo screen's backup links: off while a file is checked, off once the apps were given back
-// against the chosen backup, and an unreadable browser backup is said on the screen.
+// The Undo screen: its two steps, the backup links (off while a file is checked, gone once the apps were given back
+// against the chosen backup), the checkpoint after the first step, and an unreadable browser backup said on the screen.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -51,15 +51,52 @@ describe('the Undo screen', () => {
     s.close();
   });
 
-  it('keeps the backup once the apps are back: the give-back was checked against it', async () => {
+  it('lists its two steps, and starts with the first', async () => {
+    const s = await undo('undo');
+    expect(screen.getByText(s1PlusUi.undo.giveBack.step)).toBeTruthy();
+    expect(screen.getByText('Restore the original software')).toBeTruthy();
+    expect(link(/^Remove Glassworks$/).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: /Reset to Aqara factory settings/ }));
+    expect(screen.getByText('Restore the original software and erase the panel')).toBeTruthy();
+    s.close();
+  });
+
+  it('once the apps are back, is a checkpoint: the choice made, the backup it was checked against, and what comes next', async () => {
     const s = await undo('undo-apps-back');
-    expect(screen.getByText('Aqara\'s apps are restored')).toBeTruthy();
-    expect(link(/Choose a backup file/).disabled).toBe(true);
-    expect(link(/^Continue$/).disabled).toBe(false);
-    fireEvent.click(screen.getByRole('radio', { name: /Reset to Aqara factory settings/ })); // a depth change doesn't unlock it
-    expect(s.store.state.undo.appsBack).toBe(true); // and the apps are still back: either depth goes on to recovery mode
-    expect(link(/^Continue$/).disabled).toBe(false);
-    expect(link(/Choose a backup file/).disabled).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Glassworks is removed' })).toBeTruthy();
+    expect(screen.getByText(s1PlusUi.undo.giveBack.back)).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull(); // the choice, as made
+    expect(screen.getByText('Kiln will restore this backup')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Choose a backup file/ })).toBeNull(); // the panel was changed against this one
+    expect(link(/^Restore original software$/).disabled).toBe(false);
+    fireEvent.click(link(/^Change$/));
+    fireEvent.click(screen.getByRole('radio', { name: /Reset to Aqara factory settings/ }));
+    expect(s.store.state.undo.appsBack).toBe(true); // the apps are still back: either choice goes on to recovery mode
+    expect(link(/^Restore and erase$/).disabled).toBe(false);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Choose a backup file/ })).toBeNull();
+    s.close();
+  });
+
+  it('a first step that stopped short says so on its row, and offers to try again', async () => {
+    const s = await undo('undo-still-on');
+    const row = screen.getByText(s1PlusUi.undo.giveBack.stillOn).closest('li')!;
+    expect(row.className).toContain('bad');
+    expect(row.textContent).toMatch(/Stopped/);
+    expect(row.textContent).toMatch(/would not turn Glassworks off/);
+    expect(link(/^Try again$/).disabled).toBe(false);
+    s.close();
+  });
+
+  it('a factory reset with no panel picked skips the first step, says why, and goes on', async () => {
+    const s = await undo('undo-reset-no-usb');
+    expect(screen.getByRole('heading', { name: 'Ready to restore' })).toBeTruthy();
+    const row = screen.getByText('Kiln couldn\'t reach the panel over USB').closest('li')!;
+    expect(row.className).toContain('skip');
+    expect(row.textContent).toMatch(/Skipped/);
+    expect(row.textContent).toMatch(/The factory reset will remove Glassworks instead/);
+    expect(screen.getByText('Step 2 of 2')).toBeTruthy();
+    expect(link(/^Restore and erase$/).disabled).toBe(false);
     s.close();
   });
 
@@ -76,7 +113,7 @@ describe('the Undo screen', () => {
     expect(screen.getByText('Couldn\'t open the browser backup')).toBeTruthy();
     expect(screen.queryByText(/No backup is saved in this browser/)).toBeNull();
     expect(link(/Choose a backup file/).disabled).toBe(false);
-    expect(link(/^Restore Aqara's apps$/).disabled).toBe(true);
+    expect(link(/^Remove Glassworks$/).disabled).toBe(true);
     s.close();
   });
 
@@ -86,7 +123,8 @@ describe('the Undo screen', () => {
     expect(radios.map((r) => r.textContent)).toEqual([expect.stringMatching(/^Keep your settings/), expect.stringMatching(/^Reset to Aqara factory settings/)]);
     expect(radios[0]!.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(radios[1]!);
-    expect(link(/^Continue$/)).toBeTruthy();
+    expect(radios[1]!.getAttribute('aria-checked')).toBe('true');
+    expect(link(/^Remove Glassworks$/)).toBeTruthy(); // the first step at either depth
     s.close();
   });
 });

@@ -466,7 +466,7 @@ details > summary, .disclose { cursor: pointer; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .pbody { display: grid; gap: 3px; min-width: 0; padding-top: 2px; }
 .plabel { overflow-wrap: anywhere; }
-.prow.done .plabel { color: var(--muted); }
+.prow.done .plabel, .prow.skip .plabel { color: var(--muted); }
 .prow.next .plabel { color: var(--muted); }
 .prow.now .plabel, .prow.turn .plabel { color: var(--fg); font-weight: 500; }
 .prow.bad .plabel { color: var(--problem-ink); font-weight: 500; }

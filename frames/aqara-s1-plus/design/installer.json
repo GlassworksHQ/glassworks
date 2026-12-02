@@ -80,11 +80,13 @@
       "keep": {
         "title": "Keep your settings",
         "detail": "Restores Aqara's original software and apps while keeping your Wi-Fi and panel settings.",
-        "button": "Restore Aqara's apps",
-        "giving": "Restoring Aqara's apps",
-        "back": "Aqara's apps are restored",
-        "stillOn": "Aqara's apps are restored, but Glassworks is still active",
         "restored": "Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings."
+      },
+      "giveBack": {
+        "step": "Remove Glassworks and turn Aqara's apps back on",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and Aqara's apps are back on",
+        "stillOn": "Aqara's apps are back on, but Glassworks is still active"
       }
     },
     "silent": {
