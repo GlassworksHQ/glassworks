@@ -144,10 +144,11 @@ class DeviceParityRun {
         http("POST", "$control/begin", JSONObject().put("batch", id).put("engine", engine).toString().toByteArray())
         val t0 = SystemClock.elapsedRealtime()
         // The screen's held clock (`now`, epoch ms, or 0: lib/batches.mjs heldClock): both sides read the fake's instant,
-        // which /begin above made the fake name for this screen. HA's page and Vitro's island pages hold their `Date`
-        // there before their first script (the parity extension's holdClock asks the fake), and Vitro's own cards read
-        // VitroClock. Their times then print the same text on every draw (a clock's seconds, a timer's time left, a
-        // playing media player's position), which a moving clock never gave two captures. Set (or cleared) for each
+        // which /begin above made the fake name for this screen. HA's page holds its `Date` there before its first
+        // script (the parity extension's holdClock asks the fake), and Vitro's own cards read VitroClock, as do its
+        // island pages (WebIslandCardView.heldClockScript writes the instant into each, with no request). Their times
+        // then print the same text on every draw (a clock's seconds, a timer's time left, a playing media player's
+        // position), which a moving clock never gave two captures. Set (or cleared) for each
         // Vitro screen, so no screen inherits the one before; the emulator's own clock is untouched and still pinned to
         // the instant every 20 s (device.mjs).
         val frozenAt = batch.optLong("now", 0L)

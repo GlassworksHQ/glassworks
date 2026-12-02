@@ -173,11 +173,15 @@ test('with no instant for the screen, a bad one, or no fake to ask, the clock is
   }
 });
 
-test("an island page (Vitro's own server, no query) asks through its capability path and holds the same instant", () => {
+test("an island page (Vitro's own server, no query) asks for no instant: Vitro writes it into the page", () => {
+  // A synchronous request through the island server waited behind every card script the screen's island pages had
+  // preloaded from it, and held each page at its first line for seconds (CI's b120: its two wide Mushroom lock islands
+  // drew no icons). The instant is in the page already (WebIslandCardView.heldClockScript, IslandHeldClockTest).
   const { context, asked, injected } = boot({ held: AT, pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123' });
-  assert.deepEqual(asked, [{ method: 'GET', url: '/0123456789abcdef0123456789abcdef/api/vitro-parity/held', sync: true }]);
-  assert.ok(inInstant(runInContext('Date.now()', context)));
-  assert.ok(inInstant(runInContext('new Date().getTime()', context)));
+  assert.deepEqual(asked, []);
+  assert.ok(!injected.some((src) => /vitro-parity\/held/.test(src)));
+  // The page's own Date is left as the page has it.
+  assert.equal(runInContext('Date', context), Date);
   // And it holds its animations still before every frame, as the capture's probe does on HA's page.
   assert.ok(injected.some((src) => /iterations === Infinity/.test(src) && /requestAnimationFrame/.test(src)));
 });

@@ -12,8 +12,8 @@
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 //   - has card-mod style a card made before card-mod arrived (below);
 //   - has a media control card that kept a measure from before its section was laid out measure again (below);
-//   - holds the page's wall clock (`Date`) at the instant the fake names for the screen, before any of the page's own
-//     code runs, on HA's page and in Vitro's island pages alike (holdClock, below);
+//   - holds HA's page's wall clock (`Date`) at the instant the fake names for the screen, before any of the page's own
+//     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
 //   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
@@ -24,8 +24,11 @@
 (() => {
   // The fake Home Assistant only (the manifest's pattern can't name an address and leave the port open).
   if (window.top !== window || location.hostname !== "127.0.0.1") return;
-  // The screen's clock, first: HA's page and an island page both read `Date` as they start (holdClock, below).
-  inject(holdClock());
+  // The screen's clock, first: HA's page reads `Date` as it starts (holdClock, below). Not in a Vitro island's page:
+  // Vitro writes the same instant into it (WebIslandCardView.heldClockScript, from VitroClock), with no request. The
+  // synchronous one held every island page of a screen at its first line behind the card scripts it had already asked
+  // the island server for (about 100 on CI's `b120`), for seconds.
+  if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, again before every frame it paints (an animation a card starts again
   // never moves on screen), as the run's web probe does on HA's page before each capture (`freeze` in
@@ -240,10 +243,11 @@
    * shows a running clock holds still between two captures. Vitro's own cards read the same instant from VitroClock
    * (DeviceParityRun sets it from the screen's `now`).
    *
-   * One request, synchronous, so the clock is held before the page's first script, wherever the page is: HA's page asks
-   * the fake on its own origin, and a Vitro island's page asks through Vitro's island proxy under its capability path
-   * (it has no other address of the fake, and the extension's storage never reached an island page). No answer, or none
-   * for the screen: the clock is the emulator's own (device.mjs pins it to the same instant every 20 s).
+   * One request, synchronous, so the clock is held before the page's first script: HA's page asks the fake on its own
+   * origin. No answer, or none for the screen: the clock is the emulator's own (device.mjs pins it to the same instant
+   * every 20 s). Vitro's island pages never ask: Vitro writes the instant into them (WebIslandCardView.heldClockScript,
+   * the same clock). Asked through the island server, the request reached it only after the card scripts every island
+   * page of the screen had preloaded from it, and each island page stood at its first line until it came back: 2.4 s on CI's `b120`, up to 10 s on a 12-island screen.
    *
    * Held, but never two reads at one millisecond: each read of the clock is 1 ms after the one before it, up to 999 ms
    * past the instant (a page reads it a few hundred times in all), so the second, the minute and every text printed
@@ -261,9 +265,8 @@
     return `(() => {
     let at = 0;
     try {
-      const cap = location.pathname.includes('/__vitro/island/') ? location.pathname.split('/__vitro/island/')[0] : '';
       const x = new XMLHttpRequest();
-      x.open('GET', cap + '/api/vitro-parity/held', false);
+      x.open('GET', '/api/vitro-parity/held', false);
       x.send();
       if (x.status === 200) at = Number(JSON.parse(x.responseText).now) || 0;
     } catch (e) { /* not the run's fake */ }
