@@ -4017,3 +4017,173 @@ for the clock, thermostat and humidifier cases.
 side by side, 522 px apart at w324). The dumps are `vitro-parity-<n>/build/vitro-parity-device/b<nnn>/{web,vitro}.json`,
 with `batch.json` mapping each section to its case and width. The centroids came from a scratch script that splits the
 current temperature's line into blobs by empty columns and weighs each pixel by its luma over the card's.
+
+## The clock's date and AM/PM rows: a column that left out its date, and rows in whole px (#1347, 2026-12-02)
+
+### Question
+
+Batch 6's device run (46932897871, at 6335496c3) still failed five clock cases: `clock` (w150), `clock-date` (all
+four widths), `locale-fr-clock` (all four), `s-clock-border-true` and `s-clock-clock_size-medium` (w150). The section
+above (`edu/vitro-few-cases`, on top of that run's commit) fixed where the parts start across. It left the AM's row: a
+px low in `s-clock-border-true`, 0.8 px high in `s-clock-clock_size-medium`. Another lane had seen `clock-date` drawn
+about 20 CSS px lower than HA's at w498 on a branch built from near-close-3. What holds each case, and does the dated
+clock drop show on batch 6's run?
+
+### What the run says
+
+From the shard reports (**verified**, the artifacts):
+
+| Case | Width | Reasons |
+|---|---|---|
+| `clock` | w150 | region Δ0.18, width +6.0% ("08") |
+| `clock-date` | w324, w498, w672 | region Δ0.44 to 0.47, width +8.2% ("10") |
+| `clock-date` | w150 | unsettled: region, width +4.8%, the marquee's text ("hursday No" against "Thursday November 12") |
+| `locale-fr-clock` | w324, w672 | ink 100%, region Δ0.45, width +6.0% ("08") |
+| `locale-fr-clock` | w498 | region Δ0.44, width +5.0% |
+| `locale-fr-clock` | w150 | unsettled: region, the marquee's text |
+| `s-clock-border-true` | w150 | ink 17.5% |
+| `s-clock-clock_size-medium` | w150 | ink 27.7% |
+
+### How we got here: the dated clock
+
+The strips show it at once: in `clock-date` and `locale-fr-clock`, Vitro's whole clock sits lower than HA's. The ink
+rows of the w324 strips (strip px, the digits' band and the date's):
+
+| | HA | Vitro |
+|---|---|---|
+| `clock` (no date) | digits 99–168 | digits 99–168 |
+| `clock-date` | digits 75–144, date 163–197 | digits 99–168, date 188–222 |
+
+Vitro's dated clock has its digits exactly where the clock without a date has them, and the date hangs under them:
+24 to 25 device px (16 CSS px) under HA's. The dumps say the same at every width, w498 included (device px from the
+card's top; HA's boxes are line boxes and text boxes, Vitro's the views'):
+
+| `clock-date` | HA | Vitro |
+|---|---|---|
+| "10" | line box 27.30, 76.80 high | view at 33 (the no-date clock's) |
+| "AM" | line box 71.70, 32.40 high | view at 90 |
+| "Thursday November 12" | text box 111.40, 43 high | view at 136 |
+
+So the other lane's 20 px drop is on batch 6 too, at w324, w498 and w672 alike. The cause is batch 6's own fix for
+`w150/clock` (#1347): `FlexColumn.layoutInFractions` lays the column out unrounded and puts "the digits line, the last
+item" where GeckoView draws its baseline. It took the last item's height to be the digits' 76.8 px line. With a date,
+the last item is the clock and its date together, so the date's 50 px never entered the centering: the time stayed
+where the dateless clock has it, and the date went under it, near the card's bottom edge. The `width` failures are the
+same drop. The width gate measures each run's ink inside its own box, and Vitro's "10" box (33 to 147) reached into
+the misplaced date's ascenders ("Th", "jeu" and "12"). The ink and region failures are the drop, too.
+
+What HA's column is, then, to the hundredth of a px. HA's markup is `.clock-container` (the grid), then
+`.date-container { margin-top: var(--ha-space-1) }` with `.date { line-height: 1.1 }` around an `ha-marquee-text` per
+line. The marquee's styles (frontend 20261125.1):
+
+```css
+:host { width: 100%; display: block; overflow: hidden }
+.marquee-container { white-space: nowrap; width: 100%; overflow: hidden }
+.marquee-text { vertical-align: middle; font-size: 1em; display: inline-block }
+```
+
+The date line isn't the 39.6 px of its `line-height`, and it isn't the text's 43 px either. The inline-block holds
+one 39.6 px line. `vertical-align: middle` puts its middle half the parent's x-height over the baseline, and GeckoView
+rounds that x-height to a device px (Roboto's 1082 of 2048 at 36 px is 19.02, taken as 19, as for the thermostat's
+thermometer above). The line's strut, 24 px Roboto with its ascent and descent rounded out to 34 and 9 device px,
+reaches 34 + (39.6 − 43) / 2 = 32.3 over the baseline and 7.3 under it. The block reaches 9.5 + 19.8 = 29.3 over and
+19.8 − 9.5 = 10.3 under. The line box takes the larger of each: 32.3 + 10.3 = 42.6 px.
+
+The column is then 76.8 + 6 + 42.6 = 125.4 px. Centered in the 132 px `.time-wrapper` under its 24 px padding, it starts
+at 24 + (132 − 125.4) / 2 = 27.30, which is HA's "10" line box exactly. The date line starts at 27.30 + 76.8 + 6 = 110.1.
+Its text's baseline is 32.3 − 29.3 + 32.3 = 35.3 under that, at 145.4, and the text box starts 34 over the
+baseline, at 111.40: HA's dump again, to the hundredth (**verified** against the dump; the rule is **read** from the
+styles above and GeckoView's line layout).
+
+Across, the date is centered on GeckoView's width: 372.22 px in 438, from 56.88. Vitro's whole-px width and floored half
+put it at 56.
+
+### How we got here: AM/PM
+
+HA's dumps give each part's line box, so where GeckoView draws each baseline follows from the line-box rule the
+digits already use (`CssLineBoxSpan.geckoAbove`): the face's ascent and descent rounded out to device px, half the
+leading unrounded, the baseline on the nearest device px (a half up). AM/PM is `line-height: 0.9` at the bottom of the
+grid, since the seconds' row is empty:
+
+| Case | HA's digits: line top → baseline | HA's AM: line top → baseline | Vitro's AM |
+|---|---|---|---|
+| small (`s-clock-border-true`) | 27.60 + 26.9 = 54.5 → 55 | 42.90 + 11.75 = 54.65 → 55 | 56 |
+| medium | 61.20 + 53.3 = 114.5 → 115 | 97.20 + 19.3 = 116.5 → 117 | 116 |
+| large | 51.60 + 71.4 = 123.0 → 123 | 96.00 + 28.7 = 124.7 → 125 | 124 |
+| large with a date (`clock-date`) | 27.30 + 71.4 = 98.7 → 99 | 71.70 + 28.7 = 100.4 → 100 | |
+
+Vitro's column (above) put the digits on GeckoView's row. Its grid didn't do the same for AM/PM. The grid's rows were
+whole px (the digits' 28.8 px line taken as 29, AM's 13.5 as 14), and AM's view put its baseline where Blink's
+whole-CSS-px split does (`CssLineBoxSpan.above`). That is 26 under the digits' top and 12 under AM's in the small clock,
+where GeckoView has 26.9 and 11.75. So the small clock's AM came out a px under its digits' baseline, where HA has both
+on one row, and the medium and large ones a px over HA's. The strips agree at w324, where the gates pass (ink rows of
+the AM column, strip px): small, HA 90–99 and Vitro 91–100; medium, 145–161 and 144–160; large, 145–169 and 144–168, with
+the digits on the same rows on both sides. That is the device's "a px low" and "0.8 px high" from the section above
+(**verified** against the strips and the dumps).
+
+### The fix
+
+- `ClockCard.kt`, `DigitalBlock` (new): `hui-clock-card-digital` as one view, with the clock container and, when the
+  card shows a date, the date container's margin and its lines. It reports its height as GeckoView lays it out
+  (`geckoHeight`). Given the fraction of a px its top falls on, it stacks its parts unrounded, the way GeckoView does.
+- `ClockCard.kt`, `FlexColumn.layoutInFractions`: centers the whole clock with its date at that height, and hands the
+  block its fraction, where it used to center the digits' line alone.
+- `ClockCard.kt`, `ClockParts`: the rows in GeckoView's line boxes (`GeckoLine`), each part's baseline on the device px
+  GeckoView draws it on (`geckoSnap`, in app units, so a float's 114.49999 is the 114.5 it stands for).
+- `ClockCard.kt`, `DateLine`: GeckoView's line box for the marquee's middle-aligned inline-block (`geckoHeight`), the
+  text's baseline snapped, the clip at that box, and a line that fits centered at GeckoView's width.
+
+A clock whose digits' `line-height` is `normal` (card-mod) keeps the whole-px layout it had.
+
+### Tests
+
+`ClockGeckoLayoutTest`, against the run's dumps, in Robolectric at 1.5x:
+
+| Test | What it checks | Before the fix |
+|---|---|---|
+| `aSmallClocksAmPmSitsOnTheDigitsBaselineAsInGeckoView` | w150, `border: true`: "10" and "AM" baselines on 55 | AM on 56 |
+| `aMediumClocksAmPmSitsTwoPxUnderItsDigitsAsInGeckoView` | w150, medium: 115 and 117 | AM on 116 |
+| `aLargeClocksAmPmSitsTwoPxUnderItsDigitsAsInGeckoView` | w324, large: 123 and 125 | AM on 124 |
+| `aClockWithADateCentersTheTimeAndTheDateTogetherAsInGeckoView` | `clock-date` at w324: 99, 100 and 145, the date from 56.88 across | "10" on 123 |
+
+The three tests of the section above, which check where the parts start across, still pass. So do the tests the clock
+appears in: `NearClosedDeviceParityTest` (the digits' baseline on HA's row), `NearClosedParityTest`,
+`GeckoLayoutParityTest`, `VitroClockTest`, `OutlineClipSdkTest`, `VisualParityWave2Test`, `MarkdownEngineTest`,
+`ScrollPathTest`, `MasonrySlicesTest`, `IslandHeldClockTest`, and `VitroParityHarnessTest` on every `*clock*` case.
+
+The host harness compares against HA's page in desktop Chromium, not GeckoView, but the drop shows there as well.
+Its numbers before and after, on the S1 frame (share of pixels off, tolerant; region Δ):
+
+| Case | Before | After |
+|---|---|---|
+| `clock-date` | 21.3%, 0.44 | 4.9%, 0.14 |
+| `locale-fr-clock` | 19.1%, 0.48 | 5.1%, 0.11 |
+| `s-clock-border-true` | 0.58%, 0.011 | 0.59%, 0.011 |
+| `s-clock-clock_size-medium` | 0.41%, 0.011 | 0.42%, 0.011 |
+| `s-clock-clock_size-large` | 0.70%, 0.015 | 0.79%, 0.015 |
+| `clock` | 0.65%, 0.015 | 0.65%, 0.015 |
+
+The sweep cases move by a hundredth of a point because Chromium rounds AM's line the Blink way, which Vitro no longer
+follows. They stay far inside their gates.
+
+### What is unconfirmed
+
+- The device run decides whether these cases now pass their gates. Removing their known entries in
+  `device-known.json` (`w324/clock-date`, `w498/clock-date`, `w672/clock-date`, the three `locale-fr-clock`,
+  `w150/s-clock-border-true`, `w150/s-clock-clock_size-medium`) waits for that run.
+- `w150/clock` (region, width on "08"): no date and no AM/PM, so nothing here moves it. Its digits run past the card's
+  right edge, and the part across is the section above's fix (HA's "08" at 128.23 against Vitro's 129). It needs a run
+  with that fix.
+- w150 `clock-date` and `locale-fr-clock` are unsettled on the marquee: both sides scroll a date longer than the card,
+  caught at different points of the scroll. That's the marquee's timing against the capture, not its layout, and
+  nothing here changes it.
+- The date line uses Roboto's x-height. A card-mod font with another x-height would sit the date a fraction off.
+- That GeckoView rounds a baseline at exactly half a px up: the medium clock's digits (114.5) and AM (116.5) land
+  there, and HA's strips put both a row down, as the rule says. Two ties in one case aren't many.
+
+### How to reproduce
+
+`gh run download 46932897871 -p 'vitro-parity-*'` into an empty directory. The `clock-date` boxes are in shard 1's
+`b001/{web,vitro}.json` and the sweep cases' in shard 11's `b047` (each text's `box` with its `slot`; HA's in CSS px,
+times 1.5). The ink rows came from a scratch script that counts, per strip row, the pixels with luma over 120 in a column
+range of each panel (the strips are 3 panels side by side, 526 px apart at w324).

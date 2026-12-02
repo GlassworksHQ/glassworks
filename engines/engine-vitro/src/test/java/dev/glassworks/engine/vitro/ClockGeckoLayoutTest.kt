@@ -82,11 +82,24 @@ class ClockGeckoLayoutTest {
         return x
     }
 
-    private fun startOf(c: ClockCardView, text: String): Float {
+    private fun startOf(c: ClockCardView, text: String): Float = xIn(textView(c, text), c)
+
+    private fun textView(c: ClockCardView, text: String): TextView {
         val views = all(c).filterIsInstance<TextView>()
-        val v = views.firstOrNull { it.text.toString() == text }
+        return views.firstOrNull { it.text.toString() == text }
             ?: throw AssertionError("no \"$text\" in ${views.map { it.text.toString() }}")
-        return xIn(v, c)
+    }
+
+    /** The device row [text]'s baseline is drawn on, from the card's top: its view's top and baseline, and each parent's. */
+    private fun baselineOf(c: ClockCardView, text: String): Float {
+        val v = textView(c, text)
+        var y = v.baseline.toFloat()
+        var p: View = v
+        while (p !== c) {
+            y += p.top + p.translationY
+            p = p.parent as View
+        }
+        return y
     }
 
     @Test
@@ -118,5 +131,65 @@ class ClockGeckoLayoutTest {
         val c = clock("""{"type": "clock", "border": true}""", 324, 56)
         assertEquals("10", 179.78f, startOf(c, "10"), 0.2f)
         assertEquals("AM", 283.13f, startOf(c, "AM"), 0.2f)
+    }
+
+    // Down: where GeckoView draws each part's baseline. HA's dump (run 46932897871, frontend 20261125.1) gives each
+    // run's line box: its top and its `line-height` (0.8 for the digits, 0.9 for AM/PM). GeckoView puts the baseline
+    // under the line's top by the face's ascent rounded out to a device px plus half the leading, unrounded, and draws it
+    // on the nearest device px (CssLineBoxSpan.geckoAbove). Roboto at 1.5x: ascent 1900 and descent 500 of 2048 units.
+
+    @Test
+    fun aSmallClocksAmPmSitsOnTheDigitsBaselineAsInGeckoView() {
+        // w150, border: true. The digits' line (36 px, 28.8 high) starts at 27.60: 27.60 + 34 + (28.8 - 43) / 2 = 54.5,
+        // drawn on 55. AM's (15 px, 13.5 high) at 42.90, the grid's bottom: 42.90 + 14 + (13.5 - 18) / 2 = 54.65, on 55.
+        // Vitro's AM sat a px under its digits (the device's strips: AM's ink a row lower than HA's at w150 and w324).
+        val c = clock("""{"type": "clock", "border": true}""", 150, 56)
+        assertEquals("10", 55f, baselineOf(c, "10"), 0.01f)
+        assertEquals("AM", 55f, baselineOf(c, "AM"), 0.01f)
+    }
+
+    @Test
+    fun aMediumClocksAmPmSitsTwoPxUnderItsDigitsAsInGeckoView() {
+        // w150, clock_size: medium. Digits (72 px, 57.6 high) from 61.20: 61.20 + 67 + (57.6 - 85) / 2 = 114.5, on 115.
+        // AM (24 px, 21.6 high) from 97.20: 97.20 + 23 + (21.6 - 29) / 2 = 116.5, on 117. Vitro's AM was on 116.
+        val c = clock("""{"type": "clock", "clock_size": "medium"}""", 150, 120)
+        assertEquals("10", 115f, baselineOf(c, "10"), 0.01f)
+        assertEquals("AM", 117f, baselineOf(c, "AM"), 0.01f)
+    }
+
+    @Test
+    fun aLargeClocksAmPmSitsTwoPxUnderItsDigitsAsInGeckoView() {
+        // w324, clock_size: large. Digits (96 px, 76.8 high) from 51.60: 51.60 + 90 + (76.8 - 114) / 2 = 123.0. AM (36 px,
+        // 32.4 high) from 96.00: 96.00 + 34 + (32.4 - 43) / 2 = 124.7, on 125. Vitro's AM was on 124 (a row high in the
+        // strips, under the gates).
+        val c = clock("""{"type": "clock", "clock_size": "large"}""", 324, 120)
+        assertEquals("10", 123f, baselineOf(c, "10"), 0.01f)
+        assertEquals("AM", 125f, baselineOf(c, "AM"), 0.01f)
+    }
+
+    @Test
+    fun aClockWithADateCentersTheTimeAndTheDateTogetherAsInGeckoView() {
+        // clock-date at w324: a large 12-hour clock over "Thursday November 12". HA centers the digits' line, the date
+        // container's 4 px margin and the date's line together: the digits' line starts at 27.30, AM's at 71.70 and the
+        // date's text box (its 34 px ascent over the baseline) at 111.40. Vitro centered the digits as if there were no date
+        // and hung the date under them: 24 px lower (the digits at 33 + ..., the date's box at 136).
+        //
+        // The date's line: `.date { line-height: 1.1 }` around `ha-marquee-text`, whose `.marquee-text` is an inline-block
+        // with `vertical-align: middle`. The block is the 39.6 px line; its middle sits half the rounded x-height (19 px)
+        // over the line's baseline, and it reaches past the strut (32.3 over, 7.3 under) below: the line box is
+        // max(32.3, 9.5 + 19.8) + max(7.3, 19.8 - 9.5) = 42.6. The column is 76.8 + 6 + 42.6 = 125.4, centered in 132 under
+        // the 24 px padding: 27.30. Digits 27.30 + 71.4 = 98.7, on 99; AM 71.70 + 28.7 = 100.4, on 100; the date's baseline
+        // 111.40 + 34 = 145.4, on 145.
+        val c = clock(
+            """{"type": "clock", "clock_size": "large", "time_format": "12", "date_format": ["weekday-long", "month-long", "day-numeric"]}""",
+            324, 120,
+        )
+        assertEquals("10", 99f, baselineOf(c, "10"), 0.01f)
+        assertEquals("AM", 100f, baselineOf(c, "AM"), 0.01f)
+        assertEquals("date", 145f, baselineOf(c, "Thursday November 12"), 0.01f)
+        // Across: HA's date starts at 56.88 (372.22 px of text centered in 438), where Vitro's whole-px width and floored
+        // half put it at 56.
+        assertEquals("date x", 56.88f, startOf(c, "Thursday November 12"), 0.2f)
+        assertEquals("10 x", 84.38f, startOf(c, "10"), 0.2f)
     }
 }
