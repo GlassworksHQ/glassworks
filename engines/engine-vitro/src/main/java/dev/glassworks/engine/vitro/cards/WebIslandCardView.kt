@@ -3876,6 +3876,15 @@ function wireResize() {
     scheduleResize();
   };
   scheduleResize();
+  // A web font that arrives after the first report (Inter, which a Glass theme names) changes the widths of the card's
+  // text, so its min-content, though #mount doesn't resize: the panel sized a layout-card's `1fr` column by Roboto's
+  // narrower measure, 7 css px under HA's for Mushroom's lock card ("Front Door Lock": Inter 108 px, Roboto about 100).
+  // `loadingdone` fires for every batch that finishes, and `ready` covers the ones already under way.
+  if (document.fonts) {
+    const fontsMoved = () => { if (resizeNow) resizeNow(true); };
+    if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', fontsMoved);
+    if (document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(fontsMoved);
+  }
 }
 // stack-in-card 0.2.0's style on each card it holds (its _updateChildren and _updateStyle), when this island is one
 // of them (the panel's `stack` in its theme message, null otherwise): inline on the card's ha-card, `box-shadow:

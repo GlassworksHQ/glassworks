@@ -1445,6 +1445,141 @@ Tests (host): `GeckoWrapTest` (the break and cut rules on stand-in advances, `Fl
 sizes), `CoreCardParityTest` (a 150 px date's words cut and aligned, the column's boxes 24–43 and 61–154 at 1.5x, a title
 cut on one line), `BubbleWrapTest` ("Upstairs\nGuest…" at 150 px, the full second line at 324), `devicepage.e2e.test.mjs`
 (the letter-spacing box, with `GW_VITRO_DEVICEPAGE_E2E=1`).
+## Layout card and Sections cases: what the glass theme and a spill left (2026-12-02)
+
+### Question
+
+PR #1416's device run (46832386994, head `ba931998b`) still failed 14 card-widths across nine issues that all sit in a
+layout-card, a Sections view or a Masonry view: #1338 (layout-card), #1343 and #1121 (a tile in a layout-card), #1349,
+#1406, #1404 and #1409 (an island in a layout-card or a Sections card), #1109 (a Sections tile's text weight) and
+#1413 (a whole Masonry view). Most were the `glass` variant. What does the glass theme change, and which of the 14 is a
+Vitro drawing bug, which a measurement, and which a limit of how Vitro draws an island?
+
+### How we got here
+
+The issues' own tables were stale: the layout-combos lane had already fixed most of what they list (a tile's
+min-content in a `1fr` column, a layout-card that paints past its edges). So the run itself was the spec. The shards
+that hold these cases were read from `gh run download 46832386994 -n vitro-parity-<n>` (shards 0, 1, 2, 5, 8, 10 and 11),
+and the cases' rows read out of each `report.md`. What still failed, and the check that failed:
+
+| Case at the width | Fails |
+|---|---|
+| `w324/layout-card`, `w324/s-layout-layout-grid-template-columns-1fr-1fr` | visible text of one tile |
+| `w150/s-layout-layout-padding-4px-0px-4px-0px` | visible text of two tiles |
+| `w324/x-layout-card-tile-plain-glass` | visible text of one tile |
+| `w150/x-layout-card-tile-plain-dark` | weight -46%, width -16% of "Patio Heater" |
+| `w150/x-sections-tile-cardmod-light` | weight -6.1% of "Kitchen Pe…" (limit 6%) |
+| `w150/x-layout-card-island-cardmod-glass`, `-plain-glass`; `w150/x-sections-island-cardmod-dark`, `-glass`, `-light`; `w150/x-sections-island-plain-glass` | ink, shape, region color |
+| `view/d-masonry-home` | shape (SSIM 0.19) |
+
+Every other width of every other case in the list matched. Each case's batch (`build/vitro-parity-device/b<n>/`) holds
+both engines' raw dumps (`web.json`, `vitro.json`) and screenshots, which is where the numbers below come from.
+
+#### 1. Four text cases: the window clipped Vitro's text, not the card
+
+`w324/layout-card`'s web text is "Reading Lamp Reading" and Vitro's "Reading Lam", and the cards look the same. The
+text boxes say why: the grid's second column starts 277 CSS px into a 324 px card (the first tile keeps its whole
+min-content), so that tile's name runs from 1002 to 1149 CSS px, and the canvas is 1080 wide. Vitro's dump
+(`VitroDump.run`) read the visible rect with `View.getGlobalVisibleRect`, which ends at the *window*. The web probe
+(`devicepage.mjs`, "every clipping ancestor up to the card") has no viewport in its clip. The other three cases have
+the same shape: the card's last column of tiles sits at 900 CSS px, and "Patio Heater" ends past 1050 plus its spill.
+Read from `vitro.json` against `web.json` (**verified**, 2026-12-02): every cut text's box ends at or past 1620 device px,
+the canvas's width, and the same tiles at the widths where they end inside it matched.
+
+The cards drew alike, so the fix is in the dump. `SlotClip.visibleRect` walks `ViewGroup.getChildVisibleRect`'s rules level
+by level and stops at the card, as the web probe does: a child's matrix and offset; a group's bounds when its own parent
+clips children (AOSP's rule, which a first draft of the walk got wrong by clipping to the card's padding box even with
+no padding: `CLIP_TO_PADDING_MASK` needs some padding as well); its padding when it clips to padding and has some.
+
+#### 2. `x-layout-card-island-cardmod-glass`: a lock card 7 CSS px narrower than HA's
+
+This case opens its row, so nothing spills over it, and yet its shape fails: the unlock button's icon sits 3 to 5 device px
+left of HA's. Measured across the pill's row in the two screenshots (**verified**): HA's pill runs 225 device px (150
+CSS), Vitro's 215 (143.3), and the layout-card's second tile starts 6.7 CSS px closer (text at 291.3 against 298 in the
+dumps). The dark twin matched. The one thing the glass theme changes for an island is its font, `Google Sans, Product
+Sans, Inter`. The island measures its card's min-content once, with `width: min-content`, and reports it again only when
+`#mount` resizes. Inter loads after that measure, `#mount`'s box doesn't change, and nothing measures again. "Front Door
+Lock" is 108 CSS px in Inter (the dump) and about 100 in Roboto, the fallback, which is the 7 px. The number fits,
+but the order of the load and the measure wasn't observed (**read**; **untested** on a device: it needs the island
+page's log).
+
+The page now measures again on every `loadingdone` of `document.fonts` and when `ready` resolves (`WebIslandCardView`,
+`wireResize`).
+
+#### 3. The islands and tiles a neighbor's spill lies under: left as they are
+
+Five island cases and `x-layout-card-tile-plain-dark`'s weight share a cause that isn't the card. A layout-card whose
+first tile is wider than half the grid paints its second column past its slot (HA does, and Vitro draws that since the
+layout-combos lane). At w150 the second tile lands on the next section. When that section is a native card, Vitro paints
+the two as HA does. When it is an island, HA shows the tile through the island's card (`card_mod: ha-card { background:
+none }`, or the Glass theme's 4.5% white fill) and Vitro doesn't: an island's page paints an opaque color under its
+card (`WebIslandCardView.themeCss`: Gecko gives a page an opaque canvas), so what lies under the island is hidden.
+Read off the strips and the dumps (**verified**):
+
+| Case | The spill HA shows under or in it |
+|---|---|
+| `x-layout-card-tile-plain-dark` | its second tile's "Patio Heater" runs 620 to 700 CSS px, under the island of `x-sections-island-cardmod-dark` (552 to 702): the island hides Vitro's copy of the text, so its weight is 46% under |
+| `x-sections-island-cardmod-dark`, `-light`, `-glass` | the tile of the layout-card on their left, which shows through their transparent card |
+| `x-layout-card-island-plain-glass`, `x-sections-island-plain-glass` | the same tile, seen through the Glass card's fill |
+
+The plain dark and plain light islands match, because their opaque card hides the spill in HA too. Drawing these means an
+island that is transparent where its card is, composited over the native views under it. The note in `themeCss` says a
+GeckoView page can't do that (it is white where transparent), and this lane had no emulator to try it on. **Not fixed**:
+the cases stay in `device-known.json` with their issues.
+
+#### 4. `x-sections-tile-cardmod-light`: 6.1% against a 6% limit, with nothing to see
+
+The tile's "Kitchen Pe…" is overlapped by the previous section's "Patio Heater", which both sides draw. The two screenshots'
+ink in the run's box, summed as contrast over its background, is 786.1 (web) and 788.8 (Vitro), +0.3%, and the text
+boxes sit at the same CSS px in both dumps (781 and 781.3). The profile gate's 6.1% comes from how the overlap splits the
+columns of the ink profile. No gate was touched and nothing changed for it: no one could point at the difference.
+
+#### 5. `d-masonry-home`: the toggle's border, thumb and shadow
+
+The worst SSIM square (0.19) sits at the first toggle, and the strips differ there by more than antialiasing. The strip is
+1:1 device px, so its columns read straight (**verified**, 2026-12-02; the track's top-left corner is column 3, row 158):
+
+| | Gecko (HA's `ha-switch`) | Vitro before |
+|---|---|---|
+| Track border | one solid device px (rows 158 and 187, `(0, 154, 199)`) | 1.5 px: row 158 and half of 159 |
+| Thumb, on | columns 35 to 55, rows 163 to 183, edge pixels solid | 34.5 to 55.5, 162.5 to 183.5: half a pixel into each neighbor |
+| Green channel of the track (46) in the rows under the thumb (184 to 186) | 22, 28, 35 | 20, 25, 68 (the last blended with the border) |
+| The same above it (160 to 162) | 45, 44, 41 | 43, 37, then the thumb's half-covered edge |
+
+Gecko floors a border to whole device px, and snaps a box to the pixel grid once it settles. The thumb's room in the track
+is (30 - 21) / 2 = 4.5 px, which rounds half up to 5 (the web thumb's top is 5 below the track's); its position when on is
+57 - 4.5 - 21 = 31.5 from the left, which rounds to 32 (the web's 35 - 3). The shadow is `--ha-box-shadow-s`, `0 1px 2px` at
+0.4 and `0 1px 3px` at 0.5 of black (dark). Vitro faded each from `R - sigma` to `R + 2 sigma`, centered half a sigma too far
+out, which draws a dark halo above the thumb where a Gaussian's is faint. A disc blurred by a Gaussian of `sigma` has
+alpha `a x Phi((R - d) / sigma)` at distance `d` from its center. With the thumb snapped and the shadow 1 CSS px down that
+gives 21, 28 and 35 under the thumb and 45, 44 and 40 above it, against the strip's 22, 28, 35 and 45, 44, 41 (arithmetic
+in Python with `math.erf`, 2026-12-02).
+
+`HaSwitchView` now draws the border as a filled ring 1 device px wide (a 1 px *stroke* is a hairline to Skia, and left a
+tenth of the border's color in the row inside it: the test's first run read 43 in the row where the model said 35), the
+thumb snapped to whole px when it isn't sliding, and the shadow as a radial gradient with a stop every half sigma. Every
+toggle in the corpus draws through it, so `entities-controls` (`w150`, SSIM 0.08) and the other toggle rows' shape entries
+should follow; **untested** on a device.
+
+### Result
+
+- `SlotClip` (new, in `src/deviceParity`) reads a text's visible rect up to its card, and `VitroDump` uses it. The four
+  layout-card cases' text, which Vitro read cut at the window's edge, is whole
+  (`SlotClipTest`: a spill past the window, a card that clips, a clip below the card, a text outside a clip).
+- An island measures its min-content again when a font finishes loading
+  (`LayoutCardMinContentTest.anIslandMeasuresItsMinContentAgainWhenAFontArrives`).
+- `HaSwitchView`'s border, thumb and shadow match Gecko's pixels
+  (`EntityRowViewTest.theSwitchSitsOnWholePixelsAsGeckoDrawsIt`: the border rows, the thumb's first and last column and
+  row, and the green channel in the three rows above and below it).
+- Not changed: the cases whose island hides a neighbor's spill (3 above) and the 0.1% weight case (4).
+
+### What a device would confirm
+
+- That the island's min-content is reported before Inter loads (the page log), and that the report after `loadingdone`
+  puts `x-layout-card-island-cardmod-glass`'s unlock icon where HA's is.
+- That the switch's new pixels hold at the other widths and in the light theme (the test is dark, at 1.5).
+- That no case's text now reads as *more* than HA's because it lies off the canvas: the web probe has no viewport clip
+  either, so the two should agree.
 
 ## Open questions
 
