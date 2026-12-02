@@ -131,8 +131,8 @@ internal object GeckoTextCut {
     private fun measuring(paint: Paint): TextPaint = TextPaint(paint).apply {
         textSize = freetypeSize(paint.textSize) * MEASURE_SCALE
         // The ligatures stay as the text draws them: off under any letter spacing ([cssFontFeatures]), with or
-        // without the spacing on this copy.
-        fontFeatureSettings = cssFontFeatures(paint.fontFeatureSettings, paint.letterSpacing)
+        // without the spacing on this copy. With none, the text's own settings as they are.
+        if (paint.letterSpacing != 0f) fontFeatureSettings = cssFontFeatures(paint.fontFeatureSettings, paint.letterSpacing)
     }
 
     private const val MEASURE_SCALE = 32f
