@@ -143,8 +143,15 @@ internal object EntityRowControls {
             ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
 
     /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
-    private fun text(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-        (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+    private fun text(
+        ctx: VitroCardContext,
+        cssPx: Float,
+        color: Int,
+        weight: Int = Inter.REGULAR,
+        cut: Boolean = false,
+        view: TextView? = null,
+    ): TextView =
+        (view ?: if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
@@ -163,7 +170,7 @@ internal object EntityRowControls {
      */
     // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
     // nowrap` button.
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, cut = true).apply {
+    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, view = RowButtonLabel(ctx.context)).apply {
         gravity = Gravity.CENTER
         // 12 px in (`size="s"`) inside a transparent 1 px border that GeckoView lays out in whole device px, as the
         // button row's pill does ([SpecialRows.buttonRow]): 19 device px a side at 1.5, not the 20 that 13 px round to
@@ -1160,3 +1167,10 @@ internal object EntityRowControls {
         "none", "last-changed", "last-updated", "last-triggered", "entity-id", "brightness", "position", "tilt-position", "area",
     )
 }
+
+/**
+ * An `ha-button`'s label in an entity row ([EntityRowControls]'s plain buttons): its line is centered in the row, as
+ * the name's is, and the row puts its baseline where GeckoView snaps it from the row's unrounded top (`EntityRowLayout`,
+ * [GeckoSnap]): a script's "Run" in a two-line row (`entities-secondary-info`) was a px high.
+ */
+internal class RowButtonLabel(context: android.content.Context) : GeckoCutText(context)

@@ -37,6 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -56,11 +57,15 @@ class EntityRowViewTest {
 
     @After fun reset() {
         EntityRowView.enabled = true
+        fontFamily = null
         activity.applicationInfo.flags = activity.applicationInfo.flags and ApplicationInfo.FLAG_SUPPORTS_RTL.inv()
     }
 
+    /** The font list the cards are built with: null for the theme's (Roboto here), else a card's own. */
+    private var fontFamily: String? = null
+
     private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
+        context = fontFamily?.let { dev.glassworks.engine.vitro.ui.VitroFontContext(activity, it) } ?: activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += Triple(d, s, data) },
@@ -371,6 +376,27 @@ class EntityRowViewTest {
         val above = listOf(2, 3, 4).map { channel(42, it, 8) }
         for ((i, want) in listOf(22, 28, 35).withIndex()) assertEquals("below the thumb, row ${26 + i}: $below, the column $column", want.toDouble(), below[i].toDouble(), 2.0)
         for ((i, want) in listOf(45, 44, 41).withIndex()) assertEquals("above the thumb, row ${2 + i}: $above", want.toDouble(), above[i].toDouble(), 2.0)
+    }
+
+    @Test
+    fun interRowsAtUnroundedTopsDrawAsTheirViewsDidOnGeckosBaselines() {
+        // The glass theme's Inter: a titled card's rows start at 97.2 device px, then every 72 (a 40 px row and the 8 px
+        // gap), so each is laid out 0.2 px above its unrounded top. GeckoView centers the 22.4 px line in the 40 px row
+        // and snaps the baseline: 1500 app units (37.5 px) into it, at 134.7, 206.7, ..., drawn 38 px under each whole
+        // top, where centering in the whole row drew it at 37. Both forms of the row put it there.
+        fontFamily = "Inter, sans-serif"
+        plainHome()
+        val json = """{"type": "entities", "title": "Home", "entities": ["light.desk", "switch.fan", "sensor.temp", "binary_sensor.door", "sensor.unknown"]}"""
+        assertSamePixels(json)
+        val (card, _) = render(json)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        assertEquals(5, rows.size)
+        // Inter is drawn where Android has the font builder (`Platform.hasFontBuilder`, API 29 up); Android 8 draws the
+        // card in Roboto, whose 40 px rows have their baseline 37.0 px in, on a whole px.
+        val inter = abs(-rows[0].drawnTexts()[0].paint.fontMetrics.ascent / rows[0].drawnTexts()[0].paint.textSize - 1984f / 2048f) < 0.003f
+        for (r in rows) {
+            for (t in r.drawnTexts()) assertEquals("${t.text} in its row", if (inter) 38 else 37, t.top + t.layout.getLineBaseline(0))
+        }
     }
 
     @Test

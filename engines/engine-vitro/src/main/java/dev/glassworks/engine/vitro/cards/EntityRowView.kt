@@ -266,6 +266,28 @@ internal class EntityRowView(
     }
 
     /**
+     * How far the row's unrounded top lies below the whole px it was laid out at, app units, in a card's column
+     * ([placeAt]); null elsewhere.
+     */
+    private var exactAu: Int? = null
+
+    /**
+     * The row is a flex row whose `.info` and state are centered on their 1.6 lines: GeckoView snaps each baseline to
+     * the device px nearest its place from the row's unrounded top ([GeckoSnap.centeredBaseline]), 37.5 px into a
+     * 40 px row in Inter, 37.0 in Roboto. Centered in the rounded row, an Inter row whose top rounds down drew its
+     * text a px high (the device run's `entities-special-rows-theme-primary`: the conditional row's "Porch Lamp", its
+     * row 388.5 px down, its baseline at 426.0 where Vitro drew 425).
+     */
+    override fun placeAt(exactTop: Float, top: Int) {
+        val e = GeckoSnap.au(exactTop, ctx.dp) - top * GeckoSnap.perPx(ctx.dp)
+        if (e == exactAu) return
+        exactAu = e
+        placedFor = -1
+        place(width)
+        invalidate()
+    }
+
+    /**
      * Where the state box ends up and how its text wraps, for a row [w] px wide: `hui-generic-entity-row`'s flex row of
      * the 40 px badge, `.info` (`flex: 1 1 30%` with 24 px of padding, no minimum: it clips its text) and the
      * state's `div` (its text's width to start with, `min-width: auto`: it shrinks, wrapping at its blanks, down to
@@ -357,6 +379,15 @@ internal class EntityRowView(
         nameTop = (h - nameHeight) / 2
         endHeight = switch?.measuredHeight ?: minOf(endHeight(), textCap)
         endTop = (h - endHeight) / 2
+        exactAu?.let { e ->
+            // In a card's column: the name and a one-line state on the baseline Gecko snaps from the row's unrounded
+            // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
+            val box = GeckoSnap.au(fractionalHeight(), ctx.dp)
+            fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, ctx.dp)
+            if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
+            // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
+            if (state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
+        }
         if (!rtl) {
             iconLeft = paddingLeft + iconMarginStart
             nameLeft = iconLeft + iconSize + iconMarginEnd

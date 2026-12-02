@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.FractionalColumn
 import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.data.EntityState
@@ -48,8 +49,8 @@ class EntitiesColumnTest {
 
     @After fun forget() = HaDisplay.reset()
 
-    private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
+    private fun ctx(fontFamily: String? = null) = VitroCardContext(
+        context = fontFamily?.let { dev.glassworks.engine.vitro.ui.VitroFontContext(activity, it) } ?: activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -59,7 +60,25 @@ class EntitiesColumnTest {
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
         store.putLocal(EntityState(id, state, mapOf(*attrs), lastChanged = (NOW - 5 * 60_000) / 1000.0))
 
-    private fun card(json: String) = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+    private fun card(json: String, fontFamily: String? = null) = EntitiesCardView(ctx(fontFamily), LovelaceParser.parseCard(JSONObject(json)))
+
+    /** Where [t]'s baseline is drawn, px under the card's column. */
+    private fun baselineIn(col: View, t: TextView): Int {
+        var y = t.top + t.baseline
+        var p = t.parent as View
+        while (p !== col) { y += p.top; p = p.parent as View }
+        return y
+    }
+
+    /** Where the one-view row's text [label] has its baseline drawn, px under the card's column. */
+    private fun flatBaselineIn(col: View, c: View, label: String): Int {
+        val row = all(c).filterIsInstance<EntityRowView>().first { r -> r.drawnTexts().any { it.text.toString() == label } }
+        val d = row.drawnTexts().first { it.text.toString() == label }
+        var y = row.top + d.top + d.layout.getLineBaseline(0)
+        var p = row.parent as View
+        while (p !== col) { y += p.top; p = p.parent as View }
+        return y
+    }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
@@ -165,9 +184,9 @@ class EntitiesColumnTest {
         // (`entities-special-rows-theme-primary`), each the 16 px of padding (24 device px) and the line box.
         val dp = 1.5f
         val roboto = Paint().apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL); textSize = 14f * dp }
-        assertEquals(36.25f, SpecialRows.haIconLinePx(roboto, dp), 0.02f)
+        assertEquals(36.25f, SpecialRows.haIconLinePx(roboto, dp), 0.001f)
         val inter = Paint().apply { typeface = Inter.typeface(activity, Inter.REGULAR, 14f); textSize = 14f * dp }
-        assertEquals(36.58f, SpecialRows.haIconLinePx(inter, dp), 0.02f)
+        assertEquals(36.575f, SpecialRows.haIconLinePx(inter, dp), 0.001f)
     }
 
     @Test fun aNumbersFieldKeepsItsWidthAndRunsOutOfItsBoxsStartOverTheName() {
@@ -216,6 +235,68 @@ class EntitiesColumnTest {
         // Two lines of 33.6: the row is 67.2 px, laid out at 67, and its column counts the 0.2.
         assertEquals(67.2f, row.fractionalHeight(), 0.01f)
         assertEquals(67, row.height)
+    }
+
+    @Test fun inInterAButtonsLabelAConditionalRowsNameAndTheChipsLieOnTheBaselinesGeckoSnaps() {
+        // `entities-special-rows-theme-primary` (the glass theme's Inter), every width: the web side's texts' boxes are
+        // 25 px (Inter's 20 + 5) from their unrounded baselines, under the card's 1 px border. The icon rows are 2423 app
+        // units (60.575 px), their texts' baselines 1511 units (37.775 px) into them: "Hall Lamp" and its "Run" pill's
+        // label both at 134.975, drawn at 135; "Bed time" and "Go" at 207.55. The conditional entity row is 388.5 - 1 px
+        // down, its name at 425.0; the buttons row 459.5, its chips' labels (18 + 4 px) at 502.5, drawn at 503. Android
+        // centered the pills' labels, the row's name and the chips' labels a px higher (134, 207, 424, 502).
+        put("light.hall_lamp", "on", "friendly_name" to "Hall Lamp")
+        put("light.porch_lamp", "off", "friendly_name" to "Porch Lamp")
+        put("light.stair_lamp", "off", "friendly_name" to "Stair Lamp")
+        val c = card("""{"type": "entities", "title": "Rows", "entities": [{"type": "button", "entity": "light.hall_lamp"},
+            {"type": "call-service", "name": "Bed time", "icon": "mdi:bed", "action": "script.bed_time", "action_name": "Go"},
+            {"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"},
+            {"type": "weblink", "name": "Help", "url": "/config/integrations"},
+            {"type": "conditional", "conditions": [{"condition": "state", "entity": "light.hall_lamp", "state": "on"}], "row": {"entity": "light.porch_lamp"}},
+            {"type": "conditional", "conditions": [{"condition": "state", "entity": "light.hall_lamp", "state": "off"}], "row": {"entity": "light.stair_lamp"}},
+            {"type": "buttons", "entities": ["light.hall_lamp", {"entity": "light.porch_lamp", "name": "Porch"}, {"entity": "light.stair_lamp", "show_name": true}]}]}""",
+            fontFamily = "Inter, sans-serif")
+        layout(c, 498)
+        val col = column(c)
+        fun baseline(label: String) = baselineIn(col, all(c).filterIsInstance<TextView>().first { it.text.toString() == label })
+        assertEquals(
+            listOf(135, 135, 208, 208, 280, 280, 353),
+            listOf("Hall Lamp", "Run", "Bed time", "Go", "Guest Wi-Fi", "Garden", "Help").map(::baseline),
+        )
+        assertEquals("the conditional row's name", 425, flatBaselineIn(col, c, "Porch Lamp"))
+        assertEquals("the chips' labels", listOf(503, 503), listOf("Porch", "Stair Lamp").map(::baseline))
+        // The pill keeps the box Gecko snaps for it, 2423 / 2 - 960 units into the row: 6.275 px, at 103.
+        val run = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Run" }
+        assertEquals(103, baselineIn(col, run) - run.baseline)
+    }
+
+    @Test fun twoLineRowsPutTheirNamesSecondaryLinesAndEndsOnTheBaselinesGeckoSnaps() {
+        // `entities-secondary-info`: rows 79.2 px apart from 24 px (under the border), so their tops' fractions run
+        // .0 .2 .4 .6 .8 .0 .2. `.info` is two 33.6 px lines from the row's top, Roboto's baseline 23.8 px into each;
+        // the end (the script's Run, the sensor's state) is centered in the 67.2 px row, 40.6 px down. The web side's
+        // boxes (26 px, 20 above the baseline) put the names at 47.8 + 79.2 n, the secondary lines at 81.4 + 79.2 n,
+        // each drawn at the nearest px. Centering in the whole-px row drew "Desk lamp" a px low and the second, third
+        // and seventh secondary lines, "Run" and "12.4 °C" a px high.
+        put("automation.porch_at_dusk", "on", "friendly_name" to "Porch at dusk", "last_triggered" to "2026-11-12T13:03:00+00:00")
+        put("script.goodnight", "off", "friendly_name" to "Goodnight", "mode" to "single", "current" to 0)
+        put("switch.coffee_maker", "off", "friendly_name" to "Coffee maker")
+        put("light.desk_lamp", "on", "friendly_name" to "Desk lamp", "brightness" to 166)
+        put("light.porch", "off", "friendly_name" to "Porch")
+        put("sensor.outdoor_temperature", "12.4", "friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C", "device_class" to "temperature", "state_class" to "measurement")
+        put("input_boolean.guest_mode", "off", "friendly_name" to "Guest mode")
+        val c = card("""{"type": "entities", "entities": [{"entity": "automation.porch_at_dusk", "secondary_info": "last-triggered"},
+            {"entity": "script.goodnight", "secondary_info": "last-triggered"}, {"entity": "switch.coffee_maker", "secondary_info": "entity-id"},
+            {"entity": "light.desk_lamp", "secondary_info": "brightness"}, {"entity": "light.porch", "secondary_info": "brightness"},
+            {"entity": "sensor.outdoor_temperature", "secondary_info": "position"}, {"entity": "input_boolean.guest_mode", "secondary_info": "tilt-position"}]}""")
+        layout(c, 498)
+        val col = column(c)
+        val labels = all(c).filter { it.javaClass.simpleName == "TwoLineLabels" }.map { it as ViewGroup }
+        assertEquals(7, labels.size)
+        assertEquals(listOf(48, 127, 206, 285, 365, 444, 523), labels.map { baselineIn(col, it.getChildAt(0) as TextView) })
+        assertEquals(listOf(81, 161, 240, 319, 398, 477, 557), labels.map { baselineIn(col, it.getChildAt(1) as TextView) })
+        val run = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Run" && it.visibility == View.VISIBLE }
+        assertEquals("the script's Run", 144, baselineIn(col, run))
+        val state = all(c).filterIsInstance<TextView>().first { it.text.toString().startsWith("12.4") && it.parent !in labels }
+        assertEquals("the sensor's state", 461, baselineIn(col, state))
     }
 
     private companion object {
