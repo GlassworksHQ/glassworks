@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit
  * sections that are not hidden). The cells and the columns follow a state change live, as HA's `hidden` does.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp-land-mdpi")
 class SectionsHiddenTest {
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 
