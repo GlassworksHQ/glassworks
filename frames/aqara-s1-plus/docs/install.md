@@ -226,7 +226,7 @@ Open **Undo an install** from Kiln's home screen (or **Undo** on the Done screen
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/restore.webp" alt="Restore: Keep it plugged in. Restoring original software, 45 percent. Find your S1 Plus, start the temporary installer, restore and verify your original software, restart the panel. Kiln verifies every part after writing it."></td>
+<td width="50%"><img src="../../../docs/img/kiln/restore.webp" alt="Restoring original software. Nothing to do but wait: keep the panel plugged in and this tab open until it's done. Step 3 of 4, 45 percent: Find your S1 Plus, Start the temporary installer, Restore and verify your original software (now), Restart the panel. Kiln verifies every part after writing it."></td>
 <td width="50%"><img src="../../../docs/img/kiln/undo-done.webp" alt="Original software restored. Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings. Button: Back to Kiln."></td>
 </tr>
 <tr>

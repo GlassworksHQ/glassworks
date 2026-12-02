@@ -103,13 +103,16 @@ export interface UndoState {
    * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.
    */
   tried?: boolean;
+  /** Remove Glassworks was skipped on purpose (factory only), as opposed to tried and stopped short. */
+  skipped?: boolean;
   /**
    * The apps were given back against this backup, so it is the one to restore: no other may be
    * picked in this session. Unlike `appsBack`, a depth change or a new Undo keeps it.
    */
   locked?: boolean;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
-  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string } };
+  /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
+  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
 }
 
 export interface DoneState {

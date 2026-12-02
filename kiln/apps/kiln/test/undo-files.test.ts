@@ -120,7 +120,7 @@ describe('Undo with backup files', () => {
     await expect(s.undoFromBrowser()).resolves.toBeUndefined();
     expect(s.store.state.undo).toMatchObject({
       source: 'file', ready: true, file: 'b · 1 file · verified',
-      note: { kind: 'err', sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' },
+      note: { kind: 'err', sub: 'Your browser couldn\'t read its saved copy. Kiln will keep using the backup you chose.', usable: true },
     });
     expect(boot(s)).toEqual(new Uint8Array([2]));
   });

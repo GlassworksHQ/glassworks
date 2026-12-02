@@ -51,7 +51,7 @@ export function Connect({ s, session, frame }: P) {
         : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
       {undo && !s.undo.appsBack && s.undo.tried && (
-        <Note tone="info" title={`Skipped removing ${frame.app}`}>
+        <Note tone="info" title={s.undo.skipped ? `Skipped removing ${frame.app}` : `Couldn’t remove ${frame.app} first`}>
           {wipes ? `The factory reset will remove ${frame.app} after your backup is restored.` : 'Kiln will still restore the original software.'}
         </Note>
       )}
@@ -376,7 +376,7 @@ export function Undo({ s, session, frame }: P) {
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
   const depth = undoDepth(u, frame);
-  const refused = u.note?.kind === 'err';
+  const refused = u.note?.kind === 'err' && !u.note.usable;
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">Restore original software</h2>

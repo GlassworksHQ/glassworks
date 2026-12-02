@@ -411,7 +411,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     }
     case 'undo-connect': // step 3 (Recovery) after skipping step 2 in factory mode
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true } });
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: true } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
     case 'restore':

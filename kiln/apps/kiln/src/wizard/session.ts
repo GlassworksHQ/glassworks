@@ -197,7 +197,7 @@ export class Session extends StandardSession {
     this.undoFiles = undefined;
     this.undoBackup = undefined;
     this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
-    this.dispatch({ type: 'undo', patch: { source: undefined, inBrowser: undefined, file: undefined, ready: false, checking: false, appsBack: false, tried: false, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { source: undefined, inBrowser: undefined, file: undefined, ready: false, checking: false, appsBack: false, tried: false, skipped: false, note: undefined } });
     let orig: BackupMeta | undefined;
     try { orig = await this.d.backups.original(); } catch { /* no IndexedDB */ }
     if (!orig || mine !== this.choice) return;
@@ -212,16 +212,18 @@ export class Session extends StandardSession {
       files = await this.d.backups.files(meta);
     } catch (e) {
       if (mine !== this.choice) return;
-      const note = { kind: 'err' as const, title: 'Couldn\'t open the browser backup', sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' };
-      // a file already in use stays; with none, the label must not say this browser has no backup
-      this.dispatch({ type: 'undo', patch: this.s.undo.source ? { note } : { note, file: 'The backup saved in this browser couldn\'t be opened.' } });
+      const title = 'Couldn\'t open the browser backup';
+      // a file already in use stays, and stays usable; with none, the label must not say this browser has no backup
+      this.dispatch({ type: 'undo', patch: this.s.undo.source
+        ? { note: { kind: 'err', title, sub: 'Your browser couldn\'t read its saved copy. Kiln will keep using the backup you chose.', usable: true } }
+        : { note: { kind: 'err', title, sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' }, file: 'The backup saved in this browser couldn\'t be opened.' } });
       return;
     }
     if (mine !== this.choice) return;
     this.undoBackup = { meta, files };
     this.undoFiles = new Map(files.map((f) => [f.part, f.data]));
     // another backup: a give-back tried against the one before doesn't count for this one (unlocked, nothing changed)
-    this.dispatch({ type: 'undo', patch: { source: 'browser', ready: true, appsBack: false, tried: false, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { source: 'browser', ready: true, appsBack: false, tried: false, skipped: false, note: undefined } });
   }
 
   /** "Download backup" on Undo: the browser's backup as the same zip Done offers. */
@@ -240,7 +242,7 @@ export class Session extends StandardSession {
     if (this.s.undo.locked || this.givingBack) return;
     const mine = ++this.choice;
     this.undoFiles = undefined;
-    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, tried: false, note: undefined, file: `Checking ${f.name}…` } });
+    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, tried: false, skipped: false, note: undefined, file: `Checking ${f.name}…` } });
     try {
       const b = await readBackupZip(f);
       if (mine !== this.choice) return;
@@ -327,7 +329,7 @@ export class Session extends StandardSession {
   async undoSkipRemove(): Promise<void> {
     if (!this.undoFiles || undoDepth(this.s.undo, this.d.frame) !== 'factory') return;
     if (!(await this.checkUndoBackup(this.undoFiles))) return;
-    this.dispatch({ type: 'undo', patch: { tried: true, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
@@ -335,7 +337,7 @@ export class Session extends StandardSession {
   async undoSwitchToFactory(): Promise<void> {
     if (!this.undoFiles || !undoDepths(this.d.frame).includes('factory')) return;
     if (!(await this.checkUndoBackup(this.undoFiles))) return;
-    this.dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: false, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
@@ -366,14 +368,14 @@ export class Session extends StandardSession {
       if (r.app === 'running') {
         if (depth === 'factory') {
           const after = wipes ? ' The factory reset will remove it.' : '';
-          this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub: `${r.note}${after}` } } });
+          this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub: `${r.note}${after}` } } });
           return;
         }
         const or = undoDepths(this.d.frame).includes('factory') ? ', or switch to a factory reset' : '';
-        this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: 'err', title: words.stillOn, sub: `${r.note} Try again${or}.` } } });
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: 'err', title: words.stillOn, sub: `${r.note} Try again${or}.` } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, skipped: false, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
       const msg = notPicked(e) ? 'No panel was selected.' : (e as Error).message;
@@ -382,7 +384,7 @@ export class Session extends StandardSession {
         // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
         if (!started && !(await this.checkUndoBackup(files))) return;
         const without = wipes ? `The factory reset will remove ${this.d.frame.app} instead.` : 'Kiln can still restore the original software.';
-        this.dispatch({ type: 'undo', patch: { tried: true, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `${sent} ${without}` } } });
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `${sent} ${without}` } } });
         return;
       }
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Couldn\'t connect to the panel', sub: `${sent} Make sure the panel is powered on and plugged into this computer, then try again.${started ? '' : ' Nothing was changed.'}` } } });

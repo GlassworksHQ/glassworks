@@ -135,4 +135,21 @@ describe('the Undo screens', () => {
     expect(screen.queryByRole('button', { name: /Choose a backup file/ })).toBeNull();
     s.close();
   });
+
+  it('Step 3 (Recovery): says Remove Glassworks was skipped only when it was, not when it was tried and stopped short', async () => {
+    const s = await undo('undo-connect');
+    expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
+    act(() => s.store.dispatch({ type: 'undo', patch: { skipped: false } }));
+    expect(screen.queryByText('Skipped removing Glassworks')).toBeNull();
+    expect(screen.getByText('Couldn’t remove Glassworks first')).toBeTruthy();
+    s.close();
+  });
+
+  it('Step 1 (Backup): a browser backup that can\'t be read leaves the file in use ready to continue', async () => {
+    const s = await undo('undo');
+    act(() => s.store.dispatch({ type: 'undo', patch: { source: 'file', ready: true, file: 'b · 1 file · verified', note: { kind: 'err', title: 'Couldn\'t open the browser backup', sub: 'Kiln will keep using the backup you chose.', usable: true } } }));
+    expect(screen.getByText('Couldn\'t open the browser backup')).toBeTruthy();
+    expect(link(/^Continue$/).disabled).toBe(false);
+    s.close();
+  });
 });

@@ -61,7 +61,7 @@ describe('Undo, as it came from Aqara', () => {
     await session.undoSkipRemove();
     expect(requestAdb).not.toHaveBeenCalled();
     expect(panel.run).not.toHaveBeenCalled();
-    expect(session.store.state.undo).toMatchObject({ appsBack: false, tried: true });
+    expect(session.store.state.undo).toMatchObject({ appsBack: false, tried: true, skipped: true });
     expect(session.store.state.undo.locked).toBeFalsy();
     expect(session.store.state.screen).toBe('connect');
   });
@@ -72,7 +72,7 @@ describe('Undo, as it came from Aqara', () => {
     await session.undoRemove();
     expect(panel.run).not.toHaveBeenCalled();
     const u = session.store.state.undo;
-    expect(u).toMatchObject({ appsBack: false, tried: true, note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: 'No panel was selected. The factory reset will remove Glassworks instead.' } });
+    expect(u).toMatchObject({ appsBack: false, tried: true, skipped: false, note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: 'No panel was selected. The factory reset will remove Glassworks instead.' } });
     expect(u.locked).toBeFalsy(); // nothing changed: another backup may still be picked
     expect(session.store.state.changed ?? []).not.toContain('apps');
     expect(session.store.state.screen).toBe('undo-remove');
@@ -177,7 +177,7 @@ describe('switching between the two choices', () => {
     expect(session.store.state.undo).toMatchObject({ appsBack: false, tried: true, note: { title: s1PlusUi.undo.giveBack.stillOn } });
     await session.undoSwitchToFactory();
     expect(requestAdb).toHaveBeenCalledTimes(1);
-    expect(session.store.state.undo.depth).toBe('factory');
+    expect(session.store.state.undo).toMatchObject({ depth: 'factory', skipped: false });
     expect(session.store.state.screen).toBe('connect');
   });
 
