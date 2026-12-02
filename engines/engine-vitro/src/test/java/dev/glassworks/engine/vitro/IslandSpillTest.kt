@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -215,6 +216,40 @@ class IslandSpillTest {
         val bmp = draw(s.root)
         assertColor(RED, bmp.getPixel(50, 50)) // the tile in its own section
         assertColor(RED, bmp.getPixel(150, 50)) // and its spill over the island, over the page's blue
+    }
+
+    @Test
+    fun aReplayedCardPaintsItsContentAndBorderButNotItsFillSoTheIslandsInkStaysVisible() {
+        // #1343 (`x-layout-card-tile-plain-dark` at 150 px): the layout-card's second tile spills onto the next section's
+        // island, whose card is transparent. HA paints the tile's fill, then its ink, then the island's ink over both. The
+        // replay's opaque tile fill covered the island, so its text ("Front Door") was gone: the tile's "Patio Heater" had
+        // 69% of the ink HA's pixels hold (the report's weight -30.2%; the strips' ink sums 138,856 against 201,277).
+        // The fill is left out of the replay: the island's page shows where it was, the tile's text and border over it.
+        val ctx = context()
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        val spiller = Spiller(ctx)
+        val grey = Color.rgb(40, 40, 40)
+        val tile = object : CardSurface(ctx) {
+            override fun onDraw(canvas: Canvas) {
+                canvas.drawRect(140f, 40f, 160f, 60f, android.graphics.Paint().apply { color = RED })
+            }
+        }.apply {
+            background = HaCardDrawable().apply { setColor(grey); setStroke(1, Color.argb(255, 255, 255, 0)) }
+        }
+        spiller.addView(tile, FrameLayout.LayoutParams(200, 100))
+        val island = WebIslandCardView(ctx, lockCard()).also { it.applyStyleCss("ha-card { background: none; border: none; }") }
+        root.addView(spiller, LinearLayout.LayoutParams(100, 100))
+        root.addView(island, LinearLayout.LayoutParams(100, 100))
+        activity.setContentView(root)
+        idle()
+        root.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 200, 100)
+        val bmp = draw(root)
+        assertColor(grey, bmp.getPixel(50, 20)) // the tile's fill in its own section, as always
+        assertColor(RED, bmp.getPixel(150, 50)) // the tile's content over the island
+        assertColor(BLUE, bmp.getPixel(120, 20)) // the page, where the fill was
+        assertColor(Color.rgb(255, 255, 0), bmp.getPixel(199, 50)) // the tile's right border
+        assertColor(Color.rgb(255, 255, 0), bmp.getPixel(150, 0)) // and its top one
     }
 
     @Test
