@@ -46,6 +46,7 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
@@ -489,7 +490,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** The tile's primary sits in HA's 32 px fixed-info-height box ([buildTile]). */
     private var fixedInfoTitle = false
 
-    /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
+    /**
+     * HA's tile's `ha-tile-container` (its info row and features), or the host of a Mushroom card drawn here
+     * (`mushroom-card`), placed against the card's edge in [measureCard].
+     */
     private var tileContainer: View? = null
 
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
@@ -506,7 +510,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         tileContainer?.let { container ->
             // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the
-            // variable, while GeckoView draws the border floored to whole device px (1.5 -> 1 at density 1.5). The
+            // variable (and so does mushroom-card's host, `:host { margin: calc(-1 * var(--ha-card-border-width,
+            // 1px)) }`, Mushroom 5.3.0 src/shared/card.ts:36, for a Mushroom card drawn here), while GeckoView draws
+            // the border floored to whole device px (1.5 -> 1 at density 1.5). The
             // container then runs half a px past each edge of the card, and GeckoView snaps its boxes' edges to the
             // nearest px (half up): from 0 to one px past the far edge. A tile with features is a px taller inside
             // than the card, so its info and features sit a px lower than they would from the card's edge, and the
@@ -527,6 +533,42 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // A box that changed asks for a layout of the lines: they measure again with it.
+        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * A Mushroom card's info lines cut at the box GeckoView gives them, to a fraction of a px ([GeckoCutText.exactBox]),
+     * as GlanceGrid gives its lines theirs. The box is what's left of the card's container (mushroom-card's host, or the
+     * template card's `.container`: `margin: calc(-1 * var(--ha-card-border-width, 1px))`, Mushroom 5.3.0
+     * src/shared/card.ts:36 and src/cards/template-card/template-card.ts:649) once the padding, icon and gap are
+     * taken: the card's exact width, less the border GeckoView draws, plus the variable on each side. A grid card's
+     * cell is a fraction of a px ([GridCardLayout.exactWidth]: 106.5 px where Vitro's cell is 106 or 107), and the
+     * template card's container keeps the card's whole px, so the box is the layout's plus what they leave out:
+     * "Living …" in a 77.5 px box where Vitro's is 77, "Bedroo…" in 83.5 where it's 82 (device parity run,
+     * `w150/mushroom-template-empty-parts` and `-vertical-grid`). Lines that span the info's whole box only: the
+     * horizontal layout's, and the template card's (a vertical tile's lines are as wide as their text). True when a
+     * box changed.
+     */
+    private fun exactInfoBoxes(widthMeasureSpec: Int): Boolean {
+        if (!config.type.startsWith("custom:mushroom-") || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) return false
+        val m = mushroom
+        val container = m?.row ?: tileContainer ?: return false
+        val texts = if (m != null) listOf(m.primary, m.secondary) else if (verticalInfo) return false else listOf(titleView, stateView)
+        if (container.measuredWidth <= 0) return false
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
+        val delta = card - 2 * drawnBorderPx + 2 * ctx.theme.cardBorderWidthDp * ctx.dp - container.measuredWidth
+        var changed = false
+        for (t in texts) {
+            if (t !is GeckoCutText) continue
+            val box = if (kotlin.math.abs(delta) < 0.001f) null else t.measuredWidth - t.compoundPaddingLeft - t.compoundPaddingRight + delta
+            if (t.exactBox != box) {
+                t.exactBox = box
+                changed = true
+            }
+        }
+        return changed
     }
 
     // Declared before `init`: the first render runs while the card is built and sets them.
@@ -671,8 +713,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         val rootCol = features.rootCol
         addView(rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // Mushroom's cards drawn here keep their own container.
-        if (isTile) tileContainer = rootCol
+        // ha-tile-container, or mushroom-card's host for a Mushroom card drawn here: both run past the card's border
+        // ([measureCard]), Mushroom's info a px wider than the card leaves ("Upstairs Gu…" in GeckoView's 127 px, not
+        // "Upstairs G…" in 126, device parity run `w150/m-mushroom-entity-sensor-long-name`).
+        tileContainer = rootCol
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
         val tapAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
@@ -3459,10 +3503,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
                 }
             }
-            header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            // `.card-header .name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
+            // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
+            // `letter-spacing: -0.012em` (ha-card.ts:39-51; `font: inherit` keeps the spacing). Cut where GeckoView
+            // cuts it ([GeckoCutText]): "Living…" at 150 px, where the title without its spacing, 2.5 px wider, kept "Livin…".
+            header.addView(cutTextView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setCssLetterSpacing(-0.012f)
             }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true

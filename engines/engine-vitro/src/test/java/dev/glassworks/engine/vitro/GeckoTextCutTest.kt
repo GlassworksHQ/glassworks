@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -79,6 +80,50 @@ class GeckoTextCutTest {
         )
         assertEquals("Upstairs Guest Bedroom Re…", shown(text, GeckoTextCut.keep(text, adv, 272L * 40, 562)))
         assertEquals("Upstairs Guest Bedroom R…", shown(text, androidKeep(adv, 272L * 40, 15)))
+    }
+
+    @Test
+    fun theEntitiesTitleKeepsLivingWithItsLetterSpacing() {
+        // w150/s-entities-title-living-room: 24 px Roboto with ha-card's `letter-spacing: -0.012em` in a 118 px box,
+        // Gecko's "…" 963 (24.075 px). GeckoView's advances carry the spacing, -17 app units a character; the same
+        // glyphs without it (Vitro's title before it set the spacing) are 17 wider each, and "g" no longer fits.
+        val text = "Living Room"
+        val adv = intArrayOf(759, 333, 681, 333, 778, 792, 340, 870, 804, 804, 1246)
+        assertEquals("Living…", shown(text, GeckoTextCut.keep(text, adv, 118L * 40, 963)))
+        assertEquals("Livin…", shown(text, GeckoTextCut.keep(text, IntArray(adv.size) { adv[it] + 17 }, 118L * 40, 963)))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun letterSpacingIsAddedAfterEachClusterInWholeAppUnits() {
+        // -0.012em of 24 CSS px is -0.288 px, -17.28 app units: Gecko resolves it to -17 once (NSToCoordRound) and
+        // adds it after each cluster. The "…" takes none.
+        val paint = android.text.TextPaint().apply { textSize = 36f }
+        val text = "Living Room"
+        val plain = GeckoTextCut.advances(text, paint, 40)
+        val marker = GeckoTextCut.markerWidth(paint, 40)
+        paint.letterSpacing = -0.012f
+        assertEquals(-17, GeckoTextCut.letterSpacing(paint, 40))
+        val spaced = GeckoTextCut.advances(text, paint, 40)
+        for (i in text.indices) assertEquals("'${text[i]}'", plain[i] - 17, spaced[i])
+        assertEquals(marker, GeckoTextCut.markerWidth(paint, 40))
+        // 0.1 px on 14 px (Mushroom's and the tile's names) rounds to 6 app units a character; 0.4 px on 12 px to 24.
+        assertEquals(6, GeckoTextCut.letterSpacing(android.text.TextPaint().apply { textSize = 21f; letterSpacing = 0.1f / 14f }, 40))
+        assertEquals(24, GeckoTextCut.letterSpacing(android.text.TextPaint().apply { textSize = 18f; letterSpacing = 0.4f / 12f }, 40))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLetterSpacedTextIsMeasuredWithoutItsLigatures() {
+        // Gecko shapes letter-spaced text with no optional ligatures (#1362); its glyphs are measured as drawn, apart.
+        val paint = android.text.TextPaint().apply { textSize = 21f }
+        paint.setCssLetterSpacing(0.1f / 14f)
+        val spaced = GeckoTextCut.advances("Office", paint, 40)
+        val apart = GeckoTextCut.advances("Office", android.text.TextPaint().apply {
+            textSize = 21f
+            fontFeatureSettings = dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
+        }, 40)
+        for (i in spaced.indices) assertEquals(apart[i] + 6, spaced[i])
     }
 
     @Test

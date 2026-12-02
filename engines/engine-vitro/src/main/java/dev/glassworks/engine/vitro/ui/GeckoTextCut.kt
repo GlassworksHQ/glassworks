@@ -17,6 +17,9 @@ import kotlin.math.roundToInt
  *  - The font size FreeType gets is in 26.6 fixed point (gfxFT2FontBase.cpp:54-61, `FT_Set_Char_Size`), and each
  *    glyph's unhinted advance is rounded to an app unit (gfxHarfBuzzShaper.cpp:1700-1702). [advances] does the same
  *    with Android's own unhinted glyph widths.
+ *  - `letter-spacing` resolves to whole app units once (nsTextFrame.cpp:1959-1973, `ResolveLetterSpacing`), and goes
+ *    after each cluster (nsTextFrame.cpp:4118-4143, `GetSpacingInternal`: model 0, `layout.css.letter-spacing.model`'s
+ *    default outside Nightly, StaticPrefList.yaml:11183-11189). [advances] adds it so, to glyphs measured without it.
  *  - A line is cut when it ends past the content box by a single app unit (TextOverflow.cpp:539-544,
  *    `lineRect.IEnd > contentArea.IEnd`; only a box that can scroll sideways gets a device px of slack, :529-537).
  *  - The "…" takes its shaped width (TextOverflow.cpp:954-980, `Marker::SetupString` with `MakeEllipsisTextRun`), in
@@ -53,16 +56,30 @@ internal object GeckoTextCut {
 
     /**
      * [text]'s advances in app units, one per char (0 for a char inside a cluster), as Gecko measures them with
-     * [paint]'s font: at the 26.6 size, each glyph's advance rounded to an app unit.
+     * [paint]'s font: at the 26.6 size, each glyph's advance rounded to an app unit, and [paint]'s letter spacing,
+     * rounded to an app unit once, after each cluster ([letterSpacing]). Android spreads the spacing in float px over
+     * each glyph (half before, half after) and rounds nothing: HA's card header's `-0.012em` at 24 px is -17 app units
+     * a character in Gecko, -17.28 in Android's sum.
      */
     fun advances(text: CharSequence, paint: Paint, au: Int): IntArray {
         val n = text.length
         if (n == 0) return IntArray(0)
-        val p = measuring(paint)
+        // The glyphs alone: the spacing is added as Gecko adds it, below.
+        val p = measuring(paint).apply { letterSpacing = 0f }
         val w = FloatArray(n)
         p.getTextWidths(text, 0, n, w)
-        return IntArray(n) { floor(au * w[it].toDouble() / MEASURE_SCALE + 0.5).toInt() }
+        val spacing = letterSpacing(paint, au)
+        return IntArray(n) {
+            val glyph = floor(au * w[it].toDouble() / MEASURE_SCALE + 0.5).toInt()
+            if (w[it] != 0f) glyph + spacing else glyph
+        }
     }
+
+    /**
+     * [paint]'s letter spacing in app units, as Gecko resolves a computed `letter-spacing` (`NSToCoordRound`): the em
+     * of the font size (not the 26.6 size FreeType draws at), rounded once.
+     */
+    fun letterSpacing(paint: Paint, au: Int): Int = floor(paint.letterSpacing.toDouble() * paint.textSize * au + 0.5).toInt()
 
     /** The "…" in app units: shaped in [paint]'s font at the 26.6 size, with no letter spacing. */
     fun markerWidth(paint: Paint, au: Int): Int {
@@ -111,7 +128,12 @@ internal object GeckoTextCut {
      * advance across half an app unit now and then (#1379: 222 of 280 strings exact on Android's widths), and an
      * unhinted advance scales with the size, so measuring larger and dividing gives the font's own advance.
      */
-    private fun measuring(paint: Paint): TextPaint = TextPaint(paint).apply { textSize = freetypeSize(paint.textSize) * MEASURE_SCALE }
+    private fun measuring(paint: Paint): TextPaint = TextPaint(paint).apply {
+        textSize = freetypeSize(paint.textSize) * MEASURE_SCALE
+        // The ligatures stay as the text draws them: off under any letter spacing ([cssFontFeatures]), with or
+        // without the spacing on this copy.
+        fontFeatureSettings = cssFontFeatures(paint.fontFeatureSettings, paint.letterSpacing)
+    }
 
     private const val MEASURE_SCALE = 32f
 }
