@@ -107,13 +107,17 @@ class BubbleMarqueeTest {
         // Its text from half a device px further left, cut half a device px short of the box's right edge.
         assertEquals(-0.5f, line.textShiftPx, 0f)
         assertEquals(110.5f, line.clipRightPx!!, 0f)
-        // Gecko's own numbers, in this card: the "d" (its middle 74.016 CSS px from where the text starts) falls past
-        // the edge, the "n" before it (66.708) inside. Vitro's dump reads the text where the view draws it.
-        val dp = 1.5f
-        val start = line.leftIn(card) + line.textShiftPx
-        val edge = line.leftIn(card) + line.clipRightPx!!
-        assertTrue("the d is cut", start + 74.016f * dp > edge)
-        assertTrue("the n shows", start + 66.708f * dp < edge)
+        // The glyphs where Gecko places them: Gecko's advances put the "d" (chars 11 to 12) with its middle 111.025
+        // device px from the text's start, as HA's page measured it (111.024); Android's own layout put it at 110.963,
+        // inside the edge at 111.0. Drawn from -0.5, its middle is past the port's edge at 110.5, the "n" before it inside.
+        fun mid(i: Int) = (line.drawnX(i)!! + line.drawnX(i + 1)!!) / 2f
+        assertEquals(-0.5f, line.drawnX(0)!!, 0f)
+        assertEquals(111.025f - 0.5f, mid(11), 0.01f)
+        assertTrue("the d is cut: ${mid(11)}", mid(11) > line.clipRightPx!!)
+        assertTrue("the n shows: ${mid(10)}", mid(10) < line.clipRightPx!!)
+        // Android's own advances would have kept it.
+        val l = line.layout
+        assertTrue((l.getPrimaryHorizontal(11) + l.getPrimaryHorizontal(12)) / 2f + line.textShiftPx < line.clipRightPx!!)
     }
 
     @Test
@@ -121,6 +125,7 @@ class BubbleMarqueeTest {
         val (_, line) = nameAt(498)
         assertEquals(0f, line.textShiftPx, 0f)
         assertNull(line.clipRightPx)
+        assertNull(line.drawnX(0))
     }
 
     @Test

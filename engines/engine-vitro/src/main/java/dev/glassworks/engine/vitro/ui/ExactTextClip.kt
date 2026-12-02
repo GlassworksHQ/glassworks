@@ -20,6 +20,13 @@ internal interface ExactTextClip {
     /** The right edge of what the view shows of its text, device px from its left, or null: its content box. */
     val clipRightPx: Float?
 
+    /**
+     * Where the char at [offset] of the view's text starts as the view draws it (an [offset] of the text's length:
+     * where it ends), device px from the view's left, or null where the layout's own place for it holds (plus
+     * [textShiftPx]). A view that places its glyphs as Gecko does, at Gecko's advances rather than Android's, says so.
+     */
+    fun drawnX(offset: Int): Float? = null
+
     companion object {
         /**
          * How far a box inside a `border-inline: 1px; margin-inline: -1px` frame moves left, device px, from the frame's

@@ -106,7 +106,7 @@ object VitroDump {
      * clips it when it draws: a TextView to its content box across (TextView.onDraw's clipRect: its padding is never
      * drawn on, so a line laid out wider, a horizontally scrolling one, is cut there), a row's text to its own box.
      */
-    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect, val exactRight: Float? = null)
+    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect, val exactRight: Float? = null, val exact: ExactTextClip? = null)
 
     // A text field's value (an input_number box, an input_text row) isn't read: HA's is an `<input>`'s value, which holds
     // no text node for the web probe to measure, so reading Vitro's alone would report it as text the web doesn't show.
@@ -119,7 +119,7 @@ object VitroDump {
                 is TextView -> if (v.text.isBlank()) emptyList()
                     else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, (v.totalPaddingLeft - v.scrollX).toFloat() + ((v as? ExactTextClip)?.textShiftPx ?: 0f),
                         (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
-                        Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx))
+                        Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight)) }
                 else -> emptyList()
@@ -187,8 +187,12 @@ object VitroDump {
                     continue
                 }
                 val ch = text[o]
-                val x0 = ox + layout.getPrimaryHorizontal(o)
-                val x1 = if (o + 1 < end) ox + layout.getPrimaryHorizontal(o + 1) else ox + layout.getLineRight(line)
+                // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
+                val gx0 = d.exact?.drawnX(o)
+                val gx1 = d.exact?.drawnX(o + 1)
+                val x0 = if (gx0 != null) at[0] + gx0 else ox + layout.getPrimaryHorizontal(o)
+                val x1 = if (gx0 != null && gx1 != null) at[0] + gx1
+                    else if (o + 1 < end) ox + layout.getPrimaryHorizontal(o + 1) else ox + layout.getLineRight(line)
                 val l = min(x0, x1); val r = max(x0, x1)
                 val mid = (l + r) / 2f
                 if (mid >= clip.left - 0.5f && mid <= rightEdge) {

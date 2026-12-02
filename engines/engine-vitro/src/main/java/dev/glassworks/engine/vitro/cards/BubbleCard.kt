@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -752,6 +753,52 @@ internal class BubbleTextLine(
 
     override val clipRightPx: Float? get() = if (overflows()) width - paddingRight - portShift else null
 
+    override fun drawnX(offset: Int): Float? {
+        if (!overflows()) return null
+        val starts = geckoStarts(text?.toString().orEmpty())
+        return if (offset in starts.indices) drawnShift - portShift + starts[offset] else null
+    }
+
+    /** The marquee's offset at its last draw, device px (0 while held). */
+    private var drawnShift = 0f
+
+    private var startsOf: String? = null
+    private var startsSize = 0f
+    private var startsFace: android.graphics.Typeface? = null
+    private var starts = FloatArray(1)
+
+    /**
+     * Where each char of [t] starts on GeckoView's line, device px from the line's start, and where the line ends (the
+     * last of [t]'s length + 1): Gecko's advances ([GeckoTextCut.advances]: each glyph's, at FreeType's 26.6 size,
+     * rounded to an app unit), which add up to more than Android's float ones. On the emulator, "Kitchen Pendant" at
+     * 13 px / 600, 1.5x: the "d"'s middle is 111.024 device px from the start on HA's page, 111.025 by these advances
+     * and 110.963 by Android's own layout, either side of a scroll port's edge at 111.0 (m-bubble-state-light-off at
+     * w150, 2026-12-02). The marquee draws its glyphs there, so it shows what HA's page shows at that edge.
+     */
+    private fun geckoStarts(t: String): FloatArray {
+        val p = paint
+        if (t == startsOf && p.textSize == startsSize && p.typeface === startsFace) return starts
+        val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
+        val adv = GeckoTextCut.advances(t, p, au)
+        val out = FloatArray(t.length + 1)
+        var acc = 0L
+        for (i in t.indices) { out[i] = acc.toFloat() / au; acc += adv[i] }
+        out[t.length] = acc.toFloat() / au
+        startsOf = t; startsSize = p.textSize; startsFace = p.typeface; starts = out
+        return out
+    }
+
+    /** [t] drawn a cluster at a time from [x], each where [geckoStarts] puts it (a cluster's other chars advance 0). */
+    private fun drawGecko(canvas: Canvas, t: String, at: FloatArray, x: Float, baseline: Float, p: Paint) {
+        var i = 0
+        while (i < t.length) {
+            var j = i + 1
+            while (j < t.length && at[j] == at[i]) j++
+            canvas.drawText(t, i, j, x + at[i], baseline, p)
+            i = j
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (!overflows()) {
             super.onDraw(canvas)
@@ -763,12 +810,15 @@ internal class BubbleTextLine(
         sepPaint.set(p)
         sepPaint.alpha = (0.3f * 255).roundToInt()
         val sep = " | "
+        val at = geckoStarts(t)
+        val textWidth = at[t.length]
         val sepWidth = 8f * ctx.dp + p.measureText(sep) + 6f * ctx.dp
-        val half = p.measureText(t) + sepWidth
+        val half = textWidth + sepWidth
         val now = android.os.SystemClock.uptimeMillis()
         if (startedAt < 0) startedAt = now
         val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
         val shift = if (held) 0f else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
+        drawnShift = shift
         val w = width.toFloat()
         val h = height.toFloat()
         // The scroll port ([portShift]): the text from its left edge, clipped at its right one; the name column's own
@@ -781,8 +831,8 @@ internal class BubbleTextLine(
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
         var x = shift - port
         repeat(2) {
-            canvas.drawText(t, x, baseline, p)
-            x += p.measureText(t) + 8f * ctx.dp
+            drawGecko(canvas, t, at, x, baseline, p)
+            x += textWidth + 8f * ctx.dp
             canvas.drawText(sep, x, baseline, sepPaint)
             x += p.measureText(sep) + 6f * ctx.dp
         }
