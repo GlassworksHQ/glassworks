@@ -5019,8 +5019,36 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         private fun place(tv: TextView, lineTop: Float, line: FloatArray, width: Int) {
             val top = (lineTop + line[0]).roundToInt() - line[0].roundToInt()
             // Centered (`align-items: center`): a span wider than the column spills evenly past both sides.
-            val left = ((width - tv.measuredWidth) / 2f).roundToInt()
+            var left = ((width - tv.measuredWidth) / 2f).roundToInt()
+            left += snapShift(tv, left, width)
             tv.layout(left, top, left + tv.measuredWidth, top + tv.measuredHeight)
+        }
+
+        /**
+         * How many device px a one-line span moves so its text starts where GeckoView draws it. The span is centered in
+         * the column in app units (1/60 CSS px, the division truncated), and the card in a sections grid is a fraction
+         * of a px short of the view's whole px ([HaGridLayout.LayoutParams.exactWidthCss]: 497.8 CSS px at 1.5x is
+         * 746.7, the view 747). GeckoView draws the run from that exact position rounded to the nearest device px, a
+         * half going down (in the device run's 116 button names every start at .5 drew a px left and every one from
+         * .55 drew right). [android.text.Layout] centers a line on whole px of its own
+         * (`(width - (lineMax & ~1)) >> 1`), which lands a px right of that
+         * in most cards (25 of 29 names at 324 and 672 px). 0 outside a grid cell (a masonry column's own fraction isn't
+         * carried) and for a span of several lines (each one centers on its own width).
+         */
+        private fun snapShift(tv: TextView, viewLeft: Int, width: Int): Int {
+            val layout = tv.layout ?: return 0
+            if (layout.lineCount != 1 || tv.gravity and Gravity.HORIZONTAL_GRAVITY_MASK != Gravity.CENTER_HORIZONTAL) return 0
+            val card = this@ButtonCardView
+            val exactCss = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
+                ?.takeIf { !it.isNaN() } ?: return 0
+            val lineMax = layout.getLineMax(0)
+            // The column's exact width: the card's fraction goes to the column (its padding is whole px).
+            val px = ctx.dp / 60.0
+            val columnAu = Math.round((width + (exactCss * ctx.dp - card.width)) / px)
+            val textAu = Math.round(lineMax / px)
+            val target = Math.ceil(this.left + ((columnAu - textAu) / 2) * px - 0.5 - 1e-6).toInt()
+            val drawn = this.left + viewLeft + tv.compoundPaddingLeft + ((layout.width - (lineMax.toInt() and 1.inv())) shr 1)
+            return target - drawn
         }
     }
 
