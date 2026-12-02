@@ -2038,15 +2038,31 @@ function vitroHostViewport(win, width, height) {
          *
          * As the extension's clock: each read 1 ms after the one before, up to 999 ms past the instant, so two reads of
          * "now" never fall on the same millisecond (a chart's window start and its axis) and the second never changes.
-         * Only the wall clock: `new Date(x)`, `Date.parse`, `Date.UTC`, `performance.now()`, timers and animations are
-         * the real ones.
+         * A timer's tick (a `setInterval` callback) reads the instant plus [VitroClock.HELD_TICK_MS] and counts no read,
+         * as on HA's page and in Vitro's own cards: a playing media player redraws its position every second on one. HA's
+         * page, which reads the clock about ten times a second, had crept on where this page hadn't (mini-media-player's
+         * bar 1 to 2 device px further at 498 px, and a pixel more every half minute, #1297); now every side draws the
+         * same position on every tick. Only the wall clock: `new Date(x)`, `Date.parse`, `Date.UTC`,
+         * `performance.now()`, timers and animations are the real ones.
          */
         internal const val ISLAND_HELD_CLOCK_JS = """
 function vitroHoldClock(win, at) {
   if (!(typeof at === 'number' && at > 0 && isFinite(at))) return;
   const RealDate = win.Date;
   let reads = 0;
-  const read = () => at + (reads < 999 ? reads++ : 999);
+  // A timer's tick reads the end of the instant's second and counts no read.
+  let ticking = 0;
+  const read = () => (ticking ? at + 999 : at + (reads < 999 ? reads++ : 999));
+  const RealSetInterval = win.setInterval;
+  if (typeof RealSetInterval === 'function') {
+    win.setInterval = function setInterval(fn, ...rest) {
+      if (typeof fn !== 'function') return RealSetInterval.call(this, fn, ...rest);
+      return RealSetInterval.call(this, function (...a) {
+        ticking++;
+        try { return fn.apply(this, a); } finally { ticking--; }
+      }, ...rest);
+    };
+  }
   // Date() without new returns a string of the time now, as the real one does.
   function HeldDate(...args) {
     if (!new.target) return new RealDate(read()).toString();
@@ -2061,10 +2077,13 @@ function vitroHoldClock(win, at) {
 }
 """
 
-        /** [ISLAND_HELD_CLOCK_JS] at [VitroClock]'s instant, the page's first script; nothing while the clock runs. */
+        /**
+         * [ISLAND_HELD_CLOCK_JS] at [VitroClock]'s held instant ([VitroClock.instant]: where HA's page starts its clock,
+         * not where Vitro's own cards read it), the page's first script; nothing while the clock runs.
+         */
         internal fun heldClockScript(): String {
             if (!VitroClock.isFrozen) return ""
-            return "<script>\n$ISLAND_HELD_CLOCK_JS\ntry { vitroHoldClock(window, ${VitroClock.now()}); } catch (e) {}\n</script>"
+            return "<script>\n$ISLAND_HELD_CLOCK_JS\ntry { vitroHoldClock(window, ${VitroClock.instant()}); } catch (e) {}\n</script>"
         }
 
         /**
