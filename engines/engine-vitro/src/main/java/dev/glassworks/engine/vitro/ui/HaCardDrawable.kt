@@ -35,7 +35,14 @@ import android.graphics.drawable.GradientDrawable
  * px, so the straight edges stay crisp. Anything else (a gradient, a dashed or stateful border, an oval) draws as a
  * [GradientDrawable] draws it.
  */
-class HaCardDrawable : GradientDrawable() {
+class HaCardDrawable : GradientDrawable {
+    constructor() : super()
+
+    /** A gradient fill ([GradientDrawable]'s own constructor), the surface a `card_mod` gradient restyles a card with. */
+    constructor(orientation: Orientation, colors: IntArray?) : super(orientation, colors) {
+        solidFill = colors == null
+    }
+
     private var fill = Color.TRANSPARENT
     private var solidFill = true
     private var strokeWidth = 0
