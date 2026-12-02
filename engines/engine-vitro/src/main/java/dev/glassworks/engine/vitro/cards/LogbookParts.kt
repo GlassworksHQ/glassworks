@@ -246,10 +246,11 @@ internal interface FractionalHeight {
 
 /**
  * A day header (`.date`): its text on 22.4 CSS px lines ([lineBox] with `cumulative`) under its padding. Its height is
- * the padding and the lines unrounded, as [LogbookList] needs it.
+ * the padding and the lines unrounded, as [LogbookList] needs it: its own padding, not TextView's total padding, which
+ * counts the room under the text once the header is given a height ([LogbookList] keeps the one it gave).
  */
 internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
-    override fun fractionalHeight(): Float = totalPaddingTop + totalPaddingBottom + lineCount * linePx
+    override fun fractionalHeight(): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
 }
 
 /**
@@ -262,11 +263,17 @@ internal class LogbookDate(context: Context, private val linePx: Float) : TextVi
 internal class LogbookList(context: Context) : android.widget.LinearLayout(context) {
     init { orientation = VERTICAL }
 
+    /** How many times the last measure measured the rows (tests): twice only when a child's height changed. */
+    internal var lastPasses = 0
+        private set
+
+    /**
+     * A child's unrounded height comes from its lines at its width, never from the height it's given, so the rows are
+     * measured at the heights the last measure gave them, and again only where the running total now gives one another:
+     * a second measure at the same width measures each row once.
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (c is FractionalHeight && !(c is LogbookRow && c.line == null)) (c.layoutParams as? LayoutParams)?.height = LayoutParams.WRAP_CONTENT
-        }
+        lastPasses = 1
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         var total = 0f
         var prev = 0
@@ -287,7 +294,10 @@ internal class LogbookList(context: Context) : android.widget.LinearLayout(conte
             prev = end
             if (h != c.measuredHeight) { lp.height = h; changed = true }
         }
-        if (changed) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (changed) {
+            lastPasses = 2
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
     }
 }
 

@@ -384,6 +384,34 @@ class EntityRowViewTest {
         for ((i, want) in listOf(45, 44, 41).withIndex()) assertEquals("above the thumb, row ${2 + i}: $above", want.toDouble(), above[i].toDouble(), 2.0)
     }
 
+    /**
+     * The thumb's shadow makes its gradient stops once for its theme: the frames of a slide, each with the thumb in a new
+     * place, make only the gradient again at the new center, and draw the pixels a switch drawn there afresh does.
+     */
+    @Test
+    fun theSwitchShadowMakesItsStopsOncePerTheme() {
+        dark = true
+        fun drawn(sw: HaSwitchView): IntArray {
+            sw.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            sw.layout(0, 0, sw.measuredWidth, sw.measuredHeight)
+            val bmp = Bitmap.createBitmap(sw.width, sw.height, Bitmap.Config.ARGB_8888)
+            sw.draw(Canvas(bmp))
+            return IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+        }
+        val sw = HaSwitchView(ctx())
+        val frames = (1..4).map { i ->
+            sw.setOn(i % 2 == 1)
+            idle()
+            drawn(sw)
+        }
+        assertEquals("the stops, made once for the theme", 1, sw.stopsMade)
+        for ((i, pixels) in frames.withIndex()) {
+            val fresh = HaSwitchView(ctx()).apply { setOn(i % 2 == 0) }
+            idle()
+            assertTrue("frame $i draws as a switch drawn there afresh", pixels.contentEquals(drawn(fresh)))
+        }
+    }
+
     @Test
     fun otherScriptsDrawAsTheirViewsDid() {
         put("sensor.cjk", "开", "friendly_name" to "客厅温度传感器")

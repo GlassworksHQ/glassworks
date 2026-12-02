@@ -130,17 +130,6 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
 }
 
 /**
- * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card, and More Info's
- * [HaControlSelectMenu] and select row): a row whose fill is `.select-anchor:before`,
- * `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned pseudo-element, and the
- * value isn't positioned, so HA paints the fill over it, not under: the value reads dimmer than its
- * `--primary-text-color` (225 to 194 on HA's dark theme). The icon and the arrow are `ha-svg-icon`s (an `ha-icon`
- * holds one), whose `:host` is `position: relative` (`src/components/ha-svg-icon.ts`): positioned too and later in tree
- * order, they paint over the fill at full color (device parity run: HA's arrow at 225, Vitro's at 194 under the fill).
- * [fill] draws the same way here: over the children, then the icons ([MdiIconView]) over it; the ripple (the
- * foreground) still draws over all of them.
- */
-/**
  * A column of one-line CSS boxes, each [line]'s `line-height` in device px, laid out as GeckoView lays out block
  * lines: each at its fractional top snapped to the nearest px, and the column as tall as their sum rounded, where each
  * TextView alone rounds its own box up (22.4 + 14.4 px at 1.5x: 55 px, not 34 + 22). A line that isn't one box of its
@@ -198,6 +187,17 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
     }
 }
 
+/**
+ * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card, and More Info's
+ * [HaControlSelectMenu] and select row): a row whose fill is `.select-anchor:before`,
+ * `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned pseudo-element, and the
+ * value isn't positioned, so HA paints the fill over it, not under: the value reads dimmer than its
+ * `--primary-text-color` (225 to 194 on HA's dark theme). The icon and the arrow are `ha-svg-icon`s (an `ha-icon`
+ * holds one), whose `:host` is `position: relative` (`src/components/ha-svg-icon.ts`): positioned too and later in tree
+ * order, they paint over the fill at full color (device parity run: HA's arrow at 225, Vitro's at 194 under the fill).
+ * [fill] draws the same way here: over the children, then the icons ([MdiIconView]) over it; the ripple (the
+ * foreground) still draws over all of them.
+ */
 internal open class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
     /** True while [dispatchDraw] draws the children under the fill, which leaves the icons for after it. */
     private var underFill = false
@@ -3528,16 +3528,28 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         // with a stop every half sigma, which draws on every canvas (a blur mask filter isn't drawn by Android 8's
         // hardware canvas). Checked against the device run's strip (2026-12-02): below the thumb the track's green
         // channel 46 reads 22, 28 and 35 in the three rows under it, and the model gives 21, 28 and 35.
-        for ((i, layer) in (if (dark) SHADOW_DARK else SHADOW_LIGHT).withIndex()) {
-            val (blur, alpha) = layer
-            val sigma = blur / 2f * ctx.dp
+        // The stops depend on the layer and the theme only, so a slide's frames (each a new place for the thumb) make
+        // only the gradient again, at its new center.
+        if (stopsDark != dark) {
+            stopsDark = dark
+            val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
+            for (i in layers.indices) {
+                val (colors, positions) = shadowStops(thumbR, layers[i].first / 2f * ctx.dp, layers[i].second)
+                stopColors[i] = colors
+                stopPositions[i] = positions
+                shadowKeys[i] = Float.NaN
+            }
+            stopsMade++
+        }
+        val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
+        for (i in layers.indices) {
+            val sigma = layers[i].first / 2f * ctx.dp
             val outer = thumbR + SHADOW_SIGMAS * sigma
             val key = cx * 31f + cy * 7f + (if (dark) 0.5f else 0f)
             if (shadowKeys[i] != key) {
                 shadowKeys[i] = key
-                val (colors, positions) = shadowStops(thumbR, sigma, alpha)
                 shadows[i].shader = android.graphics.RadialGradient(
-                    cx, cy + ctx.dp, outer, colors, positions, android.graphics.Shader.TileMode.CLAMP,
+                    cx, cy + ctx.dp, outer, stopColors[i]!!, stopPositions[i], android.graphics.Shader.TileMode.CLAMP,
                 )
             }
             canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
@@ -3547,6 +3559,15 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
 
     private val shadows = Array(2) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
     private val shadowKeys = FloatArray(2) { Float.NaN }
+
+    /** Each shadow layer's gradient stops ([shadowStops]) for the theme [stopsDark] says, made once per theme. */
+    private val stopColors = arrayOfNulls<IntArray>(2)
+    private val stopPositions = arrayOfNulls<FloatArray>(2)
+    private var stopsDark: Boolean? = null
+
+    /** How many times the shadow's stops were made (tests: once per theme, not per frame). */
+    internal var stopsMade = 0
+        private set
 
     private class Colors(
         val offTrack: Int, val offBorder: Int, val offThumb: Int,
