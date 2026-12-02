@@ -651,7 +651,11 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     /** The entries that fit in two rows with the chip after them, as the last measure found. */
     private var fit = 0
 
-    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply { maxLines = 1 }
+    // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
+    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val chipIcon = MdiIconView(ctx.context)
 
     /**

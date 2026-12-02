@@ -46,6 +46,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -75,8 +76,12 @@ import kotlin.math.sin
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
-private fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR) =
-    TextView(ctx.context).apply {
+/**
+ * A text at [sp]: a [GeckoCutText] when [cut], for an HA element that's `white-space: nowrap; overflow: hidden;
+ * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
+ */
+private fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
@@ -105,17 +110,22 @@ private fun iconColorFor(ctx: VitroCardContext, s: EntityState?): Int =
  * default), and below the value elsewhere.
  */
 class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    private val nameView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM).apply {
+    // hui-entity-card's `.name` and `.info > *`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis`
+    // (hui-entity-card.ts:354-362, 378-382, frontend 20261125.1).
+    private val nameView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     private val iconView = MdiIconView(ctx.context)
-    private val valueView = extLabel(ctx, 28f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+    private val valueView = extLabel(ctx, 28f, ctx.theme.primaryTextColor, Inter.REGULAR, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val unitView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor).apply { maxLines = 1 }
+    private val unitView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, cut = true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val footerConfig: JSONObject? =
         if (config.type == "sensor") GraphFooterView.sensorFooter(config.raw)
         else config.raw.optJSONObject("footer")?.takeIf { it.optString("type") == "graph" }
@@ -803,7 +813,11 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     // A plain text node in HA's flex header: it wraps between words, on the header's 1.2 line height ([AlarmHeader]).
     private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR)
     private val chipIcon = MdiIconView(ctx.context)
-    private val chipLabel = extLabel(ctx, 12.25f, 0xFFFFFFFF.toInt(), Inter.REGULAR).apply { maxLines = 1 }
+    // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
+    private val chipLabel = extLabel(ctx, 12.25f, 0xFFFFFFFF.toInt(), Inter.REGULAR, cut = true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val chip = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -1986,8 +2000,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ALERT_ORANGE) }
     }
     private val badgeIcon = MdiIconView(ctx.context)
-    private val nameView = extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    private val secondaryView = extLabel(ctx, 12f, ctx.theme.primaryTextColor)
+    // ha-tile-info's lines: `text-overflow: ellipsis; overflow: hidden; white-space: nowrap` (ha-tile-info.ts:130-138).
+    private val nameView = extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true)
+    private val secondaryView = extLabel(ctx, 12f, ctx.theme.primaryTextColor, cut = true)
 
     /** The area's entities the card reads (sensors, alerts, its camera), for the state changes it follows. */
     private var watched: Set<String> = emptySet()
@@ -2412,9 +2427,12 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun stateBadge(el: PictureElement): View {
-        val value = extLabel(ctx, 11f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+        // ha-label-badge's `.value`: `overflow: hidden; text-overflow: ellipsis` in a `white-space: nowrap` badge
+        // (ha-label-badge.ts:67, 76-80).
+        val value = extLabel(ctx, 11f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
         val icon = MdiIconView(ctx.context)
         val ring = GradientDrawable().apply {
@@ -2470,10 +2488,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun serviceButton(el: PictureElement): View {
-        val button = extLabel(ctx, 13f, ctx.theme.primaryColor, Inter.MEDIUM).apply {
+        // An ha-button in a `white-space: nowrap` element (hui-service-button-element.ts:83-86): its `.label` is
+        // `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292).
+        val button = extLabel(ctx, 13f, ctx.theme.primaryColor, Inter.MEDIUM, cut = true).apply {
             text = el.title ?: HaText.ui("ui.card.script.run")
             gravity = Gravity.CENTER
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setPadding(ctx.px(12f), ctx.px(6f), ctx.px(12f), ctx.px(6f))
             background = pillBackground(overlayColor(0.85f), 8f * ctx.dp)
             isClickable = true

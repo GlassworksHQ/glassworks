@@ -47,6 +47,7 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
@@ -407,14 +408,12 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      * of the card's controls (`ha-control-*`), which HA disables then. Tests (the parity harness's disabled-control taps).
      */
     internal fun isIconView(v: View): Boolean = v === iconWrap
-    // ha-tile-info's spans (`overflow: hidden; text-overflow: ellipsis`): cut at their box, not ellipsized, where not even
-    // the first letter fits before the ellipsis, as GeckoView draws them ([CutNameText]).
-    // A vertical tile's centred lines keep Android's ellipsis: their box is the tile's width, never too narrow for a letter.
+    // ha-tile-info's spans (`text-overflow: ellipsis; overflow: hidden; white-space: nowrap`, ha-tile-info.ts:130-138, the
+    // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
+    // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     private val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
-    private val titleView = if (verticalInfo) textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-        else cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    private val stateView = if (verticalInfo) textView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
-        else cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    private val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    private val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -493,6 +492,9 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     private var tileContainer: View? = null
 
+    /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
+    private var mushroomColumn: View? = null
+
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
     private var inlineFeatures: View? = null
 
@@ -528,6 +530,45 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // A box that changed asks for a layout of the lines: they measure again with it.
+        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * A Mushroom card's info lines cut at the box GeckoView gives them, to a fraction of a px ([GeckoCutText.exactBox]),
+     * as GlanceGrid gives its lines theirs. The box is what's left of the card's container (mushroom-card's host, or the
+     * template card's `.container`: `margin: calc(-1 * var(--ha-card-border-width, 1px))`, Mushroom 5.3.0
+     * src/shared/card.ts:36 and src/cards/template-card/template-card.ts:649) once the padding, icon and gap are
+     * taken: the card's exact width, less its padding and the border GeckoView draws, plus the variable on each side. A grid card's
+     * cell is a fraction of a px ([GridCardLayout.exactWidth]: 106.5 px where Vitro's cell is 106 or 107), and the
+     * template card's container keeps the card's whole px, so the box is the layout's plus what they leave out:
+     * "Living …" in a 77.5 px box where Vitro's is 77, "Bedroo…" in 83.5 where it's 82 (device parity run,
+     * `w150/mushroom-template-empty-parts` and `-vertical-grid`). Lines that span the info's whole box only: the
+     * horizontal layout's, and the template card's (a vertical tile's lines are as wide as their text). True when a
+     * box changed.
+     */
+    private fun exactInfoBoxes(widthMeasureSpec: Int): Boolean {
+        if (!config.type.startsWith("custom:mushroom-") || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) return false
+        val m = mushroom
+        // The template card's `.container`, else the column a Mushroom card's content fills (its host's place).
+        val container = m?.row ?: mushroomColumn ?: return false
+        val texts = if (m != null) listOf(m.primary, m.secondary) else if (verticalInfo) return false else listOf(titleView, stateView)
+        if (container.measuredWidth <= 0) return false
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
+        // Inside the card's padding (a card-mod `padding` on ha-card: the container sits in it, `padding: 8px 14px`
+        // on `mushroom-template-picture`).
+        val delta = card - paddingLeft - paddingRight - 2 * drawnBorderPx + 2 * ctx.theme.cardBorderWidthDp * ctx.dp - container.measuredWidth
+        var changed = false
+        for (t in texts) {
+            if (t !is GeckoCutText) continue
+            val box = if (kotlin.math.abs(delta) < 0.001f) null else t.measuredWidth - t.compoundPaddingLeft - t.compoundPaddingRight + delta
+            if (t.exactBox != box) {
+                t.exactBox = box
+                changed = true
+            }
+        }
+        return changed
     }
 
     // Declared before `init`: the first render runs while the card is built and sets them.
@@ -672,8 +713,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         val rootCol = features.rootCol
         addView(rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // Mushroom's cards drawn here keep their own container.
-        if (isTile) tileContainer = rootCol
+        // Mushroom's cards drawn here keep their own container: mushroom-card's host runs past the card's border as
+        // ha-tile-container does, but laid out so, a stack of them ends a px shorter than HA's (host harness,
+        // `s1/d-mushroom-dense`). Their info lines take the box it gives instead ([exactInfoBoxes]).
+        if (isTile) tileContainer = rootCol else mushroomColumn = rootCol
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
         val tapAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
@@ -830,7 +873,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if ("select-options" in featureTypes && entityId != null) {
             // HA 2026's select feature: a filled dropdown box showing the current option; tap for the list.
             // ha-control-select-menu: the value (p.value) is 14 px, 20 px in, centered; a 20 px arrow 10 px from the end.
-            val current = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            // `.content p`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis` (ha-control-select-menu.ts:216-223).
+            val current = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
@@ -3460,10 +3504,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
                 }
             }
-            header.addView(textView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            // `.card-header .name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
+            // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
+            // `letter-spacing: -0.012em` (ha-card.ts:39-51; `font: inherit` keeps the spacing). Cut where GeckoView
+            // cuts it ([GeckoCutText]): "Living…" at 150 px, where the title without its spacing, 2.5 px wider, kept "Livin…".
+            header.addView(cutTextView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = title.orEmpty()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setCssLetterSpacing(-0.012f)
             }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
@@ -4806,7 +4855,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             content.addView(MdiIconView(ctx.context).apply { setIcon(iconName, textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         }
-        val hView = textView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
+        // `.content .heading`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (hui-heading-card.ts:238-249).
+        val hView = cutTextView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setCssLetterSpacing(0.1f / (if (isSubtitle) 14f else 16f))

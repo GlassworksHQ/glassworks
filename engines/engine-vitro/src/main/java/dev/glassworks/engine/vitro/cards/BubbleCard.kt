@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -136,7 +137,9 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         }
         val name = raw.optString("name")
         if (name.isNotEmpty()) {
-            // h4.bubble-name: 16 px, 600, on ha-card's 1.6 line, cut with an ellipsis; `:empty` hides it.
+            // h4.bubble-name: 16 px, 600, on ha-card's 1.6 line, cut with an ellipsis (`white-space: nowrap; overflow:
+            // hidden; text-overflow: ellipsis`, v3.4.3 src/cards/separator/styles.css:16-23) where GeckoView cuts it;
+            // `:empty` hides it.
             val title = bubbleText(ctx, 16f, 600, ctx.theme.primaryTextColor).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -411,7 +414,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
 
     private fun bubbleText(ctx: VitroCardContext, size: Float, weight: Int, color: Int): TextView =
-        TextView(ctx.context).apply {
+        GeckoCutText(ctx.context).apply {
             val scaled = ctx.scaledSp(size)
             textSize = scaled
             setTextColor(color)

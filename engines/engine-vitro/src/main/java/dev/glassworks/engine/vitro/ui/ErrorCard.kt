@@ -107,7 +107,8 @@ internal fun errorCardContent(
     addView(MdiIconView(ctx.context).apply { setIcon(severity.icon, color) },
         LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { if (showTitle) marginEnd = ctx.px(8f) })
     if (showTitle) {
-        addView(TextView(ctx.context).apply {
+        // hui-error-card's `.title`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis` (hui-error-card.ts:117-121).
+        addView(GeckoCutText(ctx.context).apply {
             val size = ctx.scaledSp(14f)
             textSize = size
             setTextColor(ctx.theme.primaryTextColor)
