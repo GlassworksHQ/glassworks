@@ -533,6 +533,41 @@ class Corpus(unittest.TestCase):
                     missing.append(f"{cid}: expects {e} {want}, the fixture says {got}")
         self.assertEqual(missing, [])
 
+    # The device run draws each case on an emulator whose clock is set back to the fake's instant every 20 s, and takes
+    # HA's capture and Vitro's a few seconds apart. A card that shows an active timer's time left ("12:34") or the
+    # seconds of a clock reads that clock, so its text moves between the two captures and the case is "unsettled".
+    # These cases hold an active timer on purpose: the first is the countdown itself (the device run freezes both sides'
+    # clocks for it, lib/batches.mjs freezesClock), the other two show `finishes_at` as a date and time, which doesn't move.
+    ACTIVE_TIMERS = {"tile-timer", "tile-timer-finishes-at", "ha2611-tile-timer-finishes-at"}
+
+    def test_no_other_fixture_holds_an_active_timer_that_counts_down(self):
+        counting = []
+        for cid, doc in self.cases():
+            states = dict((doc.get("fixture") or {}).get("states") or {}, **((doc.get("transition") or {}).get("states") or {}))
+            for eid, st in states.items():
+                if st and eid.startswith("timer.") and st.get("state") == "active" and cid not in self.ACTIVE_TIMERS:
+                    counting.append(f"{cid}: {eid} is active: its time left counts down between HA's capture and Vitro's. "
+                                    "Pause it (state paused, `remaining`, no `finishes_at`), as heading-badges-options does")
+        self.assertEqual(counting, [])
+
+    def test_the_heading_badges_options_timer_is_paused_with_a_fixed_time_left(self):
+        doc = dict(self.cases())["heading-badges-options"]
+        timer = doc["fixture"]["states"]["timer.laundry"]
+        # HA's own paused timer: `remaining` holds the time left and `finishes_at` is gone (`Timer.async_pause` clears
+        # `_end`), so HA's page and Vitro both read "12:34 (Paused)" whatever second each capture lands in.
+        self.assertEqual(timer["state"], "paused")
+        self.assertEqual(timer["attributes"]["remaining"], "0:12:34")
+        self.assertNotIn("finishes_at", timer["attributes"])
+        self.assertEqual(doc["expect"]["timer.laundry"], "paused")
+        H.set_home(load(os.path.join(CORPUS, "home.json")))
+        H.CASE.update(id="heading-badges-options", fixture=doc["fixture"])
+        served = H.states()["timer.laundry"]
+        self.assertEqual((served["state"], served["attributes"]["remaining"]), ("paused", "0:12:34"))
+        self.assertNotIn("finishes_at", served["attributes"])
+        # The badge is one of the card's four, and it keeps its own option: the icon hidden.
+        timer_badge = [b for b in doc["card"]["badges"] if b["entity"] == "timer.laundry"]
+        self.assertEqual(timer_badge, [{"type": "entity", "entity": "timer.laundry", "show_icon": False}])
+
     def test_the_fixtures_times_and_series_resolve(self):
         H.set_home(load(os.path.join(CORPUS, "home.json")))
         for cid, doc in self.cases():

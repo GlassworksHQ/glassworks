@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -99,7 +100,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             if (!running || !isShown || culled) return
             // Only the digits and the date change here.
             val l = local
-            if (l != null) l.run { render(Date()) } else render(Date())
+            if (l != null) l.run { render(Date(VitroClock.now())) } else render(Date(VitroClock.now()))
             ctx.main.postDelayed(this, if (showSeconds) 1_000L else 5_000L)
         }
     }
@@ -249,7 +250,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         }
         wrapper.addView(column)
         appliedZone = null
-        render(Date())
+        render(Date(VitroClock.now()))
     }
 
     /** A flex `justify-content` / `align-items` keyword as gravity on one axis. */

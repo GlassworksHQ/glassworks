@@ -18,6 +18,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroEngine
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
@@ -141,6 +142,13 @@ class DeviceParityRun {
         val expect = batch.optInt("expect", -1)
         http("POST", "$control/begin", JSONObject().put("batch", id).put("engine", engine).toString().toByteArray())
         val t0 = SystemClock.elapsedRealtime()
+        // A screen of cards that read the time of day (a clock, a timer counting down) has both sides' clocks held at the
+        // fake's instant (`now`, epoch ms; 0 for every other screen): HA's page through the parity extension's `gw_now`
+        // below, Vitro through VitroClock. Their text is then the same on every draw, which a moving clock never gave two
+        // captures. Set (or cleared) for each Vitro screen, so no screen inherits the one before; the emulator's own clock
+        // is untouched and still pinned to the instant (device.mjs), for every screen that doesn't freeze.
+        val frozenAt = batch.optLong("now", 0L)
+        if (engine == "vitro") if (frozenAt > 0) VitroClock.freeze(frozenAt) else VitroClock.reset()
         val host = Host()
         val page: Page = onMain {
             activity.root.removeAllViews()
@@ -158,7 +166,9 @@ class DeviceParityRun {
             val lang = batch.optString("lang").takeIf { batch.has("lang") && !batch.isNull("lang") && it.isNotEmpty() }
             val url = batch.getString("url") + if (engine != "web") "" else
                 (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8") +
-                    (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+                    (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "") +
+                    // Always named, empty for a screen with a moving clock: the extension keeps it in the tab's session storage.
+                    "&gw_now=" + (if (frozenAt > 0) frozenAt.toString() else "")
             onMain { page.load(url) }
             val density = activity.resources.displayMetrics.density
 
@@ -375,6 +385,7 @@ class DeviceParityRun {
                 activity.root.removeAllViews()
                 page.close()
             }
+            VitroClock.reset()
         }
     }
 

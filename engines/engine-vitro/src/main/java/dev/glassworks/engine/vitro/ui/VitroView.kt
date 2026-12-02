@@ -22,6 +22,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
@@ -3162,7 +3163,7 @@ class VitroView(
     private fun scheduleTick() {
         removeCallbacks(periodicTick)
         if (periodicChecks.isEmpty()) return
-        val now = System.currentTimeMillis()
+        val now = VitroClock.now()
         var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
         if (checkBoundaries.isNotEmpty()) {
             val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
