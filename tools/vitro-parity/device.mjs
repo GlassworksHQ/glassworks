@@ -295,7 +295,7 @@ async function main() {
       const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       // A transition screen's parts push the changes of their own cases only.
       const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
-      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}) };
+      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.freeze_clock ? { freeze_clock: true } : {}) };
     });
     for (const p of parts) views.set(p.id, p);
     await postHome();
@@ -399,6 +399,10 @@ async function main() {
           expect: c0.view_config ? -1 : expect, timeoutMs,
           // The screen's profile language, which GeckoView's page starts in (lib/batches.mjs profileLanguage).
           lang: profileLanguage(views.get(current.id)?.fixture, home),
+          // The instant both sides' clocks are held at on this screen (epoch ms; lib/batches.mjs freezesClock), or 0: the
+          // page's Date through the parity extension (gw_now) and Vitro's VitroClock, set by DeviceParityRun. Every
+          // other screen keeps the emulator's own clock, pinned to the same instant every 20 s.
+          now: current.freeze_clock ? nowEpoch * 1000 : 0,
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
         });

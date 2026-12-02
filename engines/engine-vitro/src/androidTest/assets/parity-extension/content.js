@@ -12,6 +12,7 @@
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 //   - has card-mod style a card made before card-mod arrived (below);
 //   - has a media control card that kept a measure from before its section was laid out measure again (below);
+//   - holds the page's wall clock still at the fake's instant when the URL's `gw_now` (epoch ms) names one (freezeClock, below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -37,9 +38,14 @@
   // with their card to the run's control server, which an island page's address doesn't name: HA's page keeps it in
   // the extension's storage, and the web side of every screen draws before its Vitro side.
   const island = /\/__vitro\/island\/([A-Za-z0-9]+)$/.exec(location.pathname);
-  if (control && !island) browser.storage.local.set({ gw_control: control }).catch(() => {});
+  // The instant this screen's clocks are held at (epoch ms), or none: the run freezes the cases that read the clock
+  // (DeviceParityRun, `freeze_clock` in the corpus) and leaves every other screen's page on the emulator's own clock.
+  const frozenAt = Number(keep("gw_now")) || 0;
+  if (frozenAt > 0) inject(freezeClock(frozenAt));
+  if (control && !island) browser.storage.local.set({ gw_control: control, gw_now: frozenAt || null }).catch(() => {});
   if (island) {
-    browser.storage.local.get("gw_control").then((got) => {
+    browser.storage.local.get(["gw_control", "gw_now"]).then((got) => {
+      if (got && got.gw_now > 0) inject(freezeClock(got.gw_now));
       if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
     }, () => {});
   }
@@ -198,6 +204,37 @@
     }, 300);
   })();`;
   inject(boot);
+
+  /**
+   * HA's page with its wall clock held at [ms] (epoch ms), before HA's code runs. HA reads the time as `new Date()`
+   * and `Date.now()`: the timer's time left (`timerTimeRemaining`: `finishes_at` minus now), the clock card's digits
+   * and date, a relative time's "5 minutes ago" and a graph's time axis. All of them then print the same text on every
+   * draw, so a case that shows a running clock can hold still between two captures. Vitro reads the same instant from
+   * its VitroClock (DeviceParityRun sets both).
+   *
+   * Only the wall clock is frozen: `new Date(x)` with an argument, `Date.parse`, `Date.UTC`, `performance.now()`,
+   * timers, `requestAnimationFrame` and every CSS animation still run, so the page keeps settling, redraws on its
+   * 1 s interval (to the same text) and loops that wait on `performance.now()` end. A loop that waits on `Date.now()`
+   * moving would not: the parity cases that read the clock don't have one. `Intl` formatters called without a date
+   * read the engine's own clock, not this one (HA always hands them a date).
+   */
+  function freezeClock(ms) {
+    return `(() => {
+    const RealDate = Date;
+    const at = ${JSON.stringify(ms)};
+    // Date() without new returns a string of the time now, as the real one does.
+    function FrozenDate(...args) {
+      if (!new.target) return new RealDate(at).toString();
+      return Reflect.construct(RealDate, args.length ? args : [at]);
+    }
+    FrozenDate.prototype = RealDate.prototype;
+    FrozenDate.now = () => at;
+    FrozenDate.parse = RealDate.parse;
+    FrozenDate.UTC = RealDate.UTC;
+    Object.defineProperty(FrozenDate, 'name', { value: 'Date' });
+    globalThis.Date = FrozenDate;
+  })();`;
+  }
 
   /** Runs [src] in the page's own world, where its elements' properties (Lit's, the island's) are readable. */
   function inject(src) {

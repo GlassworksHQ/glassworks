@@ -413,6 +413,17 @@ The web probe decides a cut as Gecko's `TextOverflow` does, in app units (1/60 C
 
 HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/inter.mjs`, the same pinned file): the parity extension adds it as a font face from `device.mjs`. Android has no Inter, so without it GeckoView drew a theme that names Inter (Vitro Glass) in Roboto, and every text of those cases differed by the font alone. The same extension adds HA's six Roboto faces (the `local()` names and woff2 URLs of `src/resources/roboto.ts`) at document start and loads them. A chart that draws before HA's own faces are loaded takes the system Roboto by name, which GeckoView puts a label's baseline up to a device pixel off from the web font's, so the same chart drew its y labels by either rule from page to page.
 
+### Cases that read the clock
+
+A clock card, and a card showing an active timer's time left, print a different text on every draw, so two captures of one never agree. The emulator's clock is set to the fake's instant (`home.json`'s `now`) before each engine draws and again every 20 s, which keeps every *minute* the same but not the seconds. For a case that reads the clock, the run holds time still on both sides instead:
+
+| Side | How | Where |
+|---|---|---|
+| HA's page (GeckoView) | `Date`, `Date.now()` and `new Date()` return the instant, from document start (`new Date(x)`, `Date.parse`, `performance.now()`, timers and animation frames are untouched) | the parity extension's `freezeClock`, switched on by the URL's `gw_now` |
+| Vitro | every wall-clock read (`VitroCardContext.now`, the clock card, relative times, timers, graph windows) goes through `VitroClock`, set to the instant | `DeviceParityRun`, per screen; `VitroClock` is `internal` and no app code sets it |
+
+Which cases: a clock card of any style (also inside a stack or a view), a fixture holding an active timer, and any case that says `"freeze_clock": true` (`false` opts a case out) (`freezesClock` in `lib/batches.mjs`). A frozen case only shares a screen with other frozen cases, and its screen's `now` is the instant in epoch ms. Every other screen keeps the emulator's clock and the 20 s pin: HA's code isn't written for a `Date` that stands still, and a screen that doesn't show the time has no use for it. `node --test tools/vitro-parity/test/parity-extension.test.mjs` checks the page's side and `VitroClockTest` Vitro's.
+
 ### Every card at a whole device pixel
 
 Before each screenshot, the capture moves every card on HA's page to the nearest whole device pixel (`align` in `lib/devicepage.mjs`, which `device.mjs` sends with every capture probe). The offset is less than a device pixel. It's an inline `position: relative` offset on the card's grid cell (HA's `.card`, already relative) or on a masonry view's card. That moves where the card paints and leaves every other box where it was.

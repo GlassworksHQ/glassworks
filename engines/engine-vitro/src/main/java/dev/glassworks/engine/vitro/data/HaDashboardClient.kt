@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.auth.HaThreadClient
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.sendspin.WsClient
 import dev.glassworks.engine.vitro.VitroFailures
@@ -605,7 +606,7 @@ class HaDashboardClient(
      */
     fun fetchHistory(entityIds: List<String>, hoursToShow: Int = 24, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) {
         if (entityIds.isEmpty()) return
-        val nowMs = System.currentTimeMillis()
+        val nowMs = VitroClock.now()
         val startMs = nowMs - hoursToShow.coerceAtLeast(1) * 3_600_000L
         val msg = JSONObject()
             .put("type", "history/history_during_period")

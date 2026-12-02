@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.KeyedText
@@ -287,7 +288,7 @@ private class SparklineCanvasView(
     secondaryColor: Int,
     private val labelColor: Int,
     /** The card's clock (VitroCardContext.now): the time axis runs up to it. */
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = VitroClock::now,
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val colors = intArrayOf(primaryColor, secondaryColor, EXTRA_COLORS[0], EXTRA_COLORS[1])

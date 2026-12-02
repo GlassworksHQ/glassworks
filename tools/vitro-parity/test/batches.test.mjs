@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, freezesClock, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -226,4 +226,49 @@ test("a screen's profile language: the fixture's user data, else the home's, els
   const c = { id: 'locale-de-x', card: { type: 'tile', entity: 'sensor.t' }, fixture: { states: { 'sensor.t': { state: '21' } }, user_data: de } };
   const [b] = planBatches([c], { heightOf: () => 100, budget: 2400 });
   assert.equal(profileLanguage(b.fixture, {}), 'de');
+});
+
+const timer = (id, state, extra = {}) => ({
+  id, card: { type: 'tile', entity: 'timer.laundry' },
+  fixture: { states: { 'timer.laundry': { state, attributes: { friendly_name: 'Laundry', remaining: '0:12:34' } } } },
+  ...extra,
+});
+
+test('the clocks stand still for a clock card and for an active timer, and for nothing else', () => {
+  assert.equal(freezesClock({ id: 'clock', card: { type: 'clock', show_seconds: true } }), true);
+  assert.equal(freezesClock({ id: 'in-a-stack', card: { type: 'vertical-stack', cards: [{ type: 'clock' }] } }), true);
+  assert.equal(freezesClock({ id: 'a-view', view_config: { type: 'sections', sections: [{ cards: [{ type: 'clock' }] }] } }), true);
+  assert.equal(freezesClock(timer('tile-timer', 'active')), true);
+  // Paused and idle timers print a fixed time, and every other card keeps the emulator's clock.
+  assert.equal(freezesClock(timer('tile-timer-paused', 'paused')), false);
+  assert.equal(freezesClock(light('a', 'on')), false);
+  assert.equal(freezesClock({ id: 'clock-weather', card: { type: 'custom:clock-weather-card' } }), false);
+  // A case can say so itself, either way.
+  assert.equal(freezesClock(light('a', 'on', { freeze_clock: true })), true);
+  assert.equal(freezesClock({ id: 'clock', card: { type: 'clock' }, freeze_clock: false }), false);
+});
+
+test('a screen holds only cases that all freeze the clock, or none of them, and says which', () => {
+  const clock = { id: 'clock', card: { type: 'clock' }, fixture: { states: {} } };
+  const b = planBatches([light('a', 'on'), clock, timer('tile-timer', 'active'), sensor('s')], { heightOf: () => 100, budget: 2400 });
+  assert.equal(b.length, 2);
+  const frozen = b.find((x) => x.freeze_clock);
+  const live = b.find((x) => !x.freeze_clock);
+  assert.deepEqual(frozen.cases.sort(), ['clock', 'tile-timer']);
+  assert.deepEqual(live.cases.sort(), ['a', 's']);
+  assert.equal('freeze_clock' in live, false);
+  assert.notEqual(batchKey(clock), batchKey(light('a', 'on')));
+});
+
+test('a whole view that reads the clock is its own frozen screen', () => {
+  const view = { id: 'd-clock', view_config: { type: 'sections', sections: [{ cards: [{ type: 'clock' }] }] }, fixture: { states: {} } };
+  const [b] = planBatches([view], { heightOf: () => 500, budget: 2400 });
+  assert.equal(b.freeze_clock, true);
+});
+
+test('the corpus cases that read the clock are the ones the run freezes', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  const load = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8')) });
+  for (const id of ['tile-timer', 's-clock-show_seconds-true', 'clock', 'clock-date', 'locale-fr-clock', 'tile-timer-finishes-at']) assert.equal(freezesClock(load(id)), true, id);
+  for (const id of ['tile-timer-paused', 'heading-badges-options']) assert.equal(freezesClock(load(id)), false, id);
 });

@@ -2090,8 +2090,8 @@ relative word or a time, and the web side's text for "ago", "In n", "Today" and 
   decides whether those entries still describe it. The three references were recaptured on a Linux WSL host whose Chromium draws
   Roboto text about 3% wider than the committed references' host (an untouched case, `tile-timer-paused`, came out the same
   way: 32.2 to 33.41 and 86.67 to 88.61 CSS px), so their texts' widths read a little different from their neighbors'.
-- `tile-timer` and `s-clock-show_seconds-true` stay unsettled until the harness holds the emulator's clock still for the
-  capture, which isn't a fixture change.
+- `tile-timer` and `s-clock-show_seconds-true` stayed unsettled until the harness held both sides' clocks still for the
+  capture, which isn't a fixture change: see [Frozen clocks](#frozen-clocks-for-the-cases-that-read-the-clock-2026-12-02).
 
 ### Tests
 
@@ -2157,6 +2157,104 @@ branches, so nothing was added or removed there.
   and fails the line-height test, on `edu/vitro-text-widths` alone too, so that result says nothing about the merge.
 - **Untested on a device**: the marker run and the CJK hand-off. The next full exp/vitro device run is the one that
   counts.
+
+## Frozen clocks for the cases that read the clock (2026-12-02)
+
+### Question
+
+`tile-timer` (an active timer counting down) and `s-clock-show_seconds-true` (a clock with seconds) never settle on the device:
+the clock moves between the captures of HA's page and Vitro, which keeps their issues open. The fixture can't hold a countdown
+still. Can the run give both sides the same frozen instant for such a case, without Vitro's production behavior changing?
+
+### How we got here
+
+The run already sets the emulator's clock to the fake's instant (`home.json`'s `now`, 10:08:00) before each engine draws, and
+every 20 s. That keeps every *minute* the same, but a case that prints seconds or counts down changes every second, and each
+engine takes its captures seconds apart. Three ideas:
+
+1. **Stop the emulator's clock.** There is no way to: `date -u` sets it, and Android's time keeps running. Setting it every
+   second from adb costs a round trip per second, still gets the second wrong by up to the round trip, and moves the clock
+   backwards under everything else the system times. Rejected.
+2. **Freeze only what the two sides read.** HA reads time in JavaScript, Vitro in Kotlin. Replacing what each reads, and
+   leaving the system clock alone, can't confuse anything outside the two. This is what the run does.
+3. **Freeze every case.** The simplest, and wrong: HA's code isn't written for a `Date` that never moves (a loop that waits
+   on `Date.now()` would not end), and most cases don't show the time. Only cases that read the clock are frozen.
+
+*Time sources, HA's side* (frontend 20261125.1's source, **read** in `~/.cache/glassworks-perf/src/home-assistant__frontend-20261125.1`):
+
+| Text | Code | Reads |
+|---|---|---|
+| A timer's time left (tile, entity row, badge) | `data/timer.ts` `timerTimeRemaining` (`finishes_at` minus now); `TimerRemainingTimeController` re-renders every 1 s | `new Date().getTime()` |
+| The clock card's digits, seconds and date | `hui-clock-card-digital.ts` `_tick` (1 s), `hui-clock-card-analog.ts` `_updateDate` | `new Date()` |
+| "5 minutes ago" | `hui-timestamp-display.ts`, `common/datetime/relative_time.ts` | `new Date()` |
+| A graph's time axis | `hui-graph-header-footer.ts` and others | `Date.now()` |
+
+None reads `performance.now()` for the text, and each re-renders on a timer to the same text once `Date` is fixed, so only
+`Date` needs freezing. The `setInterval` stays, and so do animation frames.
+
+*Time sources, Vitro's side* (**read**, `engines/engine-vitro/src/main`): there was an injectable clock,
+`VitroCardContext.now`, which the timer (`TimestampText`, `HaStateDisplay.timerDisplay`), the relative times, the graphs and
+the date card already read, but its default was `System::currentTimeMillis`, and about nine other places read the system clock
+on their own: the clock card (`Date()`), `EntityStore.relativeLastChanged`, `HaFormat.formatShortDateTimeWithConditionalYear`,
+`mediaProgressFraction`, the graph's own `now`, `LovelaceModel` (time conditions and the weekday), `VitroView`'s periodic
+visibility check, `HaDashboardClient.fetchHistory` and the date text of a `time` state. Not wall-clock time of day and left
+alone: `SystemClock.uptimeMillis()` and `elapsedRealtime()` (marquees, spinners, camera timeouts, caches) and the
+`Choreographer`.
+
+### The seam
+
+`VitroClock` (`engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/VitroClock.kt`): an `internal object` whose `now()`
+is the system clock unless `freeze(epochMs)` was called. The defaults above now read it, so a card that isn't given a `now` of
+its own (every card in the app) reads the same value, and an app never freezes it: `freeze` and `reset` are `internal`, used by
+the engine's tests and its androidTest. In production `VitroClock.now()` is `System.currentTimeMillis()` plus a volatile read,
+so nothing changes. `DeviceParityRun` freezes it before it opens Vitro's page for a screen and resets it when the screen ends
+(and at the start of every Vitro screen, so none inherits another's).
+
+### What the extension freezes
+
+For a screen with a `gw_now` in the URL the extension injects, before HA's code runs, a `Date` that returns the instant for
+`Date.now()` and `new Date()` (and `Date()` as a string). `new Date(x)` with arguments, `Date.parse`, `Date.UTC`, `instanceof`
+and the prototype are the real ones, so every date HA computes from a state is unchanged; `performance.now()`, timers,
+`requestAnimationFrame` and CSS animations still run, so the page settles and redraws as usual. Vitro's island pages (its own
+server, same extension) take the instant from the extension's storage, which HA's page of the screen wrote: HA's page opens
+first. `Intl` formatters called without a date read the engine's own clock; HA always passes one.
+
+### Which cases settle
+
+`freezesClock` (`lib/batches.mjs`) picks them: a clock card (any style, also in a stack or a view), a fixture with an active
+timer, and `"freeze_clock": true`. Those are `tile-timer`, `tile-timer-finishes-at`, `ha2611-tile-timer-finishes-at`, `clock`,
+`clock-date`, `locale-fr-clock` and the `s-clock-*` sweep cases (`s-clock-show_seconds-true` among them). Their texts now read
+10:08:00 on both sides and a timer shows its fixture's time left, exactly. A frozen case only shares a screen with frozen cases
+(it is part of the batch key), so every other screen keeps the emulator's clock. `tile-timer`'s fixture is unchanged.
+
+**The 20 s reset stays.** It still serves every screen that isn't frozen (relative times in minutes, graph windows, the sun),
+which are the great majority, and it keeps the *emulator's* clock near the fake's instant for what the system itself reads. A
+frozen screen simply stops depending on it.
+
+### What it rules out and what's left
+
+- **Not frozen**: `performance.now()`, `Intl` calls with no date, and the Bubble Card's relative times (`t-bubble-*`,
+  `m-bubble-*`, `s-bubble-*`, unsettled at w150: Bubble's own lane). They read `last_changed` against the clock, so they could be
+  listed with `"freeze_clock": true` once that lane wants to try it.
+- **Nothing here ran on a device** (no emulator was started for this lane). The Kotlin and the extension are covered by host and
+  Node tests, and `:engine-vitro:compileDebugAndroidTestKotlin` compiles `DeviceParityRun`'s changes. Unconfirmed until a run:
+  that GeckoView's content script runs the freeze before HA's first `new Date()` (it runs at `document_start`, as the font and
+  token set-up does), that the analog clock's hands then agree to the pixel, that the island pages' storage hand-off beats their
+  first script, and that the frozen screens stay within their budget.
+- `tile-timer` and `s-clock-show_seconds-true` should now settle at all four widths; whether they *match* is another question
+  (their open text and shape entries in `device-known.json` stay until a run's `--prune-known` drops them).
+
+### Tests
+
+- `VitroClockTest` (host, Robolectric): the clock follows the system until frozen; a timer tile given no `now` shows "12:31" at
+  the frozen instant, still after 7 s of idle looper time, and "11:31" once the seam moves; `HaStateDisplay` timer text; a clock
+  with seconds shows "37" through six ticks and moves with the seam.
+- `parity-extension.test.mjs`: with `gw_now` the page's `Date.now()`, `new Date()` and `Date()` are the instant and stay put;
+  dates with arguments, `Date.parse`, `Date.UTC`, `instanceof` and `performance.now()` are the real ones; nothing is frozen
+  without it (empty, 0 or garbage); the instant reaches an island page. The stub page also lacked `browser`, which made two of
+  the three existing tests there fail at HEAD (**verified** 2026-12-02): fixed.
+- `batches.test.mjs`: which cases freeze, that a screen is all frozen or none, a view that reads the clock, and the corpus's own
+  cases.
 
 ## Open questions
 

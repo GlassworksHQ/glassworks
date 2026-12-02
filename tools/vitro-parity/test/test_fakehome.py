@@ -536,8 +536,8 @@ class Corpus(unittest.TestCase):
     # The device run draws each case on an emulator whose clock is set back to the fake's instant every 20 s, and takes
     # HA's capture and Vitro's a few seconds apart. A card that shows an active timer's time left ("12:34") or the
     # seconds of a clock reads that clock, so its text moves between the two captures and the case is "unsettled".
-    # These cases hold an active timer on purpose: the first is the countdown itself (known: its text can't settle until
-    # the run holds the emulator's clock still), the other two show `finishes_at` as a date and time, which doesn't move.
+    # These cases hold an active timer on purpose: the first is the countdown itself (the device run freezes both sides'
+    # clocks for it, lib/batches.mjs freezesClock), the other two show `finishes_at` as a date and time, which doesn't move.
     ACTIVE_TIMERS = {"tile-timer", "tile-timer-finishes-at", "ha2611-tile-timer-finishes-at"}
 
     def test_no_other_fixture_holds_an_active_timer_that_counts_down(self):
