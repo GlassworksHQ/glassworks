@@ -1583,6 +1583,10 @@ class VitroEngineTest {
         assertTrue(html.contains("if (!customElements.get(name)) customElements.define(name, cls);"))
         assertTrue(html.indexOf("vitroDefine('paper-slider'") < html.indexOf("button-card.js"))
         assertTrue(html.indexOf("vitroDefine('paper-icon-button'") < html.indexOf("button-card.js"))
+        // ha-slider and ha-icon-button are HA's (Web Awesome's slider and button in a shadow root), not a browser
+        // <input type=range> or a light-DOM button; island-detect.e2e.test.mjs checks how they draw.
+        assertTrue(html.contains("vitroDefine('ha-slider', VitroHaSlider);"))
+        assertTrue(html.contains("vitroDefine('ha-icon-button', VitroHaIconButton);"))
         // ha-state-icon: explicit icon, then the entity's, then the domain's (HA's DEFAULT_DOMAIN_ICON for one it has
         // none for); with neither an icon nor a state object, nothing, as HA's.
         assertTrue(html.contains("if (!st) return '';"))
