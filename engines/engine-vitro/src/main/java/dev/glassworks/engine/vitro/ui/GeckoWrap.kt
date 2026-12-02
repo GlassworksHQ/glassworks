@@ -158,6 +158,14 @@ internal object GeckoWrap {
 
     private fun CharSequence.substring(start: Int, end: Int): String = subSequence(start, end).toString()
 
+    /**
+     * Whether [text] has Thai, CJK or full-width characters, which Gecko breaks between words and characters with no space
+     * in between (its line breaker's dictionary and ideographic rules). [GeckoWrap] breaks at spaces only, so such a text
+     * would stay one word and be cut; [GeckoWrapText] leaves a wrapping block's text to Android there, which breaks
+     * between those characters as well.
+     */
+    fun breaksBetweenChars(text: CharSequence): Boolean = text.any { it.code in 0x0E00..0x0EFF || it.code in 0x2E80..0xFAFF || it.code in 0xFF00..0xFFEF }
+
     /** The whole-text spans of [source] (a line box, a font), to carry over to a text built from its lines. */
     fun wholeSpans(source: CharSequence): List<Any> {
         if (source !is Spanned || source.isEmpty()) return emptyList()
@@ -219,10 +227,12 @@ open class GeckoWrapText(context: Context) : TextView(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val limit = limit(widthMeasureSpec)
-        if (gecko && limit != null && wholeText.isNotEmpty()) {
+        // A block that wraps and doesn't clamp (the date's) leaves a text Gecko breaks between characters to Android.
+        val android = !nowrap && clampLines == Int.MAX_VALUE && GeckoWrap.breaksBetweenChars(wholeText)
+        if (gecko && !android && limit != null && wholeText.isNotEmpty()) {
             val box = (limit - compoundPaddingLeft - compoundPaddingRight).toFloat()
             show(box)
-        } else if (!gecko && shownKey != null) {
+        } else if ((!gecko || android) && shownKey != null) {
             restoreWhole()
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -258,6 +268,13 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         }
         // The caller's line boxes and fonts, over every line.
         for (span in GeckoWrap.wholeSpans(wholeText)) built.setSpan(span, 0, built.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        // A cut line's "…" is a run of its own, as Gecko's marker is, so the letter before it isn't kerned against it.
+        for ((i, line) in lines.withIndex()) {
+            if (line.startAligned && line.text.endsWith(GeckoTextCut.ELLIPSIS)) {
+                val end = starts[i] + line.text.length
+                built.setSpan(GeckoMarkerRun(), end - 1, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
         setting = true
         try {
             super.setText(built, BufferType.SPANNABLE)

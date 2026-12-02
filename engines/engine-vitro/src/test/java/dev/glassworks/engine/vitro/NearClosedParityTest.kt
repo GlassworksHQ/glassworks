@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -98,6 +100,46 @@ class NearClosedParityTest {
             assertTrue("a line is a whole word or the start of one with its own \"…\", never a piece cut out of a word: '$line' of $words",
                 line in words || (line.endsWith("…") && words.any { it.startsWith(piece) }))
         }
+    }
+
+    /**
+     * GeckoView draws a cut line's "…" as a run of its own, so the letter before it isn't kerned against it ("P…" drew its
+     * dots early in a glance card). The date's lines carry the same marker run GeckoCutText puts on its "…" (the date
+     * lane's wrap and the text-widths lane's cut each had half of this).
+     */
+    @Test
+    fun aDateLinesCutEllipsisIsShapedApartFromItsLastLetter() {
+        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "date", "date_size": "large"}"""))), 70, 120)
+        val shown = all(card).filterIsInstance<TextView>().first { it.text.contains("…") }
+        val text = shown.text as android.text.Spanned
+        val cutLines = text.toString().split('\n').count { it.endsWith("…") }
+        assertTrue("a cut line: $text", cutLines > 0)
+        val runs = text.getSpans(0, text.length, GeckoMarkerRun::class.java)
+        assertEquals(cutLines, runs.size)
+        for (run in runs) {
+            assertEquals("the marker run is the ellipsis alone", "…", text.subSequence(text.getSpanStart(run), text.getSpanEnd(run)).toString())
+        }
+    }
+
+    /**
+     * Gecko breaks Thai, CJK and full-width text between characters with no space (`white-space: pre-line` wraps the
+     * date there), so a wrapping, unclamped block leaves such a text to Android's own wrapping, which breaks between them
+     * too, and never cuts it into one cut word; a Latin date still gets Gecko's cut.
+     */
+    @Test
+    fun aDateInCjkWrapsBetweenCharactersWhereGeckoDoesAndALatinOneIsCutAtItsWord() {
+        fun view(text: String) = GeckoWrapText(activity).apply {
+            preLine = true
+            centerLines = true
+            maxLines = Int.MAX_VALUE
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 60f)
+            this.text = text
+            measure(View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        }
+        val cjk = "2026年12月2日水曜日"
+        assertEquals(cjk, view(cjk).text.toString())
+        val latin = view("Thursday,")
+        assertTrue(latin.text.toString(), latin.text.toString().endsWith("…"))
     }
 
     /**

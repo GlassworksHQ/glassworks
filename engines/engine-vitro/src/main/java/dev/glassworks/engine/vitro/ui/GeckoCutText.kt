@@ -263,11 +263,6 @@ open class GeckoCutText(context: Context) : TextView(context) {
         const val KERN_EPSILON = 0.05f
     }
 
-    /** Changes nothing about the text; its edges end a shaping run, which keeps the glyphs on either side from kerning. */
-    private class MarkerRun : MetricAffectingSpan() {
-        override fun updateMeasureState(textPaint: TextPaint) {}
-        override fun updateDrawState(textPaint: TextPaint) {}
-    }
 
     /** The text cut after [keep] chars with "…" ([GeckoTextCut.keep]'s answer), over [inner]'s transformation. */
     private class Cut(val inner: TransformationMethod?, val keep: Int) : TransformationMethod {
@@ -277,7 +272,7 @@ open class GeckoCutText(context: Context) : TextView(context) {
             // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
             return SpannableStringBuilder(t, 0, keep).append(GeckoTextCut.ELLIPSIS).apply {
-                setSpan(MarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(GeckoMarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
 
@@ -285,4 +280,14 @@ open class GeckoCutText(context: Context) : TextView(context) {
             inner?.onFocusChanged(view, sourceText, focused, direction, previouslyFocusedRect)
         }
     }
+}
+
+/**
+ * Changes nothing about the text; its edges end a shaping run, which keeps the glyphs on either side from kerning. Put on
+ * a cut text's "…", it's shaped as Gecko's marker is, a run of its own after the last kept glyph ([GeckoCutText],
+ * [GeckoWrapText]).
+ */
+internal class GeckoMarkerRun : MetricAffectingSpan() {
+    override fun updateMeasureState(textPaint: TextPaint) {}
+    override fun updateDrawState(textPaint: TextPaint) {}
 }
