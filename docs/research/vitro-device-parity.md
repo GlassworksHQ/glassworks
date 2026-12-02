@@ -2737,6 +2737,14 @@ more tests (and a CI run behind it) stays, and what the other fix did that the f
   (`shownLines`) and the near-close lane added the case where Android, not Gecko, breaks a text between characters
   (`android`). The merged `onMeasure` restores the whole text for either, tested on `shownLines`, and the cut line's
   "…" run (`GeckoMarkerRun`) and the follow-ups' `scrollLines` both run when the text is shown.
+- **An alert's info line box (`edu/vitro-list-transitions`).** Batch 5 gave the alert's row a margin that runs it to
+  ha-tile-container's far edge (127 px at 150 px, `AlertCardView.measureCard`); the transitions lane got the same 127 px
+  for every tile-like card with `exactLineBoxes`, the container's exact box less what the row has. They add up, since the
+  second only measures what the row still lacks (nothing, at a whole px; the fraction, otherwise), so both stay. Their
+  tests had each pinned the other's geometry: `anAlertsLinesCutAtTheContainersBoxNotTheRows` expected an exact box where
+  the row already has the 127 px, and the alarm lane's `aSqueezedRowButtonWrapsDownToItsLongestWordAsHas` expected a 32 px
+  button with 28 px of lines, where `ButtonStrip` (and the web's strip) has 36 px. Both assert the cut and the height as
+  `ButtonStrip` and the row now give them.
 - **`TileCardView.layoutCard`.** The Mushroom centering of this batch and the transitions lane's `spillIcon` each
   overrode it, so one override calls `spillIcon()` and then centers a Mushroom row.
 - **The probe's `overflow` rule and the alarm title's clip.** The same rule twice (an inline box or `display: contents`

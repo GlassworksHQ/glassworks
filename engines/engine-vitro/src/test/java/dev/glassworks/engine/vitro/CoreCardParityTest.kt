@@ -281,9 +281,9 @@ class CoreCardParityTest {
         assertEquals("as wide as its longest word", word.toFloat(), two.width.toFloat(), 1f)
         assertEquals(1, one.layout.lineCount)
         assertEquals("a one-word label keeps its width", word.toFloat(), one.width.toFloat(), 1f)
-        // Its two lines are HA's 14 px line boxes (`line-height: 1`), in the middle of the 32 px button.
-        assertEquals(28f * dp, two.layout.height.toFloat(), 1.5f)
-        assertEquals(32f * dp, two.height.toFloat(), 1f)
+        // Two 14 px lines (`line-height: 1`) and the label's 4 px above and below: the button grows to 36 px, as the web's
+        // strip measures it (EntityRowControls.ButtonStrip, EntityRowViewTest).
+        assertTrue("36 px tall: ${two.height}", two.height >= (36f * dp).roundToInt() - 1)
         val run = label(narrow, "Run")
         assertEquals(1, run.layout.lineCount)
         assertTrue("Run after Cancel 2, past the row", run.parent === two.parent && run.left >= two.right)

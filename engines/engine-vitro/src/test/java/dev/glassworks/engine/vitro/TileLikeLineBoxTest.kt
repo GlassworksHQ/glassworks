@@ -21,7 +21,6 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,11 +68,13 @@ class TileLikeLineBoxTest {
         shadowOf(Looper.getMainLooper()).idle()
         lay(card, 225)
         val secondary = all(card).filterIsInstance<GeckoCutText>().single { it.text.startsWith("Unavailable") }
-        assertNotNull("the box is the container's, not the row's", secondary.exactBox)
-        assertEquals("127 device px, as GeckoView's line box", 127f, secondary.exactBox!!, 0.01f)
-        assertEquals("one px past the row's box", secondary.width - secondary.compoundPaddingLeft - secondary.compoundPaddingRight + 1f, secondary.exactBox!!, 0.01f)
+        // The alert's row already runs to the container's far edge (AlertCardView.measureCard's margin, batch 5), so the
+        // 127 px is the row's own and no exact box is left over; a tile whose row doesn't (a fractional width) cuts at
+        // the exact box, which [GeckoCutText] reads before its own width.
+        fun box(t: GeckoCutText) = t.exactBox ?: (t.width - t.compoundPaddingLeft - t.compoundPaddingRight).toFloat()
+        assertEquals("127 device px, as GeckoView's line box", 127f, box(secondary), 0.01f)
         val primary = all(card).filterIsInstance<GeckoCutText>().single { it.text == "Back Door" }
-        assertEquals(127f, primary.exactBox!!, 0.01f)
+        assertEquals(127f, box(primary), 0.01f)
     }
 
     @Test fun theToggleGroupKeepsTheBoxItsRowGives() {
