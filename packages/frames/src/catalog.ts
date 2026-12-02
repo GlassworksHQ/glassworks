@@ -2,14 +2,19 @@
 // installer.json, the format in docs/design/kiln/frames-as-data.md). Only JSON and images: the picker, the routes and
 // the release route read it without loading any frame's code. kiln.ts loads that, for the frames in ENGINE.
 import type { FrameDesign } from '@glassworks/frame-card';
+import { gradeSummary, type Rubric, type Summary } from '../../../tools/perf/grade';
+import rubricJson from '../../../tools/perf/page/rubric.json';
+import s1PlusClarity from '../../../frames/aqara-s1-plus/clarity/clarity.json';
 import s1Plus from '../../../frames/aqara-s1-plus/design/frame.json';
 import s1PlusInstaller from '../../../frames/aqara-s1-plus/design/installer.json';
 import s1PlusRender from '../../../frames/aqara-s1-plus/design/render.webp';
 import genericAndroid from '../../../frames/generic-android/design/frame.json';
 import genericAndroidInstaller from '../../../frames/generic-android/design/installer.json';
 import genericAndroidRender from '../../../frames/generic-android/design/render.webp';
+import pixelTabletClarity from '../../../frames/google-pixel-tablet/clarity/clarity.json';
 import pixelTablet from '../../../frames/google-pixel-tablet/design/frame.json';
 import pixelTabletRender from '../../../frames/google-pixel-tablet/design/render.webp';
+import mirrorClarity from '../../../frames/lululemon-mirror/clarity/clarity.json';
 import mirror from '../../../frames/lululemon-mirror/design/frame.json';
 import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.json';
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
@@ -44,8 +49,42 @@ export const RENDERS: Record<string, string> = {
   [shellyXl.id]: url(shellyXlRender),
 };
 
+/** Derived Clarity performance grade for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
+export interface FrameClarity {
+  name: string;
+  grade: string;
+  meaning: string;
+  band: 'ok' | 'mid' | 'bad';
+}
+
+const RUBRIC = rubricJson as unknown as Rubric;
+const CLARITY_BAND = (letter: string): FrameClarity['band'] =>
+  letter === 'A+' || letter === 'A' || letter === 'B' ? 'ok' : letter === 'C' || letter === 'D' ? 'mid' : 'bad';
+
+function deriveClarity(summary: unknown): FrameClarity | undefined {
+  const s = summary as Summary & { schema?: string };
+  if (s.schema !== 'glassworks.perf-summary/3') return undefined;
+  const g = gradeSummary(s, RUBRIC);
+  if (g.status !== 'graded' || !g.grade) return undefined;
+  return {
+    name: RUBRIC.name ?? 'Clarity',
+    grade: g.grade,
+    meaning: g.meaning ?? '',
+    band: CLARITY_BAND(g.grade),
+  };
+}
+
+/** Clarity grades by frame id, derived from each measured frame's `frames/<id>/clarity/clarity.json`. */
+export const CLARITY: Record<string, FrameClarity> = Object.fromEntries(
+  ([
+    [s1Plus.id, deriveClarity(s1PlusClarity)],
+    [pixelTablet.id, deriveClarity(pixelTabletClarity)],
+    [mirror.id, deriveClarity(mirrorClarity)],
+  ] as const).filter((entry): entry is readonly [string, FrameClarity] => entry[1] !== undefined),
+);
+
 /** Frames with a published Clarity result (`frames/<id>/clarity/clarity.json`); kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */
-export const MEASURED: ReadonlySet<string> = new Set([s1Plus.id, pixelTablet.id, mirror.id]);
+export const MEASURED: ReadonlySet<string> = new Set(Object.keys(CLARITY));
 
 /** A frame's release line: its tags (`{version}` is the version) and the files a tag may serve (`{abi}`: one per frame.json `abis`). */
 export interface Release { line: string; tag: string; assets: string[] }

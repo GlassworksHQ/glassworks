@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ABIS, PANE_IDS, RATING_KEYS, creditProblems, factProblems, framePanes, geometry, isCapability, isPaneAlias, keyProblems, kindProblems, testedProblems, type FrameDesign } from '@glassworks/frame-card';
-import { FRAMES, MEASURED, RENDERS } from '../src/frames/catalog';
+import { CLARITY, FRAMES, MEASURED, RENDERS } from '../src/frames/catalog';
 
 const frames = fileURLToPath(new URL('../../../../frames', import.meta.url));
 const folders = readdirSync(frames, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -104,8 +104,12 @@ describe('frame designs', () => {
     expect(read('google-pixel-tablet').kiln).toBeUndefined();
   });
 
-  it('knows which frames have a Clarity result, for the "not measured yet" tag on /android\'s Done', () => {
+  it('knows which frames have a Clarity result and derives a grade for each', () => {
     const measured = folders.filter((d) => existsSync(join(frames, d, 'clarity', 'clarity.json')));
-    expect([...MEASURED].sort(), 'change MEASURED in src/frames/catalog.ts').toEqual(measured.sort());
+    expect([...MEASURED].sort(), 'change CLARITY in packages/frames/src/catalog.ts').toEqual(measured.sort());
+    for (const id of measured) {
+      expect(CLARITY[id]?.grade, id).toMatch(/^(A\+|[A-E])$/);
+      expect(CLARITY[id]?.meaning, id).toMatch(/\S/);
+    }
   });
 });
