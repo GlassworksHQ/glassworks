@@ -87,6 +87,11 @@ line of each version is what Home Assistant shows on the update card. A change o
   instead of sitting off-center. A card whose entity is missing keeps its whole warning icon in a narrow grid cell
   instead of half of it. A logbook card that opened before Home Assistant had sent the panel its entities now draws
   its entries again once it has, so an entity Home Assistant doesn't have shows no colored dots, as in Home Assistant.
+- **Vitro's date card and Bubble Card names wrap in a narrow card as Home Assistant's do.** With Vitro on, a date card
+  too narrow for its words keeps each word whole and ends it with "…" ("Thur…", "Nov…"), instead of breaking
+  "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that
+  wraps ends its second line with "…" right after that line's own words ("Guest…"), not after as many letters of the
+  next word as fit.
 - **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
   alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
   does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its

@@ -381,3 +381,34 @@ test("slots: a text belongs to the cell that holds it, wherever it starts", { sk
   }
 });
 
+
+test('visible text: a negative letter-spacing leaves the glyph its box, not the shortened advance', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // markdown-cardmod's `h1 { font-size: 56px; letter-spacing: -0.02em }`, with one run spaced the other way: each
+    // character's range is its advance plus the spacing, so under -0.04em the last glyph ends 2.24 px past its range.
+    await page.setContent(`<style>body{margin:0;font:56px/1 sans-serif}.n{letter-spacing:-0.04em}.p{letter-spacing:0.04em}</style>
+      <masonry-layout><hui-card><div><div class="n">21.4</div><div class="p">21.4</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [neg, pos] = r.texts;
+    const last = await page.evaluate(() => {
+      const out = {};
+      for (const k of ['n', 'p']) {
+        const t = document.querySelector(`.${k}`).firstChild;
+        const rg = document.createRange();
+        rg.setStart(t, t.textContent.length - 1);
+        rg.setEnd(t, t.textContent.length);
+        out[k] = rg.getBoundingClientRect().right;
+      }
+      return out;
+    });
+    const spacing = 56 * 0.04;
+    assert.ok(Math.abs(neg.box.x + neg.box.w - (last.n + spacing)) < 0.05, `${neg.box.x + neg.box.w} against ${last.n + spacing}`);
+    // A positive spacing adds to the range, which already holds the glyph: the box is as it was.
+    assert.ok(Math.abs(pos.box.x + pos.box.w - last.p) < 0.05, `${pos.box.x + pos.box.w} against ${last.p}`);
+  } finally {
+    await browser.close();
+  }
+});
