@@ -198,8 +198,8 @@ def frame_listed(md, cell, root, frames):
             rel = (md.parent / target).resolve().relative_to(root / 'frames').parts
         except ValueError:
             continue
-        if rel and rel[0] in frames and rel[1:] in ((), ('README.md',)):
-            return rel[0]
+        if rel and rel[0] in frames:
+            return rel[0] if rel[1:] in ((), ('README.md',)) else None
     text = plain(cell).lower()
     return next((fid for fid, f in frames.items() if text in (fid, f.get('name', '').lower())), None)
 

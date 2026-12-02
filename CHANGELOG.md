@@ -15,7 +15,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Changed
 - **The radio's repeater modes and Zigbee2MQTT are no longer experimental.** The Zigbee and Thread repeaters lose their
   β tag on the panel and in Kiln, and the Silicon Labs choice of the **Zigbee stack** select is now named
-  *Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)*. Automations that pick it by its old name keep working.
+  *Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)*. If an automation picks it by its old name, change it to the new one.
 
 ## [1.0.0] - 2026-12-01
 

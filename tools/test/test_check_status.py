@@ -115,6 +115,8 @@ class CheckStatusTest(unittest.TestCase):
     def test_one_frame_or_links_deeper_than_a_frame_are_no_list(self):
         self.write('docs/layout.md', '| Path | What |\n|---|---|\n| [`frames/panel/android`](../frames/panel/android/README.md) | Its app |\n'
                                      '| [`frames/tablet/tools`](../frames/tablet/tools/README.md) | Its tools |\n')
+        self.write('docs/parts.md', '| Part | What |\n|---|---|\n| [Panel](../frames/panel/android/README.md) | Its app |\n'
+                                    '| [Tablet](../frames/tablet/tools/README.md) | Its tools |\n')
         self.write('docs/one.md', '| Frame | What |\n|---|---|\n| [Panel](../frames/panel/README.md) | A panel |\n')
         self.assertEqual([], cs.check(self.root))
 

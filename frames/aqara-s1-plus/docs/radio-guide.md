@@ -43,9 +43,9 @@ Every button on the panel performs the exact same action as its matching Home As
 
 ## Zigbee coordinator with Zigbee2MQTT
 
-Zigbee2MQTT requires a newer Zigbee stack than the one Aqara ships. Make sure your panel is running Glassworks 0.4.0 or newer along with the matching boot software (check the **Radio helper** sensor in Home Assistant, and see [Updating](install.md#updating) if it needs a refresh). Network formation, restarts, and pairing all work on the panel.
+Zigbee2MQTT requires a newer Zigbee stack than the one Aqara ships. Make sure your panel is running Glassworks 0.4.0 or newer along with the matching boot software (check the **Radio helper** sensor in Home Assistant, and see [Updating](install.md#updating) if it needs a refresh). Forming a network, restarting, and opening it for joining all work on the panel. Pairing real devices hasn't been tested there yet.
 
-1. Set **Zigbee stack** to **Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)**. The panel downloads and verifies the stack directly from Silicon Labs' GitHub repository (we cannot bundle it due to licensing). Watch **Radio status** until it reports `EZSP 18`.
+1. Set **Zigbee stack** to **Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)** (before Glassworks 1.1, it ends in *experimental*). The panel downloads and verifies the stack directly from Silicon Labs' GitHub repository (we cannot bundle it due to licensing). Watch **Radio status** until it reports `EZSP 18`.
 2. Set **Radio mode** to **Zigbee coordinator (TCP)**.
 3. Configure Zigbee2MQTT's serial section:
    ```yaml

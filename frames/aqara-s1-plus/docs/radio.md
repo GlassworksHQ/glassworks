@@ -642,7 +642,7 @@ same pty pair, the same `:6638` bridge and firewall):
 | `Zigbee stack` option | Stack | EZSP | Works with |
 |---|---|---|---|
 | `Aqara 7.3.3 (EZSP 12, ZHA)` (default) | Aqara's `/vendor/bin/zigbeed`, its init service | 12 | ZHA (bellows); Zigbee2MQTT's deprecated `ezsp` adapter |
-| `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)` (before 1.1: `…, Zigbee2MQTT, experimental)`, still accepted) | Silicon Labs' zigbeed 8.2.2 from Simplicity SDK 2025.6.3, through the bundle's glibc runtime | 18 | Zigbee2MQTT `ember` (`adapter: ember`, `port: tcp://<panel>:6638`), ZHA |
+| `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)` (before 1.1: `…, Zigbee2MQTT, experimental)`; a setting saved under that name still loads, but Home Assistant's select only offers and takes the new one) | Silicon Labs' zigbeed 8.2.2 from Simplicity SDK 2025.6.3, through the bundle's glibc runtime | 18 | Zigbee2MQTT `ember` (`adapter: ember`, `port: tcp://<panel>:6638`), ZHA |
 
 How it works ([frames/aqara-s1-plus/research/zigbee2mqtt.md](../research/zigbee2mqtt.md) has the panel tests):
 
@@ -676,8 +676,9 @@ How it works ([frames/aqara-s1-plus/research/zigbee2mqtt.md](../research/zigbee2
   `ember` adapter waits 5 s for it. The margin is thin: a slow moment on the panel could make Zigbee2MQTT
   fail a start (it retries on its next start). Watch it in the soak test.
 - Thread modes are unaffected; the router mode always uses Aqara's stack (the app's router host speaks
-  EZSP 12). It is an unsupported pairing for Silicon Labs (an 8.2.2 host on a 4.3.3 RCP). It was tagged
-  experimental until 2026-12-01, when the maintainer dropped the tag without a soak test.
+  EZSP 12). The Silicon Labs Zigbee coordinator stack is an unsupported pairing for Silicon Labs (an 8.2.2
+  host on a 4.3.3 RCP). It was tagged experimental until 2026-12-01, when the maintainer dropped the tag without a
+  soak test.
 - Needs helper v4 and a bundle with `sisdk/`; otherwise the select snaps back and `Radio helper` says why.
   `ZIGBEE_STACK=` in `radio.conf` overrides the app.
 

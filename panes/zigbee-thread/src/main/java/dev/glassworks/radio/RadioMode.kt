@@ -65,7 +65,10 @@ enum class ZigbeeStack(val id: String, val label: String) {
         val DEFAULT = AQARA
         val LABELS: List<String> = entries.map { it.label }
 
-        /** Labels before 1.1 (Silicon Labs' was tagged experimental): still accepted when they arrive, never offered. */
+        /**
+         * Labels before 1.1 (Silicon Labs' was tagged experimental), never offered. A setting saved under one still loads.
+         * Home Assistant's select only takes the options it was offered, so an automation needs the new label.
+         */
         val LEGACY_LABELS: Map<String, ZigbeeStack> = mapOf("Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)" to SISDK)
 
         fun fromLabel(label: String): ZigbeeStack? = entries.firstOrNull { it.label == label } ?: LEGACY_LABELS[label]

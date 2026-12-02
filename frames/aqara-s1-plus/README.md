@@ -130,7 +130,7 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Frame version display and *Frame update* entity | ✅ Works · Install downloads the signed frame bundle, checks it, and restarts the panel once (checked on a panel with a test release). The first frame release comes with Glassworks 1.0 |
 | Persistent time zone across reboots | ✅ Works (requires boot software from v0.4.0+) |
 | Radio: Zigbee coordinator for **ZHA** | ✅ Verified (choose *keep the radio's network settings*; see [Known issues](#known-issues)) |
-| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms networks and pairs devices |
+| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms and resumes networks and opens joining. Pairing real devices hasn't been tested on the panel yet |
 | Radio: **Thread border router** | ✅ Works · verified standalone with Matter devices and alongside existing border routers (must share Home Assistant's network) |
 | Radio: **Zigbee router** and **Thread router** repeaters | ✅ Works · verified joining existing home networks |
 | Radio firewall (Home Assistant only by default) | ✅ Verified |
