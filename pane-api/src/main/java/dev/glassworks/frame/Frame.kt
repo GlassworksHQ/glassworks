@@ -53,6 +53,13 @@ interface Frame {
     val cpuThermalZone: String? get() = null
 
     /**
+     * Whether the device may run on a battery (#1331). True (the default, any Android device): the diagnostics pane has
+     * battery entities when Android reports one. False for a frame on wall power, whose Android may report a battery
+     * anyway: some boards make one up (a Shelly Wall Display says 50 %, discharging, on mains).
+     */
+    val mayHaveBattery: Boolean get() = true
+
+    /**
      * The most pixels the camera and its stream may run at (frame.json's `camera.maxPixels`), for a device whose memory
      * can't hold more next to the page; null (the default) for the camera pane's own limit, 1080p.
      */

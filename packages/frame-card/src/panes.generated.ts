@@ -53,7 +53,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
   {
     "id": "diagnostics",
     "name": "Diagnostics",
-    "does": "CPU, temperature, RAM, storage, Wi-Fi and uptime in Home Assistant.",
+    "does": "CPU, temperature, RAM, storage, Wi-Fi, battery and uptime in Home Assistant.",
     "requires": [],
     "status": "stable",
     "docs": "docs/esphome.md#diagnostics",

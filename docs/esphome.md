@@ -281,7 +281,21 @@ The Diagnostics pane samples device health once a minute without root or shell c
 | `sensor` **Uptime** (`timestamp`) | `uptime` | On | 120 s | System boot timestamp |
 | `sensor` **App uptime** (`timestamp`) | `app_uptime` | Off | 120 s | App process start timestamp |
 | `sensor` **Web content processes** | `web_content_processes` | Off | 1 | Active GeckoView tab processes |
-| `text_sensor` **Last restart reason** | `last_restart_reason` | Off | — | Android 11+ exit reason (`crash`, `low memory`, `app updated`; `unknown` on Android 10) |
+| `text_sensor` **Last restart reason** | `last_restart_reason` | Off | Any change | Android 11+ exit reason (`crash`, `low memory`, `app updated`; `unknown` on Android 10) |
+| `text_sensor` **Thermal status** | `thermal_status` | Off | Any change | How hard Android throttles the device to cool it: `none`, `light`, `moderate`, `severe`, `critical`, `emergency` or `shutdown` (Android 10+; not listed on older versions) |
+
+On a device with a battery, the pane also reports it, read with each sample from Android's battery broadcast without
+extra permissions. **Battery level** and **Charging** start enabled, enough for an automation that switches a smart plug
+on at a low level and off at a high one. Frames on mains power (the Aqara S1 Plus and the lululemon Mirror) don't list
+these entities, and neither does a device whose Android reports a battery under 1 V, which some wall displays make up:
+
+| Entity | `object_id` | Default | Reporting band | Source |
+|---|---|---|---|---|
+| `sensor` **Battery level** (`%`, `battery`) | `battery_level` | On | 1% | `level` and `scale` |
+| `binary_sensor` **Charging** (`battery_charging`) | `charging` | On | Any change | On while charging, and when full on its charger |
+| `sensor` **Battery temperature** (`°C`) | `battery_temperature` | Off | 0.5 °C | `temperature` |
+| `text_sensor` **Charger type** | `charger_type` | Off | Any change | `AC`, `USB`, `wireless`, `dock` (Android 13+) or `none` |
+| `text_sensor` **Battery health** | `battery_health` | Off | Any change | `good`, `overheat`, `dead`, `over voltage`, `failure`, `cold` or `unknown` |
 
 ### Wall base entities
 

@@ -8,6 +8,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
+  down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
+
 ## [1.0.0] - 2026-12-01
 
 **Glassworks 1.0 is here — the first stable release for the Aqara S1 Plus. Requires Home Assistant 2026.11 or newer for notifications and radio controls.**

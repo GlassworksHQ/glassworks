@@ -24,6 +24,7 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.system.Os
@@ -282,6 +283,15 @@ open class PlatformApi(
     ): Long? =
         if (hasProcessStartTime) Process.getStartElapsedRealtime()
         else procSelfStat()?.let(::procStatStartTicks)?.let { ticks -> ticksPerSecond().takeIf { it > 0 }?.let { ticks * 1000 / it } }
+
+    /** `PowerManager.getCurrentThermalStatus`, Android's own throttling level (Android 10). Below it there is none. */
+    val hasThermalStatus: Boolean get() = apiLevel >= 29
+
+    /** Android's thermal status now, a `PowerManager.THERMAL_STATUS_*`; null below Android 10 ([hasThermalStatus]). */
+    fun thermalStatus(context: Context): Int? {
+        if (!hasThermalStatus) return null
+        return context.getSystemService(PowerManager::class.java)?.currentThermalStatus
+    }
 
     /** The home screen is a role from Android 10 (`RoleManager.ROLE_HOME`), which an app asks for with Android's own dialog. */
     val hasHomeRole: Boolean get() = apiLevel >= 29

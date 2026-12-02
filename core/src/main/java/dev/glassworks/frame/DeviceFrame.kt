@@ -26,6 +26,8 @@ class DeviceFrame(
     val orientation: Orientation? = null,
     /** How the frame's screen sleeps ([Frame.sleepMode]). */
     val sleepMode: SleepMode = SleepMode.LOCK,
+    /** Whether the device may run on a battery ([Frame.mayHaveBattery]). */
+    val mayHaveBattery: Boolean = true,
 ) {
     /**
      * frame.json's `name`: [brand], a space, then [modelName], the product's model as Home Assistant's device info gives
@@ -61,6 +63,8 @@ class DeviceFrame(
             // the power is cut; lululemon's own app only ever turns the backlight to 0
             // (frames/lululemon-mirror/research/display-sleep-lines.md).
             sleepMode = SleepMode.BACKLIGHT_OFF,
+            // A mirror on the wall, on mains: no battery.
+            mayHaveBattery = false,
         )
 
         /**
