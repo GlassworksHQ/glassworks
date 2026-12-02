@@ -528,7 +528,7 @@ sealed class VisibilityCondition {
         nowSeconds: Int? = null,
         weekday: Int? = null,
     ): Boolean {
-        val now = if (nowSeconds == null || weekday == null) Calendar.getInstance() else null
+        val now = if (nowSeconds == null || weekday == null) Calendar.getInstance().apply { timeInMillis = VitroClock.now() } else null
         return evaluate3(
             lookup, widthDp, userId,
             nowSeconds ?: secondsOf(now!!),
@@ -733,7 +733,7 @@ sealed class VisibilityCondition {
             "thu" to Calendar.THURSDAY, "fri" to Calendar.FRIDAY, "sat" to Calendar.SATURDAY, "sun" to Calendar.SUNDAY,
         )
 
-        fun currentLocalSeconds(): Int = secondsOf(Calendar.getInstance())
+        fun currentLocalSeconds(): Int = secondsOf(Calendar.getInstance().apply { timeInMillis = VitroClock.now() })
 
         /**
          * Milliseconds from [nowMillis] (local time) until just after the next `after`/`before` bound of a `time`

@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -676,11 +677,14 @@ internal class BubbleTextLine(
     size: Float,
     private val weight: Int,
     private val scrolling: Boolean,
-) : GeckoWrapText(ctx.context) {
+) : GeckoWrapText(ctx.context), HoldsStill {
     private var cssSize = size
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var startedAt = -1L
+
+    /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
+    private var held = false
 
     init {
         setTextColor(ctx.theme.primaryTextColor)
@@ -749,7 +753,7 @@ internal class BubbleTextLine(
         val now = android.os.SystemClock.uptimeMillis()
         if (startedAt < 0) startedAt = now
         val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
-        val shift = -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
+        val shift = if (held) 0f else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
         val w = width.toFloat()
         val h = height.toFloat()
         val save = canvas.saveLayer(0f, 0f, w, h, null)
@@ -775,7 +779,17 @@ internal class BubbleTextLine(
             canvas.drawRect(0f, 0f, w, h, fadePaint)
         }
         canvas.restoreToCount(save)
-        if (isAttachedToWindow) postInvalidateOnAnimation()
+        if (isAttachedToWindow && !held) postInvalidateOnAnimation()
+    }
+
+    /**
+     * Bubble's marquee is an endless CSS animation (`bubble-scroll`) on the line's span: cancelled, as the device
+     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge.
+     */
+    override fun holdStill() {
+        if (held) return
+        held = true
+        invalidate()
     }
 }
 

@@ -393,6 +393,16 @@ class Home(unittest.TestCase):
         self.assertEqual(H.http_get("/local/vitro-harness-fixtures/../home.json", {})[0], 404)
         self.assertIsNone(H.http_get("/lovelace/0", {}))
 
+    def test_the_held_instant_for_vitros_islands(self):
+        # The device run's capture holds Vitro's clock (POST /vitro-parity/held), and an island page asks for it through
+        # Vitro's proxy (GET /api/vitro-parity/held); before that, and with null, there's none.
+        H.HELD["now"] = None
+        self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
+        self.assertEqual(H.http_post("/vitro-parity/held", json.dumps({"now": 1794499680000}))[0], 200)
+        self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {"now": 1794499680000})
+        H.http_post("/vitro-parity/held", json.dumps({"now": None}))
+        self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
+
     def test_community_cards_are_pinned(self):
         res = {r["url"].split("/")[2] for r in H._cards.resources(H.CARDS)}
         for name in ("lovelace-mushroom", "lovelace-card-mod", "mini-graph-card", "Bubble-Card", "clock-weather-card"):

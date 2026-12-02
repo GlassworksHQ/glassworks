@@ -244,6 +244,9 @@ async function main() {
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
+  // EXPERIMENT (held-clock lane): GW_VITRO_HELD_CLOCK=all holds every screen's clock, else only freeze_clock screens.
+  const HELD_ALL = process.env.GW_VITRO_HELD_CLOCK === 'all';
+  const heldNow = (b) => (b && (HELD_ALL || b.freeze_clock) ? nowEpoch * 1000 : null);
   const fakePort = new URL(fake.origin).port;
 
   // toybox's date (Android 10) sets MMDDhhmmCCYY.ss; -u reads it as UTC. Checked, because a date it can't parse
@@ -399,10 +402,9 @@ async function main() {
           expect: c0.view_config ? -1 : expect, timeoutMs,
           // The screen's profile language, which GeckoView's page starts in (lib/batches.mjs profileLanguage).
           lang: profileLanguage(views.get(current.id)?.fixture, home),
-          // The instant both sides' clocks are held at on this screen (epoch ms; lib/batches.mjs freezesClock), or 0: the
-          // page's Date through the parity extension (gw_now) and Vitro's VitroClock, set by DeviceParityRun. Every
-          // other screen keeps the emulator's own clock, pinned to the same instant every 20 s.
-          now: current.freeze_clock ? nowEpoch * 1000 : 0,
+          // The instant both sides' clocks are held at on this screen (epoch ms), or 0 (heldNow): Vitro's VitroClock, set
+          // by DeviceParityRun; the pages' Date from the fake (POST /begin).
+          now: heldNow(current) || 0,
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
         });
@@ -413,6 +415,10 @@ async function main() {
         islandStates = new Map();
         const batch = views.get(b.batch);
         await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
+        // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date and each of Vitro's
+        // island pages' there before their first script, asking the fake (GET /api/vitro-parity/held, through Vitro's
+        // island proxy for an island), and DeviceParityRun holds Vitro's own clock (VitroClock) at the same instant.
+        await fake.post('/vitro-parity/held', { now: heldNow(batch) });
         // The clock every card reads (relative times, the clock card): the fake's instant, set again before each
         // engine draws so a long batch doesn't drift a minute.
         await setClock(nowEpoch);

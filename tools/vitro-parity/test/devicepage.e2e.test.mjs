@@ -502,3 +502,27 @@ test('visible text: `overflow` clips a block host and not an inline one', { skip
     await browser.close();
   }
 });
+
+test('freeze: endless animations cancelled, the rest finished, and the clock left to the parity extension', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>@keyframes s{to{transform:translateX(-50%)}}#m{animation:s 4s linear infinite}</style>
+      <masonry-layout><hui-card><div><span id="m">Kitchen Pendant | Kitchen Pendant |</span></div></hui-card></masonry-layout>`);
+    // A probe that doesn't freeze leaves the marquee alone.
+    await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 1);
+    const before = await page.evaluate(() => Date.now());
+    await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true, align: true })})`);
+    // The marquee stands at its start (Bubble Card's, as Vitro's BubbleTextLine holds it), and stays there.
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('m')).transform), 'none');
+    // The probe holds no clock: the parity extension holds the page's Date from document start (holdClock), so a
+    // capture's probe never moves the time a page already drew.
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(await page.evaluate(() => Date.now()) > before);
+  } finally {
+    await browser.close();
+  }
+});
