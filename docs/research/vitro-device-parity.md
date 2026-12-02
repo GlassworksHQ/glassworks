@@ -1844,6 +1844,121 @@ Vitro's rows were a `LinearLayout` with one weighted name, so none of them shran
 - Host tests pin HA's measurements above (`EntityRowViewTest`, `EntityRowControlsTest`); **untested on the device**: no
   emulator was run for this change, the run that counts is the next full exp/vitro one.
 
+## Calendar and media control transitions: a cover's colors and a "+N" a row low (#1308, #1332, #1400–#1403, 2026-12-02)
+
+### Question
+
+PR #1416's run 46832386994 left eight transition cases open: the four `t-calendar-*` (#1308, #1400–#1403) and four
+`t-media-control-*` (#1332). A transition draws the card, changes its entity and compares after the change, so the
+first suspect was something Vitro keeps from before the change. That run came before the calendar-2 and media control
+lanes. Then the PR's next run, 46863748797 (the media control lane in, calendar-2 not), turned media control into
+regressions at every width: ink 45%, SSIM 0.40, region Δ0.26 at w150 and 31%, 0.15, 0.26 at w498 and w672 on every
+case with album art, and the calendar's w324 "+1" weight to +20.8% against ±12%. Which of these are transitions, and
+which lane did what?
+
+### How we got here
+
+**None of the eight is a transition bug.** In run 46832386994 each `t-*` case failed exactly where its static twin
+did, with the same numbers: the calendar at w672 ("+1 more" extra in Vitro, SSIM 0.21, like `s-calendar-base`) and
+media control at w324 (SSIM 0.06, like `s-media-control-base`). `t-media-control-available-to-unavailable` at w324
+added its More info dots 4 CSS px left of HA's, the narrow 40 px button the media control lane ported. So the work was
+the two cards' static drawing.
+
+**A device run at this branch's head before any change** (verified 2026-12-02, `gw_devparity_api29`, `device.sh
+--cases 't-calendar-*,t-media-control-*,calendar-month,s-calendar-base,media-control,media-control-playing,
+s-media-control-base'`):
+
+| Cases | Before | Why |
+|---|---|---|
+| `t-calendar-*` (4) | Match at every width | The calendar-2 lane's day cells and dot fit took the w672 "+1 more" away |
+| `t-media-control-added-to-removed` | Match at every width | |
+| `t-media-control-*` (the other 4), `s-media-control-base`, `media-control-playing` | ink 45%/27%/31%, SSIM 0.40/0.40/0.15, region Δ0.26 at w150/w324/w498 (CI's 46863748797 numbers to the decimal) | Below |
+| `t-media-control-available-to-unavailable` | region Δ0.22, SSIM 0.37–0.38 at every width | The same, greyed |
+
+The strips showed it at once: HA's card is dark purple (46, 31, 87) with gold text (246, 202, 117), and Vitro's
+mauve (143, 83, 90) with white text. The unavailable card is that mauve in grey. The colors come from the album cover
+through HA's `extractColors` (node-vibrant with HA's generator), which Vitro ports in `ArtworkColors`.
+
+**The media control regression is the media control lane's own change, not a mix of lanes.** Its commit (c47bbfb1d)
+decodes the artwork as ARGB_8888 instead of RGB_565, to stop the sky gradient banding. A port of `ArtworkColors` in
+Python (`quantize` and `pick` as the Kotlin has them, `tools/vitro-parity/debug/artwork_colors.py`) on the corpus's
+`album.png` (300 × 300, a fifth is 60 × 60):
+
+| Downscale to a fifth | On RGB_565 values | On 8-bit values |
+|---|---|---|
+| Vitro's, Chrome's mipmaps (2 × 2 box halvings to 75, then bilinear) | (44, 31, 87) behind (247, 203, 117) | **(143, 83, 90), no foreground with contrast: white** |
+| Bilinear, no mipmaps (each pixel the 2 × 2 around its center: at a whole fifth, source pixel 5x + 2) | (46, 31, 87) behind (246, 202, 117) | **(46, 31, 87) behind (246, 202, 117)**, HA's exactly |
+| PIL's box | (44, 31, 87) behind (247, 203, 117) | (211, 147, 99) behind (50, 36, 92) |
+| PIL's Lanczos | (212, 148, 99) behind (44, 31, 87) | (211, 148, 99) behind (46, 31, 88) |
+
+The cover's three biggest swatches are near-tied: 615 mauve, 593 purple and 394 orange pixels of 3,600 under the
+mipmaps. Which comes first depends on how the picture is scaled. The 5-bit values happened to tip Vitro's mipmaps the
+way HA goes, and the full-color ones didn't. The mipmaps were the bug all along: they model Chrome's canvas. HA's page
+on a panel, and in the device run, is GeckoView, and Gecko draws `drawImage` with
+`SkSamplingOptions(SkFilterMode::kLinear)` and no mipmaps (**read**: `DrawTargetSkia::DrawSurface`,
+`gfx/2d/DrawTargetSkia.cpp` in gecko-dev). That sampling gives HA's two colors exactly at either depth (**verified** by
+the port above and by the device run below).
+
+**The calendar's +20.8% is a mix of lanes.** Run 46863748797's head doesn't hold calendar-2, and between its base and
+run 46832386994's (+12.0%) the graphs-3 lane's 6fbc2c08a changed how VitroDump measures a text's box (Gecko's range
+rect, ceil(ascent) above the baseline and ceil(descent) below). With the old link placement that box takes in more of
+the day number under the "+1". With calendar-2's placement it read +10.4 to +11.1% on this branch, under the gate but
+not by a clear margin.
+
+Where the rest comes from: on the before run's screenshots (`tools/vitro-parity/debug/link_rows.py`), every narrow
+"+N" (w324 and w498) has its glyphs one device row under HA's, in every week row (the "+" glyph's first ink row 1156 against 1157, 1216 against 1217, …). HA's
+link line tops are 309.43, 369.35 and 430.45 device px into the card, with the text on rows 324, 384 and 445. GeckoView
+keeps a line's top unrounded, splits the leading evenly around the font's ascent and descent rounded out to device px
+(16 + 5 for 11 px Roboto at 1.5x, on an 18 px line: 14.5 above the baseline) and snaps only the baseline. Vitro
+rounded the link's top first and centered the text in it with Android's integer metrics. Its tops sit a fraction of a
+pixel under HA's, past the half pixel (they rounded to 310, 370 and 431), so the text landed a row low.
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| The artwork is scaled to a fifth with plain bilinear sampling, as Gecko's canvas does it | `ArtworkColors.downscale` (`MediaControlCard.kt`) | `ArtworkDecodeTest.theCorpusAlbumCoverGetsGeckoViewsColors` (the corpus cover, decoded as the card decodes it, gives (46, 31, 87) and (246, 202, 117)); `MediaControlCardTest.aWholeFifthReadsOneSourcePixelAsGeckoSamplesIt` |
+| A "+N" link is placed by its baseline: the line's top unrounded plus Gecko's split (`CssLineBoxSpan.geckoAbove`), rounded once | `CalendarCardView.moreLinkTop` (`CalendarCard.kt`) | `CalendarMoreLinkTest`: HA's measured line tops land on its rows (324, 384, 445), and a top past the half pixel (309.55) stays on HA's row where rounding it first gave 325 |
+
+### Result
+
+A device run after both fixes (verified 2026-12-02, at b0f44db62, every `calendar*`, `s-calendar-*`, `media-control*`,
+`s-media-control-*`, `m-media-control-*` and the eight `t-*` cases: 34 cases on the device, 136 cards): 112 match, 19
+unsettled, 5 open, and the gate passes.
+
+| Cases | Before | After |
+|---|---|---|
+| `t-calendar-added-to-removed` | match at all four | match at 150, 324 and 672; unsettled at 498 ("Vitro's render was still moving"; it matched in the run before) |
+| `t-calendar-available-to-unavailable`, `-removed-to-added`, `-unavailable-to-available` | match at all four | match at all four |
+| `t-media-control-added-to-removed` | match at all four | match at all four |
+| `t-media-control-available-to-unavailable` | region Δ0.22 at all four | match at all four (SSIM 0.99) |
+| `t-media-control-state-playing-to-paused` | ink 45/27/31/32% | match at all four |
+| `t-media-control-removed-to-added`, `-unavailable-to-available` | ink 45/27/31/32% | match at 150 and 324; unsettled at 498 and 672 (the playing progress bar, another lane's) |
+| `s-media-control-*`, `m-media-control-*`, `media-control-playing` | ink 45% at 150, 27% at 324 | match wherever settled |
+
+`device.sh --compare-only --prune-known` on that run dropped the checks it passes by a clear margin: every w324
+media control entry (#1332, #1401–#1403), the w150 `media-control-playing`, `s-media-control-name-reading-lamp` and
+`m-media-control-media-player-idle` entries, and the four `t-calendar-*` w672 entries down to `shape` (SSIM 0.573
+against the 0.50 gate, kept as the static `calendar-month` and `s-calendar-base` keep it).
+
+Still open in that run, none of them this change: `media-control` at w150 (SSIM 0.49 against 0.50, the card without
+artwork, the same in run 46863748797) and `s-calendar-title-living-room` (its scroll, a known check).
+
+**What's left.** The w324 "+1" weight reads +10.2 to +10.8% after the fix, still near its ±12% gate. Only the third week
+row's link moved up: in the first two rows Vitro's link tops sit more than half a pixel under HA's. HA's link tops don't
+keep one step from their row's day numbers either (48.0 device px in one row, 47.4 in the next), so placing them exactly
+needs HA's row frames (`.fc-daygrid-day-frame` rects), which the dump doesn't carry (**not fixed**).
+
+### How to reproduce
+
+```sh
+python3 -I tools/vitro-parity/debug/artwork_colors.py engines/engine-vitro/src/test/parity/fixtures/images/album.png
+python3 -I tools/vitro-parity/debug/link_rows.py <device.sh --out>/b000 s-calendar-base    # the "+N" glyph rows, both sides
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ArtworkDecodeTest*' --tests '*MediaControlCardTest*' \
+  --tests '*CalendarMoreLinkTest*' --tests '*CalendarCardTest*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-calendar-*,t-media-control-*,calendar-*,s-calendar-*,media-control*,s-media-control-*,m-media-control-*'
+```
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
