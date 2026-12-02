@@ -41,6 +41,12 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
     boot(fel: D, loader: Uint8Array[], onProgress: (x: number) => void): Promise<void>;
     /** Set when `boot` writes to the device's flash: its words. Without it, `boot` writes nothing (FEL's RAM boot). */
     writes?: BootWrites;
+    /**
+     * How long (ms) to poll already-permitted USB devices before asking for a click after the loader restarts.
+     * Defaults to 4000 ms; frames whose second stage keeps the same USB VID:PID can wait longer so auto-reconnect
+     * finishes without flashing the picker.
+     */
+    reconnectAskAfterMs?: number;
   };
   /** Throws unless the installer link shows this frame's partition layout. Returns the line to log. */
   checkLayout(fb: InstallerLink): Promise<string>;

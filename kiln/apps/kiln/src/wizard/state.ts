@@ -346,7 +346,9 @@ const ORDER: Phase[] = ['boot', 'backup', 'patch', 'flash', 'verify'];
 /** The plain log: what is done and what is happening, in words, not partition names. */
 export function milestones(s: WizardState, panelName: string): Milestone[] {
   const { overall, phase } = s.progress;
-  const at = ORDER.indexOf(phase);
+  // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
+  // knows flash was touched, but visually it is still the loader step, not the final write step.
+  const at = overall <= 0.05 ? 0 : ORDER.indexOf(phase);
   const restarting = overall >= 0.98;
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
@@ -383,7 +385,9 @@ export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extrac
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
 export function firingSteps(s: WizardState, panelName: string): { text: string; reached: boolean; done: boolean; step?: string }[] {
   const { overall, phase } = s.progress;
-  const at = ORDER.indexOf(phase);
+  // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
+  // knows flash was touched, but visually it is still the loader step, not the final write step.
+  const at = overall <= 0.05 ? 0 : ORDER.indexOf(phase);
   const restarting = overall >= 0.98;
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [

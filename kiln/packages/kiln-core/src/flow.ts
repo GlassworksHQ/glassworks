@@ -123,7 +123,8 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   async connectFastboot(): Promise<InstallerLink> {
     this.ui.progress({ overall: 0.05, phase: 'boot', phasePct: 1, title: 'Waiting for the panel to reconnect',
       sub: 'It restarts in installer mode · about 10 seconds' });
-    return this.findOrAsk('fastboot', () => this.d.devices.knownFastboot(), () => this.d.devices.requestFastboot(), 4000);
+    const askAfterMs = this.recipe.fel.reconnectAskAfterMs ?? 4000;
+    return this.findOrAsk('fastboot', () => this.d.devices.knownFastboot(), () => this.d.devices.requestFastboot(), askAfterMs);
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */

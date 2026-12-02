@@ -65,6 +65,9 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       loader: ['magisk', 'xl-rc', 'xl-loader-sh', 'xl-agent-sh', 'xl-update-sh', 'xl-firstboot-sh'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
+      // Copy A restarts back into the same RockUSB Loader VID:PID (2207:350a) in ~5–6 s; give WebUSB auto-reconnect
+      // time to pick it up silently instead of flashing the picker at 4 s.
+      reconnectAskAfterMs: 15_000,
     },
 
     async checkLayout(link) {
