@@ -152,6 +152,9 @@ class OutlineClipSdkTest {
         activity.setContentView(root)
         root.addView(card, FrameLayout.LayoutParams(card.width, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side })
         idle()
+        // Attaching a clock renders the wall clock's time again: put its digits back to the instant the test drew them at.
+        (card as? ClockCardView)?.renderAt(java.util.Date(CLOCK_AT_MS))
+        idle()
         val bmp = Bitmap.createBitmap(card.width + 2 * side, card.height, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(bmp))
         var n = 0
@@ -171,6 +174,10 @@ class OutlineClipSdkTest {
         ScrollPath.contentClip = true
         val clock = ClockCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "clock", "clock_size": "large", "time_format": "24"}""")))
         show(clock, 225)
+        // At one instant, not the wall clock's: how much ink the last digit puts past the card's end depends on the digit
+        // (a "1" has none: the box spills, the glyph doesn't reach), so the check below failed at some minutes of the day.
+        clock.renderAt(java.util.Date(CLOCK_AT_MS))
+        idle()
         assertNull("drew without failing", clock.failure)
         val digits = textBounds(clock) { t -> t.isNotEmpty() && t.all { it.isDigit() || it == ':' } }
         assertTrue("the digits spill past both edges: $digits in ${clock.width}", digits.left < 0 && digits.right > clock.width)
@@ -230,5 +237,13 @@ class OutlineClipSdkTest {
             """{"type": "history-graph", "title": "Attic", "entities": ["sensor.attic"]}""")))
         show(fits, 476)
         assertFalse(fits.contentSpills)
+    }
+
+    private companion object {
+        /**
+         * 2023-11-14 22:08:00 UTC: the clock's minutes end in an 8, a digit whose glyph reaches the end of its box, in any
+         * time zone (a half hour or 45 minutes' offset makes it 38 or 53, still no 1).
+         */
+        const val CLOCK_AT_MS = 1_699_999_680_000L
     }
 }
