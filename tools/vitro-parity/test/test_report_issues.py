@@ -425,6 +425,29 @@ class DedupeTest(unittest.TestCase):
         self.assertIn("w320/m-tile-dev2", c["body"])
         self.assertNotIn("`w320/m-tile-dev`", c["body"])
 
+    def test_a_check_with_no_issue_yet_is_not_a_link_and_hides_nothing(self):
+        # "pending" (the list's first build) and "" (--update-known) name no issue. They used to read as an entry that
+        # tracks the case, with no number to compare it to, so a case worse than the family's issue recorded was never
+        # news.
+        key = "device · native · tile"
+        body = f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps(
+            {"key": key, "cases": {"w320/m-tile-dev": {"ink": 0.16}}}) + " -->"
+        for unlinked in ("pending", ""):
+            with self.subTest(unlinked=unlinked), tempfile.TemporaryDirectory() as d:
+                fx = Fixture(d, issues=[{"number": 1001, "title": "Vitro parity (device): Tile card differs from HA's", "body": body,
+                                         "comments": []}], device_known={"w320/m-tile-dev": {"ink": unlinked}})
+                rd = fx.device_report([device_card("m-tile-dev", ink=0.6, status="open")])
+                fs, _ = R.load([rd], fx.corpus)
+                self.assertEqual(R.device_entries(R.read_open_json(fx.device_known), fs), {})
+                _, md = fx.run(rd, "--apply")
+                [c] = fx.calls("comment")
+                self.assertEqual(c["args"][2], "1001")
+                self.assertIn("1 case(s) worse than recorded", c["body"])
+        # A check that does name one still links, whichever check the case's primary one is.
+        self.assertEqual(R.device_entries({"w320/m-tile-dev": {"ink": "pending", "region": "#1005"}}, [R.Finding(
+            "device", "w320", "m-tile-dev", "open", {"ink": 0.6, "region": 0.2}, {}, None, [], "")]),
+            {"w320/m-tile-dev": {"issue": "#1005"}})
+
     def test_a_device_case_recorded_under_its_old_frame_is_known_at_every_width(self):
         # Before the device run dropped its panel frames, the reporter recorded `s1/<case>`: the same case at any width
         # in the same typesetting family is that issue's, and not news.
@@ -808,6 +831,36 @@ class CloseTest(unittest.TestCase):
             rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1, status="open")}})
             self.run_(rd, "--apply")
             self.assertEqual(self.closed(), [])
+
+    def test_an_issue_held_open_by_a_case_that_isnt_a_match_says_which_and_why(self):
+        # An unsettled or borderline case is never a match, so its issue stays open; the dry run names the case and its
+        # status, so that doesn't read as an issue nobody checked.
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-b", "w320/glance-a"])])
+        rd = self.shards({0: {"tile-a": "match", "tile-b": device_card("tile-b", status="unsettled"),
+                              "glance-a": device_card("glance-a", status="borderline")}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("> #1300 stays open: 1 ", md)
+        self.assertIn("1 still over a gate, by less than a clear margin (`w320/glance-a`)", md)
+        self.assertIn("1 unsettled, not judged (`w320/tile-b`)", md)
+
+    def test_a_case_missing_from_the_run_is_named_too(self):
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/gone"])])
+        rd = self.shards({0: {"tile-a": "match"}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("> #1300 stays open: 1 not in the run (`w320/gone`).", md)
+
+    def test_a_host_issue_open_json_still_points_at_says_so(self):
+        issue = {"number": 1050, "title": "Vitro parity: alert card with vertical: true", "body": "x", "comments": [], "state": "OPEN",
+                 "author": {"login": "someone", "is_bot": False}}
+        self.fixture([issue], open_json={"s1/s-alert-vertical-true": entry("#1050"), "s1/s-alert-other": entry("#1050")})
+        rd = self.shards({0: {"tile-a": "match"}})
+        with mock.patch.object(R, "open_json_history", return_value=({1050}, None)):
+            _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("> #1050 stays open: open.json still lists `s1/s-alert-other`, `s1/s-alert-vertical-true` "
+                      "(the host harness, which this run doesn't include).", md)
 
     def test_a_missing_shard_closes_nothing(self):
         self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
