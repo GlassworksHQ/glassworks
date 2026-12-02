@@ -6766,7 +6766,7 @@ over the whole row, though, and the names' boxes, whose background is now the fi
 | What | Where | Test |
 |---|---|---|
 | The "+N" runs weighed in their glyph box: the line-box cut also asks the font size (already in this branch, f7e974fae) | `RunBox.cut`, `VitroDump.run` | `RunBoxTest`: this run's own boxes, 663 + 18 and 2367 + 18 without the font size, 661 + 21 and 2365 + 21 with it |
-| The weekday row filled with `--table-header-background-color` over the card, inside the border, under the names and lines, its top corners on the inner radius | `CalendarCard.tableHeader`, `MonthGrid.onDraw` | `CalendarGeckoGeometryTest.theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs`: the row 39.6 ± 1, its line 62, a day line 62 in the row and 52 under it, the row under 28 |
+| The weekday row filled with `--table-header-background-color` over the card, inside the border, under the names and lines, its top corners on the inner radius | `CalendarCard.tableHeader`, `MonthGrid.onDraw` | `CalendarGeckoGeometryTest.theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs`: the row 39.6 ± 1 and 28 under it; its line and a day line hold one divider line's ink over the fill (22.6, so 62 on one row) and the day line 24 over the card (52). Robolectric's canvas spreads a line at a fractional y over two rows where the device draws one, so the test sums them |
 
 ### Result
 
