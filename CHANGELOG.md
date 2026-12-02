@@ -126,6 +126,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   instead of sitting off-center. A card whose entity is missing keeps its whole warning icon in a narrow grid cell
   instead of half of it. A logbook card that opened before Home Assistant had sent the panel its entities now draws
   its entries again once it has, so an entity Home Assistant doesn't have shows no colored dots, as in Home Assistant.
+- **Vitro no longer cuts a narrow alarm panel's keypad and state chip at the card's edge.** With Vitro on, the keypad
+  and the state chip of an alarm panel in a narrow column now show past the card's edges, as in Home Assistant,
+  instead of stopping at its border. A long state such as "Armed away" ends in "…" once the chip is as wide as the
+  card. A big clock in a narrow column isn't cut at the border either, and in a narrow entities card a running
+  script's "Cancel 2" button wraps onto two lines instead of running on in one.
 - **Vitro's layout-card grid sizes its columns as Home Assistant does.** With Vitro on, a column of a layout-card
   grid such as `1fr 1fr` is never narrower than the card in it needs, as in Home Assistant, so a card that runs in its
   own browser view, such as Mushroom's lock card, keeps its layout in a narrow column instead of being squeezed into

@@ -2473,6 +2473,104 @@ plus the glyph's bearing; the 497.8 exact width and the 318 px start `Layout` dr
 w672; the tile's and glance's text lefts at 498. `ButtonCardsDeviceTest`, `SectionsHiddenTest`, `CoreParityTest` and
 `GlanceCardTest` pass with it.
 
+## A narrow alarm panel cut at its padding, not at its bounds (#1336, 2026-12-01)
+
+### Question
+
+Every alarm panel case failed at w150 and only there (12 cases in #1336, the alarm ones of #1121 and its
+`t-alarm-panel-*` transitions): SSIM about 0, region color Δ0.5, the keypad's "7" weighed +26.7% and its "6"
+measured -38.9%. #1364 had ported HA's narrow layout (the name wraps, the chip and the 224 px keypad run past the card,
+the buttons stack), set `contentSpills` and turned `clipChildren` off. The next full exp/vitro run still failed the
+same cases, and the w150 alert transition next to one failed too. Why did the spill never show?
+
+### How we got here
+
+The strips of the last full run (`alarm-panel`, batch `b000aa`, shard 0) answered the first part. Cropping the two
+screenshots around the w150 card (`web.png` and `vitro.png`, 1620 × 8100) showed Vitro laying everything out where
+HA does: the keypad's "1" and "3" columns at the same x, the chip right after "Alarm". But the keypad stopped at the
+card's border and the chip stopped about 25 device px inside the card's end, where HA drew both whole, the chip under the
+next card (the later section paints on top, in GeckoView and in Android alike). `w150/clock` had the same cut, its
+"8" stopping at the border, so it wasn't the alarm panel's layout.
+
+What cut them wasn't `clipChildren`, which #1364 turned off on the card, the column and the header, but
+`clipToPadding`. It's true by default, and `ViewGroup.dispatchDraw` clips every child to the padding box of a group
+with padding, whatever `clipChildren` says. The header has 16 px of side padding, which matches the chip's cut (24
+device px, plus the card's 1 px border inset). The column has 16 px at its bottom, so its padding box is the
+column's full width and the keypad stopped at the card's content edge. The card surface's own padding is its border
+inset. The host tests checked the flags (`contentSpills`, `clipChildren`, no layer), never the pixels, so they
+passed. **Verified** with a host test that draws the card inside a wider parent and counts the ink past its edges:
+0 px past the start on exp/vitro, the keypad's columns and the chip there with the fix. The clock's test fails and
+passes the same way.
+
+The run's other alarm difference was text: `alarm-panel-armed-away` read "Armed aw…" on the web and "Ar" in Vitro.
+HA's chip is `ha-chip-base`, `:host { display: inline-flex; max-width: 100% }`, with its label `min-width: 0;
+overflow: hidden; text-overflow: ellipsis` (frontend 20261125.1). So the chip is never wider than the header's
+content box: 116.67 CSS px in a 150 px card with Gecko's 1 device px border, which leaves the label 66.67 px for
+"Armed away" (about 68). It doesn't shrink below that for the name either, since a flex item's automatic minimum is
+its min-content clamped by its max-width, so it runs past the card from right after "Alarm". The web dump agrees: the
+label starts at x 142.97, 34 px after the name's end at 108.97 (8 + 18 + 8 px of padding, icon and gap). **Read**
+and **verified** against the dump.
+
+`entities-buttons` (#1121) failed at w150 on text alone: the web read "Cance" and "Cance" / "2", Vitro "Cancel" and
+"Cancel 2" on one line. Zoomed, GeckoView's pixels show the whole "Cancel", its "l" from x 511.3 to 513.7, past the
+row's end at 511.33. So the web side's "Cance" was the probe's. HA's `#states > div > * { overflow: clip visible }`
+lands on `hui-script-entity-row`, an inline custom element, and `overflow` applies to block, flex and grid
+containers only. The probe read every element whose computed `overflow` isn't `visible` as a clip, inline ones
+included, and cut at the row's box. What Vitro got wrong is the wrap. HA's `.button` sets `text-wrap: wrap`
+(ha-button.ts), and the row's `.info` (`flex: 1 1 30%`, `overflow: hidden`, so its minimum is 0) shrinks to its
+padding first. The button gets what's left (60.65 px) but never less than its min-content, its longest word plus
+padding (66.9 px), so "Cancel 2" wraps to "Cancel" over "2", centered on 14 px lines (`line-height: 1`). That's the
+"2" under "Cancel" in the strip. **Read** and **verified** against the strip and the dump's line count (2).
+
+### The fix
+
+- `CardSurface.contentSpills` turns `clipToPadding` off with `clipChildren`, and the alarm panel's column and header
+  turn it off too. The clock card, which sets the same flag, spills past its border with it (its host test fails
+  and passes the same way).
+- The alarm header measures its chip no wider than its content box (`AlarmHeader.onMeasure`), and the chip's label
+  cuts as Gecko does there (`GeckoCutText`).
+- A row's plain buttons are `RowButtonText`s, and `EntityRowLayout` shares the row between them and the name the way
+  CSS flexbox shrinks items (`RowButtonText.shrink`, css-flexbox-1 9.7): the name's `.info` from 30% of the row down
+  to nothing, each button from its one-line width down to its longest word, in proportion to their sizes. A button
+  narrower than its label wraps between words onto HA's 14 px line boxes. With room, nothing changes. The case's
+  script is queued with a `max`, so HA shows Run after "Cancel 2" too, out of the card at w150. A first version that
+  handled only a lone button left that row on one line on the device.
+- The alarm title has ha-card's header letter spacing (`::slotted(.card-header) { letter-spacing: -0.012em }`, which
+  reaches the h1 because it's slotted into ha-card). The chip's label is in a `<button>`, which resets it. Without it
+  "House" measured 104 device px in Vitro against 101.6 in GeckoView, and the chip after it sat 2.4 px further along,
+  so the crop's edge showed less of "Unavailable" (width -6.0%) and cut the "d" of "Disarmed" after "Reading".
+- The device probe (`lib/devicepage.mjs`) skips `overflow` on `display: inline` and `contents` elements. A test in
+  `devicepage.e2e.test.mjs` fails without it.
+
+### Result
+
+Two device runs on this Mac's emulator (`gw_devparity_api29`, API 29), 2026-12-01 and 2026-12-02, with
+`device.sh --cases`. **Verified** there:
+
+| Cases (every width) | Before (full exp/vitro run) | After |
+|---|---|---|
+| `alarm-panel`, `alarm-panel-armed-away`, `s-alarm-panel-*` (5 drawn; `-entity-empty` HA's frontend draws), `m-alarm-panel-*` (6) | w150 failed in all: SSIM about 0, region Δ0.5, keypad weight and width | match, all four widths |
+| `t-alarm-panel-*` (6) | w150 failed in 5 | match, all four widths |
+| `t-alert-added-to-removed` (the chip spilled into its crop) | w150 regression, ink 100% | match |
+| `clock` | w150 failed, ink 100%, width -12.5% | match |
+| `entities-buttons` | w150 failed, "Cance" / "Cancel 2" | match |
+| `entities-lock` | match | match |
+| `entities-controls`, `entities-controls-light` | w150 failed: text, shape, region | w150 still fails on shape and region (the number row's slider, which HA draws shorter and without a thumb, and the select row), and the light row's "Aw" and "°C"; their row buttons' text problems are gone |
+| `entities-secondary-info` | SSIM 0.47 at every width | the same |
+
+The first run, before the flex shrink and the letter spacing, still failed `entities-buttons`,
+`m-alarm-panel-alarm-control-panel-unavailable`, `t-alarm-panel-available-to-unavailable` and
+`s-alarm-panel-name-reading-lamp` at w150, which led to the two fixes above.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'alarm-panel*,s-alarm-panel-*,m-alarm-panel-*,t-alarm-panel-*,t-alert-added-to-removed,entities-buttons,clock'
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*CoreCardParityTest*' --tests '*OutlineClipSdkTest*' --tests '*EntityRowControlsTest*'
+GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.test.mjs
+```
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

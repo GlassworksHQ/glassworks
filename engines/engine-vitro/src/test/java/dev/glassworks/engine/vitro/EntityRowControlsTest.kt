@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowControls
+import dev.glassworks.engine.vitro.cards.RowButtonText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -409,6 +410,26 @@ class EntityRowControlsTest {
         idle()
         assertEquals(listOf("script.turn_off", "script.turn_off", "script.turn_on"), calls())
         assertEquals(listOf("script.water", "script.chime", "script.chime"), calls.map { it.third!!.getString("entity_id") })
+    }
+
+    @Test fun aRowsNameAndButtonsShrinkAsHasFlexRowDoes() {
+        // CSS px of a 150 px entities card in GeckoView: 60.65 px for `.info` and the buttons (116.67 of row, 40 of
+        // badge, 24 of `.info` padding, 7.98 back from the last button's -0.57em). `.info` starts from 30% of the row.
+        val shrink = { bases: List<Float>, mins: List<Float>, space: Float -> RowButtonText.shrink(bases.toFloatArray(), mins.toFloatArray(), space)?.toList() }
+        // A queued script's "Cancel 2" (79 px, 66.9 at "Cancel") and Run (48.3): both at their minimum, `.info` at 0.
+        val two = shrink(listOf(35f, 79f, 48.3f), listOf(0f, 66.9f, 48.3f), 60.65f)!!
+        assertEquals(0f, two[0], 0.01f)
+        assertEquals(66.9f, two[1], 0.01f)
+        assertEquals(48.3f, two[2], 0.01f)
+        // "Press" (59.73, one word): `.info` keeps the 0.92 px the dump measured.
+        val press = shrink(listOf(35f, 59.73f), listOf(0f, 59.73f), 60.65f)!!
+        assertEquals(0.92f, press[0], 0.01f)
+        assertEquals(59.73f, press[1], 0.01f)
+        // A little short: each gives up in proportion to its base, the button staying above its longest word.
+        val some = shrink(listOf(35f, 79f), listOf(0f, 40f), 104f)!!
+        assertEquals(35f - 10f * 35f / 114f, some[0], 0.01f)
+        assertEquals(79f - 10f * 79f / 114f, some[1], 0.01f)
+        assertNull("room for both", shrink(listOf(35f, 79f), listOf(0f, 40f), 120f))
     }
 
     @Test fun sceneButtonAndInputButtonRowsPressTheirService() {

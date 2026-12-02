@@ -815,7 +815,10 @@ internal class BrightnessDialView(
  */
 class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     // A plain text node in HA's flex header: it wraps between words, on the header's 1.2 line height ([AlarmHeader]).
-    private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    // The h1 is slotted into ha-card, whose `::slotted(.card-header)` sets `letter-spacing: -0.012em` (ha-card.ts). The
+    // chip's label sits in a `<button>`, which resets it. Without it "House" measured 2.4 device px wider than in
+    // GeckoView, and the chip beside it sat that much further along (w150/m-alarm-panel-alarm-control-panel-unavailable).
+    private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
     private val chipLabel = extLabel(ctx, 12.25f, 0xFFFFFFFF.toInt(), Inter.REGULAR, cut = true).apply {
@@ -971,10 +974,16 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
             val chipH = chip.layoutParams?.height?.takeIf { it > 0 }
-            chip.measure(
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-                if (chipH != null) MeasureSpec.makeMeasureSpec(chipH, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-            )
+            val chipHeightSpec =
+                if (chipH != null) MeasureSpec.makeMeasureSpec(chipH, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            chip.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), chipHeightSpec)
+            // ha-chip-base's `:host { display: inline-flex; max-width: 100% }`: never wider than the header's content box,
+            // its label cut with an ellipsis (`.label { min-width: 0; text-overflow: ellipsis }`). It still doesn't
+            // shrink below that for the name (a flex item's min-content, clamped by its max-width), so in a 150 px card
+            // "Armed away" reads "Armed aw…" in a chip as wide as the header that runs past the card's end.
+            if (chip.visibility != GONE && chip.measuredWidth > avail) {
+                chip.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.EXACTLY), chipHeightSpec)
+            }
             var contentH = if (chip.visibility != GONE) chip.measuredHeight else 0
             titleWidth = 0
             if (title.visibility != GONE) {
