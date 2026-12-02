@@ -187,9 +187,7 @@ class LogbookCardTest {
     @Test @Config(qualifiers = "hdpi")
     fun aCssLineBoxSpanWithCumulativeRoundingStacksThreeLinesOf33Point6PxAs101() {
         val paint = android.text.TextPaint().apply { textSize = 21f }
-        val text = android.text.SpannableString("a
-b
-c")
+        val text = android.text.SpannableString("a\nb\nc")
         text.setSpan(dev.glassworks.engine.vitro.cards.CssLineBoxSpan(emptyList(), dev.glassworks.engine.vitro.cards.CssLineBoxSpan.Run(0, 0, 26f, 7.6f), cumulative = true),
             0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         fun tops(): List<Int> {
