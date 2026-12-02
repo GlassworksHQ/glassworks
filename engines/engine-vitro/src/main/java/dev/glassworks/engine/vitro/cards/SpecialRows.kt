@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -125,7 +126,7 @@ internal object SpecialRows {
 
     /**
      * `hui-button-row`: the entity's icon (or the row's), the name, and at the end HA's small filled button
-     * (`ha-button size="s"`: 32 px, 12 px in, a 14 px medium label) with `action_name`, else "Run". Only the button
+     * (`ha-button size="s"`: 32 px, 12 px in a 1 px border, a 14 px medium label) with `action_name`, else "Run". Only the button
      * acts: its tap runs `tap_action` (toggle for HA's toggle domains, else more-info), a hold `hold_action`, a double
      * tap `double_tap_action`.
      */
@@ -141,7 +142,13 @@ internal object SpecialRows {
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
             gravity = Gravity.CENTER
-            val p = ctx.px(12f)
+            // Web Awesome's `.button` (frontend 20261125.1, hui-button-row.ts:77-90, ha-button.ts:98-105): 12 px in
+            // (`size="s"`) inside a transparent border of `--wa-form-control-border-width` (wa.globals.ts:46, 24;
+            // core.globals.ts:6: 1 px), its fill painted under the border, so the pill is the label + 26 px wide.
+            // GeckoView lays the border out in whole device px ([CardSurface.borderPx]): 1 px a side at 1.5, where
+            // the 12 px alone drew every pill 1 px narrower than HA's (parity cases s-row-button-*,
+            // s-row-call-service-*, s-row-perform-action-*, at every width).
+            val p = ctx.px(12f) + CardSurface.borderPx(1f, ctx.dp)
             setPadding(p, 0, p, 0)
             background = GradientDrawable().apply {
                 cornerRadius = 999f * ctx.dp
