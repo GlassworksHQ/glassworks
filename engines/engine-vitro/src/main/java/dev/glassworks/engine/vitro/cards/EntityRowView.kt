@@ -28,6 +28,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
@@ -137,13 +138,21 @@ internal class EntityRowView(
          * 22.4 CSS px ([RowText.drawLines]), where its layout stacks them at the font's own height.
          */
         val lineShift: (Int) -> Float = { 0f },
+        /**
+         * For a name cut bare at its box ([squeezes]): where GeckoView lays its chars out and where its clip ends, for
+         * reading which letters show ([GeckoBareCut]). Null for a text read where Android lays it out.
+         */
+        val exact: ExactTextClip? = null,
     )
 
     /** The name and the state as drawn, once laid out. */
     internal fun drawnTexts(): List<DrawnText> {
         if (placedFor != width) place(width)
         return listOfNotNull(
-            name.laidOut()?.let { DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight) },
+            name.laidOut()?.let {
+                DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight,
+                    exact = if (squeezed) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null)
+            },
             state?.laidOut()?.let { l ->
                 val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
                 DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, endHeight, shift)
@@ -673,4 +682,45 @@ internal class EntityRowView(
             color = ctx.theme.primaryTextColor
         }
     }
+}
+
+/**
+ * A name an entities row cuts bare at its box, read as GeckoView lays it out ([ExactTextClip]): each char at GeckoView's
+ * advances ([GeckoTextCut.advances], app units, kerning included) from where the name starts, and the clip at the box's
+ * edge with no slack. The device run's web probe reads HA's cut name by Gecko's range rects, a char shown when its
+ * advance's middle is inside `.info`'s padding box (lib/devicepage.mjs); the dump reads Vitro's the same way with this.
+ *
+ * At 150 px both engines clip a toggle row's name at 143.0 device px from the card's left, and the fourth letter of
+ * "Hall Lamp" has its middle 0.05 px past it: 143.05 at Gecko's advances, 143.06 at Android's. The dump gave the row's
+ * whole-px clip half a px of slack and read "Hall" against HA's "Hal" (#1305). Here the clip is the edge itself, with
+ * no slack, and the advances are Gecko's, not Android's float sums, which can drift from Gecko's rounded ones by a
+ * third of a px over a line (#1379) where a letter's middle may sit a hundredth of a px from the edge ("Pati"'s "i" is
+ * 0.025 inside). Both screens draw the same pixels there, the letter's stem half cut, so only the reading moves; the
+ * glyphs stay where Android draws them (vitro-device-parity.md, "A name cut bare at its box").
+ *
+ * [left] and [clipRight] are the name's start and its clip's right edge in the row's px; left to right only, as
+ * [EntityRowView.squeezes] cuts a name bare only then.
+ */
+internal class GeckoBareCut(
+    text: CharSequence, paint: android.graphics.Paint, private val left: Int, clipRight: Int, density: Float,
+) : ExactTextClip {
+    /** Where each char starts, device px from the name's start, and (last) where the text ends. */
+    private val starts: FloatArray = run {
+        val au = GeckoTextCut.appUnitsPerDevPx(density)
+        val adv = GeckoTextCut.advances(text, paint, au)
+        val out = FloatArray(adv.size + 1)
+        var x = 0L
+        for (i in adv.indices) {
+            out[i] = x.toFloat() / au
+            x += adv[i]
+        }
+        out[adv.size] = x.toFloat() / au
+        out
+    }
+
+    override val textShiftPx: Float get() = 0f
+
+    override val clipRightPx: Float = clipRight.toFloat()
+
+    override fun drawnX(offset: Int): Float? = starts.getOrNull(offset)?.let { left + it }
 }

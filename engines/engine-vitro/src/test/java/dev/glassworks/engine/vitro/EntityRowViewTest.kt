@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.device.ShownChars
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -223,6 +224,55 @@ class EntityRowViewTest {
         val state = rows[1].drawnTexts().last()
         assertTrue("the long state runs past the row's padding", state.left + state.layout.width > rows[1].width - rows[1].paddingRight)
         assertEquals("…and is drawn whole", "UnavailableForNow", state.text.toString())
+    }
+
+    /** The letters the device run's dump reads of a row's [t], as VitroDump reads them ([ShownChars]), in row px. */
+    private fun shownLetters(t: EntityRowView.DrawnText): String {
+        val clipRight = t.left + t.clipWidth
+        val edge = ShownChars.rightEdge(clipRight, t.exact?.clipRightPx)
+        val l = t.layout
+        return (l.getLineStart(0) until l.getLineEnd(0)).filter { o ->
+            val (a, b) = ShownChars.span(l, 0, o, t.left.toFloat(), 0f, t.exact)
+            ShownChars.shows(a, b, t.left, edge)
+        }.map { l.text[it] }.joinToString("").trim()
+    }
+
+    @Test
+    fun aNameCutBareAtItsBoxIsReadAtGeckosAdvances() {
+        // The device run's `entities-nested-conditional` at 150 px (#1305): both engines clip a toggle row's name at
+        // 143.0 device px from the card's left, 34 px after it starts, and draw the same pixels there. "Hal" is 31.5 px
+        // in Gecko (599 + 457 + 204 app units at 40 a px) and 31.51 in Android, so the last "l" of "Hall" has its
+        // middle 0.05 px past the edge: the web probe read "Hal", and the dump, which gave a whole-px clip half a px of
+        // slack, "Hall". Read at Gecko's advances to the exact edge, the dump reads what the probe reads, kerning
+        // included ("Pati": the P-a pair pulls the "i" to 142.975, inside).
+        val names = linkedMapOf("light.hall" to "Hall Lamp", "light.stair" to "Stair Lamp", "light.porch" to "Porch Lamp",
+            "switch.patio" to "Patio Heater", "light.kitchen" to "Kitchen Pendant")
+        for ((id, name) in names) put(id, "on", "friendly_name" to name)
+        val ids = names.keys.joinToString(", ") { "\"$it\"" }
+        val width = (150 * activity.resources.displayMetrics.density).roundToInt()
+        val (card, _) = render("""{"type": "entities", "entities": [$ids]}""", widthPx = width)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        val read = rows.map { row ->
+            val t = row.drawnTexts().first()
+            assertTrue("${t.text} is cut bare", row.nameSqueezed)
+            // The clip's edge on the card, as the device run measured it on both sides.
+            val inCard = IntArray(2).also { row.getLocationInWindow(it) }[0] - IntArray(2).also { card.getLocationInWindow(it) }[0]
+            assertEquals("${t.text}'s start on the card", 109, inCard + t.left)
+            assertEquals("${t.text}'s clip on the card", 143, inCard + t.left + t.clipWidth)
+            shownLetters(t)
+        }
+        assertEquals(listOf("Hal", "Stai", "Por", "Pati", "Kitc"), read)
+    }
+
+    @Test
+    fun aNameThatFitsKeepsAndroidsReading() {
+        // Only a name cut bare is read at Gecko's advances: one that fits its box has no exact clip and shows every
+        // character.
+        put("light.kitchen", "on", "friendly_name" to "Kitchen Pendant")
+        val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = 464)
+        val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
+        assertEquals(null, t.exact)
+        assertEquals("Kitchen Pendant", shownLetters(t))
     }
 
     @Test

@@ -127,7 +127,9 @@ object VitroDump {
                         (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
-                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight), lineShift = it.lineShift) }
+                    // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
+                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight),
+                        it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
                 else -> emptyList()
             }
         }.toList()
@@ -148,8 +150,9 @@ object VitroDump {
      * ancestors' clips included, and the clip the view draws the text in), with the ellipsis Android draws in place of
      * the characters it cut. A character is shown when its middle is, as the web probe reads GeckoView's
      * (lib/devicepage.mjs): a line cut at its box with no ellipsis (a name too narrow for one letter and the "…",
-     * EntityRowView.squeezes) shows its first letters, the last of them clipped. Whitespace collapses as HTML's does,
-     * so both sides' strings compare as they read.
+     * EntityRowView.squeezes) shows its first letters, the last of them clipped, read at Gecko's advances to its exact
+     * edge as the probe reads HA's (ShownChars, GeckoBareCut). Whitespace collapses as HTML's does, so both sides'
+     * strings compare as they read.
      */
     private fun run(d: Drawn, slot: View, slotIndex: Int, density: Float): JSONObject? {
         val layout = d.layout ?: return null
@@ -159,9 +162,9 @@ object VitroDump {
         val at = screen(d.view)
         if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
-        // A fractional edge is where the text is cut, with no slack: the half px allowed below stands for the fraction a
-        // whole-px clip can't hold (Gecko's box ends between pixels), which this one holds.
-        val rightEdge = d.exactRight?.let { min(clip.right + 0.5f, at[0] + it) } ?: (clip.right + 0.5f)
+        // A fractional edge is where the text is cut, with no slack: the half px allowed for a whole-px clip stands for
+        // the fraction it can't hold (Gecko's box ends between pixels), which this one holds (ShownChars).
+        val rightEdge = ShownChars.rightEdge(clip.right, d.exactRight?.let { at[0] + it })
         val oy = at[1] + d.originY
         val visible = StringBuilder()
         var lines = 0
@@ -197,14 +200,8 @@ object VitroDump {
                 }
                 val ch = text[o]
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
-                val gx0 = d.exact?.drawnX(o)
-                val gx1 = d.exact?.drawnX(o + 1)
-                val x0 = if (gx0 != null) at[0] + gx0 else ox + layout.getPrimaryHorizontal(o)
-                val x1 = if (gx0 != null && gx1 != null) at[0] + gx1
-                    else if (o + 1 < end) ox + layout.getPrimaryHorizontal(o + 1) else ox + layout.getLineRight(line)
-                val l = min(x0, x1); val r = max(x0, x1)
-                val mid = (l + r) / 2f
-                if (mid >= clip.left - 0.5f && mid <= rightEdge) {
+                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact)
+                if (ShownChars.shows(l, r, clip.left, rightEdge)) {
                     sb.append(ch)
                     if (!ch.isWhitespace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
