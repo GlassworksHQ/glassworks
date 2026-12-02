@@ -112,6 +112,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro no longer cuts a narrow alarm panel's keypad and state chip at the card's edge.** With Vitro on, the keypad
+  and the state chip of an alarm panel in a narrow column now show past the card's edges, as in Home Assistant,
+  instead of stopping at its border. A long state such as "Armed away" ends in "…" once the chip is as wide as the
+  card. A big clock in a narrow column isn't cut at the border either, and in a narrow entities card a running
+  script's "Cancel 2" button wraps onto two lines instead of running on in one.
 - **Vitro's layout-card grid sizes its columns as Home Assistant does.** With Vitro on, a column of a layout-card
   grid such as `1fr 1fr` is never narrower than the card in it needs, as in Home Assistant, so a card that runs in its
   own browser view, such as Mushroom's lock card, keeps its layout in a narrow column instead of being squeezed into

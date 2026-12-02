@@ -4071,8 +4071,8 @@ private class TwoLineLabels(
 
 /**
  * An entities-card row as hui-generic-entity-row lays it out. Its `.info` (`flex: 1 1 30%`) shrinks down to its
- * padding when the controls need the room, and the controls run on past the row: nothing is clipped to the row's
- * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
+ * padding when the controls need the room, a plain button then wraps its label down to its longest word
+ * ([RowButtonText]), and the controls run on past the row: nothing is clipped to the row's padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
  * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
 private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context) {
@@ -4107,6 +4107,42 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
         contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // A plain button at the end gets what the row leaves it once the name has shrunk to its padding, and wraps its
+        // label to fit, down to its longest word ([RowButtonText]). LinearLayout offers it the whole row (a weighted
+        // name comes before it), so the row works out the room and measures again when it changed.
+        val button = endButton() ?: return
+        val room = roomFor(button)
+        if (room != button.room) {
+            button.room = room
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    /** The row's last shown view, when it is a plain button, or a box whose only shown view is one (a script's). */
+    private fun endButton(): RowButtonText? {
+        val end = (childCount - 1 downTo 0).map { getChildAt(it) }.firstOrNull { it.visibility != GONE } ?: return null
+        if ((end.layoutParams as? LayoutParams)?.weight?.let { it > 0f } == true) return null
+        if (end is RowButtonText) return end
+        val box = end as? android.view.ViewGroup ?: return null
+        val shown = (0 until box.childCount).map { box.getChildAt(it) }.filter { it.visibility != GONE }
+        return shown.singleOrNull() as? RowButtonText
+    }
+
+    /**
+     * The widest [button] may be: the row's content less every other view and every margin. The weighted name counts
+     * its margins only (`.info` shrinks to its padding), and the button's negative end margin gives it room.
+     */
+    private fun roomFor(button: View): Int {
+        var used = 0
+        fun margins(v: View) = (v.layoutParams as? MarginLayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val weighted = ((c.layoutParams as? LayoutParams)?.weight ?: 0f) > 0f
+            used += margins(c) + if (weighted || c === button || c === button.parent) 0 else c.measuredWidth
+        }
+        if (button.parent !== this) used += margins(button)
+        return (contentWidth - used).coerceAtLeast(0)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

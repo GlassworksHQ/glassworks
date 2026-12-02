@@ -882,11 +882,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         // HA's ha-card has no `overflow: hidden`, nor does this card add one: in a narrow column the chip and the keypad
         // show past the card's edges ([CardSurface.contentSpills]).
         contentSpills = true
+        // Not at the padding either: clipToPadding cuts a padded ViewGroup's children at its padding whatever
+        // clipChildren says. It cut the keypad at the card's edges and the chip 16 px inside them (w150/alarm-panel).
         col.clipChildren = false
+        col.clipToPadding = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
         val header = AlarmHeader(titleView, chip).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             clipChildren = false
+            clipToPadding = false
         }
         chip.layoutParams = MarginLayoutParams(WRAP_CONTENT, ctx.px(32f))
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -958,10 +962,16 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
             val chipH = chip.layoutParams?.height?.takeIf { it > 0 }
-            chip.measure(
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-                if (chipH != null) MeasureSpec.makeMeasureSpec(chipH, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-            )
+            val chipHeightSpec =
+                if (chipH != null) MeasureSpec.makeMeasureSpec(chipH, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            chip.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), chipHeightSpec)
+            // ha-chip-base's `:host { display: inline-flex; max-width: 100% }`: never wider than the header's content box,
+            // its label cut with an ellipsis (`.label { min-width: 0; text-overflow: ellipsis }`). It still doesn't
+            // shrink below that for the name (a flex item's min-content, clamped by its max-width), so in a 150 px card
+            // "Armed away" reads "Armed aw…" in a chip as wide as the header that runs past the card's end.
+            if (chip.visibility != GONE && chip.measuredWidth > avail) {
+                chip.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.EXACTLY), chipHeightSpec)
+            }
             var contentH = if (chip.visibility != GONE) chip.measuredHeight else 0
             titleWidth = 0
             if (title.visibility != GONE) {

@@ -144,6 +144,21 @@ class OutlineClipSdkTest {
         return out
     }
 
+    /** Pixels [card] draws past its end, drawn in a parent wider than it that doesn't clip it (as the grids don't). */
+    private fun inkPastEnd(card: CardSurface): Int {
+        val side = 120
+        val root = FrameLayout(activity).apply { clipChildren = false }
+        (card.parent as? ViewGroup)?.removeView(card)
+        activity.setContentView(root)
+        root.addView(card, FrameLayout.LayoutParams(card.width, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side })
+        idle()
+        val bmp = Bitmap.createBitmap(card.width + 2 * side, card.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bmp))
+        var n = 0
+        for (y in 0 until bmp.height) for (x in side + card.width + 2 until bmp.width) if (android.graphics.Color.alpha(bmp.getPixel(x, y)) > 0) n++
+        return n
+    }
+
     /**
      * HA's `ha-card` has no `overflow: hidden`, and neither the clock card nor the weather card adds one: a large clock
      * in HA's narrowest column (150 CSS px, 225 px here) centers its digits and shows them past both edges, and a
@@ -163,6 +178,8 @@ class OutlineClipSdkTest {
         assertFalse("no outline clip", clock.clipToOutline)
         assertFalse("no child clip", clock.clipChildren)
         assertTrue("no hardware layer", VitroView.spillsPastCard(clock))
+        // And drawn there: no padded view on the way cuts them (clipToPadding, the card's border inset among them).
+        assertTrue("the digits are drawn past the card's end", inkPastEnd(clock) > 100)
 
         store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("friendly_name" to "Home", "temperature" to 12.2, "temperature_unit" to "°C"), 0.0, 0.0))
         val weather = WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false}""")))

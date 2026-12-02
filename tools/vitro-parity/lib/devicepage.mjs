@@ -254,7 +254,12 @@ export async function pageProbe(opts, topLevelViewCards) {
         const cr = e.getBoundingClientRect();
         clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
       }
-      if (es.overflowX !== 'visible' || es.overflowY !== 'visible') {
+      // `overflow` applies to block, flex and grid containers only: an inline box (or one with no box) clips nothing,
+      // though its computed style still says so. HA's `#states > div > * { overflow: clip visible }` lands on rows
+      // that are inline custom elements (hui-script-entity-row), and Gecko draws a squeezed row's "Cancel" past the
+      // row's end; read as a clip, it read "Cance" (w150/entities-buttons).
+      const boxless = es.display === 'inline' || es.display === 'contents';
+      if (!boxless && (es.overflowX !== 'visible' || es.overflowY !== 'visible')) {
         const er = e.getBoundingClientRect();
         const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
         if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }

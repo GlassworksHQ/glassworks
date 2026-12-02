@@ -120,6 +120,27 @@ test('visible text: cut on any overflow, only on its own block\'s lines, and rea
   }
 });
 
+test('visible text: an inline element clips nothing, whatever its overflow says', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's entities card: `#states > div > * { overflow: clip visible }` on a row that is an inline custom element,
+    // around a flex row whose button runs past it. The browser draws the whole word; a block with the same style
+    // cuts it.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.row{overflow:clip visible}
+      .box{width:60px}.flex{display:flex}.flex span{flex:none;white-space:nowrap}</style>
+      <masonry-layout><hui-card><div><div class="box"><script-row class="row"><div class="flex"><span>Cancel everything</span></div></script-row></div>
+      <div class="box"><div class="row"><div class="flex"><span>Cancel everything</span></div></div></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inline, block] = r.texts;
+    assert.equal(inline.visible, 'Cancel everything');
+    assert.ok(block.visible.length < block.text.length && !block.visible.includes('…'), block.visible);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

@@ -855,8 +855,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     var contentSpills: Boolean = false
         protected set(v) {
             field = v
-            // Nor are its children cut at the card's bounds.
-            if (v) clipChildren = false
+            // Nor are its children cut at the card's bounds, nor at its padding (the border inset): a ViewGroup with padding
+            // clips what it draws to inside it while clipToPadding holds, whatever clipChildren says, which cut a narrow
+            // alarm panel's keypad and a large clock's digits a pixel inside the card's border on every device.
+            if (v) {
+                clipChildren = false
+                clipToPadding = false
+            }
             applyOutlineClip()
         }
 

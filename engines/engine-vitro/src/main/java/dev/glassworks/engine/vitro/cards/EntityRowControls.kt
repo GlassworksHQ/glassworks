@@ -153,9 +153,14 @@ internal object EntityRowControls {
      * 26 px between their labels), the last one 6.83 px past the row's content (`margin-inline-end: -0.57em`), so its
      * label ends 6.17 px inside it.
      */
-    // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
-    // nowrap` button.
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, cut = true).apply {
+    // HA's `.button` sets `text-wrap: wrap` (ha-button.ts), so a label that has no room wraps between words rather
+    // than cutting with its `.label`'s ellipsis ([RowButtonText]).
+    private fun plainButton(ctx: VitroCardContext): TextView = RowButtonText(ctx).apply {
+        val sp = ctx.scaledSp(14f)
+        textSize = sp
+        setTextColor(brandText(ctx))
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, sp)
+        includeFontPadding = false
         gravity = Gravity.CENTER
         val p = (13f * ctx.dp).roundToInt()
         setPadding(p, 0, p, 0)
@@ -1004,4 +1009,74 @@ internal object EntityRowControls {
     val SECONDARY_INFO: Set<String> = setOf(
         "none", "last-changed", "last-updated", "last-triggered", "entity-id", "brightness", "position", "tilt-position", "area",
     )
+}
+
+/**
+ * An entities row's plain `ha-button` (`appearance="plain" size="s"`). Its `.button` sets `text-wrap: wrap`, so in a
+ * row with no room for the label on one line (hui-generic-entity-row's `.info` shrinks down to its padding first), the
+ * button takes what the row leaves it, but never less than its longest word (its min-content, as a flex item's
+ * automatic minimum), and the label wraps between words onto 14 px lines (`line-height: 1`), centered on the button:
+ * a running script's "Cancel 2" reads "Cancel" over "2" in a 150 px card, and the button runs past the row's end,
+ * which nothing clips (the row is an inline element, so its `overflow: clip` does nothing). With room it is one line,
+ * as before. [room] is what the row leaves it, margins out ([CoreCards]' EntityRowLayout sets it).
+ */
+internal class RowButtonText(private val ctx: VitroCardContext) : TextView(ctx.context) {
+    /** The widest the row lets the button be, px; [Int.MAX_VALUE] while the row has room for it. */
+    var room: Int = Int.MAX_VALUE
+        set(v) {
+            if (field == v) return
+            field = v
+            requestLayout()
+        }
+
+    /** The label wraps (and has HA's 14 px line boxes); false: one line, as Android lays it out. */
+    private var wrapped = false
+
+    init {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    override fun setText(text: CharSequence?, type: BufferType?) {
+        // Called from TextView's constructor too, while [wrapped] is still false: plain text then.
+        super.setText(if (wrapped && text != null) lineBoxed(text) else text, type)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val pad = compoundPaddingLeft + compoundPaddingRight
+        val plain = text.toString()
+        val maxContent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(plain, paint)).toInt() + pad
+        if (room >= maxContent) {
+            wrap(false)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val minContent = plain.split(WHITESPACE).filter { it.isNotEmpty() }
+            .maxOfOrNull { kotlin.math.ceil(paint.measureText(it)).toInt() }?.plus(pad) ?: pad
+        wrap(true)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(max(room, minContent), MeasureSpec.EXACTLY), heightMeasureSpec)
+    }
+
+    private fun wrap(on: Boolean) {
+        if (wrapped == on) return
+        wrapped = on
+        maxLines = if (on) Int.MAX_VALUE else 1
+        ellipsize = if (on) null else TextUtils.TruncateAt.END
+        // Again through [setText], which adds or leaves out the line boxes.
+        text = text.toString()
+    }
+
+    /** HA's `.button { line-height: 1 }`: each line 14 px tall, the glyphs centered in it (half-leading). */
+    private fun lineBoxed(text: CharSequence): CharSequence {
+        val fm = paint.fontMetrics
+        val total = 14f * ctx.dp * ctx.theme.fontScale
+        val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
+        return android.text.SpannableString(text).apply {
+            setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
+    }
+
+    private companion object {
+        val WHITESPACE = Regex("\\s+")
+    }
 }
