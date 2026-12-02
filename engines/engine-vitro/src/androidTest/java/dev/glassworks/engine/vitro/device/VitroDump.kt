@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
@@ -105,7 +106,7 @@ object VitroDump {
      * clips it when it draws: a TextView to its content box across (TextView.onDraw's clipRect: its padding is never
      * drawn on, so a line laid out wider, a horizontally scrolling one, is cut there), a row's text to its own box.
      */
-    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect)
+    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect, val exactRight: Float? = null)
 
     // A text field's value (an input_number box, an input_text row) isn't read: HA's is an `<input>`'s value, which holds
     // no text node for the web probe to measure, so reading Vitro's alone would report it as text the web doesn't show.
@@ -113,9 +114,12 @@ object VitroDump {
         .filter { (it is TextView && it !is android.widget.EditText || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
+                // A view that draws its text a fraction of a px off its layout, or clips it at a fractional edge (Bubble's
+                // marquee in GeckoView's scroll port): read where it draws (ExactTextClip).
                 is TextView -> if (v.text.isBlank()) emptyList()
-                    else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, (v.totalPaddingLeft - v.scrollX).toFloat(), (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
-                        Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height)))
+                    else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, (v.totalPaddingLeft - v.scrollX).toFloat() + ((v as? ExactTextClip)?.textShiftPx ?: 0f),
+                        (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
+                        Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight)) }
                 else -> emptyList()
@@ -149,6 +153,9 @@ object VitroDump {
         val at = screen(d.view)
         if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
+        // A fractional edge is where the text is cut, with no slack: the half px allowed below stands for the fraction a
+        // whole-px clip can't hold (Gecko's box ends between pixels), which this one holds.
+        val rightEdge = d.exactRight?.let { min(clip.right + 0.5f, at[0] + it) } ?: (clip.right + 0.5f)
         val oy = at[1] + d.originY
         val visible = StringBuilder()
         var lines = 0
@@ -184,7 +191,7 @@ object VitroDump {
                 val x1 = if (o + 1 < end) ox + layout.getPrimaryHorizontal(o + 1) else ox + layout.getLineRight(line)
                 val l = min(x0, x1); val r = max(x0, x1)
                 val mid = (l + r) / 2f
-                if (mid >= clip.left - 0.5f && mid <= clip.right + 0.5f) {
+                if (mid >= clip.left - 0.5f && mid <= rightEdge) {
                     sb.append(ch)
                     if (!ch.isWhitespace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
