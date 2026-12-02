@@ -274,7 +274,13 @@ class WebIslandCardView(
     private var placeSent: String? = null
 
     /** Tells the page where the island sits on a view background it paints itself, on every frame it moved. */
-    private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); true }
+    private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); spill.check(); true }
+
+    /** The cards before this island that spill onto it, drawn over its page again ([IslandSpill]). */
+    internal val spill = IslandSpill(this)
+
+    /** A layout pass ran: the cards that spill onto the island are found again before the next frame ([IslandSpill]). */
+    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener { spill.onTreeChanged() }
 
     // An inline island sits in Vitro's vertical scroller: a vertical drag belongs to the scroller, while taps and
     // horizontal drags (sliders, carousels, charts) stay inside the island.
@@ -846,7 +852,11 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(releaseIfDetached)
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
-        if (!fillViewport) viewTreeObserver.addOnPreDrawListener(placeWatch)
+        if (!fillViewport) {
+            viewTreeObserver.addOnPreDrawListener(placeWatch)
+            viewTreeObserver.addOnGlobalLayoutListener(layoutWatch)
+            spill.onTreeChanged()
+        }
         // Into a card that already has a layer (a child made later in a card of fixed size): off it, or it's blank.
         dev.glassworks.engine.vitro.ui.VitroView.liftLayersAbove(this)
         // Back from a move (the observer was off while detached): the page catches up on what changed meanwhile.
@@ -862,6 +872,8 @@ class WebIslandCardView(
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(placeWatch)
+        viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
+        spill.onDetached()
         placeSent = null
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
@@ -1038,7 +1050,7 @@ class WebIslandCardView(
         while (p is android.view.View && through >= 0.004f) {
             if (p is CardSurface) {
                 val fill = p.surfaceFill() ?: return 0f
-                through *= 1f - android.graphics.Color.alpha(fill) / 255f
+                through *= 1f - android.graphics.Color.alpha(fill) / 255f * (p.activeCardMod.opacity ?: 1f).coerceIn(0f, 1f)
             }
             p = p.parent
         }
@@ -1052,7 +1064,7 @@ class WebIslandCardView(
      */
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
-        if (!fillViewport && islandPage != null) IslandSpill.replay(this, canvas, letsThrough())
+        if (!fillViewport && islandPage != null) spill.replay(canvas)
     }
 
     /**

@@ -1336,8 +1336,8 @@ back, and only as much as the island's card lets through: `1 - alpha` of its fil
 
 `WebIslandCardView.dispatchDraw` (after `super.dispatchDraw`, which draws the page and punches its hole) calls
 `IslandSpill.replay`, which draws again, clipped to the island's box, each native card before the island in draw order that
-paints past its edges: a card inside a `SpillsPastEdges` view (layout-card), or one whose `contentSpills` is set. Each goes
-through a layer at `letsThrough()`:
+paints past its edges: a card inside a `SpillsPastEdges` view (layout-card), or one whose `contentSpills` is set. They go
+through one layer at `letsThrough()`:
 
 | Island's card | `letsThrough()` | What lies over the page |
 |---|---|---|
@@ -1355,6 +1355,26 @@ The island's own ink still lies *under* the spill here; in HA it lies over it. W
 Heater" over the lock's "Front Door") both are the same light text, and the tile's translucent icon fill sits over the
 lock's green circle instead of under it. That is the part of the diff a device run can still show.
 
+What a review of the first version found, and what the replay does now (all **host-tested**, none run on a panel):
+
+- **It goes stale.** The cards' places are recorded into the island's display list, and a layout pass that moves a card
+  without touching the island doesn't record the island again. The island's pre-draw (`IslandSpill.check`) reads, for each
+  card, its place, size, alpha and shown and culled state, plus what the island's card lets through, and invalidates the
+  island when that changed. A card records itself again when anything in it changes, and then says so
+  (`CardSurface.replayWatchers`), so its recorded copy isn't kept. Layout passes mark the list of cards for a new look; an
+  island whose card is opaque never looks.
+- **It must not undo culling.** A card the masonry view culled (`CardSurface.culled`, which `ViewportCull` sets on every card
+  of a column child it leaves out), a hidden card and one with an alpha under 0.4% aren't replayed. A card that says its
+  content spills is tested by its extent, its box and every view under it, not as unbounded.
+- **Layers.** One `saveLayerAlpha`, as big as what shows of the cards, around all of them; none when the island's card lets
+  everything through; one more only for a card with an alpha of its own.
+- **Cost of a search.** The walk only goes down where `VitroView.spillsPastCard` says something can spill, and the list is
+  kept until a layout pass.
+- **Failures.** A throw in the setup ends the replay for that island and a throw in a card's replayed draw ends it for the
+  card; each is reported once (`VitroFailures`, `replay`), and the island isn't failed.
+- **Left out, as before:** the clips of the replayed card's ancestors and its own outline.
+- `letsThrough()` also counts the `card_mod` opacity of the cards the island sits in.
+
 The alarm panel: `AlarmPanelCardView` clipped its chip three times, at the header's padding (16 CSS px in), at the
 column's padding (the card's own width) and at the card's own border inset. A `ViewGroup` with any padding clips what it
 draws to it, `clipChildren = false` doesn't change that, and the chip is the one thing in that card that is meant to pass the
@@ -1368,6 +1388,12 @@ text is identical, so the two merge), the other two are new here and don't touch
   stay the page's blue; at a half-transparent `card_mod` fill 128/127; in the Glass theme red is 0.955 of the way. Which
   cards come back: only those before the island, not the island's own later tile, not a card that doesn't spill, not a card
   with an island in it, nothing for a hidden card or a view-sized island.
+- `HardwareRedrawTest` records real display lists: a layout pass that moves the tile 30 px and nothing else records the island
+  again at the new offset, and then no more; a tile that records itself again records the island again; a culled tile, a tile
+  too faint to see, a content-spilling card whose content stops short of the island, and a spilling card before an island
+  with an opaque card aren't replayed (the island records nothing extra, frame after frame); a card that throws when
+  replayed is reported once and the island works. Two other tests in that class (`aChangeInACardInsideAStackInCardLeavesTheStackAlone`,
+  `aChangeInATileInsideAVerticalStackLeavesTheStacksGuardAlone`) fail on native Windows with and without this branch.
 - The alarm chip test draws a 150 px alarm card in `unavailable` and reads the chip's pixels at the header's padding edge and
   past the card's edge. It failed until all three clips were off (the header's alone gave the padding edge, not the card's).
 

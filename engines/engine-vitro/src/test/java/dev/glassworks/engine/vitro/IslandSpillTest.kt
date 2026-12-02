@@ -16,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
-import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -48,7 +47,7 @@ import kotlin.math.abs
  * section is under that section's `ha-card`, which hides it when opaque and shows it when transparent (`card_mod:
  * background: none`) or translucent (the Vitro Glass theme's 4.5% white). The island's page is a SurfaceView that cuts a
  * hole in the window and paints an opaque backdrop, so what the earlier card painted there is gone; the island draws it
- * again over its page ([IslandSpill]).
+ * again over its page ([dev.glassworks.engine.vitro.cards.IslandSpill]).
  *
  * The page's SurfaceView is a plain view with a blue fill here, which, as the GeckoView's, covers what lies under it.
  * The spilling tile paints red.
@@ -261,9 +260,9 @@ class IslandSpillTest {
     fun onlyTheCardsBeforeTheIslandAreDrawnOverIt() {
         // A card after the island lies over it as it is: nothing to draw again.
         val first = scene(context(), islandFirst = true) { it.applyStyleCss("ha-card { background: none; }") }
-        assertTrue(IslandSpill.cardsBefore(first.island).isEmpty())
+        assertTrue(first.island.spill.cards().isEmpty())
         val last = scene(context()) { it.applyStyleCss("ha-card { background: none; }") }
-        assertEquals(listOf<View>(last.tile), IslandSpill.cardsBefore(last.island))
+        assertEquals(listOf<View>(last.tile), last.island.spill.cards())
     }
 
     @Test
@@ -277,7 +276,7 @@ class IslandSpillTest {
         root.addView(island, LinearLayout.LayoutParams(100, 100))
         activity.setContentView(root)
         idle()
-        assertTrue(IslandSpill.cardsBefore(island).isEmpty())
+        assertTrue(island.spill.cards().isEmpty())
     }
 
     @Test
@@ -292,7 +291,7 @@ class IslandSpillTest {
         root.addView(island, LinearLayout.LayoutParams(100, 100))
         activity.setContentView(root)
         idle()
-        assertTrue(IslandSpill.cardsBefore(island).isEmpty())
+        assertTrue(island.spill.cards().isEmpty())
     }
 
     @Test
@@ -305,7 +304,7 @@ class IslandSpillTest {
         spiller.addView(Tile(ctx), FrameLayout.LayoutParams(100, 100))
         activity.setContentView(spiller)
         idle()
-        assertTrue(IslandSpill.cardsBefore(island).isEmpty())
+        assertTrue(island.spill.cards().isEmpty())
         // And a tile before it in the same grid is.
         val earlier = Spiller(ctx)
         val tile = Tile(ctx)
@@ -314,14 +313,16 @@ class IslandSpillTest {
         earlier.addView(isle, FrameLayout.LayoutParams(100, 100))
         activity.setContentView(earlier)
         idle()
-        assertEquals(listOf<View>(tile), IslandSpill.cardsBefore(isle))
+        assertEquals(listOf<View>(tile), isle.spill.cards())
     }
 
     @Test
     fun aFillViewportIslandAndAHiddenCardDrawNothingOver() {
         val s = scene(context()) { it.applyStyleCss("ha-card { background: none; }") }
         s.tile.visibility = View.GONE
-        assertTrue(IslandSpill.cardsBefore(s.island).isEmpty())
+        // GONE asks for a layout pass, whose listeners tell the island to look for its cards again.
+        s.root.viewTreeObserver.dispatchOnGlobalLayout()
+        assertTrue(s.island.spill.cards().isEmpty())
         val full = WebIslandCardView(context(), lockCard(), fillViewport = true)
         assertEquals(0f, full.letsThrough(), 0f)
     }
