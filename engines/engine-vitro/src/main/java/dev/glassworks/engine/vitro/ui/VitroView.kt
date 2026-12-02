@@ -3227,6 +3227,9 @@ class VitroView(
          */
         internal fun spillsPastCard(v: View): Boolean =
             (v as? CardSurface)?.contentSpills == true ||
+                // layout-card's grid and columns are `overflow: visible` boxes: a `1fr` track at its card's min-content, or
+                // a column wider than the card, paints past it (HA: layout-card at 150 px holding a 254 px tile).
+                v is dev.glassworks.engine.vitro.cards.LayoutCardView ||
                 (v is android.view.ViewGroup && (0 until v.childCount).any { spillsPastCard(v.getChildAt(it)) })
 
         /** [card] or a card inside it (a stack, a grid) plays a camera live (`camera_view: live`). */

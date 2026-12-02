@@ -2611,7 +2611,8 @@ class LayoutCardView(
      * measured exactly sizes such a row by its fixed-height children only and would shrink the card to them.
      */
     class GridRow(context: Context) : LinearLayout(context) {
-        init { orientation = HORIZONTAL }
+        // CSS `overflow: visible`: a track wider than the grid (a `1fr` column holding a card's min-content) paints past it.
+        init { orientation = HORIZONTAL; clipChildren = false; clipToPadding = false }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -2674,6 +2675,10 @@ class LayoutCardView(
 
     init {
         orientation = VERTICAL
+        // layout-card's grid and columns are plain boxes with `overflow: visible`: a track or column wider than the card
+        // (a `1fr` track at its cards' min-content, a column of `width: 200` in 150 px) draws past the card's edges.
+        clipChildren = false
+        clipToPadding = false
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
         val layout = mergedLayout(config.raw.optJSONObject("layout") ?: JSONObject(), widthDp)
         val gap = parseGap(layout) ?: ctx.theme.cardGapDp
@@ -2710,7 +2715,7 @@ class LayoutCardView(
                 maxCols = layout.optInt("max_cols", 4).coerceIn(1, 12)
                 minHeight = layout.optInt("min_height", 5)
                 for (c in config.childCards) columnCards += c to (if (isBreak(c)) null else build(c))
-                columnRow = LinearLayout(ctx.context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL }
+                columnRow = LinearLayout(ctx.context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
                 addView(columnRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
@@ -2802,7 +2807,7 @@ class LayoutCardView(
         tracks.clear()
         val edge = kotlin.math.max(columnMargin[0], columnMargin[2])
         for (views in used) {
-            val col = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+            val col = LinearLayout(ctx.context).apply { orientation = VERTICAL; clipChildren = false; clipToPadding = false }
             // Pinned slots ([PinnedSlot]) take no space: they go in with no size and no margins (so they attach and
             // detach with the column, and their visibility listener with them), and a slot's margins count only at
             // the edges, on the first and last card.
