@@ -161,7 +161,7 @@ is the part that broke. H20's truthy `nothing` is HA's misuse of Lit, not a Lit 
 | H27 | HA frontend | One-row button card draws its icon about 5 px below center | none found | untested (check Chrome first) |
 | H28 | HA frontend | Unavailable weather card is 100 px tall inside a taller sections slot | none found | verified-in-source |
 | H30 | HA frontend | Calendar's FullCalendar strings in English for Chinese and Armenian only | #22747 closed (different ask) | reproduced (German half) |
-| H38b | HA frontend | Masonry columns change between reloads when a card's size takes over 500 ms | none found | verified-in-source |
+| H38b | HA frontend | Masonry cards change columns after load: the first layout uses sizes asked before cards (stack children, the alarm panel) have their state | none found (#16262, closed 2024, is the same symptom) | reproduced (HA's frontend in Chromium) |
 | H40 | HA frontend | Nested conditional row leaves a 16 px gap (one level fixed by #26355) | none found | verified-in-source |
 | H44 | HA frontend | Media control card keeps 0 px artwork when its player appears after first render | none found | verified-in-source |
 | H46 | HA frontend | Numbers keep English separators after a language change (formatter cache) | #56117 open (polyfill half only) | reproduced (Node) |
@@ -485,48 +485,127 @@ behavior, differs on purpose, or works around it.
   entities: [calendar.family_events]
   ```
 
-#### H38b Masonry columns change between reloads when a card's size is slow
+#### H38b Masonry: cards change columns after the dashboard loads
 
-- Source: `panels/lovelace/common/compute-card-size.ts#L8-L15`
-  (`promiseTimeout(500, card.getCardSize()).catch(() => 1)`) and `panels/lovelace/views/hui-masonry-view.ts#L19-L35`
-  (any column under 5 takes the card; otherwise the smallest, ties to the lowest index) and `#L232-L276` (each card is
-  awaited and placed at once). `_createColumns` reruns only when the cards, config, edit mode, `narrow` or the column
-  count change (`#L129-L162, #L305-L319`), so a size that arrives after 500 ms is never used.
-- Status: verified-in-source, identical on dev and the pin. Seen on a Mirror wall-panel masonry view: a fan card in
-  column 3 on one run and column 1 on another, same config. The repro below wasn't run live.
-- Reported: none found ("masonry column reload", "getCardSize 500", "cards jump columns refresh", "masonry order", and
-  a dozen more). Related, closed: #16262, #5321 (child sizes before creation, different mechanism).
-- Draft: **Masonry view: card placement depends on load speed, so columns change between reloads.**
-  `computeCardSize` races each card's `getCardSize()` against a 500 ms timeout and uses 1 when it loses. The masonry
-  view places each card at once with that weight and only rebuilds its columns when the cards, config, edit mode or
-  column count change. On a slow device (wall tablets, older phones), whether a size arrives before or after 500 ms
-  varies between loads, so the same dashboard deals its cards into different columns from one reload to the next.
-  Expected: the same config gives the same layout; a size that arrives late should trigger a re-layout (keeping the
-  timeout only so one hung card can't block the view). Repro: the resource below as `/local/slow-size-card.js` (type
-  module). With `delay: 400` the slow card weighs 8 and the entities cards go to the second column; with `delay: 600`
-  it weighs 1 and they stack under it. A card answering around 500 ms flips between the two.
+What a user sees: on a masonry dashboard, cards first land in one set of columns. Later, when the last custom card's
+script arrives or at some random moment, the view rebuilds and they move to another. Whether and when that happens
+depends on load timing, so the same dashboard can look different from one load to the next. In our runs the Mushroom
+fan card on a wall-panel view went to column 1 or column 3, same config (#1386, and the r-wall-panel flake on #1358
+and #1360).
+
+**The owner is HA's frontend.** The masonry view weighs each card on a first pass that runs before any card is on the
+page. HA's own cards don't have their state yet on that pass. The view only re-weighs on a `card-updated`, which
+something unrelated has to fire.
+
+- **The first pass asks cards that aren't on the page.** `hui-view.ts#L378-L389` makes each `hui-card` (`hass`, then
+  the config, then `load()`), and `hui-masonry-view.ts#L232-L276` awaits `computeCardSize(el)` for each and places it
+  at once (`getColumnIndex`, `#L20-L35`: the first column under 5, else the shortest, ties to the lowest index). A card
+  is appended to the page only after it's placed.
+- **HA's stacks hand `hass` to their children only once connected.** `hui-stack-card.ts#L43-L51` creates the child
+  `hui-card`s in `setConfig`, before the stack has `hass` (`#L87-L94`: `element.hass = this.hass`, still undefined),
+  and passes it down only in Lit's `update()` (`#L63-L71`). Lit doesn't run `update()` for an element that isn't
+  connected. `hui-card` itself forwards `hass` synchronously in a setter (`hui-card.ts#L39-L52`). The vertical stack,
+  the horizontal stack and the grid card all extend `HuiStackCard`, so a card nested in any of them answers
+  `getCardSize()` without its state on the first pass.
+- **Cards that take their state from context have none before connection either.** Since #55330 (2026-10-27), the
+  alarm panel reads its entity through `@consumeEntityState` (`hui-alarm-panel-card.ts#L128-L130`). Context arrives on
+  connection, and its `getCardSize` knows it: "Sized before the first update, so the state is not known yet." It
+  answers 10 then, and 4 for an alarm without a numeric code once drawn (`#L177-L192`).
+- **A re-layout happens only by accident.** `_createColumns` runs again only when `cards`, the config, edit mode,
+  `narrow` or the column count change (`hui-masonry-view.ts#L129-L162`). `cards` changes on any card's `card-updated`
+  (`hui-view.ts#L383-L386`). `hui-card` fires that when a custom card's script arrives after the card was made
+  (`create-element-base.ts#L196-L199`, `ll-rebuild`; `#L214-L217`, `ll-upgrade`) or its config changes. On that pass
+  every card is connected and answers with its state. So a dashboard whose community-card scripts all load before the
+  view keeps the first-pass layout. One whose scripts arrive later gets the second one, and adding any custom card
+  anywhere can move unrelated HA cards.
+
+Not the owner: **stack-in-card** 0.2.0 sizes itself as the vertical stack it wraps (`src/stack-in-card.ts#L187-L193`)
+and passes `hass` to that stack synchronously (`#L27-L32`), so its 3-then-4 is HA's stack's gap. **Mushroom**'s light
+card sizes by what the light supports (`src/cards/light-card/light-card.ts#L99-L124`,
+`src/utils/base-card.ts#L67-L85`), reading `this.hass` synchronously (`base-card.ts#L44-L49`). That's a legitimate
+input, and HA's own alarm panel does the same. Mushroom answers correctly as soon as it has `hass`.
+
+The 500 ms timeout in `compute-card-size.ts#L10-L12` isn't a separate risk. A size that misses it weighs 1 on that
+pass and is put right only by the same accidental re-layout, so the same fix covers it. It also never showed up in our
+emulator runs (#1386). Open PR #56096 ("Fix masonry columns changing width while cards load") reworks how this loop
+asks for sizes, but says "the final layout is unchanged", so it doesn't address this.
+
+- Status: **reproduced** 2026-12-01 in HA's frontend `20261125.1`, served by the parity harness's fake HA, in headless
+  Chromium (`tools/vitro-parity/layout-probe.mjs` on a throwaway masonry view; RAM only). First answer, then the
+  answer once drawn:
+
+  | Card in the masonry view | First pass | Once drawn |
+  |---|---|---|
+  | `alarm-panel` (no code), directly in the view | 10 | 4 |
+  | `vertical-stack` holding that `alarm-panel` | 10 | 4 |
+  | `vertical-stack` holding a Mushroom light with brightness | 1 | 2 |
+  | `custom:stack-in-card` holding the same Mushroom light | 1 | 2 |
+
+  The Lit half was also checked alone (Chrome, a 30-line page): a Lit stack that forwards `hass` in `update()` reports
+  its children's sizes without state (2) until it's connected, then with it (4). With every script loaded first, the
+  corpus's `layout.json` has the same Mushroom light at 2 on its own and r-wall-panel's stack-in-card at 3 (1 + 1 + 1).
+  The column flip itself was seen on the emulator (#1386). The late-script repro below wasn't run as a whole.
+- Vitro models HA's first pass on purpose (`HaCardSize`'s `nested`, `layout.json`). #1386 asks whether to follow the
+  settled layout instead, which is what HA shows after any later rebuild.
+- Reported: none found. Closest is #16262, "getCardSize isn't called on custom cards in vertical stack on initial
+  load" (closed 2024-04-12). It had the same symptom ("the masonry layout to be wrong until something triggers
+  re-layout") and was fixed for one cause by #19861, "Rebuild stack card when a child card rebuilds". Searches, all in
+  home-assistant/frontend: "masonry getCardSize", "masonry reload", "masonry order", "masonry jump", "masonry random",
+  "getCardSize hass", "getCardSize stack", "stack getCardSize", "card-updated masonry", "columns jump", and longer
+  phrasings (which GitHub's search returns nothing for). Nothing in piitaya/lovelace-mushroom or
+  custom-cards/stack-in-card ("masonry", "getCardSize", "card size", "column").
+- Draft (home-assistant/frontend, bug report):
+
+  **Masonry view: cards change columns after the dashboard loads, because the first layout uses sizes taken before cards have their state**
+
+  **The problem.** On a masonry dashboard, cards first land in one set of columns and can move to others later, once
+  any custom card's script finishes loading, or on any other `card-updated`. The masonry view asks every card for
+  `getCardSize()` before the card is on the page. At that point some cards don't have their state yet. A card inside a
+  vertical stack, horizontal stack or grid card has no `hass`, because `HuiStackCard` passes `hass` to its children
+  only in `update()`, which Lit doesn't run until the stack is connected; `hui-card` forwards it synchronously. The
+  alarm panel card has no entity state either, since it reads it from context, and answers a placeholder 10 ("Sized
+  before the first update"). The view places the cards with those answers and never asks again, unless something
+  unrelated fires `card-updated` (a custom card defined late, a config change). On that pass every card is connected
+  and answers its real size (the alarm panel without a numeric code 4, a Mushroom light with controls 2 instead of 1),
+  and the cards move. Whether that second pass happens depends on when custom card resources finish loading, so the
+  same dashboard can show either layout, and adding a custom card anywhere changes where unrelated core cards go. This
+  is the symptom of #16262, which #19861 fixed for child cards that rebuild, from a cause that fix doesn't cover.
+
+  **Expected behavior.** The same dashboard always ends in the same layout, the one the cards' settled sizes give. For
+  example: `HuiStackCard` forwards `hass` to its children synchronously, as `hui-card` does, and the masonry view
+  re-asks the sizes once its cards are on the page (and places the cards again if any answer changed), instead of
+  relying on an unrelated `card-updated`.
+
+  **Version.** Frontend 20261125.1 (2026.12.0b2) and dev at ae75b0fbb. The code involved is unchanged between them.
+  The alarm panel's placeholder size is in 2026.11 too.
+
+  **Example YAML.** A masonry view, with an alarm panel whose entity has no numeric code (here `alarm_control_panel.house`),
+  and one custom card defined three seconds late, standing in for any HACS card that loads after the view:
   ```js
-  class SlowSizeCard extends HTMLElement {
-    setConfig(c) { this._c = c; this.innerHTML = `<ha-card style="height:${8 * 50}px">slow (${c.delay} ms)</ha-card>`; }
-    set hass(_) {}
-    getCardSize() { return new Promise((r) => setTimeout(() => r(8), this._c.delay)); }
-  }
-  customElements.define("slow-size-card", SlowSizeCard);
+  // /local/late-card.js, added as a dashboard resource (JavaScript module)
+  setTimeout(() => customElements.define("late-card", class extends HTMLElement {
+    setConfig() {} set hass(_) {} getCardSize() { return 1; }
+  }), 3000);
   ```
   ```yaml
   views:
-    - title: Masonry
+    - title: Home
       type: masonry
       cards:
-        - type: custom:slow-size-card
-          delay: 600   # try 400, then 600; reload a few times near 500
+        - type: alarm-panel
+          entity: alarm_control_panel.house
         - type: entities
-          entities: [light.bedroom_strip]
+          title: A
+          entities: [light.kitchen_ceiling]
         - type: entities
-          entities: [fan.office_fan]
-        - type: entities
-          entities: [switch.porch_light]
+          title: B
+          entities: [light.kitchen_counter]
+        - type: custom:late-card
   ```
+  On load, the alarm panel weighs 10, so A and B go to the second column. Three seconds later the late card's
+  `ll-rebuild` rebuilds the view, the alarm panel weighs 4, and A moves under it into the first column. Without the
+  late card, the first layout stays until something else rebuilds the view. A `vertical-stack` around any card that
+  sizes by its state (Mushroom's light card with `show_brightness_control: true`) moves the same way.
 
 #### H40 A nested conditional row leaves a 16 px gap
 
@@ -718,7 +797,7 @@ behavior, differs on purpose, or works around it.
 | H35 | Gauge value a few percent smaller (whitespace counted in `getBBox`) | `components/ha-gauge.ts#L213-L232, #L247-L261` | Borderline (c): engines treat SVG whitespace differently |
 | H36 | `stat_types: ""` stays on "Loading statistics…"; `stat_types: []` draws an empty chart | `hui-statistics-graph-card.ts#L187-L193` | Invalid configs the editor never writes |
 | H37 | `show_name: "false"` (quoted) shows the name | `hui-button-card.ts#L172-L173, #L243` | YAML `false` is a boolean; quoting it is a user error |
-| H38 | A hidden conditional card still weighs in masonry; nested cards sized before their state | `hui-conditional-card.ts#L35-L37`, `hui-card.ts#L79-L85` | Masonry is a one-pass estimate on the legacy view. The timing part is H38b. #5315 (closed) is older |
+| H38 | A hidden conditional card still weighs in masonry | `hui-conditional-card.ts#L35-L37`, `hui-card.ts#L79-L85` | Its card's size stands in for a card that's hidden; minor on the legacy view. Cards sized before their state are H38b. #5315 (closed) is older |
 | H39 | "Fridge Fridge temperature": a user-set name that repeats its device | `common/entity/compute_entity_name_display.ts#L161-L167`; core `helpers/entity_registry.py#L252-L259` | The 2026 naming model working as designed |
 | H42 | Logbook dots keep their first colors; no dot for an entity HA lacks | `panels/logbook/logbook-entry-model.ts#L159-L167, #L482-L495`, `ha-logbook-renderer.ts#L76-L92` | Deliberately doesn't re-render rows on every state change |
 | H47 | Line heights depend on the device's Roboto (`local()` first) | `resources/roboto.ts#L3-L14` | Deliberate: no download when the font exists |
