@@ -628,9 +628,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                         p.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, textSize)
                     }
                     val run = b.runs.getOrNull(k) ?: return@forEachIndexed
-                    // The title on the bar's line, past a rounded start's 1 px border and the inner box's 1 px of padding,
-                    // and clipped inside a rounded end's border (the inner box hides what overflows it).
-                    p.setPadding(ctx.px(if (run[2] == 1) 2f else 1f), 0, if (run[3] == 1) ctx.px(1f) else 0, 0)
+                    // The title on the bar's line, past a rounded start's 1 px border (`border-inline-start`, the classic
+                    // theme's) and the title's 1 px of padding (`padding-inline: 1px`), and clipped inside a rounded end's
+                    // border (the title hides what overflows its padding box). Gecko draws a 1 px border a whole device
+                    // pixel wide (1 at 1.5x), so the text starts 2.5 device px in there, not 3.
+                    val border = kotlin.math.max(1f, kotlin.math.floor(dp))
+                    p.setPadding(((if (run[2] == 1) border else 0f) + dp).toInt(), 0, if (run[3] == 1) border.toInt() else 0, 0)
                     p.measure(exact(barWidth(run, cell)), exact(barCss))
                 }
             }
@@ -799,11 +802,14 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             moreLinks.forEachIndexed { i, link ->
                 if (link == null || fits[i]) return@forEachIndexed
                 val row = i / cols
-                // The link's text 8 px down (6 px of HA's padding, the border and the theme's 1 px): centered in a
-                // cell-wide link when narrow, else at the start of one as wide as its text.
+                // The link's text under 6 px of HA's padding, the link's 1 px border and the theme's 1 px of padding
+                // (`fc-classic-7A6`): centered in a cell-wide link when narrow, else at the start of one as wide as its
+                // text, past its 2 px margin (`fc-classic-cKZ`), border and padding. Gecko draws the border a whole
+                // device pixel wide (2/3 px at 1.5x).
+                val border = kotlin.math.max(1f, kotlin.math.floor(dp))
                 link.gravity = if (narrow) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
-                val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 4f * dp
-                put(link, x, rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 8f) * dp)
+                val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 3f * dp + border
+                put(link, x, rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 7f) * dp + border)
             }
         }
 
