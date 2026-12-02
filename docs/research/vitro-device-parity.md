@@ -3431,3 +3431,108 @@ the rows of the page as it loaded (0.00 px apart); the next probe did nothing.
 - The 498 px case rests on the section being 497.8 px wide, read in desktop Gecko; the strip's 747 px card is that rounded, and a
   498.0 px card is 747 too. At exactly 498.0 the settled top would be 30.6, which rounds to 31, a px under Vitro's 30. The run's
   `graphs` record has the footer's width to check it.
+
+## Batch 6's blank screen, and a text box cut too short (run 46908809976, 2026-12-02)
+
+### Question
+
+Batch 6's CI run (`edu/vitro-batch-6` at 904c12ca5, run 46908809976) had 103 card widths in `regression` where
+`exp/vitro`'s green run (46891349949) had none. 54 of them read "ink 100.0%; shape SSIM 0.00", as if one side drew
+nothing, and about 40 more were text weight and width failures on cards that read no clock. Batch 6's held-clock lane
+holds `Date` on every screen, and an earlier lane had warned that HA's code isn't written for a `Date` that never moves.
+Is that what blanked the cards?
+
+### How we got here
+
+The first suspect was the held clock: weather forecasts, statistics over a period, sensor graphs and relative times all
+read the time, and a frozen `Date.now()` stalls any code that waits on `Date.now() - start`. So the questions were which
+side is blank, and whether it's the whole screen or only the time-reading cards. Both runs' artifacts (all 11 shards
+the failing run uploaded, and the green run's) answered it.
+
+**Which side, which screen.** The blank side is the web (GeckoView) side, at every width. The 54 failures are the cards
+of one screen, `b086` of shard 2 (14 cases, 4 widths: 54 of its 56 card widths failed). That screen also holds
+`shortcut`, `shortcut-area` and `section-card`, which read no clock, and they are blank too. The whole `web.png` of that
+screen is 1620×8100 of pure black with one white box in the middle: "System UI isn't responding" (Close app / Wait). It is
+51 KB, where the same screen's capture in the green run is 644 KB. No other screen of any shard shows it.
+
+**What HA drew meanwhile.** `web.json` of the same screen, taken before the screenshot, has HA's page complete: the same
+720 texts in the same order as the green run's (`Sunny`, `15.3`, `Kitchen Energy`, `96.6`, `kWh`), the same slots to the
+pixel, nothing pending (`iconsPending`, `chartsPending`, `formatsPending`, `undefinedElements` all 0), and `ready`,
+`loaded` and `stable` true. So the held `Date` didn't stop the weather, statistics or graph cards from drawing: the DOM
+drew them, and the screenshot is what was black. Vitro's side of the same screen drew normally. Time-reading cards on
+the other shards drew under the same held clock and matched: the 99 cards that were `unsettled` in the green run and are
+`match` now are what the hold was for.
+
+**Where the dialog came from.** Shard 2's logcat has the only `ANR in com.android.systemui` of the run's 11 logs:
+`Reason: Broadcast of Intent { act=android.intent.action.BOOT_COMPLETED ... }`, systemui at 68% kernel CPU, and a
+`CPU usage from 63081ms` window that starts at the boot's unlock (the framework had been restarted once by
+`prepareEmulator` for the app heap). A persistent process in an ANR gets its dialog from Android, and an emulator
+with nobody to press "Wait" leaves it there. The green run's shard 2 booted the same way (the same `DeadSystemException`
+of the restart) without the ANR. The emulator's clock is pinned to 10:08 every 20 s, so every logcat line reads 10:08:00
+to 10:08:19 and the lines can't be put in order: **when the dialog went up is not known**, only that it is in the b086
+capture and that the log has the ANR.
+
+**Why the run didn't redraw it.** `DeviceParityRun` has a blank guard (a capture of one flat fill is taken again for
+10 s, and `device.mjs` draws the screen once more), but it asked for the whole screenshot to be flat. A dialog box in
+the middle made the capture not flat, so the guard said nothing and the report judged a black screenshot.
+
+**The weight and width failures.** 29 calendar widths (`s-calendar-*`, `t-calendar-*`, `calendar-month`: "+1" at 150
+and 324 px, "+1 more" at 498 px), 9 `picture-entity` widths ("Accent" +9.1%), `m-mushroom-chip-row` ("Away" +25%) and the
+two `s-row-entity-*` widths don't read the clock. Their screenshots are the same pixels as the green run's (`b046`, the
+calendar screen: no pixel differs by more than 30 levels on either side), and Vitro's dump is the same text for text. The
+web dump is not: every "+1" is 12 px tall where it was 14, "Accent" 16 where it was 19.33, "Away" 10.8 where it was
+13.33, about the same center. That is batch 6's probe cutting a text's box to its line box (`outBox` in
+`lib/devicepage.mjs`, written for the clock's digits): it cut when `line-height` was at most 0.9 of the characters'
+rect. Gecko's rect on the emulator is `ceil(ascent) + ceil(descent)`, 1.2 em for Roboto, so every `line-height: 1` text
+qualified (a 16 px line over a 19.33 px rect is 0.83), though the rule was meant for a line well under the font's size.
+Across the 122 screens that are the same in both runs, 659 texts at 16 px, 577 at 12 px, 397 at 14 px, 355 at 10.8 px
+and 391 at 11 px lost a few tenths of their box that way, against about 400 that really are a line under the font's
+size (the clock digits at 0.8). Vitro's dump doesn't cut those, so each side's ink was weighed in a box of another
+height, and the gates (weight ±6%, ±12% to ±24% for a run of three glyphs or fewer) moved over identical pixels.
+
+**The calendar.** It is that same cause, not the batch's calendar changes. `CalendarCard.kt`'s only change is a day
+width that can't go negative (`cellCss`), which doesn't touch a 150 px or wider grid, and the calendar reads today,
+which the emulator's own clock was already pinned to: the held `Date` gives the page the same 10:08 it had. The
+calendar's pixels are unchanged.
+
+### Fix
+
+- `lib/devicepage.mjs` (`outBox`): the line box cuts the box only when `line-height` is at most 0.9 of the font's SIZE
+  (and, as before, of the characters' rect). The clock digits at 0.8 still read their line box; `line-height: 1`, 1.2
+  and normal keep the characters' rect, as before the cut existed.
+- `lib/emulator.mjs` (`prepareEmulator`): `settings put global hide_error_dialogs 1`, after the framework restart and
+  before `wm size` and `wm density`. As I remember AOSP (Android 10's ActivityTaskManagerService), the setting is read
+  into "show dialogs" whenever the configuration changes, which those two commands do: with it set Android draws no ANR
+  or crash dialog and kills the process instead of waiting for a click. **Read from memory, untested.**
+- `DeviceParityRun.kt` (`blankOf`): a capture is blank when its corner is the black or white a page is opened with and
+  **each card's own area** is one flat fill of that color, not the whole screenshot. A dialog box over a black capture
+  is a blank capture: it is taken again for 10 s and, still blank, the screen is drawn once more.
+
+The held clock is unchanged: nothing in the data says it stalls the page, and the 99 unsettled cards it settled stay
+settled. A `Date.now()` that advances from the held instant was weighed and rejected: it would put the capture back at
+the mercy of which second each side draws in, which is what the hold removed (a media position, the clock's digits).
+
+### What it rules out and what's left
+
+- **The held `Date` is not what blanked the screen.** HA's DOM for those cards was complete in the failing run, and the
+  cards that read no clock were as blank as those that do. This is read from one run's artifacts: a re-run of shard 2
+  without the ANR is the confirmation, and it needs a device run.
+- That `hide_error_dialogs` keeps the dialog off on API 29 is not shown. If it doesn't, `blankOf` now makes the screen
+  draw twice, and a dialog that outlives both draws still blanks it, reported as "the web capture stayed blank".
+- Not explained, not touched: `x-sections-island-plain-light` at w498 (Vitro's island drew neither of its two lock
+  icons while the page's icon requests are the same count as in the green run, ink 96.9%: an island not yet drawn at
+  capture, or a timing flake), `view/button-name-wrap` (ink 94%) and `s-history-graph-hours_to_show-6` at w672 (a
+  one-pixel stub at the left of the web's line). `clock`, `clock-weather-card`, `history-graph-two` and
+  `s-bubble-button_type-custom` at w150 were `open` or `unsettled` in the green run and are judged now, so they need
+  `device-known.json` entries from a device run (`--update-known`). `t-layout-removed-to-added` is the batch's own clip
+  change.
+
+### Tests
+
+- `devicepage.e2e.test.mjs` ("a text whose line-height is well under its font's height reads its line box"): a
+  `line-height: 1` text over a face with a 1.2 em content area (`ascent-override` and `descent-override`, whatever the
+  host's font is) keeps the characters' 20 px, where the old rule gave 16 (**verified** 2026-12-02: the test fails on the
+  old rule with "keeps the 20 px (16)" and passes on the new one); a 0.85 line is cut to 13.6 px; the clock digits at
+  0.8 and the 1.2 and 1 lines are as before. Needs `GW_VITRO_DEVICEPAGE_E2E=1` and a Chrome.
+- `emulator.test.mjs`: `hide_error_dialogs` is set after the framework restart and before `wm size` and `wm density`.
+- `DeviceParityRun.blankOf` runs only on a device: no test, and not compiled here.

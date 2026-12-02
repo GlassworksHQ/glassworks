@@ -451,15 +451,21 @@ export async function pageProbe(opts, topLevelViewCards) {
     const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
     if (!vis) return;
     // A character's rect is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px), which is taller
-    // than the line box when `line-height` is well under the font's own height (the box here is more than a tenth
-    // taller): a large clock's digits (`line-height: 0.8`) or a heading's (`line-height: 1`). Vitro's dump reads that
-    // text's line box (CssLineBoxSpan), so the box here is cut to it, about the same center: the area above and below belongs to the lines next to it, and reading it
+    // than the line box when `line-height` is well under the font's size (a line box shorter than the font's em:
+    // a large clock's digits at `line-height: 0.8`). Vitro's dump reads that text's line box (CssLineBoxSpan), so the
+    // box here is cut to it, about the same center: the area above and below belongs to the lines next to it, and reading it
     // takes their glyphs into the run's ink ("08" read 105 device px wide with the date's "Novemb…" tops in its
     // box, and 101 in the line box Vitro reads, the digits themselves).
+    // Measured against the font SIZE, not the content area: Gecko's content area on the emulator is ceil(ascent) +
+    // ceil(descent), 1.2 em for Roboto, so "more than a tenth taller than the line" held for every `line-height: 1`
+    // text (Calendar's "+1", a picture's "Accent", Mushroom's "Away"), which Vitro's dump doesn't cut: the web's box
+    // went 1 to 3 px shorter than the one in the green run, over the same pixels, and the weight gate read +9% to +40%
+    // (run 46908809976). A normal, 1.2 or 1 line keeps the content area, as before the cut existed.
     let outBox = bx;
     if (bx && lines === 1) {
       const lh = parseFloat(st.lineHeight);
-      if (lh > 0 && lh <= 0.9 * (bx.b - bx.t)) {
+      const fontSize = parseFloat(st.fontSize);
+      if (lh > 0 && fontSize > 0 && lh <= 0.9 * fontSize && lh <= 0.9 * (bx.b - bx.t)) {
         const mid = (bx.t + bx.b) / 2;
         outBox = { ...bx, t: mid - lh / 2, b: mid + lh / 2 };
       }

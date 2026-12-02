@@ -504,6 +504,7 @@ What the device run found, with numbers, and how it came to judge alone, is in [
 | Font scale 1 | `adb shell settings put system font_scale <yours>` |
 | Stay awake while plugged in | `adb shell settings put global stay_on_while_plugged_in 0` |
 | Android's "Viewing full screen" notice confirmed, so it never covers a screen | `adb shell settings delete secure immersive_mode_confirmations` |
+| Android's ANR and crash dialogs hidden, so a slow boot's "System UI isn't responding" never covers a screen | `adb shell settings delete global hide_error_dialogs` |
 
 ### What it doesn't draw yet
 

@@ -94,3 +94,15 @@ test("Android's full-screen notice is confirmed before the screen is set up, so 
   assert.ok(confirm > emu.calls.lastIndexOf('shell start'));
   assert.ok(confirm < emu.calls.indexOf('shell input keyevent KEYCODE_WAKEUP'));
 });
+
+test("Android's error dialogs are hidden after the framework restart and before the wm commands that make it read the setting again", async () => {
+  const emu = fakeEmulator();
+  await prepareEmulator(emu.env, { framework: 'as booted' });
+  const hide = emu.calls.indexOf('shell settings put global hide_error_dialogs 1');
+  assert.ok(hide >= 0, emu.calls.join('\n'));
+  // A "System UI isn't responding" box over a screen blacks every capture of it (run 46908809976, shard 2): the setting
+  // is read when the configuration changes, which `wm size` and `wm density` do, so it comes first.
+  assert.ok(hide > emu.calls.lastIndexOf('shell start'));
+  assert.ok(hide < emu.calls.findIndex((c) => c.startsWith('shell wm size')));
+  assert.ok(hide < emu.calls.findIndex((c) => c.startsWith('shell wm density')));
+});
