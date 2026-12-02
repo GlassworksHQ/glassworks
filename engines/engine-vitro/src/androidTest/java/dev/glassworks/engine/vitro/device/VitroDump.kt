@@ -153,6 +153,7 @@ object VitroDump {
         var lines = 0
         var ellipsized = false
         var box: Rect? = null
+        val fm = d.paint.fontMetrics
         for (line in 0 until layout.lineCount) {
             val top = oy + layout.getLineTop(line)
             val bottom = oy + layout.getLineBottom(line)
@@ -194,7 +195,15 @@ object VitroDump {
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(s)
             if (lineRight > lineLeft) {
-                val r = Rect(lineLeft.toInt(), top.toInt(), kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(bottom).toInt())
+                // The box is what Gecko's range rects give (lib/devicepage.mjs): each line's glyph box, the font's ascent
+                // and descent each rounded up to a device pixel, around the baseline. Not the line's own height, which
+                // holds the leading too (a 22.4 px line of 14 px text is 33.6 device px; its glyph box is 26): a box
+                // that tall takes in whatever sits under the text, and the weight gate counts that as ink (#1116).
+                val baseline = oy + layout.getLineBaseline(line)
+                val r = Rect(
+                    lineLeft.toInt(), kotlin.math.floor(baseline - kotlin.math.ceil(-fm.ascent)).toInt(),
+                    kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(baseline + kotlin.math.ceil(fm.descent)).toInt(),
+                )
                 box = box?.apply { union(r) } ?: r
             }
         }
