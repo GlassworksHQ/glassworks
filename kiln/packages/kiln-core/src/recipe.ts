@@ -62,6 +62,13 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
    * the backup. Never boot. Each must be in `backup.parts` and `backup.restore`, and undo writes it after boot too.
    */
   writesAfterBoot?(ctx: PatchContext<A>): Promise<FlashStep[]>;
+  /**
+   * Puts back what a writing connect step (`fel.writes`) changed when `install()` stops before touching any main
+   * partition (layout check, backup read, patch, or pre-flash checks): restores from the stock copy still on the
+   * device, verified, and restarts into the device's own software. Never called once flashing has started, so
+   * recovery access stays available after an incomplete write.
+   */
+  restoreLoader?(fb: InstallerLink, log: (line: string) => void): Promise<void>;
   /** Installs and sets up the app over adb once the patched Android is up. */
   setUp(panel: PanelShell, opts: O, ctx: SetUpContext<A>): Promise<R>;
 }

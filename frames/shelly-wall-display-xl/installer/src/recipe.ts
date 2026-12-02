@@ -120,6 +120,15 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
     // the stock loader back in Copy A, from the backup this run just stored (a link refuses anything but Copy B's bytes)
     writesAfterBoot: async ({ backup }) => [{ part: copyA, data: backup.get(copyA)!, what: 'Putting the stock loader back' }],
 
+    // when backup or patch stops before touching boot, put Copy A back from Copy B right away so the panel boots stock Android
+    async restoreLoader(fb, log) {
+      const stock = await fb.readPartition(copyA);
+      await fb.flashVerified(copyA, stock);
+      log(`${copyA} restored to stock and verified`);
+      await fb.reboot();
+      log('restarting into the panel\'s original software');
+    },
+
     async setUp(panel, opts, { asset, step }) {
       return provision(panel, { ...opts, apk: await asset('xl-apk') }, step);
     },

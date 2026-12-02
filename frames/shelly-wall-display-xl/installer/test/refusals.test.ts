@@ -1,13 +1,13 @@
 // What stops the install before it writes, and what a failed write leaves: the refusal points kiln/AGENTS.md keeps from
 // the CLI (wrong chip, unexpected layout, a backup boot already patched), and this frame's own (a Copy A that is neither
 // stock nor Kiln's, a read back that differs, a temporary loader that didn't start).
-import { RockUsbInstaller, RockUsbLoader, checkRockUsbLayout } from '@glassworks/kiln-core';
+import { InstallFlow, RockUsbInstaller, RockUsbLoader, checkRockUsbLayout } from '@glassworks/kiln-core';
 import { parseGpt } from '@glassworks/rockusb';
 import { describe, expect, it } from 'vitest';
 import { SIM_LAYOUT, XL_LAYOUT } from '../src/layout';
 import { temporaryLoader } from '../src/recipe';
 import { fakeXl, gptFor } from './fakes';
-import { install, watched, type UsbEvent } from './run';
+import { install, testRecipe, watched, world, type UsbEvent } from './run';
 
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const noWrites = (usb: UsbEvent[]) => expect(usb.filter((e) => e.kind === 'write')).toEqual([]);
@@ -84,5 +84,51 @@ describe('the installer link', () => {
     await expect(link.flashVerified('boot', new Uint8Array(x.boot.length + 512))).rejects.toThrow(/more than its/);
     await expect(link.flashVerified('uboot_a', x.temporary)).rejects.toThrow(/not the stock loader/);
     noWrites(usb);
+  });
+
+  it('restores Copy A to stock and reboots when backup fails before touching boot', async () => {
+    const x = await fakeXl();
+    const bootBefore = x.boot.slice();
+    const w = world(x);
+    const flow = new InstallFlow(testRecipe(x), w.deps, w.ui);
+    await flow.bootFromFel(new RockUsbLoader(w.transport));
+    const link = await flow.connectFastboot();
+    // Corrupt the second boot read so backup verification fails before backups.save() or any boot write.
+    let bootReads = 0;
+    const origRead = link.readPartition.bind(link);
+    link.readPartition = async (name, onProgress) => {
+      const data = await origRead(name, onProgress);
+      if (name === 'boot' && ++bootReads === 2) {
+        const flipped = data.slice();
+        flipped[0] = (flipped[0]! ^ 0xff);
+        return flipped;
+      }
+      return data;
+    };
+    await expect(flow.install(link)).rejects.toThrow(/two reads of boot differ/);
+    expect(w.r.saved).toEqual([]);
+    expect(equal(x.copyA(), x.stock)).toBe(true);
+    expect(equal(x.copyB(), x.stock)).toBe(true);
+    expect(equal(x.boot, bootBefore)).toBe(true);
+    expect(x.device.resetLog).toHaveLength(2);
+    expect(w.r.logs.some((l) => l.includes('uboot_a restored to stock and verified'))).toBe(true);
+  });
+
+  it('keeps the temporary loader intact when boot flashing fails so recovery stays reachable', async () => {
+    const x = await fakeXl();
+    const w = world(x);
+    const flow = new InstallFlow(testRecipe(x), { ...w.deps, branding: false }, w.ui);
+    await flow.bootFromFel(new RockUsbLoader(w.transport));
+    const link = await flow.connectFastboot();
+    const origFlash = link.flashVerified.bind(link);
+    link.flashVerified = async (name, data, onProgress) => {
+      if (name === 'boot') throw new Error('simulated boot write failure');
+      return origFlash(name, data, onProgress);
+    };
+    await expect(flow.install(link)).rejects.toThrow(/simulated boot write failure/);
+    // Copy A must remain the temporary loader so Loader access stays available after an incomplete boot write.
+    expect(equal(x.copyA(), x.temporary)).toBe(true);
+    expect(equal(x.copyB(), x.stock)).toBe(true);
+    expect(x.device.resetLog).toHaveLength(1);
   });
 });
