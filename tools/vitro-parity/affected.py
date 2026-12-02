@@ -16,7 +16,10 @@ How it decides, with no list of which file draws which card kept by hand:
     views Vitro's card switch (VitroView's `when (card.type)`) builds for each card type, give the card types; the
     cases are the ones whose card config holds one of them, nested cards included. A change that reaches VitroView
     outside that switch, or code nothing in the engine names (an entry point), draws everything. WebIslandCardView
-    stands for every case Vitro draws in islands.
+    stands for every case Vitro draws in islands. Code that names a class only as a type (`is X`) doesn't carry the
+    climb: X's code runs on an X someone built, and the climb goes through whoever builds one.
+  - Vitro's resources: native-options.json by the card types whose entry (or a def it names) changed; the island page by
+    every island case; any other by the Kotlin whose strings name it (or a folder holding it), climbed as above.
   - The corpus: a changed case (corpus/<id>.json, refs/*/<id>.*), a changed entry of device-known.json, a fixture file
     a case names (or every case, when none names it).
   - What every screen depends on (DEVICE_WIDE: the device harness, the fake HA, the engines' other code, the core, the
@@ -41,6 +44,8 @@ PARITY = "engines/engine-vitro/src/test/parity"
 VITRO_SRC = "engines/engine-vitro/src/main/java/"
 VIEW_FILE = VITRO_SRC + "dev/glassworks/engine/vitro/ui/VitroView.kt"
 ENGINE_FILE = VITRO_SRC + "dev/glassworks/engine/vitro/VitroEngine.kt"
+# Vitro's resources (locale tables, theme variables, …): each is traced to the Kotlin that reads it (resource_readers).
+VITRO_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro"
 # The island page's own scripts and styles: every island draws with them, nothing else does.
 ISLAND_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/island"
 # What each card draws natively, by card type (`cards`), and the options every card shares (the rest): a change to one
@@ -90,7 +95,7 @@ DEVICE_WIDE = (
 # reads: the host harness's own Kotlin tests (the device run's comparison, DeviceParityReportTest and its gates, stay
 # device-wide), the conformance module, Markdown, and the harness's host-only tools.
 NOT_WIDE = (
-    "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + ISLAND_RES, "!" + NATIVE_OPTIONS,
+    "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES,
     "!engines/*/src/test/{java,kotlin,resources,js}/**", "!engines/conformance", "!**/*.md",
     "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt",
 )
@@ -138,14 +143,98 @@ def _decl_name(kind, rest):
     return name or None
 
 
+def _code_line_starts(text):
+    """The 0-based lines of [text] that start in code: not inside a string (a raw string's JavaScript can have a `class`
+    at column 0) or a block comment. A small lexer: comments, "…" and \"\"\"…\"\"\" strings with their `${…}`, char literals."""
+    out = set()
+    n = len(text)
+    i, line = 0, 0
+    out.add(0)
+    # A stack of what [i] is in: "code" (with its brace depth for a template's `${…}`), '"', '"""', "/*".
+    stack = [["code", 0]]
+    while i < n:
+        c = text[i]
+        top = stack[-1]
+        if c == "\n":
+            line += 1
+            i += 1
+            if top[0] == "code":
+                out.add(line)
+            continue
+        if top[0] == "code":
+            if text.startswith("//", i):
+                j = text.find("\n", i)
+                i = n if j < 0 else j
+            elif text.startswith("/*", i):
+                stack.append(["/*", 0])
+                i += 2
+            elif text.startswith('"""', i):
+                stack.append(['"""', 0])
+                i += 3
+            elif c == '"':
+                stack.append(['"', 0])
+                i += 1
+            elif c == "'":
+                m = re.match(r"'(?:\\.|[^'\\\n])*'", text[i:i + 12])
+                i += len(m.group(0)) if m else 1
+            elif c == "{":
+                top[1] += 1
+                i += 1
+            elif c == "}":
+                if top[1] == 0 and len(stack) > 1:
+                    stack.pop()  # the end of a template's `${…}`
+                else:
+                    top[1] -= 1
+                i += 1
+            else:
+                i += 1
+        elif top[0] == "/*":
+            if text.startswith("*/", i):
+                stack.pop()
+                i += 2
+            elif text.startswith("/*", i):
+                stack.append(["/*", 0])
+                i += 2
+            else:
+                i += 1
+        else:  # a string
+            if top[0] == '"' and c == "\\":
+                i += 2
+            elif text.startswith("${", i):
+                stack.append(["code", 0])
+                i += 2
+            elif top[0] == '"""' and text.startswith('"""', i):
+                while text.startswith('""""', i):
+                    i += 1  # a raw string's closing quotes are its last three
+                stack.pop()
+                i += 3
+            elif top[0] == '"' and c == '"':
+                stack.pop()
+                i += 1
+            else:
+                i += 1
+    if len(stack) != 1:
+        return None  # it didn't lex: every line may start a declaration, as before
+    return out
+
+
 def decls(text):
     """The file's top-level declarations: [(name, first line, last line, private)], 1-based. A declaration owns its
     leading comments and annotations and the blank lines before them; the lines before the first one are the header
-    (package, imports)."""
+    (package, imports). A line that starts inside a string or a block comment never starts one."""
+    return [d[:4] for d in decls_kinds(text)]
+
+
+def decls_kinds(text):
+    """[decls], each with its kind last: class, interface, object, fun, val, var or typealias, and `enum class` or
+    `annotation class` as "enum" and "annotation"."""
     lines = text.split("\n")
+    in_code = _code_line_starts(text)
     starts = []
     for i, line in enumerate(lines):
         if not line or line[0].isspace() or line.startswith(("}", ")", "/", "*", "@", "package", "import")):
+            continue
+        if in_code is not None and i not in in_code:
             continue
         m = DECL_RE.match(line)
         if m:
@@ -154,11 +243,17 @@ def decls(text):
                 j = i
                 while j > 0 and (LEAD_RE.match(lines[j - 1]) or lines[j - 1].startswith(" *")):
                     j -= 1
-                starts.append((name, j + 1, re.match(r"^(?:@\S+\s+)*(?:\w+\s+)*?private\s", line) is not None))
+                kind = m.group(1)
+                mods = line[:m.start(1)]
+                if kind == "class" and re.search(r"\benum\s", mods):
+                    kind = "enum"
+                elif kind == "class" and re.search(r"\bannotation\s", mods):
+                    kind = "annotation"
+                starts.append((name, j + 1, re.match(r"^(?:@\S+\s+)*(?:\w+\s+)*?private\s", line) is not None, kind))
     out = []
-    for k, (name, lead, private) in enumerate(starts):
+    for k, (name, lead, private, kind) in enumerate(starts):
         end = starts[k + 1][1] - 1 if k + 1 < len(starts) else len(lines)
-        out.append((name, lead, end, private))
+        out.append((name, lead, end, private, kind))
     return out
 
 
@@ -183,15 +278,20 @@ class Module:
         self.private = set()  # (path, name): private to its file, so named only there
         self.package = {}     # path -> its package
         self.imports = {}     # path -> the names it imports, fully qualified
+        self.code = {}        # (path, name) -> its code, without comments and string contents
+        self.kind = {}        # (path, name) -> class, interface, object, enum, fun, val, …
         for path, text in files.items():
             m = re.search(r"^package\s+([\w.]+)", text, re.M)
             self.package[path] = m.group(1) if m else ""
             self.imports[path] = set(re.findall(r"^import\s+([\w.]+)", text, re.M))
-            ds = decls(text)
-            self.decls[path] = ds
+            ds = decls_kinds(text)
+            self.decls[path] = [d[:4] for d in ds]
             lines = text.split("\n")
-            for name, a, b, private in ds:
-                self.uses.setdefault((path, name), set()).update(IDENT_RE.findall(_code("\n".join(lines[a - 1:b]))))
+            for name, a, b, private, kind in ds:
+                code = _code("\n".join(lines[a - 1:b]))
+                self.code[(path, name)] = self.code.get((path, name), "") + "\n" + code
+                self.kind.setdefault((path, name), kind)
+                self.uses.setdefault((path, name), set()).update(IDENT_RE.findall(code))
                 if private:
                     self.private.add((path, name))
 
@@ -248,13 +348,51 @@ def dispatch(text):
     return built, named, (start + 1, end + 1)
 
 
+# A card view VitroView also builds outside its card switch, as a whole view's layout: layout-card's view types
+# (`custom:grid-layout`, …) draw the view as a LayoutCardView. Its cases are those types' and the card's. It holds only
+# while each outside line that names the class is in that one arm of the view's layout switch (view_layout_types).
+VIEW_LAYOUT_ARM = re.compile(r"^\s*layoutCard != null -> LayoutCardView\(")
+VIEW_LAYOUT_CLASS = "LayoutCardView"
+MODEL_FILE = VITRO_SRC + "dev/glassworks/engine/vitro/model/LovelaceModel.kt"
+
+
+def view_layout_types(view_text, outside_lines, model_text):
+    """The view types VitroView builds a LayoutCardView for, outside its card switch, or None when that can't be told:
+    every outside line naming it must be in the `layoutCard != null -> LayoutCardView(…)` arm, `layoutCard` must be
+    `view.layoutCardType`, and that must be the view's type when it's one of LovelaceModel's LAYOUT_CARD_VIEW_TYPES."""
+    lines = view_text.split("\n")
+    start = next((i for i, l in enumerate(lines) if VIEW_LAYOUT_ARM.match(l)), None)
+    if start is None or not any(re.match(r"^\s*val layoutCard = view\.layoutCardType\s*$", l) for l in lines):
+        return None
+    depth, end = 0, None
+    for i in range(start, len(lines)):
+        code = _code(lines[i]) if i > start else _code(lines[i].split("->", 1)[1])
+        depth += code.count("(") - code.count(")")
+        if depth <= 0:
+            end = i
+            break
+    if end is None:
+        return None
+    for i in outside_lines:
+        if re.search(r"\b" + VIEW_LAYOUT_CLASS + r"\b", _code(lines[i])) and not start <= i <= end:
+            return None
+    if not re.search(r"val layoutCardType: String\? get\(\) = type\.takeIf \{ it in LAYOUT_CARD_VIEW_TYPES \}", model_text or ""):
+        return None
+    m = re.search(r"^val LAYOUT_CARD_VIEW_TYPES: Set<String> =\s*setOf\(([^)]*)\)", model_text, re.M)
+    if not m:
+        return None
+    types = set(re.findall(r'"([^"]+)"', m.group(1)))
+    return types or None
+
+
 SHEET_MEMBER_RE = re.compile(r"^    (?:(?:private|internal|override|public|protected|inline)\s+)*fun\s+(?:<[^>]*>\s*)?(\w*(?:MoreInfo|Sheet)\w*)\s*\(")
 MEMBER_RE = re.compile(r"^    (?:@\S+\s+)*(?:(?:private|internal|override|public|protected|inline|open|abstract|suspend|operator)\s+)*(?:fun|val|var|class|object|inner|data|enum|companion)\b")
 
 
-def drawing_lines(lines, first, last, switch):
+def drawing_lines(lines, first, last, switch, index=False):
     """VitroView's lines [first, last] (1-based), without its card switch ([switch]) and the members that open a More
-    Info sheet (a name with `MoreInfo` or `Sheet` in it): what VitroView runs to draw a view."""
+    Info sheet (a name with `MoreInfo` or `Sheet` in it): what VitroView runs to draw a view. With [index], their
+    0-based indexes instead."""
     out, skip = [], False
     for i in range(first - 1, last):
         if switch[0] - 1 <= i <= switch[1] - 1:
@@ -263,8 +401,53 @@ def drawing_lines(lines, first, last, switch):
         if MEMBER_RE.match(line):
             skip = bool(SHEET_MEMBER_RE.match(line))
         if not skip:
-            out.append(line)
+            out.append(i if index else line)
     return out
+
+
+def nested_types(code):
+    """The classes and interfaces declared inside a class's [code] (not objects, enums or companions): a name such
+    as `Outer.Inner` that is one of them, with no call or member after it, is a type."""
+    out = set()
+    for m in re.finditer(r"(?m)^\s+((?:\w+\s+)*)(class|interface)\s+(\w+)", code):
+        if not re.search(r"\b(?:enum|annotation|companion)\b", m.group(1)):
+            out.add(m.group(3))
+    return out
+
+
+def names_as_type_only(code, name, nested):
+    """Whether [code] names the class [name] only as a type: `is X`, `as? X`, `: X`, `List<X>`, `X.Inner` (a class
+    declared in it, [nested]). Never when it builds one (`X(…)`, `X<T>(…)`, `::X`), subclasses it (`: X(…)`), reaches
+    its companion or an object, enum or constant in it (`X.foo`, `X.Foo.bar`, `X.FOO`, `X.Inner(…)`), or takes its
+    class (`X::class`). Code that only names X as a type runs X's code only on an X someone built, so the climb goes
+    through whoever builds one."""
+    if re.search(r"\b(?:class|object)\b[^{}]*?\b" + re.escape(name) + r"\b", code):
+        return False  # in a class header: perhaps its supertype
+    for m in re.finditer(r"(::\s*)?\b" + re.escape(name) + r"\b", code):
+        if m.group(1):
+            return False  # a constructor reference
+        rest = code[m.end():]
+        rest_s = rest.lstrip()
+        if rest_s.startswith("<"):
+            depth, k = 0, 0
+            for k, ch in enumerate(rest_s):
+                depth += ch == "<"
+                depth -= ch == ">"
+                if depth == 0:
+                    break
+            if rest_s[k + 1:].lstrip().startswith("("):
+                return False
+            continue
+        if rest_s.startswith(("(", "::", "{")):
+            return False
+        if rest.startswith("."):
+            mm = re.match(r"\.\s*(\w+)", rest)
+            member = mm.group(1) if mm else ""
+            after = rest[mm.end():].lstrip() if mm else rest
+            if member in nested and not after.startswith(("(", ".", "::", "{", "<")):
+                continue  # a type declared in X
+            return False
+    return True
 
 
 def card_types(module_pairs, changed):
@@ -278,10 +461,12 @@ def card_types(module_pairs, changed):
     opens a sheet, which the device run never does: the climb stops there."""
     view_path = VIEW_FILE
     roots, users, private, package, imports, texts = {}, {}, set(), {}, {}, {}
+    code, kind = {}, {}
     outside = set()  # names VitroView's own code uses outside the switch
     built_outside = set()  # classes VitroView's own code builds outside the switch
     card_views = set()  # the classes the switch builds
     view_decl = None
+    layout_views = {}  # VIEW_LAYOUT_CLASS -> the view types it draws outside the switch, at each commit; None: unknown
     for m in module_pairs:
         private |= m.private
         package.update(m.package)
@@ -291,6 +476,22 @@ def card_types(module_pairs, changed):
         for key, names in m.uses.items():
             for n in names:
                 users.setdefault(n, set()).add(key)
+        for key, c in m.code.items():
+            code[key] = code.get(key, "") + c
+        for key, k in m.kind.items():
+            kind[key] = k if kind.get(key, k) == k else "changed"  # a class at one commit and not the other
+        # `import pkg.X.Companion.f` (or `pkg.X.Inner`): the file's code names `f`, not X, and every declaration there
+        # that names `f` is X's user.
+        for path, names in m.imports.items():
+            for full in names:
+                parts = full.split(".")
+                top = next((k for k, part in enumerate(parts) if part[:1].isupper()), None)
+                if top is None or top == len(parts) - 1:
+                    continue
+                for name, _, _, _ in m.decls.get(path, ()):
+                    if parts[-1] in m.uses.get((path, name), ()):
+                        users.setdefault(parts[top], set()).add((path, name))
+                        code[(path, name)] = code.get((path, name), "") + f"\n{parts[top]}::"  # a real use
         if view_path not in m.files:
             continue
         built, named, (a, b) = dispatch(m.files[view_path])
@@ -301,6 +502,18 @@ def card_types(module_pairs, changed):
                 rest = _code("\n".join(drawing_lines(lines, x, y, (a, b))))
                 outside |= set(IDENT_RE.findall(rest))
                 built_outside |= set(re.findall(r"\b([A-Z]\w*)\s*\(", rest))
+                vt = view_layout_types(m.files[view_path], drawing_lines(lines, x, y, (a, b), index=True),
+                                       m.files.get(MODEL_FILE))
+                for full in m.imports.get(view_path, ()):
+                    parts = full.split(".")
+                    top = next((k for k, part in enumerate(parts) if part[:1].isupper()), None)
+                    if top is not None and top < len(parts) - 1 and parts[-1] in outside:
+                        outside.add(parts[top])  # a member it imports from the class, used outside the switch
+                        built_outside.add(parts[top])
+                if VIEW_LAYOUT_CLASS in layout_views and (vt is None or layout_views[VIEW_LAYOUT_CLASS] is None):
+                    layout_views[VIEW_LAYOUT_CLASS] = None
+                else:
+                    layout_views[VIEW_LAYOUT_CLASS] = None if vt is None else (layout_views.get(VIEW_LAYOUT_CLASS) or set()) | vt
         # A class the switch builds is a card view of its arms' types. A name an arm uses otherwise (a helper object
         # deciding the arm) stands for those types only when VitroView uses it nowhere else.
         for k, v in built.items():
@@ -341,6 +554,11 @@ def card_types(module_pairs, changed):
         if name in roots:
             types |= roots[name]
         who = {u for u in users.get(name, ()) if u != key and sees(u[0], key)}
+        if kind.get(key) == "class":
+            # A class runs its code on an instance (or through its companion): code that only names it as a type
+            # (`is X`, `as? X`, a parameter) runs it on one someone else built, and the climb goes through them.
+            nested = nested_types(code.get(key, ""))
+            who = {u for u in who if kind.get(u) == "typealias" or not names_as_type_only(code.get(u, ""), name, nested)}
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it
@@ -353,6 +571,9 @@ def card_types(module_pairs, changed):
                     continue  # a card view the switch builds: its card types say who draws it
                 if name not in outside:
                     continue  # named only in the switch (its arms' types count) or where a sheet opens
+                if layout_views.get(name):
+                    types |= layout_views[name]  # drawn as a whole view's layout too: those views' cases
+                    continue
                 return None, f"{chain(key)}, which Vitro's view uses outside its card switch"
             if never_drawn(u[0]) and not never_drawn(path):
                 continue  # only a More Info sheet uses it from here
@@ -362,6 +583,53 @@ def card_types(module_pairs, changed):
                 parent[u] = key
                 queue.append(u)
     return types, None
+
+
+STRING_RE = re.compile(r'"""(.*?)"""|"((?:\\.|[^"\\\n])*)"', re.S)
+RESOURCE_READ_RE = re.compile(r"\bgetResource(?:AsStream|s)?\s*\(|\bgetSystemResource")
+RES_PREFIX = VITRO_RES.split("/resources/", 1)[1]  # dev/glassworks/engine/vitro
+
+
+def _literals(text):
+    return [m.group(1) if m.group(1) is not None else m.group(2) for m in STRING_RE.finditer(text)]
+
+
+def _names_resource(literal, rel, base):
+    """Whether a Kotlin string [literal] can name the resource [rel] (its path under resources/): its file name, or a
+    path under Vitro's resources that is the resource or a folder holding it (`"$ROOT/${tag}.json"` reads a folder)."""
+    if base in literal:
+        return True
+    m = re.search(re.escape(RES_PREFIX) + r"[\w./-]*", literal)
+    if not m:
+        return False
+    path = m.group(0).rstrip("/")
+    return rel == path or rel.startswith(path + "/")
+
+
+def resource_readers(modules, path):
+    """The declarations, at either commit, whose text names the resource [path]: they read it, and the climb from them
+    finds the cards it reaches."""
+    rel = path.split("/resources/", 1)[1]
+    base = os.path.basename(rel)
+    out = set()
+    for m in modules:
+        for p, text in m.files.items():
+            lines = text.split("\n")
+            for name, a, b, _ in m.decls.get(p, ()):
+                if any(_names_resource(lit, rel, base) for lit in _literals("\n".join(lines[a - 1:b]))):
+                    out.add((p, name))
+    return out
+
+
+def untraced_resource_reads(modules):
+    """Vitro's files that read a resource (`getResourceAsStream`) and name no path under Vitro's resources: they build
+    the path from parts, so a resource can't be traced to what reads it."""
+    out = []
+    for m in modules:
+        for p, text in m.files.items():
+            if RESOURCE_READ_RE.search(_code(text)) and not any(RES_PREFIX in lit for lit in _literals(text)):
+                out.append(p)
+    return sorted(set(out))
 
 
 # ---------------------------------------------------------------------------------------------------------------- corpus
@@ -488,7 +756,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
     if not relevant:
         sel.reasons.append("nothing the device run draws changed")
     wide = DEVICE_WIDE + NOT_WIDE + HOST_ONLY
-    kt = []
+    kt, res = [], []
     for p in relevant:
         if matches(p, wide):
             sel.everything(f"`{p}`: every screen depends on it")
@@ -497,7 +765,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
         elif p == NATIVE_OPTIONS:
             types = native_options() if native_options else None
             if types is None:
-                sel.everything("`native-options.json`: the options every card shares changed")
+                sel.everything("`native-options.json`: the options every card shares changed (`common`, `view`, or a def they name)")
                 continue
             hit = cases_for_types(cases, set(types))
             sel.reasons.append(f"`native-options.json`: {', '.join(sorted(types)) or 'no card'}'s entries: {len(hit)} case(s)")
@@ -508,19 +776,32 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
             sel.reasons.append(f"`{p}`: the island page's, every island case ({len(hit)})")
             for cid in hit:
                 sel.add(cid, "drawn in an island")
+        elif p.startswith(VITRO_RES + "/"):
+            res.append(p)
         elif p.startswith(PARITY + "/"):
             corpus_change(sel, p, cases, device_known)
         elif matches(p, ("tools/vitro-parity",)):
             sel.reasons.append(f"`{p}`: a host-only part of the harness (the smoke set checks it)")
         else:
             sel.reasons.append(f"`{p}`: the device run never reads it")
-    if kt and sel.full is None:
+    if (kt or res) and sel.full is None:
         modules, ranges = kotlin()
         base, head = modules
         changed = set()
         for p in kt:
             old, new = ranges[p]
             changed |= base.at(p, old) | head.at(p, new)
+        untraced = untraced_resource_reads(modules) if res else []
+        if untraced:
+            sel.everything(f"`{res[0]}`: Vitro's resources can't be traced, `{untraced[0]}` reads one by a path it builds")
+            return sel
+        for p in res:
+            readers = resource_readers(modules, p)
+            if not readers:
+                sel.everything(f"`{p}`: no Kotlin in Vitro names it, so it can't be traced to the cards that read it")
+                return sel
+            sel.reasons.append(f"`{p}`: read by " + ", ".join(sorted(f"`{n}`" for _, n in readers)))
+            changed |= readers
         types, why = card_types(modules, changed)
         if types is None:
             sel.everything(why)
@@ -620,13 +901,46 @@ def native_options_diff(base, head):
             return json.loads(git("show", f"{rev}:{NATIVE_OPTIONS}"))
         except (subprocess.CalledProcessError, ValueError):
             return None
-    a, b = load(base), load(head)
-    if a is None or b is None:
+    return native_options_types(load(base), load(head))
+
+
+def _refs(spec):
+    """The `defs` a native-options spec names (`"@name"`), anywhere in it."""
+    out = set()
+    if isinstance(spec, str) and spec.startswith("@"):
+        out.add(spec[1:])
+    elif isinstance(spec, dict):
+        for v in spec.values():
+            out |= _refs(v)
+    elif isinstance(spec, list):
+        for v in spec:
+            out |= _refs(v)
+    return out
+
+
+def native_options_types(a, b):
+    """The card types whose native options differ between the declarations [a] and [b], or None when what changed
+    reaches every card (`common`, `view`, or a def they name). A card's options are its `cards` entry and every def it
+    names, through the defs those name."""
+    if not isinstance(a, dict) or not isinstance(b, dict):
         return None
-    if any(a.get(k) != b.get(k) for k in set(a) | set(b) if k not in ("cards", "about")):
-        return None
-    ca, cb = a.get("cards", {}), b.get("cards", {})
-    return {k for k in set(ca) | set(cb) if ca.get(k) != cb.get(k)}
+    da, db = a.get("defs") or {}, b.get("defs") or {}
+    changed = {k for k in set(da) | set(db) if da.get(k) != db.get(k)}
+    grew = True
+    while grew:
+        grew = False
+        for k in set(da) | set(db):
+            if k not in changed and (_refs(da.get(k)) | _refs(db.get(k))) & changed:
+                changed.add(k)
+                grew = True
+    for k in set(a) | set(b):
+        if k in ("cards", "defs", "about"):
+            continue
+        if a.get(k) != b.get(k) or (_refs(a.get(k)) | _refs(b.get(k))) & changed:
+            return None
+    ca, cb = a.get("cards") or {}, b.get("cards") or {}
+    return {k for k in set(ca) | set(cb)
+            if ca.get(k) != cb.get(k) or (_refs(ca.get(k)) | _refs(cb.get(k))) & changed}
 
 
 def device_known_diff(base, head):
