@@ -2124,8 +2124,166 @@ python3 -I tools/vitro-parity/debug/link_rows.py <device.sh --out>/b001 s-calend
 Each `web.json` now holds `dump.calendars`: for a card's section, `rows[k].y` less the slot's `y`, times 1.5, gives
 the device px tables above.
 
+## The calendar's grid on GeckoView's lines: the weekday row, the days, and text at a fractional x (#1308, 2026-12-02)
+
+### Question
+
+The last calendar lane left three things. HA's grid seemed to start a fraction of a device px above Vitro's (159.46
+device px into the card at 324 px, against Vitro's whole 160), which left one row of day numbers off at w324 and three
+at w672, and was thought to keep `s-calendar-title-living-room` failing at w498 and w672. The narrow "+1" at 150 px
+read −10.8 to −11.4% on the weight gate (±12%), though its glyphs sat on HA's rows. And the title case at w150 and w324
+depends on HA's scroll history, which isn't deterministic.
+
+### How we got here: the grid's top
+
+The 159.46 was a derived number: the first week's top (184.325, from the web probe's `calendars`) less the weekday
+row as Vitro modeled it, 1 device px of border and 15.91 CSS px (23.865 device px). Reading the header's own texts
+from the same dump (a script that prints each text's box on both sides, device px from the slot's top) gave the rest:
+
+| w324 | HA's text box top | Its baseline (box + ceil ascent) | Vitro's box top | Vitro's baseline |
+|---|---|---|---|---|
+| "November 2026" (24 px, 34 above the baseline) | 25.225 | 59.225 → 59 | 24 | 58 |
+| "Today" (14 px, 20) | 103.45 | 123.45 → 123 | 103 | 123 |
+| "S", the weekday names (10 px bold, 14) | 163.15 | 177.15 → 177 | 162 | 176 |
+
+The ink rows on both screenshots said the same: the title and the names a device row high in Vitro, every first-week
+number a row low, the later weeks right at w324. Working down from the title with Gecko's units:
+
+- The h1's margin is 0.67em of 24 px, 16.08 px, which Gecko keeps in app units (1/60 px): 965, 16.083 px, 24.125
+  device px. Its 28.8 px line puts the baseline 34.1 device px under the line's top (34 + 9 rounded out, the 0.2 left
+  split): 1 + 24.125 + 34.1 = 59.225, HA's to the thousandth. "Today" then starts the second row at 91.45, and the
+  header ends at 1 + 60.967 + 37 + 8 CSS px: **159.95** device px, not 159.46. Vitro's view starts at 160.
+- The rest of the 0.54 is the weekday row. HA's names sit at 177.15, 16.2 under the grid's border: 2 px of padding,
+  then 13.18 on the 10.91 px line (14 + (16.365 − 18) / 2). The row is 2 + 10.91 + 2 px and its bottom line, which
+  GeckoView draws one device px wide like every other 1 px line here: **15.577 CSS px** (23.365 device px), where
+  Chromium's 1 px line made it 15.91. 159.95 + 1 + 23.365 = 184.315, HA's 184.325. Wide (w672): 18.28 + 0.667 =
+  18.947 CSS px, 189.37 against HA's 189.375.
+- At 150 px the title wraps and the buttons take two rows: 1 + (89.767 + 74 + 8) × 1.5 = 258.65, against HA's
+  scroller top less the row, 283.02 − 23.365 − 1 = 258.655. Under a card title (16 px over a 28.8 px line, 44.8 px,
+  nothing after it): 227.15, HA's.
+
+So the fix wasn't the header's fraction alone (that's 0.05 px at w324) but the weekday row's line. Both are now
+carried: the header's exact height (its unrounded lines and margins, `NarrowHeader.exactHeight`) less the whole px its
+views take gives the grid a `shift`, and everything in the grid is placed from its exact top.
+
+**The days have GeckoView's lines too.** HA's day cells at 150 px are 27.275 to 27.3 device px wide, 28.283 apart, in a
+197 px row: (197 − 6) / 7 = 27.286, so the line between two days is one device px. Vitro's cells counted 1 CSS px a
+line (26.71 device px each), and its columns drifted up to 0.5 device px from HA's. A bar's width still counts the
+borders it crosses at 1 CSS px each (HA's three-day bar at 150 px is 81.9: 3 × 27.286 + 2 × 1.5 − 3), as FullCalendar's
+`computeSpanWidth` adds them in script.
+
+### How we got here: the "+1" at 150 px
+
+The weight gate divides a text's ink by its ink's column span (`ParityGates.Profile.weight`: mass per column), so a
+replay of the gate on single texts (`tools/vitro-parity/debug/text_weight.py`, the gate's own `inkProfile` in Python)
+found the −11.0% at once: in the run before this lane, the last week's "+1" at 150 px had the same mass on both sides
+(62.7 against 59.6) but its ink spanned 16 columns in Vitro and 15 in HA. A two-glyph run gains a whole column from a
+fraction of a px.
+
+Where the glyphs sit horizontally:
+
+| | HA | Vitro, before |
+|---|---|---|
+| The "+1"'s text box x (device px) | 987.75, 902.9, 959.475, 846.325, 931.175 … (fractional) | 988, 903, 960, 847, 932 … (whole) |
+| Ink centroid less the text's own x | 8.26 to 8.52 | 8.39 to 8.45 (less its whole x) |
+| Centroid, Vitro less HA | | +0.00 to +0.81 at 150 px, −0.86 to +0.48 at 324 |
+
+HA's centroid follows its fractional x to a tenth of a px: GeckoView draws text at fractional x (Skia's subpixel glyph
+positions), where Android started Vitro's centered line on a whole px, and Vitro's columns were already off by the
+lines above. Vitro's text already asks Skia for subpixel positions (`CSS_TEXT_FLAGS`), so the fix is to put the line
+where HA's is: the "+N" links, day numbers and weekday names are laid out on whole px and translated by the rest
+(`MonthGrid.textAt`), each centered in its day or at its link's start as HA's CSS puts it.
+
+### How we got here: what the fixes turned up
+
+The first device run with those fixes (at 530333f89) matched 68 of the 72 calendar cards. Two things came out of it:
+
+- **A bar title cut a letter later.** `calendar-month-bars` at w324 showed "Boiler se" where HA shows "Boiler s". The
+  new day width made the bar 61.575 device px, which Vitro rounded alone to 62 while its title kept the left padding's
+  whole px (83 against HA's 83.55), so the "e" fell inside Vitro's clip. GeckoView snaps the bar's two edges (81.05 and
+  142.625: 81 to 143) and draws its title at 83.55, so the bar is now its snapped edges and its title HA's x rounded
+  once (84).
+- **A scrolled-away week still in Vitro's dump.** At w672 under a card title HA's month scrolls 14.733 px and the first
+  week goes under the names, where HA's probe doesn't count its numbers. Vitro cut them in `drawChild` with a canvas
+  clip, which the screen shows but Vitro's dump (`SlotClip`, which reads the views' own clips) doesn't, so the text
+  check paired HA's December "4" with Vitro's hidden November one: weight −51%. The weeks are now in a box of their
+  own from the weekday row's line down, as HA's are in their scroller, and Android's clip cuts them.
+
+The next run (at aa6276e78) matched 69 of 72, and the title case at w672 read −24.0% on a "3", on its ±24% gate. Its box
+holds the "e" of "+2 more", which overflows the week of the 26th onto December 3rd's number. On HA's screenshot the
+dimmed "3" crosses the "e" and darkens it; on Vitro's, the "e" is whole. HA paints the weeks in DOM order (each day's
+number, events and link, week by week), so a week's number draws over a link from the week above; Vitro drew every
+number first and every link last. The weeks now paint in HA's order.
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| The weekday row is 14.91 (18.28 wide) CSS px and GeckoView's one-device-px line, not Chromium's 15.91 (19.28) | `NARROW_HEADER_BOX`, `HEADER_BOX`, `MonthGrid.onMeasure` (`CalendarCard.kt`) | `CalendarGeckoGeometryTest.theFirstWeekStartsWhereHasDoes`: HA's first week at 184.325 (w324, w498), 189.375 (w672), its scrolling body at 283.02 (w150) and 251.515 under a card title |
+| The header's exact height (its unrounded title lines, the h1's 965/60 px margins, Today's rows) reaches the grid as a `shift` from its whole-px view, and the grid is laid out from its exact top | `NarrowHeader.exactHeight`, `CalendarCardView.gridShift`, `MonthGrid.shift` | the same; `CalendarWeeksTest` measures the weeks from the grid's exact height |
+| The title's and the card title's baselines where GeckoView snaps them | `lineBox(…, gecko = true)` on both titles, `NarrowHeader.onLayout` | `theHeadersBaselinesLandOnHasRows`: 59 and 102 (two lines at w150), 126 under a card title |
+| The weekday names, day numbers and today's number placed by their snapped baselines | `MonthGrid.onLayout` (`moreLinkTop` on the names' 10.91 px line and today's 26 px one) | `theHeadersBaselinesLandOnHasRows` (names at 177 and 180), `theFirstWeeksNumbersSitOnHasRow` (209, and today's 278) |
+| The days share the row with one-device-px lines | `MonthGrid.cellCss`, `cellLeft` | `aNarrowLinksTextIsCenteredInItsDayAtAFractionalX` |
+| The "+N" links, day numbers and names drawn at HA's fractional x (laid out on whole px, translated by the rest, from the view's start) | `MonthGrid.textAt`, `textWidth` | the same: every "+1" centered at 14 + 28.286c + 13.643 device px at w150, to 0.01 |
+| A bar's box between its two snapped edges, its title at HA's x rounded once | `MonthGrid.onMeasure` (bars) | `aBarsEdgesAndTitleSnapAsGeckoViewSnapsThem`: 278 to 339, the title at 280 |
+| The weeks in a box of their own under the names, clipped by Android, as HA's scroller is | `MonthGrid.weeks`, `weeksTop` | `aWeekScrolledUnderTheNamesIsOutsideTheWeeksBox` |
+| The weeks paint in HA's order: each week's numbers, bars, dots and links, then the next week | `MonthGrid` init | `aWeeksNumbersDrawOverTheLinksOfTheWeekAbove` |
+
+A bug the first change brought in and the tests caught: the card title's `NoWrapLine` set its padding through `apply`
+on a nullable property, which bound to the card's own `setPaddingRelative`.
+
+### Result
+
+Device runs on the emulator (verified 2026-12-02, `gw_devparity_api29`, every `calendar-*`, `s-calendar-*` and
+`t-calendar-*` case, 18 cases and 72 cards each; the calendar's day and list views aren't drawn on the device). Before is
+the previous lane's last run, on the calendar code this branch starts from (ac397a6ba), over the same 18 cases. After is this lane's third run, at d23c9ed20: 70 match, 2 open, none unsettled, and the gate passes.
+
+| Case | Before | After |
+|---|---|---|
+| `s-calendar-*`, `calendar-month`, `t-calendar-*` w150 | match, "+1" weight −10.5 to −11.4% (±12%), four unsettled | match at all of them, the "+1" at most −8.4%; the worst text a single digit ("2" +15.7%, "30" +7.7%) on its ±24% |
+| the same, w324 | match, worst weight −5.8 to −5.9% ("24", "26") | match, +5.8 to +6.0% ("13") |
+| the same, w498 | match, −8.2 to −8.9% | match, −8.5 to −9.4% |
+| the same, w672 | match on known `shape` entries: SSIM 0.573 to 0.578 against 0.50 (#1308, #1400–#1403) | match, SSIM 0.762 to 0.786; the known `shape` entries pruned |
+| `calendar-month-bars` w324 | match | match (a regression in between: "Boiler se", above) |
+| `s-calendar-title-living-room` w498 | open, weight −27.7% ("7") | **match** (weight −17.4% on a "3", ink 13.8% against 15%, which stays a known check) |
+| `s-calendar-title-living-room` w672 | open, weight −55.2% ("4") | **match** (+4.2% on "+1 more", ink 14.0%) |
+| `s-calendar-title-living-room` w150, w324 | open | open: HA's scroll there depends on when its card measured itself narrow ([the scroll that stops short](#how-we-got-here-the-scroll-that-stops-short)); Vitro's weeks are a scroll apart from HA's |
+
+Every day number and "+N" box in `s-calendar-base`, at all four widths, now starts at HA's box top rounded (the
+probe's rows), where three were a row off at w672 and one at w324, and the title and the weekday names sit on HA's
+rows. The narrow "+1"'s weight replay, pair by pair, is −7.5 to +5.6% at w150.
+
+`device.sh --compare-only --prune-known` on that run dropped 26 entries and two checks: the ten w150 `weight: pending`
+entries (`calendar-month`, the six `add_event_*`, `s-calendar-base`, `show_add_event-false`, `title-empty`), the
+eleven static w672 `shape` entries (#1308), the four `t-calendar-*` w672 `shape` entries (#1400–#1403), and the
+`weight` check of `s-calendar-title-living-room` at w498 and w672, whose `ink` check (13.8 and 14.0% against 15%)
+stays.
+
+### What's left
+
+- `s-calendar-title-living-room` at w150 and w324: HA's scroll history, not modeled.
+- **A small, steady x offset in centered text** (**untested** cause). After the fix, the ink centroid of a text Vitro
+  centers in its day (names, numbers, the narrow "+N") sits 0.24 to 0.32 device px left of HA's on average (sd 0.07 to
+  0.23, over 208 texts), with no link to the fraction of HA's x (so the translation does draw at a fraction), and the
+  wide "+N more", placed from its start, sits +0.10 (sd 0.17). Centering on HA's own width (18.625 for "+1", which
+  Roboto's advances at 16.5 px also give) where Vitro centers on Android's line width is the first thing to check; the
+  run's dumps give only whole-px widths on Vitro's side.
+
+### How to reproduce
+
+```sh
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*CalendarGeckoGeometryTest*' --tests '*CalendarWeeksTest*' \
+  --tests '*CalendarMoreLinkTest*' --tests '*CalendarCardTest*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'calendar-*,s-calendar-*,t-calendar-*'
+python3 -I tools/vitro-parity/debug/text_weight.py <device.sh --out>/b001 s-calendar-base 150 '\+\d+' cols   # the gate's weight, pair by pair
+python3 -I tools/vitro-parity/debug/text_weight.py <device.sh --out>/b001 s-calendar-base 324 '[A-Z]+|\d+'     # where each side's glyphs sit
+```
+
 ## Open questions
 
+- The calendar's centered text in Vitro sits about 0.3 device px left of HA's
+  ([The calendar's grid on GeckoView's lines](#the-calendars-grid-on-geckoviews-lines-the-weekday-row-the-days-and-text-at-a-fractional-x-1308-2026-12-02)): Android's line width against Gecko's advances is the
+  first suspect.
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
   would show the `dequeueBuffer`/`reserveNext` pair, and Vitro's log the recovery.
 - The Bubble Card island sighting (#1199's run 46492000414, shard 0) fits the same state: a stale screen, an island
