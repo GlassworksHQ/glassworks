@@ -116,6 +116,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   grid such as `1fr 1fr` is never narrower than the card in it needs, as in Home Assistant, so a card that runs in its
   own browser view, such as Mushroom's lock card, keeps its layout in a narrow column instead of being squeezed into
   half of it.
+- **Vitro no longer cuts off a big clock or a long weather condition in a narrow card.** With Vitro on, a large clock
+  in a narrow column shows all of its digits and its AM or PM, running past the card's edges as Home Assistant's
+  does, and a narrow weather card shows the whole condition, such as "Partly cloudy", instead of stopping at the
+  card's edge.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the

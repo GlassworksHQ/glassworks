@@ -8,13 +8,17 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -24,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.OutlineClip
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -68,10 +73,10 @@ class OutlineClipSdkTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
 
     /** [card] on screen at a column's width, drawn once (where its clip is decided and its draw guarded). */
-    private fun show(card: CardSurface): CardSurface {
+    private fun show(card: CardSurface, widthPx: Int = 476): CardSurface {
         val root = FrameLayout(activity)
         activity.setContentView(root)
-        root.addView(card, FrameLayout.LayoutParams(476, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(card, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
         idle()
         val bmp = Bitmap.createBitmap(card.width.coerceAtLeast(1), card.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         card.draw(Canvas(bmp))
@@ -125,5 +130,54 @@ class OutlineClipSdkTest {
         assertNull(card.failure)
         assertTrue(card.clipToOutline)
         assertEquals(true, OutlineClip.needsClip(card)?.isNotEmpty())
+    }
+
+    /** Where [card]'s texts matching [which] draw, in the card's own coordinates. */
+    private fun textBounds(card: CardSurface, which: (String) -> Boolean): Rect {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val out = Rect()
+        for (tv in all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && which(it.text.toString()) }) {
+            val r = Rect(0, 0, tv.width, tv.height)
+            card.offsetDescendantRectToMyCoords(tv, r)
+            out.union(r)
+        }
+        return out
+    }
+
+    /**
+     * HA's `ha-card` has no `overflow: hidden`, and neither the clock card nor the weather card adds one: a large clock
+     * in HA's narrowest column (150 CSS px, 225 px here) centers its digits and shows them past both edges, and a
+     * `very-very-narrow` weather card's "Partly cloudy" runs past its end. Vitro cut both at the card: its outline clip,
+     * its child clip and its hardware layer (device parity cases w150/clock, w150/s-clock-clock_size-large,
+     * w150/weather-current). A tile keeps deciding its clip from its content.
+     */
+    @Test
+    fun aClockAndAWeatherCardShowWhatSpillsPastThemAsHaDoes() {
+        ScrollPath.contentClip = true
+        val clock = ClockCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "clock", "clock_size": "large", "time_format": "24"}""")))
+        show(clock, 225)
+        assertNull("drew without failing", clock.failure)
+        val digits = textBounds(clock) { t -> t.isNotEmpty() && t.all { it.isDigit() || it == ':' } }
+        assertTrue("the digits spill past both edges: $digits in ${clock.width}", digits.left < 0 && digits.right > clock.width)
+        assertTrue(clock.contentSpills)
+        assertFalse("no outline clip", clock.clipToOutline)
+        assertFalse("no child clip", clock.clipChildren)
+        assertTrue("no hardware layer", VitroView.spillsPastCard(clock))
+
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("friendly_name" to "Home", "temperature" to 12.2, "temperature_unit" to "°C"), 0.0, 0.0))
+        val weather = WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false}""")))
+        show(weather, 225)
+        assertNull(weather.failure)
+        val state = textBounds(weather) { it == "Partly cloudy" }
+        assertTrue("the condition runs past the end: $state in ${weather.width}", state.right > weather.width)
+        assertTrue(weather.contentSpills)
+        assertFalse(weather.clipToOutline)
+        assertFalse(weather.clipChildren)
+        assertTrue(VitroView.spillsPastCard(weather))
+
+        store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen"), 0.0, 0.0))
+        val tile = show(TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen"}"""))))
+        assertFalse(tile.contentSpills)
+        assertFalse(VitroView.spillsPastCard(tile))
     }
 }

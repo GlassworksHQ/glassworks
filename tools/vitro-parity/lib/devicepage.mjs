@@ -106,6 +106,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   }
   const slots = [];
+  // Each slot's cell (a section's grid cell, or a view's top-level card), for the texts it holds ([ownerSlot]).
+  const owners = new Map();
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
   sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
@@ -123,6 +125,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
       }
       if (r.width < 1 || r.height < 1) continue;
+      owners.set(cell, slots.length);
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
   });
@@ -131,6 +134,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
+      owners.set(card, slots.length);
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1 });
     }
   }
@@ -153,6 +157,17 @@ export async function pageProbe(opts, topLevelViewCards) {
     canvas.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     return canvas.measureText('…').width;
   };
+  // The slot whose cell holds [el] (flat tree), -1 for none: a text belongs to its own card, as Vitro's dump reads the
+  // texts of its card's views. HA's ha-card doesn't clip, so a card's text can start outside its cell: a large clock
+  // in a 150 px column centers its digits past both its edges, its first one in the gap between sections or in the
+  // next section's cell.
+  const ownerSlot = (el) => {
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const i = owners.get(e);
+      if (i !== undefined) return i;
+    }
+    return -1;
+  };
   const slotOf = (r) => {
     const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
     return slots.findIndex((s) => cx >= s.x - 1 && cx <= s.x + s.w + 1 && cy >= s.y - 1 && cy <= s.y + s.h + 1);
@@ -172,10 +187,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     whole.selectNodeContents(n);
     const wr = whole.getBoundingClientRect();
     if (wr.width <= 0 || wr.height <= 0) return;
-    // The card a text sits in: where it starts. A long text cut by an ellipsis runs far past its card, so the middle
-    // of its whole range can lie outside it.
+    // The card a text sits in: the cell that holds it, else where it starts. A long text cut by an ellipsis runs far
+    // past its card, so the middle of its whole range can lie outside it.
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
-    const slot = slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    const owned = ownerSlot(box);
+    const slot = owned >= 0 ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
