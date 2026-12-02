@@ -32,7 +32,8 @@ import kotlin.math.floor
 
 /**
  * The box a one-line run is weighed in on Vitro's side of the device run ([RunBox], VitroDump), against the web probe's
- * (`lib/devicepage.mjs`, which cuts a run whose `line-height` is at most 0.9 of its glyph box to its line box). The
+ * (`lib/devicepage.mjs`, which cuts a run whose `line-height` is at most 0.9 of its glyph box and of its font size to its
+ * line box). The
  * numbers are the clock card's with `show_seconds` at 150 px, from the held-clock lane's device run r3 (API 29 emulator,
  * 1.5x, 2026-12-02): the seconds' "00" is 10 px Roboto at `line-height: 0.9`, the AM/PM under it the same at 0.6
  * opacity. Weighed in its 18 px glyph box, Vitro's "00" took in the top two rows of its "AM" and read −12.2% (#1347);
@@ -55,6 +56,8 @@ class RunBoxTest {
         // report reads as 2408 and 14 px; Vitro's, about the same middle, is 2409 and 14, which stops above the AM's top row
         // (2424 in Vitro, 2423 on the web).
         assertEquals(2409 to 14, RunBox.cut(top, bottom, 13.5f))
+        // At 0.9 of its 15 px font too, as the web reads 9 <= 0.9 * 10.
+        assertEquals(2409 to 14, RunBox.cut(top, bottom, 13.5f, 15f))
         // A line box the dump reads as a whole px (Android's line) lands on the same rows.
         assertEquals(2409 to 14, RunBox.cut(top, bottom, 14f))
         assertEquals(2410 to 13, RunBox.cut(top, bottom, 13f))
@@ -65,7 +68,7 @@ class RunBoxTest {
         // 24 px at `line-height: 0.8`: a 28.8 px line in a 43 px glyph box (34 above the baseline, 9 below).
         val (top, bottom) = glyphBox(2435, 36f)
         assertEquals(43, bottom - top)
-        val (t, h) = RunBox.cut(top, bottom, 28.8f)
+        val (t, h) = RunBox.cut(top, bottom, 28.8f, 36f)
         assertEquals(29, h)
         assertEquals((top + bottom) / 2f - 14.4f, t.toFloat(), 0.5f)
     }
@@ -76,9 +79,14 @@ class RunBoxTest {
         // 33.6, so the glyph box stays (#1116's cut).
         val (top, bottom) = glyphBox(100, 21f)
         assertEquals(top to bottom - top, RunBox.cut(top, bottom, 33.6f))
-        // `line-height: 1` on 24 px: 36 px of a 43 px glyph box is 0.84 of it, under 0.9: cut, as the web cuts a heading.
+        // `line-height: 1` on 24 px: 36 px of a 43 px glyph box is 0.84 of it, under 0.9, but the whole font size: kept,
+        // as the web keeps a `line-height: 1` text (d562d8641); with no font size, the glyph box alone decides.
         val (ht, hb) = glyphBox(200, 36f)
+        assertEquals(ht to hb - ht, RunBox.cut(ht, hb, 36f, 36f))
         assertEquals(36, RunBox.cut(ht, hb, 36f).second)
+        // The calendar's narrow "+1": 11 px on a 12 px line, 18 device px in a 21 px glyph box. The web weighed it in its
+        // 21 px glyph box, and so does the dump (a cut to 18 read it 17.6% light at 324 px, device run 2026-12-02).
+        assertEquals(944 to 21, RunBox.cut(944, 965, 18f, 16.5f))
         // Just past 0.9 of the glyph box: kept.
         assertEquals(ht to hb - ht, RunBox.cut(ht, hb, 0.91f * (hb - ht)))
         // No line height (a view without a layout line): kept.

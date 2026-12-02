@@ -5996,3 +5996,59 @@ python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <dir>   # HA's 
   GeckoView's canvas picks up a font set's new faces on the next draw (**read**).
 - The `device-known.json` entries for these cases (`w150/media-control`, `w324/media-control`,
   `w498/history-graph-two`) stay until a run prunes them.
+
+## The calendar lanes merged: a measure cache and the "+1"'s weigh box (#1308, 2026-12-02)
+
+### Question
+
+Two calendar lanes changed `CalendarCard.kt` from different bases: the table lane's scroll rule ("Inter at 15 px and
+the calendar's scroll") and the GeckoView grid ("The calendar's grid on GeckoView's lines"). Merged, does each keep
+what it measured, and what does the emulator show for every calendar case at the four widths?
+
+### How we got here
+
+The merge kept the grid lane's geometry (the grid's exact top, GeckoView's lines, text at a fractional x, the weeks'
+own box) and the table lane's scroll rule, fed the grid's exact height. Two tests then failed, and neither was the
+geometry.
+
+**A measure the header didn't take.** `CalendarScrollTest`'s titled month at 150 px read 29.14 where the rule gives
+3.17. A print in the header's `onMeasure` showed the title "November 2026" measured at 166 px wide, 86 px tall (two
+lines), while its `layout` was still the 256 px one-line layout from an earlier pass: `View.measure` answers a spec it
+has seen before from its measure cache and skips `onMeasure` (and so the TextView's new layout). The grid lane read the
+title's lines from `layout.lineCount`; the measured height, which the cache keeps right, gives them. The table lane's
+`heightCssAt` hit the same cache: it re-measured the header at the grid's width, the cache answered, and the header's
+height stayed the one from the last width `onMeasure` ran at. It now calls `forceLayout()` first (**verified**,
+Robolectric: `CalendarScrollTest`, `CalendarWeeksTest`). `CalendarWeeksTest` had passed its 150 px scroll check only
+through that stale height. With the header's real height (two title lines, two rows of controls: 171.77 px), a 226 px
+grid is shorter than the wide header's window too, so the scroll stays where that window clamped it. The check now uses
+the grid a 376 px card gives (292 px), where the wide window holds the weeks. Its 672 px check measures the grid at
+672 px, not at the test window's width.
+
+**The "+1" weighed in two boxes.** The first emulator run matched every calendar case but 14 at w324, all on one
+reason: `weight -17.6% ("+1")`. The dumps showed why. The web's "+1" box was 14 CSS px (21 device px), with no cut.
+Vitro's had a `weighBox` of 18 px. `lib/devicepage.mjs` cuts a run to its line box only when `line-height` is at most
+0.9 of the glyph box **and** of the font size (d562d8641: "the line-box cut hit every line-height 1 text"). Vitro's
+`RunBox.cut` had only the glyph-box condition, so it cut the "+1" (11 px on a 12 px line: 18 of 21 px) where the web
+didn't. `RunBox.cut` takes the font size now, and VitroDump passes the paint's (**verified**, emulator run below:
+"+1" boxes 21 px on both sides). The clock's seconds (10 px at 0.9) and digits (0.8) still cut.
+
+### Results
+
+`gw_devparity_api29`, 1.5x, `tools/vitro-parity/device.sh` with the calendar cases (`calendar-*`, `s-calendar-*`,
+`t-calendar-*`) and tiles, glance, entities, logbook, media control and clock (2026-12-02, **verified**):
+
+| Width | Calendar cases | Others |
+|---|---|---|
+| 150 | 18 of 18 match | 15 match, 1 unsettled (`clock-date`: the minute turned during the capture) |
+| 324 | 18 of 18 match | 16 of 16 |
+| 498 | 18 of 18 match | 16 of 16 |
+| 672 | 18 of 18 match | 16 of 16 |
+
+The titled month at w150 and w324 matched in this run. It depends on HA's scroll history, so a run where GeckoView
+ends on today's week can still show it. `--prune-known` dropped the checks this run passes by a clear margin.
+
+### What is unconfirmed
+
+- How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
+  3 of 5 runs, "Inter at 15 px and the calendar's scroll").
+- One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
