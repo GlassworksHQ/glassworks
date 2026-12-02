@@ -2048,6 +2048,65 @@ for Gecko-cut text has no evidence behind it here, so it isn't done.
 - `devicepage.e2e.test.mjs`: the clock digits' box is the line box about the content area's center, and the other line heights
   keep theirs (`GW_VITRO_DEVICEPAGE_E2E=1`, Chrome).
 
+## Merging the near-closed and text-widths lanes onto batch 6 (2026-12-02)
+
+### Question
+
+Two lanes were cut from an older exp/vitro: the near-closed one (`edu/vitro-near-close` and `-2`, #1344 and #1405) and the
+text-widths one (`edu/vitro-text-widths`, #1110 to #1344). The batch had since taken the date lane's rewrite of the same
+date-card line breaking. What does each side do that the other doesn't, so none of the fixes are lost?
+
+### How we got here
+
+Both lanes fixed the date card's "Thurs / day," (a word wider than the box, which Gecko leaves whole and cuts with its
+own "…") from the same device dump, each with its own code. The near-closed lane put the breaking inside the card's
+private `CssLineText` (`breakLines`, `showLines`, a 2 px `SLACK` so Android never wraps a line Gecko keeps whole). The
+batch's lane made it `GeckoWrapText`, shared with Bubble Card's clamped name, and gave the column `FlowLineSpan` for the
+baselines. The batch's is the newer one and has two users, so it stays, and the other's behaviors were listed one by one
+and checked against it:
+
+| Behavior of the near-closed date | In the batch's `GeckoWrapText` | Decision |
+|---|---|---|
+| Break at spaces only, overflow keeps its word whole | Same (`GeckoWrap.breakLines`) | Nothing to port |
+| Cut a line with its own "…" from `GeckoTextCut.keep`; an overflowing line starts at the box's start | Same | Nothing to port |
+| Baselines on the device px nearest each line's exact top (`tops` rounding in `DateColumn`) | `FlowLineSpan` with the column's fraction, same answer by a different path | Batch's kept |
+| The "…" shaped apart from the last letter (`ScaleXSpan(1f)`) | Missing; the text-widths lane has the same fix for `GeckoCutText` (`MarkerRun`) | **Ported**: that span is now `GeckoMarkerRun`, shared, and each cut line of a `GeckoWrapText` carries it |
+| Thai, CJK and full-width dates left to Android (Gecko breaks between those characters; `GeckoWrap` would keep the date as one word and cut it) | Missing | **Ported**: an unclamped, wrapping block shows such a text whole (`GeckoWrap.breaksBetweenChars`); Bubble's clamped name is unchanged |
+| `SLACK`, a box 2 px wider than the column on each side | Missing | Not ported: it only guards a line Gecko fits but Android's float widths push over, and `GeckoCutText`'s notes put Gecko's app-unit sums at or above Android's, not below (**read**, no case seen) |
+
+**The test that was wrong.** `NearClosedParityTest.aDateCardCutsAWordWiderThanItItsLineAndNeverBreaksIt` used a 70 px card
+(a 36 px box at 40 px). That box has no room for even a letter and the "…", so every
+word fell to Gecko's clip case. The near-closed code showed the whole words there, and its test checked the string only,
+never the layout (Android would have broken each word again in a view 4 px wider than the box: **read**, not run). The batch shows
+what fits ("W", "D", "2", **verified** 2026-12-02: texts `W|D|2` in a 36 x 86 px view) and the test's finder, which
+looks for a line starting with the word's first two letters, found nothing. The test now runs at 150 px (a 116 px box,
+where a word wider than the box is cut with its own "…") and also pins the layout: one Android line to a word. The
+70 px case is a test of its own for the clip: each line the start of its word, one line a word.
+
+**`geckoAbove` has two overloads, and the batch didn't change either.** The four-argument one (face-aware: Roboto's and
+Inter's typo metrics) serves the thermostat, the climate title, the clock, the glance and the batch's date; the
+three-argument one serves the button cards and Bubble's name, whose measured values (`ButtonCardsDeviceTest`) it was
+made for. The near-closed date used the three-argument one and now uses the four-argument one, as the batch's does. Folding
+the two (the TODO on the three-argument one) would move the button cards' baselines, so it stays out of a merge.
+
+**The rest.** `MdSizeSpan` (text-widths) and `MdTextSizeSpan` (near-closed) were the same class; `MdSizeSpan` stays,
+since `ParityRender` and `TextWidthsParityTest` read its `px`. The probe keeps both lanes' reads: the near-closed
+`read(group)` for a line of several text nodes, with the batch's letter-spacing overhang and `::first-letter`
+transform, and the text-widths line-box clip of a tall rect. `device-known.json` was changed by none of the three
+branches, so nothing was added or removed there.
+
+### Result
+
+- Host tests (Robolectric, native graphics, 2026-12-02): `GlanceCardTest`, `GeckoWrapTest`, `GeckoClipTextTest`,
+  `GeckoTextCutTest`, `GeckoLayoutParityTest`, `TextWidthsParityTest`, `NearClosedDeviceParityTest`,
+  `NearClosedParityTest` (the CJK test fails with the guard off, **verified**), `HardwareRedrawTest`,
+  `CoreCardParityTest`, `DeviceKnownTest`, the Bubble and button card tests, the climate
+  tests and the entity row tests all pass. `DeviceParityReportTest` skips itself without a device run (`-PvitroDeviceParity`).
+- The probe's e2e tests pass in Chrome on Windows (15 of 15). Playwright's headless shell in WSL has no real sans-serif
+  and fails the line-height test, on `edu/vitro-text-widths` alone too, so that result says nothing about the merge.
+- **Untested on a device**: the marker run and the CJK hand-off. The next full exp/vitro device run is the one that
+  counts.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
