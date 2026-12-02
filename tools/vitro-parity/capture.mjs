@@ -54,6 +54,7 @@ import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { launch } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
+import { slotTexts } from './lib/texts.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEFAULT_CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
@@ -379,81 +380,6 @@ const DRAWN_IMAGES_JS = (slots) => {
   return { drawn: [...drawn].sort(), broken: [...broken].sort() };
 };
 
-/** Runs in the page: the text a slot shows, with its box and font, relative to the slot (CSS px). */
-const TEXTS_JS = (slot) => {
-  const out = [];
-  // The element that lays [e] out: the <slot> it is assigned to (its box sits in the shadow root's flat tree, where
-  // Mushroom's `.primary` cuts the line with an ellipsis), else its parent, else its shadow root's host.
-  const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
-  // More than a pixel inside the slot: a run that only touches it is the next card's (an ellipsized name whose box ends
-  // a fraction of a pixel past the next card's edge), and ParityReference.texts drops such a run from older references.
-  const within = (r) => r.width > 0 && r.height > 0 && r.right > slot.x - scrollX + 1 && r.left < slot.x - scrollX + slot.w - 1 && r.bottom > slot.y - scrollY + 1 && r.top < slot.y - scrollY + slot.h - 1;
-  const visible = (el) => {
-    for (let e = el; e && e.nodeType === 1; e = up(e)) {
-      const s = getComputedStyle(e);
-      if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false;
-      // Visually hidden, for screen readers only (HA's select keeps its "Option" label this way): a 1x1 or
-      // fully clipped box. Its text range still measures full size, so the element itself is what tells.
-      if (e.classList.contains('visually-hidden') || e.classList.contains('sr-only')) return false;
-      if (/^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip) || /^inset\((50|100)%\)$/.test(s.clipPath)) return false;
-      const r = e.getBoundingClientRect();
-      if (r.width <= 1 && r.height <= 1 && s.overflow !== 'visible') return false;
-    }
-    return true;
-  };
-  const walk = (root) => {
-    for (const n of root.childNodes) {
-      if (n.nodeType === 3) {
-        const text = n.textContent.replace(/\s+/g, ' ').trim();
-        if (!text || !n.parentElement) continue;
-        // The run's box from its first to its last non-space character: a leading space (" text." after a <b>) would
-        // start HA's box a space before Vitro's, which measures from the text.
-        const raw = n.textContent;
-        const range = document.createRange();
-        range.setStart(n, raw.length - raw.trimStart().length);
-        range.setEnd(n, raw.trimEnd().length);
-        const r = range.getBoundingClientRect();
-        // A text node can be slotted itself; its box is then the slot's.
-        const box = n.assignedSlot || n.parentElement;
-        if (!within(r) || !visible(box)) continue;
-        const s = getComputedStyle(box);
-        // HA cuts this text itself when an ancestor that hides its overflow is narrower than the text. Ancestors in
-        // the flat tree: a slotted span's own parent never clips it, the slot's container in the shadow root does.
-        let clipped = false;
-        for (let e = box; e && e.nodeType === 1 && !clipped; e = up(e)) {
-          const es = getComputedStyle(e);
-          if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') continue;
-          // Overflow clips at the padding box; an ellipsis takes the place of what runs past the content box (an
-          // entity row's name has 8 px of right padding, so it is cut 8 px before its edge).
-          const er = e.getBoundingClientRect();
-          const px = (v) => parseFloat(v) || 0;
-          const inL = px(es.borderLeftWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingLeft) : 0);
-          const inR = px(es.borderRightWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingRight) : 0);
-          if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) clipped = true;
-          if (e.localName === 'ha-card') break;
-        }
-        // Both values: an explicit false outweighs the bounds the comparison would otherwise guess from.
-        out.push({ clipped,
-          text, x: r.x + scrollX - slot.x, y: r.y + scrollY - slot.y, w: r.width, h: r.height,
-          size: parseFloat(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
-        });
-      } else if (n.nodeType === 1) {
-        if (n.localName === 'style' || n.localName === 'script') continue;
-        if (n.shadowRoot) walk(n.shadowRoot);
-        walk(n);
-      }
-    }
-  };
-  // A More Info case (#885) reads the dialog's own text only: the card under its scrim isn't in the reference.
-  if (slot.scope === 'more-info') {
-    const find = (root) => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'ha-more-info-dialog') return e; if (e.shadowRoot) { const f = find(e.shadowRoot); if (f) return f; } } return null; };
-    const dialog = find(document);
-    if (dialog && dialog.shadowRoot) walk(dialog.shadowRoot);
-  } else {
-    walk(document.body);
-  }
-  return out.slice(0, 300);
-};
 
 /**
  * Runs in the page: the open More Info dialog's surface (document px), as a slot: HA's `<dialog>` inside its wa-dialog
@@ -1259,7 +1185,7 @@ async function capture() {
             png = await captureShot(page, mode, { clip, animations: 'disabled' });
             await page.evaluate(FREEZE_JS);
             texts = [];
-            for (const [i, s] of slots.entries()) for (const t of await page.evaluate(TEXTS_JS, s)) texts.push({ slot: i, ...roundRect(t) });
+            for (const [i, s] of slots.entries()) for (const t of await page.evaluate(slotTexts, s)) texts.push({ slot: i, ...roundRect(t) });
             if (c.more_info) slots = slots.map(({ scope, ...rest }) => rest);
             // The templates Vitro asks for, rendered now.
             templates = {};

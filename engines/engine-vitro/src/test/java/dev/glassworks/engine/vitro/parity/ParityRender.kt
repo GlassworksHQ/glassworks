@@ -115,6 +115,36 @@ class VitroRender(
         VitroText(view, d.text, d.layout, d.originX, d.originY, d.paint, sb.toString().trimEnd(), map.toIntArray())
     }
 
+    /**
+     * Whether [vt]'s chars [start, end) show in [slot] (CSS px, in the page) by capture.mjs's rule for HA's runs (its
+     * `within`): more than a pixel inside the slot both across and down. A text laid out past the slot's edge is cut off
+     * there, by the card or a scroller in it, and HA's reference has no run for it.
+     */
+    fun showsIn(vt: VitroText, start: Int, end: Int, slot: CssRect): Boolean {
+        val (x0, center, size) = textMetrics(vt, start)
+        val d = density.toDouble()
+        // The match's other end: its last char's left plus that char's advance, or its first line's right edge when the
+        // match wraps (a layout's lines may stop short of the text's length, so no offset past the last char is asked);
+        // and the line's top and bottom. Without a layout: the start, and the font size around the center.
+        val last = (end - 1).coerceAtLeast(start)
+        val box = vt.layout?.let { layout ->
+            runCatching {
+                val (vx, vy) = ParityViews.offsetIn(root, vt.view)
+                val line = layout.getLineForOffset(start)
+                val px = if (layout.getLineForOffset(last) == line) {
+                    layout.getPrimaryHorizontal(last) + vt.paint.measureText(vt.text, last, last + 1)
+                } else layout.getLineRight(line)
+                val top = vy + vt.originY + layout.getLineTop(line)
+                val bottom = vy + vt.originY + layout.getLineBottom(line)
+                Triple((vx + vt.originX + px) / d, top / d, bottom / d)
+            }.getOrNull()
+        } ?: Triple(x0, center - size / 2, center + size / 2)
+        val (x1, top, bottom) = box
+        val l = minOf(x0, x1) - slot.x
+        val r = maxOf(x0, x1) - slot.x
+        return r > 1.0 && l < slot.w - 1.0 && bottom - slot.y > 1.0 && top - slot.y < slot.h - 1.0
+    }
+
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
     fun textMetrics(vt: VitroText, o: Int): Triple<Double, Double, Double> {
         val (vx, vy) = ParityViews.offsetIn(root, vt.view)
