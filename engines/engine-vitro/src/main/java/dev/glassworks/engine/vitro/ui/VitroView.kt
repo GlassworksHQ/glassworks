@@ -2541,6 +2541,8 @@ class VitroView(
         val budget = buildingLayers ?: CardLayerBudget(cardLayerBudgetBytes())
         fun want(v: View, w: Int, h: Int): Int = when {
             islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
+            // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
+            spillsPastCard(v) -> LAYER_TYPE_NONE
             (cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h) -> LAYER_TYPE_HARDWARE
             else -> LAYER_TYPE_NONE
         }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }

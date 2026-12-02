@@ -180,4 +180,38 @@ class OutlineClipSdkTest {
         assertFalse(tile.contentSpills)
         assertFalse(VitroView.spillsPastCard(tile))
     }
+
+    /**
+     * A history graph's title whose one word is wider than a 150 CSS px card ("Temperatures" at 24 px) runs past the
+     * card's end in HA (`ha-card` and the card's `.card-header` don't clip), over the gap and the next column. Vitro cut
+     * it at the header's padding and then at the card (device parity w150/history-graph-legend-more, statistics-graph).
+     */
+    @Test
+    fun aHistoryGraphTitleWiderThanTheCardShowsPastItsEnd() {
+        ScrollPath.contentClip = true
+        val card = dev.glassworks.engine.vitro.cards.HistoryGraphCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type": "history-graph", "title": "Temperatures", "entities": ["sensor.attic"]}""")))
+        show(card, 225)
+        assertNull(card.failure)
+        val title = textBounds(card) { it == "Temperatures" }
+        assertTrue("the title runs past the end: $title in ${card.width}", title.right > card.width)
+        assertTrue(card.contentSpills)
+        assertFalse("no outline clip", card.clipToOutline)
+        assertFalse("no child clip", card.clipChildren)
+        assertFalse("no clip at the border's inset", card.clipToPadding)
+        assertTrue(VitroView.spillsPastCard(card))
+        fun up(v: View): List<ViewGroup> = generateSequence(v.parent as? ViewGroup) { it.parent as? ViewGroup }.takeWhile { it !== card }.toList()
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val tv = all(card).filterIsInstance<TextView>().first { it.text.toString() == "Temperatures" }
+        for (p in up(tv)) {
+            assertFalse("${p.javaClass.simpleName} clips its children", p.clipChildren)
+            assertFalse("${p.javaClass.simpleName} clips at its padding", p.clipToPadding)
+        }
+
+        // A title that fits keeps the card's usual clip and layer.
+        val fits = dev.glassworks.engine.vitro.cards.HistoryGraphCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type": "history-graph", "title": "Attic", "entities": ["sensor.attic"]}""")))
+        show(fits, 476)
+        assertFalse(fits.contentSpills)
+    }
 }

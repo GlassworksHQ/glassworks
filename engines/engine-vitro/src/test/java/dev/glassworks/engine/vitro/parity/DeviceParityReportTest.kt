@@ -634,7 +634,9 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val body = out.entries.joinToString(",\n") { (k, v) ->
                 " " + JSONObject.quote(k) + ": {" + v.toSortedMap().entries.joinToString(", ") { JSONObject.quote(it.key) + ": " + JSONObject.quote(it.value) } + "}"
             }
-            file.writeText("{\n \"_comment\": " + JSONObject.quote(json.optString("_comment").ifBlank { COMMENT }) + (if (body.isEmpty()) "" else ",\n$body") + "\n}\n")
+            // Android's JSONObject.quote writes "/" as "\/" (a key's "w150/…"), which every key would then differ by.
+            val text = "{\n \"_comment\": " + JSONObject.quote(json.optString("_comment").ifBlank { COMMENT }) + (if (body.isEmpty()) "" else ",\n$body") + "\n}\n"
+            file.writeText(text.replace("\\/", "/"))
         }
 
         /** How many checks the list holds as [PENDING], waiting for the issue CI files for their card type. */

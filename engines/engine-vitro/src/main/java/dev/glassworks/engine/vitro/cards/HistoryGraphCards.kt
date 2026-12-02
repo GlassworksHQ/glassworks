@@ -590,7 +590,26 @@ internal class CardHeaderRow(
         title.measure(MeasureSpec.makeMeasureSpec(titleWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val exact = MeasureSpec.makeMeasureSpec(linkSize, MeasureSpec.EXACTLY)
         link.measure(exact, exact)
+        if (paddingLeft + titleWidth + (if (linkInRow) 0 else linkSize) > w) spill()
         setMeasuredDimension(w, paddingTop + max(title.measuredHeight, linkSize) + paddingBottom)
+    }
+
+    /**
+     * The title's longest word, and the link after it, run past the card. `ha-card` doesn't clip (its styles have no
+     * `overflow: hidden`, `src/components/ha-card.ts`), and neither does the card's `.card-header`
+     * (`hui-history-graph-card.ts` `static styles`, `hui-statistics-graph-card.ts`), so GeckoView draws the rest of the
+     * word past the card's edge, over the gap and the next column: "Temperatures" in a 150 px card, where Vitro cut it
+     * to "Temperatur". Nothing between this row and its card cuts it then ([CardSurface.spillContent]).
+     */
+    private fun spill() {
+        var p: android.view.ViewParent? = this
+        while (p is ViewGroup) {
+            if (p is CardSurface) { p.spillContent(); return }
+            // Neither at the children's boxes nor at the padding box (the row's own 16 px sides).
+            p.clipChildren = false
+            p.clipToPadding = false
+            p = p.parent
+        }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -985,18 +1004,32 @@ internal fun timeLabelLayout(
     return shown.sortedBy { it.x }
 }
 
-/** `boundaryFilter`: the points inside [lo]..[hi] and the nearest one on each side, for the value axis' data extent. */
+/**
+ * What ECharts keeps of a line series once its `dataZoom` filters it: the points whose time is inside [lo]..[hi], the
+ * axis' window. `ha-chart-base` asks for `filterMode: "boundaryFilter"` for an all-line chart (`_getDataZoomFilterMode`,
+ * `src/components/chart/ha-chart-base.ts`), which the pinned ECharts 6.1.0 doesn't have: `AxisProxy.filterData`
+ * (`lib/component/dataZoom/AxisProxy.js`) treats every mode but `none`, `weakFilter` and `empty` as `filter`
+ * (`selectRange`), so no point outside the window is kept, not even the nearest one on each side. A history graph's
+ * long-term statistics before its window (an hourly mean ending at 10:00 for a window from 10:08) are dropped, and the
+ * line starts at the window's first state, with no step at the plot's edge. A band's bottom edge keeps the same rows.
+ */
+internal fun ChartLine.inWindow(lo: Double, hi: Double): ChartLine {
+    val keep = xs.indices.filter { xs[it] >= lo && xs[it] <= hi }
+    if (keep.size == xs.size) return this
+    fun DoubleArray.pick() = DoubleArray(keep.size) { this[keep[it]] }
+    val band = bandBottom?.takeIf { it.xs.size == xs.size }?.let { b ->
+        ChartLine(b.xs.pick(), b.ys.pick(), b.color, b.width, b.step, b.smooth, null, b.areaColor, b.areaToOrigin)
+    }
+    return ChartLine(xs.pick(), ys.pick(), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin)
+}
+
+/** The value axis' data extent: the values of the points the time window keeps ([inWindow]). */
 private fun extentIn(lines: List<ChartLine>, lo: Double, hi: Double): Pair<Double, Double> {
     var min = Double.POSITIVE_INFINITY
     var max = Double.NEGATIVE_INFINITY
     for (l in lines) {
-        val n = l.xs.size
-        var first = -1
-        var last = -1
-        for (i in 0 until n) if (l.xs[i] >= lo && l.xs[i] <= hi) { if (first < 0) first = i; last = i }
-        val from = if (first < 0) (0 until n).lastOrNull { l.xs[it] < lo } ?: 0 else max(0, first - 1)
-        val to = if (first < 0) (0 until n).firstOrNull { l.xs[it] > hi } ?: (n - 1) else min(n - 1, last + 1)
-        for (i in from..to) {
+        for (i in l.xs.indices) {
+            if (l.xs[i] < lo || l.xs[i] > hi) continue
             val v = l.ys.getOrNull(i) ?: continue
             if (v.isNaN()) continue
             if (v < min) min = v
@@ -1027,12 +1060,17 @@ class LineChartSpec(
     val labelMinutes: Double? = null,
     /** `fit_y_data`: a configured bound widens to take in the data (rounded out to a whole number past 1). */
     val fitYData: Boolean = false,
+    /**
+     * Where the points ECharts keeps start ([inWindow]): the time axis' start, or a history's own first state when that
+     * is earlier ([historyWindowStart]).
+     */
+    val windowStart: Long = xMin,
 )
 
 object HaLineChart {
     /** The y labels and the width `_formatYAxisLabel` reports for them (`measureTextWidth + 5`, at least 25). */
     fun yAxis(spec: LineChartSpec, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {
-        val (dMin, dMax) = extentIn(spec.lines, spec.xMin.toDouble(), spec.xMax.toDouble())
+        val (dMin, dMax) = extentIn(spec.lines, spec.windowStart.toDouble(), spec.xMax.toDouble())
         // fit_y_data: min(roundYAxis(min, floor), min_y_axis) and max(roundYAxis(max, ceil), max_y_axis), as HA's charts do.
         fun roundY(v: Double, f: (Double) -> Double) = if (kotlin.math.abs(v) < 1) v else f(v)
         val cfgMin = spec.minYAxis?.let { m -> if (spec.fitYData && dMin.isFinite()) min(roundY(dMin, ::floor), m) else m }
@@ -1173,7 +1211,7 @@ object HaLineChart {
 
         // The series, clipped to the grid as ECharts clips a line series (createGridClipPath): bands (area between two
         // lines) under their lines, in series order.
-        for (l in spec.lines) {
+        for (l in spec.lines.map { it.inWindow(spec.windowStart.toDouble(), spec.xMax.toDouble()) }) {
             val clip = ECharts.lineClip(grid, l.width)
             val xs = DoubleArray(l.xs.size) { xOf(l.xs[it]) }
             val ys = DoubleArray(l.ys.size) { if (l.ys[it].isNaN()) Double.NaN else yOf(l.ys[it]) }
@@ -1780,7 +1818,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         )
         val padded = lineSpecs.map { (spec, legend) ->
             LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }, config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }, padding,
-                fitYData = config.raw.optBoolean("fit_y_data", false)) to legend
+                fitYData = config.raw.optBoolean("fit_y_data", false), windowStart = spec.windowStart) to legend
         }
         val rows = history.timeline
         val kinds = buildList {
@@ -1920,7 +1958,21 @@ internal fun stateHistoryLineSpec(
     }
     // The same bounds as the chart drawn, so the shared y-axis width is measured from its labels.
     return LineChartSpec(lines, start, end, u.unit.takeIf { it.isNotBlank() }, defaultHistoryChartHeight(widthCss), false,
-        minYAxis, maxYAxis, fitYData = fitYData) to legend
+        minYAxis, maxYAxis, fitYData = fitYData, windowStart = historyWindowStart(u, start)) to legend
+}
+
+/**
+ * Where a history chart's kept points start: the window's start ([start], `now - hours_to_show`), or the first state the
+ * history stream sent when that's earlier. The stream's first state sits at the moment HA subscribed (the history's
+ * `start_time`), and HA's window is `now - hours_to_show` when it computes the chart (`state-history-charts.ts`), so the
+ * two are a few seconds apart either way on the device run, whose clock is set back to the fake's instant every 20 s;
+ * HA's page keeps that first state, at the plot's left edge, in the run's captures. The long-term statistics merged
+ * before it (`mergeHistoryResults`: hourly means that end before the first state) are an hour or more before the window
+ * and never kept ([inWindow]).
+ */
+internal fun historyWindowStart(u: LineUnit, start: Long): Long {
+    val first = u.data.mapNotNull { e -> e.states.firstOrNull()?.lastChanged?.takeIf { it > 0 } }.minOrNull() ?: return start
+    return min(start, floor(first).toLong())
 }
 
 /** A line chart, as high as its spec unless a fixed slot sizes it. */
