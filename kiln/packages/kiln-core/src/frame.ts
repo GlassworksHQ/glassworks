@@ -4,7 +4,8 @@
 import type { PanelShell } from '@glassworks/adb';
 import type { AppId } from '@glassworks/app-adb';
 import type { AskKind } from './flow';
-import type { Recipe, StepCredits } from './recipe';
+import type { Devices } from './flow';
+import type { LoaderDevice, Recipe, StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
 
 /** Done's Silent updates block for one state: a word in the grants list's colours (y on, n neutral, w attention), and one line. */
@@ -44,6 +45,8 @@ export interface FrameWords {
    * beside the drawing, to tick off. Without them, the drawing's chips alone.
    */
   recoverySteps?: string[];
+  /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
+  recoveryNote?: { title: string; body: string };
 }
 
 /** How long a frame's install usually takes (FrameWords `time`). `why`: where the times come from. */
@@ -64,7 +67,13 @@ export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' |
 
 /** The steps of the frame's real install only code can say, from its installer package (kiln.ts). */
 export interface FrameCode {
-  recipe: Recipe<string, unknown, AppResult>;
+  recipe: Recipe<string, unknown, AppResult, LoaderDevice>;
+  /**
+   * The frame's own USB, when its connect step isn't FEL and its install step isn't fastboot (installer.json `transport`
+   * `rockusb`): the loader device the Connect click opens, and the installer link the device comes back as. Without it,
+   * FEL and U-Boot's fastboot. `requestLoader` must call navigator.usb.requestDevice() before its first await.
+   */
+  usb?: FrameUsb;
   /** The app on the device. */
   appId: AppId;
   /** The recipe's setUp options from the person's settings. `confirm` asks the person; `onPhase` reports progress. */
@@ -79,12 +88,19 @@ export interface FrameCode {
   giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }>;
 }
 
+/** A frame's own USB for the wizard (FrameCode `usb`). */
+export interface FrameUsb {
+  requestLoader(): Promise<LoaderDevice>;
+  knownInstaller: Devices['knownFastboot'];
+  requestInstaller: Devices['requestFastboot'];
+}
+
 /**
  * ?demo=… and tests only: what only the frame knows of its simulated device (its installer's sim.ts), the recipe with
  * its hardware steps faked and what it logs. Never part of the frame Kiln installs; the demo path takes it beside it.
  */
 export interface FrameSim {
-  recipe: Recipe<string, unknown, AppResult>;
+  recipe: Recipe<string, unknown, AppResult, LoaderDevice>;
   /** getprop answers on a device whose software is current */
   props: Record<string, string>;
   /** the technical log of an install, for ?demo=install */
@@ -144,5 +160,6 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   if (o.recoverySteps !== undefined && (!Array.isArray(o.recoverySteps) || !o.recoverySteps.length || o.recoverySteps.some((x) => typeof x !== 'string' || !x))) {
     throw new Error('installer.json words.recoverySteps: one non-empty line per step');
   }
+  if (o.recoveryNote !== undefined) need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
   return o;
 }

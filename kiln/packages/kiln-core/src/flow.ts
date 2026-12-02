@@ -3,10 +3,9 @@
 // a click, so where the panel re-enumerates (U-Boot's fastboot, then Android's adb) the flow asks the
 // UI for a click unless permission was given before.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
-import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStore } from './backup';
-import type { BackupPlan, PatchContext, Recipe } from './recipe';
+import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 
 export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
@@ -35,9 +34,9 @@ export interface FlowUi {
 
 /** Where USB devices come from: WebUSB in the browser, simulations in the tests. */
 export interface Devices {
-  /** Already-permitted fastboot device, or undefined (no prompt). */
-  knownFastboot(): Promise<Fastboot | undefined>;
-  requestFastboot(): Promise<Fastboot>;
+  /** Already-permitted fastboot device (or the frame's own installer link), or undefined (no prompt). */
+  knownFastboot(): Promise<InstallerLink | undefined>;
+  requestFastboot(): Promise<InstallerLink>;
   knownAdb(key: AdbKey): Promise<PanelShell | undefined>;
   requestAdb(key: AdbKey): Promise<PanelShell>;
 }
@@ -68,26 +67,50 @@ export function fmtSize(n: number): string {
 const short = (sha: string) => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
-export class InstallFlow<A extends string, O, R> {
+export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   private readonly sleep: (ms: number) => Promise<void>;
 
-  constructor(private readonly recipe: Recipe<A, O, R>, private readonly d: FlowDeps<A>, private readonly ui: FlowUi) {
+  constructor(private readonly recipe: Recipe<A, O, R, D>, private readonly d: FlowDeps<A>, private readonly ui: FlowUi) {
     this.sleep = d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
   private log(s: string) { this.ui.log(`${stamp()} ${s}`); }
 
-  /** Steps 1-2: FEL (already opened by the Connect click) to our U-Boot in RAM. Nothing is written. */
-  async bootFromFel(fel: FelDevice): Promise<void> {
+  /**
+   * Steps 1-2: FEL (already opened by the Connect click) to our U-Boot in RAM; nothing is written. Or the frame's own
+   * loader device, whose boot may write (`fel.writes`): then its progress counts as a write, and says what it writes.
+   * When `opts.forUndo` is true, install-only assets (`fel.installAssets`, `fel.brandingAssets`) are skipped so undo
+   * never fails on downloads it does not use.
+   */
+  async bootFromFel(fel: D, opts?: { forUndo?: boolean }): Promise<void> {
     fel.log = (l) => this.log(l);
-    const p = (overall: number, title: string, sub: string, phasePct = 0) =>
-      this.ui.progress({ overall, phase: 'boot', phasePct, title, sub });
+    const writes = this.recipe.fel.writes;
+    const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
+      this.ui.progress({ overall, phase, phasePct, title, sub });
     p(0.005, 'Checking the panel', 'Reading its chip over USB');
     this.log(await this.recipe.fel.checkChip(fel));
     const loader = await Promise.all(this.recipe.fel.loader.map((n) => this.d.asset(n)));
-    p(0.01, 'Starting the installer on the panel', 'Loading it into memory · nothing is written');
-    await this.recipe.fel.boot(fel, loader, (x) => p(0.01 + 0.04 * x, 'Starting the installer on the panel', 'Loading it into memory · nothing is written', x));
-    this.log('U-Boot started from RAM; waiting for its fastboot');
+    if (!opts?.forUndo) {
+      if (this.recipe.fel.installAssets?.length) {
+        await Promise.all(this.recipe.fel.installAssets.map((n) => this.d.asset(n)));
+      }
+      if (this.recipe.fel.optionalInstallAssets?.length) {
+        for (const n of this.recipe.fel.optionalInstallAssets) {
+          if (await this.d.hasAsset(n)) await this.d.asset(n);
+        }
+      }
+      if ((this.d.branding ?? true) && this.recipe.fel.brandingAssets?.length) {
+        for (const n of this.recipe.fel.brandingAssets) {
+          if (await this.d.hasAsset(n)) await this.d.asset(n);
+        }
+      }
+    }
+    const title = writes?.title ?? 'Starting the installer on the panel';
+    const sub = writes?.sub ?? 'Loading it into memory · nothing is written';
+    p(0.01, title, sub);
+    // a writing boot reports its progress as a write (`flash`): from its first byte, a failure may have changed the panel
+    await this.recipe.fel.boot(fel, loader, (x) => p(0.01 + 0.04 * x, title, sub, x, writes ? 'flash' : 'boot'));
+    this.log(writes ? 'installer started; waiting for it to reconnect' : 'U-Boot started from RAM; waiting for its fastboot');
   }
 
   /**
@@ -114,120 +137,144 @@ export class InstallFlow<A extends string, O, R> {
   }
 
   /** Waits for our U-Boot's fastboot; asks for a click if this browser has not been allowed yet. */
-  async connectFastboot(): Promise<Fastboot> {
+  async connectFastboot(): Promise<InstallerLink> {
     this.ui.progress({ overall: 0.05, phase: 'boot', phasePct: 1, title: 'Waiting for the panel to reconnect',
       sub: 'It restarts in installer mode · about 10 seconds' });
-    return this.findOrAsk('fastboot', () => this.d.devices.knownFastboot(), () => this.d.devices.requestFastboot(), 4000);
+    const askAfterMs = this.recipe.fel.reconnectAskAfterMs ?? 4000;
+    return this.findOrAsk('fastboot', () => this.d.devices.knownFastboot(), () => this.d.devices.requestFastboot(), askAfterMs);
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */
-  async install(fb: Fastboot): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
+  async install(fb: InstallerLink): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
     checkBackupPlan(this.recipe.backup);
     fb.log = (l) => this.log(l);
-    // started now, so it downloads while the backup reads; awaited before the first write
-    const ahead = this.d.fetchAhead?.();
-    ahead?.catch(() => {});
-    // 3: layout
-    this.log(await this.recipe.checkLayout(fb));
+    let wroteMain = false;
+    try {
+      // started now, so it downloads while the backup reads; awaited before the first write
+      const ahead = this.d.fetchAhead?.();
+      ahead?.catch(() => {});
+      // 3: layout
+      this.log(await this.recipe.checkLayout(fb));
 
-    // 4: back up (boot read twice and compared)
-    const parts = this.recipe.backup.parts;
-    const sizes = new Map<string, number>();
-    for (const part of parts) {
-      sizes.set(part, await fb.partitionSize(part));
-      this.ui.partition(part, 'pend', { size: sizes.get(part) });
-    }
-    const bootSize = sizes.get('boot')!;
-    const total = [...sizes.values()].reduce((a, b) => a + b, 0) + bootSize;
-    let doneBytes = 0;
-    const backupProgress = (sub: string, n: number) => {
-      const x = (doneBytes + n) / total;
-      this.ui.progress({ overall: 0.05 + 0.5 * x, phase: 'backup', phasePct: x, title: `Backing up your panel`, sub, bars: { backup: x } });
-    };
-    const files: BackupFile[] = [];
-    for (const [i, part] of parts.entries()) {
-      const size = sizes.get(part)!;
-      const label = `Saving ${part} · ${i + 1} of ${parts.length}`;
-      this.ui.partition(part, 'cur', { size, pct: 0 });
-      const data = await fb.readPartition(part, (n, t) => { backupProgress(label, n); this.ui.partition(part, 'cur', { size, pct: n / t }); });
-      doneBytes += size;
-      const f = await backupFile(part, data);
-      files.push(f);
-      this.ui.partition(part, 'done', { size, sha256: short(f.sha256) });
-      this.log(`${part} saved, ${fmtSize(size)}`);
-    }
-    const boot = files.find((f) => f.part === 'boot')!;
-    const again = await fb.readPartition('boot', (n) => backupProgress('Reading boot a second time to be sure', n));
-    doneBytes += bootSize;
-    if ((await backupFile('boot', again)).sha256 !== boot.sha256) throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
-    this.log('boot read twice, hashes match');
-    const bootWasPatched = await this.recipe.backup.isPatched(boot.data);
-    const meta: BackupMeta = {
-      id: backupId(this.recipe.backup.idPrefix), created: new Date().toISOString(), bootWasPatched,
-      files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
-    };
-    await this.d.backups.save(meta, files);
-    this.log(`backup ${meta.id} stored in this browser`);
-    if (bootWasPatched) {
-      const orig = await this.d.backups.original();
-      this.log(orig
-        ? `NOTE: boot was already patched; your original software is backup ${orig.id}`
-        : 'NOTE: boot was already patched, so this backup is not the original software. Keep the one from your first install.');
-    }
+      // 4: back up (boot read twice and compared)
+      const parts = this.recipe.backup.parts;
+      const sizes = new Map<string, number>();
+      for (const part of parts) {
+        sizes.set(part, await fb.partitionSize(part));
+        this.ui.partition(part, 'pend', { size: sizes.get(part) });
+      }
+      const bootSize = sizes.get('boot')!;
+      const total = [...sizes.values()].reduce((a, b) => a + b, 0) + bootSize;
+      let doneBytes = 0;
+      const backupProgress = (sub: string, n: number) => {
+        const x = (doneBytes + n) / total;
+        this.ui.progress({ overall: 0.05 + 0.5 * x, phase: 'backup', phasePct: x, title: `Backing up your panel`, sub, bars: { backup: x } });
+      };
+      const files: BackupFile[] = [];
+      for (const [i, part] of parts.entries()) {
+        const size = sizes.get(part)!;
+        const label = `Saving ${part} · ${i + 1} of ${parts.length}`;
+        this.ui.partition(part, 'cur', { size, pct: 0 });
+        const data = await fb.readPartition(part, (n, t) => { backupProgress(label, n); this.ui.partition(part, 'cur', { size, pct: n / t }); });
+        doneBytes += size;
+        const f = await backupFile(part, data);
+        files.push(f);
+        this.ui.partition(part, 'done', { size, sha256: short(f.sha256) });
+        this.log(`${part} saved, ${fmtSize(size)}`);
+      }
+      const boot = files.find((f) => f.part === 'boot')!;
+      const again = await fb.readPartition('boot', (n) => backupProgress('Reading boot a second time to be sure', n));
+      doneBytes += bootSize;
+      if ((await backupFile('boot', again)).sha256 !== boot.sha256) throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
+      this.log('boot read twice, hashes match');
+      const bootWasPatched = await this.recipe.backup.isPatched(boot.data);
+      const meta: BackupMeta = {
+        id: backupId(this.recipe.backup.idPrefix), created: new Date().toISOString(), bootWasPatched,
+        files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+      };
+      await this.d.backups.save(meta, files);
+      this.log(`backup ${meta.id} stored in this browser`);
+      if (bootWasPatched) {
+        const orig = await this.d.backups.original();
+        this.log(orig
+          ? `NOTE: boot was already patched; your original software is backup ${orig.id}`
+          : 'NOTE: boot was already patched, so this backup is not the original software. Keep the one from your first install.');
+      }
 
-    // 5: patch
-    const ph = (phase: Phase, overall: number, phasePct: number, title: string, sub: string) =>
-      this.ui.progress({ overall, phase, phasePct, title, sub, bars: { backup: 1, patch: phase === 'patch' ? phasePct : 1 } });
-    ph('patch', 0.56, 0, 'Preparing the new software', this.recipe.patching);
-    const ctx: PatchContext<A> = {
-      backup: new Map(files.map((f) => [f.part, f.data])),
-      asset: (n) => this.d.asset(n),
-      adbPublicKey: this.d.key.publicKey,
-      branding: this.d.branding ?? true,
-      log: (l) => this.log(l),
-    };
-    const image = await this.recipe.patchBoot(ctx);
-    const patchedSha = (await backupFile('boot', image)).sha256;
-    // The same boot back is fine on a re-run (already patched), never on a stock boot.
-    if (patchedSha === boot.sha256 && !bootWasPatched) throw new Error('the patch left boot unchanged, so there is nothing to install. Nothing was written.');
-    this.log(`patched boot ${short(patchedSha)} (from ${short(boot.sha256)})`);
-    ph('patch', 0.6, 1, 'Preparing the new software', 'Done');
+      // 5: patch
+      const ph = (phase: Phase, overall: number, phasePct: number, title: string, sub: string) =>
+        this.ui.progress({ overall, phase, phasePct, title, sub, bars: { backup: 1, patch: phase === 'patch' ? phasePct : 1 } });
+      ph('patch', 0.56, 0, 'Preparing the new software', this.recipe.patching);
+      const ctx: PatchContext<A> = {
+        backup: new Map(files.map((f) => [f.part, f.data])),
+        asset: (n) => this.d.asset(n),
+        hasAsset: (n) => this.d.hasAsset(n),
+        adbPublicKey: this.d.key.publicKey,
+        branding: this.d.branding ?? true,
+        log: (l) => this.log(l),
+      };
+      const image = await this.recipe.patchBoot(ctx);
+      const patchedSha = (await backupFile('boot', image)).sha256;
+      // The same boot back is fine on a re-run (already patched), never on a stock boot.
+      if (patchedSha === boot.sha256 && !bootWasPatched) throw new Error('the patch left boot unchanged, so there is nothing to install. Nothing was written.');
+      this.log(`patched boot ${short(patchedSha)} (from ${short(boot.sha256)})`);
+      ph('patch', 0.6, 1, 'Preparing the new software', 'Done');
 
-    if (ahead) {
-      ph('patch', 0.6, 1, 'Preparing the new software', 'Downloading the app');
-      await ahead;
-      this.log('app downloaded and checked');
-    }
+      if (ahead) {
+        ph('patch', 0.6, 1, 'Preparing the new software', 'Downloading the app');
+        await ahead;
+        this.log('app downloaded and checked');
+      }
 
-    // 6-7: the frame's other writes; 8: boot last, so a failure before it leaves the panel booting
-    const before = await this.recipe.writesBeforeBoot(ctx);
-    if (before.some((s) => s.part === 'boot')) throw new Error('this recipe writes boot before the last step; boot is written once, last. Nothing was written.');
-    const unbacked = before.find((s) => !this.recipe.backup.parts.includes(s.part) || !this.recipe.backup.restore.includes(s.part));
-    if (unbacked) throw new Error(`this recipe writes ${unbacked.part} without backing it up and restoring it on undo. Nothing was written.`);
-    const steps = [...before, { part: 'boot', data: image, what: 'Writing the new software' }];
+      // 6-7: the frame's other writes; 8: boot, so a failure before it leaves the panel booting; then what a writing
+      // connect step changed, put back (writesAfterBoot). All checked before the first write.
+      const before = await this.recipe.writesBeforeBoot(ctx);
+      const after: FlashStep[] = (await this.recipe.writesAfterBoot?.(ctx)) ?? [];
+      if (before.some((s) => s.part === 'boot')) throw new Error('this recipe writes boot before the last step; boot is written once, last. Nothing was written.');
+      if (after.some((s) => s.part === 'boot')) throw new Error('this recipe writes boot again after boot; boot is written once. Nothing was written.');
+      const unbacked = [...before, ...after].find((s) => !this.recipe.backup.parts.includes(s.part) || !this.recipe.backup.restore.includes(s.part));
+      if (unbacked) throw new Error(`this recipe writes ${unbacked.part} without backing it up and restoring it on undo. Nothing was written.`);
+      const steps = [...before, { part: 'boot', data: image, what: 'Writing the new software' }, ...after];
 
-    const flashTotal = steps.reduce((n, s) => n + s.data.length, 0);
-    let flashed = 0;
-    for (const s of steps) {
-      await fb.flashVerified(s.part, s.data, (phase, d, t) => {
-        const write = (flashed + (phase === 'write' ? d : t)) / flashTotal;
-        const verify = (flashed + (phase === 'verify' ? d : 0)) / flashTotal;
-        this.ui.progress({
-          overall: 0.6 + 0.37 * (write + verify) / 2,
-          phase: phase === 'write' ? 'flash' : 'verify',
-          phasePct: phase === 'write' ? write : verify,
-          title: s.what,
-          sub: phase === 'write' ? `Writing ${s.part}` : `Reading ${s.part} back to check it`,
-          bars: { backup: 1, patch: 1, flash: write, verify },
+      const flashTotal = steps.reduce((n, s) => n + s.data.length, 0);
+      let flashed = 0;
+      wroteMain = true;
+      for (const s of steps) {
+        await fb.flashVerified(s.part, s.data, (phase, d, t) => {
+          const frac = t > 0 ? Math.min(1, d / t) : 1;
+          const write = (flashed + (phase === 'write' ? frac * s.data.length : s.data.length)) / flashTotal;
+          const verify = (flashed + (phase === 'verify' ? frac * s.data.length : 0)) / flashTotal;
+          this.ui.progress({
+            overall: 0.6 + 0.37 * (write + verify) / 2,
+            phase: phase === 'write' ? 'flash' : 'verify',
+            phasePct: phase === 'write' ? write : verify,
+            title: s.what,
+            sub: phase === 'write' ? `Writing ${s.part}` : `Reading ${s.part} back to check it`,
+            bars: { backup: 1, patch: 1, flash: write, verify },
+          });
         });
-      });
-      flashed += s.data.length;
-      this.log(`${s.part} flashed and verified`);
+        flashed += s.data.length;
+        this.log(`${s.part} flashed and verified`);
+      }
+      ph('verify', 0.98, 1, 'Restarting the panel', 'First start takes a minute or two');
+      await fb.reboot();
+      this.log('rebooting into Android');
+      return { meta, files, bootSha256: patchedSha };
+    } catch (err) {
+      if (!wroteMain && this.recipe.restoreLoader) {
+        this.log('install stopped before writing boot; restoring the original loader');
+        try {
+          await this.recipe.restoreLoader(fb, (l) => this.log(l));
+        } catch (restoreErr) {
+          const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+          this.log(`could not restore the original loader automatically: ${why}`);
+          const base = (err instanceof Error ? err.message : String(err))
+            .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
+          throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
+        }
+      }
+      throw err;
     }
-    ph('verify', 0.98, 1, 'Restarting the panel', 'First start takes a minute or two');
-    await fb.reboot();
-    this.log('rebooting into Android');
-    return { meta, files, bootSha256: patchedSha };
   }
 
   /** Step 9: the patched Android authorizes this browser's key on first boot. */
@@ -272,9 +319,27 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
 }
 
 /** fel-install.sh --undo: the plan's restore partitions back from a backup, each verified. */
-export async function restoreFromBackup(plan: BackupPlan, fb: Fastboot, files: Map<string, Uint8Array>, log: (s: string) => void,
-  onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void): Promise<void> {
-  await checkRestorable(plan, files);
+export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
+  onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>): Promise<void> {
+  try {
+    await checkRestorable(plan, files);
+    await plan.checkUndo?.(fb, files);
+  } catch (err) {
+    if (restoreLoader) {
+      log('undo refused before writing boot; restoring the original loader');
+      try {
+        await restoreLoader(fb, log);
+      } catch (restoreErr) {
+        const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+        log(`could not restore the original loader automatically: ${why}`);
+        const base = (err instanceof Error ? err.message : String(err))
+          .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
+        throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
+      }
+    }
+    throw err;
+  }
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
     log(`${part} restored and verified`);

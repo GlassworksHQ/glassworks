@@ -83,6 +83,24 @@ describe('wizard state', () => {
     expect(marks().slice(-2)).toEqual(['✓ Write the new software and check every write', '● Restart the panel']);
   });
 
+  it('keeps a writing loader connect step (overall <= 0.05, phase flash) on the loader row without bouncing', () => {
+    const undo = run(initial('undo'), { type: 'start', flow: 'undo', now: 0 }, progress(0.03, 'flash'));
+    expect(undo.touched).toBe(true);
+    expect(firingSteps(undo, 'Wall Display XL').map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`)).toEqual([
+      '✓ Find your Wall Display XL',
+      '● Start the installer in its memory',
+      '· Put your original software back and check it',
+      '· Restart the panel',
+    ]);
+    const install = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.03, 'flash'));
+    expect(install.touched).toBe(true);
+    expect(firingSteps(install, 'Wall Display XL').slice(0, 3).map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`)).toEqual([
+      '✓ Find your Wall Display XL',
+      '● Start the installer in its memory',
+      '· Back up your original software and check the copy',
+    ]);
+  });
+
   it('estimates the time left only once there is enough to go on', () => {
     const s = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.5, 'backup'));
     expect(eta(s, 10_000)).toBe('50%');

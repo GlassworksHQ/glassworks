@@ -45,7 +45,7 @@ All of it at the frame level, in `frames/<id>/`. A new frame needs no change und
 | Touch: can the person tap the device's screen during the install? | `design/installer.json` `touch` | `true` / `false` |
 | Its flows, and each flow's steps in order | `installer.json` `flows.<flow>.steps` | S1: connect, install, first-boot, app |
 | Which of the engine's flows runs each flow | flow `engine`: `image` (whole images over fastboot), `app` (the app alone over adb), `in-place` (the device's own software changed in place) | Mirror: `fastboot` is `image`, `stock` is `in-place`, `app` is `app` |
-| Each step's transport | step `transport`: `fel`, `fastboot`, `adb`, `usb`, `agent`, `none` | Mirror install: `fastboot`; its in-place `receive`: `agent` |
+| Each step's transport | step `transport`: `fel`, `fastboot`, `adb`, `usb`, `agent`, `rockusb`, `none` | Mirror install: `fastboot`; its in-place `receive`: `agent`; the Wall Display XL: `rockusb` |
 | How the engine enters that transport | step `enter`: `button` (with `reachable`), `loader`, `boot` (with the key the image trusts), `usb-debugging`, `adb-reboot-bootloader` | Mirror fastboot: a button inside the case today; `adb-reboot-bootloader` in phase 2 |
 | What the person gives | step `inputs` | Mirror: APK, Home Assistant, Wi-Fi |
 | What the step checks before it writes | step `checks` | S1: chip, layout, boot read twice |
@@ -66,6 +66,24 @@ agent's HTTP port and path, and its Bluetooth GATT service and characteristics):
 copy first, then the local network, then Bluetooth, and a file the person downloads from the agent's
 own page at any time. The step is read-only. Kiln checks the bundle (SHA-256, serial, the run's
 signature) and then the frame's code does, before it is kept.
+
+**The `rockusb` transport.** A Rockchip frame's install reaches the device through its RockUSB Loader instead of
+FEL and fastboot, on the same wizard and with the same contract. The frame's code declares its USB
+(`FrameCode.usb`: the loader the Connect click opens, and the installer link the device comes back as) with
+kiln-core's frame-neutral RockUSB link (`rockusb.ts`, over `@glassworks/rockusb`) and its own layout
+(`RockUsbLayout`: chip ids, the partitions it insists on, its two-copy loader partition, where the vendor read
+wall starts, the partitions it may write). Two rules hold for every such frame:
+
+- **A connect step that writes says so.** When the loader must go on flash to start (unlike FEL's RAM boot), the
+  recipe's `fel.writes` gives the words the screen shows instead of "nothing is written", and its progress counts
+  as a write. It may write only Copy A of the loader, only after reading the GPT and both copies, and only while
+  Copy B (never written) holds the stock loader, so a run that stops anywhere can take the stock loader back.
+- **What the connect step changed goes back before the restart.** `writesAfterBoot` writes it from the backup after
+  boot, each part in `backup.parts` and `backup.restore`, and the link refuses any Copy A that isn't Copy B's bytes.
+  Undo restores the same parts in the same order.
+
+The installer link writes a partition whole and reads all of it back, and its first check on opening is that the
+read wall is gone: a backup taken through a capped read would hold the fill, not the device's software.
 
 **`wayBack: restore-blocks`.** For an in-place flow, `{ "how": "restore-blocks", "restore": "<file>" }`
 names the restore image its `in-place` step makes. Before the first write of what `in-place` built,

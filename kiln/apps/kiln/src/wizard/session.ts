@@ -3,11 +3,9 @@
 // All hardware work is here; screens only read the store and call these methods. Port of kiln/src/app/ui.ts without
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
-import type { Fastboot } from '@glassworks/fastboot';
-import type { FelDevice } from '@glassworks/fel';
 import {
   BackupRefused, InstallFlow, backupZip, checkRestorable, readBackupZip, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type Devices, type Recipe,
+  type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame } from '@glassworks/kiln-core';
 import { standardOf } from '../standard/frame';
@@ -17,11 +15,11 @@ import { firstStart, initial, type Flow, type WizardState } from './state';
 export { Store } from '../standard/session';
 
 export interface SessionDeps {
-  recipe: Recipe<string, unknown, AppResult>;
+  recipe: Recipe<string, unknown, AppResult, LoaderDevice>;
   frame: KilnFrame;
   devices: Devices;
-  /** Must call navigator.usb.requestDevice() before its first await. */
-  requestFel(): Promise<FelDevice>;
+  /** The Connect click's device: FEL, or the frame's own loader (FrameCode `usb`). Must call navigator.usb.requestDevice() before its first await. */
+  requestFel(): Promise<LoaderDevice>;
   asset(name: string, onProgress?: (done: number, total: number) => void): Promise<Uint8Array>;
   hasAsset(name: string): Promise<boolean>;
   /** The app from its release, fetched during the backup and checked before the first write (kiln-core FlowDeps). */
@@ -41,7 +39,7 @@ export interface SessionDeps {
 const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
 
 export class Session extends StandardSession {
-  private flow?: InstallFlow<string, unknown, AppResult>;
+  private flow?: InstallFlow<string, unknown, AppResult, LoaderDevice>;
   private result?: { meta: BackupMeta; files: BackupFile[] };
   private undoFiles?: Map<string, Uint8Array>;
   /** The backup in this browser, when Undo uses it: Undo offers it as a download. */
@@ -52,7 +50,7 @@ export class Session extends StandardSession {
   }
 
   private getFlow(key: AdbKey) {
-    this.flow ??= new InstallFlow<string, unknown, AppResult>(this.d.recipe, {
+    this.flow ??= new InstallFlow<string, unknown, AppResult, LoaderDevice>(this.d.recipe, {
       asset: (n, p) => this.d.asset(n, p),
       hasAsset: (n) => this.d.hasAsset(n),
       fetchAhead: this.d.fetchAhead,
@@ -80,8 +78,8 @@ export class Session extends StandardSession {
     return this.afterFel(picked);
   }
 
-  private async afterFel(picked: Promise<FelDevice>) {
-    let fel: FelDevice;
+  private async afterFel(picked: Promise<LoaderDevice>) {
+    let fel: LoaderDevice;
     try {
       fel = await picked;
     } catch (e) {
@@ -93,7 +91,7 @@ export class Session extends StandardSession {
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
-      await flow.bootFromFel(fel);
+      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
       this.result = await flow.install(fb);
@@ -113,7 +111,7 @@ export class Session extends StandardSession {
     }
   }
 
-  private async restore(fb: Fastboot) {
+  private async restore(fb: InstallerLink) {
     const files = this.undoFiles!;
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
     const total = parts.reduce((n, p) => n + files.get(p)!.length, 0);
@@ -127,7 +125,7 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: 'Putting the original software back',
         sub: phase === 'write' ? `Writing ${part}` : `Reading ${part} back to check it`, bars: { flash: write, verify },
       });
-    });
+    }, this.d.recipe.restoreLoader);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: 'Restarting the panel', sub: '' });
     this.result = undefined;
     this.dispatch({

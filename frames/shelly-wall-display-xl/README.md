@@ -26,9 +26,9 @@
 
 **Status: under development.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a
 **full frame** for Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in
-[`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)). There is no Kiln installer
-yet; an ARM64 Magisk boot patch and the generic Glassworks Android app have booted on a panel, while the
-XL-specific app, relay pane, and root agent are next.
+[`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)). Its Glassworks app, root side,
+and branding overlays have run on a real panel; its browser Kiln installer is written and tested on a simulated
+panel and still needs an end-to-end browser run on a real unit before going public.
 
 ## Status
 
@@ -46,11 +46,21 @@ What works today is the way in, and what we know about the hardware:
   no dm-verity, no file-based encryption, and a `vbmeta` image that already disables verification
   ([hardware-interfaces.md](research/hardware-interfaces.md)).
 
-The XL app (`dev.glassworks.shelly_xl`, in [`android/`](android)), its [relay pane](#relay-pane), on-board
-CHT8305 temperature and humidity sensors, radar presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`),
-bezel LEDs (`gpio147`–`150`), latching relay (`relay1`), and the root side ([`tools/root/`](tools/root)) with
-both Android 11 RRO branding overlays have all been verified on a real panel. What is not done: the Kiln
-browser run and wired wall-switch (`event5`) key polarity.
+- **The Glassworks app, hardware interfaces, and root side are verified on the panel.** The XL app
+  (`dev.glassworks.shelly_xl`, in [`android/`](android)), its [relay pane](#relay-pane), on-board CHT8305
+  temperature and humidity sensors, radar presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`),
+  bezel LEDs (`gpio147`–`150`), latching relay (`relay1`), and the root side ([`tools/root/`](tools/root)) with
+  both Android 11 RRO branding overlays (`Glassworks` hotspot name and boot strings) have all been verified on a
+  real panel with the early RSCE splash and 1280 × 800 boot animation.
+- **A Kiln installer, tested on a simulated panel.** [`installer/`](installer) holds the recipe: Kiln reads
+  the partition table and both copies of the boot loader before it writes anything, writes a temporary loader
+  to the first copy only, backs up the whole boot and recovery partitions, patches boot with ARM64 Magisk,
+  writes it and reads every byte back, then puts the stock loader back and checks both copies. Undo runs the
+  same way in reverse. Kiln's page for the panel isn't public until this has run end to end in a browser on a
+  real panel.
+
+What is still to confirm on a real panel: an end-to-end browser Kiln run (once assets are staged) and which
+wired wall-switch (`event5`) key means closed.
 
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.

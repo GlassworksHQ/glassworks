@@ -58,6 +58,7 @@
     }
   },
   "render": "render.webp",
+  "recovery": "recovery.json",
   "display": {
     "width": 1280,
     "height": 800

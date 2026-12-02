@@ -16,6 +16,7 @@ import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
 import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
+import shellyXlInstaller from '../../../frames/shelly-wall-display-xl/design/installer.json';
 import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render.webp';
 
 export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl] as FrameDesign[];
@@ -49,8 +50,11 @@ export const MEASURED: ReadonlySet<string> = new Set([s1Plus.id, pixelTablet.id,
 /** A frame's release line: its tags (`{version}` is the version) and the files a tag may serve (`{abi}`: one per frame.json `abis`). */
 export interface Release { line: string; tag: string; assets: string[] }
 
-/** How a flow step reaches the device. `agent`: the frame's own agent on the running device (an in-place install's bundle). */
-export const FLOW_TRANSPORTS = ['fel', 'fastboot', 'adb', 'usb', 'agent', 'none'] as const;
+/**
+ * How a flow step reaches the device. `agent`: the frame's own agent on the running device (an in-place install's
+ * bundle). `rockusb`: a Rockchip device's RockUSB Loader, through the frame's own USB (kiln-core `FrameUsb`, rockusb.ts).
+ */
+export const FLOW_TRANSPORTS = ['fel', 'fastboot', 'adb', 'usb', 'agent', 'rockusb', 'none'] as const;
 export type FlowTransport = (typeof FLOW_TRANSPORTS)[number];
 
 /** Which of the engine's flows runs a flow: whole images, the app alone, or the stock software changed in place. */
@@ -120,10 +124,11 @@ export const INSTALLERS: Record<string, Installer> = {
   [s1Plus.id]: installer(s1PlusInstaller),
   [mirror.id]: installer(mirrorInstaller),
   [genericAndroid.id]: installer(genericAndroidInstaller),
+  [shellyXl.id]: installer(shellyXlInstaller),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, genericAndroid.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, genericAndroid.id, shellyXl.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));

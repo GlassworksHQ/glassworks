@@ -33,8 +33,8 @@ describe.each(WITH_A_PAGE)('%s', (id) => {
     }
   });
 
-  it('each step names a transport the engine knows (fel, fastboot, adb, usb, the device\'s own agent, or none)', () => {
-    expect([...FLOW_TRANSPORTS]).toEqual(['fel', 'fastboot', 'adb', 'usb', 'agent', 'none']);
+  it('each step names a transport the engine knows (fel, fastboot, adb, usb, the device\'s own agent, a RockUSB Loader, or none)', () => {
+    expect([...FLOW_TRANSPORTS]).toEqual(['fel', 'fastboot', 'adb', 'usb', 'agent', 'rockusb', 'none']);
     for (const [flow, f] of Object.entries(data.flows)) {
       for (const s of f.steps) expect(FLOW_TRANSPORTS as readonly string[], `${flow}/${s.id}`).toContain(s.transport);
     }
