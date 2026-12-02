@@ -100,6 +100,21 @@ class CalendarCardTest {
     }
 
     @Test
+    fun aMoreLinkTellsTheDeviceRunItsCssLine() {
+        // The device run weighs a "+N" in its CSS line box, as the web probe does: 11 px text on a 12 px line when the
+        // month is narrow, 16 px wide (CalendarCardView.moreLinkTop's lines). Its own layout line is the font's, so the
+        // link says the CSS one (CssLineHeight), and VitroDump cuts its 21 device px glyph box to it (RunBoxTest).
+        val dp = activity.resources.displayMetrics.density
+        for ((w, line) in listOf(700 to 16f, 500 to 12f, 324 to 12f)) {
+            val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""")
+            show(c, w = w)
+            val links = all(c).filter { it.tag == "more" && it.visibility == View.VISIBLE }
+            assertTrue("$w: ${texts(c)}", links.isNotEmpty())
+            for (l in links) assertEquals("$w", line * dp, (l as dev.glassworks.engine.vitro.ui.CssLineHeight).cssLineHeightPx, 0.001f)
+        }
+    }
+
+    @Test
     fun theListShowsSevenDaysFromTodayByDay() {
         val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"], "initial_view": "listWeek"}""")
         show(c)

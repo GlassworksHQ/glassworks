@@ -211,9 +211,12 @@ object ParityGates {
 
     /**
      * One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px), and its
-     * text [color] (ARGB) when the dump gives one ([inkProfile]).
+     * text [color] (ARGB) when the dump gives one ([inkProfile]). [weighBox] is where its weight and width are read when
+     * that isn't [box]: Vitro's one-line run on a line well under its glyphs (a clock's digits) is weighed in its line
+     * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
+     * (VitroDump, RunBox).
      */
-    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int, val color: Int? = null)
+    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int, val color: Int? = null, val weighBox: IntArray? = null)
 
     /**
      * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run
