@@ -580,6 +580,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private val headerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tableHeader }
         private val headerPath = android.graphics.Path()
 
+        /** [headerPath]'s corner radii: the top two on the border's inner radius, the bottom two square. Filled in [onDraw]. */
+        private val headerRadii = FloatArray(8)
+
         /** [onLayout]'s one set of font metrics, filled again for each day number ([moreLinkTop]) instead of one per number. */
         private val metrics = Paint.FontMetrics()
         private val start = range(if (cols == 1) DAY else MONTH, anchor, tz).first
@@ -1084,8 +1087,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val fb = headerBottom.roundToInt().toFloat()
             if (fb > px && fr > fl) {
                 val r = (4f * dp - px).coerceAtLeast(0f)
+                headerRadii.fill(r, 0, 4)
                 headerPath.rewind()
-                headerPath.addRoundRect(fl, px, fr, fb, floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f), android.graphics.Path.Direction.CW)
+                headerPath.addRoundRect(fl, px, fr, fb, headerRadii, android.graphics.Path.Direction.CW)
                 canvas.drawPath(headerPath, headerFill)
             }
             // The header's bottom line, each week's, then the lines between days.

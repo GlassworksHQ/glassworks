@@ -6766,7 +6766,7 @@ over the whole row, though, and the names' boxes, whose background is now the fi
 | What | Where | Test |
 |---|---|---|
 | The "+N" runs weighed in their glyph box: the line-box cut also asks the font size (already in this branch, f7e974fae) | `RunBox.cut`, `VitroDump.run` | `RunBoxTest`: this run's own boxes, 663 + 18 and 2367 + 18 without the font size, 661 + 21 and 2365 + 21 with it |
-| The weekday row filled with `--table-header-background-color` over the card, inside the border, under the names and lines, its top corners on the inner radius | `CalendarCard.tableHeader`, `MonthGrid.onDraw` | `CalendarGeckoGeometryTest.theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs`: the row 39.6 ± 1 and 28 under it; its line and a day line hold one divider line's ink over the fill (22.6, so 62 on one row) and the day line 24 over the card (52). Robolectric's canvas spreads a line at a fractional y over two rows where the device draws one, so the test sums them |
+| The weekday row filled with `--table-header-background-color` over the card, inside the border, under the names and lines, its top corners on the inner radius | `CalendarCard.tableHeader`, `MonthGrid.onDraw` | `CalendarGeckoGeometryTest.theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs`: the row 39.6 ± 1 and 28 under it; its line and a day line hold one divider line's ink over the fill (22.6, so 62 on one row) and the day line 24 over the card (52). Robolectric's canvas spreads a line at a fractional y over two rows where the device draws one, so the test sums them. `theLightWeekdayRowIsOpaqueF5F5F5WithRoundedTopCorners`: the light row is `#f5f5f5` itself and white under it, and the corner's first pixel inside the border stays the card's white |
 
 ### Result
 
@@ -6777,6 +6777,11 @@ No device run: this lane was barred from the emulator, so CI's next run on batch
   run). The merged lane's emulator run matched all 18 calendar cases at the four widths.
 - `s-calendar-title-living-room` at w498 and w672: the grid lane's clip and baselines (**read** from its run). w150 and
   w324 matched in this run, and they still depend on HA's scroll history.
-- The weekday row's fill: **untested on a device**. The Robolectric test pins the drawn pixels against HA's.
+- The weekday row's fill: **untested on a device**. The Robolectric test pins the drawn pixels against HA's, in the
+  dark theme and the light one (`#f5f5f5`, opaque, its top corners rounded).
+- `device-known.json`'s `w498/s-calendar-title-living-room` and `w672/s-calendar-title-living-room` ink entries (#1308)
+  were filed against a row with no fill. The fill changes the ink gate's pixels over the whole weekday row, so those
+  two entries may go stale: they stay as they are, and the next device run decides (`--prune-known` if it passes them
+  by a clear margin).
 - `device-known.json` still holds `w498/s-calendar-add_event_style-below: weight` (#1308), which the merged lane's prune
   kept. It needs a run that passes it by a clear margin (`--prune-known`) before it comes off; nothing here adds an entry.

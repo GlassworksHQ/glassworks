@@ -66,7 +66,7 @@ class CalendarGeckoGeometryTest {
     }
 
     /** The corpus's `calendar.family` events around 2026-11-12 10:08 in Chicago, the card [cssWidth] wide in its 564 px slot ([height]). */
-    private fun card(cssWidth: Int, title: String? = null, height: Int = 564): CalendarCardView {
+    private fun card(cssWidth: Int, title: String? = null, height: Int = 564, dark: Boolean = true): CalendarCardView {
         val now = java.time.ZonedDateTime.of(2026, 11, 12, 10, 8, 0, 0, java.time.ZoneId.of("America/Chicago")).toInstant().toEpochMilli()
         val events = JSONArray("""[
           {"summary": "Recycling pickup", "start": "2026-11-12", "end": "2026-11-13"},
@@ -83,7 +83,7 @@ class CalendarGeckoGeometryTest {
         store.putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", events)); {} },
@@ -250,6 +250,25 @@ class CalendarGeckoGeometryTest {
         check(line.isNotEmpty() && line.last() - line.first() < 2) { "the day line at $line" }
         assertEquals("the day line in the row", 22.6f, line.sumOf { (luma(it, 3) - 39.6f).toDouble() }.toFloat(), 2f)
         assertEquals("the day line under it", 24f, line.sumOf { (luma(it, headerBottom + 2) - 28f).toDouble() }.toFloat(), 2f)
+    }
+
+    @Test
+    fun theLightWeekdayRowIsOpaqueF5F5F5WithRoundedTopCorners() {
+        // In the light theme `--input-fill-color` is #f5f5f5, opaque, over the card's white: the row is that color itself,
+        // not a blend. Its top corners follow the box's inner radius (4 CSS px less the 1 px border: 5 device px).
+        val c = card(498, "Living Room", dark = false)
+        val g = grid(c)
+        val bmp = android.graphics.Bitmap.createBitmap(c.width, c.height, android.graphics.Bitmap.Config.ARGB_8888)
+        c.draw(android.graphics.Canvas(bmp))
+        val (gx, gy) = at(c, g)
+        fun px(x: Int, y: Int) = bmp.getPixel(gx + x, gy + y)
+        val headerBottom = (field(g, "shift") as Float + 1f + (field(g, "headerCss") as Float) * 1.5f).roundToInt()
+        for (y in 1 until headerBottom - 2) assertEquals("the row at $y", 0xFFF5F5F5.toInt(), px(10, y))
+        for (y in headerBottom until headerBottom + 3) assertEquals("under the row at $y", 0xFFFFFFFF.toInt(), px(10, y))
+        // The top-left corner: the first pixel inside the border is the card's white where a square fill would be #f5f5f5,
+        // and the row's first line is filled from the end of the radius on.
+        assertEquals("the rounded corner's first pixel", 0xFFFFFFFF.toInt(), px(1, 1))
+        assertEquals("the row's first line past the radius", 0xFFF5F5F5.toInt(), px(6, 1))
     }
 
     @Test
