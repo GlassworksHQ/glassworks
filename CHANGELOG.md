@@ -150,6 +150,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro underlines links as Home Assistant does.** With Vitro on, a link in an entities card or a Markdown card
   gets a crisp one-pixel underline that breaks around letters dipping below the line, such as "p" and "g", instead of
   a blurred line drawn straight through them.
+- **Vitro's card borders match Home Assistant's.** With Vitro on, the thin outline around every card, badge and
+  Mushroom chip was a shade darker than Home Assistant's in dark mode. It now takes your theme's divider color, or
+  the card border color your theme sets, and blends over the card the way Home Assistant draws it, in light and dark
+  mode.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the

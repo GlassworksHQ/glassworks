@@ -1225,7 +1225,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val strokePx = borderPx(theme.cardBorderWidthDp, ctx.dp)
         val hasSurface = Color.alpha(theme.cardBackgroundColor) > 0 || strokePx > 0
         if (hasSurface) {
-            background = GradientDrawable().apply {
+            background = HaCardDrawable().apply {
                 cornerRadius = theme.cardBorderRadiusDp * ctx.dp
                 setColor(theme.cardBackgroundColor)
                 if (strokePx > 0) setStroke(strokePx, theme.cardBorderColor)
@@ -1284,7 +1284,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val strokeColor = mod.borderColor ?: ctx.theme.cardBorderColor
         outlineClip = false
         background = if (strokePx > 0 && Color.alpha(strokeColor) > 0) {
-            GradientDrawable().apply {
+            HaCardDrawable().apply {
                 setColor(Color.TRANSPARENT)
                 setStroke(strokePx, strokeColor)
             }
@@ -1388,7 +1388,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                     // The layers lie on the card's resolved fill (a `background-color`, the shorthand's own color, or the
                     // theme's card color under a lone `background-image`).
                     CssBackgroundDrawable(CssBackground(layers.layers, fillColor), ctx.dp, radiusPx),
-                    GradientDrawable().apply {
+                    HaCardDrawable().apply {
                         cornerRadius = radiusPx
                         setColor(Color.TRANSPARENT)
                         if (strokePx > 0) setStroke(strokePx, strokeColor)
@@ -1396,7 +1396,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 ))
                 outlineClip = true
             } else {
-                background = (if (gradient != null) GradientDrawable(orientationFor(gradient.angleDeg), gradient.colors) else GradientDrawable()).apply {
+                background = (if (gradient != null) GradientDrawable(orientationFor(gradient.angleDeg), gradient.colors) else HaCardDrawable()).apply {
                     if (gradient == null) setColor(fillColor)
                     cornerRadius = radiusPx
                     if (strokePx > 0) setStroke(strokePx, strokeColor)
