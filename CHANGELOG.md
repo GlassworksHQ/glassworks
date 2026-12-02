@@ -117,6 +117,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
   the same buttons as Home Assistant. A Bubble Card name too long for its card also scrolls from the same place as in
   Home Assistant, so it's cut at the same letter.
+- **Vitro's thermostat and clock line up with Home Assistant's to the pixel.** With Vitro on, the thermometer next
+  to a thermostat's current temperature sits where Home Assistant draws it instead of a pixel up and to the left, and
+  the dot for the current temperature on the ring sits in the same spot. A clock's hours, minutes and AM/PM keep Home
+  Assistant's spacing, so a clock in a narrow column is centered exactly as it is there.
 - **Vitro text lines up with Home Assistant's in a few more places.** With Vitro on, a long weather condition in a
   narrow card ("Partly cloudy") runs past the card's edge instead of being cut a pixel inside it. A cut name's "…" no
   longer tucks under its last letter ("P…" in a glance card), a heading's badges fade out at their end

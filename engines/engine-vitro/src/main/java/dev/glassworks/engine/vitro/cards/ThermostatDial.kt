@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.KeyedText
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.NumberText
@@ -57,6 +58,29 @@ internal enum class DialSize {
             else -> LG
         }
     }
+}
+
+/**
+ * Where GeckoView draws an `ha-svg-icon` in a line of text, as in the dial's `.label.secondary`
+ * (`state-control-circular-slider-style`): `vertical-align: middle`, `position: relative; bottom: 5%`. On the device
+ * run, HA's thermometer sat on whole device px, Vitro's 0.7 px above it and 0.5 to 1 px left of it (#1314).
+ *  - `middle` centers the icon half the parent's x-height over its baseline, and GeckoView takes that x-height rounded
+ *    to a whole device px (`nsFontMetrics::XHeight`): 13 px for 16 px Roboto at 1.5x, where the face's is 12.68.
+ *  - `bottom: 5%` is a share of the containing block's height: the `.label` line (1.6 em, 38.4 px at 1.5x), not the
+ *    icon. It raises the icon 1.92 px, not 1.2.
+ *  - The inline `<svg>` is drawn at the nearest whole device px, across and down: the run's icons all sat on the
+ *    pixel grid, at `round` of where HA's layout puts them (212.2 → 212, 342.55 → 343, 376.28 → 376).
+ */
+internal object GeckoMiddleIcon {
+    /** Roboto's x-height over its em (OS/2 `sxHeight`, 1082 of 2048), which GeckoView's FreeType fonts read. */
+    const val ROBOTO_X_HEIGHT = 1082f / 2048f
+
+    /** The top of a [iconPx] icon on a [lineH] line whose text, [fontPx], sits on [baseline] (all device px), unsnapped. */
+    fun top(baseline: Float, fontPx: Float, iconPx: Float, lineH: Float): Float =
+        baseline - Math.round(ROBOTO_X_HEIGHT * fontPx) / 2f - iconPx / 2f - 0.05f * lineH
+
+    /** [v] at the device px GeckoView draws an inline `<svg>` at: the nearest, a half up. */
+    fun snap(v: Float): Float = Math.round(v).toFloat()
 }
 
 /** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
@@ -623,6 +647,14 @@ internal class ThermostatDialView(
 
     private fun angleOf(v: Double): Float = 135f + 270f * ((v - min) / (max - min)).toFloat().coerceIn(0f, 1f)
 
+    /**
+     * Where HA's dashes put [v] on the ring: [angleOf] less [DASH_SHIFT_DEG]. `_strokeDashArc` offsets each dash by
+     * `-(p·L − 0.5)`, so the current temperature's dot (a zero-length dash with round caps) and every colored arc
+     * start half a unit of the 320-unit dial before their value (an arc's dash is cut at the ring's start). The
+     * thumbs are circles rotated to the value, not dashes, and keep [angleOf].
+     */
+    private fun dashAngleOf(v: Double): Float = angleOf(v) - DASH_SHIFT_DEG
+
     /** HA's size class (`createStateControlCircularSliderController`), from the dial's width in CSS px. */
     private val sizeClass: DialSize get() = DialSize.of(minOf(width, height) / dp)
 
@@ -679,7 +711,7 @@ internal class ThermostatDialView(
         // The current temperature on the track (`.current`): the text color at half strength, under the arcs.
         if (cur != null && cur != 0.0) {
             fill.color = CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.5f)
-            pointAt(angleOf(cur))
+            pointAt(dashAngleOf(cur))
             canvas.drawCircle(pt[0], pt[1], 4f * u, fill)
         }
         val unavailable = mode == "unavailable"
@@ -747,7 +779,7 @@ internal class ThermostatDialView(
     /** The current temperature on a colored arc (`.arc-current`): the clear background at half strength. */
     private fun onArcMarker(canvas: Canvas, cur: Double) {
         fill.color = CardSurface.withAlpha(clearColor(), 0.5f)
-        pointAt(angleOf(cur))
+        pointAt(dashAngleOf(cur))
         canvas.drawCircle(pt[0], pt[1], 4f * unit320, fill)
     }
 
@@ -876,26 +908,46 @@ internal class ThermostatDialView(
         if (curShown && cur != null) drawCurrentRow(canvas, cur, curColor, y, infoLine)
     }
 
+    // The current line's widths as GeckoView lays them out ([measureCurRow]), for the text and size they were taken at.
+    private var curMeasured: String? = null
+    private var curMeasuredSize = 0f
+    private var curTextW = 0f
+    private var curSpaceW = 0f
+
+    /**
+     * The current line's text and space widths in GeckoView's app units ([GeckoTextCut.advances]), once per text and
+     * size. Android's `measureText` gave the S1's 16 px line a 7 px space and an 80 px "17.5 °C" where GeckoView has
+     * 6.09 and 79.47: the line came out 1.4 px wider than HA's, so the thermometer sat 0.7 px left of it (#1314).
+     */
+    private fun measureCurRow(text: String) {
+        if (text == curMeasured && curPaint.textSize == curMeasuredSize) return
+        val au = GeckoTextCut.appUnitsPerDevPx(dp)
+        curTextW = GeckoTextCut.advances(text, curPaint, au).sum() / au.toFloat()
+        curSpaceW = GeckoTextCut.advances(" ", curPaint, au).sum() / au.toFloat()
+        curMeasured = text
+        curMeasuredSize = curPaint.textSize
+    }
+
     /**
      * The current temperature's line (`.label.secondary`): the thermometer at the info's icon size (16 px, 14 px when
-     * small), the space the markup leaves, then the temperature, centered, in [color].
+     * small), the space the markup leaves, then the temperature, centered, in [color]. The widths are GeckoView's
+     * ([measureCurRow]) and the icon sits where GeckoView draws it ([GeckoMiddleIcon]).
      */
     private fun drawCurrentRow(canvas: Canvas, cur: Double, color: Int, top: Float, lineH: Float) {
         val curText = curText(cur)
         curPaint.color = color
         curPaint.textAlign = Paint.Align.LEFT
         val iconSize = if (waterHeater) 0f else if (sizeClass == DialSize.SM) 14f * dp else 16f * dp
-        val space = if (waterHeater) 0f else curPaint.measureText(" ")
-        val textW = curPaint.measureText(curText)
+        measureCurRow(curText)
+        val space = if (waterHeater) 0f else curSpaceW
+        val textW = curTextW
         val baseline = geckoLineBaseline(top, lineH, curPaint)
         inLabelBox(canvas, iconSize + space + textW, top, lineH) { left ->
-            // ha-svg-icon sits on the line's middle, raised 5 % (`bottom: 5%`).
             if (iconSize > 0f) {
-                // The icon rides the line's text (`vertical-align: middle` on its baseline): it moves with GeckoView's.
-                val iconTop = top + (lineH - iconSize) / 2f - 0.05f * iconSize + (baseline - lineBaseline(top, lineH, curPaint))
+                val iconTop = GeckoMiddleIcon.snap(GeckoMiddleIcon.top(baseline, curPaint.textSize, iconSize, lineH))
                 iconPath.set(thermometer)
                 iconMatrix.setScale(iconSize / 24f, iconSize / 24f)
-                iconMatrix.postTranslate(left, iconTop)
+                iconMatrix.postTranslate(GeckoMiddleIcon.snap(left), iconTop)
                 iconPath.transform(iconMatrix)
                 fill.color = color
                 canvas.drawPath(iconPath, fill)
@@ -945,8 +997,8 @@ internal class ThermostatDialView(
 
     /** The ring's arc from [from] to [to] in [color] (nothing when it's empty). */
     private fun arc(canvas: Canvas, from: Double, to: Double, color: Int) {
-        val a = angleOf(from)
-        val b = angleOf(to)
+        val a = maxOf(dashAngleOf(from), 135f)
+        val b = dashAngleOf(to)
         if (b <= a) return
         arcPaint.color = color
         canvas.drawArc(oval, a, b - a, false, arcPaint)
@@ -1522,6 +1574,9 @@ internal class ThermostatDialView(
         private const val HEAT_COLOR = 0xFFFF6F22.toInt()
         private const val COOL_COLOR = 0xFF2196F3.toInt()
         private const val TARGET_MS = 200L
+
+        /** Half a unit of HA's ring (radius 145 of 320) in degrees: how far a dash starts before its value. */
+        internal val DASH_SHIFT_DEG = Math.toDegrees(0.5 / 145.0).toFloat()
 
         /** `.target-button`: the target not selected at 70 % opacity. */
         private const val UNSELECTED_ALPHA = 0.7f
