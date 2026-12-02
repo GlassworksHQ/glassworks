@@ -3257,6 +3257,171 @@ tested off the device (Robolectric and node); not run on the S1.
   when it was cut (`GeckoWrap.Shown.cut`), not when its own text ends in "…"; the heading badges' fade gradient is
   made once per width.
 
+## Media control at 150 px, and the calendar's weeks by GeckoView's lines (#1332, #1308, 2026-12-02)
+
+### Question
+
+After the calendar and media control transitions lane, two cases still sat on a gate. `media-control`, the idle speaker
+with no artwork, failed at 150 px with shape SSIM 0.49 against 0.50, on CI and on the emulator (#1332). The calendar's
+narrow "+1" (w324) passed with its text weight at +10.2 to +10.8% against ±12%, and that lane had found the cause in
+the first two weeks only: Vitro's link line tops sat more than half a device px under HA's, and placing them needed HA's
+week rows, which the run didn't record. A third case, `s-calendar-title-living-room`, scrolls its weeks short of today's
+on HA's side, and no lane had modeled it.
+
+### How we got here: media control
+
+The w150 strip of the previous lane's own run showed three things in orange: "Speaker", the end of the controls row and
+a line under the card. Reading both screenshots row by row (white-ish pixels in the card's crop, canvas rows):
+
+| | Name and icon rows | Controls rows | Last fill row |
+|---|---|---|---|
+| HA (GeckoView) | 1953–2007 | 2062–2097 | 2121 |
+| Vitro, before | 1953–2008 | 2063–2098 | 2122 |
+
+**A line a row low.** The name wraps at 150 px ("Living Room" over "Speaker"): two 22.4 CSS px lines, 33.6 device px
+each. GeckoView keeps the second line's top unrounded at 33.6 px under the first and snaps only its baseline: 33.6 +
+23.8 (14 px Roboto's FreeType ascent and descent rounded out, 20 + 6, and the rest of the line split evenly) = 57.4, so
+row 57. Vitro's name used the Blink-style line box: each line rounded to 34 px, the text 24 px down in it, so the second
+baseline fell at 58. The block, and the card with it, came out a px taller (202 device px against HA's 201.2, which
+GeckoView ends at a whole px).
+
+**A clipped join button.** HA's `.end` never shrinks under its buttons (`min-width: auto`), so at 150 px (play 56,
+browse 44 and join 44 in a 128.67 px row) join overflows the row into the player's 16 px padding, and HA draws it whole
+there: `.player` has no `overflow`. Vitro laid join out in the same place, past the row's end, and cut its icon at x =
+200 device px, the padding's edge. The first fix, `clipToPadding = false` on the player, wasn't enough (the next run
+still showed it cut): a `LinearLayout` also clips each child at its own bounds (`clipChildren`), and the rows under the
+name end at that same padding edge. The existing test walked up from the button to the player and stopped one parent
+short, so it never checked the player's own `clipChildren`.
+
+With both fixed, the w150 card matched by a clear margin (SSIM 0.948). The w324 card, which had passed at SSIM 0.502,
+showed two more differences in its pixel columns:
+
+| Icon (w324) | HA's ink, columns × rows | Vitro's, before |
+|---|---|---|
+| Play | 36–59 × 108–137 | 35–58 × 107–136 |
+| Browse | 356–385 × 108–137 | 356–385 × 107–136 |
+| Join | 416–445 × 102–143 | 418–443 × 104–139 |
+
+**Half pixels.** A narrow card's play icon is 36 px in a 50 px button, 10.5 px in at 1.5x, and its 40 px browse and join
+buttons sit 7.5 px down the 50 px row. GeckoView snaps each box to the nearest device px, so the half goes down and
+right. Android's `Gravity.CENTER` drops it. **The join icon's size.** `ha-icon-button.join-media { --mdc-icon-size:
+24px }` and `.narrow ha-icon-button { --mdc-icon-size: 28px }` are equally specific, and the narrow rule comes later
+in the sheet, so a narrow card's join icon is 28 px (42 device px, as HA's ink shows). Only browse has a narrow rule
+of its own (`.narrow ha-icon-button.browse-media`, 24 px). **Read** in `hui-media-control-card.ts` (frontend 20261125.1),
+**verified** on the device.
+
+### How we got here: the calendar's weeks
+
+The web probe now records each calendar's month grid (`calendars` in the web dump): every week's box and its tallest
+day top, the events, the "+N" links and every scrolling box with its scroll. FullCalendar 7's own class names are hashed
+(`fc-classic-C1x`), so the probe finds the parts by the names HA gives them in its options (`dayRowClass:
+"ha-fc-day-row"`, `dayCellTopClass`, `dayCellInnerClass`, `eventClass`, `moreLinkClass`). The first run with it
+(verified 2026-12-02, `s-calendar-base`, device px from the card's top):
+
+| | w324 and w498 | w672 |
+|---|---|---|
+| Week tops | 184.325, 245.425, 306.55, 367.65, 428.775, 489.875 | 189.375, 249.625, 309.9, 370.175, 430.45, 490.725 |
+| Week heights (CSS px) | 40.733 and 40.75 by turns, the last 40.083 | 40.167 to 40.183, the last 39.517 |
+| "+N" box tops | 307.93, 367.85, 428.95 | 314.62, 373.7, 433.97 |
+
+Each link's box starts exactly at its week's tallest day top (no event level above it), and its line 11.5 device px
+lower (the narrow link's 6 px padding, the theme's 1 px and its border, one device px), the same rule Vitro uses. So the
+half pixel came from the week tops themselves. Two things in them weren't Vitro's:
+
+- **The lines.** HA's weeks are 40.733 CSS px apart in a 243.73 px body: (243.73 + 0.667) / 6. FullCalendar gives each
+  week `flex-grow: 1` from a zero basis (`basis` is 0 for a fixed-height month of six weeks or fewer; **read** in the
+  bundle's `Nt(visibleWidth, rows, …)`), so the weeks share the body with their bottom lines, and GeckoView draws a
+  1 CSS px line one device px wide (0.667 CSS px). Vitro counted 1 CSS px for each line and for the box's top border,
+  which put the first week half a device px low and gave every week 0.056 CSS px too little.
+- **The minimums.** When the month doesn't fit (a narrow card whose header wraps), HA's weeks are 30.867, 36.667 (today's
+  26 px disc), 35.867 and, last, 35.2 CSS px: the day top (5 + 25.2 + 4), 1 px and the line. Vitro's were each 2 px
+  over the day top, with a 25.19 px number box where 3 + 19.2 + 3 is 25.2.
+
+Bounding Vitro's own week pitch from its three w324 baselines (325, 385, 445 before the fix) gives 60.92 to 60.94 device
+px, against HA's 61.11. The model with GeckoView's lines predicted Vitro's baselines at 324, 384 and 445 at w324 and
+332, 391 and 451 at w672, all HA's rows. One residual stays: HA's grid starts 159.46 device px into the card at w324
+(258.155 at w150), and Vitro's layout starts it on a whole px, 0.54 px lower at w324 (0.155 higher at w150). That isn't
+enough to move a baseline at these sizes.
+
+**The day numbers moved too.** Their placement carried a −0.6 CSS px tweak, measured against the old week tops, and
+with the weeks half a px higher it took some numbers a row up (w324's second week: 260 against HA's 261). HA's numbers
+follow the links' rule: the baseline 32.4 device px under the week's top (5 + 3 px of padding, then 17 + (28.8 − 22) /
+2 on the 19.2 px line), snapped once. So they're placed the way the links are now.
+
+### How we got here: the scroll that stops short
+
+FullCalendar scrolls a grid that doesn't fit to today's week's top **plus one** (`updateScrollY`: `n && n++`, from
+the rows' measured heights; **read** in the bundle), when its row heights change, as far as the grid then scrolls. HA's
+card changes after that: it measures itself narrow, its header wraps, and the grid's body gets shorter without its rows
+changing, so nothing scrolls again. What the probe read (CSS px):
+
+| Width | This lane's two runs | The calendar transitions lane's timeline | Body | Weeks | What it is |
+|---|---|---|---|---|---|
+| w150 | 3.167, 3.167 | 31.867 | 133.17 | 210.333 | Not the same from run to run |
+| w324 | 3.167, 3.167 | 3.167 | 198.97 | 210.333 | The range while the card was still wide (207.17 px body) |
+| w498 | 11.367, 11.367 | 11.367 | 198.97 | 210.333 | Today's 31.867, cut to the range: 210.333 − 198.97 |
+| w672 | 14.733, 14.733 | 14.733 | 195.6 | 210.333 | The same: 210.333 − 195.6 |
+
+Vitro now scrolls to today's top plus one, cut to its range, on GeckoView's lines. That's HA's w498 and w672, where its
+weeks now sit where HA's do (the links at 288, 343, 397 and 451 against HA's 288.28, 343.28, 397.07 and 450.87). w324
+depends on when HA's card measured itself narrow, and w150 isn't deterministic, so neither is modeled (**not fixed**).
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| A wrapped media control name stacks its lines unrounded, each baseline snapped as GeckoView snaps it | `lineBox(…, gecko = true)` (`HistoryGraphCards.kt`), `CssLineBoxSpan`'s `baselineAbove` (`MarkdownRenderer.kt`), the name in `MediaControlCardView.render` | `MediaControlCardTest.aWrappedNamesSecondLineSitsWhereGeckoViewSnapsIt` (hdpi: baselines 24 and 57, the card 201 px) |
+| The player doesn't clip what overflows into its padding | `MediaControlCardView.player` (`clipChildren`, `clipToPadding`) | `theEndButtonsOverflowAFullRowInsteadOfShrinkingTheStartOnes` now checks the player too |
+| Icons and buttons centered with the half px snapped down and right; a narrow card's join icon 28 px | `GeckoCenterFrame`, `GeckoCenterRow`, `geckoCenter` (`MediaControlCard.kt`) | `aNarrowCardsIconsSitWhereGeckoViewSnapsThem` (play icon 11 px in, end buttons 8 px down, join 42 px) |
+| The month grid's lines are GeckoView's device px in the weeks' share, their minimums and the scroll range; the scroll is today's week plus one | `MonthGrid.lineCss`, `layoutRows`, `onLayout`, `onDraw` (`CalendarCard.kt`) | `CalendarWeeksTest` (HA's 40.733 share, minimums and scroll) |
+| Day numbers placed by their snapped baseline; their box 25.2 px | `MonthGrid.onLayout`, `NUMBER` (`CalendarCard.kt`) | `CalendarMoreLinkTest.aDayNumbersBaselineIsItsWeeksTopPlusGeckoViewsSplit` |
+| The web probe records each calendar's weeks, day tops, events, links and scroll | `pageProbe`'s `calendars` (`tools/vitro-parity/lib/devicepage.mjs`) | `devicepage.e2e.test.mjs`: "calendars" |
+
+### Result
+
+Three device runs on this lane's branch (verified 2026-12-02, `gw_devparity_api29`, the same 34 cases each: every
+`media-control*`, `s-media-control-*`, `m-media-control-*`, `t-media-control-*`, `calendar-*`, `s-calendar-*` and
+`t-calendar-*`, 136 cards): before any calendar change, after the weeks, and after the day numbers. The last: 112
+match, 20 unsettled (the playing cards' moving progress bar and HA's still-moving pages, as in the runs before), and
+the 4 `s-calendar-title-living-room` cards stay open, a known check.
+
+| Case | Before this lane | After |
+|---|---|---|
+| `media-control` w150 | shape SSIM 0.49 (CI and the emulator) | match, SSIM 0.948 |
+| `media-control` w324 | match on the gate, SSIM 0.502 | match, SSIM 0.903 |
+| `media-control` w498, w672 | match, SSIM 0.975, 0.978 | the same |
+| `s-calendar-base` and `calendar-month` w324 | match, "+1" weight +10.2 to +10.4% (±12%) | match, the worst text weight −5.9% ("24"); every "+N" on HA's ink rows (`link_rows.py`: offsets 0.0 to 0.19, from 0.8 to 1.1 in the first two weeks) |
+| `s-calendar-base` w498 | match, weight +7.2% | match, −8.5% ("25"), the "+N" on HA's rows |
+| `s-calendar-base` w672 | match, weight +7.7% | match, −8.0% ("17"), the "+N" on HA's rows (they were a row low in the first week) |
+| `s-calendar-base` w150 | match, "+1" weight −10.7%; links 1 to 2.6 device px low in weeks 2 to 4 | match, "+1" −11.0%; every "+N" glyph on HA's rows (offsets −0.07 to 0.63) |
+| `t-calendar-*` w150 | match or unsettled, "+1" −10.6 to −10.8% | match or unsettled, −10.8 to −11.4%: half a point nearer the gate, though the glyphs now sit on HA's rows |
+| `s-calendar-title-living-room` | open at all four (ink 13 to 17%, SSIM 0.04 at w150) | open at all four: w498 and w672 now scroll where HA's do, but their day numbers sit a row off where the grid's top rounds (below); w150 and w324 are HA's scroll history |
+
+The w150 "+1" weight stays near its gate on the other side: the glyph rows match, and what's left is how each engine
+shades the "+" when the grid is scrolled 47.8 device px. Day numbers: of HA's rows (each box rounded), Vitro's are now
+all on them at w150 except one, one off at w324 (the first week, 193 against 192), and three off at w672, where the
+grid's own top (0.54 px under HA's) takes a baseline past the half pixel; before this lane w150 had three off and w672
+three.
+
+### What's left
+
+- The grid's own top: HA's sits a fraction of a device px off a whole one (159.46 into the card at w324, 258.155 at
+  w150), and Vitro's on a whole px. Carrying that fraction would need the header's exact height to reach the grid.
+- `s-calendar-title-living-room` at w150 and w324: HA's scroll depends on when its card measured itself narrow.
+
+### How to reproduce
+
+```sh
+GW_VITRO_DEVICEPAGE_E2E=1 node --test --test-name-pattern=calendars tools/vitro-parity/test/devicepage.e2e.test.mjs
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*MediaControlCardTest*' --tests '*CalendarWeeksTest*' \
+  --tests '*CalendarMoreLinkTest*' --tests '*CalendarCardTest*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'media-control,media-control-*,s-media-control-*,m-media-control-*,t-media-control-*,calendar-*,s-calendar-*,t-calendar-*'
+python3 -I tools/vitro-parity/debug/link_rows.py <device.sh --out>/b001 s-calendar-base   # the "+N" glyph rows, both sides
+```
+
+Each `web.json` now holds `dump.calendars`: for a card's section, `rows[k].y` less the slot's `y`, times 1.5, gives
+the device px tables above.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

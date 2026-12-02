@@ -56,4 +56,25 @@ class CalendarMoreLinkTest {
         assertEquals(325, 309.55f.roundToInt() + tv.baseline)
         assertEquals(324, baselineAt(309.55f))
     }
+
+    /** A day number: 12 px Roboto (18 device px), centered, in its 25.2 px box (3 px of padding over a 19.2 px line). */
+    private fun number(): TextView = TextView(RuntimeEnvironment.getApplication()).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, 18f)
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        text = "18"
+        measure(View.MeasureSpec.makeMeasureSpec(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(38, View.MeasureSpec.EXACTLY))
+    }
+
+    @Test
+    fun aDayNumbersBaselineIsItsWeeksTopPlusGeckoViewsSplit() {
+        // The device run's web probe (2026-12-02, `s-calendar-base` at w324): weeks at 245.425, 306.55 and 428.775 device
+        // px, their numbers' boxes at 260.82, 321.95 and 444.18, so baselines (17 px over the box's bottom) at 277.82,
+        // 338.95 and 461.18: the week's top, 5 + 3 px, then 17 + (28.8 - 22) / 2 = 20.4.
+        fun at(weekTop: Float) = number().let { CalendarCardView.moreLinkTop(it, weekTop + 12f, 28.8f) + it.baseline }
+        assertEquals(278, at(245.425f))
+        assertEquals(339, at(306.55f))
+        assertEquals(461, at(428.775f))
+    }
 }
