@@ -645,6 +645,48 @@ single-width cases left visible. The batch's hand-merged spots (CssLineText, Pic
 dumps and strips, #1355's runs); fixes **verified** by the unit tests named; their effect on the device run
 **untested** until CI's next run.
 
+### What the batch's fix left: the device run after the in-place update (2026-12-01)
+
+**Question.** Run 46820072777 (batch 5, with the entity's arrival updating cards in place) still failed 18
+`t-*` card-widths in 12 cases the batch write-up expected to be cured or hadn't listed: `t-row-button-added-to-removed`
+and `t-picture-glance-added-to-removed` (all four widths), seven Mushroom cases at 150 (`vacuum`/`climate`/
+`alarm-control-panel` added-to-removed, `light`/`fan`/`entity`/`cover` removed-to-added), `t-logbook-{added-to-removed,
+removed-to-added}` at 150 and `t-glance-added-to-removed` at 324. Did the in-place update cause them, or did the
+old whole-view rebuild only hide them?
+
+**How we got here.** The batch's explanation for the row button and the picture glance was that the rebuild drew
+them fresh in both directions, so the in-place update would cure `-added-to-removed`. That can't be right for a
+direction the rebuild never touched: it ran when an entity *arrived*, and `-added-to-removed` removes one. So each
+case was read against HA's source (the frontend checkout at 20261125.1, Mushroom 5.3.0) and the strip, and held
+against what Vitro's update path does for an entity with no state. Three answers came out, none of them the rebuild:
+
+| Cases | Cause | Fix | Test |
+|---|---|---|---|
+| `t-row-button-added-to-removed` (4 widths) | **Vitro's update, always.** `hui-button-row` declares `hass` as a plain field (no `@property`, `hui-button-row.ts` 32), so HA renders the row once and never again: the bulb icon stays when the entity goes. `buttonRow.render(null)` drew the row fresh, with no icon (`INVISIBLE`). The rebuild had nothing to do with it | A row that has drawn once leaves itself as it was when the store says the entity is missing (`SpecialRows.kt` `buttonRow`) | `TransitionUpdatesTest.aButtonRowKeepsWhatItDrewWhenItsEntityGoes` |
+| `t-picture-glance-added-to-removed` (4 widths) | **Vitro, fresh or updated.** `_renderEntity` draws `hui-warning-element` (24 px `mdi:alert-outline` in `--warning-color`, 8 px either side, no action, at the row's top) for an entity HA doesn't have. Vitro asked the state icon for the missing entity's icon and drew `mdi:bookmark` | The glance icons draw the warning triangle, top-aligned, with no tap, hold or double tap, and the entity's icon and actions back once it exists (`CoreCards.kt` `buildGlanceIcons`) | `TransitionUpdatesTest.aPictureGlanceIconWarnsInsteadOfDrawingTheDefaultIconWhileItsEntityIsGone` |
+| The seven Mushroom cases at 150 | **Vitro's update, hidden in one direction.** `GeckoCutText` decides Gecko's cut of a one-line text at measure. A new text in a view of fixed width (`match_parent`) isn't measured again when its height is the same (`TextView.checkForRelayout`), so the name kept the previous text's cut: `Bedroom Cei` and a clipped "…" where a fresh card draws `Bedroom C…`, or Android's own `Entity not fo…` where Gecko cuts `Entity not fou…`. `removed-to-added` showed it only now because the rebuild used to draw those four cards fresh; the three `added-to-removed` cases (and `t-mushroom-{cover,entity,fan,light}-added-to-removed`, already known as `text-cut`) always had it | A text change on a cut line asks for a new measure (`GeckoCutText.onTextChanged`, skipped while the view measures itself) | `TransitionTextCutTest` (the view; a Mushroom fan removed and back, compared with a fresh card), failing before: `67%|0|null` where a fresh card has `END` |
+| `t-glance-added-to-removed` (324) | **Vitro's layout of a warning.** A LinearLayout shares what's left after the margins by weight, so the warning (`width: calc(50% - 4px); margin: 0 2px`) was 3 px wider than HA's (and its neighbour 3 px narrower and shifted); its three rounded lines made it 128 px tall, HA's box is 127.2 and sits 21 px under the row's top, not 20.5 rounded down. Every text in it sat 1–2 px off, which is the 20.7% ink | Beside a warning every item of the row gets exact widths from the column edges, and the warning's lines and top are cumulative edges rounded once (`GlanceGrid.columns`, `place`) | `GlanceCardTest.aWarningBesideAnItemIsLaidOutWithExactEdgesAsGeckoViewDoes`: 212 px wide, 127 tall, 21 under the top |
+| `t-logbook-{added-to-removed,removed-to-added}` (150) | **The static logbook at 150, not the transition.** The twin `s-logbook-base` fails the same checks (3 times, "9:03:00 A" against "9:03:0"). HA's time chip runs on over the chevron to the card's edge; Vitro cut it 24 px short: the inline row is a `LinearLayout` with 16 px of padding that clips its children to the padding box unless told not to (`clipChildren = false` alone doesn't) | `row.clipToPadding = false` on an inline logbook row (`ExtendedCoreCards.kt`) | `LogbookCardTest.aNarrowCardWrapsTheValueAndTheTimeRunsOnOverTheChevron`: no ancestor of the chip clips to a padding |
+
+All six new tests fail on the batch's code (`expected:<mdi:[alert-outline]> but was:<mdi:[bookmark]>`, `expected:<212> but
+was:<215>`, `a new text asks for its own cut`, `LinearLayout clips to its 16 px end padding`, no icon left in the row),
+and pass with the fixes.
+
+**What this rules out.** The whole-view rebuild wasn't the common cause for these twelve: it hid the Mushroom text
+cut in four `removed-to-added` cases, and nothing else. The batch's expectation that the in-place fix cured the row
+button and the picture glance was wrong for `-added-to-removed`, which only the update path draws.
+
+**Left alone** (named in the task): `t-alert-added-to-removed` and `x-sections-island-cardmod-dark` (a neighbour's
+overflow), `t-row-entity-sensor-*` (a probe reading) and `sensor-graph-*`. No known entry was added: none of the twelve
+is a documented HA quirk. The static twins' `pending` entries in `device-known.json` that these fixes may make stale
+(`s-logbook-*` at 150, the `t-mushroom-*-added-to-removed` text cuts) are for the device run's `--prune-known` to drop.
+
+**Result.** Five Vitro fixes, none of them a gate or a known entry. Confidence: causes **read** (HA's and Mushroom's
+source at the lines above, the shards' strips and `report.json`, the pixel boxes measured on `t-glance-added-to-removed`'s
+strip) and **verified** on the host by the tests named (2026-12-01, Robolectric API 34, `--max-workers=2`); the effect
+on the device run is **untested** until CI draws them. The 150 px glance case (borderline) may keep a pixel of text
+offset.
+
 ### How to reproduce
 
 ```sh

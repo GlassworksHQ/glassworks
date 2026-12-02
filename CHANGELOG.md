@@ -291,6 +291,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
   didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
   warning, as it already did when an entity went away later.
+- **Vitro draws a card's change the way Home Assistant does when an entity comes or goes.** With Vitro on, a picture
+  glance card shows Home Assistant's warning triangle for an entity that is gone, instead of a bookmark, and a button
+  row keeps its icon and name, as Home Assistant's does. A name or state that changes in a card, such as a Mushroom
+  card's when its entity comes back, is cut to fit exactly as a freshly opened card cuts it, not a letter off. A
+  glance card's warning beside another item has Home Assistant's width and height, and a logbook in a narrow column
+  shows its time all the way to the card's edge.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

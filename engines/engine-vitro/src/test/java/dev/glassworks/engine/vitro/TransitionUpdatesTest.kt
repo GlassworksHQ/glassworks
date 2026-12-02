@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.MushroomHumidifierCardView
+import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -226,6 +228,60 @@ class TransitionUpdatesTest {
         assertTrue("the icon's own toggle is back", card.iconView.isClickable)
         card.iconView.performClick()
         assertEquals(listOf("humidifier.toggle"), calls)
+    }
+
+    @Test fun aButtonRowKeepsWhatItDrewWhenItsEntityGoes() {
+        answered("light.kitchen")
+        store.putLocal(light())
+        val entities = EntitiesCardView(ctx, card("""{"type": "entities", "entities": [{"type": "button", "entity": "light.kitchen"}]}"""))
+        idle()
+        fun icon() = all(entities).filterIsInstance<MdiIconView>().single { it.shownIn(entities) }
+        val before = icon().icon
+        assertEquals(listOf("Kitchen", "Run"), texts(entities))
+
+        remove("light.kitchen")
+        // hui-button-row's `hass` isn't reactive: HA never renders the row again, so the icon (the bulb) and the name
+        // stay (t-row-button-added-to-removed). Its button still shows.
+        assertEquals(before, icon().icon)
+        assertEquals(listOf("Kitchen", "Run"), texts(entities))
+
+        store.putLocal(light())
+        idle()
+        assertEquals(before, icon().icon)
+        assertEquals(listOf("Kitchen", "Run"), texts(entities))
+    }
+
+    @Test fun aPictureGlanceIconWarnsInsteadOfDrawingTheDefaultIconWhileItsEntityIsGone() {
+        answered("light.kitchen", "switch.patio")
+        store.putLocal(light())
+        store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio")))
+        val glance = PictureCardView(ctx, card("""{"type": "picture-glance", "image": "/local/floor.png", "entities": ["light.kitchen", "switch.patio"]}"""))
+        idle()
+        val icons = all(glance).filterIsInstance<MdiIconView>().filter { it.shownIn(glance) }
+        assertEquals(2, icons.size)
+        val bulb = icons[0].icon
+        assertTrue(bulb != "mdi:alert-outline")
+        // The icon is tappable: the light toggles.
+        (icons[0].parent as View).performClick()
+        assertEquals(listOf("light.toggle"), calls)
+
+        calls.clear()
+        remove("light.kitchen")
+        // `_renderEntity`: hui-warning-element (mdi:alert-outline, no action) for an entity HA doesn't have, not the
+        // default icon HA's state icon would pick for no state (t-picture-glance-added-to-removed).
+        assertEquals("mdi:alert-outline", icons[0].icon)
+        (icons[0].parent as View).performClick()
+        assertTrue("no call while the warning shows: $calls", calls.isEmpty())
+        // At the row's top, not centered in the 40 px button (the neighbour's icon stays centered).
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, (icons[0].layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
+        assertEquals(android.view.Gravity.CENTER, (icons[1].layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
+
+        store.putLocal(light())
+        idle()
+        assertEquals(bulb, icons[0].icon)
+        assertEquals(android.view.Gravity.CENTER, (icons[0].layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
+        (icons[0].parent as View).performClick()
+        assertEquals(listOf("light.toggle"), calls)
     }
 
     @Test fun aPictureElementTakesNoTapOrHoldWhileItsEntityIsMissing() {
