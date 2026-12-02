@@ -5518,3 +5518,156 @@ gh issue list --search '"Vitro parity" in:title' --state all --json number,autho
 
 The Firefox probe was a static page opened with `firefox -headless --window-size=150,400 --screenshot`, with its
 numbers written into the page and no server.
+## The thermostat's ring: a rounded clientHeight and an svg drawn from a rounded origin (#1314, 2026-12-02)
+
+### Question
+
+After the few cases above, #1314 had two things left. At w150 the whole small dial of `thermostat` and
+`m-thermostat-climate-off` sat about half a device px above HA's: the thermometer's columns matched, its rows were one
+high. And HA's ring was about half a px wider than Vitro's, which left about 0.3 px of the current temperature's dot
+off. Where do the half pixels come from: the card's padding, the dial's size rounding, the SVG's viewBox scale or the
+info's line boxes? The `t-thermostat-removed-to-added` and `t-humidifier-removed-to-added` cases are left alone: the
+maintainer is deciding how to handle them.
+
+### How we got here: the ring
+
+The earlier reading took the track's edges along one row. Batch 6's run (46932897871, at 6335496c3, before the few
+cases' fixes) was read again, around the whole ring this time: along a ray every degree of the 270° track, the track's
+coverage (`(luma - card) / (track - card)`, sampled every 0.05 px) gives the stroke's middle and width, and a
+least-squares fit of the middles to `dr + dx cos t + dy sin t` gives the ring's center and radius. Card px, pixel
+centers at +0.5 (**verified**, the strips; the script is `tools/vitro-parity/debug/state-control-ring.py`):
+
+| Width | HA's center | HA's radius (its svg) | Vitro's center | Vitro's radius (its svg) |
+|---|---|---|---|---|
+| w150 | (112.50, 282.46) | 90.17 (199.0) | (112.50, 281.99) | 90.15 (199.0) |
+| w324 | (243.27, 270.25) | 178.72 (394.4) | (243.00, 270.00) | 178.52 (394.0) |
+| w498 | (373.25, 270.24) | 178.70 (394.4) | (373.50, 270.00) | 178.52 (394.0) |
+| w672 | (504.25, 270.24) | 178.70 (394.4) | (504.00, 270.00) | 178.52 (394.0) |
+
+`m-thermostat-climate-off` reads the same to 0.02 px. The strokes match (29.48 against 29.52 px, 14.70 against 14.90),
+so anti-aliasing doesn't widen HA's ring: its radius is bigger. Its center is also a quarter px down, and a quarter
+px right at w324 and w672 but left at w498. Three readings were weighed:
+
+- **A wider stroke in GeckoView's rasterizer.** Ruled out by the strokes above.
+- **The viewBox scaled into a snapped box.** If GeckoView drew the `<svg>` into its box with both edges rounded to
+  device px, a 394.5 px box would still draw at 394 or 395. HA's 394.4 is neither, and a moved center with an
+  unrounded size doesn't fit it.
+- **HA's dial is 394.5 px, not 394.** This came from reading the layout.
+
+HA's layout (frontend 20261125.1, **read**): `hui-thermostat-card` is a flex column, `.title` (8 + 32 + 8 px) over
+`.container` (`flex: 1`, centering what it holds). A `ResizeController` sets the control's `max-width` to
+`${container.clientHeight}px`. The control (`ha-state-control-climate-temperature`) has `width: 320px`, gets
+`.container > * { padding: 8px }`, and below the large size its slider has `margin-bottom: -16px`. The slider's
+`<svg>` is `width: 100%` with `viewBox="0 0 320 320"`, its track `r = 145` and `stroke-width: 24px`.
+
+- `ha-card` has a 1 px border. GeckoView rounds a border's width down to whole device px (at least one), so at 1.5x
+  it's one device px, 0.67 CSS px. The 312 px cell leaves the container 312 − 1.33 − 48 = 262.67 CSS px (394 device
+  px).
+- `clientHeight` is a whole CSS px, rounded: 263. The control is capped at 263 px, and its svg is 263 × 1.5 = 394.5
+  device px. A border of 1 CSS px would leave 262 (393 device px, radius 178.08): HA's radius, 178.72, rules that out.
+- Vitro took the same 394 px container and capped its dial there, a whole-px view: 394.
+- The control (263 + 16 = 279 px) is centered in the 262.67 px container: its svg's box starts at (45.75, 72.75) in
+  the card at w324 (the border, then (484 − 394.5) / 2 across and (394 − 418.5) / 2 + 12 down).
+- GeckoView draws an outer `<svg>` from its box's origin rounded to a device px, at its box's size: from (46, 73),
+  centered at (243.25, 270.25). At w498 the box starts at 176.25 across (HA's card is 497.8 CSS px; in Vitro's 747 px
+  card the same .25 comes from (745 − 394.5) / 2), which rounds down to 176: center 373.25, left of Vitro's 373.5. At
+  w672 it's 306.75, rounded up to 307: 504.25.
+
+Every center and radius in the table is within 0.06 px of that (**verified**). That a box's origin rounds half up and
+its size stays is inferred from these four widths, as the thermometer's rule was (`GeckoMiddleIcon`).
+
+### How we got here: the small dial at w150
+
+At w150 the control isn't capped: it's 150 − 1.33 − 16 = 132.67 CSS px wide, a 199 px dial at the small size, and
+132.67 px tall with the slider's −16 px. Centered in the 262.67 px container, its box starts 65 + 8 = 73 CSS px into
+it, 182.5 device px into the card. Vitro already put the dial's box there (FrameLayout's floored half, put back as a
+0.5 px shift) and drew the ring there. GeckoView draws it from 183: the ring's 0.47 px.
+
+The texts are HTML, not the svg, and don't round with it. The thermometer moved anyway, so the info's column was
+checked against HA's dump. It holds an empty label (`min-height: 1.5em`, 21 px at the small size's 14 px), "Off"
+(`.primary-state`, 36 px on a 57.6 px line) and the current temperature (22.4 px), 2 px apart: 105 CSS px in an info
+104.67 px tall (the svg's 132.67, less 16 below and `margin-top: 12px`). Centered, the column overflows a sixth of a
+px at each end. That puts "Off"'s content box at 163.63 and "17.5 °C"'s at 218.63 CSS px into the card. HA's dump has
+163.80 and 218.80. At w324, the same reading gives the dump's 157.533 and 219.133 exactly.
+
+The sixth of a px is flexbox. The column is a flex container (`flex-direction: column; justify-content: center`), and
+an overflowing flex column shrinks its items before anything overflows. "Off" can't shrink (its minimum is its
+content's height), and neither can the empty label (it's at its `min-height`). The current temperature's line is a
+`.label`, though: `overflow: hidden` drops its automatic minimum to 0, and only its `min-height: 1.5em` (21 px) holds
+it. It gives the 0.33 px, the column fits, and it starts at the info's top: 163.80 and 218.80 (**verified** against
+the dump, to the 1/60 px it prints). Vitro centered the overflow. Its current line's baseline sat at 347.95 device px,
+not HA's 348.2, and the thermometer's top (`GeckoMiddleIcon`) came out 330.27, which rounds to 330 where HA's 330.52
+rounds to 331: the row.
+
+### The dot
+
+The dot is a zero-length dash on HA's ring, so it moves with it. Where HA's ring (above) and the half unit put it,
+against the strips (**verified**):
+
+| Case, width | HA's dot | On HA's ring | On Vitro's whole-px ring |
+|---|---|---|---|
+| `thermostat` w150 | (26.80, 310.67) | (26.84, 310.66) | (26.84, 310.16) |
+| `thermostat` w324 | (73.35, 326.03) | (73.43, 326.08) | (73.40, 325.75) |
+| `thermostat` w498 | (203.35, 326.03) | (203.43, 326.08) | (203.90, 325.75) |
+| `m-thermostat-climate-off` w150 | (94.00, 194.23) | (93.85, 194.28) | (93.85, 193.78) |
+| `m-thermostat-climate-off` w324 | (206.37, 95.27) | (206.28, 95.36) | (206.07, 95.33) |
+| `m-thermostat-climate-off` w498 | (336.37, 95.27) | (336.28, 95.36) | (336.57, 95.33) |
+
+w672 reads as w324. The few cases' leftover 0.3 px was the ring.
+
+### The fixes
+
+- `ThermostatDial.kt`, `GeckoDialBox`: HA's dial size (320 px at most, 16 px narrower than the card's content box, no
+  more than the container's `clientHeight` rounded), its box's left and top in the container, and the half-up rounding
+  GeckoView draws an svg's origin with.
+- `ThermostatDial.kt`, `ThermostatDialView.setGeckoBox` and `updateGeometry`: the card hands the dial HA's box. The
+  ring, its arcs, the dot and the thumbs are drawn from the box's origin rounded to a device px, at the box's fractional
+  size. The info (its texts and the thermometer) sits in the unrounded box, centered on its middle (`infoCx`). The
+  view keeps its whole-px bounds; without a box (the More-Info sheet) it draws in its own square as before. This
+  replaces `centerShiftY`.
+- `ThermostatDial.kt`, `GeckoInfoColumn` and `drawInfo`: an info column taller than the info shrinks its `.label`
+  lines (in proportion to their heights, none under 1.5 em) before the rest overflows, centered.
+- `GraphAndClimateCards.kt`, `ThermostatCardView.measureCard`: hands the dial its box from `GeckoDialBox`, and takes
+  the size class from HA's dial size.
+
+### Tests
+
+| Test (`ThermostatCurrentLineTest`) | What it checks | Before the fix |
+|---|---|---|
+| `theRingIsDrawnFromHasSvgBoxRoundedToADevicePx` | w324: the track's middle crosses row 270 at 243.25 ∓ 178.76; w150: it crosses the card's middle column at 282.5 − 90.17 | right 421.54 for 422.01 |
+| `theCurrentTemperaturesDotStartsHalfAUnitBeforeItsValueOnHasRing` | w324: the dot's centroid at (73.43, 326.08), on HA's ring, within 0.1 | y 325.77 |
+| `theSmallDialsThermometerSitsWhereHaDrawsIt` | w150: HA's columns 71 to 79, and its ink centroid 342.67 down, within 0.2 | 341.83, a row high |
+| `hasDialBoxComesFromTheContainersRoundedHeight` | `GeckoDialBox`'s arithmetic: 394.5, −0.25, 44.75, 199, 109.5, and the rounding | doesn't compile |
+| `anOverflowingInfoColumnShrinksItsLabelLinesFirst` | `GeckoInfoColumn`: w150's 0.5 device px from the current line, the split, the floor | doesn't compile |
+
+The w150 thermometer is compared by its centroid, not by its rows' ink box. The glyph's round top covers a quarter of
+row 332 in both renders, 39 over the card in GeckoView and 49 under Robolectric, either side of the 40 the box takes.
+
+"Before" is the base commit (ee169fac7) with the new test file, less the two tests that can't compile there.
+`ThermostatCurrentLineTest` (7), `ClimateRangeTest` (16) and `NearClosedDeviceParityTest` (4) pass after the fix.
+
+### What is unconfirmed
+
+- The device run: whether `thermostat` and `m-thermostat-climate-off` pass at w150 with the ring and the thermometer
+  moved, and whether the other thermostat cases (heating, heat/cool, the humidifier and the water heater,
+  `s-thermostat-*`), which move by the same quarter px, still pass. Their w150 known entries stay until a run drops
+  them (`--update-known`).
+- The svg's rounding rule outside these four widths, and at a density other than 1.5x.
+- A thermostat in a masonry column (no fixed height): the cap doesn't bind there, and the rounding moves nothing while
+  the box sits on whole px. No case puts one at a fractional offset.
+- HA's measured radius is 0.04 to 0.06 px under what a 394.5 px svg gives: within the method, not explained.
+
+### How to reproduce
+
+`gh run download 46932897871 -p 'vitro-parity-*' -D <empty dir>`, then, for a strip
+(`vitro-parity-3/engines/engine-vitro/build/reports/vitro-parity-device/img/w324/thermostat.png`, and
+`m-thermostat-climate-off.png` in `vitro-parity-5`):
+
+```sh
+python3 -I tools/vitro-parity/debug/state-control-ring.py <strip> 324 16 31 17.5   # thermostat: 16 to 31, 17.5 °C
+python3 -I tools/vitro-parity/debug/state-control-ring.py <strip> 324 7 30 17.5    # m-thermostat-climate-off
+```
+
+HA's text boxes are in `vitro-parity-3/build/vitro-parity-device/b087/web.json` (sections 50 and 3: w150 and w324)
+and `vitro-parity-5/build/vitro-parity-device/b029/web.json` (section 57: w150). The layout is HA's
+`hui-thermostat-card.ts`, `state-control-circular-slider-style.ts` and `ha-control-circular-slider.ts` at 20261125.1.

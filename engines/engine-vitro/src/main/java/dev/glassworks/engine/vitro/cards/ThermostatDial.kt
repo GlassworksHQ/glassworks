@@ -83,6 +83,74 @@ internal object GeckoMiddleIcon {
     fun snap(v: Float): Float = Math.round(v).toFloat()
 }
 
+/**
+ * Where `hui-thermostat-card` puts its dial's `<svg>` (`ha-control-circular-slider`), and where GeckoView draws it.
+ * On the device run, HA's ring sat a quarter to a half device px below Vitro's, a quarter px to one side, and was
+ * half a px wider (#1314):
+ *  - The card caps the control at `max-width: <.container's clientHeight>px`. GeckoView draws the card's 1 px border
+ *    as one device px (it floors a border to whole device px), so a 312 px cell leaves the container 262.67 CSS px,
+ *    and `clientHeight` rounds that to 263: a 394.5 px dial at 1.5x, where a whole-px one is 394.
+ *  - The control (8 px of padding round the dial, 16 px less below the large size, its slider's `margin-bottom:
+ *    -16px`) is centered in the container, so the dial's box can start at a fraction: 72.75 px down at w324, 182.5
+ *    at w150.
+ *  - GeckoView draws an outer `<svg>` from its box's origin rounded to a whole device px, at its box's size:
+ *    HA's ring was centered at (243.25, 270.25) at w324, (373.25, 270.25) at w498 and 282.5 down at w150.
+ * All in device px, in the dial's container: [containerH] tall and as wide as the card's content box (inside its
+ * border).
+ */
+internal object GeckoDialBox {
+    /** The dial's size: 320 px at most, 16 px narrower than the card, no wider than the container is tall ([fixed]). */
+    fun size(contentW: Int, containerH: Int, fixed: Boolean, dp: Float): Float {
+        var css = minOf(320f, contentW / dp - 16f)
+        if (fixed) css = minOf(css, Math.round(containerH / dp).toFloat())
+        return (css * dp).coerceAtLeast(0f)
+    }
+
+    /** The dial's top in the container: the control centered, the dial 8 px into it. */
+    fun top(size: Float, containerH: Int, dp: Float): Float {
+        val controlH = size + if (DialSize.of(size / dp) == DialSize.LG) 16f * dp else 0f
+        return (containerH - controlH) / 2f + 8f * dp
+    }
+
+    /** The dial's left in a container [frameW] wide that shares the card's middle. */
+    fun left(size: Float, frameW: Int): Float = (frameW - size) / 2f
+
+    /** Where GeckoView draws a box edge at [v]: the nearest device px, a half up. */
+    fun snap(v: Float): Float = kotlin.math.floor(v + 0.5f)
+}
+
+/**
+ * The dial's `.info` column as flexbox shrinks it: the label and the current-temperature line (`.label`, `overflow:
+ * hidden; min-height: 1.5em`) are the only items that can give, the target and the state hold their content's height.
+ */
+internal object GeckoInfoColumn {
+    /**
+     * The label's and the current line's heights once the column fits [room] (what the info leaves them after the
+     * primary line and the gaps): each gives a share of the overflow in proportion to its height (`flex-shrink: 1`
+     * scaled by the base size), none below [minH]. A [labelH] of 0 is no label (the extra-small dial hides it).
+     */
+    fun shrink(labelH: Float, curH: Float, minH: Float, room: Float): Pair<Float, Float> {
+        val base = floatArrayOf(labelH, curH)
+        val out = base.copyOf()
+        val frozen = BooleanArray(2) { base[it] <= minH }
+        var over = out.sum() - room
+        while (over > 0f) {
+            val weight = (0..1).filter { !frozen[it] }.sumOf { base[it].toDouble() }.toFloat()
+            if (weight <= 0f) break
+            var given = 0f
+            for (i in 0..1) if (!frozen[i]) {
+                val next = maxOf(minH, out[i] - over * base[i] / weight)
+                if (next == minH) frozen[i] = true
+                given += out[i] - next
+                out[i] = next
+            }
+            over -= given
+            if (given <= 0f) break
+        }
+        return out[0] to out[1]
+    }
+}
+
 /** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
 internal enum class SliderMode { START, END, FULL }
 
@@ -381,18 +449,58 @@ internal class ThermostatDialView(
     private var cy = 0f
     private var radius = 0f
 
+    // HA's `<svg>` box in the parent's px, unsnapped ([setGeckoBox]); NaN: the view's own square, centered.
+    private var svgSize = Float.NaN
+    private var svgLeft = 0f
+    private var svgTop = 0f
+
+    /** The dial's size and its box's top in the view, unsnapped: where HA's `.info` sits. */
+    private var boxSize = 0f
+    private var boxTop = 0f
+
+    /** The middle of the box across, unsnapped: what the info's texts center on. */
+    private var infoCx = 0f
+
     /**
-     * Device px the dial's drawing sits below its view's middle: the half pixel GeckoView keeps when it centers the
-     * dial in its container (layout in 1/60 px) and a view's integer position drops.
+     * Lays the dial out as HA's card does ([GeckoDialBox]): a [size] px dial whose box starts at ([left], [top]) in
+     * the parent, at a fraction if HA's layout puts it there. The texts sit in that box; the ring is drawn from its
+     * origin rounded to a device px, as GeckoView draws an `<svg>`. The view keeps its own whole-px bounds.
      */
-    var centerShiftY = 0f
-        set(v) {
-            if (field == v) return
-            field = v
-            cy = height / 2f + v
-            glowKey = 0
-            invalidate()
+    fun setGeckoBox(size: Float, left: Float, top: Float) {
+        if (size == svgSize && left == svgLeft && top == svgTop) return
+        svgSize = size
+        svgLeft = left
+        svgTop = top
+        updateGeometry()
+        invalidate()
+    }
+
+    private fun updateGeometry() {
+        val ringLeft: Float
+        val ringTop: Float
+        val boxLeft: Float
+        if (svgSize.isNaN()) {
+            boxSize = minOf(width, height).toFloat()
+            boxLeft = (width - boxSize) / 2f
+            boxTop = (height - boxSize) / 2f
+            ringLeft = boxLeft
+            ringTop = boxTop
+        } else {
+            // The parent sits on whole px, so rounding in its coordinates rounds on the screen's.
+            boxSize = svgSize
+            boxLeft = svgLeft - left
+            boxTop = svgTop - top
+            ringLeft = GeckoDialBox.snap(svgLeft) - left
+            ringTop = GeckoDialBox.snap(svgTop) - top
         }
+        cx = ringLeft + boxSize / 2f
+        cy = ringTop + boxSize / 2f
+        infoCx = boxLeft + boxSize / 2f
+        strokeW = boxSize * 24f / 320f
+        arcPaint.strokeWidth = strokeW
+        radius = (boxSize * 145f / 320f).coerceAtLeast(10f)
+        glowKey = 0
+    }
 
     /** The thumb a finger or a key is moving now (HA's `_activeSlider`). */
     private var activeHandle: ClimateHandle? = null
@@ -656,22 +764,22 @@ internal class ThermostatDialView(
     private fun dashAngleOf(v: Double): Float = angleOf(v) - DASH_SHIFT_DEG
 
     /** HA's size class (`createStateControlCircularSliderController`), from the dial's width in CSS px. */
-    private val sizeClass: DialSize get() = DialSize.of(minOf(width, height) / dp)
+    private val sizeClass: DialSize get() = DialSize.of(boxSize / dp)
 
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        cx = w / 2f
-        cy = h / 2f + centerShiftY
-        val size = minOf(w, h).toFloat()
-        strokeW = size * 24f / 320f
-        arcPaint.strokeWidth = strokeW
-        radius = (size * 145f / 320f).coerceAtLeast(10f)
-        glowKey = 0
+        updateGeometry()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        // A move without a resize moves HA's box in the view.
+        if (!svgSize.isNaN()) updateGeometry()
     }
 
     /** One unit of the slider's 320-unit geometry, in px. */
-    private val unit320: Float get() = minOf(width, height) / 320f
+    private val unit320: Float get() = boxSize / 320f
 
     /** `--disabled-color` at the slider background's 0.3 opacity: HA's track. */
     private fun trackColor(): Int = CardSurface.withAlpha(
@@ -768,7 +876,7 @@ internal class ThermostatDialView(
     /** HA's radial glow in the running action's color (the slider's `::after`, 120 % of it, at 0.15), over the arcs. */
     private fun drawGlow(canvas: Canvas, tint: Int?) {
         if (tint == null) return
-        val r = 0.6f * minOf(width, height)
+        val r = 0.6f * boxSize
         if (glowKey != tint) {
             glowKey = tint
             glowPaint.shader = RadialGradient(cx, cy, r, CardSurface.withAlpha(tint, 0.15f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
@@ -835,25 +943,34 @@ internal class ThermostatDialView(
      * size class's gap between them, centered on the dial (`.container.md .info { margin-top: 12px }` and the slider's
      * `margin-bottom: -16px` below the large size). The label and the current-temperature line keep their
      * `min-height: 1.5em` when empty, where a line of text is `--ha-line-height-normal` (1.6) tall.
+     *
+     * A column taller than the info is shrunk first, as a flex column is: the `.label` lines (`overflow: hidden`, so
+     * nothing but their `min-height: 1.5em` holds them) give up to 0.1 em each, in proportion to their heights, and
+     * only what's left overflows, centered. The small dial off at w150 is 105 CSS px of column in 104.67: HA's
+     * current-temperature line gave the 0.33 px and the column started at the info's top, a quarter device px below
+     * where centering the overflow put it (#1314).
      */
     private fun drawInfo(canvas: Canvas, label: String, labelColor: Int, primary: Primary?, cur: Double?, curColor: Int) {
         val sc = sizeClass
-        val size = minOf(width, height).toFloat()
+        val size = boxSize
         val infoLine = 1.6f * labelPaint.textSize
         val emptyLine = 1.5f * labelPaint.textSize
         val bigLine = 1.12f * bigPaint.textSize
         val stateLine = 1.6f * offPaint.textSize
         val gap = dp * when (sc) { DialSize.LG -> 8f; DialSize.MD -> 6f; DialSize.SM -> 2f; DialSize.XS -> 8f }
-        val dialTop = cy - size / 2f
-        val regionTop = dialTop + if (sc == DialSize.LG) 0f else 12f * dp
-        val regionBottom = dialTop + if (sc == DialSize.LG) size else size - 16f * dp
+        val regionTop = boxTop + if (sc == DialSize.LG) 0f else 12f * dp
+        val regionBottom = boxTop + if (sc == DialSize.LG) size else size - 16f * dp
         val showLabel = sc != DialSize.XS
-        val labelH = if (label.isEmpty()) emptyLine else infoLine
         // A humidity of 0 % is a reading HA shows; a temperature of exactly 0 isn't (`currentTemperature &&`).
         val curShown = cur != null && (cur != 0.0 || humidifier) && showCurrentInDial
         val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> bigLine }
-        var total = (if (curShown) infoLine else emptyLine) + (if (primary != null) gap + primaryH else 0f)
-        if (showLabel) total += labelH + gap
+        val curBase = if (curShown) infoLine else emptyLine
+        val labelBase = if (label.isEmpty()) emptyLine else infoLine
+        val gaps = (if (primary != null) gap else 0f) + (if (showLabel) gap else 0f)
+        val (labelH, curH) = GeckoInfoColumn.shrink(
+            if (showLabel) labelBase else 0f, curBase, emptyLine, regionBottom - regionTop - primaryH - gaps,
+        )
+        val total = curH + (if (primary != null) gap + primaryH else 0f) + (if (showLabel) labelH + gap else 0f)
         var y = (regionTop + regionBottom) / 2f - total / 2f
         if (showLabel) {
             labelPaint.color = labelColor
@@ -877,7 +994,7 @@ internal class ThermostatDialView(
                         splitDec = parts.second
                     }
                     val w = numberWidth(splitWhole, splitDec)
-                    drawNumber(canvas, splitWhole, splitDec, cx - w / 2f, y, 1f, lowRect)
+                    drawNumber(canvas, splitWhole, splitDec, infoCx - w / 2f, y, 1f, lowRect)
                 }
                 y += bigLine + gap
             }
@@ -892,7 +1009,7 @@ internal class ThermostatDialView(
                     val hd = highDec.of(hi) { splitTemp(it, step).second }
                     val lowW = numberWidth(lw, ld)
                     val highW = numberWidth(hw, hd)
-                    val x0 = cx - (lowW + between + highW) / 2f
+                    val x0 = infoCx - (lowW + between + highW) / 2f
                     drawNumber(canvas, lw, ld, x0, y, if (selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA, lowRect)
                     drawNumber(canvas, hw, hd, x0 + lowW + between, y, if (selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA, highRect)
                 }
@@ -900,7 +1017,7 @@ internal class ThermostatDialView(
             }
             Primary.STATE -> {
                 offPaint.color = ctx.theme.primaryTextColor
-                canvas.drawText(stateLabel, cx, lineBaseline(y, stateLine, offPaint), offPaint)
+                canvas.drawText(stateLabel, infoCx, lineBaseline(y, stateLine, offPaint), offPaint)
                 y += stateLine + gap
             }
             null -> Unit
@@ -963,14 +1080,14 @@ internal class ThermostatDialView(
      * dial).
      */
     private inline fun inLabelBox(canvas: Canvas, contentW: Float, top: Float, lineH: Float, draw: (Float) -> Unit) {
-        val box = 0.6f * minOf(width, height)
+        val box = 0.6f * boxSize
         if (contentW <= box) {
-            draw(cx - contentW / 2f)
+            draw(infoCx - contentW / 2f)
             return
         }
         val save = canvas.save()
-        canvas.clipRect(cx - box / 2f, top, cx + box / 2f, top + lineH)
-        draw(cx - box / 2f)
+        canvas.clipRect(infoCx - box / 2f, top, infoCx + box / 2f, top + lineH)
+        draw(infoCx - box / 2f)
         canvas.restoreToCount(save)
     }
 
