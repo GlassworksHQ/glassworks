@@ -803,6 +803,7 @@ Current Gecko has no shape path for markers: `CounterStyleManager.cpp` gives `di
 gives `::marker` no font of its own. But the API 29 image's `Roboto-Regular.ttf` (2.138) draws "•" 4.2 × 4.5 px at 21
 px, too small to be it (**verified**: the font read from the emulator's system image with `debugfs`, offset 3 MiB).
 Where Gecko's 7.2 px comes from is open, so the bullet stays as it is.
+
 ## History graphs: a canvas a device pixel wider (#1306, 2026-12-01)
 
 ### Question
