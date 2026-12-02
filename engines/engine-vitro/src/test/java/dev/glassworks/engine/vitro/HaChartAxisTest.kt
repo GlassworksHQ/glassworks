@@ -141,8 +141,9 @@ class HaChartAxisTest {
     @Test
     fun aHistoryStepLineLandsWhereHasCanvasDrawsIt() {
         // A pressure that reads 1013, 1014 at 10:50, 1013 again at 11:40, on the history graph's chart (466 x 233 CSS px,
-        // the y axis fixed at 1012 to 1020 and 50 px wide). HA's page puts that grid at y 18.278, 194.47 tall (read
-        // from its ECharts instance on the parity home), and draws it into a 699 x 349 px canvas at 1.5x.
+        // the y axis fixed at 1012 to 1020 and 50 px wide). HA's page in GeckoView puts that grid at y 17.9 (half a
+        // 12 px label box, the unit's name's box above it, less ECharts' 0.1 touch threshold) and 20 px above the bottom
+        // (8 + a 12 px label box), so 195.1 tall, and draws it into a 699 x 349 px canvas at 1.5x.
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val t0 = 1_794_499_200_000L // 2026-11-12 10:00 CST
         val t1 = t0 + 50 * 60_000L
@@ -169,8 +170,8 @@ class HaChartAxisTest {
         // step: "end": each value holds until the next sample's own time, then the line turns there.
         assertEquals(pts.toString(), 6, pts.size)
         val ys = pts.map { it.second.toDouble() }
-        val y1013 = 18.278 + 7.0 / 8 * 194.47
-        val y1014 = 18.278 + 6.0 / 8 * 194.47
+        val y1013 = 17.9 + 7.0 / 8 * 195.1
+        val y1014 = 17.9 + 6.0 / 8 * 195.1
         listOf(y1013, y1013, y1014, y1014, y1013, y1013).forEachIndexed { i, y -> assertEquals("y of corner $i", y, ys[i], 0.01) }
         val xs = pts.map { it.first.toDouble() }
         assertEquals(xs[1], xs[2], 1e-3)
@@ -178,12 +179,99 @@ class HaChartAxisTest {
         val perMs = (xs[5] - xs[0]) / (tEnd - t0)
         assertEquals(xs[0] + (t1 - t0) * perMs, xs[1], 1e-3)
         assertEquals(xs[0] + (t2 - t0) * perMs, xs[3], 1e-3)
-        // The canvas bitmap is 233 * 1.5 = 349.5 rows truncated to 349, shown 349.5 rows tall: 1013 lands on device row
-        // 283.06, not 282.66, as in HA's screenshot. The width, 699 px, is whole: no stretch.
-        assertEquals(349.5f / 349f, ECharts.canvasStretch(233f, 1.5f), 1e-6f)
+        // The canvas bitmap is 233 * 1.5 = 349.5 rows truncated to 349, shown over the box snapped to 350 device rows:
+        // 1013 lands on device row 283.73, not 282.92. The width, 699 px, is whole: no stretch.
+        assertEquals(350f / 349f, ECharts.canvasStretch(233f, 1.5f), 1e-6f)
         assertEquals(1f, ECharts.canvasStretch(466f, 1.5f), 0f)
         assertEquals(1f, ECharts.canvasStretch(699f / 1.5f, 1.5f), 0f)
-        assertEquals(283.06, y1013 * 1.5 * ECharts.canvasStretch(233f, 1.5f), 0.01)
+        assertEquals(283.73, y1013 * 1.5 * ECharts.canvasStretch(233f, 1.5f), 0.01)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aChartInAGridCellTakesTheCellsExactWidth() {
+        // A full-width card in a 3-column section at 1.5x: GeckoView lays the section's 36 tracks out 6.05 px each (in
+        // 1/60 px units), so the card is 497.8 px and its chart's box 497.8 - 2/1.5 - 32 = 464.47, clientWidth 464. Vitro's
+        // card is 747 device px (498), whose 697 px chart alone would read 464.67 and round to 465.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        assertEquals(1.5f, activity.resources.displayMetrics.density, 0f)
+        val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12, 12, stretch = true)
+        val chart = dev.glassworks.engine.vitro.cards.ChartView(activity, 1.5f).apply { heightCss = 232f }
+        var built = 0f
+        chart.setScene { w -> built = w; dev.glassworks.engine.vitro.cards.ChartScene() }
+        val card = android.widget.FrameLayout(activity).apply {
+            setPadding(25, 0, 25, 0)
+            addView(android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(chart) })
+        }
+        grid.addView(card, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(36))
+        activity.setContentView(grid)
+        grid.measure(android.view.View.MeasureSpec.makeMeasureSpec(747, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        assertEquals(497.8f, (card.layoutParams as dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams).exactWidthCss, 1e-3f)
+        assertEquals(697, chart.width)
+        assertEquals(464f, built, 0f)
+        // A 1-column section's card: 12 tracks of exactly 5.1667 px (310 app units), 150 px whole, its chart 117.
+        val narrow = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 12, 12, 12, stretch = true)
+        val cell = android.view.View(activity)
+        narrow.addView(cell, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12))
+        narrow.measure(android.view.View.MeasureSpec.makeMeasureSpec(225, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        assertEquals(150f, (cell.layoutParams as dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams).exactWidthCss, 1e-4f)
+    }
+
+    @Test
+    fun theCanvasColumnPastItsContainerDraws() {
+        // A 958 px wide chart (638.67 CSS px at 1.5x) is a 639 px canvas shown 959 px wide: the plot's right edge, ECharts'
+        // split line at 638.5, lands on the device column past the chart's box, inside the card's 24 px padding.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val chart = dev.glassworks.engine.vitro.cards.ChartView(activity, 1.5f).apply { heightCss = 200f }
+        var built = 0f
+        chart.setScene { w ->
+            built = w
+            dev.glassworks.engine.vitro.cards.ChartScene().apply {
+                stroke(dev.glassworks.engine.vitro.cards.ChartScene.Stroke(
+                    android.graphics.Path().apply { moveTo(638.5f, 0f); lineTo(638.5f, 200f) }, Color.WHITE, 1f, null))
+                // A label past the canvas is cut at its edge, as the canvas cuts it.
+                stroke(dev.glassworks.engine.vitro.cards.ChartScene.Stroke(
+                    android.graphics.Path().apply { moveTo(645f, 0f); lineTo(645f, 200f) }, Color.WHITE, 2f, null))
+            }
+        }
+        val inner = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(chart) }
+        val content = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24, 0, 24, 0)
+            addView(inner)
+        }
+        val root = android.widget.FrameLayout(activity).apply { addView(content) }
+        activity.setContentView(root)
+        root.measure(android.view.View.MeasureSpec.makeMeasureSpec(1006, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1006, 400)
+        assertEquals(958, chart.width)
+        assertEquals(639f, built, 0f)
+        val bmp = android.graphics.Bitmap.createBitmap(1006, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        root.draw(android.graphics.Canvas(bmp))
+        // Column 24 + 958: the canvas' last device column, past the chart's box.
+        assertTrue(android.graphics.Color.alpha(bmp.getPixel(24 + 958, 100)) > 200)
+        assertTrue(android.graphics.Color.alpha(bmp.getPixel(24 + 957, 100)) < 8)
+        // Nothing past the canvas' own edge (959 px).
+        for (x in 24 + 959 until 1006) assertEquals("column $x", 0, android.graphics.Color.alpha(bmp.getPixel(x, 100)))
+    }
+
+    @Test
+    fun aChartIsLaidOutAtItsClientSizeAndStretchedOverWholeDevicePixels() {
+        // A history graph on a 672 px card in GeckoView at 1.5x (the device parity run): the card's 1 px border is one
+        // device px, so the chart's box is 672 - 2 / 1.5 - 32 = 638.67 px wide and half that tall. zrender sizes the
+        // canvas from clientWidth and clientHeight: 639 x 319, a 958 x 478 px bitmap (958.5 and 478.5 truncated) that
+        // GeckoView shows over 959 x 479 device px. HA's grid lines drift 0.9 px right and down across the plot.
+        assertEquals(639f, ECharts.clientSize(958f / 1.5f), 0f)
+        assertEquals(319f, ECharts.clientSize(958f / 1.5f / 2f), 0f)
+        assertEquals(959f / 958f, ECharts.canvasStretch(639f, 1.5f), 1e-6f)
+        assertEquals(479f / 478f, ECharts.canvasStretch(319f, 1.5f), 1e-6f)
+        // Whole CSS px stay whole, and a half rounds up as GeckoView's clientWidth does.
+        assertEquals(464f, ECharts.clientSize(464.47f), 0f)
+        assertEquals(117f, ECharts.clientSize(116.5f), 0f)
+        assertEquals(1f, ECharts.canvasStretch(464f, 1.5f), 0f)
+        // 150 px card: 116.67 px box, a 117 px chart, a 175 px bitmap over 176.
+        assertEquals(176f / 175f, ECharts.canvasStretch(ECharts.clientSize(175f / 1.5f), 1.5f), 1e-6f)
     }
 
     @Test

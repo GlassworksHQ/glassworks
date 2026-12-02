@@ -666,6 +666,105 @@ Current Gecko has no shape path for markers: `CounterStyleManager.cpp` gives `di
 gives `::marker` no font of its own. But the API 29 image's `Roboto-Regular.ttf` (2.138) draws "•" 4.2 × 4.5 px at 21
 px, too small to be it (**verified**: the font read from the emulator's system image with `debugfs`, offset 3 MiB).
 Where Gecko's 7.2 px comes from is open, so the bullet stays as it is.
+## History graphs: a canvas a device pixel wider (#1306, 2026-12-01)
+
+### Question
+
+Every `history-graph-*` and `s-history-graph-*` card failed the ink gate in the full `exp/vitro` push run
+46671479930: 15–27% ink, 23–34% at w672. #1367 had found that HA's plot insets, chart height and grid-line snapping
+equal Vitro's, yet the lines sat 1–2 device px off, alternating from line to line. #1368 ruled out the card's page
+position: the 34 cards at a whole device y still had a median ink of 23.5%. Where do the offsets come from?
+
+### How we got here
+
+The strips of run 46671479930 told most of it before any new run. On `w672/s-history-graph-base`:
+
+- **Vitro's lines were crisp and HA's weren't.** A 1 CSS px split line in Vitro covered two device rows (one full,
+  one half). In HA it was spread over three, with partial weights such as 0.92 / 0.54 / 0.04 or 0.5 / 0.75 / 0.25.
+  That is a bitmap resampled at a scale a hair off 1, not a vector drawn at a fractional offset.
+- **The drift was linear, not alternating.** Each line's centroid, HA's less Vitro's, across the plot:
+  vertical lines +0.05, 0.17, 0.32, 0.47, 0.61, 0.75, 0.92 device px from x 81 to 902 (a slope of 0.00106), and
+  horizontal ones +0.08 to +0.92 from y 41 to 463 (0.00197). The "alternating" offsets were the same drift crossing
+  ECharts' half-pixel snapping (`subPixelOptimize`) at different lines, so a line could jump by 1.5 px either way.
+- **HA's right edge line was a device pixel past Vitro's, and cut in half.** It sat at x 983, one pixel at full
+  weight, where Vitro drew 1.5 px at 980.5–982. That said HA's canvas was wider than Vitro's chart.
+
+The chart's container explains the size. GeckoView draws HA's 1 CSS px card border one device px wide at 1.5x
+(Vitro's `CardSurface.borderPx` does too), so a 672 px card's content box is 672 − 2/1.5 − 32 = 638.67 CSS px.
+`ha-chart-base` makes the chart half that tall, 319.33 px (`_getDefaultHeight`). ECharts takes its size from zrender's
+`getSize` (zrender 6.1.0 `src/canvas/helper.ts`): the container's `clientWidth` and `clientHeight`, which round to
+whole CSS px, so 639 × 319. zrender gives the canvas element that CSS size and a bitmap of `width * dpr` (`Layer.ts`
+`resize`), which the canvas truncates: 958.5 × 478.5 becomes 958 × 478. Vitro laid the chart out at 638.67 × 319.33,
+with no stretch, since 958 px is whole.
+
+A 958 px bitmap shown over 958.5 px would give a slope of 0.00052. The measured 0.00106 is 959/958, and 0.00197 is
+close to 479/478: GeckoView snaps the canvas's box to whole device pixels (25 to 983.5 becomes 25 to 984) and scales
+the bitmap over that. The old `canvasStretch` (#1038) assumed the unsnapped box, 349.5/349 for a 233 px chart, from
+a desktop Chromium capture.
+
+To check, both dumps now record each chart (`charts`). A local run on the API 29 emulator (2026-12-01, verified)
+read HA's canvases as 639 × 319 CSS px with a 958 × 478 bitmap at w672, 291 × 200 (436 × 300) at w324, 464 × 232
+(696 × 348) at w498 and 117 × 200 (175 × 300) at w150, all at x +25 and y +13 device px in the card, as Vitro's.
+
+The bottom inset was the last offset. With the stretch fixed, HA's bottom grid line sat 1.25 px below Vitro's. HA's
+grid ends 20 px above the chart's bottom, where Vitro used 8 + 12.252. ECharts' label box height is zrender's
+`getLineHeight`, the canvas width of "国" (`src/contain/text.ts`). Desktop Chromium measured 12.252 from its fallback
+font. GeckoView on Android draws "国" from Noto Sans CJK at one em, 12 px, and 8 + 12 is HA's 20 (**read**, and
+matched by the lines: **verified**).
+
+### The fix
+
+- `ECharts.clientSize`: the chart's scene is built at its box rounded to whole CSS px, round half up.
+- `ECharts.canvasStretch`: the bitmap (`floor(size * dpr)`) is shown over the box snapped to device pixels
+  (`floor(size * dpr + 0.5)`, from Vitro's whole-pixel origin), so 959/958 and 479/478 here.
+- `ChartView` clips to the canvas's edge and lets its parents show the one device column past its box, up to the
+  first parent with padding to hold it (HA's `.content` is `overflow: visible` around the chart). Without it Vitro
+  never drew the plot's right edge, which HA draws in that column.
+- `ChartText.LABEL_H` is 12, the label box GeckoView measures.
+- `HaGridLayout.LayoutParams.exactWidthCss`: a grid cell's width as GeckoView lays it out. GeckoView sizes a grid's
+  tracks in whole app units (1/60 CSS px), so a 3-column section's 36 tracks are 6.05 px each and its full-width card
+  497.8 px, not 498 (the run's web slot read 497.8). That card's chart box is 464.47 px and ECharts takes 464. Vitro's
+  card is 747 device px, whose 697 px chart alone reads 464.67 and rounds to 465. Layout stays in whole device px:
+  only the chart reads the exact width, less what sits around it in the cell.
+
+### Result
+
+A local device run (2026-12-01, verified: `gw_devparity_api29`, API 29 `google_apis` arm64-v8a, `-gpu
+swangle_indirect`, the fake HA) drew 10 history and statistics graph cases at the four widths. That is 40 cards, next
+to the same cards in run 46671479930:
+
+| | Run 46671479930 | This fix |
+|---|---|---|
+| Cards over the ink gate (15%) | 20 | 2 |
+| Median ink, all 40 | 15.0% | 2.2% |
+| Median ink, the 32 history graphs | 15.4% | 3.4% |
+| Cards that match | 15 | 28 (the other 12: text at 150 px, the 2 below, a shape or a region) |
+
+- w498, where the grid cell's exact width matters: 0.4–4% (25.9% before on `s-history-graph-base`). Every grid line,
+  the plot's right edge and its bottom land within 0.01 device px of HA's.
+- w672 at a canvas page fraction under 0.5: 0.2–6%. w150: 0.4–7%, text aside.
+- The two still over the gate are w672 cards whose canvas landed at a page fraction of 0.6
+  (`s-history-graph-max_y_axis-2` 20.5%, `-hours_to_show-6` 19.6%): see below.
+
+A run without the exact cell width showed the w498 cards at 20–23%, and a first version of it, which cut 309.99998
+app units to 309, put a 150 px card at 149.8 and its chart at 116 (13–19% ink at w150). `HaGridLayout` takes a
+thousandth of an app unit as whole.
+
+### What's left
+
+- **A canvas at a fractional page y.** GeckoView snaps the canvas's box from where it lands on the page: shown rows =
+  round(y + 478.5) − round(y). A canvas at a fraction under 0.5 is stretched over 479 rows, as Vitro draws it. One at
+  0.5 or more is shown 478 rows tall, unstretched and starting a row lower, so its lines drift back up to 1 px. In the
+  local runs every w672 card at a fraction of 0.6 kept 7–21% ink (`s-history-graph-max_y_axis-2` 20.6%,
+  `-hours_to_show-6` 19.6%), and every one at 0.2 or 0.4 fell to 0.2–6%. The harness's alignment of each card to a
+  whole device pixel ([Every card at a whole device pixel](../../tools/vitro-parity/README.md), #1368) puts an
+  untitled card's canvas at +13.0 in the card and a titled one at +86.2, both under 0.5, which is the case Vitro
+  draws. A panel's own page has no such alignment, so there a graph can sit a device pixel off this way.
+- **A section in a view whose columns aren't whole.** `exactWidthCss` comes from the section's own width in whole
+  device px. Where the view's sections grid makes a section's width fractional (a panel's own column math), the chart
+  can still round to the other side of HA's.
+- **The text at 150 px.** "Livin…" against "Livi…" in the legend is #1367's, and the statistics graph's
+  "Temperatur" clip belongs to the text-metrics lane.
 
 ## Open questions
 

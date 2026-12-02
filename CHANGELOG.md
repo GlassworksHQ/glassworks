@@ -140,6 +140,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   columns its title wraps and the month scrolls to this week, as in Home Assistant. A logbook entry made by someone
   shows their badge instead of the integration's icon, and in a narrow column the entries and day headings wrap
   instead of being cut off.
+- **Vitro's history and statistics graphs draw their lines where Home Assistant does.** With Vitro on, a graph's
+  grid lines and plotted values used to sit up to a couple of pixels off Home Assistant's, more so toward the right
+  and bottom of the chart. Vitro now sizes the chart and scales it as the panel's dashboard does, so the lines and the
+  chart's right edge land in the same places.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the

@@ -888,12 +888,17 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The boxes ECharts 6 lays a 12 px axis label out in (CSS px, read from its label rects in HA's render). Its outer
- * bounds (`outerBoundsMode: 'auto'`) keep every box inside the chart, moving the grid in when one would leave it.
+ * The boxes ECharts 6 lays a 12 px axis label out in (CSS px). Its outer bounds (`outerBoundsMode: 'auto'`) keep every
+ * box inside the chart, moving the grid in when one would leave it.
  */
 private object ChartText {
-    /** A 12 px label's box height: value and time labels and the axis name. */
-    const val LABEL_H = 12.252f
+    /**
+     * A 12 px label's box height: value and time labels and the axis name. zrender's line height is the canvas' width
+     * of "国" in the label's font (`getLineHeight`, zrender 6.1.0 `src/contain/text.ts`), which GeckoView on Android
+     * draws from Noto Sans CJK, one em: 12 px. (Desktop Chromium's fallback font measured 12.252.) The device run's
+     * history graphs show it: HA's grid ends 8 + 12 = 20 px above the chart's bottom, not 20.25.
+     */
+    const val LABEL_H = 12f
     /** The axis name's box. */
     const val NAME_H = LABEL_H
     /** A time label's box below the axis. */
