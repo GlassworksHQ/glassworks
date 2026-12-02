@@ -154,6 +154,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Mushroom chip was a shade darker than Home Assistant's in dark mode. It now takes your theme's divider color, or
   the card border color your theme sets, and blends over the card the way Home Assistant draws it, in light and dark
   mode.
+- **Vitro no longer draws a picture entity card's state over a long name.** With Vitro on, a narrow picture entity
+  card whose name doesn't fit next to its state now shows the name cut at the card's edge and leaves the state out
+  of view, as Home Assistant does, instead of shortening the name with "…" under the state.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the
