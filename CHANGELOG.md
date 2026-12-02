@@ -121,8 +121,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   and making the card taller. A to-do item with a due date wraps its name and due time onto more lines in a narrow
   card instead of cutting them short. The alarm panel's arm and disarm buttons use Home Assistant's lighter button
   colors, its keypad digits are as soft as Home Assistant's, and its clear key turns red once you enter a code. In a
-  narrow column the alarm panel's name wraps, its buttons stack, and its keypad stays whole past the card's edges, as
-  in Home Assistant. An
+  narrow column the alarm panel's name wraps, its buttons stack, and its state chip and keypad stay whole past the
+  card's edges, as in Home Assistant. An
   unavailable light's icon on an entity card turns grey, and a compact area card's icon sits where Home Assistant puts
   it.
 - **Vitro no longer cuts off a big clock or a long weather condition in a narrow card.** With Vitro on, a large clock
