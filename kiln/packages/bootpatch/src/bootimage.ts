@@ -148,7 +148,8 @@ export function readBootImage(img: Uint8Array): BootImage {
   };
 }
 
-async function bootId(kind: IdKind, blocks: Uint8Array[]): Promise<Uint8Array> {
+/** The boot header's `id`: the digest of each block followed by its size (u32 LE), as mkbootimg computes it. */
+export async function bootId(kind: IdKind, blocks: Uint8Array[]): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   for (const b of blocks) {
     const size = new Uint8Array(4);
