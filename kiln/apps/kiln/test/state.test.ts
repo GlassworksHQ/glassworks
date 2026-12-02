@@ -7,6 +7,12 @@ const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' 
 const marks = (s: WizardState) => rail(s).map((r) => r.mark).join(' ');
 
 describe('wizard state', () => {
+  it('an install starts undo afresh: a give-back before it, and its backup lock, no longer count', () => {
+    const before = reduce(initial('undo'), { type: 'undo', patch: { ready: true, appsBack: true, tried: true, locked: true, depth: 'keep' } });
+    expect(reduce(before, { type: 'start', flow: 'install', now: 0 }).undo).toEqual({ ready: false, appsBack: false });
+    expect(reduce(before, { type: 'start', flow: 'undo', now: 0 }).undo).toBe(before.undo); // undo's own restore keeps it
+  });
+
   it('never moves the progress bar backwards', () => {
     const s = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.6, 'patch'), progress(0.4, 'flash', 'Writing'));
     expect(s.progress.overall).toBe(0.6);
@@ -88,8 +94,8 @@ describe('wizard state', () => {
     expect(undo.touched).toBe(true);
     expect(firingSteps(undo, 'Wall Display XL').map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`)).toEqual([
       '✓ Find your Wall Display XL',
-      '● Start the installer in its memory',
-      '· Put your original software back and check it',
+      '● Start the temporary installer',
+      '· Restore and verify your original software',
       '· Restart the panel',
     ]);
     const install = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.03, 'flash'));

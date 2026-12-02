@@ -147,7 +147,7 @@ describe('the picker, calm for a first visit and a returning one (#672)', () => 
     const needs = within(group('needs'));
     expect(needs.getByText('Chrome or Edge on this computer')).toBeTruthy();
     expect(needs.getByText('A USB-C data cable, plugged straight into this computer')).toBeTruthy();
-    expect(needs.getByText(/Kiln backs up the panel before it writes anything\./)).toBeTruthy();
+    expect(needs.getByText(/Kiln backs up the panel before writing anything, and Undo restores its original software\./)).toBeTruthy();
   });
 
   it('offers a returning person set-up for the picked frame, and Undo only where the frame has undo routes', () => {

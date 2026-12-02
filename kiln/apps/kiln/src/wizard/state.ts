@@ -6,7 +6,7 @@ import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
-import type { AppPhase, AppSettings, KilnFrame } from '@glassworks/kiln-core';
+import type { AppPhase, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 
 export type Flow = 'install' | 'undo';
 /**
@@ -94,8 +94,15 @@ export interface UndoState {
   ready: boolean;
   /** a backup file is being checked */
   checking?: boolean;
-  depth: 'factory' | 'keep';
+  /** The depth picked on Undo; unset, the frame's first (`undoDepth`). */
+  depth?: UndoDepth;
+  /** The give-back over adb finished: the device is on its own apps again. Either depth then goes on to recovery mode. */
   appsBack: boolean;
+  /**
+   * The give-back was tried against this backup, whatever came of it (no device picked, adb gone, the app still on).
+   * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.
+   */
+  tried?: boolean;
   /**
    * The apps were given back against this backup, so it is the one to restore: no other may be
    * picked in this session. Unlike `appsBack`, a depth change or a new Undo keeps it.
@@ -188,7 +195,7 @@ export function initial(flow: Flow = 'install'): WizardState {
     log: [],
     parts: [],
     setup: { phase: 'waiting', note: '' },
-    undo: { ready: false, depth: 'factory', appsBack: false },
+    undo: { ready: false, appsBack: false },
   };
 }
 
@@ -203,6 +210,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'start':
       return {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined,
+        // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
+        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: 'Starting', sub: '', started: a.now },
       };
     case 'progress': {
@@ -353,7 +362,7 @@ export function milestones(s: WizardState, panelName: string): Milestone[] {
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
         [`Found your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Started the installer in memory', overall >= 0.01, at >= 3],
+        ['Started the temporary installer', overall >= 0.01, at >= 3],
         ['Restoring your original software', at >= 3, restarting],
         ['Restarting the panel', restarting, false],
       ]
@@ -392,8 +401,8 @@ export function firingSteps(s: WizardState, panelName: string): { text: string; 
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
         [`Find your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Start the installer in its memory', overall >= 0.01, at >= 3],
-        ['Put your original software back and check it', at >= 3, restarting],
+        ['Start the temporary installer', overall >= 0.01, at >= 3],
+        ['Restore and verify your original software', at >= 3, restarting],
         ['Restart the panel', restarting, false],
       ]
     : [
@@ -419,3 +428,16 @@ export function eta(s: WizardState, now: number): string {
 
 /** Whether leaving the page now could interrupt a write (the leave-page warning). */
 export const busyWriting = (s: WizardState) => s.screen === 'firing' && s.progress.phase !== 'boot';
+
+/** Undo's depths for a frame, in the order Undo offers them (installer.json `wayBack.depths`). */
+export const undoDepths = (frame: Pick<KilnFrame, 'wayBack'>): readonly UndoDepth[] => frame.wayBack?.depths ?? ['factory', 'keep'];
+
+/** The depth Undo goes to: the one picked, else the frame's first. */
+export const undoDepth = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): UndoDepth => {
+  const offered = undoDepths(frame);
+  return u.depth && offered.includes(u.depth) ? u.depth : offered[0]!;
+};
+
+/** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  u.appsBack || (undoDepth(u, frame) === 'factory' && !!u.tried);

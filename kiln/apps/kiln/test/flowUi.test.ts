@@ -4,7 +4,7 @@ import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
-import type { BackupMeta } from '@glassworks/kiln-core';
+import { BCB_BYTES, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { AskBridge, Declined, flowUi } from '../src/wizard/flowUi';
@@ -141,8 +141,8 @@ describe('flowUi', () => {
   });
 });
 
-/** A Session on the real S1 recipe and InstallFlow, with simulated USB devices. */
-function session(uboot: FakeUboot) {
+/** A Session on the real S1 recipe and InstallFlow, with simulated USB devices. `backup`: the one this browser holds. */
+function session(uboot: FakeUboot, backup?: { meta: BackupMeta; files: BackupFile[] }) {
   const saved: BackupMeta[] = [];
   const s = new Session({
     recipe: s1Plus,
@@ -150,7 +150,7 @@ function session(uboot: FakeUboot) {
     requestFel: async () => new FelDevice(new FakeBrom()),
     asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(200_000).fill(7)),
     hasAsset: async () => true,
-    backups: { save: async (m) => { saved.push(m); }, original: async () => undefined, files: async () => [] },
+    backups: { save: async (m) => { saved.push(m); }, original: async () => backup?.meta, files: async () => backup?.files ?? [] },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
     // a macrotask, so the engine's device polling can't starve the test's own timers
     sleep: () => new Promise((r) => setTimeout(r, 0)),
@@ -204,5 +204,31 @@ describe('the real InstallFlow through the wizard', () => {
     expect(st.screen).toBe('error');
     expect(st.failure).toMatchObject({ wrote: false, at: 2 });
     expect(uboot.flashed).toEqual([]);
+  }, 60_000);
+
+  it('undo, as it came from Aqara: restores the backup, then asks the panel\'s recovery for a factory reset in misc', async () => {
+    const stock = (n: string, size: number) => new Uint8Array(size).map((_, i) => (i * 7 + n.length) & 0xff);
+    const parts: [string, Uint8Array][] = [['boot', demoBootImage(0x200000)], ['vbmeta', stock('vbmeta', 0x10000)], ['bootloader', stock('bootloader', 0x40000)]];
+    const misc = new Uint8Array(0x10000).map((_, i) => (i < BCB_BYTES ? 0 : i & 0xff)); // an empty message, as the panel's is
+    const uboot = new FakeUboot([...parts.map(([n, d]): [string, Uint8Array] => [n, new Uint8Array(d.length).fill(0x55)]), ['misc', misc], ['super', 0x60000000]]);
+    const meta = { id: 's1-backup-20261202-090000', created: '2026-12-02T09:00:00Z', bootWasPatched: false, files: [] } as unknown as BackupMeta;
+    const { s } = session(uboot, { meta, files: parts.map(([part, data]) => ({ part, data }) as BackupFile) });
+    await s.openUndo();
+    await until(() => s.store.state.undo.ready);
+    s.store.dispatch({ type: 'undo', patch: { depth: 'factory' } });
+    await new Promise((r) => setTimeout(r)); // the adb key loads
+    await s.undoContinue(); // the clean-up over adb: this panel's Android isn't reachable, so Kiln goes on without it
+    expect(s.store.state.undo).toMatchObject({ tried: true, note: { title: 'Continuing to recovery mode' } });
+    await s.undoContinue();
+    expect(s.store.state.screen).toBe('connect');
+    const done = s.connectFel();
+    await until(() => !!s.store.state.ask);
+    await s.asks.click();
+    await done;
+    expect(s.store.state.screen).toBe('done');
+    expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader', 'misc']);
+    expect(uboot.data('misc').subarray(0, BCB_BYTES)).toEqual(wipeMessage());
+    expect(uboot.data('misc').subarray(BCB_BYTES)).toEqual(misc.subarray(BCB_BYTES));
+    expect(s.store.state.done?.body).toBe(s1PlusUi.undo.factory.restored);
   }, 60_000);
 });

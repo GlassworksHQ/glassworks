@@ -59,8 +59,8 @@ Every Glassworks install has a way back. On most devices that's the software it 
 
 To return an Aqara S1 Plus to Aqara's stock software, open [Kiln's Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge with the backup `.zip` from your **first** install (Kiln also keeps a copy in your browser unless you cleared site data):
 
-- **As it came from Aqara:** Restores your original `boot`, `vbmeta`, and boot splash partitions over USB recovery mode (FEL) and verifies each write. Afterward, run a factory reset from the panel's settings to remove Glassworks and return to Aqara's out-of-the-box setup.
-- **Keep its settings:** Re-enables Aqara's apps, launcher, keyboard, and radio services over USB while keeping your Wi-Fi configuration, removes or disables Glassworks, and restores the original partitions.
+- **Keep your settings** (the default): Re-enables Aqara's apps, launcher, keyboard, and radio services over USB while keeping your Wi-Fi configuration, removes or disables Glassworks, and restores the original partitions.
+- **Reset to Aqara factory settings:** Does the same when the panel's Android is running, restores your original `boot`, `vbmeta`, and boot splash partitions over USB recovery mode (FEL), verifying each write, and then has the panel erase itself on its next start. It comes back to Aqara's out-of-the-box setup on its own, and this works even if Android no longer starts.
 
 For full step-by-step instructions and command-line undo commands, see [Undo in the Aqara S1 Plus install guide](../frames/aqara-s1-plus/docs/install.md#undo).
 

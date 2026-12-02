@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Matched on the engine's messages, first match wins.
-import { BackupRefused } from '@glassworks/kiln-core';
+import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import type { Changed, Failure } from './state';
 
 interface Rule {
@@ -45,6 +45,11 @@ export function usbRefusalText(r: UsbRefusal, the: string, shown = false): strin
 }
 
 const RULES: Rule[] = [
+  // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
+  { test: (e) => e instanceof WipeRefused, title: 'Kiln can\'t schedule a factory reset on this panel',
+    fix: 'Run Undo again and choose the option that keeps your settings. It restores the original software without the reset, and you can reset the panel from its own settings afterward.' },
+  { test: (e) => e instanceof WipeFailed, title: 'The factory reset wasn\'t scheduled',
+    fix: 'Run Undo again with the same option to finish, or reset the panel from its own settings.' },
   // undo's checkRestorable, before any write; the reason is in `raw`, under More help. First, because
   // its words ("install") match the disconnect rule's /stall/.
   { test: (e) => e instanceof BackupRefused, title: 'This backup can\'t undo the install',
@@ -107,7 +112,9 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   const before = written === 'none' && !installed && known;
   const unsure = written === 'none' && !installed && earlier === 'unknown';
   const changed = !installed && (written !== 'none' || known);
-  const said = installed ? 'The new software is in place.'
+  const said = e instanceof WipeRefused ? 'Kiln stopped before restoring anything.'
+    : e instanceof WipeFailed ? 'The original software is back on the panel.'
+    : installed ? 'The new software is in place.'
     : written === 'verified' ? 'Part of the new software was written.'
     : written === 'maybe' ? 'Part of the new software may have been written.'
     : before ? (earlier === 'written' ? 'This attempt wrote nothing; an earlier try did.' : 'This attempt wrote nothing; the panel\'s apps were changed earlier.')
@@ -115,7 +122,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     : 'Nothing was written.';
   // a refused backup: the way on is another backup or undo by hand, not this one again.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
-  const fix = before && e instanceof BackupRefused
+  const fix = (before && e instanceof BackupRefused) || e instanceof WipeRefused || e instanceof WipeFailed
     ? rule!.fix
     : before && named('NotFoundError')(e) && at === 1
     ? `${rule!.fix} Then use Undo with your backup.`

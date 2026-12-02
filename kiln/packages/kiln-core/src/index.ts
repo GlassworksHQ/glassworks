@@ -15,14 +15,15 @@ export {
 } from './images';
 export { RockUsbInstaller, RockUsbLoader, checkRockUsbLayout, webRockUsb, copyAName, copyAState, type CopyAState, type LoaderRead, type MakeLoader, type RockUsbLayout } from './rockusb';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
+export { BCB_BYTES, WipeFailed, WipeRefused, checkWipe, queueWipe, wipeMessage } from './wipe';
 export { RestoreRefused, checkRestorePoint, deviceFileState, recordRestoreFiles, restoreFileRecord, type DeviceFileState, type RestoreCheckInput, type RestoreFileRecord, type RestoredFile } from './restore';
 export {
   BundleSignatureError, IdbBundleCache, hmacSha256Hex, memoryBundleCache, parseGwsbBundle, sha256Hex, verifyGwsbBundle,
   type BundleCache, type BundleChannel, type BundleChannelKind, type ParsedGwsbBundle, type VerifyGwsbOptions,
 } from './bundle';
 export {
-  frameWords,
-  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type SilentWords,
+  frameWayBack, frameWords,
+  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type SilentWords, type UndoDepth, type UndoWayBack,
 } from './frame';
 export type { Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
 export {

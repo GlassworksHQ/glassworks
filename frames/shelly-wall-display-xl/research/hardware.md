@@ -402,8 +402,9 @@ skip straight to the write step.
      (`rkdeveloptool wl 51200 boot.img`), read back all 40 MiB and verify SHA-256 against the stock
      backup, then restore stock Copy A.
 
-Nothing in this note writes `recovery`, `vbmeta`, `trust`, `security`, `misc`, `dtbo`, `super`, or
-`userdata`.
+Nothing in these steps writes `recovery`, `vbmeta`, `trust`, `security`, `misc`, `dtbo`, `super`, or
+`userdata`. (Kiln's Undo now writes one message to `misc` for its factory reset: see
+[Factory reset through misc](#factory-reset-through-misc-2026-12-02-read-untested-on-a-panel).)
 
 ## Open questions
 
@@ -438,3 +439,86 @@ Nothing in this note writes `recovery`, `vbmeta`, `trust`, `security`, `misc`, `
    `boot.img` (`38.33 MiB` used / `1.67 MiB` free), flashed via the hands-free `autoLoader` cycle
    with 40 MiB read-back verify + stock Copy-A restore, and rebooted. Android booted in 13 s with
    `magisk on /odm/media/bootanimation.zip` live-mounted (`7.2M`).
+
+## Factory reset through misc (2026-12-02, read; untested on a panel)
+
+**The problem.** Kiln's Undo has two depths. "Keep its settings" gives the screen back to Stargate
+over adb, then restores `boot` and Copy A. "As it came from Shelly" only restored them and told the
+person to factory-reset from Shelly's settings. That last step couldn't be reached: the install turns
+Stargate and its placeholder off for user 0 (`pm disable-user`), and Glassworks stays installed as
+device owner and HOME, so the stock software started straight into a Glassworks with no root side.
+The disabled state lives in `/data`, which the restore doesn't touch.
+
+**What we weighed.** (a) Run the keep depth's adb give-back before the factory restore as well: it
+needs a running Android, which a panel that won't start doesn't have, and a wipe undoes it anyway.
+(b) Have the app wipe the panel as device owner (`wipeData`): it has no such call, and the app may be
+what's broken. (c) Ask the panel's own recovery for the reset the way Android's Settings → Factory
+reset does: write the bootloader message (`boot-recovery`, `recovery\n--wipe_data\n`) to `misc`
+while Kiln still holds the panel in the Loader. It needs no Android, and nothing of ours runs during
+it. We took (c), so the only question was **where in `misc` this panel's U-Boot reads that message.**
+AOSP puts it at offset 0, while Rockchip's older U-Boot puts it at 16 KiB.
+
+**What we read.** `misc` is GPT entry 3, LBA `0x8000`, 4 MiB (the table above): under the stock
+loader's 32 MiB read wall, and clear of `uboot`. In the stock loader copy from a Kiln backup
+(`uboot_a.img`, FIT built 2025-10-17, U-Boot image 0 loaded at `0xa00000`, 1,267,280 bytes):
+
+```
+$ dumpimage -T flat_dt -p 0 -o u-boot.bin uboot_a.img
+$ strings -n 5 u-boot.bin | grep -n "boot mode: recovery (misc)\|android_bcb_write\|Could not read from misc"
+boot mode: recovery (misc)          # at 0xaf8cfa
+Could not read from misc partition  # at 0xae7c56 (android_bootloader_message_load)
+```
+
+Following the ADRP/ADD references to both strings (capstone, AArch64):
+
+- `0xa02d10` (`rockchip_get_boot_mode`) calls `0xa28620` first and keeps its result as the block
+  offset it adds to `misc`'s start before reading 2 KiB and comparing the command with
+  `boot-recovery` (`0xa02c4c`, `0xa02c5c`).
+- `0xa2a6a8` (the BCB loader behind `android_bcb_write`) adds the same helper's result
+  (`0xa2a700`, `add x1, x21, w0, uxtw`).
+- The helper:
+  ```
+  a28620: bl   0xa28610          ; ldr x0,[x18]; ldr w0,[x0,#0x88]; lsr w0,w0,#25  -> os_version major
+  a2862c: cmp  w0, #9
+  a28630: cset w0, ls
+  a28634: lsl  w0, w0, #5        ; 32 blocks (16 KiB) for Android 9 and older, else 0
+  ```
+- That field (`gd + 0x88`) is set at `0xa06bd8` from the boot image header's `os_version` (header
+  offset `0x2c`) just before `0xa02d10` runs (`0xa06bdc`). If the header can't be read, it stays 0 and
+  the helper says 16 KiB.
+
+The stock `boot` and `recovery` both say header v2, Android 11.0.0, patch level 2021-10, so this
+loader reads the message at **offset 0**, where Kiln writes it (`kiln/packages/kiln-core/src/wipe.ts`).
+Our patched `boot` keeps the stock header's `os_version` (bootpatch's `repackBootImage` copies the
+stock header page and changes only the sizes and the id), and
+Undo writes the message only after the stock `boot` is back, so both cases agree. The check is
+scripted, read-only, for the next firmware:
+
+```
+$ python3 -I tools/shelly-xl/bcb-offset.py <backup>/uboot_a.img <backup>/boot.img
+boot image: header v2, Android 11.0.0, patch level 2021-10
+U-Boot: offset helper at 0xa2862c (16 KiB for Android 9 and older, else 0)
+=> this loader reads the BCB at misc + 0 with this boot image (where Kiln writes it)
+```
+
+**What it rules out.** Writing the message at 16 KiB (the older Rockchip habit) would do nothing on
+this firmware. Writing it at both offsets would leave a stale `boot-recovery` at the one recovery
+doesn't clear.
+
+**How Kiln does it.** First, while Android still runs, it tries the same give-back as "Keep its
+settings" over adb: Shelly's launcher back, Glassworks' device admin dropped, the app removed. That
+is only a fallback for a reset that doesn't run (wrong offset, a recovery that ignores the message),
+so the panel would still come back on Stargate. Kiln goes on whatever comes of it, including no
+device picked, so a panel that won't start can still be undone. Then it reads `misc` with the backup checks, before anything is written, and
+refuses unless the first 2 KiB are all zero or already this request. Then it restores `boot` and
+Copy A, writes the message (the rest of `misc` as it was read), reads all 4 MiB back, and restarts.
+Recovery zeroes the message when it's done, so `misc` ends byte for byte as Kiln found it. A
+read-back mismatch puts back what was read. The RockUSB layout lists `misc` (start and size checked
+at connect) and allows writing it (`writable`).
+
+**Untested:** a real panel through Undo → "Reset to Shelly factory settings" (named "As it came
+from Shelly" when this note was written). To verify it: run it, confirm the
+panel starts recovery, wipes and comes back to Stargate's first-run setup, then read `misc` back
+(`rkdeveloptool rl 32768 4 misc-head.img`) and check its first 2 KiB are zero again. Also still
+unread: what the stock recovery wipes beyond `/data` and `/cache` (`metadata`?), and whether it
+shows a confirmation screen for a `--wipe_data` from the message (AOSP's doesn't).

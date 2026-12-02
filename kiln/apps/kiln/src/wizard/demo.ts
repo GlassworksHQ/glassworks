@@ -12,7 +12,7 @@ import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
 import { explain, type Written } from './explain';
-import { firstStart, type Changed } from './state';
+import { firstStart, undoDepth, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import { Session, type SessionDeps } from './session';
 
@@ -276,7 +276,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   /** what the real check says of `files` against `p`, worded as the give-back shows it */
   const refused = async (p: typeof plan, files: Map<string, Uint8Array>) => {
     const why = await checkRestorable(p, files).then(() => '', (e: Error) => e.message);
-    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: 'This backup can\'t undo the install.', sub: `${why.charAt(0).toUpperCase()}${why.slice(1)}. This step changed nothing on the panel.`, link: { href: frame.help.undo, text: 'Undo by hand' } } } });
+    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: 'This backup can\'t undo the install', sub: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`, link: { href: frame.help.undo, text: 'Manual restore guide' } } } });
   };
   const never = new AbortController().signal;
   const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' | 'verify', title: string, sub: string) =>
@@ -369,13 +369,13 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.openUndo();
       await refused(plan, new Map([['boot', new Uint8Array(16)]]));
       return;
-    case 'undo-apps-back': // "Keep its settings" after the apps are back: the backup is the one they were checked against
+    case 'undo-apps-back': // "Keep your settings" after the apps are back: the backup is the one they were checked against
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, locked: true, note: { kind: 'ok', title: frame.undo.keep.back, sub: 'Glassworks is removed. Next, put the original software back: Continue, then recovery mode.' } } });
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, locked: true, note: { kind: 'ok', title: frame.undo.keep.back, sub: 'Glassworks is removed. Click Continue to enter recovery mode and restore the original software.' } } });
       return;
     case 'undo-still-on': // the apps are back, but Android would not remove or disable Glassworks
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: frame.undo.keep.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again, or choose "${frame.undo.factory.title}".` } } });
+      dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: frame.undo.keep.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again, or switch to "${frame.undo.factory.title}".` } } });
       return;
     case 'undo-unreadable': // this browser has a backup, but IndexedDB fails to read it
       await session.openUndo();
@@ -393,11 +393,11 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'restore':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 40_000 });
-      progress(0.45, 'flash', 'Putting the original software back', 'Writing boot');
+      progress(0.45, 'flash', 'Restoring original software', 'Writing boot');
       return;
     case 'undo-done':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      dispatch({ type: 'done', done: { title: 'The original software is back', body: 'One last step, on the panel: swipe down, tap Settings on the app\'s notification, then Advanced settings → Factory reset.' } });
+      dispatch({ type: 'done', done: { title: 'Original software restored', body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
       return;
     case 'error':
       install();

@@ -28,7 +28,7 @@ export interface FrameWords {
   felPick: string;
   drivers: { win: string; linux: string };
   help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string };
-  /** Undo's two depths. `keep` gives the device back to its own apps over adb first. */
+  /** Undo's two depths (UndoDepth). `keep` gives the device back to its own apps over adb first. */
   undo: {
     factory: { title: string; detail: string; restored: string };
     keep: { title: string; detail: string; button: string; giving: string; back: string; stillOn: string; restored: string };
@@ -126,6 +126,34 @@ export interface KilnFrame extends FrameWords, FrameCode {
    * `npm run stage`) still wins, for testing a build before its release.
    */
   apk?: { line: string; asset: string };
+  /** installer.json `wayBack` for undo (`frameWayBack`). Without it, both depths, factory first, and no wipe. */
+  wayBack?: UndoWayBack;
+}
+
+/** Undo's two depths: `keep` gives the device back to its own apps over adb first; `factory` restores alone. */
+export type UndoDepth = 'factory' | 'keep';
+
+/**
+ * Undo as the frame's installer.json `wayBack` declares it. `depths`: the choices Undo offers, in order; the first is
+ * the default. `wipe`: the partition that takes Android's bootloader message, so `factory` ends in the device's own
+ * factory reset at its next start (kiln-core wipe.ts) instead of asking the person to do one.
+ */
+export interface UndoWayBack { depths: readonly UndoDepth[]; wipe?: { part: string } }
+
+const DEPTHS: readonly UndoDepth[] = ['factory', 'keep'];
+
+/** installer.json's `wayBack`, checked where it comes in, for a frame whose way back is `restore-backup`. */
+export function frameWayBack(w: unknown): UndoWayBack {
+  const o = w as { how?: unknown; depths?: unknown; wipe?: { part?: unknown } } | undefined;
+  if (o?.how !== 'restore-backup') throw new Error('installer.json wayBack.how: restore-backup');
+  const depths = o.depths;
+  if (!Array.isArray(depths) || !depths.length || depths.some((d) => !DEPTHS.includes(d)) || new Set(depths).size !== depths.length) {
+    throw new Error(`installer.json wayBack.depths: one or both of ${DEPTHS.join(', ')}, each once`);
+  }
+  if (o.wipe === undefined) return { depths };
+  if (typeof o.wipe?.part !== 'string' || !o.wipe.part) throw new Error('installer.json wayBack.wipe.part: missing');
+  if (!depths.includes('factory')) throw new Error('installer.json wayBack.wipe: only the factory depth wipes, and it isn\'t offered');
+  return { depths, wipe: { part: o.wipe.part } };
 }
 
 const TONES = new Set(['y', 'n', 'w']);

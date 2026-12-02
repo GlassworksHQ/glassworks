@@ -52,7 +52,7 @@ All of it at the frame level, in `frames/<id>/`. A new frame needs no change und
 | What it downloads | step `downloads`: pinned assets or release files | S1: `uboot-spl`, `uboot`; Mirror: the Glass Panes image |
 | Whether it writes, and whether the device restarts after | step `writes`, `reboots` | S1 install: both |
 | Taps on the device's own screen | step `taps`; none on a frame without touch | Android: `allow-usb-debugging` |
-| Its way back | `installer.json` `wayBack`, or a flow's own `wayBack` | S1: restore the backup; Mirror: flash the Glass Panes images, and for its `stock` flow, `restore-blocks` |
+| Its way back | `installer.json` `wayBack`, or a flow's own `wayBack` | S1: restore the backup, keep its settings first, factory reset through `misc`; Mirror: flash the Glass Panes images, and for its `stock` flow, `restore-blocks` |
 | Words that name its hardware | `installer.json` `words`: the USB names at each "your turn", help links, the way back's words, the Silent updates words by state, and, optionally, how long the install and its steps usually take (`time`) and the numbered steps into recovery mode (`recoverySteps`) | "USB Device (1f3a:efe8)", "about 10 minutes" |
 | Recovery drawing | `design/recovery.json` | (unchanged) |
 
@@ -84,6 +84,22 @@ wall starts, the partitions it may write). Two rules hold for every such frame:
 
 The installer link writes a partition whole and reads all of it back, and its first check on opening is that the
 read wall is gone: a backup taken through a capped read would hold the fill, not the device's software.
+
+**`wayBack: restore-backup`.** `{ "how": "restore-backup", "depths": ["keep", "factory"], "wipe": { "part": "misc" } }`
+gives the frame Undo's routes and the backup restore (its recipe's `backup.restore`). `depths` are the
+choices Undo offers, in that order, the first picked: `keep` gives the device back to its own apps
+over adb and needs it to finish, then restores; `factory` tries the same give-back first and goes on
+whatever comes of it (no device picked, Android unreachable, Glassworks still on), so it needs no
+running Android. The give-back is there for a reset that doesn't run. `wipe` (optional,
+`factory` only) names the partition that takes Android's bootloader message. After every restore
+part is written and read back, Kiln writes `boot-recovery` / `recovery --wipe_data` there and reads it
+back, so the device's own recovery factory-resets it at its next start
+(`kiln/packages/kiln-core/src/wipe.ts`). It reads the partition with the backup's checks, before
+anything is written, and refuses one whose message isn't empty (or already this request). Recovery
+clears the message when it's done, so afterwards the partition is what Kiln read. The message sits at
+offset 0, AOSP's place; a frame whose bootloader reads it elsewhere must not declare `wipe` (the
+Wall Display XL's research note checks its U-Boot's offset). `frameWayBack` in kiln-core checks the
+field where it comes in. Its RockUSB layout must also list the partition in `writable`.
 
 **`wayBack: restore-blocks`.** For an in-place flow, `{ "how": "restore-blocks", "restore": "<file>" }`
 names the restore image its `in-place` step makes. Before the first write of what `in-place` built,

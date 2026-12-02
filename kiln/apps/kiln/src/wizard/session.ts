@@ -7,10 +7,10 @@ import {
   BackupRefused, InstallFlow, backupZip, checkRestorable, readBackupZip, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
-import type { AppPhase, AppResult, AppSettings, KilnFrame } from '@glassworks/kiln-core';
+import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
-import { firstStart, initial, type Flow, type WizardState } from './state';
+import { firstStart, initial, undoDepth, undoDepths, undoGivenBack, type Flow, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -113,6 +113,9 @@ export class Session extends StandardSession {
 
   private async restore(fb: InstallerLink) {
     const files = this.undoFiles!;
+    const depth = undoDepth(this.s.undo, this.d.frame);
+    // factory: the device's own factory reset at its next start, when the frame says where to ask for it
+    const wipe = depth === 'factory' ? this.d.frame.wayBack?.wipe?.part : undefined;
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
     const total = parts.reduce((n, p) => n + files.get(p)!.length, 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + files.get(p)!.length, 0);
@@ -122,18 +125,16 @@ export class Session extends StandardSession {
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
       this.ui.progress({
         overall: 0.05 + 0.93 * (write + verify) / 2, phase: phase === 'write' ? 'flash' : 'verify',
-        phasePct: phase === 'write' ? write : verify, title: 'Putting the original software back',
-        sub: phase === 'write' ? `Writing ${part}` : `Reading ${part} back to check it`, bars: { flash: write, verify },
+        phasePct: phase === 'write' ? write : verify, title: 'Restoring original software',
+        sub: phase === 'write' ? `Writing ${part}` : `Verifying ${part}`, bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader);
+    }, this.d.recipe.restoreLoader, wipe);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: 'Restarting the panel', sub: '' });
     this.result = undefined;
     this.dispatch({
       type: 'done', done: {
-        title: 'The original software is back',
-        body: this.s.undo.depth === 'keep'
-          ? this.d.frame.undo.keep.restored
-          : this.d.frame.undo.factory.restored,
+        title: 'Original software restored',
+        body: this.d.frame.undo[depth].restored,
       },
     });
   }
@@ -191,11 +192,11 @@ export class Session extends StandardSession {
     this.undoFiles = undefined;
     this.undoBackup = undefined;
     this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
-    this.dispatch({ type: 'undo', patch: { source: undefined, inBrowser: undefined, file: undefined, ready: false, checking: false, appsBack: false, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { source: undefined, inBrowser: undefined, file: undefined, ready: false, checking: false, appsBack: false, tried: false, note: undefined } });
     let orig: BackupMeta | undefined;
     try { orig = await this.d.backups.original(); } catch { /* no IndexedDB */ }
     if (!orig || mine !== this.choice) return;
-    this.dispatch({ type: 'undo', patch: { inBrowser: `${orig.id} · ${orig.files.length} partitions` } });
+    this.dispatch({ type: 'undo', patch: { inBrowser: `${orig.id} · ${orig.files.length === 1 ? '1 file' : `${orig.files.length} files`}` } });
     await this.useBrowserBackup(orig, mine);
   }
 
@@ -206,18 +207,19 @@ export class Session extends StandardSession {
       files = await this.d.backups.files(meta);
     } catch (e) {
       if (mine !== this.choice) return;
-      const note = { kind: 'err' as const, title: 'Couldn\'t read the saved backup', sub: 'This browser couldn\'t open its stored copy. Choose a backup .zip file instead.' };
+      const note = { kind: 'err' as const, title: 'Couldn\'t open the browser backup', sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' };
       // a file already in use stays; with none, the label must not say this browser has no backup
-      this.dispatch({ type: 'undo', patch: this.s.undo.source ? { note } : { note, file: 'The backup stored in this browser couldn\'t be read.' } });
+      this.dispatch({ type: 'undo', patch: this.s.undo.source ? { note } : { note, file: 'The backup saved in this browser couldn\'t be opened.' } });
       return;
     }
     if (mine !== this.choice) return;
     this.undoBackup = { meta, files };
     this.undoFiles = new Map(files.map((f) => [f.part, f.data]));
-    this.dispatch({ type: 'undo', patch: { source: 'browser', ready: true } });
+    // another backup: a give-back tried against the one before doesn't count for this one (unlocked, nothing changed)
+    this.dispatch({ type: 'undo', patch: { source: 'browser', ready: true, appsBack: false, tried: false, note: undefined } });
   }
 
-  /** "Download this backup" on Undo: the browser's backup as the same zip Done offers. */
+  /** "Download backup" on Undo: the browser's backup as the same zip Done offers. */
   downloadUndoBackup(): void {
     const b = this.undoBackup;
     if (!b) return;
@@ -233,13 +235,13 @@ export class Session extends StandardSession {
     if (this.s.undo.locked || this.givingBack) return;
     const mine = ++this.choice;
     this.undoFiles = undefined;
-    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, file: `Checking ${f.name}…` } });
+    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, tried: false, note: undefined, file: `Checking ${f.name}…` } });
     try {
       const b = await readBackupZip(f);
       if (mine !== this.choice) return;
       this.undoBackup = undefined;
       this.undoFiles = b.files;
-      this.dispatch({ type: 'undo', patch: { ready: true, checking: false, file: `${b.id} · ${b.files.size} partitions · verified` } });
+      this.dispatch({ type: 'undo', patch: { ready: true, checking: false, file: `${b.id} · ${b.files.size === 1 ? '1 file' : `${b.files.size} files`} · verified` } });
     } catch (e) {
       if (mine !== this.choice) return;
       this.dispatch({ type: 'undo', patch: { ready: false, checking: false, file: (e as Error).message } });
@@ -254,20 +256,22 @@ export class Session extends StandardSession {
   }
 
   /**
-   * Continue: "keep its settings" first gives the panel back to its own apps over adb (the picker
-   * opens inside this click), then both depths go to recovery mode.
+   * Continue: both depths first give the panel back to its own apps over adb (the picker opens inside this click), then
+   * go to recovery mode. "keep" needs the give-back to finish. "factory" only tries it: a device whose Android won't
+   * start can't take it, and its factory reset (`wayBack.wipe`) removes Glassworks anyway. The clean-up is there for a
+   * reset that doesn't run, so the device still comes back to its own apps.
    */
   undoContinue(): Promise<void> {
     const u = this.s.undo;
     if (!this.undoFiles) return Promise.resolve();
-    if (u.depth === 'keep' && !u.appsBack) {
+    if (!undoGivenBack(u, this.d.frame)) {
       const key = this.key;
-      if (!key) { this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Almost ready', sub: 'Kiln is finishing browser setup. Click Continue again in a moment.' } } }); return Promise.resolve(); }
+      if (!key) { this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Almost ready', sub: 'Kiln is still getting ready. Please click again in a moment.' } } }); return Promise.resolve(); }
       const picked = this.d.devices.requestAdb(key);
       // the give-back takes the choice: a backup read still pending can no longer land
       ++this.choice;
       this.givingBack = true;
-      return this.giveBack(picked, this.undoFiles).finally(() => { this.givingBack = false; });
+      return this.giveBack(picked, this.undoFiles, undoDepth(u, this.d.frame)).finally(() => { this.givingBack = false; });
     }
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     return Promise.resolve();
@@ -276,40 +280,69 @@ export class Session extends StandardSession {
   /**
    * Giving the panel back to its own apps removes or disables Glassworks, so it only happens for a
    * backup undo can restore (kiln-core's checkRestorable, the check the restore itself runs). A backup
-   * that can't be restored stops here, with nothing on the panel changed.
+   * that can't be restored stops here, with nothing on the panel changed, at either depth.
    */
-  private async giveBack(picked: Promise<PanelShell>, files: ReadonlyMap<string, Uint8Array>) {
-    const keep = this.d.frame.undo.keep;
+  private async giveBack(picked: Promise<PanelShell>, files: ReadonlyMap<string, Uint8Array>, depth: UndoDepth) {
+    const { keep, factory } = this.d.frame.undo;
+    const wipes = depth === 'factory' && !!this.d.frame.wayBack?.wipe;
+    // what Continue does next (factory: whatever the clean-up came to)
+    const next = wipes
+      ? 'Click Continue to enter recovery mode, restore the original software, and reset the panel.'
+      : 'Click Continue to enter recovery mode and restore the original software.';
     const busy = (sub: string) => this.dispatch({ type: 'undo', patch: { note: { kind: 'busy', title: keep.giving, sub } } });
-    busy(`In the browser's list, pick ${this.d.frame.asks.connect.pick}.`);
-    let panel: PanelShell | undefined;
-    try {
-      panel = await picked;
+    const pick = `Select ${this.d.frame.asks.connect.pick} in your browser's device list.`;
+    busy(depth === 'factory' ? `${pick} If your panel isn't listed or won't start, close the list to continue without it.` : pick);
+    /**
+     * Refused backup, or a broken plan in the frame's recipe: either way a backup or recipe problem, not USB, and
+     * nothing on the panel has changed. Undoing by hand is the way on. Returns false when it refused.
+     */
+    const restorable = async () => {
       try {
         await checkRestorable(this.d.recipe.backup, files);
+        return true;
       } catch (e) {
-        // Refused backup, or a broken plan in the frame's recipe: either way a backup or recipe
-        // problem, not USB, and nothing on the panel has changed. Undoing by hand is the way on.
         const msg = String((e as Error)?.message ?? e);
         this.dispatch({ type: 'undo', patch: { note: {
           kind: 'err',
-          title: e instanceof BackupRefused ? 'This backup can\'t undo the install' : 'Kiln couldn\'t verify this backup',
-          sub: `${msg.charAt(0).toUpperCase()}${msg.slice(1)}. Nothing on the panel was changed.`,
+          title: e instanceof BackupRefused ? 'This backup can\'t undo the install' : 'Couldn\'t verify this backup',
+          sub: `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`,
           link: { href: this.d.frame.help.undo, text: 'Manual restore guide' },
         } } });
-        return;
+        return false;
       }
+    };
+    let panel: PanelShell | undefined;
+    let started = false;
+    try {
+      panel = await picked;
+      if (!(await restorable())) return;
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
+      started = true;
       const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
-      // Still on: the apps are back against this backup (locked), but the step isn't done.
+      // Still on: the apps are back against this backup (locked), but the give-back isn't done. "factory" goes on.
       if (r.app === 'running') {
-        this.dispatch({ type: 'undo', patch: { locked: true, note: { kind: 'err', title: keep.stillOn, sub: `${r.note} Try again, or choose "${this.d.frame.undo.factory.title}".` } } });
+        if (depth === 'factory') {
+          const after = wipes ? `The factory reset will remove it anyway. ${next}` : next;
+          this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: wipes ? 'ok' : 'err', title: keep.stillOn, sub: `${r.note} ${after}` } } });
+          return;
+        }
+        const or = undoDepths(this.d.frame).includes('factory') ? `, or switch to "${factory.title}"` : '';
+        this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: 'err', title: keep.stillOn, sub: `${r.note} Try again${or}.` } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, locked: true, note: { kind: 'ok', title: keep.back, sub: `${r.note} Click Continue to put the panel in recovery mode and restore your original software.` } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: keep.back, sub: `${r.note} ${next}` } } });
     } catch (e) {
-      const msg = notPicked(e) ? 'No device was selected.' : (e as Error).message;
-      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Couldn\'t reach the panel over USB', sub: `${msg} Make sure it is powered on and plugged into this computer.` } } });
+      const msg = notPicked(e) ? 'No panel was selected.' : (e as Error).message;
+      const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
+      if (depth === 'factory') {
+        // the restore needs no Android: go on without the clean-up, for a backup it can restore (the same check the
+        // give-back runs, so a refused backup never sends the panel to recovery mode for nothing)
+        if (!started && !(await restorable())) return;
+        const without = wipes ? `The factory reset will remove ${this.d.frame.app} anyway.` : 'Kiln can still restore the original software.';
+        this.dispatch({ type: 'undo', patch: { tried: true, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Continuing to recovery mode', sub: `${sent} ${without} ${next}` } } });
+        return;
+      }
+      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Couldn\'t connect to the panel', sub: `${sent} Make sure the panel is powered on and plugged into this computer, then try again.${started ? '' : ' Nothing was changed.'}` } } });
     } finally {
       // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});

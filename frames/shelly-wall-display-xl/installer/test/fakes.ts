@@ -106,6 +106,8 @@ export async function fakeXl(o: FakeXlOptions = {}): Promise<FakeXl> {
   // seeding goes past the wall only through writes, which the Loader never caps
   await seed.writeLba(layout.parts.boot!.startLba, boot);
   await seed.writeLba(layout.parts.recovery!.startLba, recovery);
+  // misc starts with an empty bootloader message, as a stock panel's does; the rest stays the fake's pattern
+  if (layout.parts.misc) await seed.writeLba(layout.parts.misc.startLba, new Uint8Array(2048));
   const loaderLba = layout.parts[layout.loader.part]!.startLba;
   if (o.copyA === 'temporary') await seed.writeLba(loaderLba, temporary);
   if (o.copyA === 'other') { const other = stock.slice(); other[copy - 1]! ^= 0xff; other[0]! ^= 0xff; await seed.writeLba(loaderLba, other); }

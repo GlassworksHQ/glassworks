@@ -9,7 +9,7 @@ describe('giving the apps back before an undo', () => {
     let gaveBack = 0;
     const files = new Map([['boot', new Uint8Array(4096)], ['vbmeta', new Uint8Array(4096)]]);
     const p = giveBackApps(s1Plus.backup, files, async () => { gaveBack++; });
-    await expect(p).rejects.toThrow('this backup has no bootloader');
+    await expect(p).rejects.toThrow('this backup is missing bootloader');
     await expect(p).rejects.toBeInstanceOf(BackupRefused);
     expect(gaveBack).toBe(0);
   });
@@ -18,7 +18,7 @@ describe('giving the apps back before an undo', () => {
     let gaveBack = 0;
     const plan: BackupPlan = { ...s1Plus.backup, isPatched: async () => true };
     const files = new Map(s1Plus.backup.restore.map((p) => [p, new Uint8Array(16)]));
-    await expect(giveBackApps(plan, files, async () => { gaveBack++; })).rejects.toThrow('already patched');
+    await expect(giveBackApps(plan, files, async () => { gaveBack++; })).rejects.toThrow('taken after an earlier install');
     expect(gaveBack).toBe(0);
   });
 

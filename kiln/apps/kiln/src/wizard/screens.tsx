@@ -14,12 +14,12 @@ import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Recovery } from '../recovery/Recovery';
-import type { AppPhase, AskCopy, AskKind, KilnFrame } from '@glassworks/kiln-core';
+import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import type { StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
-import { eta, firingSteps, type Setup, type WizardState } from './state';
+import { eta, firingSteps, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState } from './state';
 import x from './screens.module.css';
 import { Foot } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, type ProgressRow } from '../components/Kit';
@@ -42,7 +42,7 @@ export function Connect({ s, session, frame }: P) {
     <section className="card" aria-labelledby="h">
       <h2 id="h">Put the panel in recovery mode</h2>
       <p className="lede">{s.flow === 'undo'
-        ? 'Put the panel into recovery mode so Kiln can restore your saved backup.'
+        ? 'Put the panel in recovery mode so Kiln can restore your backup.'
         : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
       {s.flow !== 'undo' && <Usually time={frame.time?.total} />}
@@ -143,11 +143,11 @@ export function Firing({ s, frame }: P) {
   const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: m.text, state: m.done ? 'done' : i === at ? 'now' : 'next', ...(time(m) ? { time: time(m) } : {}) }));
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{undo ? 'Putting your original software back' : 'Installing Glassworks'}</h2>
+      <h2 id="h">{undo ? 'Restoring original software' : 'Installing Glassworks'}</h2>
       <Hands the={frame.the ?? `the ${frame.short}`} />
       <Progress rows={rows} label={s.progress.title} aside={eta(s, now)} />
       {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
-      <Note tone={!undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'info' : 'ok'}>{undo ? 'Kiln reads every write back to check it.'
+      <Note tone={!undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'info' : 'ok'}>{undo ? 'Kiln verifies every part after writing it.'
         : s.progress.phase === 'boot' || s.progress.phase === 'backup' ? `Kiln backs up the ${frame.short} before it writes anything.`
         : 'Your backup is saved in this browser. Kiln reads every write back to check it.'}</Note>
       <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
@@ -357,36 +357,37 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
   );
 }
 
-/** 8 · Undo: how far back, as two choices. It asks for a file only if this browser has no backup. */
+/** 8 · Undo: how far back, as the frame's choices (installer.json `wayBack.depths`), its first picked. It asks for a file only if this browser has no backup. */
 export function Undo({ s, session, frame }: P) {
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
-  const keep = u.depth === 'keep';
+  const depth = undoDepth(u, frame);
+  const keep = depth === 'keep';
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">Restore original software</h2>
-      <p className="lede">Kiln uses your saved backup to put the original software back, and checks every write along the way.</p>
-      <RadioGroup.Root className="list" value={u.depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as 'factory' | 'keep', appsBack: false, note: undefined } })} aria-label="How far back">
-        {(['factory', 'keep'] as const).map((d) => (
+      <p className="lede">Choose how you want to restore the panel. Kiln restores from your backup and verifies every part.</p>
+      <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth, note: undefined } })} aria-label="Restore option">
+        {undoDepths(frame).map((d) => (
           <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
         ))}
       </RadioGroup.Root>
       {u.note && <p className={`status ${u.note.kind === 'err' ? 'err' : u.note.kind === 'ok' ? 'ok' : 'work'}`} role="status"><b style={{ fontWeight: 500 }}>{u.note.title}</b> {u.note.sub}{u.note.link && <> <a className="link" href={u.note.link.href} target="_blank" rel="noopener">{u.note.link.text}</a></>}</p>}
       {u.source === 'browser' && u.inBrowser && (
         <div className="well">
-          <span className="grow"><span>Saved backup in this browser</span><span className="small">{u.inBrowser}</span></span>
-          <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>Download this backup</button>
+          <span className="grow"><span>Backup saved in this browser</span><span className="small">{u.inBrowser}</span></span>
+          <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>Download backup</button>
         </div>
       )}
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
-      {u.source !== 'browser' && <p className="small">{u.file ?? 'No backup saved in this browser — choose a backup .zip file to continue.'}</p>}
+      {u.source !== 'browser' && <p className="small">{u.file ?? 'No backup is saved in this browser yet. Choose a backup .zip file to continue.'}</p>}
       <Foot back={{ href: '/' }} busy={!!s.busy}>
         <span className="links">
-          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || u.locked || !!s.busy} onClick={() => void session.undoFromBrowser()}>Use saved backup</button>}
-          <button type="button" className="btn ghost" disabled={u.checking || u.locked || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? 'Choose a different file' : 'Use a backup file'}</button>
+          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || u.locked || !!s.busy} onClick={() => void session.undoFromBrowser()}>Use browser backup</button>}
+          <button type="button" className="btn ghost" disabled={u.checking || u.locked || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? 'Choose another file' : 'Choose a backup file'}</button>
         </span>
         <button type="button" className="btn ember" disabled={!u.ready || !!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>
-          {keep && !u.appsBack ? frame.undo.keep.button : 'Continue'}
+          {keep && !undoGivenBack(u, frame) ? frame.undo.keep.button : 'Continue'}
         </button>
       </Foot>
       <p className="small">Prefer the command line? <code>{frame.help.undoCli}</code></p>

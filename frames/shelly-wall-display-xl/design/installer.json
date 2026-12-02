@@ -18,7 +18,11 @@
       "then": "set-up"
     }
   },
-  "wayBack": { "how": "restore-backup", "depths": ["factory", "keep"] },
+  "wayBack": {
+    "how": "restore-backup",
+    "depths": ["keep", "factory"],
+    "wipe": { "part": "misc", "why": "factory: after the restore Kiln writes Android's bootloader message to misc (recovery --wipe_data), so the panel's own recovery erases it at its next start. Only over an empty message, read back (kiln-core wipe.ts). Keep comes first: getting the original software back is what most people undo for, and a reset stays one choice away" }
+  },
   "words": {
     "name": "Shelly Wall Display XL",
     "short": "Wall Display XL",
@@ -70,18 +74,18 @@
     },
     "undo": {
       "factory": {
-        "title": "As it came from Shelly",
-        "detail": "Restores the original software, then lets you factory-reset the panel so everything starts fresh.",
-        "restored": "One last step on the panel: open Shelly's settings and factory-reset it, so its own launcher starts fresh."
+        "title": "Reset to Shelly factory settings",
+        "detail": "Restores Shelly's original software and erases the panel so it starts like new. Wi-Fi, settings, and pairing will be removed.",
+        "restored": "Your panel is restarting to erase itself. In a few minutes, Shelly's first-time setup will appear just like on a new panel. Keep it plugged in until then."
       },
       "keep": {
-        "title": "Keep its settings",
-        "detail": "Brings back Shelly's launcher while keeping your Wi-Fi and panel settings intact.",
+        "title": "Keep your settings",
+        "detail": "Restores Shelly's original software and launcher while keeping your Wi-Fi and panel settings.",
         "button": "Restore Shelly's launcher",
         "giving": "Restoring Shelly's launcher",
-        "back": "Shelly's launcher is back",
-        "stillOn": "Shelly's launcher is back, though Glassworks is still running",
-        "restored": "Your panel is restarting with Shelly's original software and launcher. Your Wi-Fi and settings stayed intact."
+        "back": "Shelly's launcher is restored",
+        "stillOn": "Shelly's launcher is restored, but Glassworks is still active",
+        "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
       }
     },
     "silent": {
@@ -107,7 +111,7 @@
       "A USB-C to USB-A data cable (USB-C to USB-C cables can brown out the panel)",
       "Nothing to open: the top bezel button starts the installer"
     ],
-    "wayBack": "Kiln backs up the panel before it writes anything. Undo puts its original software back.",
+    "wayBack": "Kiln backs up the panel before writing anything, and Undo restores its original software.",
     "why": "The picker's What you'll need bar, as research/hardware.md found the way in (the top bezel button, no disassembly). Its time line comes from words.time.total"
   }
 }

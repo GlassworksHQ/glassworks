@@ -9,6 +9,13 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Changed
+- **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back
+  Shelly's launcher with your Wi-Fi and settings. **Reset to Shelly factory settings** first brings back Shelly's launcher and
+  removes Glassworks when Android is running, then restores the original software and has the panel erase itself on
+  its next start, so it comes back to Shelly's first-run setup with nothing to do on the screen. Before, it asked you to reset from Shelly's settings, which the install had turned off. Comes with Kiln; the
+  panel needs no update.
+
 ## [0.1.0] - 2026-12-01
 
 **First beta release of Glassworks for the Shelly Wall Display XL.**

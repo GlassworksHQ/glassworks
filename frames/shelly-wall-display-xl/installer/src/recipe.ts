@@ -83,7 +83,8 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
 
     backup: {
       // gpt and the stock loader for the record; Copy A, boot and recovery whole. Undo puts back boot, then Copy A.
-      parts: ['gpt', layout.loader.part, copyA, 'boot', 'recovery'],
+      // misc too: undo's factory reset writes its first 2 KiB (wayBack.wipe), and every partition Kiln writes is backed up
+      parts: ['gpt', layout.loader.part, copyA, 'boot', 'recovery', 'misc'],
       restore: ['boot', copyA],
       idPrefix: 'shelly-xl-backup',
       db: 'shelly-xl-backups',
