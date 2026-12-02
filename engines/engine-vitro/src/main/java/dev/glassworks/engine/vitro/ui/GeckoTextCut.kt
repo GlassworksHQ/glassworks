@@ -1,0 +1,117 @@
+package dev.glassworks.engine.vitro.ui
+
+import android.graphics.Paint
+import android.text.TextPaint
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Where GeckoView cuts a one-line text with `text-overflow: ellipsis` (MPL-2.0 logic, ported; no code copied), so
+ * Vitro's one-line texts keep the characters HA's page keeps. Android's ellipsis decides with float widths, a box of
+ * whole px and a "…" whose width `Paint.measureText` rounds up (15 px for 14 px Roboto at 1.5, where Gecko reserves
+ * 14.15), so it often keeps one character less than GeckoView, and sometimes shows whole a text GeckoView cuts.
+ * #1379 (vitro-gecko-text-advances.md) has the measurements.
+ *
+ * Gecko works in app units, 60 a CSS px ([appUnitsPerDevPx] a device px). Files and lines at FIREFOX_159_0_RELEASE:
+ *  - The font size FreeType gets is in 26.6 fixed point (gfxFT2FontBase.cpp:54-61, `FT_Set_Char_Size`), and each
+ *    glyph's unhinted advance is rounded to an app unit (gfxHarfBuzzShaper.cpp:1700-1702). [advances] does the same
+ *    with Android's own unhinted glyph widths.
+ *  - A line is cut when it ends past the content box by a single app unit (TextOverflow.cpp:539-544,
+ *    `lineRect.IEnd > contentArea.IEnd`; only a box that can scroll sideways gets a device px of slack, :529-537).
+ *  - The "…" takes its shaped width (TextOverflow.cpp:954-980, `Marker::SetupString` with `MakeEllipsisTextRun`), in
+ *    the block's font with no letter spacing.
+ *  - A text keeps each cluster whose end is at or before the content edge less the marker (nsTextFrame.cpp:7634-7689,
+ *    `MeasureCharClippedText`: `nextAdvance > maxAdvance` stops it).
+ *  - When no character is left before the marker, Gecko drops the marker and clips the text at its box instead
+ *    (TextOverflow.cpp:602-640, the `retryEmptyLine` pass): [CLIP].
+ *
+ * docs/research/vitro-gecko-text-cut.md has the device run's cases this was checked on.
+ *
+ * Android still draws the glyphs where it places them; only the choice of what's kept follows Gecko.
+ */
+internal object GeckoTextCut {
+    const val ELLIPSIS = "…"
+
+    /** [keep]'s answer for a text that fits its box: no cut. */
+    const val WHOLE = Int.MAX_VALUE
+
+    /** [keep]'s answer for a box too narrow for one character and the "…": the text, clipped, with no marker. */
+    const val CLIP = -1
+
+    /** Gecko's app units per CSS px. */
+    private const val APP_UNITS_PER_CSS_PX = 60
+
+    /** App units per device px at [density] (nsDeviceContext: `NSToIntRound(AppUnitsPerCSSPixel() / scale)`). */
+    fun appUnitsPerDevPx(density: Float): Int = max(1, (APP_UNITS_PER_CSS_PX / density).roundToInt())
+
+    /** [px] (device px) in app units, the nearest, as a fractional CSS box lands in Gecko's layout. */
+    fun toAppUnits(px: Float, au: Int): Long = Math.round(px.toDouble() * au)
+
+    /** The size FreeType sets for [px] (device px): 26.6 fixed point, `floor(px * 64 + 0.5) / 64`. */
+    fun freetypeSize(px: Float): Float = (floor(px * 64.0 + 0.5) / 64.0).toFloat()
+
+    /**
+     * [text]'s advances in app units, one per char (0 for a char inside a cluster), as Gecko measures them with
+     * [paint]'s font: at the 26.6 size, each glyph's advance rounded to an app unit.
+     */
+    fun advances(text: CharSequence, paint: Paint, au: Int): IntArray {
+        val n = text.length
+        if (n == 0) return IntArray(0)
+        val p = measuring(paint)
+        val w = FloatArray(n)
+        p.getTextWidths(text, 0, n, w)
+        return IntArray(n) { floor(au * w[it].toDouble() / MEASURE_SCALE + 0.5).toInt() }
+    }
+
+    /** The "…" in app units: shaped in [paint]'s font at the 26.6 size, with no letter spacing. */
+    fun markerWidth(paint: Paint, au: Int): Int {
+        val p = measuring(paint).apply { letterSpacing = 0f }
+        val w = FloatArray(1)
+        p.getTextWidths(ELLIPSIS, 0, 1, w)
+        return floor(au * w[0].toDouble() / MEASURE_SCALE + 0.5).toInt()
+    }
+
+    /**
+     * How much of [text] GeckoView shows on one line [box] device px wide, drawn with [paint] at [density]: [WHOLE]
+     * when it fits, [CLIP] when not one visible character fits before the "…", else how many chars stay before it.
+     */
+    fun keep(text: CharSequence, paint: Paint, box: Float, density: Float): Int {
+        val au = appUnitsPerDevPx(density)
+        val adv = advances(text, paint, au)
+        return keep(text, adv, toAppUnits(box, au), markerWidth(paint, au))
+    }
+
+    /** [keep] on advances already in app units ([adv], one per char of [text]), the box and the marker too. */
+    fun keep(text: CharSequence, adv: IntArray, box: Long, marker: Int): Int {
+        var total = 0L
+        for (a in adv) total += a
+        if (total <= box) return WHOLE
+        val limit = box - marker
+        var end = 0
+        var x = 0L
+        var visible = false
+        while (end < text.length) {
+            // A cluster: the char with its advance and every char after it the shaper gave none (a surrogate's low
+            // half, a combining mark), as GetClusterLength walks clusters.
+            var next = end + 1
+            while (next < text.length && adv[next] == 0 && !Character.isWhitespace(text[next])) next++
+            var w = 0L
+            for (i in end until next) w += adv[i]
+            if (x + w > limit) break
+            x += w
+            for (i in end until next) if (!Character.isWhitespace(text[i])) visible = true
+            end = next
+        }
+        return if (visible) end else CLIP
+    }
+
+    /**
+     * [paint] at [MEASURE_SCALE] times the 26.6 size: Android's glyph widths come truncated to 1/256 px, which moves an
+     * advance across half an app unit now and then (#1379: 222 of 280 strings exact on Android's widths), and an
+     * unhinted advance scales with the size, so measuring larger and dividing gives the font's own advance.
+     */
+    private fun measuring(paint: Paint): TextPaint = TextPaint(paint).apply { textSize = freetypeSize(paint.textSize) * MEASURE_SCALE }
+
+    private const val MEASURE_SCALE = 32f
+}

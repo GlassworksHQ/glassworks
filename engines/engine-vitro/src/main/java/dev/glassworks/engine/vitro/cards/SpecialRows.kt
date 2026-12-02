@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -366,18 +367,8 @@ internal object SpecialRows {
 }
 
 /**
- * A row's one-line name that GeckoView cuts at its own box (`overflow: hidden; text-overflow: ellipsis`): ellipsized,
- * but drawn without the ellipsis, cut, when the box is too narrow for its first letter and the ellipsis
- * ([EntityRowView.squeezes]): GeckoView drops a marker that would leave no character before it.
+ * A row's one-line name that GeckoView cuts at its own box (`overflow: hidden; text-overflow: ellipsis`), where
+ * GeckoView cuts it ([GeckoCutText]): drawn without the ellipsis, cut, when the box is too narrow for its first letter
+ * and the ellipsis, as GeckoView drops a marker that would leave no character before it.
  */
-internal class CutNameText(context: android.content.Context) : TextView(context) {
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        val box = right - left - totalPaddingLeft - totalPaddingRight
-        val cut = EntityRowView.squeezes(text, paint, box, layoutDirection == LAYOUT_DIRECTION_RTL)
-        // Each change asks for one more layout; the next pass finds it already set.
-        val want = if (cut) null else TextUtils.TruncateAt.END
-        if (ellipsize != want) ellipsize = want
-        setHorizontallyScrolling(cut)
-    }
-}
+internal class CutNameText(context: android.content.Context) : GeckoCutText(context)

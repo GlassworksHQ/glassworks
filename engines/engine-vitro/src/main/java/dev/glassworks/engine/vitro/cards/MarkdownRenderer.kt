@@ -38,6 +38,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
@@ -1359,9 +1360,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 /**
  * A one-line CSS text whose glyphs may paint outside its line box, as in the browser. A `line-height` below the
  * font's own height (HA's clock uses 0.8) makes the box shorter than the glyphs; a plain [TextView] clips them
- * to its bounds and slices the tops off the digits. Horizontal clipping stays.
+ * to its bounds and slices the tops off the digits. Horizontal clipping stays, and a cut line ends where GeckoView
+ * cuts it ([GeckoCutText]).
  */
-class CssLineText(context: Context) : TextView(context) {
+class CssLineText(context: Context) : GeckoCutText(context) {
     override fun onDraw(canvas: Canvas) {
         val l = layout
         if (l == null || l.lineCount != 1 || compoundDrawables.any { it != null }) return super.onDraw(canvas)
