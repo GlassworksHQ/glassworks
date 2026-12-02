@@ -1,4 +1,4 @@
-// The diagnostics pane: CPU, temperature, RAM, storage, Wi-Fi and uptime in Home Assistant. See src/main/java/dev/glassworks/diagnostics/README.md.
+// The diagnostics pane: CPU, temperature, RAM, storage, Wi-Fi, battery and uptime in Home Assistant. See src/main/java/dev/glassworks/diagnostics/README.md.
 plugins {
     id("com.android.library")
     id("glassworks.android")

@@ -50,6 +50,9 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
     /** The A133's zones are `cpu_thermal_zone`, `gpu_thermal_zone` and `ddr_thermal_zone` (read 2026-11-12). */
     override val cpuThermalZone = "cpu_thermal_zone"
 
+    /** The S1 runs on mains (or the wall base) and has no battery. */
+    override val mayHaveBattery = false
+
     /** The time zone that Aqara resets at every boot and the root helper puts back, and the wall base. */
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService) = listOf(
         // the frame agent's time zone, with this boot image's names (#641's follow-up, after #651)

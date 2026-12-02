@@ -5,6 +5,8 @@
 package dev.glassworks.diagnostics
 
 import android.app.ApplicationExitInfo as E
+import android.os.BatteryManager
+import android.os.PowerManager
 import java.io.File
 import java.io.InputStream
 import kotlin.math.abs
@@ -41,7 +43,70 @@ data class Sample(
     val appStartElapsedMs: Long?,
     /** The size of `/data`, for the settings page's storage meter. */
     val storageTotalBytes: Long? = null,
+    /** The battery, from Android's sticky `ACTION_BATTERY_CHANGED`; null on a device without one, or when it can't be read. */
+    val battery: BatteryReading? = null,
+    /** Android's thermal status, a `PowerManager.THERMAL_STATUS_*`; null below Android 10 or when it can't be read. */
+    val thermalStatus: Int? = null,
 )
+
+/**
+ * One `ACTION_BATTERY_CHANGED`: [level] in percent (null when Android gives none), [temperatureC] in °C, and Android's
+ * own [status] (`BATTERY_STATUS_*`), [plugged] (`BATTERY_PLUGGED_*`, 0 on battery) and [health] (`BATTERY_HEALTH_*`).
+ */
+data class BatteryReading(val level: Float?, val temperatureC: Float?, val status: Int, val plugged: Int, val health: Int) {
+    /** Charging, or full on its charger: what Android's own and Home Assistant's Companion app call charging. */
+    val charging: Boolean get() = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+}
+
+/** The level in percent from the broadcast's `level` and `scale`, or null when either is missing or makes no sense. */
+fun batteryPercent(level: Int, scale: Int): Float? =
+    if (level < 0 || scale <= 0) null else (100f * level / scale).coerceIn(0f, 100f)
+
+/**
+ * Whether Android's battery is a real one, from the broadcast's `present` and `voltage` (mV). Some boards on mains make
+ * one up: a Shelly Wall Display says present, 50 %, discharging, at 3 mV (read on one, 2026-12-01). A real cell sits
+ * near 3,000-4,400 mV; 0 is a device that doesn't say, so only a reading under a volt rules it out.
+ */
+fun isRealBattery(present: Boolean, voltageMv: Int): Boolean = present && voltageMv !in 1 until 1000
+
+/** What powers the device, from the broadcast's `plugged` bits: `AC`, `USB`, `wireless`, `dock` or `none`. */
+fun chargerTypeText(plugged: Int): String = when {
+    plugged and BatteryManager.BATTERY_PLUGGED_AC != 0 -> "AC"
+    plugged and BatteryManager.BATTERY_PLUGGED_USB != 0 -> "USB"
+    plugged and BatteryManager.BATTERY_PLUGGED_WIRELESS != 0 -> "wireless"
+    // BATTERY_PLUGGED_DOCK, Android 13: an older Android never sets the bit.
+    plugged and BATTERY_PLUGGED_DOCK != 0 -> "dock"
+    else -> "none"
+}
+
+/** `BatteryManager.BATTERY_PLUGGED_DOCK` (Android 13), written out as in the dock's own code. */
+private const val BATTERY_PLUGGED_DOCK = 8
+
+/**
+ * `PowerManager.THERMAL_STATUS_*` as words: how hard Android throttles the device to cool it. The constants are
+ * compile-time ints, so this compiles for Android 6 too, where nothing calls it.
+ */
+fun thermalStatusText(status: Int): String = when (status) {
+    PowerManager.THERMAL_STATUS_NONE -> "none"
+    PowerManager.THERMAL_STATUS_LIGHT -> "light"
+    PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
+    PowerManager.THERMAL_STATUS_SEVERE -> "severe"
+    PowerManager.THERMAL_STATUS_CRITICAL -> "critical"
+    PowerManager.THERMAL_STATUS_EMERGENCY -> "emergency"
+    PowerManager.THERMAL_STATUS_SHUTDOWN -> "shutdown"
+    else -> "unknown"
+}
+
+/** `BatteryManager.BATTERY_HEALTH_*` as words. */
+fun batteryHealthText(health: Int): String = when (health) {
+    BatteryManager.BATTERY_HEALTH_GOOD -> "good"
+    BatteryManager.BATTERY_HEALTH_OVERHEAT -> "overheat"
+    BatteryManager.BATTERY_HEALTH_DEAD -> "dead"
+    BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "over voltage"
+    BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "failure"
+    BatteryManager.BATTERY_HEALTH_COLD -> "cold"
+    else -> "unknown"
+}
 
 /** Clock ticks since boot: all of them, and the idle ones (idle plus I/O wait). */
 data class CpuTimes(val total: Long, val idle: Long)

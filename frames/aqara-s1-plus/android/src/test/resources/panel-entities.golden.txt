@@ -54,6 +54,7 @@ signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authO
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=
 storage_free|-1624996127|SensorEntity|Storage free|mdi:harddisk|data_size|DIAGNOSTIC|authOnly=false|options=|disabledByDefault
+thermal_status|-198965833|TextSensorEntity|Thermal status|mdi:thermometer-alert||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 thread_dataset|-1406115782|TextEntity|Thread dataset|mdi:key-chain||CONFIG|authOnly=true|options=|disabledByDefault
 thread_join|-501524074|TextSensorEntity|Thread join|mdi:transit-connection-variant||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 thread_join_ha|1683967752|ButtonEntity|Join Home Assistant's Thread network|mdi:qrcode-scan||CONFIG|authOnly=true|options=|disabledByDefault

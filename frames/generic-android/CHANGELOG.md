@@ -11,6 +11,15 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+- **Battery level and charging in Home Assistant.** A tablet with a battery now reports **Battery level** and
+  **Charging** on its ESPHome device, so an automation can switch a smart plug on at a low level and off at a high
+  one. **Battery temperature**, **Charger type** and **Battery health** are there too, off until you turn them on.
+  Devices without a battery, the lululemon Mirror included, don't get them.
+- **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the device
+  down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page, and
+  needs Android 10 or newer, so the legacy build doesn't have it.
+
 ## [1.0.0] - 2026-12-01
 
 **Glassworks 1.0 is here — the first stable release for Android tablets and the lululemon Studio Mirror. Requires Home Assistant 2026.11 or newer for notifications.**

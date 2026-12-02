@@ -76,6 +76,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, no sensors, no camera
 screen
@@ -126,6 +127,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, light sensor
 screen
@@ -179,6 +181,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, proximity and light sensors
 screen
@@ -233,6 +236,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, a stub proximity sensor (range 0)
 screen
@@ -283,6 +287,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## google-pixel-tablet: a light sensor and a camera
 screen
@@ -343,6 +348,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## lululemon-mirror: a camera, no sensors, no touch
 screen
@@ -401,4 +407,5 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
