@@ -296,4 +296,64 @@ class RelayPaneTest {
         reader.stop()
         assertEquals(listOf(KEY_F11, 0, KEY_F12), got.map { it.code })
     }
+
+    @Test fun aStoppedReaderNeverDeliversIntoANewStart() {
+        val firstOpening = CountDownLatch(1)
+        val allowFirstOpen = CountDownLatch(1)
+        val secondDelivered = CountDownLatch(1)
+        val staleEvents = CopyOnWriteArrayList<InputEvent>()
+        val freshEvents = CopyOnWriteArrayList<InputEvent>()
+        val staleBytes = InputEventDecoder.encode(key(1, KEY_F11, DOWN), 24)
+        val freshBytes = InputEventDecoder.encode(key(2, KEY_F12, DOWN), 24)
+        val opens = java.util.concurrent.atomic.AtomicInteger(0)
+        val reader = LinuxInputReader("test", { "/dev/input/event5" }, recordSize = 24, retryMs = 60_000, open = {
+            when (opens.getAndIncrement()) {
+                0 -> {
+                    firstOpening.countDown()
+                    allowFirstOpen.await(5, TimeUnit.SECONDS)
+                    ByteArrayInputStream(staleBytes)
+                }
+                1 -> ByteArrayInputStream(freshBytes)
+                else -> throw IOException("gone")
+            }
+        })
+        reader.start { staleEvents += it }
+        assertTrue(firstOpening.await(5, TimeUnit.SECONDS))
+        reader.stop()
+        reader.start { freshEvents += it; secondDelivered.countDown() }
+        allowFirstOpen.countDown()
+        assertTrue(secondDelivered.await(5, TimeUnit.SECONDS))
+        Thread.sleep(50)
+        reader.stop()
+        assertTrue("stopped run must not emit after restart", staleEvents.isEmpty())
+        assertEquals(listOf(KEY_F12), freshEvents.map { it.code })
+    }
+
+    @Test fun refreshDoesNotOverwriteAConcurrentSetRelay() {
+        val readEntered = CountDownLatch(1)
+        val finishRead = CountDownLatch(1)
+        var hwState = false
+        val driver = object : RelayDriver {
+            override fun read(): Boolean {
+                readEntered.countDown()
+                finishRead.await(5, TimeUnit.SECONDS)
+                return hwState
+            }
+            override fun write(on: Boolean): Boolean {
+                hwState = on
+                return true
+            }
+        }
+        val p = RelayPane(ctx, driver, FakeInput(), null, poll = null, leds = leds())
+        val refreshThread = Thread { p.refresh() }.apply { start() }
+        assertTrue(readEntered.await(5, TimeUnit.SECONDS))
+        val writeThread = Thread { p.setRelay(true) }.apply { start() }
+        // Give setRelay time to reach the lock, then release refresh's hardware read.
+        Thread.sleep(30)
+        finishRead.countDown()
+        refreshThread.join(5_000)
+        writeThread.join(5_000)
+        assertEquals("write must win over concurrent refresh", true, p.relayOn)
+        assertEquals(true, hwState)
+    }
 }

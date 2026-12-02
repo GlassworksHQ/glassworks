@@ -143,19 +143,19 @@ class LinuxInputReader(
     private val retryMs: Long = 5_000,
 ) : InputEventSource {
     private val lock = Object()
-    @Volatile private var running = false
+    @Volatile private var generation = 0
     private var thread: Thread? = null
     private var stream: InputStream? = null
 
     override fun start(onEvent: (InputEvent) -> Unit) = synchronized(lock) {
-        if (running) return
-        running = true
-        thread = Thread({ loop(onEvent) }, "gw-input-$name").apply { isDaemon = true; start() }
+        if (thread != null) return
+        val gen = ++generation
+        thread = Thread({ loop(gen, onEvent) }, "gw-input-$name").apply { isDaemon = true; start() }
     }
 
     override fun stop() {
         val t = synchronized(lock) {
-            running = false
+            generation++
             runCatching { stream?.close() }
             stream = null
             thread.also { thread = null }
@@ -163,19 +163,20 @@ class LinuxInputReader(
         t?.interrupt()
     }
 
-    private fun loop(onEvent: (InputEvent) -> Unit) {
+    private fun loop(gen: Int, onEvent: (InputEvent) -> Unit) {
         var logged = false
-        while (running) {
+        while (generation == gen) {
             val p = path()
             val s = try {
                 p?.let(open) ?: throw IOException("no input device named '$name'")
             } catch (e: Exception) {
+                if (generation != gen) return
                 if (!logged) { Log.w(TAG, "$name: ${e.message}; trying again every ${retryMs / 1000} s"); logged = true }
                 try { Thread.sleep(retryMs) } catch (_: InterruptedException) { return }
                 continue
             }
             synchronized(lock) {
-                if (!running) { runCatching { s.close() }; return }
+                if (generation != gen) { runCatching { s.close() }; return }
                 stream = s
             }
             logged = false
@@ -183,20 +184,21 @@ class LinuxInputReader(
             val decoder = InputEventDecoder(recordSize)
             val buf = ByteArray(recordSize * 16)
             try {
-                while (running) {
+                while (generation == gen) {
                     val n = s.read(buf)
                     if (n < 0) break
                     for (e in decoder.feed(buf, n)) {
-                        if (!running) return
+                        if (generation != gen) return
                         onEvent(e)
                     }
                 }
             } catch (e: IOException) {
-                if (running) Log.w(TAG, "$name: read failed: ${e.message}")
+                if (generation == gen) Log.w(TAG, "$name: read failed: ${e.message}")
             } finally {
+                synchronized(lock) { if (stream === s) stream = null }
                 runCatching { s.close() }
             }
-            if (running) try { Thread.sleep(retryMs) } catch (_: InterruptedException) { return }
+            if (generation == gen) try { Thread.sleep(retryMs) } catch (_: InterruptedException) { return }
         }
     }
 

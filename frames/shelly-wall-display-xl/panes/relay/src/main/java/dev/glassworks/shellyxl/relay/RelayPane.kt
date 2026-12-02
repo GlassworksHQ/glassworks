@@ -161,21 +161,21 @@ class RelayPane(
 
     /** Reads the relay and LEDs again and tells Home Assistant when any changed. */
     fun refresh(syncRelayLeds: Boolean = false) {
-        val nowRelay = relay.read()
-        val nowLeds = leds.map { it.read() }
         val changed = synchronized(lock) {
+            val nowRelay = relay.read()
+            val nowLeds = leds.map { it.read() }
             var any = false
-            val prevRelay = relayOn
-            if (nowRelay != prevRelay) {
-                relayOn = nowRelay
-                any = true
-                if (syncRelayLeds && prevRelay != null && nowRelay != null) syncRelayLedsLocked(nowRelay)
-            }
             for (i in nowLeds.indices) {
                 if (i < ledStates.size && nowLeds[i] != ledStates[i]) {
                     ledStates[i] = nowLeds[i]
                     any = true
                 }
+            }
+            val prevRelay = relayOn
+            if (nowRelay != prevRelay) {
+                relayOn = nowRelay
+                any = true
+                if (syncRelayLeds && prevRelay != null && nowRelay != null) syncRelayLedsLocked(nowRelay)
             }
             any
         }
@@ -203,8 +203,10 @@ class RelayPane(
 
     internal fun onSwitchEvent(e: InputEvent) {
         val closed = RelayKeys.switchState(e) ?: return
-        if (closed == switchClosed) return
-        switchClosed = closed
+        synchronized(lock) {
+            if (closed == switchClosed) return
+            switchClosed = closed
+        }
         if (config.switchLinked) {
             toggleRelay()
         } else {
@@ -213,8 +215,12 @@ class RelayPane(
     }
 
     internal fun onButtonEvent(e: InputEvent) {
-        val (n, type) = presses.on(e) ?: return
-        lastPress = "Button $n: ${if (type == ButtonPresses.LONG_PRESS) "long press" else "press"}"
+        val hit = synchronized(lock) {
+            val h = presses.on(e) ?: return
+            lastPress = "Button ${h.first}: ${if (h.second == ButtonPresses.LONG_PRESS) "long press" else "press"}"
+            h
+        }
+        val (n, type) = hit
         ctx.sendEvent(buttonEntities[n - 1], type)
         if (type == ButtonPresses.PRESS) {
             when (config.buttonMode(n)) {
