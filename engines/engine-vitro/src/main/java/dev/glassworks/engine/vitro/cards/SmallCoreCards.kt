@@ -577,6 +577,14 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * cell taller than its content (a vertical alert's two rows) the card is as tall as its content, at the cell's top.
      */
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable (1.5
+        // device px at 1.5x) where GeckoView draws the border floored (1): the container runs half a px past each edge, and
+        // GeckoView snaps its far edge out to the next px. The info is a px wider than the card's content leaves it, and a
+        // text that fits only there keeps a letter more ("Locked · 3 hr.…", "Open · 5 min. ago · Ha…": device run, w150).
+        val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+        val far = -kotlin.math.floor(-over + 0.5f).toInt()
+        (row.layoutParams as MarginLayoutParams).let { lp -> if (lp.rightMargin != far) lp.setMargins(0, 0, far, 0) }
+        hostInset = 0
         if (empty && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
             // The empty host of a card that rendered nothing: no height of its own outside a grid cell.
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
@@ -592,14 +600,43 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        // The content row decides (the wash under it would take whatever height it's offered).
+        // The content row decides (the wash under it would take whatever height it's offered), and the ha-card is as tall
+        // as it; the view is the host, which fills the cell around it ([hostInset]).
         val cell = MeasureSpec.getSize(heightMeasureSpec)
         row.measure(
-            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - far).coerceAtLeast(0), MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec((cell - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.AT_MOST),
         )
         val content = minOf(cell, row.measuredHeight + paddingTop + paddingBottom)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(content, MeasureSpec.EXACTLY))
+        hostInset = cell - content
+        setMeasuredDimension(measuredWidth, cell)
+    }
+
+    /**
+     * The px of the cell under the card: `hui-alert-card`'s host is `display: block`, so it fills its grid cell while the
+     * `ha-card` in it is only as tall as its content. The view is the host (the slot HA's page reports is the cell), and
+     * its surface, border and shadow stop at the card ([HaCardDrawable.bottomInset]); a touch below the card is the cell's.
+     */
+    private var hostInset = 0
+
+    /** The `ha-card`'s own height, in px: the view's less what the cell leaves under it (tests). */
+    internal val cardBoxHeight: Int get() = measuredHeight - hostInset
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        (background as? dev.glassworks.engine.vitro.ui.HaCardDrawable)?.let { bg ->
+            if (bg.bottomInset != hostInset) {
+                bg.bottomInset = hostInset
+                invalidateOutline()
+                invalidate()
+            }
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && hostInset > 0 && ev.y >= height - hostInset) return false
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun animationsOff(): Boolean =

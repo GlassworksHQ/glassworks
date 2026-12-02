@@ -11,7 +11,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.LogbookCardView
+import dev.glassworks.engine.vitro.cards.LogbookDate
 import dev.glassworks.engine.vitro.cards.LogbookInlineLine
+import dev.glassworks.engine.vitro.cards.LogbookList
+import dev.glassworks.engine.vitro.cards.LogbookRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -121,6 +124,81 @@ class LogbookCardTest {
         assertTrue("the time ends at ${time.right}, past the content's ${line.width - (32 * dp).toInt()} px", time.right > line.width - (32 * dp).toInt())
         // The value's box holds its one-letter lines, so they draw.
         assertTrue("the value is ${value.width} px wide", value.width >= value.layout.getLineWidth(0).toInt())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aNarrowRowsTimeAndChevronDrawPastTheRowsPaddingUpToTheCardsEdge() {
+        // HA's `.container` (the card's scroller) is what clips the trailing block, at the card's border; the row's own 16 px
+        // of padding doesn't. At 150 px the time chip runs on over the chevron, whose place is the row's last 16 + 24 px.
+        val c = card(JSONArray().put(row("off", 600.0)))
+        show(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+        val row = line.parent.parent as ViewGroup
+        assertFalse("the row clips its children at its padding", row.clipToPadding)
+        val bmp = android.graphics.Bitmap.createBitmap(c.width, c.height, android.graphics.Bitmap.Config.ARGB_8888)
+        c.draw(android.graphics.Canvas(bmp))
+        val loc = IntArray(2).also { line.getLocationInWindow(it) }
+        val cardLoc = IntArray(2).also { c.getLocationInWindow(it) }
+        val bg = bmp.getPixel(c.width / 2, loc[1] - cardLoc[1] + 2)
+        // The chevron sits in the last 24 px of the line, past the 16 px padding of the row's end, 1 px inside the border.
+        var ink = 0
+        for (x in (c.width - (16 * dp).toInt())..(c.width - (2 * dp).toInt()))
+            for (y in (loc[1] - cardLoc[1])..(loc[1] - cardLoc[1] + line.height)) if (bmp.getPixel(x, y) != bg) ink++
+        assertTrue("nothing drawn in the row's last 16 px ($ink px): the chevron and the time are clipped there", ink > 20)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun linesStackUnroundedSoThreeRowsLeaveTheNextDaysHeaderWhereGeckoPutsIt() {
+        // 150 px at 1.5x (the device run's narrowest card): each value wraps a letter a line ("Off"), three lines of 22.4 CSS
+        // px (33.6 device px) a row. GeckoView stacks line boxes unrounded and snaps each edge, so a three-line value is
+        // 33.6 x 3 = 100.8 px (101 as laid out, not 3 x 34 = 102), and its row's track holds `.body`'s 1 px border too.
+        val rows = JSONArray()
+            .put(row("off", 600.0)).put(row("on", 3600.0)).put(row("off", 7200.0))
+            .put(row("on", 86_400.0 + 3600.0))
+        val c = card(rows)
+        show(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(1.5f, dp, 0f)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val lines = all(c).filterIsInstance<LogbookInlineLine>()
+        val values = lines.map { l -> all(l).filterIsInstance<TextView>().first() }
+        assertEquals(listOf(3, 3, 3, 3), values.map { it.lineCount })
+        assertEquals("a value of three 22.4 px lines", listOf(101, 101, 101, 101), values.map { it.height })
+        // Each child's top is the running total of the unrounded heights, rounded: a day header's 16 px of padding and its
+        // lines, a row's three lines and its border (a day's last row has none), at least 40 px.
+        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        var total = 0f
+        var rowIndex = 0
+        for (k in kids) {
+            assertEquals("${k.javaClass.simpleName} top", Math.round(total), k.top)
+            total += when (k) {
+                is LogbookDate -> k.paddingTop + k.lineCount * 22.4f * dp
+                is LogbookRow -> maxOf(40 * dp, 3 * 22.4f * dp + (if (rowIndex++ < 2) 1 else 0))
+                else -> error("unexpected ${k.javaClass}")
+            }
+        }
+        // The three rows end where Gecko's do: 101.8 + 101.8 + 100.8 px below the header's end, within half a px.
+        val headers = kids.filterIsInstance<LogbookDate>()
+        val firstHeader = headers[0].paddingTop + headers[0].lineCount * 33.6f
+        assertEquals(firstHeader + 101.8f + 101.8f + 100.8f, headers[1].top.toFloat() - headers[0].top, 0.51f)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aCssLineBoxSpanWithCumulativeRoundingStacksThreeLinesOf33Point6PxAs101() {
+        val paint = android.text.TextPaint().apply { textSize = 21f }
+        val text = android.text.SpannableString("a
+b
+c")
+        text.setSpan(dev.glassworks.engine.vitro.cards.CssLineBoxSpan(emptyList(), dev.glassworks.engine.vitro.cards.CssLineBoxSpan.Run(0, 0, 26f, 7.6f), cumulative = true),
+            0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        fun tops(): List<Int> {
+            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 400).build()
+            return (0..3).map { if (it < 3) l.getLineTop(it) else l.getLineBottom(2) }
+        }
+        // 33.6, 67.2 and 100.8 round to 34, 67 and 101: lines of 34, 33 and 34 px; laid out again, the same.
+        assertEquals(listOf(0, 34, 67, 101), tops())
+        assertEquals(listOf(0, 34, 67, 101), tops())
     }
 
     @Test
