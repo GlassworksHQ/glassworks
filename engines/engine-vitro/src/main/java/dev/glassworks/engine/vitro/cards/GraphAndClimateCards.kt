@@ -1221,6 +1221,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         setFadingEdgeLength(ctx.px(16f))
         addView(forecastRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
+    /**
+     * `.forecast { overflow-x: auto; overflow-y: hidden }` clips to its own box: a view the card's column lays out with
+     * `clipChildren` off (its `.temp span` hangs past the column) doesn't, so the scroller sits in a box that does.
+     */
+    private val forecastBox = FrameLayout(ctx.context).apply {
+        addView(forecastScroll, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
     private var forecastFromSocket = false
 
     /**
@@ -1358,7 +1365,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val showForecast = config.raw.optBoolean("show_forecast", true)
         if (showForecast) {
             // `.forecast` spans the card's width (its 16 px are its own padding), past the column's.
-            col.addView(forecastScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            col.addView(forecastBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = ctx.px(12f)
                 leftMargin = -ctx.px(16f)
                 rightMargin = -ctx.px(16f)
@@ -1631,7 +1638,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         lineBox(ctx, tempUnit, unit, 1.2f)
         tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
         // `.content + .forecast`: 16 px, 8 `very-very-narrow`, 12 `short` (its rule comes last).
-        (forecastScroll.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (!tall) 12f else if (stacked) 8f else 16f)
+        (forecastBox.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (!tall) 12f else if (stacked) 8f else 16f)
         if (lastDays.isNotEmpty()) renderForecast(lastDays, lastUnit, lastHourly)
     }
 
