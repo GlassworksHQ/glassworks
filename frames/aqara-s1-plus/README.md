@@ -326,6 +326,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
 | Wall base | Stable | Verified on a physical wall base over the direct UART driver: relays, buttons, live power and energy readings ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
+| Relay | Not supported | The Shelly Wall Display XL's built-in relay; the S1's relays are on its wall base |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from the frame's declared hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 

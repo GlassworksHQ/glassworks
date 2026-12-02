@@ -30,6 +30,9 @@ class KioskPrefs(
     private val sp = SecretFiles.open(context, "kiosk", secrets)
     private val authSp = SecretFiles.open(context, "auth", secrets)
 
+    /** The underlying Android SharedPreferences for `kiosk.xml`, for listener deduplication in [dev.glassworks.device.PanelDevice]. */
+    internal val rawFile: SharedPreferences get() = sp.raw
+
     fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
         sp.registerOnSharedPreferenceChangeListener(l)
 

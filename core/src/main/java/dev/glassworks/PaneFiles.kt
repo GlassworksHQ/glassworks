@@ -24,6 +24,13 @@ object PaneFiles {
      */
     fun open(context: Context, namespace: String, secrets: SecretStore = SecretStore.keystore()): SharedPreferences {
         val name = FILES[namespace] ?: throw IllegalArgumentException("No settings file for pane '$namespace'")
-        return if (name in SecretFiles.SECRETS) SecretFiles.open(context, name, secrets) else context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        return openFile(context, name, secrets)
     }
+
+    /**
+     * Opens a pane's settings file by [name], routing through [SecretFiles] when [name] holds secrets.
+     * Frame-specific panes with their own file use this so every opener still goes through [PaneFiles].
+     */
+    fun openFile(context: Context, name: String, secrets: SecretStore = SecretStore.keystore()): SharedPreferences =
+        if (name in SecretFiles.SECRETS) SecretFiles.open(context, name, secrets) else context.getSharedPreferences(name, Context.MODE_PRIVATE)
 }

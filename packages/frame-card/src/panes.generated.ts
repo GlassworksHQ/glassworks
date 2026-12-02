@@ -139,5 +139,18 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "docs": "docs/esphome.md#wall-base-entities",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"6\" width=\"16\" height=\"12\" rx=\"3\"/><path d=\"M8 18v2M16 18v2M9 12h6\"/></svg>",
     "source": "frames/aqara-s1-plus/panes/wall-base/src/main/java/dev/glassworks/s1/base"
+  },
+  {
+    "id": "relay",
+    "name": "Relay",
+    "does": "The panel's mains relay, wall switch input, bezel buttons and button LEDs in Home Assistant.",
+    "requires": [
+      "relay"
+    ],
+    "status": "alpha",
+    "frame": "shelly-wall-display-xl",
+    "docs": "frames/shelly-wall-display-xl/README.md#relay-pane",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 16h4l7-6M15 16h5\"/><circle cx=\"8\" cy=\"16\" r=\"1.5\"/><circle cx=\"15\" cy=\"16\" r=\"1.5\"/><path d=\"M12 4v3\"/></svg>",
+    "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay"
   }
 ];

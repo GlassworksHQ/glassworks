@@ -269,18 +269,19 @@ What a Glassworks frame for the Wall Display XL can rely on, and how sure each r
 
 | Interface | Node or path | Access today | Value or note | Confidence |
 |---|---|---|---|---|
-| Mains relay, latching | `/sys/class/strelay/relay1` (driver `smatek-keep-relay`; a second `relay2` is only chown'd, absent on this unit) | `0666 system` (live) | Stargate writes `0` for **on** and `1` for **off**: inverted. Property route: `cloud.shelly.blake.relay` | read (live toggle **untested**) |
+| Mains relay, latching | `/sys/class/strelay/relay1` (driver `smatek-keep-relay`; a second `relay2` is only chown'd, absent on this unit) | `0666 system` (live) | Stargate writes `0` for **on** and `1` for **off** (inverted). Live bench toggle (`1` → `0` → `1`) read back `0`/`1` and clicked audibly with rear relay module attached. Property route: `cloud.shelly.blake.relay` | verified (live toggle, 2026-11-30) |
 | Relay state input | `/dev/input/event5`, "relay detect", `KEY_F11`/`KEY_F12`, `detect-gpio` `GPIO4_B7`, kernel thread `relay_detect_wq` | `0664` (`stargate.rc`) | the two keys are the two levels of the detect line; that this is the external SW terminal is **inferred** from Stargate's `toggle_on`/`toggle_off` events and the product's SW input | read, partly inferred |
 | External UART `/dev/ttyS5` | `ttyS5` (`uart5`, `okay`) | `0666 system` | **ruled out for Blake**: `UART_ENABLED = false`, `UART_FILE_MAP` has `vJenna` to `ttyS5` and no Blake. No dimmer, no power metering on the XL | read |
 | Backlight | `/sys/class/backlight/backlight/brightness` | `0777 system` (live) | 0 to 255 through a 256-entry PWM table (`20` is the lowest lit step), 25000 ns period, default level 15; `bl_power` is `0644 root` | read, live permissions verified |
 | Screen off | Stargate: full-screen black layout. `fb0/blank` is `0777` | | `fb0/blank` and `bl_power` as a clean blanking path | **untested** |
-| Bezel buttons | `/dev/input/event3`, `adc-keys`, `KEY_F1` to `KEY_F4` | `0664` | one ADC channel, four thresholds | read, live names verified |
+| Bezel buttons | `/dev/input/event3`, `adc-keys`, `KEY_F1` to `KEY_F4` | `0664` | top-to-bottom on right bezel: `KEY_F1` (top), `KEY_F2`, `KEY_F3`, `KEY_F4` (bottom) | verified (live `getevent`, 2026-11-30) |
 | Power key | `/dev/input/event0`, `rk805 pwrkey`, `KEY_F10` | `0664` | PMIC key | verified (live) |
-| Radar presence | `/dev/input/event4`, `gpio_keys`, `KEY_F5`, `KEY_F6`; enable `GPIO4_D1` (gpio **153**) set to `1` by `rootcmd.sh` | `0664`; `value` `0666` after boot | the device tree gives `KEY_F5` on `GPIO0_C2` (gpio 18, the commented-out input in `rootcmd.sh`); the origin of `KEY_F6` is not in the device tree | read; F6 origin unknown |
-| Button LEDs | gpio **147** to **150** (`GPIO4_C3` to `GPIO4_C6`), exported as outputs at `0` | `value` `0666` after boot (script) | polarity not known | read, **untested** |
+| Radar presence | `/dev/input/event4`, `gpio_keys`, `KEY_F5`, `KEY_F6`; enable `GPIO4_D1` (gpio **153**) set to `1` by `rootcmd.sh` | `0664`; `value` `0666` after boot | `KEY_F5` (`DOWN`+`UP` pulse) = presence detected / approach; `KEY_F6` (`DOWN`+`UP` pulse ~3 s after leaving) = cleared / away | verified (live `getevent`, 2026-11-30) |
+| Button LEDs | gpio **147** to **150** (`GPIO4_C3` to `GPIO4_C6`), exported as outputs at `0` | `value` `0666` after boot (script) | active-high (`1` = on, `0` = off); top-to-bottom order matches buttons 1–4 (`gpio147` top → `gpio150` bottom) | verified (live visual check, 2026-11-30) |
 | Zigbee reset | gpio **126** (`GPIO3_D6`), output at `0` | `value` `0666` | no Zigbee radio on the board; template leftover, likely unpopulated | read |
-| Ambient light | Sensortek `STK3A5x` on `i2c5` at `0x46`; `/dev/input/event2` `lightsensor-level` and Android `SensorManager` light sensor | read via Android | Stargate reads it at a 7000 µs period; `/sys/class/st_lsensor/lsensor_disabled` is chown'd and chmod'd by `stargate.rc`, its live presence wasn't listed | verified (events live) |
-| Temperature / humidity | device tree: `CHT8305` on software I²C `0x40`; kernel thread `[cht8305]`. Stargate reads `sht3x-user/sht3x_access`, **absent** in the live capture | | the right node to read is unknown; Stargate's conversion is `-45 + 175 * raw / 65535` plus a `-1.2` °C and `+10` % offset | read; presence **untested** |
+| Ambient light | Sensortek `STK3A5x` on `i2c5` at `0x46`; `/dev/input/event2` `lightsensor-level` and Android `SensorManager` light sensor | read via Android | Stargate reads it at a 7000 µs period; `/sys/class/st_lsensor/lsensor_disabled` is `0666 system` (live) | verified (events live, 2026-11-30) |
+| Temperature / humidity | `CHT8305` on software I²C `0x40` (`i2c_gpio@6`), platform companion `twi.1`: `/sys/devices/platform/twi.1/i2c-1/1-0040/temp1_input` and `humidity1_input` | `0664 root`, `u:object_r:sysfs:s0`; readable directly from an `untrusted_app` (`run-as` verified, no root needed) | milli-units: live readings `26085`→`26105` (26.1 °C) and `46509`→`46289` (46.3 % RH). Stargate's `sht3x-user/sht3x_access` path does not exist on XL | verified (live, 2026-11-30) |
+| SoC thermal zone | `/sys/class/thermal/thermal_zone0/temp` (`type` = `soc-thermal`) | `0444`, readable by app | millidegrees C (`40625` = 40.6 °C live); `thermal_zone1` is `gpu-thermal` | verified (live, 2026-11-30) |
 | Speakers | 2 × Awinic **AW88399** on `i2c1` at `0x34` and `0x35`; card `rockchip,aw88399-codec` | | bound in the live log; `rootcmd.sh` pokes `1-0034` and `1-0036` (`0x36` belongs to the other amplifier family, absent) | verified (log) |
 | Microphones | PDM through an `ES7202` ADC, card 1 device 0, `/dev/snd/pcmC1D0c` | `chmod 777` by `rootcmd.sh` | 16 kHz, 16-bit, 8 channels, six used. The "4-microphone array" in `frame.json` is not confirmed from these files | read |
 | Wi-Fi and Bluetooth LE | AIC8800 on SDIO; Bluetooth on `/dev/ttyS1`; `libbt-vendor-aic.so`; standard Android Bluetooth | | `libbt-vendor-aic.so` plus a running stack: a Bluetooth proxy is plausible | read, **untested** |
@@ -316,18 +317,9 @@ To undo anything: there is nothing to undo, because nothing was written.
 
 ## Open questions
 
-- **Relay polarity and latching, on a panel.** Stargate's `0` = on, `1` = off is read from code.
-  With the panel on a bench and nothing wired to the relay, write each value once through
-  `/sys/class/strelay/relay1` (as root) and listen for the click; watch `event5` for the matching
-  key. Say which way `persist.stargate.relay=1` leaves the load.
-- **What `KEY_F6` is.** `event4` advertises it, the device tree has one button. Press and wave
-  at the panel with `getevent -l` running to see which key the radar actually raises.
-- **LED polarity.** Write `1` to `gpio147` to `gpio150` one at a time and look. `value` is `0666`
-  only after `rootcmd.sh` has run.
-- **Where the temperature and humidity come from.** The `CHT8305` thread is running, but its
-  sysfs files, if any, are not the `sht3x-user` path Stargate reads. Look under
-  `/sys/bus/i2c/devices` and `/sys/devices/platform` on a live unit, or read the `cht8305` driver
-  from the kernel source.
+- **Wall switch (`event5`) polarity.** Confirm with a wired SW switch whether `KEY_F11` or `KEY_F12`
+  corresponds to closed vs. open (relay click on `/sys/class/strelay/relay1` `0`/`1`, radar `KEY_F5`/`KEY_F6`,
+  and button LEDs `gpio147`–`150` active-high top-to-bottom are all verified live 2026-11-30).
 - **A clean blank.** Whether `echo 1 > /sys/class/graphics/fb0/blank` or `bl_power` blanks the
   panel and wakes it again, without Stargate's black overlay.
 - **The amplifiers' `reg` write.** What `0x04 0x6467` sets, and whether the second write (to

@@ -26,6 +26,7 @@ import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
 import dev.glassworks.screen.ScreenHardware
+import dev.glassworks.secrets.SecretPrefs
 import java.io.IOException
 import java.net.NetworkInterface
 import java.net.URI
@@ -180,6 +181,18 @@ class PanelDevice(
     /** Each pane's on/off, by pane id ([dev.glassworks.pane.PaneDefinition.switch]). A pane with none always runs. */
     private val switches: Map<String, PaneSwitch> =
         runtime.paneDefinitions(ctx).mapNotNull { d -> d.switch?.let { d.id to it } }.toMap()
+    /**
+     * Distinct settings files owned by pane switches outside `kiosk.xml`, deduplicated by the underlying Android
+     * [SharedPreferences] so listening on both [prefs] and [switches] never fires [prefListener] twice for one write.
+     */
+    private val extraSwitchFiles: List<SharedPreferences> = run {
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SharedPreferences, Boolean>())
+        seen += prefs.rawFile
+        switches.values.mapNotNull { sw ->
+            val raw = (sw.file as? SecretPrefs)?.raw ?: sw.file
+            if (seen.add(raw)) sw.file else null
+        }
+    }
     /** The ids of the panes started now. esphome-main. */
     private val started = HashSet<String>()
 
@@ -243,6 +256,7 @@ class PanelDevice(
     fun stop() {
         synchronized(lifecycle) { stopped = true }
         prefs.unregisterListener(prefListener)
+        extraSwitchFiles.forEach { it.unregisterOnSharedPreferenceChangeListener(prefListener) }
         // A newer device may have set its own already.
         if (volume.onChange === volumeListener) volume.onChange = null
         screen.removeListener(screenListener)
@@ -316,6 +330,7 @@ class PanelDevice(
         startServerWhenKeyed(SystemClock.elapsedRealtime())
         unlessStopped {
             prefs.registerListener(prefListener)
+            extraSwitchFiles.forEach { it.registerOnSharedPreferenceChangeListener(prefListener) }
             // A key stored after the server started and before the listener above: no event came for it.
             exec.execute { onApiKeyPrefChanged() }
             screen.addListener(screenListener)

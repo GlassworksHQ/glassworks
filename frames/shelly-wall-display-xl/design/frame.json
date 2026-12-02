@@ -101,7 +101,10 @@
       "value": "RockUSB Loader via top bezel button, patched boot image"
     }
   ],
-  "provides": ["microphone", "speaker", "bluetooth-le"],
+  "provides": ["microphone", "speaker", "bluetooth-le", "relay"],
+  "agent": {
+    "capabilities": ["app-updates", "time-zone", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
+  },
   "panes": {
     "radio": {
       "support": "no",

@@ -46,9 +46,11 @@ What works today is the way in, and what we know about the hardware:
   no dm-verity, no file-based encryption, and a `vbmeta` image that already disables verification
   ([hardware-interfaces.md](research/hardware-interfaces.md)).
 
-What is not done: the Kiln recipe, the XL-specific app and hardware pane, and the root frame agent. The
-relay's polarity, the button LEDs and the temperature sensor are read from Shelly's firmware but not yet
-tried on a panel.
+The XL app (`dev.glassworks.shelly_xl`, in [`android/`](android)), its [relay pane](#relay-pane), on-board
+CHT8305 temperature and humidity sensors, radar presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`),
+bezel LEDs (`gpio147`–`150`), latching relay (`relay1`), and the root side ([`tools/root/`](tools/root)) with
+both Android 11 RRO branding overlays have all been verified on a real panel. What is not done: the Kiln
+browser run and wired wall-switch (`event5`) key polarity.
 
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.
@@ -62,7 +64,7 @@ leave it installed so it can be turned back on.
 | Dimensions | 272.5 × 155.8 mm; 38.3 mm deep with the rear relay box |
 | Display | 10.1-inch capacitive touchscreen, 1280 × 800 |
 | Radio | Wi-Fi and Bluetooth LE (AIC8800). No Zigbee or Thread radio |
-| Sensors | Radar presence, Sensortek STK3A5x light sensor, a CHT8305 temperature and humidity sensor (listed in the device tree, not yet confirmed) |
+| Sensors | Radar presence, Sensortek STK3A5x light sensor, CHT8305 room temperature and humidity sensor |
 | Audio | Microphone array and stereo speakers (two Awinic AW88399 amplifiers) |
 | Extras | One latching mains relay, an external switch input, four bezel buttons and button LEDs |
 | Root method | RockUSB Loader through the top bezel button, then a patched boot image (planned) |
@@ -85,10 +87,58 @@ The nodes, addresses and read-from-firmware details behind every row are in
 | Notifications | Planned | Rich alerts, snapshots, buttons and dashboard views |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
+| Relay | Planned | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
 
 Panes without an explicit override in `frame.json` derive their support from the frame's declared hardware
-([how it works](../README.md#the-panes-a-frame-runs)). The relay, the bezel buttons, the radar and the
-light sensor have no pane yet.
+([how it works](../README.md#the-panes-a-frame-runs)). The radar and the light sensor aren't panes: they feed the
+screen's presence wake and auto brightness.
+
+## Relay pane
+
+The relay pane exposes the XL's mains relay, wired wall switch input, four bezel buttons, and button LEDs in Home
+Assistant. It starts **on by default**: starting the app only reads the latching relay and LEDs without changing
+them, and you can turn the pane off from the panel's settings, the Manage page, or the *Relay pane* configuration
+switch in Home Assistant.
+
+| Entity | Kind | What it is |
+|---|---|---|
+| Relay (`relay_1`) | Switch | The latching mains relay |
+| Wall switch (`switch_input_1`) | Binary sensor | The switch wired to the SW terminal, unknown until it first changes |
+| Button 1 to Button 4 (`button_1` … `button_4`) | Event | The bezel buttons (top to bottom): `press`, and `long_press` for a hold of 0.8 s or more |
+| Button 1 LED to Button 4 LED (`button_1_led` … `button_4_led`) | Switch | Each bezel button's LED (top to bottom) |
+| Wall switch linked to relay (`wall_switch_link`) | Switch (Config) | When on *(default)*, flipping the wired wall switch toggles `relay_1` locally; turn off for detached mode |
+| Button 1 mode to Button 4 mode (`button_1_mode` … `button_4_mode`) | Select (Config) | Per-button local behavior: **Button** *(default, events only, HA drives LED)*, **Switch** *(short press toggles its LED)*, or **Relay** *(short press toggles `relay_1` and its LED mirrors the relay)* |
+
+All entities stay registered regardless of mode so changing a button or wall switch mode never orphans automations
+in Home Assistant. The relay keeps its state over a restart of the app or the panel, and Glassworks never switches
+it on its own at boot or during updates.
+
+The relay toggle (`0` on, `1` off), bezel button order (`KEY_F1` top through `KEY_F4` bottom), radar keys
+(`KEY_F5` approach, `KEY_F6` clear), and button LEDs (`gpio147`–`150`, active-high top-to-bottom) are all
+verified live on a panel. Only the wired wall switch's (`event5`) closed vs. open key remains to be confirmed
+with a physical switch attached.
+
+## The app and the root side
+
+The XL runs its own Glassworks app, `dev.glassworks.shelly_xl`: the core with Assist, timers, Sendspin,
+notifications, the Bluetooth proxy, diagnostics, room temperature and humidity sensors (CHT8305), and the relay pane.
+The radar wakes the screen, and the light sensor drives auto brightness.
+
+The patched boot image adds a small root side, the [frame agent](../../docs/frame-agent.md), as on the Aqara S1
+Plus ([`tools/root/`](tools/root)):
+
+| Part | What it does |
+|---|---|
+| `glassworks.rc` | Starts the loader, the agent and the services at boot, and closes stock firmware's open TCP ADB port (`5555`). Shelly's own startup scripts run as before |
+| `glassworks_loader.sh` | Loads a signed frame bundle, sets the frame's version, seeds the installer's ADB key and enforces `ro.adb.secure=1` before `adbd` starts, and shows the Glassworks boot animation over Shelly's |
+| `glassworks_agent.sh` | Keeps the time zone, publishes the Bluetooth address for the proxy, opens the setup page on phones that join the setup hotspot, manages authorized USB ADB computers for Settings → Security, and installs the overlays below |
+| `glassworks_update.sh` | Installs app updates without a tap, and only as an update of `dev.glassworks.shelly_xl` |
+| `overlays/` | Two resource overlays: the setup hotspot is called `Glassworks_NNNN`, and the boot screen says "Glassworks is starting…" and "Glassworks is updating…" |
+
+Every change has a way back. Setting `persist.glassworks.hotspot_name` to `android` gives the hotspot Android's
+name again from the next restart, the overlays live in one Magisk module that can be disabled in Magisk, and
+restoring the stock boot image removes the root side entirely. The off-device tests are in
+[`tools/root/test/`](tools/root/test) (`run.sh`).
 
 ## Research notes
 

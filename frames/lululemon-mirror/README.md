@@ -173,6 +173,7 @@ If your Mirror already runs the Glass Panes image and you only want to install t
 | **Zigbee / Thread radio** | Not supported | No 802.15.4 radio hardware. |
 | **Time zone** | Not supported | Aqara S1 Plus only. |
 | **Wall base** | Not supported | Aqara S1 Plus only. |
+| **Relay** | Not supported | Shelly Wall Display XL only. |
 
 ## Research notes
 

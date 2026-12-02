@@ -1,0 +1,11 @@
+{
+  "id": "relay",
+  "name": "Relay",
+  "does": "The panel's mains relay, wall switch input, bezel buttons and button LEDs in Home Assistant.",
+  "requires": [
+    "relay"
+  ],
+  "status": "alpha",
+  "frame": "shelly-wall-display-xl",
+  "docs": "frames/shelly-wall-display-xl/README.md#relay-pane"
+}

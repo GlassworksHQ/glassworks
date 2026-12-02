@@ -204,6 +204,7 @@ Local release signing reads environment variables (if none are set, Gradle build
 | Notifications | Stable | Included in both builds |
 | Camera | Depends on device | Requires a camera; included in both builds |
 | Wall base | Not supported | Aqara S1 Plus only |
+| Relay | Not supported | Shelly Wall Display XL only |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from device hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 
