@@ -881,9 +881,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             setPadding(0, 0, 0, ctx.px(16f))
         }
         // HA's ha-card has no `overflow: hidden`, nor does this card add one: in a narrow column the chip and the keypad
-        // show past the card's edges ([CardSurface.contentSpills]).
+        // show past the card's edges ([CardSurface.contentSpills]), and over the gap and the next column, as GeckoView
+        // draws them. Nor at a padding: the card's (its border's inset), the column's or the header's. With
+        // `clipToPadding` left on, a 150 px panel's chip stopped at the header's 16 px padding and its keypad a px inside
+        // the card's edge, and the card beside it lacked the chip GeckoView paints over it (device parity run,
+        // w150/s-conditional-base next to w150/s-alarm-panel-name-reading-lamp, 2026-12-02).
         contentSpills = true
+        clipToPadding = false
         col.clipChildren = false
+        col.clipToPadding = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
         val header = AlarmHeader(titleView, chip).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))

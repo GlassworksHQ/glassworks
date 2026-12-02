@@ -184,6 +184,21 @@ class CoreCardParityTest {
         assertEquals(((3 * 56 + 2 * 16 + 2 * 12) * dp).roundToInt().toFloat(), keypad.width.toFloat(), 2f)
         assertTrue("past the start", keypad.leftIn(narrow) < 0)
         assertEquals("centered", narrow.width / 2f, keypad.leftIn(narrow) + keypad.width / 2f, 2f)
+        // And they draw whole: no view between them and the card, the card included, cuts them at its children's
+        // bounds or at its padding (the header's 16 px, the card's border inset), where GeckoView draws the chip over
+        // the next column (device parity run, w150/s-conditional-base beside this panel).
+        fun assertUncut(v: View) {
+            var p = v.parent as ViewGroup
+            while (true) {
+                val padded = p.paddingLeft != 0 || p.paddingTop != 0 || p.paddingRight != 0 || p.paddingBottom != 0
+                assertFalse("${p.javaClass.simpleName} clips its children", p.clipChildren)
+                assertFalse("${p.javaClass.simpleName}'s padding clips", padded && p.clipToPadding)
+                if (p === narrow) return
+                p = p.parent as ViewGroup
+            }
+        }
+        assertUncut(chip)
+        assertUncut(keypad)
 
         // With room, as before: one line for the name, the chip at the end, the buttons side by side.
         val wide = at(324)

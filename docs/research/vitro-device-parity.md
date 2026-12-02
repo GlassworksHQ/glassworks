@@ -1261,6 +1261,63 @@ request is what shows whether the eight logbook cases and the alert's seven card
 gh run download 46820072777 -p "vitro-parity-[0-9]*" -D <an empty folder>   # the shards the numbers above come from
 ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'logbook*,s-logbook-*,alert*,s-alert-*'
 ```
+## Mushroom's unavailable look, and a vertical card a px low (#1345, #1242, #1340, 2026-12-02)
+
+### Question
+
+Run 46820072777 left the Mushroom select card's unavailable look (`m-mushroom-select-select-unavailable`, ink 17 %
+at all four widths) and `s-mushroom-select-icon_type-none` (ink 29-33 %), the number card's
+(`m-mushroom-number-number-unavailable`, ink 16.6 %), and the grid card's `mushroom-template-empty-parts` (ink 19-30 %)
+open. Was it one cause?
+
+### How we got here
+
+The strips showed no card of its own: the number and select cards drew the same card as HA with a few small shapes
+differing, and `ink` leaves the text boxes out, so the share of a card with little ink is the share of those shapes.
+`s-mushroom-select-icon_type-none` has no icon at all, so its non-text ink is the menu's arrow alone: 33 % was one
+arrow in the wrong gray. Measuring the pixels of the strip's PNGs (**verified**, 2026-12-02):
+
+| What | HA | Vitro |
+|---|---|---|
+| The select menu's arrow | 225 (the text color) | 194, under the menu's fill |
+| An unavailable number or select's icon | 111 gray symbol, 24 px, on the 20 % disc | the secondary text color on an 8 % disc, 22 px |
+| The `?` badge | 3 px past the shape (the strip's tops 63) | 4 px (64) at 1.5x |
+
+The arrow is an `ha-svg-icon` (`position: relative`), painted after the menu's `::before` fill, where Vitro drew
+the fill over every child. The icon is Mushroom's `.shape.disabled` (`--icon-color-disabled`, `--shape-color-disabled`)
+at `--icon-symbol-size: 0.667em` of its 36 px, and `isActive` is false for `unavailable`, `unknown` and `off`. Both
+came from PR #1358's branch (`edu/vitro-mushroom-parity`), whose merge into batch 5 this note follows. The template
+card's `empty-parts` is its height fix (the 83 px row and the 22.4 + 14.4 px lines, `MushroomTemplateHeightTest`).
+
+So the three issues were one family, and #1358's changes were the fix. What the merged branch drew on one API 29
+emulator (own AVD, own adb server; the card ids above plus `grid`, `mushroom-select` and `mushroom-number`, 11 cases,
+44 cards, **verified** 2026-12-02):
+
+- Before the second fix, 43 of 44 cards matched, and `w498/mushroom-template-vertical-grid` was borderline at ink 15.4 %,
+  where run 46820072777 had it at 0.0 %. The new row heights had moved the sofa on the padded card.
+- Vitro's row for that card sat at 19 px, HA's content at 17.5, drawn at 18. `buildMushroomTemplate` centers the row
+  in a `FrameLayout` with margins of 0 and -1 px (`.container`'s -1 px against the 1 px GeckoView draws).
+  `FrameLayout` centers the child's box and then shifts it by `topMargin - bottomMargin`, a whole px down, where the web
+  centers the margin box. A card with nothing to center (the card-mod padding fills it) drew a px low; its neighbor,
+  centered in a taller box, rounded the same way by luck.
+
+### The fix
+
+`TileCardView.layoutCard` centers a Mushroom row by its margin box: `padding + round(free / 2) + topMargin`.
+
+### Result
+
+All 44 cards matched at the four widths. Ink at the worst widths: select unavailable 2.7 %, number unavailable 3.6 %,
+icon_type none 3.2 %, empty parts 9.4 %, vertical grid 8.6 % (w498; 15.4 % before). `device-known.json` lost its
+entries for `grid`, `grid-square` (w150), `mushroom-template-empty-parts` and `s-mushroom-select-icon_type-none`.
+
+### What's left
+
+- The text in a padded vertical card sits 1 px low in Vitro at every width: the first line's baseline is HA's
+  `round(top + b)` with `top` fractional (101.5), Vitro's `top + round(b)`. Text boxes are out of the ink, so it
+  doesn't fail anything (**read**, from the dump's boxes and the strip's rows; not fixed).
+- The `?` badge sits 1 px lower than HA's at 1.5x (`px(3f)` is 4, HA's -4.5 snaps to 5). Not measured as a failure
+  (**read**).
 
 ## Open questions
 
