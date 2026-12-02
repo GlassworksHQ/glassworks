@@ -10,7 +10,7 @@ Glassworks stack from #63; the S1's output and what was measured on the S1 are i
 | `generate.py` | The command line |
 | `target.py` | What a frame gives the generator, and the layout it derives from that. Standard library only |
 | `stack.py` | The design: the stack, the wordmark and the device line, ported from the reference page |
-| `formats.py` | The output formats (`bootanimation.zip`, the Allwinner splash BMP, a preview) and their checks |
+| `formats.py` | The output formats (`bootanimation.zip`, the Allwinner and Rockchip splash BMPs, a preview) and their checks |
 | `app_icon.py` | The generic app's launcher, themed and notification icons, from the brand's `app-icon.svg`, `mark-on-dark.svg` and `mark-mono.svg` (`--png` also renders the Android 6-7 PNGs with `rsvg-convert`). Standard library only |
 | `test/` | Tests for `target.py`; CI runs them |
 
@@ -60,7 +60,7 @@ The defaults play on any Android from 6.0 on (read from source, not tried on a d
 | Field | Default | What it changes |
 |---|---|---|
 | `androidApi` | unknown | From 25 (Android 7.1) each frame is trimmed to the pixels that aren't background (`trim.txt`): a smaller zip and a cheaper decode per frame. Older players don't read `trim.txt`, so without it every frame is full screen |
-| `splash` | none | `allwinner-boot-resource`: the Allwinner bootloader's `BOOTLOGO.BMP`, the landscape picture rotated 90° clockwise, 24-bit, swapped into the stock file's place. Needs a height that is a multiple of 4 |
+| `splash` | none | `allwinner-boot-resource`: the Allwinner bootloader's `BOOTLOGO.BMP`, the landscape picture rotated 90° clockwise, 24-bit, swapped into the stock file's place. Needs a height that is a multiple of 4. `rockchip-rsce`: Rockchip U-Boot's `logo.bmp` and `logo_kernel.bmp` in the boot image's resource container, the landscape picture rotated 90° clockwise to fill the portrait panel, as an 8-bit RLE8 BMP |
 | `zipBudget` | no limit | The build fails when the zip is bigger, e.g. when it rides in a boot image |
 | `rotate` | none | `90` or `270`: the boot animation plays in the panel's own framebuffer, not in the turned screen Android's UI uses. `display` stays the screen as people see it; each frame is drawn upright, then turned this many degrees counter-clockwise, and `desc.txt` gets the panel's size. The preview and `splash-landscape.png` stay upright. The Mirror needs it (below) |
 | `compactBudget` | none | Also build `bootanimation-compact.zip` within this many bytes: the size of the stock `bootanimation.zip` an install writes over in place. See [The compact animation](#the-compact-animation) |
@@ -116,6 +116,7 @@ each new frame's first boot.
 |---|---|---|---|---|---|---|
 | `aqara-s1-plus` | 1440x720 | 1440x720 | 10 (API 29) | Allwinner | 8.69 MB, trimmed (9 MB budget) | On the panel, 2026-11-12 ([glass-tile](../glass-tile/README.md#what-the-panel-allows)) |
 | `lululemon-mirror` | 1080x1920 | 1920x1080, frames turned 90° (`rotate`) | 6.0.1 (API 23) | None | 11.44 MB, full frames ([lululemon-mirror](../lululemon-mirror/README.md), rebuilt 2026-11-16) | The panel is 1920x1080, natural landscape, turned portrait. Nothing on its image turns the boot animation: the earlier 1080x1920 version rendered sideways on the unit (2026-11-16). (`ro.sf.hwrotation=270` turns nothing there, the UI included; Kiln's first boot sets `user_rotation=3`, 2026-11-17). The turned frames run upright on the glass (2026-11-16, the maintainer's photo) |
+| `shelly-wall-display-xl` | 1280x800 | 1280x800 | 11 (API 30) | Rockchip (800x1280 RLE8, turned 90°) | Not built yet | Splash format read from the stock boot image and U-Boot, 2026-11-30 ([rsce-splash](../../frames/shelly-wall-display-xl/research/rsce-splash.md)); not yet shown on a unit |
 
 ## What the build checks
 
@@ -125,7 +126,9 @@ each new frame's first boot.
 - The zip is built one frame at a time and only replaces the old one once the loop is seamless. A
   build without a splash removes an earlier build's `bootlogo.bmp` from the output.
 - Every zip entry is STORED, the CRCs check out, `desc.txt` is as built, and the zip is within `zipBudget`.
-- The splash BMP: its size, its header, and that it rotates back to `splash-landscape.png`.
+- The splash BMP: its size, its header, and that it rotates back to `splash-landscape.png`. A
+  `rockchip-rsce` splash is also checked for the RLE8 subset the stock file uses (runs, an end of line
+  per row, one end of bitmap), and decoded by Pillow, exactly equal when the picture has 256 colors or fewer.
 - The compact zip: within `compactBudget`, every entry STORED, `desc.txt` as built, one frame at the
   screen's size with background-color corners.
 

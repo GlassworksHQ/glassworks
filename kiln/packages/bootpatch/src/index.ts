@@ -3,7 +3,7 @@
 // Written clean-room from docs/research/kiln-cleanroom/bootpatch-spec.md ("Public API to keep").
 //
 // Kiln's boot image patcher: the reference CLI's Magisk patch (patch-boot-magisk.sh), byte for byte, plus the
-// partition edits around it (vbmeta flags, boot logo). The files a frame adds to the ramdisk are its own
+// partition edits around it (vbmeta flags, boot logo, Rockchip resource splashes). The files a frame adds to the ramdisk are its own
 // (frames/<id>/installer), passed in as `overlay`.
 
 import { type MagiskAbi, type MagiskBinaries, extractMagiskBusybox, extractMagiskPayload } from './apk';
@@ -13,6 +13,10 @@ import { type OverlayFile, type PatchImageInput, type PatchResult, openBoot, pat
 export type { OverlayFile, PatchImageInput, PatchResult };
 export { vbmetaFlags, withVbmetaFlags } from './vbmeta';
 export { readBootlogo, replaceBootlogo } from './bootlogo';
+export {
+  type BmpInfo, type Rsce, type RsceEntry, RSCE_LOGOS, bootSecond, checkSplashBmp, isRsce, parseRsce, readBootRsce,
+  replaceBootRsceEntries, replaceBootRsceLogos, replaceBootSecond, replaceRsceEntries, rsceHashMismatches,
+} from './rsce';
 export { loadCompressor } from './compress';
 export { zipEntries, type ZipEntry, type MagiskBinaries, type MagiskAbi } from './apk';
 

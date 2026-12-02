@@ -11,7 +11,7 @@
 
 Kiln's boot image patcher. It roots the S1's `boot` partition in the browser and gives the same
 bytes as the CLI, [`patch-boot-magisk.sh`](../../../frames/aqara-s1-plus/tools/root/patch-boot-magisk.sh).
-It also edits the vbmeta flags and the boot logo.
+It also edits the vbmeta flags, the Allwinner boot logo and the splash in Rockchip's resource container.
 
 **Licence: MIT.** The patcher was rewritten in a clean room on 2026-11-15 from
 [bootpatch-spec.md](../../../docs/research/kiln-cleanroom/bootpatch-spec.md) (#355), by someone who
@@ -30,6 +30,7 @@ by SHA-256 (`kiln/assets.lock.json`). This repo never ships them.
 | `src/apk.ts` | A small zip reader that takes the binaries out of the Magisk APK |
 | `src/compress.ts`, `src/wasm/` | gzip and xz in WebAssembly, from the same Rust crates the CLI's `magiskboot` uses, so the bytes match |
 | `src/vbmeta.ts`, `src/bootlogo.ts` | vbmeta flags and the boot logo |
+| `src/rsce.ts` | Rockchip's resource container (`RSCE`) in a header v0–v2 boot image's second block: read it, replace files (the splash `logo.bmp` and `logo_kernel.bmp`) with fresh digests, rebuild the boot image with every other block intact |
 
 The files a frame adds to the ramdisk are its own, passed in as `overlay`: the S1's are in
 [its installer](../../../frames/aqara-s1-plus/installer/src/overlay.ts), with the whole patch's golden test.
