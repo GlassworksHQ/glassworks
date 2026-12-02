@@ -228,8 +228,9 @@ object ParityGates {
      * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), for every web run
      * before any other kind, so a short label inside a longer one ("Light" before "Hall Light") can't take the Vitro run
      * the longer one shows whole. Then a Vitro run that shows it inside a longer string (Vitro draws "Desk Lamp · 35 min"
-     * in one view where HA has two nodes), then one whose full text is the same but shows other characters (cut
-     * elsewhere, by another ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
+     * in one view where HA has two nodes), or that shows, ellipsis and all, a line of several web runs one ellipsis cuts
+     * ([cutLines]), then one whose full text is the same but shows other characters (cut elsewhere, by another
+     * ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
      * visible text differs, the ellipsis is elsewhere, the line count differs, or Vitro shows nothing like it.
      * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
      * there is present, with nothing more to compare.
@@ -285,6 +286,7 @@ object ParityGates {
             val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
             out[i] = TextPair(wr, v, p)
         }
+        cutLines(web, vitro, shown, left, out)
         for ((i, wr) in web.withIndex()) {
             if (out[i] != null) continue
             out[i] = partOrNone(wr)
@@ -298,6 +300,51 @@ object ParityGates {
             pairs += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"), ranges)
         }
         return pairs
+    }
+
+    /**
+     * One line HA writes in several nodes and Vitro in one view, cut by one ellipsis: HA's alert card writes its state,
+     * an `ha-relative-time` and its area in one `white-space: nowrap; text-overflow: ellipsis` span (frontend 20261125.1,
+     * `hui-alert-card.ts` lines 171–178; `ha-tile-info.ts` lines 130–138), and in a narrow card GeckoView cuts that line
+     * once, at its end, across the nodes: "Open", "·" and "5 min.…", where Vitro's one view shows "Open · 5 min.…". No
+     * part is found alone, since a part is looked for only inside a run with no ellipsis (a cut run's text is gone past
+     * the cut). So the web runs that aren't paired yet, one after another on one line, are put back together, with a
+     * space where the web's boxes leave one between them, and they pair with an unclaimed one-line Vitro run that shows
+     * exactly that line: the same characters, with the ellipsis in the same place. Anything else is left to the other
+     * checks, which report it as before.
+     */
+    private fun cutLines(web: List<Run>, vitro: List<Run>, shown: List<String>, left: MutableList<String>, out: Array<TextPair?>) {
+        fun sameLine(a: IntArray?, b: IntArray?): Boolean {
+            if (a == null || b == null) return true
+            return abs((a[1] + a[3] / 2.0) - (b[1] + b[3] / 2.0)) <= minOf(a[3], b[3]) / 2.0 && b[0] >= a[0]
+        }
+        // The gap between two runs' boxes, as a share of the line's height: a space (a quarter of an em, the line's
+        // height being 1.2 em or more) leaves a gap; two nodes with nothing between them, none past rounding.
+        fun gap(a: IntArray?, b: IntArray?): String {
+            if (a == null || b == null) return " "
+            return if (b[0] - (a[0] + a[2]) >= 0.15 * minOf(a[3], b[3])) " " else ""
+        }
+        for (k in vitro.indices) {
+            val target = shown[k]
+            if (left[k] != target || vitro[k].lines != 1 || !target.endsWith('…')) continue
+            var i = 0
+            while (i < web.size) {
+                if (out[i] != null || web[i].lines != 1) { i++; continue }
+                var line = norm(web[i].visible)
+                var j = i
+                while (line.length < target.length && target.startsWith(line) && j + 1 < web.size && out[j + 1] == null &&
+                    web[j + 1].lines == 1 && sameLine(web[j].box, web[j + 1].box)) {
+                    j++
+                    line += gap(web[j - 1].box, web[j].box) + norm(web[j].visible)
+                }
+                if (j > i && line == target) {
+                    for (n in i..j) out[n] = TextPair(web[n], vitro[k], emptyList())
+                    left[k] = " ".repeat(left[k].length)
+                    break
+                }
+                i++
+            }
+        }
     }
 
     /**
