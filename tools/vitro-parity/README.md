@@ -403,6 +403,8 @@ A card's slot is its grid cell, except where the cell has no height or width whi
 
 Both dumps also say where each chart draws (`charts`): the web side gives every ECharts canvas's box (CSS px) and its bitmap (`canvas.width` and `height`, device px), and Vitro gives every chart view's box (device px), each with its section. ECharts sizes its canvas from its container's `clientWidth` and `clientHeight`, which round the box to whole CSS px, and GeckoView shows the truncated bitmap over the canvas's box snapped to device pixels. So a chart's lines can sit a device pixel off while its card lines up, and these show why ([vitro-device-parity.md](../../docs/research/vitro-device-parity.md#history-graphs-a-canvas-a-device-pixel-wider-1306-2026-12-01)).
 
+The web probe decides a cut as Gecko's `TextOverflow` does, in app units (1/60 CSS px) with no slack: a line that runs past its box by a single app unit is cut, and a character stays only when it ends at or before the box's edge less the "…", measured in the same font (#1379, `TextOverflow.cpp`). Only the block whose lines hold the text cuts it, so a flex container with `text-overflow: ellipsis` shows no "…". A text drawn twice on one spot is read once on both sides, the copy on top: HA's logbook pins a floating copy of its first day's header over the list, and Vitro draws it the same way.
+
 HA's page gets the Inter Vitro bundles, as the host capture's pages do (`lib/inter.mjs`, the same pinned file): the parity extension adds it as a font face from `device.mjs`. Android has no Inter, so without it GeckoView drew a theme that names Inter (Vitro Glass) in Roboto, and every text of those cases differed by the font alone.
 
 ### Every card at a whole device pixel
