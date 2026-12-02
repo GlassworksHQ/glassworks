@@ -26,12 +26,17 @@ function heldXhr(held, asked) {
   };
 }
 
-/** Runs the content script on a stub page and returns what the page-world boot did. */
-function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname = '/' } = {}) {
+/**
+ * Runs the content script on a stub page and returns what the page-world boot did. [pageFaces] are the faces the page's
+ * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
+ * page's tree holds (`querySelectorAll('*')`). The page's timers don't run by themselves: `timers` holds them.
+ */
+function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname = '/', pageFaces = [], elements = [] } = {}) {
   const faces = [];
   const loads = [];
   const asked = [];
   const injected = [];
+  const timers = [];
   const storage = new Map();
   const origin = 'http://127.0.0.1:8123';
   class FontFace {
@@ -52,38 +57,99 @@ function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname =
       search: pathname.includes('/__vitro/island/') ? '' : `?gw_dark=1&gw_control=${encodeURIComponent(control)}` },
     sessionStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
-    // The page's timers and requests never run here: the boot only sets them up.
-    setInterval: () => 0, fetch: () => Promise.reject(new Error('no network')), performance: { now: () => 0 },
+    // The page's timers and requests never run here: the boot only sets them up (a test runs one from `timers`).
+    setInterval: (fn, ms) => { timers.push({ fn, ms, cleared: false }); return timers.length; },
+    clearInterval: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
+    fetch: () => Promise.reject(new Error('no network')), performance: { now: () => 0 },
     requestAnimationFrame: () => 0,
     document: {
-      fonts: { add: (f) => faces.includes(f) || faces.push(f) },
-      querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ remove() {} }),
+      fonts: {
+        add: (f) => faces.includes(f) || faces.push(f),
+        forEach: (fn) => [...pageFaces, ...faces].forEach(fn),
+      },
+      querySelector: () => null, querySelectorAll: () => elements, createElement: () => ({ remove() {} }),
       head: { appendChild(el) { injected.push(el.textContent); runInContext(el.textContent, context); } },
     },
   });
   window.top = window;
   context.window = window;
   runInContext(SOURCE, context);
-  return { faces, loads, origin, context, stored, asked, injected };
+  return { faces, loads, origin, context, stored, asked, injected, timers };
 }
+
+/**
+ * HA's six Roboto faces as its `@font-face` rules put them in `document.fonts` (CSS-connected, family quoted as
+ * GeckoView reports it): unloaded until something asks, loaded on [load], which the test can hold back with [gate].
+ */
+function haFaces(gate = Promise.resolve()) {
+  const loads = [];
+  const faces = [100, 300, 400, 500, 700, 900].map((weight) => {
+    const face = {
+      family: '"Roboto"', weight: String(weight), status: 'unloaded',
+      load() { loads.push(face); face.status = 'loading'; face.loaded = gate.then(() => { face.status = 'loaded'; return face; }); return face.loaded; },
+    };
+    return face;
+  });
+  return { faces, loads };
+}
+
+/** An `ha-chart-base` whose ECharts instance counts its `resize()` calls (ECharts renders the whole chart again). */
+function chartBase() {
+  const el = { localName: 'ha-chart-base', resized: 0 };
+  el.chart = { resize() { el.resized++; } };
+  return el;
+}
+
+/** Runs every timer the boot set up at [ms] once, as the page's event loop would. */
+const tick = (timers, ms) => { for (const t of timers) if (t.ms === ms && !t.cleared) t.fn(); };
 
 /** What the stub page's own code gets from [expr], after the boot. */
 const inPage = (context, expr) => runInContext(expr, context);
 
-test('the page gets HA\'s Roboto faces loaded before HA draws, with the sources HA\'s own faces have', () => {
-  const { faces, loads, origin } = boot();
-  const roboto = faces.filter((f) => f.family === 'Roboto');
-  assert.deepEqual(roboto.map((f) => f.descriptors.weight), ['100', '300', '400', '500', '700', '900']);
-  for (const f of roboto) assert.equal(f.descriptors.style, 'normal');
-  const regular = roboto.find((f) => f.descriptors.weight === '400');
-  // src/resources/roboto.ts: the system's file by its two names, then the woff2 HA serves under /static.
-  assert.equal(regular.source, `local("Roboto Regular"), local("Roboto-Regular"), url(${origin}/static/fonts/roboto/Roboto-Regular.woff2) format("woff2")`);
-  assert.deepEqual(roboto.filter((f) => !loads.includes(f)), [], 'each face starts loading at once');
+test('the page gets no Roboto faces of the run\'s own: every Roboto text and canvas takes HA\'s', () => {
+  // Copies of HA's faces added here were the ones HA's charts took, and GeckoView drew every chart's y labels by the
+  // system Roboto's rule under them (runs 46891349949 and 46932897871), where HA's own faces draw them by their own.
+  for (const control of ['http://127.0.0.1:18444', '']) {
+    const { faces } = boot({ control });
+    assert.deepEqual(faces.filter((f) => f.family === 'Roboto'), [], `control ${JSON.stringify(control)}`);
+  }
 });
 
-test('the Roboto faces come without the run\'s control server too', () => {
-  const { faces } = boot({ control: '' });
-  assert.equal(faces.filter((f) => f.family === 'Roboto').length, 6);
+test("HA's own Roboto faces start loading as soon as HA's page defines them", () => {
+  const page = haFaces(new Promise(() => {}));
+  const pageFaces = [];
+  const { timers } = boot({ pageFaces });
+  // Before HA's code has run there is nothing to load, and the boot keeps looking.
+  tick(timers, 50);
+  assert.equal(page.loads.length, 0);
+  pageFaces.push(...page.faces);
+  tick(timers, 50);
+  assert.deepEqual(page.loads.map((f) => f.weight), ['100', '300', '400', '500', '700', '900']);
+  // Once asked, it asks no more: the timer is done.
+  tick(timers, 50);
+  assert.equal(page.loads.length, 6);
+});
+
+test("every chart drawn before HA's Roboto was in is drawn again once it is, and not before", async () => {
+  let release;
+  const page = haFaces(new Promise((r) => { release = r; }));
+  const chart = chartBase();
+  const { timers } = boot({ pageFaces: page.faces, elements: [{ localName: 'div' }, chart] });
+  tick(timers, 50);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(chart.resized, 0, 'a redraw while the faces load would draw the fallback again');
+  release();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(chart.resized, 1);
+});
+
+test('a face that fails to load still lets the charts draw again with what the page has', async () => {
+  const page = haFaces(Promise.reject(new Error('no font')));
+  const chart = chartBase();
+  const { timers } = boot({ pageFaces: page.faces, elements: [chart] });
+  tick(timers, 50);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(chart.resized, 1);
 });
 
 test('Inter still comes from the control server', () => {

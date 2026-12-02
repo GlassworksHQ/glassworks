@@ -198,19 +198,41 @@
         ha.dispatchEvent(new CustomEvent('settheme', { detail: { theme: 'default', dark: ${dark} }, bubbles: true, composed: true }));
       }
     }, 100);
-    // HA's Roboto, loaded before HA's code can draw a chart. HA's \`@font-face\` rules (src/resources/roboto.ts) ask for
-    // \`local()\` Roboto and then their woff2, and a face loads when something first uses it, so a canvas drawn in the
-    // meantime takes the next family of "Roboto, Noto, sans-serif": the system Roboto by name, which GeckoView puts a
-    // label's middle baseline 0.2 of a device pixel higher than the web font does (the same chart on one page drew its
-    // y labels by one rule or the other, run 46832386994). Faces added here come after the page's own, with the same
-    // sources, so they're the ones every Roboto text and canvas takes, and they load now.
+    // HA's own Roboto loaded as soon as HA defines it, and HA's charts drawn again once it is in. HA's \`@font-face\`
+    // rules (src/resources/roboto.ts) load a face when something first uses it, and ECharts never draws its labels again
+    // when one arrives, so a chart drawn in the meantime keeps the next family of "Roboto, Noto, sans-serif": the system
+    // Roboto by name, whose \`middle\` baseline GeckoView's canvas puts 0.2 of a device row higher than HA's own face's
+    // (run 46832386994: 6 of 145 labels). The page's own faces, never faces of the run's own: copies of them added here
+    // (the same sources, after the page's, so the ones every Roboto text and canvas took) had GeckoView draw every
+    // chart's labels by the system Roboto's rule (runs 46891349949 and 46932897871: 142 charts, where HA's own faces drew
+    // 139 of 145 labels by the other), a page no panel shows (docs/research/vitro-device-parity.md, "The media control's
+    // join button and the charts' Roboto"). So the faces are HA's, loaded early, and every chart drawn before they were
+    // in is drawn again (ha-chart-base's \`chart\`, ECharts' own \`resize()\`, which renders the whole chart again).
     try {
-      const faces = [[100, 'Thin'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [700, 'Bold'], [900, 'Black']];
-      for (const [weight, name] of faces) {
-        const face = new FontFace('Roboto', 'local("Roboto ' + name + '"), local("Roboto-' + name + '"), url(' + origin + '/static/fonts/roboto/Roboto-' + name + '.woff2) format("woff2")', { weight: String(weight), style: 'normal' });
-        document.fonts.add(face);
-        face.load().catch(() => {});
-      }
+      let asked = false;
+      const roboto = () => {
+        const out = [];
+        document.fonts.forEach((f) => { if (String(f.family).replace(/["']/g, '') === 'Roboto') out.push(f); });
+        return out;
+      };
+      const redraw = () => {
+        const roots = [document];
+        for (let i = 0; i < roots.length; i++) {
+          for (const el of roots[i].querySelectorAll('*')) {
+            if (el.shadowRoot) roots.push(el.shadowRoot);
+            if (el.localName === 'ha-chart-base' && el.chart && typeof el.chart.resize === 'function') {
+              try { el.chart.resize(); } catch (err) { /* a chart being torn down */ }
+            }
+          }
+        }
+      };
+      const timer = setInterval(() => {
+        const faces = roboto();
+        if (!faces.length || asked) return;
+        asked = true;
+        clearInterval(timer);
+        Promise.all(faces.map((f) => (f.status === 'unloaded' ? f.load() : f.loaded).catch(() => null))).then(redraw);
+      }, 50);
     } catch (e) {}
     const control = ${JSON.stringify(control)};
     if (!control) return;
