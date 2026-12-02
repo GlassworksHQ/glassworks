@@ -79,7 +79,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : CardSurface(ctx), IslandCard {
+) : CardSurface(ctx), IslandCard, CssMinContent {
 
     override val islandConfig: CardConfig get() = config
 
@@ -105,6 +105,11 @@ class WebIslandCardView(
          */
         internal val url: String = "",
         internal val loaded: Boolean = true,
+        /**
+         * The card's min-content width its page last reported, in CSS px (0: none): the page reports it again only
+         * when it changes, so the next card starts from it ([CssMinContent]).
+         */
+        internal val minContentCss: Float = 0f,
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -167,6 +172,25 @@ class WebIslandCardView(
      * to `getGridOptions()` ([onGridOptions]), and [setGridSlot] tells the page. Null outside a grid.
      */
     @Volatile private var gridNow: IslandGrid? = grid
+
+    /**
+     * Whether a container sizes a grid track by this card's min-content ([CssMinContent]: a layout-card grid's `1fr`
+     * or `auto` column), so the page measures it ([minContentMessage]). Off elsewhere: the measure is a second layout
+     * of the page on every resize and state update.
+     */
+    @Volatile private var minContentWanted = false
+
+    /** The card's min-content width in its page, in CSS px (0 until the page reports it). Main thread. */
+    private var minContentCss = 0f
+
+    override fun minContentWidthPx(): Int =
+        if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
+
+    override fun wantMinContent() {
+        if (minContentWanted) return
+        minContentWanted = true
+        synchronized(seedLock) { senders.forEach { it(minContentMessage()) } }
+    }
 
     /**
      * What the card answered to `getGridOptions()` in its page (hui-card's `getElementGridOptions`), or HA's error
@@ -281,6 +305,7 @@ class WebIslandCardView(
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
                         // grid answer resized while this socket was down, takes it before the card draws.
                         gridNow?.let { send(gridMessage(it)) }
+                        if (minContentWanted) send(minContentMessage())
                         // Where the connection is now: a page kept across a hand-over may still think it's down.
                         val up = ctx.haConnected()
                         sentConnected[send] = up
@@ -336,6 +361,8 @@ class WebIslandCardView(
                 if (kept != null) {
                     // Paused under the card before this one: setShown(true) shows it again.
                     pageActive = kept.active
+                    // What the page measured for the card before this one: it reports again only on a change.
+                    minContentCss = kept.minContentCss
                     // The page asked for these once, from the card before this one.
                     if (kept.walksAllStates) {
                         walksAllStates = true
@@ -568,7 +595,13 @@ class WebIslandCardView(
             "resize" -> {
                 if (fillViewport) return
                 val pxH = islandHeightPx(msg.optDouble("height", 160.0).takeIf { it.isFinite() } ?: 160.0)
+                // The card's min-content width, when a container asked for it ([wantMinContent]).
+                val minW = msg.optDouble("minWidth", Double.NaN).takeIf { it.isFinite() && it >= 0 }?.toFloat()
                 ctx.main.post {
+                    if (minW != null && minW != minContentCss) {
+                        minContentCss = minW
+                        requestLayout()
+                    }
                     val v = islandPage?.view ?: return@post
                     if (v.layoutParams?.height != pxH) {
                         v.layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, pxH)
@@ -707,7 +740,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan,
+            islandUrl, documentRan, minContentCss,
         )
     }
 
@@ -1151,6 +1184,8 @@ class WebIslandCardView(
          * The card's slot in a sections grid ([IslandGrid]): its height in CSS px (null: as tall as the card), and
          * hui-grid-section's `--row-size` and `--column-size` on it (null: unset).
          */
+        internal fun minContentMessage(): JSONObject = JSONObject().put("type", "minContent")
+
         internal fun gridMessage(slot: IslandGrid): JSONObject =
             // To a hundredth of a CSS px: a Float's 43.2 is 43.20000076… as a Double.
             JSONObject().put("type", "grid").put("height", slot.heightCss?.let { Math.round(it * 100.0) / 100.0 } ?: JSONObject.NULL)
@@ -3471,6 +3506,11 @@ function connectBridge() {
           const v = Number(m[k]);
           if (Number.isFinite(v)) root.setProperty('--vitro-backdrop-' + k, v + 'px');
         }
+      } else if (m.type === 'minContent') {
+        // A container sizes a grid column by the card's min-content (layout-card's `1fr`): each resize reports it.
+        wantMinContent = true;
+        // Every request gets an answer, an unchanged one too: the card asking may be a new build of this one.
+        if (resizeNow) resizeNow(true);
       } else if (m.type === 'grid') {
         // The card's slot in the sections grid (hui-grid-section's fit-rows height), which the card fills: it follows
         // what the card answered to getGridOptions. Null: the row is as tall as the card.
@@ -3593,6 +3633,8 @@ function feedCard() {
   threwThisUpdate = false;
   cardEl.hass = makeHass();
   vitroStackRefresh();
+  // A new state can change the card's min-content (a longer state line) without resizing #mount.
+  if (wantMinContent && resizeNow) resizeNow();
   // HA's grid section asks the card again each time it draws (a new hass included): its answer may follow the state.
   if (cardSettled) vitroReportGrid(cardEl);
 }
@@ -3786,27 +3828,48 @@ function wireEvents() {
 }
 
 let resizeWired = false;
+// Whether the panel sizes a grid column by the card's min-content ('minContent': a layout-card grid's `1fr`).
+let wantMinContent = false;
+// The card's min-content width in CSS px: #mount (a block, `width: 100%`) at `width: min-content` for one synchronous
+// layout, then back, so nothing paints at that width and no ResizeObserver sees it. It's what a CSS grid track sized
+// `1fr` (`minmax(auto, 1fr)`) or `auto` never goes below: the grid item's automatic minimum (CSS Grid 1, 6.6), its
+// min-content contribution. To a hundredth of a CSS px, rounded up.
+function vitroMinContentWidth(mount) {
+  const prev = mount.style.width;
+  mount.style.width = 'min-content';
+  const w = mount.getBoundingClientRect().width || 0;
+  mount.style.width = prev;
+  return Math.max(0, Math.ceil(w * 100) / 100);
+}
 function wireResize() {
   resizeWired = true;
   const mount = document.getElementById('mount');
   let timer = null;
   let lastH = -1;
+  let lastMin = -1;
   const reportSize = () => {
     timer = null;
     // To a hundredth of a CSS px: the panel rounds it to its own pixels, as the browser places what comes under it.
     const h = Math.max(0, Math.ceil((mount.getBoundingClientRect().height || 0) * 100) / 100);
     // 0 px before the card's first render is a card that hasn't drawn yet: reporting it would collapse the island
     // and flash. After it, 0 px is a card that draws nothing (a wrapper with no match), which HA gives no height.
-    if ((h === 0 && !cardSettled) || h === lastH) return;
+    if (h === 0 && !cardSettled) return;
+    const minW = wantMinContent ? vitroMinContentWidth(mount) : -1;
+    if (h === lastH && minW === lastMin) return;
     lastH = h;
-    sendBridge({ type: 'resize', height: h });
+    lastMin = minW;
+    sendBridge(minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h });
   };
   const scheduleResize = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(reportSize, 50);
   };
-  if (window.ResizeObserver) new ResizeObserver(scheduleResize).observe(mount);
-  resizeNow = scheduleResize;
+  if (window.ResizeObserver) new ResizeObserver(() => scheduleResize()).observe(mount);
+  // force: report even what's unchanged (a minContent request).
+  resizeNow = (force) => {
+    if (force === true) lastMin = -2;
+    scheduleResize();
+  };
   scheduleResize();
 }
 // stack-in-card 0.2.0's style on each card it holds (its _updateChildren and _updateStyle), when this island is one
