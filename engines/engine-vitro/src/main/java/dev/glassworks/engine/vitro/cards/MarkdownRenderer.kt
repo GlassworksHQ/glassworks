@@ -28,7 +28,6 @@ import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
-import android.text.style.UnderlineSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -38,6 +37,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoUnderline
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
@@ -1026,9 +1028,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val frame = FrameLayout(ctx.context).apply { clipChildren = false; clipToPadding = false }
         frame.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         if (!s.listStyleNone && !ordered) {
-            // Disc, circle, square: GeckoView paints a shape, not the bullet character ([MdListSymbol]).
+            // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
-            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, typefaceFor(s), s.fontSize * dp, dp)
+            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp)
             frame.addView(symbol, FrameLayout.LayoutParams(symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = -symbol.boxWidth })
         }
         if (marker != null) {
@@ -1122,7 +1124,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return view
     }
 
-    private fun textView(s: MdStyle): TextView = TextView(ctx.context).apply {
+    private fun textView(s: MdStyle): TextView = GeckoUnderlineText(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
         cssTypeface = typefaceFor(s)
         setTextColor(s.color)
@@ -1349,7 +1351,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
         span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
         if (s.letterSpacing != 0f && s.fontSize > 0f) span(LetterSpacingSpan(s.letterSpacing / s.fontSize, null))
-        if (s.underline && !s.hidden) span(UnderlineSpan())
+        // Drawn as GeckoView draws it (skip ink, a whole-pixel line), not by Android: [GeckoUnderline].
+        if (s.underline && !s.hidden) span(GeckoUnderlineSpan(MarkdownInline.scaleAlpha(s.color, alphaMul)))
         if (s.strike && !s.hidden) span(StrikethroughSpan())
     }
 
@@ -1416,7 +1419,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
  * font's own height (HA's clock uses 0.8) makes the box shorter than the glyphs; a plain [TextView] clips them
  * to its bounds and slices the tops off the digits. Horizontal clipping stays.
  */
-class CssLineText(context: Context) : TextView(context) {
+class CssLineText(context: Context) : GeckoUnderlineText(context) {
     override fun onDraw(canvas: Canvas) {
         val l = layout
         if (l == null || l.lineCount != 1 || compoundDrawables.any { it != null }) return super.onDraw(canvas)
@@ -1428,6 +1431,7 @@ class CssLineText(context: Context) : TextView(context) {
         canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
         l.draw(canvas)
         canvas.restore()
+        GeckoUnderline.draw(this, canvas)
     }
 }
 
@@ -1441,11 +1445,14 @@ object MdFonts {
 }
 
 /**
- * A `disc` / `circle` / `square` list marker as GeckoView, the panels' web engine, paints it: a shape, not the
- * bullet character (Roboto's "•" is half its size). With the font's ascent `a` as GeckoView takes it (FreeType's,
- * rounded up to a device px), the shape is `0.8 a / 2` across, its bottom `a / 8` above the first line's baseline, and
- * half an em of the item's font between it and the content. A circle is a 1 px outline. Measured on the device run
- * (API 29, 14 px Roboto at 1.5x): an 8 px disc, 2.5 px over the baseline, 10.5 px before the text.
+ * A `disc` / `circle` / `square` list marker as GeckoView, the panels' web engine, paints it. Gecko's `::marker` for
+ * these styles is the text "• " (U+2022, U+25E6 or U+25AA, then a space; CounterStyleManager.cpp), set in
+ * `-moz-bullet-font`, a font of its own html.css declares (layout/style/res/html.css, the `@font-face` at its top):
+ * 1024 units an em, whose disc is a circle 343 units across over x 115–458 and y 133–476 above the baseline, the ring
+ * two contours (105–473 × 134–502 outside, 128–449 × 158–479 inside), the square 123–450 × 142–469, each glyph 574
+ * units wide and the space 410. The outside marker ends where the item's content starts, on its first line's
+ * baseline, at the item's font size. Measured on the device run (API 29, 14 px Roboto at 1.5x): a disc 7.1 px
+ * across, its center 6.24 px over the baseline and 14.3 px before the text (Roboto's "•" is far smaller).
  */
 class MdListSymbol(
     context: Context,
@@ -1453,48 +1460,40 @@ class MdListSymbol(
     /** 0 disc, 1 circle, 2 square. */
     private val kind: Int,
     private val color: Int,
-    typeface: Typeface,
-    textSizePx: Float,
-    private val dp: Float,
+    /** The item's font size in device px: the marker's, as `::marker` inherits it. */
+    private val textSizePx: Float,
 ) : View(context) {
-    private val ascent: Float
-    private val size: Float
-    private val gap: Float
+    /** The marker's advance, "• " in `-moz-bullet-font`, in device px. */
+    private val advance = (GLYPH_ADVANCE + SPACE_ADVANCE) * textSizePx / UNITS_PER_EM
 
     /** The marker box's width in device px: it hangs this far before the content. */
-    val boxWidth: Int
-
-    init {
-        val p = Paint().apply { cssTypeface = typeface; textSize = textSizePx }
-        ascent = kotlin.math.ceil(-p.fontMetrics.ascent - 1f / 64f)
-        size = max(dp, 0.8f * ascent / 2f)
-        gap = 0.5f * textSizePx
-        boxWidth = kotlin.math.ceil(size + gap).toInt()
-    }
+    val boxWidth: Int = kotlin.math.ceil(advance).toInt()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path().apply { fillType = Path.FillType.EVEN_ODD }
+    private val oval = RectF()
 
     init {
         content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> invalidate() }
     }
 
     override fun onDraw(canvas: Canvas) {
-        // The content and this view share the list item's frame.
+        // The content and this view share the list item's frame; the marker's glyph starts `advance` before it.
         val baseline = (baselineIn(content) ?: return) + content.top - top
-        val right = width - gap
-        val left = right - size
-        val bottom = baseline - ascent / 8f
-        val top = bottom - size
+        val origin = width - advance
+        val unit = textSizePx / UNITS_PER_EM
+        fun box(l: Float, b: Float, r: Float, t: Float) = oval.set(origin + l * unit, baseline - t * unit, origin + r * unit, baseline - b * unit)
         paint.color = color
+        paint.style = Paint.Style.FILL
         when (kind) {
-            0 -> { paint.style = Paint.Style.FILL; canvas.drawOval(left, top, right, bottom, paint) }
+            0 -> { box(115f, 133f, 458f, 476f); canvas.drawOval(oval, paint) }
             1 -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = dp
-                val h = dp / 2f
-                canvas.drawOval(left + h, top + h, right - h, bottom - h, paint)
+                path.rewind()
+                box(105f, 134f, 473f, 502f); path.addOval(oval, Path.Direction.CW)
+                box(128f, 158f, 449f, 479f); path.addOval(oval, Path.Direction.CW)
+                canvas.drawPath(path, paint)
             }
-            else -> { paint.style = Paint.Style.FILL; canvas.drawRect(left, top, right, bottom, paint) }
+            else -> { box(123f, 142f, 450f, 469f); canvas.drawRect(oval, paint) }
         }
     }
 
@@ -1509,6 +1508,13 @@ class MdListSymbol(
             }
         }
         return null
+    }
+
+    private companion object {
+        /** `-moz-bullet-font`'s units per em, its marker glyphs' advance and its space's. */
+        const val UNITS_PER_EM = 1024f
+        const val GLYPH_ADVANCE = 574f
+        const val SPACE_ADVANCE = 410f
     }
 }
 

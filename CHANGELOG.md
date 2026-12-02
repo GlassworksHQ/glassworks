@@ -144,6 +144,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   grid lines and plotted values used to sit up to a couple of pixels off Home Assistant's, more so toward the right
   and bottom of the chart. Vitro now sizes the chart and scales it as the panel's dashboard does, so the lines and the
   chart's right edge land in the same places.
+- **Vitro's Markdown bullets are the size Home Assistant draws.** With Vitro on, a bulleted list in a Markdown card
+  shows the same small disc as Home Assistant's dashboard on the panel, in the same place, instead of a slightly
+  larger one.
+- **Vitro underlines links as Home Assistant does.** With Vitro on, a link in an entities card or a Markdown card
+  gets a crisp one-pixel underline that breaks around letters dipping below the line, such as "p" and "g", instead of
+  a blurred line drawn straight through them.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the

@@ -487,14 +487,13 @@ class MarkdownEngineTest {
 
     @Test
     fun bulletsArePaintedShapesHangingBeforeTheText() {
-        // GeckoView paints disc / circle / square as shapes 0.8 × ascent / 2 across, half an em before the item;
-        // ordered lists keep their number text.
+        // GeckoView sets disc / circle / square in its -moz-bullet-font: the marker "• " is (574 + 410) / 1024 em
+        // wide and ends where the item starts. Ordered lists keep their number text.
         val view = MarkdownCardView(context(), card("""{"type": "markdown", "content": "- a\n  - b\n\n1. c"}"""))
         val symbols = view.body.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MdListSymbol>()
         assertEquals(2, symbols.size)
         val dp = activity.resources.displayMetrics.density
-        val ascent = kotlin.math.ceil(-android.graphics.Paint().apply { textSize = 14f * dp; typeface = android.graphics.Typeface.DEFAULT }.fontMetrics.ascent - 1f / 64f)
-        assertEquals(kotlin.math.ceil(0.4f * ascent + 7f * dp), symbols[0].boxWidth.toFloat(), 1f)
+        assertEquals(kotlin.math.ceil(984f / 1024f * 14f * dp), symbols[0].boxWidth.toFloat(), 0f)
         assertTrue(view.body.all().filterIsInstance<TextView>().any { it.text.toString() == "1." })
         assertTrue(view.body.all().filterIsInstance<TextView>().none { it.text.toString() == "•" })
     }

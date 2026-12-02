@@ -73,6 +73,23 @@ the text.
 5. **The bullet as Gecko's shape** (2026-11-30, verified): the size, row and column all match. Ink drops from about
    75% to 17%. What's left is sub-pixel: GeckoView's disc isn't snapped to a pixel, and Vitro's lands about 0.6 px
    left of and above it.
+6. **The bullet as `-moz-bullet-font`'s glyph** (2026-12-01, read, then measured on run 46671479930's strips). Try 4
+   set "• " in the item's font, but GeckoView sets it in a font of its own: `layout/style/res/html.css` opens with an
+   `@font-face` for `-moz-bullet-font`, a WOFF2 in a data URI whose glyphs draw the old bullet shapes, and Gecko's
+   `::marker` for `disc`, `circle` and `square` uses it. Decoded with fontTools:
+   ```
+   upem 1024  hhea 819 -41
+   U+2022 bullet   advance 574  one contour 115..458 x 133..476 (a circle 343 units across)
+   U+25E6 circle   advance 574  outside 105..473 x 134..502, inside 128..449 x 158..479
+   U+25AA square   advance 574  123..450 x 142..469
+   U+0020 space    advance 410
+   ```
+   At 14 px and 1.5x that's a disc 7.03 px across, its center 6.24 px over the baseline and (984 − 286.5) / 1024 em =
+   14.3 px before the text. markdown-basic at 324 px, `w324/markdown-basic.png`, ink-weighted over each disc:
+   GeckoView 7.14 px across (anti-aliasing adds a little), center 6.24 px over the "L"'s baseline (row 331 → 324.76),
+   14.3 px before the content; Vitro's 0.8 × ascent / 2 shape 8.02 px across, a quarter more ink. The shape of
+   try 5 was nsBulletFrame's, which Gecko removed; the 0.6 px left over there was the glyph's smaller size and
+   center. `MdListSymbol` now draws the glyph's box.
 
 ## Result
 
@@ -80,7 +97,7 @@ the text.
 |---|---|---|---|
 | `line-height: normal`, Android's Roboto | round(1.3188 × size) device px, at least the rounded-out hhea ascent + descent | hhea ascent + descent, each rounded to CSS px (Blink) | GeckoView's |
 | Baseline in an explicit line (heading title) | ascent + (line − ascent − descent) / 2, rounded once | each part rounded | GeckoView's (heading card only) |
-| `disc` bullet | 0.8 × ascent / 2 across, ascent / 8 over the baseline, 0.5 em before the text | Chromium's `ListMarker` shape | GeckoView's |
+| `disc` bullet | `-moz-bullet-font`'s U+2022: 343/1024 em across, its center 304.5/1024 em over the baseline, the marker "• " 984/1024 em wide ending at the text | Chromium's `ListMarker` shape, then nsBulletFrame's 0.8 × ascent / 2 | GeckoView's |
 
 Code: `CssLineBoxSpan.normalLine` and `geckoAbove` (MarkdownRenderer.kt), `MdListSymbol`, `HeadingRow` (CoreCards.kt).
 Against the host harness's Chromium references, Markdown cards with headings are now 2.5–7.7 px taller. Those
@@ -98,4 +115,4 @@ under the capture directory hold the text boxes this note's arithmetic uses.
   Blink's whole-CSS-px split. GeckoView's split would move some of them by a device pixel (the small clock's digits
   look 1 px high on the device run). That's a change across card types, so it's left for its own pass with those
   cards' cases.
-- The `circle` and `square` markers use the same geometry as `disc`, but no device case checks them yet.
+- The `circle` and `square` markers use their own `-moz-bullet-font` glyphs (step 6), but no device case checks them yet.

@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -23,6 +22,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -208,9 +208,9 @@ internal object SpecialRows {
         }
         val icon = addIcon(ctx, layout)
         icon.setIcon(row.icon ?: "mdi:link", ctx.theme.stateIconColor)
-        val name = text(ctx, 14f, ctx.theme.primaryColor).apply {
+        // A link's underline as GeckoView draws it: a crisp pixel that skips the descenders ([GeckoUnderline]).
+        val name = text(ctx, 14f, ctx.theme.primaryColor, view = GeckoUnderlineText(ctx.context).apply { underlineAll = true }).apply {
             text = row.name
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val url = row.raw?.optString("url", "").orEmpty()
