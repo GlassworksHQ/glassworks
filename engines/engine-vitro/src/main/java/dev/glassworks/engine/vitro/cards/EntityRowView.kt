@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -53,7 +54,7 @@ internal class EntityRowView(
     paint: TextPaint,
     /** The toggle at the row's end, or null for a row that shows its state. */
     val switch: HaSwitchView?,
-) : ViewGroup(ctx.context), IconHost {
+) : ViewGroup(ctx.context), IconHost, FractionalHeight {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, ctx.dp)
     private val state: RowText? = if (switch == null) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false, ctx.dp) else null
 
@@ -131,6 +132,11 @@ internal class EntityRowView(
     internal class DrawnText(
         val text: CharSequence, val layout: Layout, val left: Int, val top: Int, val paint: TextPaint,
         val clipWidth: Int, val clipHeight: Int,
+        /**
+         * How far below its place in [layout] each line is drawn, px: a state that wraps is drawn a line every
+         * 22.4 CSS px ([RowText.drawLines]), where its layout stacks them at the font's own height.
+         */
+        val lineShift: (Int) -> Float = { 0f },
     )
 
     /** The name and the state as drawn, once laid out. */
@@ -138,7 +144,10 @@ internal class EntityRowView(
         if (placedFor != width) place(width)
         return listOfNotNull(
             name.laidOut()?.let { DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight) },
-            state?.laidOut()?.let { DrawnText(state.text, it, endLeft, endTop, it.paint, endWidth, endHeight) },
+            state?.laidOut()?.let { l ->
+                val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
+                DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, endHeight, shift)
+            },
         )
     }
 
@@ -244,6 +253,17 @@ internal class EntityRowView(
     }
 
     private fun stateLinePx(): Float = STATE_LINE_CSS * ctx.dp * ctx.theme.fontScale
+
+    /**
+     * The row's height in the card's column ([FractionalColumn]): a wrapped state's lines unrounded when they make the
+     * row (67.2 device px for two at 1.5, 100.8 for three: the device run's `entities-timestamp` at 150), else its px.
+     */
+    override fun fractionalHeight(): Float {
+        val st = state
+        if (st == null || !stateWraps) return measuredHeight.toFloat()
+        val exact = st.lineCount * stateLinePx()
+        return if (abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
+    }
 
     /**
      * Where the state box ends up and how its text wraps, for a row [w] px wide: `hui-generic-entity-row`'s flex row of
@@ -566,17 +586,27 @@ internal class EntityRowView(
          */
         fun drawLines(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, pitch: Float) {
             val l = layout ?: return
-            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
+            val shift = lineShift(pitch)
             canvas.save()
             canvas.clipRect(left, top, left + width, top + height)
             for (i in 0 until l.lineCount) {
                 canvas.save()
-                canvas.translate(left.toFloat(), top + (i + 0.5f) * extra)
+                canvas.translate(left.toFloat(), top + shift(i))
                 canvas.clipRect(0f, l.getLineTop(i).toFloat(), width.toFloat(), l.getLineBottom(i).toFloat())
                 l.draw(canvas)
                 canvas.restore()
             }
             canvas.restore()
+        }
+
+        /**
+         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: each line's
+         * box grows to the pitch, half the growth above it.
+         */
+        fun lineShift(pitch: Float): (Int) -> Float {
+            val l = layout ?: return { 0f }
+            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
+            return { i -> (i + 0.5f) * extra }
         }
 
         /** Draws the line at ([left], [top]), clipped to [width] x [height], as a TextView clips to itself. */

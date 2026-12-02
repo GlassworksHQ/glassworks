@@ -105,7 +105,11 @@ object VitroDump {
      * clips it when it draws: a TextView to its content box across (TextView.onDraw's clipRect: its padding is never
      * drawn on, so a line laid out wider, a horizontally scrolling one, is cut there), a row's text to its own box.
      */
-    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect)
+    private class Drawn(
+        val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect,
+        /** How far below its place in [layout] each line is drawn (a wrapped entities state's 22.4 px lines). */
+        val lineShift: (Int) -> Float = { 0f },
+    )
 
     // A text field's value (an input_number box, an input_text row) isn't read: HA's is an `<input>`'s value, which holds
     // no text node for the web probe to measure, so reading Vitro's alone would report it as text the web doesn't show.
@@ -117,7 +121,7 @@ object VitroDump {
                     else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, (v.totalPaddingLeft - v.scrollX).toFloat(), (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height)))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
-                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight)) }
+                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight), it.lineShift) }
                 else -> emptyList()
             }
         }.toList()
@@ -156,8 +160,10 @@ object VitroDump {
         var box: Rect? = null
         val fm = d.paint.fontMetrics
         for (line in 0 until layout.lineCount) {
-            val top = oy + layout.getLineTop(line)
-            val bottom = oy + layout.getLineBottom(line)
+            // Where the line is drawn: a wrapped state's lines sit 22.4 px apart, not at the layout's own height.
+            val shift = d.lineShift(line)
+            val top = oy + shift + layout.getLineTop(line)
+            val bottom = oy + shift + layout.getLineBottom(line)
             // A line the view's clip hides by more than half isn't shown.
             val shownTop = max(top, clip.top.toFloat())
             val shownBottom = min(bottom, clip.bottom.toFloat())
@@ -200,7 +206,7 @@ object VitroDump {
                 // and descent each rounded up to a device pixel, around the baseline. Not the line's own height, which
                 // holds the leading too (a 22.4 px line of 14 px text is 33.6 device px; its glyph box is 26): a box
                 // that tall takes in whatever sits under the text, and the weight gate counts that as ink (#1116).
-                val baseline = oy + layout.getLineBaseline(line)
+                val baseline = oy + shift + layout.getLineBaseline(line)
                 val r = Rect(
                     lineLeft.toInt(), kotlin.math.floor(baseline - kotlin.math.ceil(-fm.ascent)).toInt(),
                     kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(baseline + kotlin.math.ceil(fm.descent)).toInt(),

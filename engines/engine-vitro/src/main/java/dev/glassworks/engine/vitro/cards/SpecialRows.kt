@@ -91,11 +91,55 @@ internal object SpecialRows {
      * A row as the entities card holds it, 16 px in from the card: 40 px tall with an icon (its 8 px padding round 24),
      * else as tall as the rest of it ([showIcon]).
      */
-    private fun rowLayout(ctx: VitroCardContext): LinearLayout = LinearLayout(ctx.context).apply {
+    private fun rowLayout(ctx: VitroCardContext): IconRowLayout = IconRowLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = ctx.px(40f)
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+    }
+
+    /**
+     * A special row whose `ha-icon` (or `ha-state-icon`) makes it as tall as it is: the icon's 8 px padding round its
+     * line box ([haIconLinePx]), unrounded. Gecko stacks these rows at 40.17 px (60.25 device px at 1.5, in Roboto) or
+     * 40.39 (60.58, in the glass theme's Inter), where a whole 40 put each one under the first a quarter of a px higher:
+     * the device run's `entities-special-rows` had its fifth row 1.2 px high and its buttons 1.7, at every width.
+     */
+    internal class IconRowLayout(private val ctx: VitroCardContext) : LinearLayout(ctx.context), FractionalHeight {
+        /** Whether the icon shows ([showIcon]): without one the row is as tall as the rest of it, in whole px. */
+        var iconShown = true
+
+        /** A text of the row in its font, whose metrics the icon's line box takes (`ha-icon` inherits the row's font). */
+        var strut: TextView? = null
+
+        override fun fractionalHeight(): Float {
+            val paint = strut?.paint
+            if (!iconShown || paint == null) return measuredHeight.toFloat()
+            val exact = 16f * ctx.dp + haIconLinePx(paint, ctx.dp)
+            return if (kotlin.math.abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
+        }
+    }
+
+    /**
+     * The height of `ha-icon`'s line box in px, as GeckoView lays it out: `ha-icon` is a block (a flex item of the row)
+     * whose one line holds `ha-svg-icon`, a 24 px `inline-flex` box with `vertical-align: middle`, on the strut of the
+     * row's font at HA's 1.6 line height. Middle puts the icon's center half the font's x-height above the baseline;
+     * the strut reaches `(line + ascent − descent) / 2` above it and `(line − ascent + descent) / 2` below, with the
+     * ascent and descent in whole device px as Gecko rounds a font's metrics, the x-height not. The line box is what
+     * reaches furthest each way: in Roboto 14 px at 1.5 the strut's top (23.8 px above the baseline) and the icon's
+     * bottom (12.45 below), 36.25 px; in Inter, 36.58. Both are what the device run measured (40.17 and 40.39 CSS px rows).
+     */
+    internal fun haIconLinePx(paint: android.graphics.Paint, dp: Float): Float {
+        val fm = paint.fontMetrics
+        val ascent = Math.round(-fm.ascent).toFloat()
+        val descent = Math.round(fm.descent).toFloat()
+        val line = 1.6f * paint.textSize
+        val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+        val bounds = android.graphics.RectF().also { x.computeBounds(it, true) }
+        val halfX = bounds.height() / 2f
+        val halfIcon = 12f * dp
+        val above = kotlin.math.max((line + ascent - descent) / 2f, halfX + halfIcon)
+        val below = kotlin.math.max((line - ascent + descent) / 2f, halfIcon - halfX)
+        return above + below
     }
 
     /** `ha-icon { padding: 8px; color: var(--state-icon-color) }` and the 16 px margin of what follows it. */
@@ -123,6 +167,7 @@ internal object SpecialRows {
         }
         icon.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         row.minimumHeight = if (shown) ctx.px(40f) else bareHeight
+        (row as? IconRowLayout)?.iconShown = shown
     }
 
     /**
@@ -139,6 +184,7 @@ internal object SpecialRows {
         // runs to the button's edge.
         val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context))
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
         val label = row.raw?.optString("action_name", "")?.ifEmpty { null } ?: haUi("ui.card.service.run", "Run")
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
@@ -202,8 +248,13 @@ internal object SpecialRows {
         row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
         // Without an icon the row is the text's line box: 14 px on HA's 1.6 line height.
         showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
-        layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply { text = row.name }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        // Both are `div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`, cut where
+        // GeckoView cuts them ([GeckoCutText]): Gecko's advances for "Bins go out tonight" overrun the text's 176 px
+        // box at 324 px by a fraction where Android's fit it (s-row-text-icon-mdi-lamp, "Bins go out tonig…").
+        val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = GeckoCutText(ctx.context)).apply { text = row.name }
+        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
+        layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor, view = GeckoCutText(ctx.context)).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -227,6 +278,7 @@ internal object SpecialRows {
             text = row.name
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
         val url = row.raw?.optString("url", "").orEmpty()
         layout.setOnClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
         // An empty name (`name: ""`) draws no text; the link is still named, by its address.
