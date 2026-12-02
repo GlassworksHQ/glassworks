@@ -14,6 +14,7 @@ import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
@@ -213,9 +214,12 @@ object VitroDump {
                 val (v, section) = pair
                 val at = screen(v)
                 // A card in an island is drawn by its own web page (GeckoView inside Vitro): its texts aren't views.
-                val island = all(v).any { it.javaClass.simpleName == "WebIslandCardView" }
+                val islands = all(v).filterIsInstance<WebIslandCardView>().toList()
+                val island = islands.isNotEmpty()
+                // Each island page's slot id, which its report to the run names (DeviceParityRun.waitForIslands).
+                val islandIds = JSONArray().also { a -> islands.mapNotNull { it.islandSlotId }.forEach { a.put(it) } }
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
-                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island))
+                    .put("type", v.javaClass.simpleName).put("section", section).put("island", island).put("islandIds", islandIds))
                 for (d in drawnTexts(v)) run(d, i, density)?.let(texts::put)
                 // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
                 // with nothing to measure, as the host harness reads it (ParityViews.describedViews).

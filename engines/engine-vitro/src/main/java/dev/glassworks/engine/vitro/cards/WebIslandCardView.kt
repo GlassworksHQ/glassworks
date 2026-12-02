@@ -130,6 +130,9 @@ class WebIslandCardView(
      */
     @Volatile private var stackKeep: JSONObject? = null
     private var slotId: String? = null
+
+    /** The island's slot on the island server (the last part of its page's address); null without a page. */
+    internal val islandSlotId: String? get() = slotId
     private var islandPage: Page? = null
 
     /** The island's address on the island server, and whether its document ever ran there (a bridge connected). */

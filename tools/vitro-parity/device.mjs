@@ -308,6 +308,10 @@ async function main() {
   let stage = null;
   const probeAnswers = new Map();
   let pagePolling = null;
+  // What each of Vitro's island pages on the current screen reports (the parity extension's content.js, by the island's
+  // slot id: POST /island/state), for the test to wait on (GET /island/states, DeviceParityRun.waitForIslands). Each
+  // engine's screen starts with none (POST /begin).
+  let islandStates = new Map();
   const server = createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
@@ -351,6 +355,19 @@ async function main() {
         probeAnswers.delete(r.id);
         return send(res, 200, r);
       }
+      if (req.method === 'POST' && u.pathname === '/island/state') {
+        const r = JSON.parse(await body(req) || '{}');
+        if (typeof r.id === 'string' && /^[A-Za-z0-9]{1,64}$/.test(r.id) && r.state && typeof r.state === 'object') {
+          if (!islandStates.has(r.id) && islandStates.size >= 200) return send(res, 200, {});
+          islandStates.set(r.id, { ...r.state, at: Date.now() });
+        }
+        return send(res, 200, {});
+      }
+      if (req.method === 'GET' && u.pathname === '/island/states') {
+        // Each with its age (ms), so the test can tell a page that stopped reporting (one closed) from a live one.
+        const now = Date.now();
+        return send(res, 200, Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])));
+      }
       if (req.method === 'GET' && u.pathname === '/next') {
         current = queue.shift() || null;
         if (!current) return send(res, 200, { done: true });
@@ -367,6 +384,7 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/begin') {
         const b = JSON.parse(await body(req));
         stage = b.engine;
+        islandStates = new Map();
         const batch = views.get(b.batch);
         await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
         // The clock every card reads (relative times, the clock card): the fake's instant, set again before each

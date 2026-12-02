@@ -213,9 +213,15 @@ class DeviceParityRun {
                 if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
             }
             // Vitro's page is ready before its islands are: each island is a web page of its own that loads its card's
-            // code and draws after Vitro has laid the card out, and a blank island is as stable as a drawn one. So until
-            // every island slot shows more than a flat fill, or [ISLAND_WAIT_MS] (an island that draws nothing).
-            if (ready && engine == "vitro") last?.let { waitForIslands(it, density) }
+            // code and draws after Vitro has laid the card out, and a blank island is as stable as a drawn one, as is
+            // one whose card has drawn and whose icons haven't (each a fetch from Vitro's island server after the card
+            // drew). So until every island has drawn, its page says its card and icons are in, and the islands hold
+            // still on the screen ([waitForIslands]), within the screen's budget.
+            if (ready && engine == "vitro") {
+                val now = SystemClock.elapsedRealtime()
+                val deadline = maxOf(now + ISLAND_MIN_WAIT_MS, minOf(now + ISLAND_WAIT_MS, t0 + timeoutMs - ISLAND_CAPTURE_RESERVE_MS))
+                waitForIslands(control, page, density, deadline)
+            }
             // Then until the screen holds still: two screenshots in a row the same (three, a second apart, on the web),
             // and the cards where they were. Each screenshot is taken between two dumps of where the cards are, and counts
             // only when both agree: an island above that grows after its page draws moves every card below it, and CI
@@ -397,22 +403,119 @@ class DeviceParityRun {
         return false
     }
 
-    /** Waits until every island slot of [dump] (screen px) shows more than a flat fill, up to [ISLAND_WAIT_MS]. */
-    private fun waitForIslands(dump: JSONObject, density: Float) {
-        val slots = dump.optJSONArray("slots") ?: return
-        val islands = (0 until slots.length()).map { slots.getJSONObject(it) }.filter { it.optBoolean("island") }
-        if (islands.isEmpty()) return
+    /**
+     * Waits until every island on [page]'s screen is in, up to [deadline]: drawn (more than a flat fill), its page done
+     * with its card ([islandDone], from what the page reports through the parity extension), and every island the
+     * same on two screenshots in a row (Gecko composites the island's last change a frame or more after its page made
+     * it, later still on a busy emulator). An island that keeps changing (an animation) is waited for
+     * [ISLAND_HOLD_MS] at most once it is otherwise in. Without any report from an island page (an extension that
+     * can't reach the control server), the pixels alone decide after [ISLAND_UNREPORTED_MS], as they used to.
+     */
+    private fun waitForIslands(control: String, page: Page, density: Float, deadline: Long) {
         val inset = (8 * density).toInt()
         val t0 = SystemClock.elapsedRealtime()
+        var total = 0
         var drawn = 0
-        while (SystemClock.elapsedRealtime() - t0 < ISLAND_WAIT_MS) {
+        var done = 0
+        var reported = false
+        var inSince = 0L
+        var prevCrops: List<Long>? = null
+        val held = HashMap<String, Pair<String, Long>>()
+        // When each island's page (by its first slot id) was first done: a page done for [ISLAND_EMPTY_MS] whose island
+        // is still one flat fill draws nothing (a Mushroom card with an empty entity), and isn't waited for longer.
+        val doneSince = HashMap<String, Long>()
+        var outcome = "out of time"
+        var late = ""
+        // When every island first showed more than a flat fill (all the old wait looked for), and when every page first
+        // said it was done: the gap between them is what a capture after the first alone could miss.
+        var allDrawnAt = -1L
+        var allDoneAt = -1L
+        // Per island: when it first showed more than a flat fill. The longest wait from there to its page being done is
+        // how long an island stood drawn without all of itself (its icon still loading).
+        val drawnAt = HashMap<String, Long>()
+        var drawnBeforeDone = 0L
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val dump = onMain { VitroDump.dump(page.view, density) }
+            val slots = dump.optJSONArray("slots")
+            val islands = (0 until (slots?.length() ?: 0)).map { slots!!.getJSONObject(it) }.filter { it.optBoolean("island") }
+            if (islands.isEmpty()) { outcome = "no islands"; break }
+            total = islands.size
             val shot = screenshot()
-            drawn = islands.count { s -> !flat(shot, s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset) }
+            fun rect(s: JSONObject) = intArrayOf(s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset)
+            val flats = islands.map { s -> val r = rect(s); flat(shot, r[0], r[1], r[2], r[3]) }
+            drawn = flats.count { !it }
+            val crops = islands.map { s -> val r = rect(s); cropHash(shot, r[0], r[1], r[2], r[3]) }
             shot.recycle()
-            if (drawn == islands.size) break
+            val states = runCatching { JSONObject(http("GET", "$control/island/states")) }.getOrNull()
+            if (states != null && states.length() > 0) reported = true
+            val now = SystemClock.elapsedRealtime()
+            val doneIds = HashSet<String>()
+            val pending = islands.filterNot { s ->
+                // An island with no page (no island server: its placeholder) has nothing to report: its pixels decide.
+                val ids = s.optJSONArray("islandIds")
+                ids == null || ids.length() == 0 || (0 until ids.length()).all { k ->
+                    val id = ids.getString(k)
+                    islandDone(id, states?.optJSONObject(id), held, now)
+                }.also { if (it && ids != null && ids.length() > 0) doneIds += ids.getString(0) }
+            }
+            doneSince.keys.retainAll(doneIds)
+            for (id in doneIds) doneSince.getOrPut(id) {
+                drawnAt[id]?.let { drawnBeforeDone = maxOf(drawnBeforeDone, now - it) }
+                now
+            }
+            islands.forEachIndexed { k, s -> if (!flats[k]) s.optJSONArray("islandIds")?.optString(0)?.takeIf { it.isNotEmpty() }?.let { drawnAt.getOrPut(it) { now } } }
+            done = total - pending.size
+            late = pending.take(3).joinToString { s ->
+                val st = s.optJSONArray("islandIds")?.optString(0)?.let { states?.optJSONObject(it) }
+                "${s.optString("type")} at ${s.optInt("x")},${s.optInt("y")}: " + (st?.let { "card ${it.optBoolean("card")}, settled ${it.optBoolean("settled")}, icons ${it.optInt("iconsPending")}, updating ${it.optInt("updating")}, undefined ${it.optInt("undefinedElements")}" } ?: "no report")
+            }
+            if (drawn == total && allDrawnAt < 0) allDrawnAt = now - t0
+            if (done == total && allDoneAt < 0) allDoneAt = now - t0
+            val pagesIn = done == total || (!reported && now - t0 > ISLAND_UNREPORTED_MS)
+            // Drawn, or a page that has been done a while and draws nothing.
+            val shown = islands.indices.count { k ->
+                !flats[k] || islands[k].optJSONArray("islandIds")?.optString(0)?.let { id -> doneSince[id]?.let { now - it >= ISLAND_EMPTY_MS } } == true
+            }
+            if (shown == total && pagesIn) {
+                if (inSince == 0L) inSince = now
+                if (crops == prevCrops) { outcome = "in and still"; break }
+                if (now - inSince > ISLAND_HOLD_MS) { outcome = "in, still changing after ${ISLAND_HOLD_MS} ms"; break }
+            } else {
+                inSince = 0L
+            }
+            prevCrops = crops
             SystemClock.sleep(500)
         }
-        Log.i(TAG, "islands: $drawn of ${islands.size} drawn after ${SystemClock.elapsedRealtime() - t0} ms")
+        Log.i(TAG, "islands: $drawn of $total drawn, $done of $total pages done${if (reported) "" else " (no island page reported)"} after " +
+            "${SystemClock.elapsedRealtime() - t0} ms: $outcome; all drawn at ${if (allDrawnAt < 0) "-" else "$allDrawnAt ms"}, all pages done at " +
+            "${if (allDoneAt < 0) "-" else "$allDoneAt ms"}, an island drawn but its page not done for up to $drawnBeforeDone ms${if (done < total && late.isNotEmpty()) " (waiting on $late)" else ""}")
+    }
+
+    /**
+     * Whether island page [id] is done with its card, from its last report [st]: HA's error card or a page that handed
+     * its card to HA's frontend has nothing more to draw; otherwise its card has settled and none of its icons is still
+     * loading. Lit updates queued and elements not defined yet count as the web probe's do (a count that has held for
+     * [ISLAND_KEPT_MS] is what the page keeps: a card's code the fake doesn't serve stays undefined). [held] keeps
+     * when each page's counts last changed.
+     */
+    private fun islandDone(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
+        if (st == null) return false
+        if (st.optBoolean("error") || st.optBoolean("waiting") || st.optBoolean("needsFrontend")) return true
+        if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0) return false
+        val key = "${st.optInt("updating")}/${st.optInt("undefinedElements")}"
+        if (key == "0/0") return true
+        val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
+        return now - since >= ISLAND_KEPT_MS
+    }
+
+    /** A fingerprint of a rect of [b] (every third pixel), to tell whether it changed between two screenshots. */
+    private fun cropHash(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Long {
+        if (w <= 0 || h <= 0) return 0L
+        val x0 = x.coerceIn(0, b.width - 1); val y0 = y.coerceIn(0, b.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, b.width); val y1 = (y + h).coerceIn(y0 + 1, b.height)
+        var hash = 1125899906842597L
+        for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) hash = 31 * hash + b.getPixel(xx, yy)
+        return hash xor (x0.toLong() shl 48) xor (y0.toLong() shl 24)
     }
 
     /** Whether a rect of [b] is one flat fill: every sample within a few levels of the first (a page not drawn yet). */
@@ -454,8 +557,26 @@ class DeviceParityRun {
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L
 
-        /** How long a screen waits for its islands to draw ([waitForIslands]): CI's took over 20 s on a full screen. */
-        const val ISLAND_WAIT_MS = 40_000L
+        /**
+         * How long a screen waits for its islands to be in ([waitForIslands]): CI's took over 20 s to draw on a full
+         * screen, and a busy emulator's over 40 s (0 of 10 after 40 s, #1379). Never past the screen's budget less
+         * [ISLAND_CAPTURE_RESERVE_MS], kept for the capture, but at least [ISLAND_MIN_WAIT_MS].
+         */
+        const val ISLAND_WAIT_MS = 60_000L
+        const val ISLAND_CAPTURE_RESERVE_MS = 20_000L
+        const val ISLAND_MIN_WAIT_MS = 10_000L
+
+        /** How long islands that are otherwise in may keep changing on the screen (an animation) before the capture. */
+        const val ISLAND_HOLD_MS = 5_000L
+
+        /** How long an island page's Lit updates or undefined elements may hold one count before they count as kept. */
+        const val ISLAND_KEPT_MS = 3_000L
+
+        /** How long an island whose page is done may stay one flat fill before it counts as drawing nothing. */
+        const val ISLAND_EMPTY_MS = 5_000L
+
+        /** How long drawn islands wait for a report from any island page before the pixels alone decide. */
+        const val ISLAND_UNREPORTED_MS = 10_000L
 
         /** How long a Vitro screenshot waits for a fresh frame (awaitFrame) before the round counts as not settled. */
         const val FRAME_WAIT_MS = 5_000L

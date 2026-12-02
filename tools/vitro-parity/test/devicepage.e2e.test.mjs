@@ -229,3 +229,44 @@ test("loaded: HA's view drawn, with or without cards", { skip: !run && 'GW_VITRO
     await browser.close();
   }
 });
+
+test("iconsPending: an ha-icon with no path yet, and an ha-state-icon still waiting on HA's icon data", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<ha-state-icon id="s"></ha-state-icon><ha-state-icon id="none"></ha-state-icon>');
+    // HA's ha-state-icon (frontend 20261125.1) with a state and no icon of its own: rendered, and nothing in its
+    // shadow root while its icon task runs. One with no state draws nothing for good: not pending.
+    await page.evaluate(() => {
+      const s = document.getElementById('s');
+      s.stateObj = { entity_id: 'alarm_control_panel.house', state: 'disarmed', attributes: {} };
+      s.hasUpdated = true;
+      s.attachShadow({ mode: 'open' });
+      const none = document.getElementById('none');
+      none.hasUpdated = true;
+      none.attachShadow({ mode: 'open' });
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 1);
+    // The task resolved: its ha-icon is in, and that ha-icon's path isn't yet.
+    await page.evaluate(() => {
+      const icon = document.createElement('ha-icon');
+      icon.icon = 'mdi:shield-off';
+      icon.attachShadow({ mode: 'open' }).appendChild(document.createElement('ha-svg-icon'));
+      document.getElementById('s').shadowRoot.appendChild(icon);
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 1);
+    // The path is in: nothing pending.
+    await page.evaluate(() => { document.querySelector('#s').shadowRoot.querySelector('ha-icon').shadowRoot.querySelector('ha-svg-icon').path = 'M0 0'; });
+    assert.equal((await page.evaluate(probe)).iconsPending, 0);
+    // The fallback HA draws with no icon data: an ha-svg-icon straight in the shadow root.
+    await page.evaluate(() => {
+      const s = document.getElementById('s');
+      s.shadowRoot.replaceChildren(document.createElement('ha-svg-icon'));
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
