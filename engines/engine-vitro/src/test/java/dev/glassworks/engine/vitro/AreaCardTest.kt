@@ -99,6 +99,27 @@ class AreaCardTest {
         assertEquals(HaGridSize(6, 2), HaGridSize.of(LovelaceParser.parseCard(JSONObject("""{"type": "area", "area": "k", "display_type": "compact", "vertical": true}"""))))
     }
 
+    @Test @Config(qualifiers = "hdpi")
+    fun theTileRowRunsOverTheCardsSideBordersAsHasTileContainerDoes() {
+        // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row lays out from
+        // the card's outer edge, so at 1.5x the 24 px icon starts 10 + 6 px in (24 device px), as the alert card's does,
+        // not a border's device px further right.
+        kitchen()
+        val dp = activity.resources.displayMetrics.density
+        for (config in listOf(
+            """{"type": "area", "area": "kitchen", "display_type": "compact"}""",
+            """{"type": "area", "area": "kitchen"}""",
+        )) {
+            val card = card(config)
+            layout(card, (324 * dp).toInt(), ((if ("compact" in config) 56 else 184) * dp).toInt())
+            val icon = shownIcons(card).last()
+            var x = 0
+            var v: View = icon
+            while (v !== card) { x += v.left; v = v.parent as View }
+            assertEquals(config, Math.round(16 * dp), x)
+        }
+    }
+
     @Test
     fun anAreaWithoutAnIconHasAnEmptyHeaderAndTheTextureBoxInItsTile() {
         kitchen(icon = null)
