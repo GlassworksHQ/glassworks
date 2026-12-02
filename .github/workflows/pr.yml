@@ -276,7 +276,7 @@ jobs:
           python3 tools/vitro-parity/cards.py fetch
 
       # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
-      # The parity harness's generated cases run in vitro-parity-generated, beside this job.
+      # The parity harness's generated cases run in vitro-parity-generated's three shards, beside this job.
       - name: Unit tests
         env:
           GW_VITRO_ISLAND_E2E: '1'
@@ -436,12 +436,22 @@ jobs:
           jq -e '.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
             || { echo "::error::Gate: a unit test shard or the release build didn't pass."; exit 1; }
 
-
+  # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
+  # transitions t-*), beside app-tests, in three shards side by side, one runner each (#1188): in one job they took
+  # 30 minutes, and up to 50 while island cases waited for each card to settle (#1185). A case's shard is the CRC-32 of its
+  # id mod 3 (-PvitroParityShard, ParityFiles.shardOf), so each case runs in exactly one and a new case never moves
+  # another; about 490 cases a shard. Each shard uploads its own report (vitro-parity-generated-report-<shard>), which
+  # vitro-parity-issues reads with every other parity report; vitro-parity-coverage merges the shards' branch coverage.
   vitro-parity-generated:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    name: vitro-parity-generated (${{ matrix.shard }} of 3)
     permissions:
       contents: read
       issues: read
@@ -508,31 +518,30 @@ jobs:
           node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
           python3 tools/vitro-parity/cards.py fetch
 
-      # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
-      # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
-      # transitions t-*), beside app-tests so neither runs past its time: Vitro against HA's references, islands drawn, and the a11y walk over the
-      # same cases. app-tests' engine-vitro-parity shard runs every other case.
-      - name: Vitro parity, generated cases
+      # This shard's generated cases: Vitro against HA's references, islands drawn, and the a11y walk over the same
+      # cases. app-tests' engine-vitro-parity shard runs every other case.
+      - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of 3)
         env:
           GW_VITRO_ISLAND_E2E: '1'
+          SHARD: ${{ matrix.shard }}
         run: >-
           ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
-          '-PvitroParityCases=s-*,x-*,t-*'
+          '-PvitroParityCases=s-*,x-*,t-*' "-PvitroParityShard=$SHARD/3"
 
-      # The branch sweep's coverage per card (tools/vitro-parity/sweep.py): arms found in the upstream source, arms with
-      # a case, and arms whose case matches HA. The "pass % of drawn" column is the number to watch.
-      - name: Vitro branch coverage
+      # Every run, so vitro-parity-coverage can merge the shards' branch coverage: the report's results alone, without
+      # its strips. Named outside vitro-parity-*, so vitro-parity-issues doesn't read this report twice.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
-        run: |
-          python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json \
-            --md engines/engine-vitro/build/reports/vitro-parity/coverage.md --json engines/engine-vitro/build/reports/vitro-parity/coverage.json \
-            >> "$GITHUB_STEP_SUMMARY"
-
+        with:
+          name: vitro-generated-results-${{ matrix.shard }}
+          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          retention-days: 3
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: parity-report
         if: failure() || (!cancelled() && github.event_name != 'pull_request')
         with:
-          name: vitro-parity-generated-report
+          name: vitro-parity-generated-report-${{ matrix.shard }}
           path: |
             engines/engine-vitro/build/reports/vitro-parity/
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
@@ -553,6 +562,35 @@ jobs:
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # The branch sweep's coverage per card (tools/vitro-parity/sweep.py) over every vitro-parity-generated shard's
+  # results, merged: arms found in the upstream source, arms with a case, and arms whose case matches HA. The "pass %
+  # of drawn" column is the number to watch. Python alone, in seconds; it runs when a shard failed too.
+  vitro-parity-coverage:
+    needs: [changes, vitro-parity-generated]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: vitro-generated-results-*
+          path: ${{ runner.temp }}/generated-results
+      - name: Vitro branch coverage
+        env:
+          RESULTS: ${{ runner.temp }}/generated-results
+          SHARDS: ${{ needs.vitro-parity-generated.result }}
+        run: |
+          n=$(find "$RESULTS" -name report.json 2>/dev/null | wc -l)
+          if [ "$n" -ne 3 ]; then
+            echo "Coverage from $n of 3 shards' results (vitro-parity-generated: $SHARDS): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [ "$n" -gt 0 ] || exit 0
+          python3 tools/vitro-parity/sweep.py coverage --report "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
 
   libs-api23:
     needs: changes
@@ -627,7 +665,7 @@ jobs:
   # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
   # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
   # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
-  # pass (app-tests' engine-vitro shards, vitro-parity-generated, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # pass (app-tests' engine-vitro shards, vitro-parity-generated's shards, the device run's vitro-parity-<shard>), so a family whose cases sit in two
   # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
   vitro-parity-issues:
     needs: [changes, app, vitro-parity-generated, vitro-parity]

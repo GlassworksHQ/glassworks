@@ -119,6 +119,34 @@ class SweepTest(unittest.TestCase):
         self.assertGreater(cov["total"]["found"], 0)
         self.assertGreaterEqual(cov["targets"]["card:tile"]["pass"], 1)
 
+    def test_coverage_merges_the_shards_reports(self):
+        # CI's vitro-parity-generated shards each write a report of their own cases; coverage reads them all from the
+        # folder they're downloaded to, as one report holding every case would read.
+        tile = [a["case"] for a in self.arms if a["target"] == "card:tile" and a.get("case")
+                and self.cases[a["case"]].get("route", "native") == "native"]
+        tile = sorted(set(tile))[:2]
+        results = [{"frame": "s1", "case": c, "status": "match"} for c in tile]
+
+        def cov(d, paths):
+            out = os.path.join(d, "coverage.json")
+            S.coverage(paths, None, out)
+            with open(out, encoding="utf-8") as fh:
+                return json.load(fh)
+
+        with tempfile.TemporaryDirectory() as d:
+            shards = os.path.join(d, "shards")
+            for i, r in enumerate(results):
+                os.makedirs(os.path.join(shards, f"vitro-parity-generated-report-{i}", "vitro-parity"))
+                with open(os.path.join(shards, f"vitro-parity-generated-report-{i}", "vitro-parity", "report.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"results": [r]}, fh)
+            whole = os.path.join(d, "report.json")
+            with open(whole, "w", encoding="utf-8") as fh:
+                json.dump({"results": results}, fh)
+            merged, one, first = cov(d, [shards]), cov(d, whole), cov(d, os.path.join(shards, "vitro-parity-generated-report-0", "vitro-parity", "report.json"))
+            self.assertEqual(merged, one)
+            self.assertGreater(merged["targets"]["card:tile"]["pass"], first["targets"]["card:tile"]["pass"])
+        self.assertEqual(S.report_files([os.path.join(d, "none")]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

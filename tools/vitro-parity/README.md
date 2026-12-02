@@ -9,7 +9,7 @@ The harness checks how closely Vitro draws each card compared with Home Assistan
 | At what size | each panel's CSS size and density (`frames.json`) | one canvas, every card at four card widths: 150, 324, 498 and 672 CSS px |
 | What it judges | **structure**: card bounds and slot counts, texts Vitro leaves out, font sizes, taps on controls HA disables, accessibility, transitions | **how a card looks**: ink, shape, the visible text exactly (characters, ellipsis, lines), text weight and width, size |
 | Known differences | `open.json` (bugs) and `baseline.json` (structural drift) | `device-known.json`: real Vitro bugs only, each check linked to its issue |
-| On CI | `app-tests` and `vitro-parity-generated` | `vitro-parity`, twelve shards |
+| On CI | `app-tests` and `vitro-parity-generated`, three shards | `vitro-parity`, twelve shards |
 
 Why the split: what matters is that a card renders the same in Vitro as in Home Assistant, whatever the device, and only Android can show what Vitro draws on Android. Desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize text (Robolectric's text came out 7–16% heavier than any device draws it, and Chromium cuts long text by its own rules), so the host no longer judges pixels, colors or text rendering, and nothing is excused as platform drift. Neither half is tied to a panel or an Android version: the device run draws on one emulator image that runs reliably, and its widths come from where card layouts change, not from any frame ([On the device](#on-the-device)).
 
@@ -35,7 +35,7 @@ tools/vitro-parity/run.sh --refresh --ha 2026.11  # the cases that keep HA 2026.
 ./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*'
 ```
 
-Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. `-PvitroParitySkip=s-*,x-*` leaves cases out (CI's app-tests leaves the generated ones, `s-*,x-*,t-*`, to the `vitro-parity-generated` job, which runs beside it). The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
+Options: `--frames s1,tablet`, `--cases tile-light,clock`, `--out <dir>`, and `--update-baseline`, which rewrites `baseline.json` with the drift found now. `-PvitroParitySkip=s-*,x-*` leaves cases out (CI's app-tests leaves the generated ones, `s-*,x-*,t-*`, to the `vitro-parity-generated` job, which runs beside it). `-PvitroParityShard=i/n` runs shard `i` of `n` of the selected cases: the cases whose id's CRC-32 is `i` mod `n` (Python's `zlib.crc32(id.encode()) % n`), so every case is in exactly one shard and a new case never moves another. `vitro-parity-generated` runs in three such shards side by side. The Gradle properties behind them are `-PvitroParityFrames`, `-PvitroParityCases`, `-PvitroParityOut`, `-PvitroParityUpdateBaseline=true`, `-PvitroParityLocal=<dir>` and `-PvitroParityCollect=true`.
 
 The capture tool's helpers (options, asset paths, scrubbing, which cards are slots) have their own tests, which need nothing but Node: `npm test --prefix tools/vitro-parity`. The fake HA's parity home, the corpus's fixtures and the state matrix have theirs in Python: `python3 -m unittest discover -s tools/vitro-parity/test`.
 
@@ -160,7 +160,7 @@ python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build
 
 When a pin moves (HA's frontend to a new release, say), run `fetch`, the extractor and the generator again: new fields and new branches become cases by themselves. `test/test_sweep.py` fails while `branches.json` names another frontend build than `frontend_pin.py` pins, or when `native-options.json` or `cards.json` changed since it was written.
 
-`coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. CI writes it to the `vitro-parity-generated` job's summary.
+`coverage` prints, per target, the arms found in the source, the drawn ones (without tap behavior), those with a case, those whose case matches HA, those handed off, open and failing, and the share of drawn arms that pass. `--report` also takes folders, and reads every `report.json` under them as one run: CI's `vitro-parity-coverage` job merges the three `vitro-parity-generated` shards' results that way and writes the table to its summary.
 
 ### Combinations and real-shaped dashboards
 
@@ -541,7 +541,7 @@ In CI the push uses the glassworks-reports app's token (`STRIPS_TOKEN`; reposito
 
 The branch grows with every run that files something and is never rewritten. Pruning old runs' folders is left for later; any pruning has to keep the commits that open issues point at.
 
-**In CI** each parity job (`app`, `vitro-parity-generated` and every `vitro-parity` shard) prints the dry run in its job summary on a pull request. On pushes to `main` and `exp/vitro` (where the harness lives until it reaches `main`; the nightly only runs `main`'s workflow) and the nightly, `vitro-parity-issues` downloads every parity report the run uploaded and runs it with `--apply`. It's the only job with `issues: write`, and it reads all the reports in one pass, so a family whose cases sit in two jobs is filed once. One concurrency group across branches and the nightly keeps two runs from filing at once.
+**In CI** each parity job (`app`, every `vitro-parity-generated` shard and every `vitro-parity` shard) prints the dry run in its job summary on a pull request. On pushes to `main` and `exp/vitro` (where the harness lives until it reaches `main`; the nightly only runs `main`'s workflow) and the nightly, `vitro-parity-issues` downloads every parity report the run uploaded and runs it with `--apply`. It's the only job with `issues: write`, and it reads all the reports in one pass, so a family whose cases sit in two jobs is filed once. One concurrency group across branches and the nightly keeps two runs from filing at once.
 
 **Card types fold older issues.** Before one issue per card type, the reporter filed a device issue per card type and check (`device · native · tile · shape · slight`). With `--apply`, each such open issue closes as a duplicate of its card type's issue, after a comment that points there; the card type's issue is filed new, so it carries the card type's own key.
 

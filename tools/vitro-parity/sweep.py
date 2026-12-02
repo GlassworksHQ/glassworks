@@ -2,7 +2,7 @@
 """The branch sweep: one parity case per branch arm the upstream source has, from branches.json.
 
 What it touches: writes `corpus/s-*.json` in engines/engine-vitro/src/test/parity (and deletes the ones it wrote before
-that it no longer makes). `coverage` reads a harness report and writes only the files it's told to. No network, no HA,
+that it no longer makes). `coverage` reads harness reports and writes only the files it's told to. No network, no HA,
 no device.
 
     python3 tools/vitro-parity/sweep.py                     write the cases
@@ -10,6 +10,7 @@ no device.
     python3 tools/vitro-parity/sweep.py --list [glob]       print the case ids (all, or those matching a glob: 's-tile-*')
     python3 tools/vitro-parity/sweep.py --routes FILE       stamp each case's route from the harness's route dump
     python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json
+    python3 tools/vitro-parity/sweep.py coverage --report <dir>  every report.json under it (CI's shard artifacts)
 
 Why it exists: hand-written cases, and the state matrix, cover what someone thought of. Two misses on 2026-11-28 were
 an option left out (a Mushroom template card without `icon`, which Mushroom draws without one) and a combination. The
@@ -26,6 +27,7 @@ an arm Vitro doesn't claim goes to HA's frontend or an island, which the harness
 import argparse
 import copy
 import fnmatch
+import glob
 import json
 import os
 import re
@@ -440,15 +442,30 @@ def with_routes(cases, routes):
 
 # ---- coverage
 
+def report_files(paths):
+    """The report.json files [paths] name: a report.json itself, or every one under a folder (CI's shard artifacts,
+    downloaded side by side). A path that doesn't exist names none."""
+    out = []
+    for p in [paths] if isinstance(paths, str) else (paths or []):
+        if os.path.isfile(p):
+            out.append(p)
+        elif os.path.isdir(p):
+            out += sorted(glob.glob(os.path.join(p, "**", "report.json"), recursive=True))
+    return out
+
+
 def coverage(report_path, out_md=None, out_json=None):
-    """Per target: arms found in the source, arms with a case, and arms whose case passes (from a harness report)."""
+    """Per target: arms found in the source, arms with a case, and arms whose case passes (from harness reports: one
+    report.json, or several, as CI's vitro-parity-generated shards write, each case in one of them)."""
     _, arms = plan()
     status = {}
-    if report_path and os.path.exists(report_path):
-        with open(report_path, encoding="utf-8") as fh:
+    for path in report_files(report_path):
+        with open(path, encoding="utf-8") as fh:
             for r in json.load(fh)["results"]:
                 if r.get("frame") == "s1":
-                    status[r["case"]] = r["status"]
+                    # A case in two reports (two runs' outputs mixed) counts as a match only when both say so.
+                    if status.get(r["case"], "match") == "match":
+                        status[r["case"]] = r["status"]
     cases = {cid: json.loads(t) for cid, t in on_disk().items()}
     rows = {}
     for a in arms:
@@ -502,7 +519,7 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true", help="fail when the committed cases differ from the generated ones")
     ap.add_argument("--list", nargs="?", const="*", metavar="GLOB", help="print the case ids (matching GLOB)")
     ap.add_argument("--routes", metavar="FILE", help="the harness's route dump (ParityRoutesDumpTest) to stamp routes from")
-    ap.add_argument("--report", help="coverage: the harness's report.json")
+    ap.add_argument("--report", nargs="+", help="coverage: the harness's report.json, or folders of them (CI's shards)")
     ap.add_argument("--md", help="coverage: write the table here")
     ap.add_argument("--json", help="coverage: write the numbers here")
     a = ap.parse_args(argv)
