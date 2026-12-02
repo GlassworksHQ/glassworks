@@ -73,16 +73,33 @@ open class GeckoCutText(context: Context) : TextView(context) {
      */
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
-        // The same text again (TextView says so for every setText) keeps its cut, and its layout pass.
-        val now = text?.toString()
-        val changed = now != lastText
-        lastText = now
-        if (changed && !measuring && !clip && oneLine()) recut()
+        // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
+        // their text on every render, so the same text is told apart char by char, with no copy of it.
+        if (TextUtils.equals(text, lastText)) return
+        lastText = text?.toString()
+        if (!measuring && !clip && oneLine()) recut()
     }
 
-    /** The specs of the last measure, so [recut] can measure again where the parent last did. */
+    /** The specs of the last measure, laid out or not. */
+    private var measuredWidthSpec = 0
+    private var measuredHeightSpec = 0
+
+    /**
+     * The specs of the measure the last layout pass used, so [recut] can measure again where the parent last laid the
+     * view out. A measure no layout follows (a grid asking a tile for its min-content at an unspecified width,
+     * [dev.glassworks.engine.vitro.cards.TileCardView.minContentWidthPx]) doesn't change them: a new text would cut at
+     * that width, find the size changed, and ask the whole tree for a pass.
+     */
     private var lastWidthSpec = 0
     private var lastHeightSpec = 0
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        // View.layout measures again, at the specs the parent last gave, before it lays out a view whose last measure
+        // came from its cache: the last onMeasure is always the one this layout uses.
+        lastWidthSpec = measuredWidthSpec
+        lastHeightSpec = measuredHeightSpec
+        super.onLayout(changed, left, top, right, bottom)
+    }
 
     /**
      * Cuts a new text again in place. When TextView has asked for a layout pass itself (the text's size may change),
@@ -108,8 +125,8 @@ open class GeckoCutText(context: Context) : TextView(context) {
     private var lastText: String? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        lastWidthSpec = widthMeasureSpec
-        lastHeightSpec = heightMeasureSpec
+        measuredWidthSpec = widthMeasureSpec
+        measuredHeightSpec = heightMeasureSpec
         measuring = true
         try {
             measureText(widthMeasureSpec, heightMeasureSpec)
