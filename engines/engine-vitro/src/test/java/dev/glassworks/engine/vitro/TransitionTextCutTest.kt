@@ -64,9 +64,28 @@ class TransitionTextCutTest {
         lay(parent, 127)
         assertFalse(line.isLayoutRequested)
         line.text = "Bedroom Ceiling Fan"
-        assertTrue("a new text asks for its own cut", line.isLayoutRequested)
+        // The new text takes its own cut in place, the one a view built with it takes, without asking its parents for a
+        // layout pass: a requestLayout() would make every card and stack around it record again (HardwareRedrawTest).
+        assertFalse("the new cut is made in place", line.isLayoutRequested)
+        val fresh = GeckoCutText(activity).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            text = "Bedroom Ceiling Fan"
+        }
+        FrameLayout(activity).also { p ->
+            p.addView(fresh, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            lay(p, 127)
+        }
+        fun shown(v: GeckoCutText): String {
+            val l = v.layout
+            val t = l.text.toString()
+            val cut = l.getEllipsisCount(0)
+            return if (cut > 0) t.substring(0, l.getEllipsisStart(0)) + "…" else t
+        }
+        assertEquals("a new text gets the cut a fresh view gets", shown(fresh), shown(line))
         lay(parent, 127)
         assertFalse(line.isLayoutRequested)
+        assertEquals(shown(fresh), shown(line))
         // The same text again keeps its cut: no layout pass for it.
         line.text = "Bedroom Ceiling Fan"
         assertFalse(line.isLayoutRequested)
