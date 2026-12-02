@@ -129,4 +129,37 @@ class GlanceCardTest {
         val whole = texts(glance(cssWidth = 498)).first { it.text.toString() == "Patio Heater" }
         assertEquals(android.view.Gravity.CENTER_HORIZONTAL, whole.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
     }
+
+    @Test
+    fun aWarningBesideAnItemIsLaidOutWithExactEdgesAsGeckoViewDoes() {
+        // t-glance-added-to-removed at 324: the light is gone, the switch stays. GeckoView's warning is 50% - 4 px
+        // wide (a LinearLayout would give it half of what's left after its margins: 3 px more), 127.2 px tall (three
+        // rounded lines and the padding make 128), centered in the row the item beside it makes 169.2 px tall.
+        val store = EntityStore()
+        store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio Heater")))
+        val owner = Any()
+        store.resetSnapshot(owner)
+        store.markSnapshot(setOf("light.kitchen", "switch.patio"), owner)
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val card = GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": ["light.kitchen", "switch.patio"]}""")))
+        card.measure(View.MeasureSpec.makeMeasureSpec((324 * 1.5f).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        fun find(v: View): View? =
+            if (v is dev.glassworks.engine.vitro.cards.GlanceGrid) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val row = (find(card) as ViewGroup).getChildAt(0) as ViewGroup
+        val warning = row.getChildAt(0)
+        val item = row.getChildAt(1)
+        val rowWidth = row.width
+        assertEquals(Math.round(rowWidth / 2f) - 6, warning.width)
+        assertEquals(rowWidth - Math.round(rowWidth / 2f), item.width)
+        assertEquals(127, warning.height)
+        assertEquals(169, row.height)
+        // 169.2 - 127.2 = 42 px: 21 above the warning, where the browser puts it.
+        assertEquals(21, warning.top)
+        assertEquals(3, warning.left)
+    }
 }

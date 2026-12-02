@@ -2998,9 +2998,10 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val line = inlineLine(e, value, lastOfDay)
             row.line = line as? FractionalHeight
             body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // The value's lines and the trailing block that runs on past a narrow row aren't clipped at the row (nor at
-            // its 16 px padding, which would have cut the time off before the chevron's place): the card's scroller
-            // clips them, as HA's card does.
+            // The value's lines and the trailing block that runs on past a narrow row aren't clipped at the row:
+            // the card's scroller clips them, as HA's card does. That includes the row's own 16 px end padding, which
+            // a ViewGroup clips to unless told not to: the time chip's last letters ("9:03:00 A") ran to the card's
+            // edge in HA and stopped 24 px short of it here (t-logbook-added-to-removed at 150).
             row.clipChildren = false
             row.clipToPadding = false
             body.clipChildren = false

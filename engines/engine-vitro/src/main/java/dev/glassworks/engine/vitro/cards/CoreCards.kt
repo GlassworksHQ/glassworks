@@ -4258,6 +4258,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     cellLp.leftMargin = if (missing) ctx.px(2f) else 0
                     cellLp.rightMargin = cellLp.leftMargin
                     cellLp.bottomMargin = if (missing) 0 else ctx.px(12f)
+                    if (!missing) cellLp.topMargin = 0 // GlanceGrid.place() set it while the item warned
                     cellLp.gravity = if (missing) Gravity.CENTER_VERTICAL else Gravity.NO_GRAVITY
                     cell.layoutParams = cellLp
                     (icon.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
@@ -4306,6 +4307,8 @@ internal class GlanceGrid(
     /** One item: its layout params in its row, and the views it shows. A [warned] item lays itself out. */
     class Cell(val lp: LinearLayout.LayoutParams, val name: View?, val icon: View?, val state: View?) {
         var warned = false
+        /** The item's share of its row (`calc(100% / columns)`), which [lp] gives up while a warning in the row sets exact widths. */
+        val weight = lp.weight
     }
 
     val cells = ArrayList<Cell>()
@@ -4322,14 +4325,38 @@ internal class GlanceGrid(
      * of 175). GeckoView cuts a name at that box ([GeckoCutText.exactBox]): "Route…" in its 75.5 px, not "Router…".
      */
     private fun columns(rowWidth: Int) {
+        val rows = LinkedHashMap<LinearLayout, MutableList<Cell>>()
         for (c in cells) {
             val line = c.name ?: c.icon ?: c.state ?: continue
             val cell = line.parent as? View ?: continue
             val row = cell.parent as? LinearLayout ?: continue
-            if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
-            val box = rowWidth * c.lp.weight / row.weightSum - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
-            (c.name as? GeckoCutText)?.exactBox = box
-            (c.state as? GeckoCutText)?.exactBox = box
+            if (row.weightSum <= 0f || c.weight <= 0f) continue
+            rows.getOrPut(row) { ArrayList() } += c
+        }
+        for ((row, rowCells) in rows) {
+            // A LinearLayout shares what's left after the items' margins, equally by weight. A warning's margin (`margin:
+            // 0 2px`) isn't taken off its own column in CSS (`width: calc(100% / columns - 4px)`), so beside a warning
+            // every item gets exact widths from the column edges, and the others keep their whole column: the item
+            // beside it isn't 3 px narrower at 1.5x (t-glance-added-to-removed).
+            val exact = rowCells.any { it.warned }
+            var edge = 0f
+            for (c in rowCells) {
+                val line = c.name ?: c.icon ?: c.state ?: continue
+                val cell = line.parent as View
+                val from = rowWidth * edge / row.weightSum
+                edge += c.weight
+                val to = rowWidth * edge / row.weightSum
+                val box = to - from - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+                (c.name as? GeckoCutText)?.exactBox = box
+                (c.state as? GeckoCutText)?.exactBox = box
+                if (exact) {
+                    c.lp.width = (Math.round(to) - Math.round(from) - c.lp.leftMargin - c.lp.rightMargin).coerceAtLeast(0)
+                    c.lp.weight = 0f
+                } else if (c.lp.weight == 0f) {
+                    c.lp.width = 0
+                    c.lp.weight = c.weight
+                }
+            }
         }
     }
 
@@ -4349,13 +4376,28 @@ internal class GlanceGrid(
             val stateEnd = badgeEnd + if (showState) line else 0f
             val end = stateEnd + 12f * dp
             fun px(f: Float) = Math.round(f)
+            // A warning item: 8 px round its name, its 24 px icon and its entity id ([c]'s lines are those the card shows).
+            val warnedHeight = 2 * 8f * dp + (if (showName) line else 0f) + (if (showIcon) 24f * dp else 0f) + (if (showState) line else 0f)
+            // The row is as tall as its tallest item, a warning's margin-box being its own height.
+            val rowHeight = if (rowCells.any { !it.warned }) end - y else warnedHeight
             for (c in rowCells) {
                 if (c.warned) {
                     // A warning lays itself out (8 px all round, centered in its row): the same lines however it came
-                    // to warn, so an entity that goes missing draws what a card built without it draws.
-                    (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(line)
-                    (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(line)
-                    (c.icon?.layoutParams as? LinearLayout.LayoutParams)?.height = px(24f * dp)
+                    // to warn, so an entity that goes missing draws what a card built without it draws. Its edges are
+                    // exact like an item's: 127.2 px tall at 1.5x (127, not the 128 three rounded lines add up to),
+                    // its top where the row's height leaves it, rounded once.
+                    val pad = 8f * dp
+                    val top = y + (rowHeight - warnedHeight) / 2f
+                    val cellTop = top + pad
+                    val warnNameEnd = cellTop + if (showName) line else 0f
+                    val warnIconEnd = warnNameEnd + if (showIcon) 24f * dp else 0f
+                    val warnStateEnd = warnIconEnd + if (showState) line else 0f
+                    c.lp.gravity = Gravity.TOP // a LinearLayout applies the top margin to TOP only
+                    c.lp.topMargin = px(top) - px(y)
+                    c.lp.bottomMargin = 0
+                    (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(warnNameEnd) - px(cellTop)
+                    (c.icon?.layoutParams as? LinearLayout.LayoutParams)?.height = px(warnIconEnd) - px(warnNameEnd)
+                    (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(warnStateEnd) - px(warnIconEnd)
                     continue
                 }
                 (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(nameEnd) - px(y)
@@ -4368,11 +4410,7 @@ internal class GlanceGrid(
                 c.lp.bottomMargin = px(end) - px(stateEnd)
             }
             // A row of warnings only: each 8 px all round its name, its 24 px icon and its entity id, no margin.
-            y = if (rowCells.any { !it.warned }) {
-                end
-            } else {
-                y + 16f * dp + (if (showName) line else 0f) + (if (showIcon) 24f * dp else 0f) + (if (showState) line else 0f)
-            }
+            y = y + rowHeight
         }
     }
 }
@@ -5462,17 +5500,34 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
         entries.forEach { entry ->
             val icon = MdiIconView(ctx.context)
+            // hui-warning-element, which `_renderEntity` draws for an entity HA doesn't have, has no action handler:
+            // nothing taps, holds or double taps while it shows, and the entity's actions act again once it is back.
+            fun missing() = ctx.store[entry.entity] == null && ctx.store.isMissing(entry.entity)
             val target = FrameLayout(ctx.context).apply {
                 isClickable = true
                 isFocusable = true
                 applyHaRipple(this, 999f, true)
                 addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                setOnClickListener { ctx.performAction(glanceTapAction(entry, dialog), entry.entity) }
-                bindHoldAction(ctx, entry.holdAction ?: ActionConfig("more-info"), entry.entity)
-                bindDoubleTapAction(ctx, entry.doubleTapAction, entry.entity)
+                setOnClickListener { if (!missing()) ctx.performAction(glanceTapAction(entry, dialog), entry.entity) }
+                bindHoldAction(ctx, entry.holdAction ?: ActionConfig("more-info"), entry.entity) { !missing() }
+                bindDoubleTapAction(ctx, entry.doubleTapAction, entry.entity) { !missing() }
             }
             addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
             observe(entry.entity) { s ->
+                if (s == null && ctx.store.isMissing(entry.entity)) {
+                    // `mdi:alert-outline` in `--warning-color`: the element is the icon's 24 px box with 8 px either
+                    // side (`padding: 0 8px`), laid out at the row's top, not centered in a 40 px button like the
+                    // wrapper beside it (parity case t-picture-glance-added-to-removed).
+                    icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+                    target.isClickable = false
+                    target.isFocusable = false
+                    target.contentDescription = HaText.ui("ui.card.common.entity_not_found")
+                    icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                    return@observe
+                }
+                icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
+                target.isClickable = true
+                target.isFocusable = true
                 val name = s?.friendlyName ?: entry.entity
                 target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), white when the entity is on.

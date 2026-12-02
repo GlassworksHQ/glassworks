@@ -122,6 +122,13 @@ class LogbookCardTest {
         // before the line does).
         assertEquals((8 * dp).toInt(), time.left)
         assertTrue("the time ends at ${time.right}, past the content's ${line.width - (32 * dp).toInt()} px", time.right > line.width - (32 * dp).toInt())
+        // Nothing between the chip and the card's scroller clips to its padding: the row's 16 px end padding would cut
+        // "9:03:00 A" 24 px short of the card's edge, where HA's runs on to it (t-logbook-added-to-removed at 150).
+        var up = line.parent as View
+        while (up !== c) {
+            if (up is ViewGroup && up !== c) assertTrue("${up.javaClass.simpleName} clips to its ${up.paddingRight} px end padding", !up.clipToPadding || up.paddingRight == 0)
+            up = up.parent as View
+        }
         // The value's box holds its one-letter lines, so they draw.
         assertTrue("the value is ${value.width} px wide", value.width >= value.layout.getLineWidth(0).toInt())
     }
