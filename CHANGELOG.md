@@ -135,6 +135,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Assistant's own dashboard. A Markdown table whose cells are styled not to wrap keeps each cell on one line in a
   narrow column, and the card cuts it at its edge as Home Assistant does, instead of breaking the words letter by
   letter.
+- **Vitro's calendar and logbook cards fit narrow columns as Home Assistant's do.** With Vitro on, a calendar in a
+  narrow column shows one-letter weekday names, dots for timed events and short "+2" links, and on the narrowest
+  columns its title wraps and the month scrolls to this week, as in Home Assistant. A logbook entry made by someone
+  shows their badge instead of the integration's icon, and in a narrow column the entries and day headings wrap
+  instead of being cut off.
 - **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
   box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
   its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the

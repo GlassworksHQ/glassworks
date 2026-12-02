@@ -2689,11 +2689,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var rows: List<LogbookEntry> = emptyList()
     private var startSec = 0.0
 
-    /** `.floating-date`: the day of the first row in view, pinned over the list's top on the card's color. */
+    /**
+     * `.floating-date`: the day of the first row in view, pinned over the list's top on the card's color. Like `.date`
+     * it wraps (ha-logbook-renderer.ts 247-262 sets no `white-space`): a narrow card's header takes two lines.
+     */
     private val floating = extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), ctx.px(8f))
         setBackgroundColor(ctx.theme.cardBackgroundColor)
         visibility = GONE
@@ -2702,6 +2702,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     /** The rendered rows, each with the entry it shows: what the floating header reads its day from. */
     private val rowViews = ArrayList<Pair<View, LogbookEntry>>()
+
+    /** The users a row's cause names (`ha-logbook`'s `_updateUsers`): a change by a person shows their badge. */
+    private val usersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) render(rows) }
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -2723,7 +2726,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         floating.translationZ = 1f
         floating.outlineProvider = null
         val frame = FrameLayout(ctx.context).apply {
-            addView(floating, FrameLayout.LayoutParams(MATCH_PARENT, (38.4f * ctx.dp).roundToInt(), Gravity.TOP))
+            addView(floating, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
             addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         col.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
@@ -2749,6 +2752,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         generation++
         unsub?.let { runCatching { it() } }
         unsub = null
+        usersFeed.stop()
     }
 
     override fun onCardFailed() = stop()
@@ -2773,6 +2777,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val now = ctx.now()
         startSec = (now - hours * 3_600_000L) / 1000.0
         rows = emptyList()
+        usersFeed.start()
         val msg = streamRequest(ids, hours, now)
         unsub = ctx.subscribeWs(msg, { ev ->
             val incoming = parseEntries(ev.optJSONArray("events"))
@@ -2796,7 +2801,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val y = scroll.scrollY
         val first = rowViews.firstOrNull { (v, _) -> v.bottom > y }?.second ?: rows.firstOrNull()
         floating.visibility = if (first != null) VISIBLE else GONE
-        if (first != null) floating.text = dateHeader((first.whenSec * 1000).toLong(), ctx.now(), HaLocale.timeZone())
+        if (first != null) setDate(floating, dateHeader((first.whenSec * 1000).toLong(), ctx.now(), HaLocale.timeZone()))
     }
 
     private fun render(entries: List<LogbookEntry>) {
@@ -2817,21 +2822,25 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val firstOfDay = i == 0 || !sameDay(e, entries[i - 1], tz)
             val lastOfDay = i == entries.size - 1 || !sameDay(e, entries[i + 1], tz)
             if (firstOfDay) {
-                // `.date`: 14 px / 500 on a 22.4 px line, 8 px margin and 8 px padding above: 38.4 px. The floating
-                // copy covers the first one.
+                // `.date`: 14 px / 500 on 22.4 px lines, 8 px margin and 8 px padding above: 38.4 px a line. It wraps
+                // (no `white-space` in ha-logbook-renderer.ts 247-252). The floating copy covers the first one.
                 list.addView(extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-                    text = dateHeader((e.whenSec * 1000).toLong(), now, tz)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER_VERTICAL
+                    setDate(this, dateHeader((e.whenSec * 1000).toLong(), now, tz))
                     setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
-                }, LinearLayout.LayoutParams(MATCH_PARENT, (38.4f * ctx.dp).roundToInt()))
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
             val v = row(e, firstOfDay, lastOfDay)
             rowViews += v to e
-            list.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(if (inline) 40f else 60f)))
+            // An inline row grows with its value's lines (`grid-auto-rows: minmax(40px, auto)`).
+            list.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, if (inline) WRAP_CONTENT else ctx.px(60f)))
         }
         updateFloating()
+    }
+
+    /** A `.date` header's text on its 22.4 px lines (`--ha-line-height-normal`), wrapping as HA's does. */
+    private fun setDate(tv: TextView, text: String) {
+        tv.text = text
+        lineBox(ctx, tv, 14f, 1.6f)
     }
 
     /**
@@ -2863,30 +2872,40 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })
 
         val body = FrameLayout(ctx.context)
+        val value = valueText(e).replaceFirstChar { it.uppercaseChar() }
+        if (inline) {
+            body.addView(inlineLine(e, value), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // The value's lines and the trailing block that runs on past a narrow row aren't clipped at the row:
+            // the card's scroller clips them, as HA's card does.
+            row.clipChildren = false
+            body.clipChildren = false
+            list.clipChildren = false
+        }
         val line = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val value = valueText(e).replaceFirstChar { it.uppercaseChar() }
-        val text = if (inline) value else listOfNotNull(entityName(e), value.ifEmpty { null }).joinToString(" ")
-        line.addView(extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        val text = listOfNotNull(entityName(e), value.ifEmpty { null }).joinToString(" ")
+        if (!inline) line.addView(extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
             this.text = text
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        cause(e)?.let { icon ->
+        if (!inline) cause(e)?.let { icon ->
             line.addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.secondaryTextColor) },
                 LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(8f) })
         }
-        line.addView(extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
-            this.text = timeText((e.whenSec * 1000).toLong())
-            gravity = Gravity.END
-            minWidth = ctx.px(72f)
-            maxLines = 1
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
-        line.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) },
-            LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f) })
-        body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (!inline) {
+            line.addView(extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+                this.text = timeText((e.whenSec * 1000).toLong())
+                gravity = Gravity.END
+                minWidth = ctx.px(72f)
+                maxLines = 1
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+            line.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) },
+                LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f) })
+            body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
         if (!lastOfDay) {
             body.addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) },
                 FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
@@ -2894,6 +2913,38 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         row.addView(body, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         row.contentDescription = listOfNotNull(entityName(e), value, timeText((e.whenSec * 1000).toLong())).joinToString(", ")
         return row
+    }
+
+    /**
+     * An inline row's value, cause badge, time chip and chevron ([LogbookInlineLine]). The cause is `computeRowCause`
+     * with HA's users ([HaLogbook.rowCause]): an automation or script run, else the person who made the change (their
+     * `ha-user-badge`), else the context.
+     */
+    private fun inlineLine(e: LogbookEntry, value: String): View {
+        val primary = LogbookValueText(ctx.context).apply {
+            textSize = 14f
+            setTextColor(ctx.theme.primaryTextColor)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+            includeFontPadding = false
+            // `overflow-wrap: anywhere`: a word too long for the line breaks where it must.
+            text = value
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        }
+        lineBox(ctx, primary, 14f, 1.6f)
+        val badge = HaLogbook.rowCause(e, usersFeed.users) { id -> ctx.store[id] }?.let { c ->
+            logbookCauseBadge(ctx, c, usersFeed.users, fallbackIcon = c.brandDomain?.let(::domainIcon))
+        }
+        val time = extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+            text = timeText((e.whenSec * 1000).toLong())
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // .time-chip: at least 4.5em (6em with AM/PM), tabular figures, on one line.
+            minWidth = ctx.px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
+            maxLines = 1
+            fontFeatureSettings = "tnum"
+        }
+        val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) }
+        return LogbookInlineLine(ctx.context, ctx.dp, primary, badge, time, chevron)
     }
 
     private fun entityName(e: LogbookEntry): String? =

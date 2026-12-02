@@ -53,6 +53,18 @@ export async function pageProbe(opts, topLevelViewCards) {
   // cards still blank on a screen that held still).
   const undefinedElements = all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length;
   const chartsPending = all.filter((e) => e.localName === 'ha-chart-base' && !(e.shadowRoot && e.shadowRoot.querySelector('canvas, svg'))).length;
+  // A media control card whose last measure isn't the card it draws (hui-media-control-card's _measureCard: narrow under
+  // 350 px, very narrow under 300, the art as wide as the card is tall). The card measures itself after its first
+  // draw and then on a ResizeObserver it attaches only to an `ha-card` it has drawn; one measured while its section
+  // was still being laid out keeps that measure, and draws every width without its controls and progress bar (CI: a
+  // 498 px card drawn "very narrow"). The parity extension attaches such a card again, as capture.mjs's
+  // MEDIA_MEASURE_JS does in Chromium, and the run waits for the measure.
+  const mediaPending = all.filter((e) => {
+    if (e.localName !== 'hui-media-control-card' || !e.shadowRoot || !e.isConnected) return false;
+    const card = e.shadowRoot.querySelector('ha-card');
+    if (!card || !card.offsetWidth) return false;
+    return e._narrow !== (card.offsetWidth < 350) || e._veryNarrow !== (card.offsetWidth < 300) || e._cardHeight !== card.offsetHeight;
+  }).length;
   // A card whose card-mod styles haven't landed yet: card-mod attaches its `card-mod` element to the card after the card
   // has drawn (a timer), then works out and renders the styles, so a card can stand in its plain look, in the flow,
   // between two screenshots that agree (CI once caught a `position: fixed` tile still in the flow). Pending: a card
@@ -350,7 +362,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
   return {
-    loaded, slots, texts, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
