@@ -2170,7 +2170,8 @@ class VitroView(
                 minimumHeight = px(38f)
                 setPadding(px(12f), px(6f), px(12f), px(6f))
             }
-            background = GradientDrawable().apply {
+            // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
+            background = HaCardDrawable().apply {
                 cornerRadius = 999f * dp
                 setColor(theme.cardBackgroundColor)
                 setStroke(px(1f).coerceAtLeast(1), theme.cardBorderColor)
@@ -2399,7 +2400,7 @@ class VitroView(
     private fun buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCardContext, widthDp: Int): View {
         // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
         val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
-        val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, ::stateForBuild)
+        val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, ::stateForBuild) { shownNow(it, ctx) }
         val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
         val columns = (0 until count).map { cardColumn(ctx) }
         columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
@@ -2428,7 +2429,7 @@ class VitroView(
         placed.forEachIndexed { k, (configIndex, card) ->
             val column = columns[placement[k]]
             val top = tops[placement[k]]
-            if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, ::stateForBuild) * 50.0 + margin[0] + margin[2]
+            if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, ::stateForBuild) * 50.0 + margin[0] + margin[2]
             // A live camera below the first screen is made and attached now all the same, in its place: its stream
             // starts with the view, as in a build in one go.
             if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {
@@ -2536,7 +2537,7 @@ class VitroView(
      * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
      */
     private fun cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext) {
-        if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card)) return
+        if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) || spillsPastCard(cardView)) return
         val budget = buildingLayers ?: CardLayerBudget(cardLayerBudgetBytes())
         fun want(v: View, w: Int, h: Int): Int = when {
             islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
@@ -3212,6 +3213,14 @@ class VitroView(
         /** Whether a card is drawn through a hardware layer: never when it casts a shadow, which the layer's bounds would clip. */
         internal fun cardLayerWanted(themeElevationDp: Float, viewElevation: Float): Boolean =
             themeElevationDp == 0f && viewElevation == 0f
+
+        /**
+         * [v] or a card inside it (a stack, a grid) lets its content spill past its edges, as HA's `ha-card` does
+         * ([CardSurface.contentSpills]): a hardware layer is the card's size and would cut what spills.
+         */
+        internal fun spillsPastCard(v: View): Boolean =
+            (v as? CardSurface)?.contentSpills == true ||
+                (v is android.view.ViewGroup && (0 until v.childCount).any { spillsPastCard(v.getChildAt(it)) })
 
         /** [card] or a card inside it (a stack, a grid) plays a camera live (`camera_view: live`). */
         internal fun playsLiveVideo(card: CardConfig): Boolean =

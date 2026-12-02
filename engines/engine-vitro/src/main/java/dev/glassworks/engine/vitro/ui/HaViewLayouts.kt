@@ -27,8 +27,12 @@ object HaMasonry {
     /** The column count for a view [widthDp] wide. */
     fun columns(widthDp: Int): Int = max(1, listOf(300, 600, 900, 1200).count { widthDp >= it })
 
-    /** Each card's column (an index into the columns that keep a card), and how many columns that is. */
-    fun place(cards: List<CardConfig>, widthDp: Int, state: (CardConfig) -> EntityState? = { null }): Pair<IntArray, Int> {
+    /**
+     * Each card's column (an index into the columns that keep a card), and how many columns that is, by each card's
+     * settled size ([HaCardSize]; [shown]: whether a card shows now, which decides whether the cards inside it have
+     * their state).
+     */
+    fun place(cards: List<CardConfig>, widthDp: Int, state: (CardConfig) -> EntityState? = { null }, shown: (CardConfig) -> Boolean = { true }): Pair<IntArray, Int> {
         val n = min(columns(widthDp), cards.size)
         if (n == 0) return IntArray(0) to 0
         val sizes = DoubleArray(n)
@@ -39,7 +43,7 @@ object HaMasonry {
                 if (sizes[k] < 5) { pick = k; break }
                 if (sizes[k] < sizes[pick]) pick = k
             }
-            sizes[pick] += HaCardSize.of(c, state)
+            sizes[pick] += HaCardSize.of(c, shown, state)
             raw[i] = pick
         }
         // Empty columns go; the rest keep their order.

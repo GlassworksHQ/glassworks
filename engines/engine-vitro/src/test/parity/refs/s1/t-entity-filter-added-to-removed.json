@@ -58,6 +58,13 @@
     "di": "device-1",
     "en": "Pendant",
     "np": "device"
+   },
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Pendant",
+    "np": "device"
    }
   ],
   "devices": [

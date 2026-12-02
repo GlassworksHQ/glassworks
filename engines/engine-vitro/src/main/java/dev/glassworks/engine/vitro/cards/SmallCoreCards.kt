@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -57,8 +58,13 @@ internal fun haUi(key: String, english: String, vararg args: Pair<String, Any?>)
         if (args.isEmpty()) english else dev.glassworks.engine.vitro.data.HaText.format(english, args.toMap())
     }
 
+/**
+ * A one-line text cut where GeckoView cuts it ([GeckoCutText]): every one of these is HA's `white-space: nowrap;
+ * overflow: hidden; text-overflow: ellipsis` (ha-tile-info.ts:130-138 for the tile-like cards, hui-statistic-card.ts:
+ * 454-462 and 477-481), or sets its own lines ([wraps]).
+ */
 private fun smallText(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-    TextView(ctx.context).smallStyle(ctx, cssPx, color, weight)
+    GeckoCutText(ctx.context).smallStyle(ctx, cssPx, color, weight)
 
 /** [smallText]'s look on any text view: [cssPx] in the theme's scale, one line, ellipsized. */
 private fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): T =
@@ -472,6 +478,17 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var pulse: ValueAnimator? = null
     private var pulsing = false
 
+    /**
+     * No state object: `hui-alert-card.render()` returns `nothing` (hui-alert-card.ts, `if (!stateObj) return nothing`),
+     * so there is no ha-card to draw or tap, but its `hui-card` isn't hidden (the card never sets `hidden`), so its
+     * place stays: a sections cell as tall as its grid rows, nothing in a masonry column. A card whose entity
+     * disappears keeps its cell empty, and one whose entity appears fills it.
+     */
+    private var empty = false
+
+    /** Whether the card has an action (`ha-tile-container .interactive`): a control TalkBack and keys reach. */
+    private var tappable = false
+
     init {
         // `ha-card::before { inset: 0 }`: the padding box, inside the card's border.
         val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
@@ -480,7 +497,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "more-info")
         val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(raw)
-        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+        tappable = tap.action != "none" || hold.action != "none" || doubleTap != null
+        if (tappable) {
             isClickable = true
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
             setOnClickListener { ctx.performAction(tap, entityId) }
@@ -491,10 +509,18 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         observe(entityId, ::render)
     }
 
+    override val actionsBlocked: Boolean get() = super.actionsBlocked || empty
+
     private fun render(s: EntityState?) {
-        // HA draws nothing for an entity it doesn't have (and nothing pulses for one).
+        if (empty != (s == null)) {
+            empty = s == null
+            // No ha-card, so no control: nothing for TalkBack or keys to reach (and nothing to name) until it's back.
+            importantForAccessibility = if (empty) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            isFocusable = !empty && tappable
+            requestLayout()
+            invalidate()
+        }
         row.visibility = if (s == null) INVISIBLE else VISIBLE
-        visibility = if (s == null) GONE else VISIBLE
         if (s == null) {
             pulsing = false
             updatePulse()
@@ -551,7 +577,18 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * cell taller than its content (a vertical alert's two rows) the card is as tall as its content, at the cell's top.
      */
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (empty && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+            // The empty host of a card that rendered nothing: no height of its own outside a grid cell.
+            super.measureCard(widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(measuredWidth, 0)
+            return
+        }
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            super.measureCard(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        if (empty) {
+            // A sections cell: the cell's whole height, as hui-card keeps it.
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
@@ -567,6 +604,12 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     private fun animationsOff(): Boolean =
         android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+    /** Nothing at all while [empty]: no surface, no border, no ripple. */
+    override fun draw(canvas: android.graphics.Canvas) {
+        if (empty) return
+        super.draw(canvas)
+    }
 
     /** "5 min. ago" moves on with the clock while the entity stays as it is: redrawn each minute while attached. */
     private val tick = object : Runnable {
@@ -965,8 +1008,9 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             ?: metadata?.optString("name", "")?.takeIf { it.isNotEmpty() && metadata?.isNull("name") == false }
             ?: statisticId
         // ha-state-icon draws nothing without a state (an entity that doesn't exist, an external statistic) unless the
-        // card sets an icon.
-        iconView.visibility = if (s == null && config.icon == null) INVISIBLE else VISIBLE
+        // card sets an icon, and its `.icon` box then has no width: the name takes the whole header (a statistic whose
+        // entity HA removed shows "Average today" where a 24 px gap would cut it).
+        iconView.visibility = if (s == null && config.icon == null) GONE else VISIBLE
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.stateIconColor)
         valueView.text = when (val v = value) {
             null -> ""

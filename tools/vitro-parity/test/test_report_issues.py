@@ -790,6 +790,25 @@ class CloseTest(unittest.TestCase):
         calls = [x["args"][:2] for x in self.fx.calls() if x["args"][:2] != ["issue", "list"]]
         self.assertEqual(calls, [["issue", "comment"], ["issue", "close"]])
 
+    def test_an_issue_closes_on_matching_cases_whether_or_not_device_known_still_lists_them(self):
+        # A fix that drops its cases' device-known.json entries, and one that leaves them stale (the run reports them):
+        # either way the issue closes once every case it records matches in a complete run. A stale entry never holds an
+        # issue open, and an entry that's gone is never what closes one.
+        for known in ({}, {"w320/tile-a": {"shape": "#1300"}, "w320/tile-b": {"shape": "pending"}}):
+            with self.subTest(known=known), tempfile.TemporaryDirectory() as d:
+                self.fx = Fixture(d, None, [reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-b"])], device_known=known)
+                rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}})
+                self.run_(rd, "--apply")
+                self.assertEqual(self.closed(), ["1300"])
+
+    def test_a_case_still_failing_keeps_its_issue_open_after_its_entry_lost_a_stale_check(self):
+        # A prune drops only the checks a card passes clearly: the card still differs, so its issue stays open.
+        with tempfile.TemporaryDirectory() as d:
+            self.fx = Fixture(d, None, [reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])], device_known={"w320/tile-a": {"shape": "#1300"}})
+            rd = self.shards({0: {"tile-a": device_card("tile-a", ssim=-0.1, status="open")}})
+            self.run_(rd, "--apply")
+            self.assertEqual(self.closed(), [])
+
     def test_a_missing_shard_closes_nothing(self):
         self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"])])
         rd = self.shards({0: {"tile-a": "match"}}, n=2)  # shard 1 of 2 never uploaded

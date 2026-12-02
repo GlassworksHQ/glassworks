@@ -33,6 +33,13 @@ class GridCardLayout(
     // CSS `overflow: visible`, as in a grid section: a card's content may paint past its cell.
     init { clipChildren = false; clipToPadding = false }
 
+    /**
+     * A track's exact width (device px) the last measure settled on: `(width - gaps) / columns`, which the cells round
+     * to whole px at each edge ([exactWidth]).
+     */
+    internal var track = 0f
+        private set
+
     private var colLeft = IntArray(0)
     private var colRight = IntArray(0)
     private var rowHeight = IntArray(0)
@@ -49,6 +56,7 @@ class GridCardLayout(
         val inner = (MeasureSpec.getSize(widthMeasureSpec) - padX).coerceAtLeast(0)
         // `minmax(0, 1fr)`: equal tracks of what the gaps leave, edges rounded so the tracks tile the width exactly.
         val track = max(0f, (inner - gap * (n - 1)).toFloat() / n)
+        this.track = track
         colLeft = IntArray(n) { (it * (track + gap)).roundToInt() }
         colRight = IntArray(n) { (it * (track + gap) + track).roundToInt() }
 
@@ -104,6 +112,28 @@ class GridCardLayout(
             if (c == 0 && row > 0) top += rowHeight[row - 1] + gap
             val left = if (rtl) innerRight - colRight[c] else paddingLeft + colLeft[c]
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+        }
+    }
+
+    companion object {
+        /**
+         * The width a grid card's track gives [card] to a fraction of a px, as the browser lays it out (a 150 px grid
+         * card of two columns: 106.5 device px at 1.5, where the cells are 107 and 106), while [card] is measured in
+         * one: its parents up to the grid, if any, neither pad nor indent it. Null outside a grid card, or inside
+         * another card.
+         */
+        fun exactWidth(card: View): Float? {
+            var v: View = card
+            var p = v.parent
+            while (p is ViewGroup) {
+                val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+                if (lp != null && (lp.leftMargin != 0 || lp.rightMargin != 0)) return null
+                if (p is GridCardLayout) return p.track
+                if (p is CardSurface || p.paddingLeft != 0 || p.paddingRight != 0) return null
+                v = p
+                p = v.parent
+            }
+            return null
         }
     }
 }

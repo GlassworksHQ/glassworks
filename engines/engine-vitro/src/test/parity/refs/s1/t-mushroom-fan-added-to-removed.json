@@ -60,18 +60,67 @@
  "states": {},
  "templates": {},
  "display": {
-  "entities": [],
-  "devices": [],
+  "entities": [
+   {
+    "ei": "fan.fan_on_speed",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Ceiling Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Bedroom"
+   }
+  ],
   "requested": {
-   "domains": [],
+   "domains": [
+    "fan"
+   ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "fan": {
+     "_": {
+      "default": "mdi:fan",
+      "state": {
+       "off": "mdi:fan-off"
+      },
+      "state_attributes": {
+       "direction": {
+        "default": "mdi:rotate-right",
+        "state": {
+         "reverse": "mdi:rotate-left"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {}
+       }
+      }
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.fan.entity_component._.state.off": "Off",
+    "component.fan.entity_component._.state.on": "On",
+    "component.fan.entity_component._.state_attributes.direction.name": "Direction",
+    "component.fan.entity_component._.state_attributes.direction.state.forward": "Forward",
+    "component.fan.entity_component._.state_attributes.direction.state.reverse": "Reverse",
+    "component.fan.entity_component._.state_attributes.oscillating.name": "Oscillating",
+    "component.fan.entity_component._.state_attributes.oscillating.state.false": "No",
+    "component.fan.entity_component._.state_attributes.oscillating.state.true": "Yes",
+    "component.fan.entity_component._.state_attributes.percentage.name": "Speed",
+    "component.fan.entity_component._.state_attributes.percentage_step.name": "Speed step",
+    "component.fan.entity_component._.state_attributes.preset_mode.name": "Preset mode",
+    "component.fan.entity_component._.state_attributes.preset_modes.name": "Available preset modes"
+   },
    "entity": {}
   }
  },

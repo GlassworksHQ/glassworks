@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -22,7 +21,10 @@ import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -125,7 +127,7 @@ internal object SpecialRows {
 
     /**
      * `hui-button-row`: the entity's icon (or the row's), the name, and at the end HA's small filled button
-     * (`ha-button size="s"`: 32 px, 12 px in, a 14 px medium label) with `action_name`, else "Run". Only the button
+     * (`ha-button size="s"`: 32 px, 12 px in a 1 px border, a 14 px medium label) with `action_name`, else "Run". Only the button
      * acts: its tap runs `tap_action` (toggle for HA's toggle domains, else more-info), a hold `hold_action`, a double
      * tap `double_tap_action`.
      */
@@ -141,7 +143,13 @@ internal object SpecialRows {
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
             gravity = Gravity.CENTER
-            val p = ctx.px(12f)
+            // Web Awesome's `.button` (frontend 20261125.1, hui-button-row.ts:77-90, ha-button.ts:98-105): 12 px in
+            // (`size="s"`) inside a transparent border of `--wa-form-control-border-width` (wa.globals.ts:46, 24;
+            // core.globals.ts:6: 1 px), its fill painted under the border, so the pill is the label + 26 px wide.
+            // GeckoView lays the border out in whole device px ([CardSurface.borderPx]): 1 px a side at 1.5, where
+            // the 12 px alone drew every pill 1 px narrower than HA's (parity cases s-row-button-*,
+            // s-row-call-service-*, s-row-perform-action-*, at every width).
+            val p = ctx.px(12f) + CardSurface.borderPx(1f, ctx.dp)
             setPadding(p, 0, p, 0)
             background = GradientDrawable().apply {
                 cornerRadius = 999f * ctx.dp
@@ -208,9 +216,9 @@ internal object SpecialRows {
         }
         val icon = addIcon(ctx, layout)
         icon.setIcon(row.icon ?: "mdi:link", ctx.theme.stateIconColor)
-        val name = text(ctx, 14f, ctx.theme.primaryColor).apply {
+        // A link's underline as GeckoView draws it: a crisp pixel that skips the descenders ([GeckoUnderline]).
+        val name = text(ctx, 14f, ctx.theme.primaryColor, view = GeckoUnderlineText(ctx.context).apply { underlineAll = true }).apply {
             text = row.name
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val url = row.raw?.optString("url", "").orEmpty()
@@ -366,18 +374,8 @@ internal object SpecialRows {
 }
 
 /**
- * A row's one-line name that GeckoView cuts at its own box (`overflow: hidden; text-overflow: ellipsis`): ellipsized,
- * but drawn without the ellipsis, cut, when the box is too narrow for its first letter and the ellipsis
- * ([EntityRowView.squeezes]): GeckoView drops a marker that would leave no character before it.
+ * A row's one-line name that GeckoView cuts at its own box (`overflow: hidden; text-overflow: ellipsis`), where
+ * GeckoView cuts it ([GeckoCutText]): drawn without the ellipsis, cut, when the box is too narrow for its first letter
+ * and the ellipsis, as GeckoView drops a marker that would leave no character before it.
  */
-internal class CutNameText(context: android.content.Context) : TextView(context) {
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        val box = right - left - totalPaddingLeft - totalPaddingRight
-        val cut = EntityRowView.squeezes(text, paint, box, layoutDirection == LAYOUT_DIRECTION_RTL)
-        // Each change asks for one more layout; the next pass finds it already set.
-        val want = if (cut) null else TextUtils.TruncateAt.END
-        if (ellipsize != want) ellipsize = want
-        setHorizontallyScrolling(cut)
-    }
-}
+internal class CutNameText(context: android.content.Context) : GeckoCutText(context)

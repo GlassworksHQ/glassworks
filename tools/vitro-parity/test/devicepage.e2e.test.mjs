@@ -80,6 +80,46 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test('visible text: cut on any overflow, only on its own block\'s lines, and read once where drawn twice', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="over">Bins go out tonight</div><div class="c" id="fits">Bins go out tonight</div>
+      <div class="c" style="display:flex;width:90px">Hallway Ceiling Light</div><div class="c" style="width:90px"><div>Hallway Ceiling Light</div></div>
+      <div style="position:relative"><h4 style="margin:8px 0 0">Today</h4><h4 style="position:absolute;top:0;left:0;right:0;margin:0;padding-bottom:8px;background:#fff">Today</h4></div>
+      </div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('over').firstChild);
+      const w = r.getBoundingClientRect().width;
+      // A tenth of a pixel too narrow, which the probe's half-pixel slack used to read as whole; then wide enough.
+      document.getElementById('over').style.width = `${w - 0.1}px`;
+      document.getElementById('fits').style.width = `${w}px`;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [over, fits, flex, nested, ...today] = r.texts;
+    assert.ok(over.visible.endsWith('…') && over.ellipsized, over.visible);
+    assert.equal(fits.visible, 'Bins go out tonight');
+    assert.equal(fits.ellipsized, false);
+    // A flex container has no lines of its own, and a block inside the cutting box has its own: clipped, no "…".
+    assert.ok(!flex.visible.includes('…') && flex.visible.length < flex.text.length, flex.visible);
+    assert.ok(!nested.visible.includes('…') && nested.visible.length < nested.text.length, nested.visible);
+    // The floating copy on top is the one read; the probe's measuring span is gone.
+    assert.equal(today.length, 1, JSON.stringify(today));
+    const top = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.querySelectorAll('h4')[1].firstChild);
+      return r.getBoundingClientRect().top;
+    });
+    assert.ok(Math.abs(today[0].box.y - top) < 0.5, `${today[0].box.y} against ${top}`);
+    assert.equal(await page.evaluate(() => document.body.lastElementChild.localName), 'masonry-layout');
+  } finally {
+    await browser.close();
+  }
+});
+
 test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -270,3 +310,54 @@ test("iconsPending: an ha-icon with no path yet, and an ha-state-icon still wait
     await browser.close();
   }
 });
+
+test("mediaPending: a media control card's measure against the card it draws", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<hui-media-control-card></hui-media-control-card>');
+    // As hui-media-control-card's _measureCard leaves it after measuring a 200 px card: 498 px wide now.
+    await page.evaluate(() => {
+      const el = document.querySelector('hui-media-control-card');
+      el.attachShadow({ mode: 'open' }).innerHTML = '<ha-card style="display:block;width:498px;height:150px"></ha-card>';
+      Object.assign(el, { _narrow: true, _veryNarrow: true, _cardHeight: 210 });
+    });
+    assert.equal((await page.evaluate(probe)).mediaPending, 1);
+    // Measured again: 498 x 150, neither narrow nor very narrow.
+    await page.evaluate(() => Object.assign(document.querySelector('hui-media-control-card'), { _narrow: false, _veryNarrow: false, _cardHeight: 150 }));
+    assert.equal((await page.evaluate(probe)).mediaPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("slots: a text belongs to the cell that holds it, wherever it starts", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 200 } });
+    await page.setContent('<style>body{margin:0;font:64px/64px sans-serif}</style><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // Two 150 px cells 24 px apart, as a Sections view's narrowest columns. Each card centers text wider than
+      // itself, as HA's large clock does there: it spills past both edges, the second's into the first's cell, and
+      // the first's left of every cell.
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      const card = (text) => `<div class="card" style="width:150px;height:80px"><hui-card><spill-card style="display:flex;justify-content:center;width:150px">
+        <div style="white-space:nowrap">${text}</div></spill-card></hui-card></div>`;
+      root.innerHTML = `<div class="container" style="display:flex;gap:24px;padding-left:60px">${card('10:08:42')}${card('11:42:07')}</div>`;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.slots.length, 2);
+    const first = r.texts.find((t) => t.text === '10:08:42');
+    const second = r.texts.find((t) => t.text === '11:42:07');
+    assert.ok(first && first.box.x < r.slots[0].x, `the first card's text starts left of it: ${JSON.stringify(first)}`);
+    assert.equal(first.slot, 0);
+    assert.ok(second && second.box.x < r.slots[0].x + r.slots[0].w, `the second card's text starts in the first's cell: ${JSON.stringify(second)}`);
+    assert.equal(second.slot, 1);
+  } finally {
+    await browser.close();
+  }
+});
+

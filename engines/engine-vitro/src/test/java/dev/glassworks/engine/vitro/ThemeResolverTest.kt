@@ -99,7 +99,9 @@ class ThemeResolverTest {
         assertEquals(argb(0xFF9B9B9B), t.secondaryTextColor)
         assertEquals(argb(0xFF6F6F6F), t.disabledTextColor)
         assertEquals(argb(0x1FE1E1E1), t.dividerColor) // rgba(225, 225, 225, 0.12)
-        assertEquals(argb(0xFF2C2C2C), t.cardBorderColor) // HA 2026 ha-card-border-color
+        // ha-card.ts: var(--ha-card-border-color, var(--divider-color)), and HA's page declares no ha-card-border-color.
+        assertEquals(argb(0x1FE1E1E1), t.cardBorderColor)
+        assertFalse("ha-card-border-color" in t.vars)
         assertEquals(argb(0xFF44739E), t.stateIconColor)
         assertEquals(argb(0xFF9E9E9E), t.stateInactiveColor)
         assertEquals(1f, t.cardBorderWidthDp, 0.001f)
@@ -120,8 +122,23 @@ class ThemeResolverTest {
         assertEquals(argb(0xFF5E5E5E), t.secondaryTextColor)
         assertEquals(argb(0xFFBDBDBD), t.disabledTextColor)
         assertEquals(argb(0x1F000000), t.dividerColor)
-        assertEquals(argb(0xFFE0E0E0), t.cardBorderColor) // HA 2026 ha-card-border-color
+        assertEquals(argb(0x1F000000), t.cardBorderColor) // the divider color, as ha-card.ts falls back to it
+        assertFalse("ha-card-border-color" in t.vars)
         assertEquals(ThemeBackground.Solid(argb(0xFFFAFAFA)), t.background)
+    }
+
+    @Test
+    fun cardBorderFollowsTheDividerColorUnlessTheThemeSetsOne() {
+        fun theme(vars: Map<String, String>) = ThemeCatalog(
+            defaultTheme = "t",
+            themes = mapOf("t" to ThemeCatalog.ThemeDefinition(vars)),
+        )
+        // A theme's own divider color moves the border with it, as ha-card.ts's fallback does.
+        assertEquals(argb(0x33FF0000), ThemeResolver.resolve(theme(mapOf("divider-color" to "rgba(255, 0, 0, 0.2)")), dark = true).cardBorderColor)
+        // An explicit ha-card-border-color wins over the divider color, in both modes.
+        val set = theme(mapOf("ha-card-border-color" to "#123456", "divider-color" to "#ff0000"))
+        assertEquals(argb(0xFF123456), ThemeResolver.resolve(set, dark = true).cardBorderColor)
+        assertEquals(argb(0xFF123456), ThemeResolver.resolve(set, dark = false).cardBorderColor)
     }
 
     @Test

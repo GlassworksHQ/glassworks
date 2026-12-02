@@ -9,6 +9,8 @@ network, no HA, no device. Shared by pr.yml's app-tests and the device parity wo
     python3 tools/vitro-parity/summary.py <device report dir> --strip w320/tile-light   # a device card at a width
 
 A failing case is a regression (new, or an open case worse than open.json records), an error or a missing reference.
+The device run's summary also lists its stale known checks: device-known.json lists them and they pass by a clear margin
+now ("stale: remove from device-known.json"), and says which of them fail the run (a pull request's own cases).
 GitHub's job summary doesn't render images it doesn't host (a `data:` image is stripped), so each case names its strip
 inside the uploaded report, which --artifact-url links to; an issue gets the strip itself through `gh issue create
 --attach '<strip>#<caption>'`.
@@ -40,6 +42,38 @@ def strip(report_dir, want):
     return None
 
 
+def stale(report):
+    """The device run's cards with known checks that pass by a clear margin now (DeviceParityReportTest's `stale`)."""
+    return [r for r in report["results"] if r.get("stale")]
+
+
+def stale_lines(report, limit=50):
+    """What to remove from device-known.json, card-width by card-width, the ones that fail the run first."""
+    st = sorted(stale(report), key=lambda r: (not r.get("staleFails"), key(r)))
+    if not st:
+        return []
+    fails = [r for r in st if r.get("staleFails")]
+    checks = sum(len(r["stale"]) for r in st)
+    lines = ["### Stale: remove from device-known.json", "",
+             f"{checks} known check(s) on {len(st)} card-width(s) pass by a clear margin now. "
+             "Remove them from `engines/engine-vitro/src/test/parity/device-known.json` "
+             "(`tools/vitro-parity/device.sh --compare-only --prune-known` drops exactly these)."]
+    if fails:
+        lines[-1] += (f" **{len(fails)} of them fail the run:** they're cases this pull request can affect, so its change is "
+                      "what fixed them.")
+    elif report.get("staleRule") == "fail":
+        lines[-1] += " None is a case this pull request can affect, so none fails the run."
+    else:
+        lines[-1] += " Reported only: on a push or the nightly a stale check doesn't fail the run."
+    lines += ["", "| Card | Remove | |", "|---|---|---|"]
+    for r in st[:limit]:
+        what = ", ".join(f"`{c}`" for c in r["stale"]) + (" (the whole entry)" if r.get("staleEntry") else "")
+        lines.append(f"| `{key(r)}` | {what} | {'fails the run' if r.get('staleFails') else 'stale'} |")
+    if len(st) > limit:
+        lines.append(f"| … | {len(st) - limit} more in the report (`report.md`) | |")
+    return lines + [""]
+
+
 def markdown(report, artifact_url=None, limit=20):
     bad = failing(report)
     counts = {}
@@ -47,7 +81,7 @@ def markdown(report, artifact_url=None, limit=20):
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     lines = ["## Vitro parity", "", ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in sorted(counts.items())), ""]
     if not bad:
-        return "\n".join(lines + ["No case fails."]) + "\n"
+        return "\n".join(lines + ["No case fails.", ""] + stale_lines(report)).rstrip("\n") + "\n"
     where = f"[the report]({artifact_url})" if artifact_url else "the report artifact"
     lines += [f"**{len(bad)} case(s) fail.** Each one's HA | Vitro | diff strip is in {where}, at the path below "
               "(`index.html` shows them all side by side).", "",
@@ -57,7 +91,8 @@ def markdown(report, artifact_url=None, limit=20):
         lines.append(f"| `{key(r)}` | {r['status'].replace('_', ' ')} | {why} | `{r.get('image') or '-'}` |")
     if len(bad) > limit:
         lines.append(f"| … | | {len(bad) - limit} more in the report | |")
-    return "\n".join(lines) + "\n"
+    s = stale_lines(report)
+    return "\n".join(lines + ([""] + s if s else [])).rstrip("\n") + "\n"
 
 
 def main(argv=None):

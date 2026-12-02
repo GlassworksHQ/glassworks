@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.KeyedText
 import dev.glassworks.engine.vitro.ui.NumberText
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
@@ -74,8 +75,12 @@ private fun holdFor(raw: JSONObject, entityId: String?): ActionConfig =
 private fun spToPx(context: Context, sp: Float): Float =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
 
-private fun label(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR) =
-    TextView(ctx.context).apply {
+/**
+ * A text at [sp]: a [GeckoCutText] when [cut], for an HA element that's `white-space: nowrap; overflow: hidden;
+ * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
+ */
+private fun label(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
@@ -256,7 +261,12 @@ class SensorGraphCardView(ctx: VitroCardContext, private val config: CardConfig)
                     setColor(color)
                 }
             }, LinearLayout.LayoutParams(ctx.px(8f), ctx.px(8f)).apply { marginEnd = ctx.px(6f) })
-            val name = label(ctx, 12f, ctx.theme.secondaryTextColor).apply { maxLines = 1 }
+            // mini-graph-card's legend `span.ellipsis`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
+            // (v0.13.0 src/style.js:390-394).
+            val name = label(ctx, 12f, ctx.theme.secondaryTextColor, cut = true).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
             item.addView(name)
             // mini-graph-card's computeName: the series' own `name`, else its friendly name, else its id.
             val row = config.entities().firstOrNull { it.isEntity && it.entity == id }
@@ -434,7 +444,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         textColor = ctx.theme.primaryTextColor,
         needleStroke = ctx.theme.cardBackgroundColor,
     )
-    private val nameView = label(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    // hui-gauge-card's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (hui-gauge-card.ts:384-394).
+    private val nameView = label(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -814,7 +825,9 @@ private const val OFF_COLOR = 0xFF757575.toInt()
 open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
-    private val titleView = label(ctx, 16f, ctx.theme.primaryTextColor).apply {
+    // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
+    // (hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226).
+    private val titleView = label(ctx, 16f, ctx.theme.primaryTextColor, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -1225,7 +1238,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private var widthClass = WidthClass.REGULAR
     private val narrow get() = widthClass != WidthClass.REGULAR
     private val headerIcon = WeatherIconView(ctx.context).apply { themeVars = ctx.theme.vars; fallbackColor = ctx.theme.primaryTextColor }
-    private val condition = label(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    // `.name, .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }` (hui-weather-forecast-card.ts:854-859).
+    private val condition = label(ctx, 24f, ctx.theme.primaryTextColor, cut = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val temp = label(ctx, 24f, ctx.theme.primaryTextColor).apply {
         layoutParams = android.view.ViewGroup.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt())
     }
@@ -1262,7 +1276,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipToPadding = false
     }
     private val nameState = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val name = label(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val name = label(ctx, 14f, ctx.theme.secondaryTextColor, cut = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private lateinit var nameLine: View
 
     /** `.temp-attribute`: the temperature over the line under it ([metricRow]). */
@@ -1292,6 +1306,11 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private var unavailable = false
 
     init {
+        // hui-weather-forecast-card's ha-card has no `overflow: hidden` (only `.info`, `.name-state` and `.forecast`
+        // clip, at their own boxes): a `very-very-narrow` card's condition, centered and wider than the card, shows past
+        // both its edges in HA (hui-weather-forecast-card.ts, the ha-card, `.info` and `[class*="very-very-narrow"]`
+        // styles). clock-weather-card, drawn by this view too, keeps its clip.
+        contentSpills = warnsUnavailable
         // hui-weather-forecast-card: 16 px around; the current conditions centered in the card's height.
         val col = body.apply {
             orientation = LinearLayout.VERTICAL
@@ -1929,7 +1948,9 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         sweep = sweepFor(gaugeType),
         fontScale = ctx.theme.fontScale,
     )
-    internal val nameView = label(ctx, ctx.scaledSp(14f), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    // modern-circular-gauge's `.name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
+    // (v0.15.0 src/card/modern-circular-gauge.ts:1594-1600).
+    internal val nameView = label(ctx, ctx.scaledSp(14f), ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END

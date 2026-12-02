@@ -52,11 +52,20 @@
  "display": {
   "entities": [
    {
+    "ei": "light.bedroom_accent",
+    "pl": "zha",
+    "tk": "light",
+    "ic": "mdi:led-strip-variant",
+    "di": "device-1",
+    "en": "Accent",
+    "np": "device"
+   },
+   {
     "ei": "light.reading_lamp",
     "pl": "zha",
     "tk": "light",
     "ic": "mdi:floor-lamp",
-    "di": "device-1",
+    "di": "device-2",
     "en": "Reading",
     "np": "device"
    }
@@ -64,6 +73,10 @@
   "devices": [
    {
     "id": "device-1",
+    "name": "Bedroom Strip"
+   },
+   {
+    "id": "device-2",
     "name": "Reading Lamp"
    }
   ],

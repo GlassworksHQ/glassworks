@@ -11,6 +11,7 @@
 //   - hides HA's header as the kiosk's own extension does (HUI_CSS, as in engines/engine-gecko's content.js);
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 //   - has card-mod style a card made before card-mod arrived (below);
+//   - has a media control card that kept a measure from before its section was laid out measure again (below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -106,6 +107,36 @@
           if (!cfg || !cfg.card_mod || (e._element._cardMod && e._element._cardMod.length)) continue;
           modded.add(e);
           try { e._add_card_mod(); } catch (err) { /* card-mod's to handle */ }
+        }
+      }
+    }, 500);
+    // HA's media control card measures itself (narrow under 350 px, very narrow under 300, the art as wide as the card
+    // is tall) after its first draw, then on a ResizeObserver it attaches only to an ha-card it has drawn. One
+    // measured while its section was still being laid out keeps that measure: CI drew a 498 px card "very narrow",
+    // without its controls and progress bar. A fresh page that has its states before the card draws measures the
+    // card it shows, so a card whose measure has disagreed with its size for a second is attached again, once
+    // (its connectedCallback attaches the observer, as when HA shows a cached view again), as capture.mjs's
+    // MEDIA_MEASURE_JS does in Chromium. The probe's mediaPending waits for the measure.
+    const mediaSeen = new WeakMap();
+    const mediaMoved = new WeakSet();
+    setInterval(() => {
+      const roots = [document];
+      for (let i = 0; i < roots.length; i++) {
+        for (const e of roots[i].querySelectorAll('*')) {
+          if (e.shadowRoot) roots.push(e.shadowRoot);
+          if (e.localName !== 'hui-media-control-card' || !e.shadowRoot || !e.isConnected || mediaMoved.has(e)) continue;
+          const card = e.shadowRoot.querySelector('ha-card');
+          const w = card ? card.offsetWidth : 0;
+          const off = w > 0 && (e._narrow !== (w < 350) || e._veryNarrow !== (w < 300) || e._cardHeight !== card.offsetHeight);
+          if (!off) { mediaSeen.delete(e); continue; }
+          const since = mediaSeen.get(e);
+          if (since === undefined) { mediaSeen.set(e, performance.now()); continue; }
+          if (performance.now() - since < 1000) continue;
+          mediaMoved.add(e);
+          const parent = e.parentNode;
+          const next = e.nextSibling;
+          parent.removeChild(e);
+          parent.insertBefore(e, next);
         }
       }
     }, 500);

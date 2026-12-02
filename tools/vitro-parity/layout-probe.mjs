@@ -14,9 +14,13 @@
 //
 // `--all`: one page, once every card script has loaded, then for each card config in the corpus (in each case's
 // views and cards, inside containers too) a new `hui-card` given the case's states (from its reference) and the
-// config, never put on the page, as the masonry view finds a card: its `getCardSize()` and `getGridOptions()`. That's
-// HA's answer without the script race. It writes the corpus's `layout.json`, which HaLayoutAnswersTest checks Vitro's
-// ports (HaCardSize, HaGridSize) against. Run it again after a frontend, card pin or corpus change.
+// config, put on the page (off screen) until it has settled, and then asked for its `getCardSize()` and
+// `getGridOptions()`: HA's settled answers, which every layout pass after HA's first gets. A container passes `hass`
+// to its cards only once it's on the page (hui-stack-card's `update`, stack-in-card's render), so on HA's very first
+// pass a card inside one answers without a state object (a Mushroom light weighs no controls), and any later pass (a
+// card's `card-updated`: a custom card defined late, a config change) places the view by the settled answers. Vitro
+// models the settled layout. It writes the corpus's `layout.json`, which HaLayoutAnswersTest checks Vitro's ports
+// (HaCardSize, HaGridSize) against. Run it again after a frontend, card pin or corpus change.
 //
 // Touches: a fake HA on 127.0.0.1 (stopped at the end) and a throwaway headless Chromium. Reads the pinned cards from
 // ~/.cache/glassworks-perf (downloads them on first use). Writes nothing but `layout.json` with `--all`. No real HA,
@@ -118,22 +122,51 @@ if (all) {
     const root = document.querySelector('home-assistant');
     const base = root.hass;
     const out = [];
+    // Where the cards settle: on the page, off screen, a masonry column wide, inside HA's root, whose contexts (the
+    // states, the formatters, the theme) the newer cards wait for before their first update.
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute;left:-20000px;top:0;width:500px';
+    (root.shadowRoot || root).appendChild(host);
+    const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const frames = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const ask = async (card) => {
+      try { return await Promise.race([Promise.resolve(card.getCardSize()), new Promise((ok) => setTimeout(() => ok('timeout'), 2000))]); } catch { return 'throws'; }
+    };
     for (const job of jobs) {
-      const hass = { ...base, states: job.states };
-      for (const { config, depth } of job.cards) {
-        // As hui-view makes a view's card: hass first, then the config; never connected.
+      // The page's own states become the case's (HA's root `_updateHass`, which also feeds the contexts that cards
+      // like the alarm panel read their entity from, `@consumeEntityState`), and each card gets that hass.
+      if (typeof root._updateHass === 'function') root._updateHass({ states: job.states });
+      const hass = typeof root._updateHass === 'function' ? root.hass : { ...base, states: job.states };
+      // As hui-view makes a view's card: hass first, then the config; then on the page, where its containers pass
+      // hass on to their cards.
+      const made = job.cards.map(({ config, depth }) => {
         const card = document.createElement('hui-card');
         card.hass = hass;
         card.config = config;
         card.load();
-        let size;
-        try { size = await Promise.race([Promise.resolve(card.getCardSize()), new Promise((ok) => setTimeout(() => ok('timeout'), 2000))]); } catch { size = 'throws'; }
+        host.appendChild(card);
+        return { card, config, depth };
+      });
+      await frames();
+      await sleep(50);
+      for (const { card, config, depth } of made) {
+        // Settled: the same answer twice, 100 ms apart (up to 2 s).
+        let size = await ask(card);
+        for (let i = 0; i < 20; i++) {
+          await sleep(100);
+          const again = await ask(card);
+          if (again === size) break;
+          size = again;
+        }
         let grid;
         try { grid = card.getGridOptions(); } catch { grid = 'throws'; }
         const tag = card.firstElementChild?.localName ?? card.shadowRoot?.firstElementChild?.localName ?? null;
         out.push({ case: job.case, depth, tag, config, size, grid });
       }
+      host.replaceChildren();
     }
+    host.remove();
+    if (typeof root._updateHass === 'function') root._updateHass({ states: base.states });
     return out;
   }, jobs);
   // One entry per config and states (cases repeat configs; the same config with other states may answer otherwise).
@@ -144,7 +177,7 @@ if (all) {
     if (!seen.has(key)) seen.set(key, { case: a.case, tag: a.tag, config: a.config, size: a.size, grid: a.grid });
   }
   const out = {
-    _comment: "What Home Assistant's frontend answers for each card config in the corpus, as its masonry view and grid sections ask a card that isn't on the page yet (getCardSize, getGridOptions), with the case's states and the pinned cards: tools/vitro-parity/layout-probe.mjs --all writes it, HaLayoutAnswersTest checks Vitro's ports against it.",
+    _comment: "What Home Assistant's frontend answers for each card config in the corpus once the card has settled on the page (getCardSize, getGridOptions), as every layout pass after HA's first asks it, with the case's states and the pinned cards: tools/vitro-parity/layout-probe.mjs --all writes it, HaLayoutAnswersTest checks Vitro's ports against it.",
     // The frontend the fake served: the harness's pin (frontend_pin.py, GW_VITRO_PARITY_HA selects another release).
     frontend: execFileSync(process.env.PYTHON || 'python3', [join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py'), '--version'], { encoding: 'utf8' }).trim(),
     cards: [...seen.values()],

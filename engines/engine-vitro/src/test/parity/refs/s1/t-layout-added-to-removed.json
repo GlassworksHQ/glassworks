@@ -209,11 +209,20 @@
     "np": "device"
    },
    {
+    "ei": "light.bedroom_accent",
+    "pl": "zha",
+    "tk": "light",
+    "ic": "mdi:led-strip-variant",
+    "di": "device-2",
+    "en": "Accent",
+    "np": "device"
+   },
+   {
     "ei": "light.reading_lamp",
     "pl": "zha",
     "tk": "light",
     "ic": "mdi:floor-lamp",
-    "di": "device-2",
+    "di": "device-3",
     "en": "Reading",
     "np": "device"
    }
@@ -225,6 +234,10 @@
    },
    {
     "id": "device-2",
+    "name": "Bedroom Strip"
+   },
+   {
+    "id": "device-3",
     "name": "Reading Lamp"
    }
   ],

@@ -105,6 +105,10 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     init {
+        // hui-clock-card's ha-card has no `overflow: hidden`, and `.clock-container` centers the digits with
+        // `justify-content: center`: a large clock in a narrow column spills past both edges of the card and shows there
+        // (hui-clock-card.ts's styles, hui-clock-card-digital.ts's `.clock-container`).
+        contentSpills = true
         addView(wrapper, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         cardCss = ThemeResolver.cardModStyleString(raw.optJSONObject("card_mod"))?.takeIf { "{{" !in it && "{%" !in it }
         build()

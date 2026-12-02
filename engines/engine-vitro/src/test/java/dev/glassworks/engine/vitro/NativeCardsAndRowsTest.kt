@@ -165,7 +165,9 @@ class NativeCardsAndRowsTest {
         assertEquals(1, all(c).count { it is dev.glassworks.engine.vitro.cards.HaErrorCardView })
         assertEquals(listOf("mdi:wifi", "mdi:link", "mdi:link", "mdi:alert-circle-outline"), icons(c))
         val docs = all(c).filterIsInstance<TextView>().first { it.text == "Docs" }
-        assertTrue("a link's text is underlined", docs.paintFlags and Paint.UNDERLINE_TEXT_FLAG != 0)
+        // Underlined as GeckoView draws a link (GeckoUnderline), not by Android's own underline.
+        assertTrue("a link's text is underlined", (docs as dev.glassworks.engine.vitro.ui.GeckoUnderlineText).underlineAll)
+        assertTrue(docs.paintFlags and Paint.UNDERLINE_TEXT_FLAG == 0)
         (docs.parent as View).performClick()
         assertEquals(listOf("https://www.home-assistant.io/"), navigations)
     }
@@ -267,6 +269,12 @@ class NativeCardsAndRowsTest {
         idle()
         assertTrue(texts(empty).contains("?"))
         assertNotNull(ws.last { it.optString("type") == "recorder/statistic_during_period" }.optJSONObject("rolling_window"))
+        // ha-state-icon renders nothing without a state or an icon, and its box takes no width: the name has the header.
+        val icon = all(v).filterIsInstance<MdiIconView>().single()
+        assertEquals(View.VISIBLE, icon.visibility)
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("sensor.energy")))
+        idle()
+        assertEquals(View.GONE, icon.visibility)
         // An external statistic opens nothing.
         assertFalse(StatisticCardView(ctx(), card("""{"type": "statistic", "entity": "sensor:energy", "stat_type": "max", "period": {}}""")).isClickable)
         assertEquals(HaGridSize(6, 2), HaGridSize.of(card("""{"type": "statistic", "entity": "sensor.energy"}""")))
@@ -388,6 +396,40 @@ class NativeCardsAndRowsTest {
         assertEquals("now", AlertCardView.shortRelative(NOW, NOW))
         assertEquals("2 hr. ago", AlertCardView.shortRelative(NOW - 2 * 3_600_000, NOW))
         assertEquals("yesterday", AlertCardView.shortRelative(NOW - 26 * 3_600_000, NOW))
+        v.performClick()
+        assertEquals(listOf("binary_sensor.door"), moreInfo)
+    }
+
+    /**
+     * hui-alert-card renders `nothing` without a state object, and its hui-card stays: a sections cell keeps its place
+     * (HA's capture of t-alert-added-to-removed: one 246 × 56 slot, empty), a masonry column gets no height from it.
+     */
+    @Test fun anAlertCardWithoutItsEntityKeepsItsCellEmpty() {
+        put("binary_sensor.door", "on", "friendly_name" to "Door", "device_class" to "door")
+        val v = AlertCardView(ctx(), card("""{"type": "alert", "entity": "binary_sensor.door"}"""))
+        idle()
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("binary_sensor.door")))
+        idle()
+        assertEquals("its place stays", View.VISIBLE, v.visibility)
+        val dp = activity.resources.displayMetrics.density
+        layout(v, 300, 56)
+        assertEquals((56 * dp).toInt(), v.measuredHeight)
+        val bmp = android.graphics.Bitmap.createBitmap(v.measuredWidth, v.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        assertTrue("nothing drawn", (0 until bmp.width step 8).all { x -> (0 until bmp.height step 8).all { y -> bmp.getPixel(x, y) == Color.TRANSPARENT } })
+        assertFalse("no ha-card to tap", v.performClick())
+        assertTrue(moreInfo.isEmpty())
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, v.importantForAccessibility)
+        assertFalse("no control for keys", v.isFocusable)
+        layout(v, 300)
+        assertEquals("no height outside a grid cell", 0, v.measuredHeight)
+        // Back: the card fills its place again, as a fresh one does.
+        put("binary_sensor.door", "on", "friendly_name" to "Door", "device_class" to "door")
+        idle()
+        layout(v, 300, 56)
+        assertEquals("Door", texts(v).first())
+        assertTrue("a control again", v.isFocusable && v.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_AUTO)
+        assertEquals("Door", v.contentDescription)
         v.performClick()
         assertEquals(listOf("binary_sensor.door"), moreInfo)
     }

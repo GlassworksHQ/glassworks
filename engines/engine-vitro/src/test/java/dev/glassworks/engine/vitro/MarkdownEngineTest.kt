@@ -327,6 +327,93 @@ class MarkdownEngineTest {
         assertNotNull(cells[0].background)
     }
 
+    /** The parity corpus's markdown-table: an icon column 32 px wide, three nowrap text columns, the table 100% wide. */
+    private val nowrapTable = "<table role=\"presentation\"><tr><td><ha-icon icon=\"mdi:sofa\"></ha-icon></td><td>Living Room</td>" +
+        "<td>21.4°</td><td>47%</td></tr></table>"
+    private val nowrapSheet = "ha-markdown-element table { width: 100%; border-spacing: 0; } " +
+        "ha-markdown-element td { font-size: 15px; white-space: nowrap; } ha-markdown-element td:nth-child(1) { width: 32px; --mdc-icon-size: 20px; } " +
+        "ha-markdown-element td:nth-child(3) { text-align: right; font-size: 17px; } ha-markdown-element td:nth-child(4) { width: 44px; text-align: right; }"
+
+    private fun natural(v: View): Int {
+        v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        return v.measuredWidth
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun nowrapCellsKeepTheirLineAndTheTableOverflowsWhenTheyDontFit() {
+        // Gecko's auto table layout: a nowrap cell's min-content is its whole line, no column goes under its
+        // min-content, and a `width: 32px` column whose icon is 20 px gets 20 when the mins don't fit (a length raises
+        // a column's preferred width, not its minimum). The table is then the sum of its mins, past its container.
+        val dp = activity.resources.displayMetrics.density
+        val into = LinearLayout(activity)
+        MarkdownRenderer(context()).render(nowrapTable, into, MarkdownRenderer(context()).defaultRootStyle(), MdSheet.parse(nowrapSheet))
+        val narrow = (114 * dp).toInt()
+        measure(into, narrow)
+        val table = into.getChildAt(0) as MdTableView
+        val cells = (0 until table.childCount).map { table.getChildAt(it) }
+        val mins = cells.map { natural(it) }
+        measure(into, narrow)
+        assertTrue("${table.width} > $narrow (mins $mins)", table.width > narrow)
+        assertEquals(mins.sum().toFloat(), table.width.toFloat(), 1f)
+        assertEquals(mins[0], cells[0].width)
+        cells.drop(1).forEachIndexed { i, c -> assertTrue("cell ${i + 1}: ${c.width} >= ${mins[i + 1]}", c.width >= mins[i + 1]) }
+        cells.flatMap { (it as ViewGroup).all() + it }.filterIsInstance<TextView>().forEach { assertEquals(it.text.toString(), 1, it.lineCount) }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun nowrapCellsWithRoomKeepTheShareTheyHadBefore() {
+        // With room for every min, the sized columns get their width and the auto ones the rest by max-content, as
+        // before Vitro knew a min-content: the table fills its 100%.
+        val dp = activity.resources.displayMetrics.density
+        val into = LinearLayout(activity)
+        MarkdownRenderer(context()).render(nowrapTable, into, MarkdownRenderer(context()).defaultRootStyle(), MdSheet.parse(nowrapSheet))
+        val wide = (288 * dp).toInt()
+        measure(into, wide)
+        val table = into.getChildAt(0) as MdTableView
+        assertEquals(wide, table.width)
+        val cells = (0 until table.childCount).map { table.getChildAt(it) }
+        assertEquals(32 * dp, cells[0].width.toFloat(), 1f)
+        assertEquals(44 * dp, cells[3].width.toFloat(), 1f)
+        val maxes = cells.map { natural(it) }
+        val rest = wide - cells[0].width - cells[3].width
+        assertEquals(rest * maxes[1].toFloat() / (maxes[1] + maxes[2]), cells[1].width.toFloat(), 1.5f)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun aMarkdownCardCutsWhatSpillsPastItsSidesOnly() {
+        // `ha-card { overflow-y: auto }` makes overflow-x auto too: the overflowing table is cut at the card's sides.
+        val dp = activity.resources.displayMetrics.density
+        fun cardOf(content: String) = MarkdownCardView(
+            context(),
+            card(JSONObject().put("type", "markdown").put("text_only", true).put("content", content)
+                .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", nowrapSheet))).toString()),
+        )
+        val spilling = cardOf(nowrapTable)
+        measure(spilling, (150 * dp).toInt())
+        val clip = spilling.clipBounds
+        assertNotNull(clip)
+        assertEquals(0, clip!!.left)
+        assertEquals(spilling.width, clip.right)
+        assertTrue(clip.top < -spilling.height && clip.bottom > 2 * spilling.height)
+        val fitting = cardOf("Living Room")
+        measure(fitting, (150 * dp).toInt())
+        assertNull(fitting.clipBounds)
+    }
+
+    @Test
+    fun haIconsOwnLogosStandInForMdis() {
+        // ha-icon.ts's CUSTOM_ICONS: HA's logo for mdi:home-assistant, and four names MDI doesn't have.
+        val ha = dev.glassworks.engine.vitro.ui.MdiIcons.pathDataFor("mdi:home-assistant")
+        assertTrue(ha.startsWith("m12.151 1.5882c"))
+        for (name in listOf("mdi:music-assistant", "mdi:esphome", "mdi:matter", "mdi:mqtt")) {
+            assertTrue(name, dev.glassworks.engine.vitro.ui.MdiIcons.has(name))
+            assertFalse(name, dev.glassworks.engine.vitro.ui.MdiIcons.pathFor(name).isEmpty)
+        }
+    }
+
     @Test
     fun aSpanningCellGetsItsWidthAcrossItsColumns() {
         // One cell over two empty-width columns: its text needs room, which the two columns now give it.
@@ -400,14 +487,13 @@ class MarkdownEngineTest {
 
     @Test
     fun bulletsArePaintedShapesHangingBeforeTheText() {
-        // GeckoView paints disc / circle / square as shapes 0.8 × ascent / 2 across, half an em before the item;
-        // ordered lists keep their number text.
+        // GeckoView sets disc / circle / square in its -moz-bullet-font: the marker "• " is (574 + 410) / 1024 em
+        // wide and ends where the item starts. Ordered lists keep their number text.
         val view = MarkdownCardView(context(), card("""{"type": "markdown", "content": "- a\n  - b\n\n1. c"}"""))
         val symbols = view.body.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MdListSymbol>()
         assertEquals(2, symbols.size)
         val dp = activity.resources.displayMetrics.density
-        val ascent = kotlin.math.ceil(-android.graphics.Paint().apply { textSize = 14f * dp; typeface = android.graphics.Typeface.DEFAULT }.fontMetrics.ascent - 1f / 64f)
-        assertEquals(kotlin.math.ceil(0.4f * ascent + 7f * dp), symbols[0].boxWidth.toFloat(), 1f)
+        assertEquals(kotlin.math.ceil(984f / 1024f * 14f * dp), symbols[0].boxWidth.toFloat(), 0f)
         assertTrue(view.body.all().filterIsInstance<TextView>().any { it.text.toString() == "1." })
         assertTrue(view.body.all().filterIsInstance<TextView>().none { it.text.toString() == "•" })
     }

@@ -13,7 +13,6 @@
  "expect": {
   "light.light_on_dimmed": "on"
  },
- "route": "frontend",
  "card": {
   "type": "entity-button",
   "entity": "light.light_on_dimmed",

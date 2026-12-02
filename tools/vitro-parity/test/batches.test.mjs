@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -148,12 +148,62 @@ test("the card Vitro's log names for HA's frontend is split out at once", () => 
   assert.deepEqual(culprits(reason, [auto]), []);
 });
 
-test('More Info, stylesheet, frontend and transition cases are not drawn on the device', () => {
+test('More Info, stylesheet and frontend cases are not drawn on the device; a transition is', () => {
   assert.match(skipReason({ more_info: 'light.x' }), /More Info/);
   assert.match(skipReason({ resources: [] }), /stylesheets/);
   assert.match(skipReason({ route: 'frontend' }), /frontend/);
   assert.equal(skipReason({ route: 'island' }), null);
-  assert.match(skipReason({ transition: { states: { 'light.x': null } } }), /transition/);
+  assert.equal(skipReason({ transition: { states: { 'light.x': null } } }), null);
+});
+
+const change = (c, states) => ({ ...c, transition: { states } });
+
+test('a transition shares its screen with transitions only, and its change is the screen\'s', () => {
+  const gone = change(light('t-gone', 'on'), { 'light.desk': null });
+  const b = planBatches([gone, sensor('s')], { heightOf: () => 100, budget: 2400 });
+  assert.equal(b.length, 2);
+  const t = b.find((x) => x.cases.includes('t-gone'));
+  assert.deepEqual(t.transition, { 'light.desk': null });
+  assert.equal(b.find((x) => x.cases.includes('s')).transition, undefined);
+  // Its states before are the fixture the screen opens with.
+  assert.equal(t.fixture.states['light.desk'].state, 'on');
+});
+
+test("an entity a transition changes is on no other case of its screen, and the changes merge", () => {
+  const gone = change(light('t-gone', 'on'), { 'light.desk': null });
+  const off = change(light('t-off', 'on'), { 'light.desk': { state: 'unavailable' } });
+  const other = change(sensor('t-sensor'), { 'sensor.t': { state: 'unavailable' } });
+  const b = planBatches([gone, off, other], { heightOf: () => 100, budget: 2400 });
+  assert.equal(b.length, 2);
+  assert.deepEqual(b[0].cases, ['t-gone', 't-sensor']);
+  assert.deepEqual(b[0].transition, { 'light.desk': null, 'sensor.t': { state: 'unavailable' } });
+  assert.deepEqual(b[1].cases, ['t-off']);
+  // A case whose entity appears (absent before) doesn't share a screen with one that has it.
+  const appears = change({ id: 't-appears', card: { type: 'tile', entity: 'light.desk' }, fixture: { states: {} } }, { 'light.desk': { state: 'on' } });
+  const steady = change(light('t-steady', 'on'), { 'sensor.t': null });
+  assert.equal(planBatches([appears, steady, sensor('x')], { heightOf: () => 100, budget: 2400 }).filter((x) => x.transition).length, 2);
+});
+
+test('transitions of one entity get it under ids of their own, renamed wherever the case names it', () => {
+  const lamp = (id, to) => change({
+    id, title: `light.desk goes ${to}`, card: { type: 'tile', entity: 'light.desk', name: 'light.desk_lamp' },
+    fixture: { states: { 'light.desk': { state: 'on' }, 'light.desk_lamp': { state: 'on' } }, entities: [{ ei: 'light.desk', pl: 'demo' }], history: { 'light.desk': {} } },
+  }, { 'light.desk': to === 'gone' ? null : { state: to } });
+  const [a, b, s] = aliasTransitions([lamp('t-a', 'gone'), lamp('t-b', 'unavailable'), sensor('s')]);
+  assert.equal(a.card.entity, 'light.desk');
+  assert.equal(a.aliases, undefined);
+  assert.deepEqual(b.aliases, { 'light.desk': 'light.desk_tr2' });
+  assert.equal(b.card.entity, 'light.desk_tr2');
+  // A longer id it starts stays as it is.
+  assert.equal(b.card.name, 'light.desk_lamp');
+  assert.deepEqual(Object.keys(b.fixture.states).sort(), ['light.desk_lamp', 'light.desk_tr2']);
+  assert.equal(b.fixture.entities[0].ei, 'light.desk_tr2');
+  assert.deepEqual(Object.keys(b.fixture.history), ['light.desk_tr2']);
+  assert.deepEqual(b.transition.states, { 'light.desk_tr2': { state: 'unavailable' } });
+  assert.equal(b.id, 't-b');
+  assert.deepEqual(s, sensor('s'));
+  // So they share a screen.
+  assert.equal(planBatches([a, b], { heightOf: () => 100, budget: 2400 }).length, 1);
 });
 
 test('a failed batch splits in halves until the culprit is alone, and shards interleave', () => {

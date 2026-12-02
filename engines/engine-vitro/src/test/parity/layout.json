@@ -1,5 +1,5 @@
 {
- "_comment": "What Home Assistant's frontend answers for each card config in the corpus, as its masonry view and grid sections ask a card that isn't on the page yet (getCardSize, getGridOptions), with the case's states and the pinned cards: tools/vitro-parity/layout-probe.mjs --all writes it, HaLayoutAnswersTest checks Vitro's ports against it.",
+ "_comment": "What Home Assistant's frontend answers for each card config in the corpus once the card has settled on the page (getCardSize, getGridOptions), as every layout pass after HA's first asks it, with the case's states and the pinned cards: tools/vitro-parity/layout-probe.mjs --all writes it, HaLayoutAnswersTest checks Vitro's ports against it.",
  "frontend": "20261125.1",
  "cards": [
   {
@@ -2296,7 +2296,7 @@
      "title": "Lights off"
     }
    },
-   "size": 3,
+   "size": 5,
    "grid": {}
   },
   {
@@ -3033,6 +3033,24 @@
    }
   },
   {
+   "case": "island-cardmod-translucent-gradient",
+   "tag": "mushroom-lock-card",
+   "config": {
+    "type": "custom:mushroom-lock-card",
+    "entity": "lock.lock_locked",
+    "card_mod": {
+     "style": "ha-card { background: rgba(255, 255, 255, 0.3); border: none; }"
+    }
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "layout-card-horizontal",
    "tag": "layout-card",
    "config": {
@@ -3478,7 +3496,7 @@
     "type": "alarm-panel",
     "entity": "alarm_control_panel.alarm_control_panel_disarmed_no_code"
    },
-   "size": 10,
+   "size": 4,
    "grid": {}
   },
   {
@@ -3508,7 +3526,7 @@
     "type": "alarm-panel",
     "entity": "alarm_control_panel.alarm_control_panel_unavailable"
    },
-   "size": 10,
+   "size": 4,
    "grid": {}
   },
   {
@@ -9615,7 +9633,7 @@
      }
     ]
    },
-   "size": 3,
+   "size": 4,
    "grid": {}
   },
   {
@@ -10651,12 +10669,42 @@
    }
   },
   {
+   "case": "s-bubble-button_type-custom",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "custom",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
    "case": "s-bubble-button_type-name",
    "tag": "bubble-card",
    "config": {
     "type": "custom:bubble-card",
     "card_type": "button",
     "button_type": "name",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-button_type-slider",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
     "entity": "light.light_on_dimmed"
    },
    "size": 1,
@@ -10680,6 +10728,22 @@
    }
   },
   {
+   "case": "s-bubble-card_layout-empty",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "card_layout": ""
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
    "case": "s-bubble-card_layout-normal",
    "tag": "bubble-card",
    "config": {
@@ -10688,6 +10752,126 @@
     "button_type": "switch",
     "entity": "light.light_on_dimmed",
     "card_layout": "normal"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-card_type-climate",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "climate",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-card_type-cover",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "cover",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-card_type-empty-column",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "empty-column",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-card_type-horizontal-buttons-stack",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "horizontal-buttons-stack",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": 1.3
+   }
+  },
+  {
+   "case": "s-bubble-card_type-media-player",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-card_type-separator",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": 0.8
+   }
+  },
+  {
+   "case": "s-bubble-card_type-sub-buttons",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-entity-n-a",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "N/A"
    },
    "size": 1,
    "grid": {
@@ -10741,6 +10925,22 @@
    "grid": {
     "columns": 12,
     "rows": 1
+   }
+  },
+  {
+   "case": "s-bubble-rows-auto",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "rows": "auto"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
    }
   },
   {
@@ -11221,6 +11421,21 @@
    "grid": {}
   },
   {
+   "case": "s-chip-action-icon_color-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "action",
+      "icon_color": ""
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
    "case": "s-chip-action-icon_color-red",
    "tag": "mushroom-chips-card",
    "config": {
@@ -11245,6 +11460,22 @@
       "type": "entity",
       "entity": "light.light_on_dimmed",
       "content_info": "last-changed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-entity-content_info-last-updated",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed",
+      "content_info": "last-updated"
      }
     ]
    },
@@ -11332,6 +11563,54 @@
    "grid": {}
   },
   {
+   "case": "s-chip-entity-icon_color-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed",
+      "icon_color": ""
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-entity-icon_color-red",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed",
+      "icon_color": "red"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-entity-name-empty-list",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed",
+      "name": []
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
    "case": "s-chip-entity-name-empty",
    "tag": "mushroom-chips-card",
    "config": {
@@ -11380,6 +11659,22 @@
    "grid": {}
   },
   {
+   "case": "s-chip-entity-use_entity_picture-true",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed",
+      "use_entity_picture": true
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
    "case": "s-chip-template-base",
    "tag": "mushroom-chips-card",
    "config": {
@@ -11420,6 +11715,22 @@
      {
       "type": "template",
       "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-template-entity-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "entity": "",
+      "content": "Reading"
      }
     ]
    },
@@ -11476,6 +11787,23 @@
    "grid": {}
   },
   {
+   "case": "s-chip-template-icon_color-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "content": "Reading",
+      "icon_color": ""
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
    "case": "s-chip-template-icon_color-red",
    "tag": "mushroom-chips-card",
    "config": {
@@ -11486,6 +11814,40 @@
       "entity": "light.light_on_dimmed",
       "content": "Reading",
       "icon_color": "red"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-template-picture-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "content": "Reading",
+      "picture": ""
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-template-picture-local-vitro-harness-fixtures-images-albu",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "content": "Reading",
+      "picture": "/local/vitro-harness-fixtures/images/album.png"
      }
     ]
    },
@@ -14016,6 +14378,21 @@
    }
   },
   {
+   "case": "s-mushroom-alarm-control-panel-entity-empty",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-alarm-control-panel-entity-unset",
    "tag": "mushroom-alarm-control-panel-card",
    "config": {
@@ -14036,6 +14413,22 @@
     "type": "custom:mushroom-alarm-control-panel-card",
     "entity": "alarm_control_panel.alarm_control_panel_disarmed",
     "fill_container": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-fill_container-true",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "fill_container": true
    },
    "size": 1,
    "grid": {
@@ -14078,12 +14471,44 @@
    }
   },
   {
+   "case": "s-mushroom-alarm-control-panel-icon_type-entity-picture",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "icon_type": "entity-picture"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-alarm-control-panel-icon_type-icon",
    "tag": "mushroom-alarm-control-panel-card",
    "config": {
     "type": "custom:mushroom-alarm-control-panel-card",
     "entity": "alarm_control_panel.alarm_control_panel_disarmed",
     "icon_type": "icon"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-icon_type-none",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "icon_type": "none"
    },
    "size": 1,
    "grid": {
@@ -14126,6 +14551,38 @@
    }
   },
   {
+   "case": "s-mushroom-alarm-control-panel-layout-vertical",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "layout": "vertical"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 2,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-name-empty-list",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "name": []
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-alarm-control-panel-name-empty",
    "tag": "mushroom-alarm-control-panel-card",
    "config": {
@@ -14158,12 +14615,140 @@
    }
   },
   {
+   "case": "s-mushroom-alarm-control-panel-primary_info-last-changed",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "primary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-primary_info-last-updated",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "primary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-alarm-control-panel-primary_info-name",
    "tag": "mushroom-alarm-control-panel-card",
    "config": {
     "type": "custom:mushroom-alarm-control-panel-card",
     "entity": "alarm_control_panel.alarm_control_panel_disarmed",
     "primary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-primary_info-none",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "primary_info": "none"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-primary_info-state",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "primary_info": "state"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-secondary_info-last-changed",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "secondary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-secondary_info-last-updated",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "secondary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-secondary_info-name",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "secondary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-alarm-control-panel-secondary_info-none",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "secondary_info": "none"
    },
    "size": 1,
    "grid": {
@@ -14204,6 +14789,46 @@
     "columns": 6,
     "rows": 1
    }
+  },
+  {
+   "case": "s-mushroom-chips-alignment-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "entity",
+      "entity": "switch.switch_on"
+     }
+    ],
+    "alignment": ""
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-mushroom-chips-alignment-lounge",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "entity",
+      "entity": "switch.switch_on"
+     }
+    ],
+    "alignment": "Lounge"
+   },
+   "size": 1,
+   "grid": {}
   },
   {
    "case": "s-mushroom-chips-base",
@@ -14272,6 +14897,21 @@
    }
   },
   {
+   "case": "s-mushroom-climate-entity-empty",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-climate-entity-unset",
    "tag": "mushroom-climate-card",
    "config": {
@@ -14292,6 +14932,22 @@
     "type": "custom:mushroom-climate-card",
     "entity": "climate.climate_heat",
     "fill_container": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-fill_container-true",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "fill_container": true
    },
    "size": 1,
    "grid": {
@@ -14350,12 +15006,44 @@
    }
   },
   {
+   "case": "s-mushroom-climate-icon_type-entity-picture",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "icon_type": "entity-picture"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-climate-icon_type-icon",
    "tag": "mushroom-climate-card",
    "config": {
     "type": "custom:mushroom-climate-card",
     "entity": "climate.climate_heat",
     "icon_type": "icon"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-icon_type-none",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "icon_type": "none"
    },
    "size": 1,
    "grid": {
@@ -14398,6 +15086,38 @@
    }
   },
   {
+   "case": "s-mushroom-climate-layout-vertical",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "layout": "vertical"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 2,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-climate-name-empty-list",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "name": []
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-climate-name-empty",
    "tag": "mushroom-climate-card",
    "config": {
@@ -14430,12 +15150,140 @@
    }
   },
   {
+   "case": "s-mushroom-climate-primary_info-last-changed",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "primary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-primary_info-last-updated",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "primary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-climate-primary_info-name",
    "tag": "mushroom-climate-card",
    "config": {
     "type": "custom:mushroom-climate-card",
     "entity": "climate.climate_heat",
     "primary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-primary_info-none",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "primary_info": "none"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-primary_info-state",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "primary_info": "state"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-secondary_info-last-changed",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "secondary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-secondary_info-last-updated",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "secondary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-secondary_info-name",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "secondary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-secondary_info-none",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "secondary_info": "none"
    },
    "size": 1,
    "grid": {
@@ -14493,6 +15341,21 @@
    }
   },
   {
+   "case": "s-mushroom-cover-entity-empty",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-cover-entity-unset",
    "tag": "mushroom-cover-card",
    "config": {
@@ -14513,6 +15376,22 @@
     "type": "custom:mushroom-cover-card",
     "entity": "cover.cover_open_position",
     "fill_container": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-fill_container-true",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "fill_container": true
    },
    "size": 1,
    "grid": {
@@ -14555,12 +15434,44 @@
    }
   },
   {
+   "case": "s-mushroom-cover-icon_type-entity-picture",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "icon_type": "entity-picture"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-cover-icon_type-icon",
    "tag": "mushroom-cover-card",
    "config": {
     "type": "custom:mushroom-cover-card",
     "entity": "cover.cover_open_position",
     "icon_type": "icon"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-icon_type-none",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "icon_type": "none"
    },
    "size": 1,
    "grid": {
@@ -14619,6 +15530,22 @@
    }
   },
   {
+   "case": "s-mushroom-cover-name-empty-list",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "name": []
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-cover-name-empty",
    "tag": "mushroom-cover-card",
    "config": {
@@ -14651,12 +15578,140 @@
    }
   },
   {
+   "case": "s-mushroom-cover-primary_info-last-changed",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "primary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-primary_info-last-updated",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "primary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-cover-primary_info-name",
    "tag": "mushroom-cover-card",
    "config": {
     "type": "custom:mushroom-cover-card",
     "entity": "cover.cover_open_position",
     "primary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-primary_info-none",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "primary_info": "none"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-primary_info-state",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "primary_info": "state"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-secondary_info-last-changed",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "secondary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-secondary_info-last-updated",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "secondary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-secondary_info-name",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "secondary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-cover-secondary_info-none",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position",
+    "secondary_info": "none"
    },
    "size": 1,
    "grid": {
@@ -14806,6 +15861,21 @@
    }
   },
   {
+   "case": "s-mushroom-entity-entity-empty",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-entity-entity-unset",
    "tag": "mushroom-entity-card",
    "config": {
@@ -14826,6 +15896,22 @@
     "type": "custom:mushroom-entity-card",
     "entity": "light.light_on_dimmed",
     "fill_container": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-fill_container-true",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "fill_container": true
    },
    "size": 1,
    "grid": {
@@ -14868,12 +15954,76 @@
    }
   },
   {
+   "case": "s-mushroom-entity-icon_color-empty",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "icon_color": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-icon_color-red",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "icon_color": "red"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-icon_type-entity-picture",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "icon_type": "entity-picture"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-entity-icon_type-icon",
    "tag": "mushroom-entity-card",
    "config": {
     "type": "custom:mushroom-entity-card",
     "entity": "light.light_on_dimmed",
     "icon_type": "icon"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-icon_type-none",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "icon_type": "none"
    },
    "size": 1,
    "grid": {
@@ -14932,6 +16082,22 @@
    }
   },
   {
+   "case": "s-mushroom-entity-name-empty-list",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "name": []
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-entity-name-empty",
    "tag": "mushroom-entity-card",
    "config": {
@@ -14964,12 +16130,140 @@
    }
   },
   {
+   "case": "s-mushroom-entity-primary_info-last-changed",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-primary_info-last-updated",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-entity-primary_info-name",
    "tag": "mushroom-entity-card",
    "config": {
     "type": "custom:mushroom-entity-card",
     "entity": "light.light_on_dimmed",
     "primary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-primary_info-none",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "none"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-primary_info-state",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "state"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-secondary_info-last-changed",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-secondary_info-last-updated",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-secondary_info-name",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-entity-secondary_info-none",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "none"
    },
    "size": 1,
    "grid": {
@@ -15043,6 +16337,21 @@
    }
   },
   {
+   "case": "s-mushroom-fan-entity-empty",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-fan-entity-unset",
    "tag": "mushroom-fan-card",
    "config": {
@@ -15063,6 +16372,22 @@
     "type": "custom:mushroom-fan-card",
     "entity": "fan.fan_on_speed",
     "fill_container": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-fill_container-true",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "fill_container": true
    },
    "size": 1,
    "grid": {
@@ -15121,12 +16446,60 @@
    }
   },
   {
+   "case": "s-mushroom-fan-icon_animation-true",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "icon_animation": true
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-icon_type-entity-picture",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "icon_type": "entity-picture"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-fan-icon_type-icon",
    "tag": "mushroom-fan-card",
    "config": {
     "type": "custom:mushroom-fan-card",
     "entity": "fan.fan_on_speed",
     "icon_type": "icon"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-icon_type-none",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "icon_type": "none"
    },
    "size": 1,
    "grid": {
@@ -15185,6 +16558,22 @@
    }
   },
   {
+   "case": "s-mushroom-fan-name-empty-list",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "name": []
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-fan-name-empty",
    "tag": "mushroom-fan-card",
    "config": {
@@ -15217,12 +16606,140 @@
    }
   },
   {
+   "case": "s-mushroom-fan-primary_info-last-changed",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "primary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-primary_info-last-updated",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "primary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-fan-primary_info-name",
    "tag": "mushroom-fan-card",
    "config": {
     "type": "custom:mushroom-fan-card",
     "entity": "fan.fan_on_speed",
     "primary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-primary_info-none",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "primary_info": "none"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-primary_info-state",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "primary_info": "state"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-secondary_info-last-changed",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "secondary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-secondary_info-last-updated",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "secondary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-secondary_info-name",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "secondary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-secondary_info-none",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "secondary_info": "none"
    },
    "size": 1,
    "grid": {
@@ -15265,6 +16782,22 @@
    }
   },
   {
+   "case": "s-mushroom-fan-show_direction_control-true",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "show_direction_control": true
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-fan-show_oscillate_control-false",
    "tag": "mushroom-fan-card",
    "config": {
@@ -15278,6 +16811,22 @@
     "min_columns": 4,
     "columns": 6,
     "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-fan-show_oscillate_control-true",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed",
+    "show_oscillate_control": true
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
    }
   },
   {
@@ -15329,6 +16878,21 @@
    }
   },
   {
+   "case": "s-mushroom-light-entity-empty",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-light-entity-unset",
    "tag": "mushroom-light-card",
    "config": {
@@ -15349,6 +16913,22 @@
     "type": "custom:mushroom-light-card",
     "entity": "light.light_on_dimmed",
     "fill_container": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-fill_container-true",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "fill_container": true
    },
    "size": 1,
    "grid": {
@@ -15391,12 +16971,76 @@
    }
   },
   {
+   "case": "s-mushroom-light-icon_color-empty",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "icon_color": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-icon_color-red",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "icon_color": "red"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-icon_type-entity-picture",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "icon_type": "entity-picture"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-light-icon_type-icon",
    "tag": "mushroom-light-card",
    "config": {
     "type": "custom:mushroom-light-card",
     "entity": "light.light_on_dimmed",
     "icon_type": "icon"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-icon_type-none",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "icon_type": "none"
    },
    "size": 1,
    "grid": {
@@ -15455,6 +17099,22 @@
    }
   },
   {
+   "case": "s-mushroom-light-name-empty-list",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "name": []
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-light-name-empty",
    "tag": "mushroom-light-card",
    "config": {
@@ -15487,12 +17147,140 @@
    }
   },
   {
+   "case": "s-mushroom-light-primary_info-last-changed",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-primary_info-last-updated",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-light-primary_info-name",
    "tag": "mushroom-light-card",
    "config": {
     "type": "custom:mushroom-light-card",
     "entity": "light.light_on_dimmed",
     "primary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-primary_info-none",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "none"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-primary_info-state",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "primary_info": "state"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-secondary_info-last-changed",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-secondary_info-last-updated",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-secondary_info-name",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-secondary_info-none",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "secondary_info": "none"
    },
    "size": 1,
    "grid": {
@@ -15567,12 +17355,44 @@
    }
   },
   {
+   "case": "s-mushroom-light-show_color_control-true",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "show_color_control": true
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-light-show_color_temp_control-false",
    "tag": "mushroom-light-card",
    "config": {
     "type": "custom:mushroom-light-card",
     "entity": "light.light_on_dimmed",
     "show_color_temp_control": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-light-show_color_temp_control-true",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "show_color_temp_control": true
    },
    "size": 1,
    "grid": {
@@ -15615,12 +17435,59 @@
    }
   },
   {
+   "case": "s-mushroom-number-display_mode-buttons",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "display_mode": "buttons"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-display_mode-empty",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "display_mode": ""
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-number-display_mode-slider",
    "tag": "mushroom-number-card",
    "config": {
     "type": "custom:mushroom-number-card",
     "entity": "number.number_value",
     "display_mode": "slider"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-entity-empty",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": ""
    },
    "size": 2,
    "grid": {
@@ -15651,6 +17518,22 @@
     "type": "custom:mushroom-number-card",
     "entity": "number.number_value",
     "fill_container": false
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-fill_container-true",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "fill_container": true
    },
    "size": 2,
    "grid": {
@@ -15693,12 +17576,44 @@
    }
   },
   {
+   "case": "s-mushroom-number-icon_color-empty",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "icon_color": ""
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-number-icon_color-red",
    "tag": "mushroom-number-card",
    "config": {
     "type": "custom:mushroom-number-card",
     "entity": "number.number_value",
     "icon_color": "red"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-icon_type-entity-picture",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "icon_type": "entity-picture"
    },
    "size": 2,
    "grid": {
@@ -15725,12 +17640,60 @@
    }
   },
   {
+   "case": "s-mushroom-number-icon_type-none",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "icon_type": "none"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-number-layout-default",
    "tag": "mushroom-number-card",
    "config": {
     "type": "custom:mushroom-number-card",
     "entity": "number.number_value",
     "layout": "default"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-layout-vertical",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "layout": "vertical"
+   },
+   "size": 3,
+   "grid": {
+    "min_rows": 3,
+    "min_columns": 2,
+    "columns": 6,
+    "rows": 3
+   }
+  },
+  {
+   "case": "s-mushroom-number-name-empty-list",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "name": []
    },
    "size": 2,
    "grid": {
@@ -15773,6 +17736,38 @@
    }
   },
   {
+   "case": "s-mushroom-number-primary_info-last-changed",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "primary_info": "last-changed"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-primary_info-last-updated",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "primary_info": "last-updated"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-number-primary_info-name",
    "tag": "mushroom-number-card",
    "config": {
@@ -15789,12 +17784,123 @@
    }
   },
   {
+   "case": "s-mushroom-number-primary_info-none",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "primary_info": "none"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-primary_info-state",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "primary_info": "state"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-secondary_info-last-changed",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "secondary_info": "last-changed"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-secondary_info-last-updated",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "secondary_info": "last-updated"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-secondary_info-name",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "secondary_info": "name"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-number-secondary_info-none",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value",
+    "secondary_info": "none"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-number-secondary_info-state",
    "tag": "mushroom-number-card",
    "config": {
     "type": "custom:mushroom-number-card",
     "entity": "number.number_value",
     "secondary_info": "state"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-entity-empty",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": ""
    },
    "size": 2,
    "grid": {
@@ -15825,6 +17931,22 @@
     "type": "custom:mushroom-select-card",
     "entity": "select.select_option",
     "fill_container": false
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-fill_container-true",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "fill_container": true
    },
    "size": 2,
    "grid": {
@@ -15867,12 +17989,76 @@
    }
   },
   {
+   "case": "s-mushroom-select-icon_color-empty",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "icon_color": ""
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-icon_color-red",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "icon_color": "red"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-icon_type-entity-picture",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "icon_type": "entity-picture"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-select-icon_type-icon",
    "tag": "mushroom-select-card",
    "config": {
     "type": "custom:mushroom-select-card",
     "entity": "select.select_option",
     "icon_type": "icon"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-icon_type-none",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "icon_type": "none"
    },
    "size": 2,
    "grid": {
@@ -15915,6 +18101,38 @@
    }
   },
   {
+   "case": "s-mushroom-select-layout-vertical",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "layout": "vertical"
+   },
+   "size": 3,
+   "grid": {
+    "min_rows": 3,
+    "min_columns": 2,
+    "columns": 6,
+    "rows": 3
+   }
+  },
+  {
+   "case": "s-mushroom-select-name-empty-list",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "name": []
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-select-name-empty",
    "tag": "mushroom-select-card",
    "config": {
@@ -15947,12 +18165,140 @@
    }
   },
   {
+   "case": "s-mushroom-select-primary_info-last-changed",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "primary_info": "last-changed"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-primary_info-last-updated",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "primary_info": "last-updated"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
    "case": "s-mushroom-select-primary_info-name",
    "tag": "mushroom-select-card",
    "config": {
     "type": "custom:mushroom-select-card",
     "entity": "select.select_option",
     "primary_info": "name"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-primary_info-none",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "primary_info": "none"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-primary_info-state",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "primary_info": "state"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-secondary_info-last-changed",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "secondary_info": "last-changed"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-secondary_info-last-updated",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "secondary_info": "last-updated"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-secondary_info-name",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "secondary_info": "name"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-select-secondary_info-none",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option",
+    "secondary_info": "none"
    },
    "size": 2,
    "grid": {
@@ -15976,6 +18322,51 @@
     "min_columns": 4,
     "columns": 6,
     "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-template-area-empty",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "area": ""
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-area-lounge",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "area": "Lounge"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-badge_color-empty",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "badge_color": ""
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
    }
   },
   {
@@ -16024,12 +18415,57 @@
    }
   },
   {
+   "case": "s-mushroom-template-badge_text-3",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "badge_text": "3"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-badge_text-empty",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "badge_text": ""
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-template-base",
    "tag": "mushroom-template-card",
    "config": {
     "type": "custom:mushroom-template-card",
     "entity": "light.light_on_dimmed",
     "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-color-empty",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "color": ""
    },
    "size": 1,
    "grid": {
@@ -16053,11 +18489,89 @@
    }
   },
   {
+   "case": "s-mushroom-template-entity-empty",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "",
+    "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-template-entity-unset",
    "tag": "mushroom-template-card",
    "config": {
     "type": "custom:mushroom-template-card",
     "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-features-empty-list",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "features": []
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-features-type-toggle",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "features": [
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-template-features_position-bottom",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "features_position": "bottom"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-features_position-inline",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "features_position": "inline"
    },
    "size": 1,
    "grid": {
@@ -16118,6 +18632,21 @@
     "entity": "light.light_on_dimmed",
     "primary": "Reading Lamp",
     "icon": "mdi:lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-template-layout-lounge",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp",
+    "layout": "Lounge"
    },
    "size": 1,
    "grid": {
@@ -16272,6 +18801,26 @@
    }
   },
   {
+   "case": "s-mushroom-title-alignment-empty",
+   "tag": "mushroom-title-card",
+   "config": {
+    "type": "custom:mushroom-title-card",
+    "alignment": ""
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-mushroom-title-alignment-lounge",
+   "tag": "mushroom-title-card",
+   "config": {
+    "type": "custom:mushroom-title-card",
+    "alignment": "Lounge"
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
    "case": "s-mushroom-title-base",
    "tag": "mushroom-title-card",
    "config": {
@@ -16336,6 +18885,21 @@
    }
   },
   {
+   "case": "s-mushroom-vacuum-entity-empty",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": ""
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-vacuum-entity-unset",
    "tag": "mushroom-vacuum-card",
    "config": {
@@ -16356,6 +18920,22 @@
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
     "fill_container": false
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-fill_container-true",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "fill_container": true
    },
    "size": 1,
    "grid": {
@@ -16414,12 +18994,60 @@
    }
   },
   {
+   "case": "s-mushroom-vacuum-icon_animation-true",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "icon_animation": true
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-icon_type-entity-picture",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "icon_type": "entity-picture"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-vacuum-icon_type-icon",
    "tag": "mushroom-vacuum-card",
    "config": {
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
     "icon_type": "icon"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-icon_type-none",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "icon_type": "none"
    },
    "size": 1,
    "grid": {
@@ -16462,6 +19090,38 @@
    }
   },
   {
+   "case": "s-mushroom-vacuum-layout-vertical",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "layout": "vertical"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 2,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-name-empty-list",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "name": []
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-vacuum-name-empty",
    "tag": "mushroom-vacuum-card",
    "config": {
@@ -16494,12 +19154,140 @@
    }
   },
   {
+   "case": "s-mushroom-vacuum-primary_info-last-changed",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "primary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-primary_info-last-updated",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "primary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
    "case": "s-mushroom-vacuum-primary_info-name",
    "tag": "mushroom-vacuum-card",
    "config": {
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
     "primary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-primary_info-none",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "primary_info": "none"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-primary_info-state",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "primary_info": "state"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-secondary_info-last-changed",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "secondary_info": "last-changed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-secondary_info-last-updated",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "secondary_info": "last-updated"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-secondary_info-name",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "secondary_info": "name"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-vacuum-secondary_info-none",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked",
+    "secondary_info": "none"
    },
    "size": 1,
    "grid": {
@@ -18803,6 +21591,26 @@
    }
   },
   {
+   "case": "s-statistics-graph-stat_types-empty-list",
+   "tag": "hui-statistics-graph-card",
+   "config": {
+    "type": "statistics-graph",
+    "entities": [
+     {
+      "entity": "sensor.living_room_temperature",
+      "name": "Living room"
+     }
+    ],
+    "stat_types": []
+   },
+   "size": 6,
+   "grid": {
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
    "case": "s-statistics-graph-stat_types-max",
    "tag": "hui-statistics-graph-card",
    "config": {
@@ -19810,6 +22618,3528 @@
    "grid": {
     "columns": 12,
     "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "t-alarm-panel-added-to-removed",
+   "tag": "hui-alarm-panel-card",
+   "config": {
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "t-alarm-panel-available-to-unavailable",
+   "tag": "hui-alarm-panel-card",
+   "config": {
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "t-alarm-panel-state-disarmed-to-armed-away",
+   "tag": "hui-alarm-panel-card",
+   "config": {
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 10,
+   "grid": {}
+  },
+  {
+   "case": "t-alarm-panel-state-disarmed-to-disarmed-no-code",
+   "tag": "hui-alarm-panel-card",
+   "config": {
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "t-alert-added-to-removed",
+   "tag": "hui-alert-card",
+   "config": {
+    "type": "alert",
+    "entity": "binary_sensor.back_door"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-alert-available-to-unavailable",
+   "tag": "hui-alert-card",
+   "config": {
+    "type": "alert",
+    "entity": "binary_sensor.back_door"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-auto-entities-added-to-removed",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Open blinds"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "cover.office_blind",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio_blinds",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio",
+       "state": "open"
+      }
+     ]
+    }
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "t-auto-entities-available-to-unavailable",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Open blinds"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "cover.office_blind",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio_blinds",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio",
+       "state": "open"
+      }
+     ]
+    }
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "t-bubble-added-to-removed",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "t-bubble-available-to-unavailable",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "t-bubble-state-on-dimmed-to-off",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "t-bubble-state-on-dimmed-to-on-low",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "t-button-added-to-removed",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-button-available-to-unavailable",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-button-state-on-dimmed-to-off",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-button-state-on-dimmed-to-on-low",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-calendar-added-to-removed",
+   "tag": "hui-calendar-card",
+   "config": {
+    "type": "calendar",
+    "entities": [
+     "calendar.family"
+    ]
+   },
+   "size": 12,
+   "grid": {
+    "rows": 6,
+    "columns": 12,
+    "min_columns": 4,
+    "min_rows": 4
+   }
+  },
+  {
+   "case": "t-calendar-available-to-unavailable",
+   "tag": "hui-calendar-card",
+   "config": {
+    "type": "calendar",
+    "entities": [
+     "calendar.family"
+    ]
+   },
+   "size": 12,
+   "grid": {
+    "rows": 6,
+    "columns": 12,
+    "min_columns": 4,
+    "min_rows": 4
+   }
+  },
+  {
+   "case": "t-chip-entity-available-to-unavailable",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-chip-entity-state-on-dimmed-to-off",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-chip-entity-state-on-dimmed-to-on-low",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-chip-template-available-to-unavailable",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "content": "Reading"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-chip-template-state-on-dimmed-to-off",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "content": "Reading"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-chip-template-state-on-dimmed-to-on-low",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "content": "Reading"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-chip-weather-available-to-unavailable",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "weather",
+      "entity": "weather.sunny"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-chip-weather-state-sunny-to-rainy",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "weather",
+      "entity": "weather.sunny"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-conditional-added-to-removed",
+   "tag": "hui-conditional-card",
+   "config": {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "switch.switch_on",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.light_on_dimmed"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-conditional-available-to-unavailable",
+   "tag": "hui-conditional-card",
+   "config": {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "switch.switch_on",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.light_on_dimmed"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-conditional-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-conditional-state-on-to-off",
+   "tag": "hui-conditional-card",
+   "config": {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "switch.switch_on",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.light_on_dimmed"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-conditional-state-on-to-off",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-conditional-state-on-to-outlet-on",
+   "tag": "hui-conditional-card",
+   "config": {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "switch.switch_on",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.light_on_dimmed"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-conditional-state-on-to-outlet-on",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-entities-added-to-removed",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-entities-available-to-unavailable",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-entities-state-on-dimmed-to-off",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-entities-state-on-dimmed-to-on-low",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-entity-added-to-removed",
+   "tag": "hui-entity-card",
+   "config": {
+    "type": "entity",
+    "entity": "sensor.sensor_temperature"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-entity-available-to-unavailable",
+   "tag": "hui-entity-card",
+   "config": {
+    "type": "entity",
+    "entity": "sensor.sensor_temperature"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-entity-button-added-to-removed",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-entity-button-available-to-unavailable",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-entity-button-state-on-dimmed-to-off",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-entity-button-state-on-dimmed-to-on-low",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-entity-filter-added-to-removed",
+   "tag": "hui-entity-filter-card",
+   "config": {
+    "type": "entity-filter",
+    "entities": [
+     "light.light_on_dimmed",
+     "light.light_off"
+    ],
+    "state_filter": [
+     "on"
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-entity-filter-available-to-unavailable",
+   "tag": "hui-entity-filter-card",
+   "config": {
+    "type": "entity-filter",
+    "entities": [
+     "light.light_on_dimmed",
+     "light.light_off"
+    ],
+    "state_filter": [
+     "on"
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-entity-filter-state-on-dimmed-to-off",
+   "tag": "hui-entity-filter-card",
+   "config": {
+    "type": "entity-filter",
+    "entities": [
+     "light.light_on_dimmed",
+     "light.light_off"
+    ],
+    "state_filter": [
+     "on"
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-entity-filter-state-on-dimmed-to-on-low",
+   "tag": "hui-entity-filter-card",
+   "config": {
+    "type": "entity-filter",
+    "entities": [
+     "light.light_on_dimmed",
+     "light.light_off"
+    ],
+    "state_filter": [
+     "on"
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-entity-state-temperature-to-power",
+   "tag": "hui-entity-card",
+   "config": {
+    "type": "entity",
+    "entity": "sensor.sensor_temperature"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-cover-open-close-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "cover.cover_open_position",
+    "features": [
+     {
+      "type": "cover-open-close"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-cover-open-close-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "cover.cover_open_position",
+    "features": [
+     {
+      "type": "cover-open-close"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-cover-open-close-state-open-position-to-closed-position",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "cover.cover_open_position",
+    "features": [
+     {
+      "type": "cover-open-close"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-cover-open-close-state-open-position-to-open-no-position",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "cover.cover_open_position",
+    "features": [
+     {
+      "type": "cover-open-close"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-fan-speed-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "fan.fan_on_speed",
+    "features": [
+     {
+      "type": "fan-speed"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-fan-speed-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "fan.fan_on_speed",
+    "features": [
+     {
+      "type": "fan-speed"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-fan-speed-state-on-speed-to-off",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "fan.fan_on_speed",
+    "features": [
+     {
+      "type": "fan-speed"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-fan-speed-state-on-speed-to-on-no-speed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "fan.fan_on_speed",
+    "features": [
+     {
+      "type": "fan-speed"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-light-brightness-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-light-brightness-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-light-brightness-state-on-dimmed-to-off",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-light-brightness-state-on-dimmed-to-on-low",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-numeric-input-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "number.number_value",
+    "features": [
+     {
+      "type": "numeric-input",
+      "style": "buttons"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-numeric-input-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "number.number_value",
+    "features": [
+     {
+      "type": "numeric-input",
+      "style": "buttons"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-select-options-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "select.select_option",
+    "features": [
+     {
+      "type": "select-options"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-select-options-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "select.select_option",
+    "features": [
+     {
+      "type": "select-options"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-toggle-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on",
+    "features": [
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-toggle-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on",
+    "features": [
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-toggle-state-on-to-off",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on",
+    "features": [
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-feature-toggle-state-on-to-outlet-on",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on",
+    "features": [
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-gauge-added-to-removed",
+   "tag": "hui-gauge-card",
+   "config": {
+    "type": "gauge",
+    "entity": "sensor.printer_black_ink",
+    "name": "Black ink"
+   },
+   "size": 4,
+   "grid": {
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-gauge-available-to-unavailable",
+   "tag": "hui-gauge-card",
+   "config": {
+    "type": "gauge",
+    "entity": "sensor.printer_black_ink",
+    "name": "Black ink"
+   },
+   "size": 4,
+   "grid": {
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-glance-added-to-removed",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-glance-available-to-unavailable",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-glance-state-on-dimmed-to-off",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-glance-state-on-dimmed-to-on-low",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-grid-added-to-removed",
+   "tag": "hui-grid-card",
+   "config": {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-grid-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-grid-available-to-unavailable",
+   "tag": "hui-grid-card",
+   "config": {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-grid-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-grid-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-grid-state-on-dimmed-to-off",
+   "tag": "hui-grid-card",
+   "config": {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-grid-state-on-dimmed-to-off",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-grid-state-on-dimmed-to-off",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-grid-state-on-dimmed-to-on-low",
+   "tag": "hui-grid-card",
+   "config": {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-grid-state-on-dimmed-to-on-low",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-grid-state-on-dimmed-to-on-low",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-history-graph-added-to-removed",
+   "tag": "hui-history-graph-card",
+   "config": {
+    "type": "history-graph",
+    "entities": [
+     {
+      "entity": "sensor.living_room_pressure",
+      "name": "Living room"
+     },
+     {
+      "entity": "sensor.bedroom_pressure",
+      "name": "Bedroom"
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-history-graph-available-to-unavailable",
+   "tag": "hui-history-graph-card",
+   "config": {
+    "type": "history-graph",
+    "entities": [
+     {
+      "entity": "sensor.living_room_pressure",
+      "name": "Living room"
+     },
+     {
+      "entity": "sensor.bedroom_pressure",
+      "name": "Bedroom"
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-horizontal-stack-added-to-removed",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-horizontal-stack-available-to-unavailable",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-horizontal-stack-state-on-dimmed-to-off",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-horizontal-stack-state-on-dimmed-to-on-low",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-humidifier-added-to-removed",
+   "tag": "hui-humidifier-card",
+   "config": {
+    "type": "humidifier",
+    "entity": "humidifier.humidifier_on"
+   },
+   "size": 7,
+   "grid": {
+    "columns": 12,
+    "rows": 5,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-humidifier-available-to-unavailable",
+   "tag": "hui-humidifier-card",
+   "config": {
+    "type": "humidifier",
+    "entity": "humidifier.humidifier_on"
+   },
+   "size": 7,
+   "grid": {
+    "columns": 12,
+    "rows": 5,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-humidifier-state-on-to-off",
+   "tag": "hui-humidifier-card",
+   "config": {
+    "type": "humidifier",
+    "entity": "humidifier.humidifier_on"
+   },
+   "size": 7,
+   "grid": {
+    "columns": 12,
+    "rows": 5,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-layout-added-to-removed",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "custom:grid-layout",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-layout-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.bedroom_accent"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-layout-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.reading_lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-layout-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "cover.office_blind"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-layout-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "fan.ceiling_fan"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-layout-available-to-unavailable",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "custom:grid-layout",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-layout-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.bedroom_accent"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-layout-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.reading_lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-layout-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "cover.office_blind"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-layout-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "fan.ceiling_fan"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-light-added-to-removed",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "t-light-available-to-unavailable",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "t-light-state-on-dimmed-to-off",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "t-light-state-on-dimmed-to-on-low",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "t-logbook-added-to-removed",
+   "tag": "hui-logbook-card",
+   "config": {
+    "type": "logbook",
+    "entities": [
+     "light.bedroom_accent"
+    ]
+   },
+   "size": 9,
+   "grid": {
+    "rows": 6,
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "t-logbook-available-to-unavailable",
+   "tag": "hui-logbook-card",
+   "config": {
+    "type": "logbook",
+    "entities": [
+     "light.bedroom_accent"
+    ]
+   },
+   "size": 9,
+   "grid": {
+    "rows": 6,
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "t-media-control-added-to-removed",
+   "tag": "hui-media-control-card",
+   "config": {
+    "type": "media-control",
+    "entity": "media_player.media_player_playing"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-media-control-available-to-unavailable",
+   "tag": "hui-media-control-card",
+   "config": {
+    "type": "media-control",
+    "entity": "media_player.media_player_playing"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-media-control-state-playing-to-paused",
+   "tag": "hui-media-control-card",
+   "config": {
+    "type": "media-control",
+    "entity": "media_player.media_player_playing"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-mushroom-alarm-control-panel-added-to-removed",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-alarm-control-panel-available-to-unavailable",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-alarm-control-panel-state-disarmed-to-armed-away",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-alarm-control-panel-state-disarmed-to-disarmed-no-code",
+   "tag": "mushroom-alarm-control-panel-card",
+   "config": {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-chips-added-to-removed",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "entity",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-mushroom-chips-available-to-unavailable",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "entity",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-mushroom-chips-state-on-dimmed-to-off",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "entity",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-mushroom-chips-state-on-dimmed-to-on-low",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "entity",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "t-mushroom-climate-added-to-removed",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-climate-available-to-unavailable",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-climate-state-heat-to-heat-cool",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-cover-added-to-removed",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-cover-available-to-unavailable",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-cover-state-open-position-to-closed-position",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-cover-state-open-position-to-open-no-position",
+   "tag": "mushroom-cover-card",
+   "config": {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.cover_open_position"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-entity-added-to-removed",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-entity-available-to-unavailable",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-entity-state-on-dimmed-to-off",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-entity-state-on-dimmed-to-on-low",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-fan-added-to-removed",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-fan-available-to-unavailable",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-fan-state-on-speed-to-off",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-fan-state-on-speed-to-on-no-speed",
+   "tag": "mushroom-fan-card",
+   "config": {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.fan_on_speed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-light-added-to-removed",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-light-available-to-unavailable",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-light-state-on-dimmed-to-off",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-light-state-on-dimmed-to-on-low",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-number-added-to-removed",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "t-mushroom-number-available-to-unavailable",
+   "tag": "mushroom-number-card",
+   "config": {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.number_value"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "t-mushroom-select-added-to-removed",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "t-mushroom-select-available-to-unavailable",
+   "tag": "mushroom-select-card",
+   "config": {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.select_option"
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "t-mushroom-template-added-to-removed",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-template-available-to-unavailable",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-template-state-on-dimmed-to-off",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-template-state-on-dimmed-to-on-low",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.light_on_dimmed",
+    "primary": "Reading Lamp"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-vacuum-added-to-removed",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-vacuum-available-to-unavailable",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-mushroom-vacuum-state-docked-to-cleaning",
+   "tag": "mushroom-vacuum-card",
+   "config": {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.vacuum_docked"
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "t-picture-elements-added-to-removed",
+   "tag": "hui-picture-elements-card",
+   "config": {
+    "type": "picture-elements",
+    "image": "/static/icons/favicon-192x192.png",
+    "elements": [
+     {
+      "type": "state-icon",
+      "entity": "light.bedroom_accent",
+      "style": {
+       "top": "30%",
+       "left": "30%"
+      }
+     },
+     {
+      "type": "state-label",
+      "entity": "sensor.printer_black_ink",
+      "style": {
+       "top": "70%",
+       "left": "70%"
+      }
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "t-picture-elements-available-to-unavailable",
+   "tag": "hui-picture-elements-card",
+   "config": {
+    "type": "picture-elements",
+    "image": "/static/icons/favicon-192x192.png",
+    "elements": [
+     {
+      "type": "state-icon",
+      "entity": "light.bedroom_accent",
+      "style": {
+       "top": "30%",
+       "left": "30%"
+      }
+     },
+     {
+      "type": "state-label",
+      "entity": "sensor.printer_black_ink",
+      "style": {
+       "top": "70%",
+       "left": "70%"
+      }
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "t-picture-entity-added-to-removed",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "entity": "light.bedroom_accent",
+    "name": "Accent",
+    "image": "/static/icons/favicon-192x192.png"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-picture-entity-available-to-unavailable",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "entity": "light.bedroom_accent",
+    "name": "Accent",
+    "image": "/static/icons/favicon-192x192.png"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-picture-glance-added-to-removed",
+   "tag": "hui-picture-glance-card",
+   "config": {
+    "type": "picture-glance",
+    "image": "/static/icons/favicon-192x192.png",
+    "entities": [
+     "light.bedroom_accent",
+     "light.reading_lamp"
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-picture-glance-available-to-unavailable",
+   "tag": "hui-picture-glance-card",
+   "config": {
+    "type": "picture-glance",
+    "image": "/static/icons/favicon-192x192.png",
+    "entities": [
+     "light.bedroom_accent",
+     "light.reading_lamp"
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-plant-status-added-to-removed",
+   "tag": "hui-plant-status-card",
+   "config": {
+    "type": "plant-status",
+    "entity": "plant.window_fern"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-plant-status-available-to-unavailable",
+   "tag": "hui-plant-status-card",
+   "config": {
+    "type": "plant-status",
+    "entity": "plant.window_fern"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-row-button-added-to-removed",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "button",
+      "entity": "light.light_on_dimmed",
+      "name": "Run"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-button-available-to-unavailable",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "button",
+      "entity": "light.light_on_dimmed",
+      "name": "Run"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-button-state-on-dimmed-to-off",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "button",
+      "entity": "light.light_on_dimmed",
+      "name": "Run"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-button-state-on-dimmed-to-on-low",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "button",
+      "entity": "light.light_on_dimmed",
+      "name": "Run"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-buttons-added-to-removed",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "buttons",
+      "entities": [
+       "light.light_on_dimmed",
+       "switch.switch_on"
+      ]
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-buttons-available-to-unavailable",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "buttons",
+      "entities": [
+       "light.light_on_dimmed",
+       "switch.switch_on"
+      ]
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-buttons-state-on-dimmed-to-off",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "buttons",
+      "entities": [
+       "light.light_on_dimmed",
+       "switch.switch_on"
+      ]
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-buttons-state-on-dimmed-to-on-low",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "buttons",
+      "entities": [
+       "light.light_on_dimmed",
+       "switch.switch_on"
+      ]
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-conditional-added-to-removed",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "entity": "switch.switch_on",
+        "state": "on"
+       }
+      ],
+      "row": {
+       "entity": "light.light_on_dimmed"
+      }
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-conditional-available-to-unavailable",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "entity": "switch.switch_on",
+        "state": "on"
+       }
+      ],
+      "row": {
+       "entity": "light.light_on_dimmed"
+      }
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-conditional-state-on-to-off",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "entity": "switch.switch_on",
+        "state": "on"
+       }
+      ],
+      "row": {
+       "entity": "light.light_on_dimmed"
+      }
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-conditional-state-on-to-outlet-on",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "entity": "switch.switch_on",
+        "state": "on"
+       }
+      ],
+      "row": {
+       "entity": "light.light_on_dimmed"
+      }
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-entity-added-to-removed",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-entity-available-to-unavailable",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-entity-sensor-added-to-removed",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-entity-sensor-available-to-unavailable",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-entity-sensor-state-temperature-to-power",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-entity-state-on-dimmed-to-off",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-row-entity-state-on-dimmed-to-on-low",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "light.light_on_dimmed"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "t-sensor-added-to-removed",
+   "tag": "hui-sensor-card",
+   "config": {
+    "type": "sensor",
+    "entity": "sensor.living_room_pressure",
+    "name": "Pressure"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-sensor-available-to-unavailable",
+   "tag": "hui-sensor-card",
+   "config": {
+    "type": "sensor",
+    "entity": "sensor.living_room_pressure",
+    "name": "Pressure"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-shopping-list-added-to-removed",
+   "tag": "hui-shopping-list-card",
+   "config": {
+    "type": "shopping-list",
+    "entity": "todo.chores"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-shopping-list-available-to-unavailable",
+   "tag": "hui-shopping-list-card",
+   "config": {
+    "type": "shopping-list",
+    "entity": "todo.chores"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-stack-in-added-to-removed",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-stack-in-available-to-unavailable",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-stack-in-state-on-dimmed-to-off",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-stack-in-state-on-dimmed-to-on-low",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-statistic-added-to-removed",
+   "tag": "hui-statistic-card",
+   "config": {
+    "type": "statistic",
+    "entity": "sensor.living_room_temperature",
+    "name": "Average today",
+    "stat_type": "mean",
+    "period": {
+     "rolling_window": {
+      "duration": {
+       "hours": 24
+      }
+     }
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-statistic-available-to-unavailable",
+   "tag": "hui-statistic-card",
+   "config": {
+    "type": "statistic",
+    "entity": "sensor.living_room_temperature",
+    "name": "Average today",
+    "stat_type": "mean",
+    "period": {
+     "rolling_window": {
+      "duration": {
+       "hours": 24
+      }
+     }
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-statistics-graph-added-to-removed",
+   "tag": "hui-statistics-graph-card",
+   "config": {
+    "type": "statistics-graph",
+    "entities": [
+     {
+      "entity": "sensor.living_room_temperature",
+      "name": "Living room"
+     }
+    ]
+   },
+   "size": 6,
+   "grid": {
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "t-statistics-graph-available-to-unavailable",
+   "tag": "hui-statistics-graph-card",
+   "config": {
+    "type": "statistics-graph",
+    "entities": [
+     {
+      "entity": "sensor.living_room_temperature",
+      "name": "Living room"
+     }
+    ]
+   },
+   "size": 6,
+   "grid": {
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "t-thermostat-added-to-removed",
+   "tag": "hui-thermostat-card",
+   "config": {
+    "type": "thermostat",
+    "entity": "climate.climate_heat"
+   },
+   "size": 7,
+   "grid": {
+    "columns": 12,
+    "rows": 5,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-thermostat-available-to-unavailable",
+   "tag": "hui-thermostat-card",
+   "config": {
+    "type": "thermostat",
+    "entity": "climate.climate_heat"
+   },
+   "size": 7,
+   "grid": {
+    "columns": 12,
+    "rows": 5,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-thermostat-state-heat-to-heat-cool",
+   "tag": "hui-thermostat-card",
+   "config": {
+    "type": "thermostat",
+    "entity": "climate.climate_heat"
+   },
+   "size": 7,
+   "grid": {
+    "columns": 12,
+    "rows": 5,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "t-tile-added-to-removed",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-tile-available-to-unavailable",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-tile-state-on-dimmed-to-off",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-tile-state-on-dimmed-to-on-low",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-todo-list-added-to-removed",
+   "tag": "hui-todo-list-card",
+   "config": {
+    "type": "todo-list",
+    "entity": "todo.chores"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-todo-list-available-to-unavailable",
+   "tag": "hui-todo-list-card",
+   "config": {
+    "type": "todo-list",
+    "entity": "todo.chores"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "t-toggle-group-added-to-removed",
+   "tag": "hui-toggle-group-card",
+   "config": {
+    "type": "toggle-group",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-toggle-group-available-to-unavailable",
+   "tag": "hui-toggle-group-card",
+   "config": {
+    "type": "toggle-group",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-toggle-group-state-on-dimmed-to-off",
+   "tag": "hui-toggle-group-card",
+   "config": {
+    "type": "toggle-group",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-toggle-group-state-on-dimmed-to-on-low",
+   "tag": "hui-toggle-group-card",
+   "config": {
+    "type": "toggle-group",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "t-vertical-stack-added-to-removed",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-vertical-stack-available-to-unavailable",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-vertical-stack-state-on-dimmed-to-off",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-vertical-stack-state-on-dimmed-to-on-low",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "t-weather-forecast-added-to-removed",
+   "tag": "hui-weather-forecast-card",
+   "config": {
+    "type": "weather-forecast",
+    "entity": "weather.sunny",
+    "forecast_type": "daily"
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "rows": 4,
+    "min_columns": 5,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "t-weather-forecast-available-to-unavailable",
+   "tag": "hui-weather-forecast-card",
+   "config": {
+    "type": "weather-forecast",
+    "entity": "weather.sunny",
+    "forecast_type": "daily"
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "rows": 4,
+    "min_columns": 5,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "t-weather-forecast-state-sunny-to-rainy",
+   "tag": "hui-weather-forecast-card",
+   "config": {
+    "type": "weather-forecast",
+    "entity": "weather.sunny",
+    "forecast_type": "daily"
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "rows": 4,
+    "min_columns": 5,
     "min_rows": 3
    }
   },

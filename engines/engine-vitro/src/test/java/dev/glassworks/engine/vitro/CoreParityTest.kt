@@ -380,7 +380,8 @@ class CoreParityTest {
             val b = dev.glassworks.engine.vitro.cards.ButtonCardView(context(store), card("""{"type": "button", "entity": "light.cactus", "show_state": true}"""))
             val hs = h?.let { View.MeasureSpec.makeMeasureSpec((it * dp).toInt(), View.MeasureSpec.EXACTLY) } ?: View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             b.measure(View.MeasureSpec.makeMeasureSpec((w * dp).toInt(), View.MeasureSpec.EXACTLY), hs)
-            return (b.all().filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single().measuredWidth / dp).toInt()
+            // The icon's view spans the column and draws its square glyph centered: the glyph is as tall as the view.
+            return (b.all().filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single().measuredHeight / dp).toInt()
         }
         // HA: 246 x 120 gives a 78.7 px icon (80% of the content height); 165 wide with free height gives 65.3 (40%).
         assertEquals(78f, iconSize(246, 120).toFloat(), 2f)

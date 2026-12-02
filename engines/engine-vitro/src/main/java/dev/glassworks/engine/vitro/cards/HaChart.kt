@@ -241,17 +241,29 @@ object ECharts {
     }
 
     /**
-     * How much the browser stretches an ECharts canvas along one side of [cssSize] CSS px at [dpr]. zrender sizes the
-     * canvas' bitmap `cssSize * dpr` (`dom.height = height * dpr`), which the canvas truncates to whole pixels, and
-     * draws into it at `dpr`; the browser then scales that bitmap over the box's `cssSize * dpr` device pixels. A
-     * 233 px tall history graph at 1.5x is a 349-row bitmap shown 349.5 rows tall, so everything ECharts draws sits
-     * lower in proportion to its height, half a device pixel at the bottom. 1 where the size is whole pixels.
+     * zrender's `getSize` (zrender 6.1.0 `src/canvas/helper.ts`, which `echarts.init` sizes its canvas by): the chart's
+     * container's `clientWidth` or `clientHeight`, its box rounded to whole CSS px, round half up as GeckoView rounds
+     * them. A history graph on a 672 px card sits in a box 638.67 px wide (GeckoView draws the card's 1 px border one
+     * device px wide at 1.5x, as `CardSurface.borderPx` does) and 319.33 tall (`_getDefaultHeight`, half the width),
+     * and ECharts lays it out 639 x 319.
+     */
+    fun clientSize(cssBox: Float): Float = floor(cssBox.toDouble() + 0.5 + 1e-3).toFloat()
+
+    /**
+     * How much GeckoView stretches an ECharts canvas along one side of [cssSize] CSS px ([clientSize]) at [dpr]. zrender
+     * sizes the canvas' bitmap `cssSize * dpr` (`dom.width = width * dpr`, `Layer.ts`), which the canvas truncates to
+     * whole pixels, and draws into it at `dpr`; GeckoView then shows that bitmap over the canvas' box snapped to whole
+     * device pixels. A 639 px wide chart at 1.5x is a 958 px bitmap shown 959 px wide, and a 319 px tall one a 478-row
+     * bitmap shown 479 rows tall (the device run's history graphs: HA's grid lines drift 0.9 px right and 0.9 px down
+     * across the plot, a stretch of 1.001 and 1.002). Vitro's chart starts at a whole pixel, so the box's end rounds
+     * half up. 1 where the size is whole pixels.
      */
     fun canvasStretch(cssSize: Float, dpr: Float): Float {
         val box = cssSize.toDouble() * dpr
         // Within a thousandth of a pixel is whole: a Float size times the density may land a hair under it.
         val bitmap = floor(box + 1e-3)
-        return if (bitmap <= 0.0) 1f else (box / bitmap).toFloat()
+        val shown = floor(box + 0.5 + 1e-3)
+        return if (bitmap <= 0.0) 1f else (shown / bitmap).toFloat()
     }
 
     /** `turnPointsIntoStep(…, 'end')`: each point holds until the next one's x, where the line steps. */
@@ -499,7 +511,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     private var build: ((Float, Float) -> ChartScene)? = null
     private var scene: ChartScene? = null
-    private var builtWidth = -1
+    private var builtWidth = -1f
     private var builtHeight = Float.NaN
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -509,7 +521,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** A scene drawn for the chart's width and height (CSS px). */
     fun setSizedScene(builder: (widthCss: Float, heightCss: Float) -> ChartScene) {
         build = builder
-        builtWidth = -1
+        builtWidth = -1f
         ensureScene()
         invalidate()
     }
@@ -526,10 +538,13 @@ class ChartView(context: Context, private val density: Float) : View(context) {
      */
     private fun ensureScene() {
         val b = build ?: return
-        if (width <= 0 || (builtWidth == width && builtHeight == hCss)) return
-        val sc = b(width / density, hCss)
+        if (width <= 0) return
+        // ECharts lays the chart out at its container's clientWidth and clientHeight, whole CSS px.
+        val w = ECharts.clientSize(boxWidthCss())
+        if (builtWidth == w && builtHeight == hCss) return
+        val sc = b(w, ECharts.clientSize(hCss))
         scene = sc
-        builtWidth = width
+        builtWidth = w
         builtHeight = hCss
         contentDescription = sc.texts.joinToString(", ") { it.text }.takeIf { it.isNotEmpty() }
     }
@@ -538,12 +553,57 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(hCss * density))
     }
 
+    /**
+     * The chart's box as HA's page lays it out (CSS px): its whole device px, unless the grid cell it sits in has an
+     * exact width ([HaGridLayout.LayoutParams.exactWidthCss]), less what sits around the chart in that cell. A
+     * 497.8 px card's chart is 464.47 px, where its 747 device px make 464.67, and ECharts takes 464, not 465.
+     */
+    private fun boxWidthCss(): Float {
+        val own = width / density
+        var v: View = this
+        while (true) {
+            val p = v.parent as? View ?: return own
+            val lp = v.layoutParams
+            if (lp is dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams && !lp.exactWidthCss.isNaN()) {
+                val exact = lp.exactWidthCss - (v.width - width) / density
+                // The cell's own rounding, never another layout: within a device px of the view's.
+                return if (kotlin.math.abs(exact - own) * density < 1f) exact else own
+            }
+            v = p
+        }
+    }
+
+    /**
+     * HA's canvas is its container's clientWidth wide ([ECharts.clientSize]), which rounds up past the container by up
+     * to half a CSS px, and the chart's parents show it there (`overflow: visible`): a 638.67 px box holds a 639 px
+     * canvas whose last device px column draws the plot's right edge. The parents up to the first with room in its
+     * padding for it (a card's content, `overflow: visible` in HA too) let this view draw there; [onDraw] clips to the
+     * canvas itself. A scroller or the card itself is never one of them.
+     */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        var p = parent as? android.view.ViewGroup
+        var depth = 0
+        while (p != null && depth++ < 8) {
+            if (p is android.widget.ScrollView || p is android.widget.HorizontalScrollView || p is dev.glassworks.engine.vitro.ui.CardSurface) break
+            // Neither the children's boxes nor the padding box (which a ViewGroup clips to even with no padding).
+            p.clipChildren = false
+            p.clipToPadding = false
+            if (p.paddingRight > 0) break
+            p = p.parent as? android.view.ViewGroup
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         ensureScene()
         val s = scene ?: return
         canvas.save()
-        // The bitmap HA's canvas draws into is whole pixels, stretched over the chart's box (#1038).
-        canvas.scale(density * ECharts.canvasStretch(width / density, density), density * ECharts.canvasStretch(hCss, density))
+        // The bitmap HA's canvas draws into is whole pixels, stretched over the canvas' box snapped to the device's.
+        val w = ECharts.clientSize(boxWidthCss())
+        val h = ECharts.clientSize(hCss)
+        // The canvas' own edge: its bitmap, shown over its box snapped to whole device px.
+        canvas.clipRect(0f, 0f, floor(w * density + 0.5f + 1e-3f), floor(h * density + 0.5f + 1e-3f))
+        canvas.scale(density * ECharts.canvasStretch(w, density), density * ECharts.canvasStretch(h, density))
         for (item in s.order) when (item) {
             is ChartScene.Fill -> {
                 paint.style = Paint.Style.FILL

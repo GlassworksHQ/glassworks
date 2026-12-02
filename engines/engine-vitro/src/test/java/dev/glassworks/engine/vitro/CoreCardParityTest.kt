@@ -17,8 +17,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.cards.logbookPath
 import dev.glassworks.engine.vitro.data.EntityState
@@ -103,6 +106,149 @@ class CoreCardParityTest {
         // Disarmed has no color of its own: the card's `--state-inactive-color`.
         assertEquals(0xFF9E9E9E.toInt(), chip("disarmed"))
         assertEquals(0xFFBDBDBD.toInt(), AlarmPanelCardView.chipColor(ctx(dark = false), EntityState("alarm_control_panel.house", "unavailable", emptyMap())))
+    }
+
+    @Test
+    fun alarmButtonsAreHasFilledButtons() {
+        // hui-alarm-panel-card's ha-button `appearance="filled"`: brand (arm) and danger (disarm), the label in
+        // `--ha-color-on-<variant>-normal` on `--ha-color-fill-<variant>-normal-resting` (color/wa.globals.ts).
+        put("alarm_control_panel.house", "disarmed", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        fun label(dark: Boolean, text: String): TextView {
+            val card = show(AlarmPanelCardView(ctx(dark), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house"}"""))))
+            return all(card).filterIsInstance<TextView>().single { it.text.toString() == text }
+        }
+        fun fill(tv: TextView): Int = (tv.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        // Dark: primary 60 on primary 10; light: primary 40 on primary 90.
+        label(true, "Arm away").let { assertEquals(0xFF37C8FD.toInt(), it.currentTextColor); assertEquals(0xFF002E3E.toInt(), fill(it)) }
+        label(false, "Arm away").let { assertEquals(0xFF009AC7.toInt(), it.currentTextColor); assertEquals(0xFFDFF3FC.toInt(), fill(it)) }
+        put("alarm_control_panel.house", "armed_away", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        // Danger: red 60 on red 10 dark, red 40 on red 90 light.
+        label(true, "Disarm").let { assertEquals(0xFFF3676C.toInt(), it.currentTextColor); assertEquals(0xFF3E0913.toInt(), fill(it)) }
+        label(false, "Disarm").let { assertEquals(0xFFB30532.toInt(), it.currentTextColor); assertEquals(0xFFFFDEDC.toInt(), fill(it)) }
+    }
+
+    @Test
+    fun alarmKeypadDigitsSitUnderTheirKeysFill() {
+        // ha-control-button's fill is `.button::before`, positioned, so HA paints it over the digit: on the dark theme
+        // the 20% `--disabled-color` (#464646) takes `--primary-text-color` (225) to 194.
+        put("alarm_control_panel.house", "disarmed", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        val card = show(AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house"}"""))))
+        val key = all(card).filterIsInstance<TextView>().single { it.text.toString() == "1" }.parent as View
+        val bmp = android.graphics.Bitmap.createBitmap(key.width, key.height, android.graphics.Bitmap.Config.ARGB_8888)
+        key.draw(android.graphics.Canvas(bmp))
+        var brightest = 0
+        for (y in 0 until bmp.height) for (x in 0 until bmp.width) brightest = maxOf(brightest, android.graphics.Color.green(bmp.getPixel(x, y)))
+        assertEquals(194f, brightest.toFloat(), 3f)
+        // The clear key is disabled until a code is entered, then `.clear`'s red.
+        val clear = all(card).single { it.contentDescription?.toString() == dev.glassworks.engine.vitro.data.HaText.ui("ui.card.alarm_control_panel.clear_code") }
+        val x = all(clear).filterIsInstance<MdiIconView>().single()
+        assertFalse(clear.isEnabled)
+        assertEquals(ctx().theme.disabledTextColor, x.tintColor)
+        key.performClick()
+        assertTrue(clear.isEnabled)
+        assertEquals(0xFFF44336.toInt(), x.tintColor)
+    }
+
+    @Test
+    fun aNarrowAlarmPanelSpillsPastItsCardAsHas() {
+        // HA's ha-card doesn't clip. In a 150 px card the name shrinks to its longest word and wraps, the chip keeps its
+        // width and runs past the card's end, the buttons wrap onto lines of their own (`.actions` flex-wrap), and the
+        // 224 px keypad stays whole, centered past both edges.
+        put("alarm_control_panel.house", "disarmed", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        fun at(widthDp: Int): AlarmPanelCardView = show(
+            AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house", "name": "Reading Lamp"}"""))),
+            widthDp,
+        )
+        fun View.leftIn(root: View): Int {
+            var x = 0
+            var v: View = this
+            while (v !== root) { x += v.left; v = v.parent as View }
+            return x
+        }
+        val narrow = at(150)
+        assertTrue(narrow.contentSpills)
+        val texts = all(narrow).filterIsInstance<TextView>()
+        val title = texts.single { it.text.toString() == "Reading Lamp" }
+        assertEquals(2, title.layout.lineCount)
+        val chip = all(narrow).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+        assertTrue("the chip runs past the card", chip.leftIn(narrow) + chip.width > narrow.width)
+        assertEquals("right after the name", title.leftIn(narrow) + title.width, chip.leftIn(narrow))
+        val home = texts.single { it.text.toString() == "Arm home" }
+        val away = texts.single { it.text.toString() == "Arm away" }
+        assertTrue("one button per line", away.top > home.top)
+        for (b in listOf(home, away)) assertEquals("centered", narrow.width / 2f, b.leftIn(narrow) + b.width / 2f, 2f)
+        val keypad = texts.single { it.text.toString() == "1" }.parent.parent.parent as View
+        assertEquals(((3 * 56 + 2 * 16 + 2 * 12) * dp).roundToInt().toFloat(), keypad.width.toFloat(), 2f)
+        assertTrue("past the start", keypad.leftIn(narrow) < 0)
+        assertEquals("centered", narrow.width / 2f, keypad.leftIn(narrow) + keypad.width / 2f, 2f)
+
+        // With room, as before: one line for the name, the chip at the end, the buttons side by side.
+        val wide = at(324)
+        val wideTexts = all(wide).filterIsInstance<TextView>()
+        assertEquals(1, wideTexts.single { it.text.toString() == "Reading Lamp" }.layout.lineCount)
+        val wideChip = all(wide).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+        assertEquals((wide.width - (16 * dp).roundToInt() - wide.paddingRight).toFloat(), (wideChip.leftIn(wide) + wideChip.width).toFloat(), 2f)
+        assertEquals(wideTexts.single { it.text.toString() == "Arm home" }.top, wideTexts.single { it.text.toString() == "Arm away" }.top)
+    }
+
+    // ------------------------------------------------------------------ entity card
+
+    @Test
+    fun anUnavailableLightsIconOnTheEntityCardIsTheUnavailableColor() {
+        // hui-entity-card colors a light by default; `_computeColor` ends in `stateColorCss`, which gives an unavailable
+        // entity `--state-unavailable-color` (#6f6f6f dark), not the card's inactive `--state-icon-color`.
+        put("light.kitchen", "unavailable", "friendly_name" to "Kitchen Pendant")
+        put("light.hall", "off", "friendly_name" to "Hall")
+        fun icon(id: String): Int {
+            val card = show(EntityCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "$id"}"""))))
+            return all(card).filterIsInstance<MdiIconView>().single().tintColor
+        }
+        assertEquals(0xFF6F6F6F.toInt(), icon("light.kitchen"))
+        assertEquals(ctx().theme.stateIconColor, icon("light.hall"))
+    }
+
+    // ------------------------------------------------------------------ to-do list
+
+    @Test
+    fun aNarrowTodoListWrapsADueItemsSummaryAndDueLineAsHasRowsDo() {
+        // HA 2026.12's `.multiline .column { white-space: normal }`: a row with a due date (or a description) wraps its
+        // summary and its due line, and grows by each line; a plain row stays one line, cut at the card's edge.
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject().put("version", "2026.12.0") }, now = { NOW },
+        )
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores", "hide_create": true}""")))
+        show(todo)
+        todo.setItemsForTest(listOf(
+            TodoItem("1", "Replace the hallway bulb", false, due = "2030-01-15"),
+            TodoItem("2", "Wipe the oven door and the hob", false),
+        ))
+        fun layoutAt(css: Int) {
+            todo.measure(View.MeasureSpec.makeMeasureSpec((css * dp).roundToInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            todo.layout(0, 0, todo.measuredWidth, todo.measuredHeight)
+        }
+        val texts = all(todo).filterIsInstance<TextView>()
+        val summary = texts.single { it.text.toString() == "Replace the hallway bulb" }
+        val plain = texts.single { it.text.toString() == "Wipe the oven door and the hob" }
+        val column = summary.parent as ViewGroup
+        val due = (column.getChildAt(1) as ViewGroup).getChildAt(1) as TextView
+        val row = column.parent as View
+        layoutAt(498)
+        assertEquals(1, summary.layout.lineCount)
+        assertEquals(1, due.layout.lineCount)
+        assertEquals((40f + 22.4f + 19.2f) * dp, row.height.toFloat(), 1f)
+        val wideCard = todo.measuredHeight
+        val wideRow = row.height
+        layoutAt(150)
+        val lines = summary.layout.lineCount
+        assertTrue("the summary wraps: $lines line(s)", lines > 1)
+        assertEquals("nothing cut", 0, summary.layout.getEllipsisCount(lines - 1))
+        assertTrue("the due line wraps", due.layout.lineCount > 1)
+        assertEquals((40f + 22.4f * lines + 19.2f * due.layout.lineCount) * dp, row.height.toFloat(), 1f)
+        assertEquals("the card grows by the row", (wideCard + row.height - wideRow).toFloat(), todo.measuredHeight.toFloat(), 2f)
+        assertEquals(1, plain.layout.lineCount)
     }
 
     // ------------------------------------------------------------------ buttons row (#1051)

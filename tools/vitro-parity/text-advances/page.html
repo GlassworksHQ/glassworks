@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- The text advance probe's page (MIT), served by serve.py, which prepends STRINGS, SIZES, WEIGHTS and FAMILIES. It
+     measures each string as GeckoView lays it out and posts the numbers back to serve.py. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#fff;color:#000;-webkit-font-smoothing:antialiased} span{white-space:pre}</style>
+</head><body><div id="host"></div>
+<script>
+async function go() {
+  await document.fonts.ready;
+  const host = document.getElementById('host');
+  const out = { dpr: devicePixelRatio, ua: navigator.userAgent, rows: [] };
+  for (const fam of FAMILIES) for (const w of WEIGHTS) for (const sz of SIZES) for (const s of STRINGS) {
+    const sp = document.createElement('span');
+    sp.style.fontFamily = fam; sp.style.fontWeight = w; sp.style.fontSize = sz + 'px'; sp.textContent = s;
+    const d = document.createElement('div'); d.appendChild(sp); host.appendChild(d);
+    const t = sp.firstChild; const r = document.createRange(); r.selectNodeContents(t);
+    const width = r.getBoundingClientRect().width;
+    const prefix = [];
+    for (let i = 1; i <= s.length; i++) { r.setStart(t, 0); r.setEnd(t, i); prefix.push(r.getBoundingClientRect().width); }
+    const singles = [];
+    for (let i = 0; i < s.length; i++) { r.setStart(t, i); r.setEnd(t, i + 1); singles.push(r.getBoundingClientRect().width); }
+    const c = document.createElement('canvas').getContext('2d'); c.font = `${w} ${sz}px ${fam}`;
+    out.rows.push({ fam, w, sz, s, width, prefix, singles, canvas: c.measureText(s).width });
+    host.removeChild(d);
+  }
+  await fetch('/result', { method: 'POST', body: JSON.stringify(out) });
+  document.body.textContent = 'done';
+}
+go();
+</script></body></html>

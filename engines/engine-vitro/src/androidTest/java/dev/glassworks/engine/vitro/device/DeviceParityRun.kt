@@ -37,8 +37,9 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * The driver serves the plan on `control` (an instrumentation argument, reached through `adb reverse`): `GET /next`
  * hands out the next batch until `{done: true}`, `POST /begin` asks it to point the fake Home Assistant at the batch's
- * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, `POST /png` takes
- * each engine's screenshot (raw bytes) and `POST /result` its dump. A batch that crashes this process or times out is
+ * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, `POST /transition`
+ * has the fake push a transition screen's change once its cards drew their states before, `POST /png` takes each
+ * engine's screenshot (raw bytes) and `POST /result` its dump. A batch that crashes this process or times out is
  * the driver's to split and retry, so one card's crash fails that card alone.
  *
  * Without the `control` argument (a plain connectedAndroidTest run) the test is skipped.
@@ -182,35 +183,59 @@ class DeviceParityRun {
             var flagsSince = 0L
             var ready = false
             var loaded = false
+            // Where this side's budget starts: the screen's opening, or, on a transition screen, the change.
+            var since = t0
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
             // 15 s, and no slots only once the page has loaded. Not ready means the page never answered or never loaded.
-            while (SystemClock.elapsedRealtime() - t0 < timeoutMs) {
-                SystemClock.sleep(500)
-                last = dump(freeze = false) ?: continue
-                val n = last.optJSONArray("slots")?.length() ?: 0
-                val waited = SystemClock.elapsedRealtime() - t0
-                // Loaded: on the web, HA has drawn its view (the probe's `loaded`); in Vitro, the page said so.
-                loaded = if (engine == "web") last.optBoolean("loaded") else host.loaded
-                // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
-                // screen before, until the extension's settheme lands (null: HA isn't up yet, or an older probe).
-                if (engine == "web" && last.has("dark") && !last.isNull("dark") && last.optBoolean("dark") != dark) continue
-                // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
-                // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
-                // Nor while a card's card-mod styles haven't landed (cardModPending): until then the card stands in its
-                // plain look, a pinned one in the flow, and can hold still meanwhile.
-                // Nor while HA's number formatters disagree with its own locale (formatsPending): HA builds them again
-                // whenever its locale changes, and a page can still hold the ones for the locale before.
-                // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
-                val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending").map { last.optInt(it) }
-                if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
-                if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
-                // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
-                // history) has no flag to wait on.
-                if (engine == "web" && waited < WEB_SETTLE_MS) continue
-                if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) { ready = true; break }
-                // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
-                // for the driver to find the card that does it, rather than after the whole budget.
-                if (engine == "vitro" && !last.optBoolean("native", true) && waited > 8_000) break
+            fun awaitReady(expect: Int, otherSlots: Int?): Boolean {
+                lastFlags = null
+                while (SystemClock.elapsedRealtime() - since < timeoutMs) {
+                    SystemClock.sleep(500)
+                    val d = dump(freeze = false) ?: continue
+                    last = d
+                    val n = d.optJSONArray("slots")?.length() ?: 0
+                    val waited = SystemClock.elapsedRealtime() - since
+                    // Loaded: on the web, HA has drawn its view (the probe's `loaded`); in Vitro, the page said so.
+                    loaded = if (engine == "web") d.optBoolean("loaded") else host.loaded
+                    // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
+                    // screen before, until the extension's settheme lands (null: HA isn't up yet, or an older probe).
+                    if (engine == "web" && d.has("dark") && !d.isNull("dark") && d.optBoolean("dark") != dark) continue
+                    // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
+                    // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
+                    // Nor while a card's card-mod styles haven't landed (cardModPending): until then the card stands in its
+                    // plain look, a pinned one in the flow, and can hold still meanwhile.
+                    // Nor while HA's number formatters disagree with its own locale (formatsPending): HA builds them again
+                    // whenever its locale changes, and a page can still hold the ones for the locale before.
+                    // Nor while a media control card's measure isn't the card it draws (mediaPending): one measured while
+                    // its section was laid out draws every width "very narrow" until the extension attaches it again.
+                    // Nor while a masonry view's cards aren't in the columns their settled sizes give (masonryPending): a
+                    // card's size can depend on when HA asks (one past 500 ms counts as 1; a card in a container answers
+                    // without a state object on HA's first pass), and whether HA asks again is a race; the probe has HA lay
+                    // the view out again (lib/devicepage.mjs, masonrySettle).
+                    // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
+                    val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending").map { d.optInt(it) }
+                    if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
+                    if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
+                    // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
+                    // history) has no flag to wait on.
+                    if (engine == "web" && waited < WEB_SETTLE_MS) continue
+                    if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
+                    // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
+                    // for the driver to find the card that does it, rather than after the whole budget.
+                    if (engine == "vitro" && !d.optBoolean("native", true) && waited > 8_000) return false
+                }
+                return false
+            }
+            if (!batch.optBoolean("transition")) {
+                ready = awaitReady(expect, otherSlots)
+            } else if (awaitReady(batch.optInt("expectBefore", expect), otherSlots = null)) {
+                // A transition screen (tools/vitro-parity/README.md, Transitions): its cards drew the states before.
+                // Once they hold still, the fake HA pushes the change as HA's subscription does, and the page draws
+                // again: the capture below is of the cards after their change, as HA's own capture is.
+                SystemClock.sleep(TRANSITION_HOLD_MS)
+                http("POST", "$control/transition", ByteArray(0))
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(expect, otherSlots)
             }
             // Vitro's page is ready before its islands are: each island is a web page of its own that loads its card's
             // code and draws after Vitro has laid the card out, and a blank island is as stable as a drawn one, as is
@@ -251,7 +276,7 @@ class DeviceParityRun {
                 // goes to the unframed path below (its split then finds the card), instead of costing every round's wait.
                 var missed = 0
                 for (i in 0 until 16) {
-                    if (SystemClock.elapsedRealtime() - t0 > timeoutMs) break
+                    if (SystemClock.elapsedRealtime() - since > timeoutMs) break
                     val before = dump(freeze = true)
                     val drawn = fresh()
                     if (engine == "vitro") missed = if (drawn) 0 else missed + 1
@@ -556,6 +581,13 @@ class DeviceParityRun {
 
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L
+
+        /**
+         * How long a transition screen's states before hold after the cards are in, before the change: HA's page and
+         * Vitro both draw a state within a frame or two of it arriving, and the icons and fonts the first draw asked
+         * for are in by then, so what the change replaces was drawn.
+         */
+        const val TRANSITION_HOLD_MS = 2_000L
 
         /**
          * How long a screen waits for its islands to be in ([waitForIslands]): CI's took over 20 s to draw on a full
