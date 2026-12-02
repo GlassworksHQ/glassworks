@@ -461,6 +461,53 @@ class VitroPerfLeversTest {
         held.forEach { assertEquals("no layer on ${it.javaClass.simpleName} over the island", View.LAYER_TYPE_NONE, it.layerType) }
     }
 
+    // A history graph's title wider than a narrow card spills past it as the card lays out (CardHeaderRow): the card
+    // comes off its layer and gives its share of the budget back, and once the title fits again (a wider view) it clips
+    // and takes its layer as a card built at that width would.
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aCardWhoseTitleSpillsGivesItsLayerBackAndTakesItAgainOnceItFits() {
+        val store = EntityStore()
+        put(store, "sensor.attic", "21", "unit_of_measurement" to "°C")
+        val vv = vitroView(store, """{"views": []}""")
+        vv.cardLayers = VitroView.CardLayers.ALL
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "masonry", "cards": [
+            {"type": "history-graph", "title": "Temperatures", "entities": ["sensor.attic"]},
+            {"type": "history-graph", "title": "Attic", "entities": ["sensor.attic"]}]}]}""")), null)
+        fun lay(w: Int) {
+            vv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, w, 800)
+            idle()
+        }
+        lay(150)
+        val (graph, attic) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HistoryGraphCardView>()
+        fun held(card: View) = generateSequence(card) { it.parent as? View }.first { vv.cardLayerBudgetOf(it) != null }
+        val layered = held(graph)
+        val budget = vv.cardLayerBudgetOf(layered)!!
+        fun clips(card: dev.glassworks.engine.vitro.cards.HistoryGraphCardView): List<Boolean> {
+            val title = all(card).filterIsInstance<TextView>().first { it.text.toString() in setOf("Temperatures", "Attic") }
+            return generateSequence(title.parent as ViewGroup) { it.parent as? ViewGroup }.takeWhile { it !== card.parent }
+                .flatMap { sequenceOf(it.clipChildren, it.clipToPadding) }.toList()
+        }
+        assertTrue("the title spills past the 150 px card", graph.contentSpills)
+        assertEquals("off its layer", View.LAYER_TYPE_NONE, layered.layerType)
+        assertFalse("its share given back", budget.holds(layered))
+
+        lay(1280)
+        assertFalse("the title fits", graph.contentSpills)
+        assertFalse(VitroView.spillsPastCard(layered))
+        assertEquals("clipped again as a card that never spilled", clips(attic), clips(graph))
+        assertEquals(attic.clipToOutline, graph.clipToOutline)
+        assertEquals("on its layer again", View.LAYER_TYPE_HARDWARE, layered.layerType)
+        assertTrue(budget.holds(layered))
+
+        lay(150)
+        assertTrue(graph.contentSpills)
+        assertEquals(View.LAYER_TYPE_NONE, layered.layerType)
+        assertFalse(budget.holds(layered))
+    }
+
     @Test
     fun playsLiveVideoLooksInsideStacks() {
         fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
