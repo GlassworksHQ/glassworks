@@ -1,6 +1,6 @@
 {
  "_comment": "The device parity run's known differences: real Vitro bugs only, each check of each card at each width with the GitHub issue that tracks it. The run fails on a check that fails where this names no issue. Rewritten by tools/vitro-parity/device.sh --update-known (keeps every issue, drops what matches now); new differences get their issue from tools/vitro-parity/report_issues.py --write-device-known. Never drift: README.md, \"On the device\".",
- "view/d-masonry-home": {"ink": "#1413", "shape": "#1413"},
+ "view/d-masonry-home": {"shape": "#1413"},
  "view/d-mushroom-dense": {"shape": "#1293"},
  "view/d-sections-home": {"ink": "#1254", "region": "#1293", "shape": "#1293"},
  "view/r-tablet-home": {"ink": "#1254", "region": "#1293", "shape": "#1293"},

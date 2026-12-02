@@ -338,6 +338,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   instead of Android's own font, so it is as wide as Home Assistant's and the cards beside it line up. When a card next
   to a custom card runs onto it, Home Assistant's order is kept: the custom card's text, icons and buttons stay on top,
   and the card underneath shows through only where the custom card is see-through.
+- **A custom card in Vitro shows what runs past its right edge, as Home Assistant does.** Home Assistant doesn't cut a
+  card's content at the card's edge, so in a narrow column clock-weather-card's forecast temperatures show past it. In
+  Vitro they were cut off at the edge. The card now draws as far as Home Assistant shows it, up to the edge of the
+  screen, and a card that fits takes no more room than before.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
