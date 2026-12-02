@@ -888,6 +888,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val header = AlarmHeader(titleView, chip).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             clipChildren = false
+            // The chip runs past the header's 16 px of padding (`h1.card-header` has no overflow): drawn up to the card's
+            // edge and beyond, over the neighbouring card's margin, not cut at the padding's edge.
+            clipToPadding = false
         }
         chip.layoutParams = MarginLayoutParams(WRAP_CONTENT, ctx.px(32f))
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -2750,7 +2753,7 @@ internal fun logbookPath(entityIds: List<String>, nowMs: Long): String {
 }
 
 class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    private val list = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val list = LogbookList(ctx.context)
     private val ids: List<String> = config.entities().filter { it.isEntity }.map { it.entity }
         .ifEmpty { listOfNotNull(config.entity) }.distinct()
     private val hours = config.raw.optInt("hours_to_show", 24).coerceIn(1, 24 * 30)
@@ -2931,7 +2934,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             if (firstOfDay) {
                 // `.date`: 14 px / 500 on 22.4 px lines, 8 px margin and 8 px padding above: 38.4 px a line. It wraps
                 // (no `white-space` in ha-logbook-renderer.ts 247-252). The floating copy covers the first one.
-                list.addView(extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                list.addView(LogbookDate(ctx.context, DATE_LINE * ctx.dp * ctx.theme.fontScale).apply {
+                    textSize = 14f
+                    setTextColor(ctx.theme.primaryTextColor)
+                    cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
+                    includeFontPadding = false
                     setDate(this, dateHeader((e.whenSec * 1000).toLong(), now, tz))
                     setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -2944,10 +2951,13 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         updateFloating()
     }
 
-    /** A `.date` header's text on its 22.4 px lines (`--ha-line-height-normal`), wrapping as HA's does. */
+    /**
+     * A `.date` header's text on its 22.4 px lines (`--ha-line-height-normal`), wrapping as HA's does, its lines stacked
+     * unrounded as GeckoView does ([lineBox]'s `cumulative`).
+     */
     private fun setDate(tv: TextView, text: String) {
         tv.text = text
-        lineBox(ctx, tv, 14f, 1.6f)
+        lineBox(ctx, tv, 14f, 1.6f, cumulative = true)
     }
 
     /**
@@ -2971,7 +2981,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             category(e) == "automation" -> ThemeResolver.parseColor(ctx.theme.vars["light-blue-color"]) ?: 0xFF03A9F4.toInt()
             else -> ThemeResolver.parseColor(ctx.theme.vars["teal-color"]) ?: 0xFF009688.toInt()
         }
-        val row = LinearLayout(ctx.context).apply {
+        val row = LogbookRow(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             isClickable = true
@@ -2985,7 +2995,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // `.primary-text:first-letter { text-transform: capitalize }`: the value's first letter, whatever wrote it.
         val value = valueText(e, missing).replaceFirstChar { it.uppercaseChar() }
         if (inline) {
-            body.addView(inlineLine(e, value), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            val line = inlineLine(e, value, lastOfDay)
+            row.line = line as? FractionalHeight
+            body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // The value's lines and the trailing block that runs on past a narrow row aren't clipped at the row:
             // the card's scroller clips them, as HA's card does. That includes the row's own 16 px end padding, which
             // a ViewGroup clips to unless told not to: the time chip's last letters ("9:03:00 A") ran to the card's
@@ -3034,7 +3046,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * with HA's users ([HaLogbook.rowCause]): an automation or script run, else the person who made the change (their
      * `ha-user-badge`), else the context.
      */
-    private fun inlineLine(e: LogbookEntry, value: String): View {
+    private fun inlineLine(e: LogbookEntry, value: String, lastOfDay: Boolean): View {
         val primary = LogbookValueText(ctx.context).apply {
             textSize = 14f
             setTextColor(ctx.theme.primaryTextColor)
@@ -3045,7 +3057,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
         }
-        lineBox(ctx, primary, 14f, 1.6f)
+        lineBox(ctx, primary, 14f, 1.6f, cumulative = true)
         val badge = HaLogbook.rowCause(e, usersFeed.users) { id -> ctx.store[id] }?.let { c ->
             logbookCauseBadge(ctx, c, usersFeed.users, fallbackIcon = c.brandDomain?.let(::domainIcon))
         }
@@ -3058,7 +3070,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             fontFeatureSettings = "tnum"
         }
         val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) }
-        return LogbookInlineLine(ctx.context, ctx.dp, primary, badge, time, chevron)
+        // `.body { border-bottom: 1px }` but a day's last row: inside the track `grid-auto-rows` sizes, under the content.
+        val border = if (lastOfDay) 0 else ctx.px(1f).coerceAtLeast(1)
+        return LogbookInlineLine(ctx.context, ctx.dp, primary, badge, time, chevron, DATE_LINE * ctx.dp * ctx.theme.fontScale, border)
     }
 
     private fun entityName(e: LogbookEntry): String? =
@@ -3120,6 +3134,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     companion object {
         private const val MAX_ROWS = 200
         private const val REFRESH_MS = 60_000L
+
+        /** `--ha-line-height-normal` at the logbook's 14 px: the line of a day header and of a row's value, in CSS px. */
+        private const val DATE_LINE = 22.4f
         private val TRIGGER_DOMAINS = setOf("automation", "script")
 
         /** HA's `subscribeLogbook` request: its times as JavaScript's `toISOString()` writes them. */

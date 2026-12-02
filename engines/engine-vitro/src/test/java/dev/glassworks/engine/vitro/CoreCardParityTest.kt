@@ -172,6 +172,9 @@ class CoreCardParityTest {
         assertEquals(2, title.layout.lineCount)
         val chip = all(narrow).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
         assertTrue("the chip runs past the card", chip.leftIn(narrow) + chip.width > narrow.width)
+        // ... and isn't cut at the header's 16 px of padding on its way (`h1.card-header` has no overflow): drawn to the card's
+        // edge and past it, over the card next door's margin.
+        assertFalse("the header clips the chip at its padding", (chip.parent as android.view.ViewGroup).clipToPadding)
         assertEquals("right after the name", title.leftIn(narrow) + title.width, chip.leftIn(narrow))
         val home = texts.single { it.text.toString() == "Arm home" }
         val away = texts.single { it.text.toString() == "Arm away" }
