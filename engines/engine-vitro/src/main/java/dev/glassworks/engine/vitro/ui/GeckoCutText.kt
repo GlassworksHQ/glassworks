@@ -77,13 +77,39 @@ open class GeckoCutText(context: Context) : TextView(context) {
         val now = text?.toString()
         val changed = now != lastText
         lastText = now
-        if (changed && !measuring && !clip && oneLine()) requestLayout()
+        if (changed && !measuring && !clip && oneLine()) recut()
+    }
+
+    /** The specs of the last measure, so [recut] can measure again where the parent last did. */
+    private var lastWidthSpec = 0
+    private var lastHeightSpec = 0
+
+    /**
+     * Cuts a new text again in place. When TextView has asked for a layout pass itself (the text's size may change),
+     * that pass cuts it. Otherwise the view measures and lays itself out again at its last specs, and asks its parents
+     * for a pass only when its size changes: a requestLayout() would walk up the tree, and every card and stack around
+     * it would record its display list again for one changed state (HardwareRedrawTest).
+     */
+    private fun recut() {
+        if (isLayoutRequested || !isLaidOut) return
+        val w = width
+        val h = height
+        forceLayout()
+        measure(lastWidthSpec, lastHeightSpec)
+        if (measuredWidth != w || measuredHeight != h) {
+            requestLayout()
+            return
+        }
+        layout(left, top, right, bottom)
+        invalidate()
     }
 
     /** The text [onTextChanged] last saw, to tell a new one from the same again. */
     private var lastText: String? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        lastWidthSpec = widthMeasureSpec
+        lastHeightSpec = heightMeasureSpec
         measuring = true
         try {
             measureText(widthMeasureSpec, heightMeasureSpec)
