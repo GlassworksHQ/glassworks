@@ -875,16 +875,58 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * [contentSpills], once the card's content turns out wider than the card as it lays out: a history graph's title
-     * whose longest word is wider than a narrow card ([CardHeaderRow]). Takes the card off its hardware layer, which the
-     * view only otherwise reconsiders when the card's size changes, and its children off its padding box (the border's
-     * inset), which clipped the word's last letter at the card's edge on the device run.
+     * whose longest word is wider than a narrow card ([CardHeaderRow]), the view [from] that found it. Takes the card off
+     * its hardware layer and out of the view's layer budget ([VitroView.cardSpillChanged]), which otherwise reconsiders
+     * a card only when its size changes, and its children off its padding box (the border's inset), which clipped the
+     * word's last letter at the card's edge on the device run. [unspillContent] undoes it.
      */
-    internal fun spillContent() {
+    internal fun spillContent(from: View) {
+        val list = spillers ?: ArrayList<View>(1).also { spillers = it }
+        if (list.none { it === from }) list += from
         if (contentSpills) return
+        spilledAtLayout = true
+        clippedBeforeSpill = clipChildren
+        paddingClippedBeforeSpill = clipToPadding
         contentSpills = true
         // Nor at its padding box: the border inset, which a ViewGroup clips to whatever clipChildren says.
         clipToPadding = false
         if (layerType == LAYER_TYPE_HARDWARE) setLayerType(LAYER_TYPE_NONE, null)
+        layerHostSpillChanged()
+    }
+
+    /**
+     * [from]'s content fits the card again (the title on a wider card): once nothing in it spills, a card that
+     * [spillContent] made spill clips as it did before, and the view gives it a layer again where it would have one.
+     * A card built to spill ([contentSpills] set as it's built) stays as it is.
+     */
+    internal fun unspillContent(from: View) {
+        val list = spillers ?: return
+        if (!list.removeAll { it === from } || list.isNotEmpty() || !spilledAtLayout) return
+        spilledAtLayout = false
+        contentSpills = false
+        clipChildren = clippedBeforeSpill
+        clipToPadding = paddingClippedBeforeSpill
+        layerHostSpillChanged()
+    }
+
+    /** The views whose content spills past the card as it lays out ([spillContent]); null until one does. */
+    private var spillers: ArrayList<View>? = null
+
+    /** [spillContent] turned [contentSpills] on, and what it found the card's clips to be. */
+    private var spilledAtLayout = false
+    private var clippedBeforeSpill = true
+    private var paddingClippedBeforeSpill = true
+
+    /** Tells the view this card is in that it spills or doesn't any more, for the layer of the card it's part of. */
+    private fun layerHostSpillChanged() {
+        var p: ViewParent? = parent
+        while (p != null) {
+            if (p is VitroView) {
+                p.cardSpillChanged(this)
+                return
+            }
+            p = p.parent
+        }
     }
 
     init {

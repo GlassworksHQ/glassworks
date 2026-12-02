@@ -2584,13 +2584,16 @@ class VitroView(
     private fun cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext) {
         if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) || spillsPastCard(cardView)) return
         val budget = buildingLayers ?: CardLayerBudget(cardLayerBudgetBytes())
-        fun want(v: View, w: Int, h: Int): Int = when {
-            islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
-            // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
-            spillsPastCard(v) -> LAYER_TYPE_NONE
-            (cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h) -> LAYER_TYPE_HARDWARE
-            else -> LAYER_TYPE_NONE
-        }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
+        val want = { v: View, w: Int, h: Int ->
+            when {
+                islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
+                // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
+                spillsPastCard(v) -> LAYER_TYPE_NONE
+                (cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h) -> LAYER_TYPE_HARDWARE
+                else -> LAYER_TYPE_NONE
+            }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
+        }
+        layerChecks[cardView] = LayerCheck(budget, want)
         if (cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
         // Again when the card's size changes: a big card by its new size, and an island a card made later (an
         // auto-entities child, a conditional's) takes the card off its layer. A card whose size can't change (a fixed
@@ -2601,6 +2604,35 @@ class VitroView(
             if (v.layerType != want) v.setLayerType(want, null)
         }
     }
+
+    /**
+     * Each card [cacheCardAsLayer] looks after, with its budget and its layer rule: run again when content inside the
+     * card starts or stops spilling past it ([cardSpillChanged]), which no resize tells.
+     */
+    private val layerChecks = java.util.WeakHashMap<View, LayerCheck>()
+
+    private class LayerCheck(val budget: CardLayerBudget, val want: (View, Int, Int) -> Int)
+
+    /**
+     * A card surface inside one of the view's cards ([surface]) found its content spilling past it as it laid out, or
+     * fitting again ([CardSurface.spillContent], [CardSurface.unspillContent]): the card it's part of takes its layer
+     * again by its rule, off it (and its share of the budget given back) while it spills, on it again once it fits.
+     */
+    internal fun cardSpillChanged(surface: View) {
+        var v: View? = surface
+        while (v != null && v !== this) {
+            val check = layerChecks[v]
+            if (check != null) {
+                val want = check.want(v, v.width, v.height)
+                if (v.layerType != want) v.setLayerType(want, null)
+                return
+            }
+            v = v.parent as? View
+        }
+    }
+
+    /** The layer budget [card] counts against, if [cacheCardAsLayer] looks after it (tests). */
+    internal fun cardLayerBudgetOf(card: View): CardLayerBudget? = layerChecks[card]?.budget
 
     /** Which cards a view draws through their own hardware layer ([cacheCardAsLayer]). */
     internal enum class CardLayers {
@@ -2670,6 +2702,9 @@ class VitroView(
         fun release(card: View) {
             held.remove(card)
         }
+
+        /** Whether [card] holds a share now. */
+        fun holds(card: View): Boolean = held.containsKey(card)
 
         private fun inView(v: View): Boolean = generateSequence(v) { it.parent as? View }.any { p -> roots.any { it === p } }
     }

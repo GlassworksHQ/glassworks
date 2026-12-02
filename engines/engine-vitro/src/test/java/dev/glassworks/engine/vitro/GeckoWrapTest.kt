@@ -52,6 +52,14 @@ class GeckoWrapTest {
         assertEquals(listOf("one two three"), lines("one two three", 2000, nowrap = true))
     }
 
+    @Test
+    fun aForcedBreakThatEndsTheTextStartsNoLine() {
+        // CSS starts no line box after a `pre-line` break at the end of the block; one before it is still a line.
+        assertEquals(listOf("12"), lines("12\n", 100_000, preLine = true))
+        assertEquals(listOf("12", ""), lines("12\n\n", 100_000, preLine = true))
+        assertEquals(listOf(""), lines("\n", 100_000, preLine = true))
+    }
+
     /** The keep of [text]'s first line cut at [box], as the card shows it. */
     private fun cut(text: String, box: Long, marker: Int = 1200): String {
         val line = GeckoWrap.breakLines(text, advances(text), box, false, false).first()

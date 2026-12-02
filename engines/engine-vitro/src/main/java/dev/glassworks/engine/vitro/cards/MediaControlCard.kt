@@ -790,6 +790,18 @@ object ArtworkColors {
      * Chrome halves through mipmaps first, which reads every pixel. On the corpus's album cover the three biggest
      * swatches are near-tied (dark purple, mauve, orange): Chrome's average and Gecko's sample put a different one
      * first, so this has to be Gecko's to draw HA's dark purple behind gold where GeckoView's HA does.
+     *
+     * Where this matches HA: the picture here is what [VitroCardContext.decodeDownsampled] gives, so a cover up to 720 px
+     * on its long edge is read whole and every sample is HA's. A wider one is decoded sampled down by 2 or more first
+     * (the 720 px cap, which keeps a cover at about 2 MB), and Gecko's samples (the source pixel at 5x + 2) are then
+     * taken from that: Android's JPEG decoder scales in the DCT, close to an average of the pixels it drops, and its PNG
+     * decoder skips pixels. Measured on 1400 px covers (host, Robolectric's native Skia, 2026-12-02): 24 JPEG covers of
+     * flat areas with grain gave HA's two colors to within 2 levels a channel; a cover whose three biggest swatches are
+     * near-tied, or a PNG of one-pixel dither, can pick a neighboring swatch (the stripes test pins one). Reading HA's
+     * samples from the full-size picture costs more than the cap saves: a whole decode at sample 1 is 7.8 MB for a 1400 px
+     * cover (4x the sampled one), and decoding it in strips with `BitmapRegionDecoder` keeps about 2 MB but took 17 ms
+     * (JPEG) to 59 ms (PNG) on the host against 4 and 20 ms for the sampled decode, so several times that on the panel.
+     * Neither fits 2 MB and 20 ms, so the cap stays.
      */
     internal fun downscale(px: IntArray, w: Int, h: Int): Triple<IntArray, Int, Int> {
         val tw = max(1, (w * 0.2).toInt())

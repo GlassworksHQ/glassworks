@@ -213,6 +213,37 @@ class LogbookCardTest {
     }
 
     /**
+     * A row's unrounded height is its lines' at its width: a second measure at the same width keeps the heights the
+     * first one gave and measures the rows once; a new width measures them again, for its new heights, and once more
+     * at that width measures them once. A day header's height stays its padding and lines once it's given one.
+     */
+    @Test @Config(qualifiers = "hdpi")
+    fun aSecondMeasureAtTheSameWidthMeasuresTheRowsOnce() {
+        val rows = JSONArray().put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 72_000.0))
+        val c = card(rows)
+        show(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        val heights = kids.map { it.measuredHeight }
+        fun measureList(widthPx: Int) {
+            list.forceLayout()
+            list.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        }
+        val width = list.width
+        measureList(width)
+        assertEquals("once", 1, list.lastPasses)
+        assertEquals(heights, kids.map { it.measuredHeight })
+        // Wider: a value on fewer lines, so the heights change and the rows are measured for them.
+        measureList(width * 3)
+        assertEquals(2, list.lastPasses)
+        assertTrue(kids.map { it.measuredHeight }.sum() < heights.sum())
+        val wide = kids.map { it.measuredHeight }
+        measureList(width * 3)
+        assertEquals(1, list.lastPasses)
+        assertEquals(wide, kids.map { it.measuredHeight })
+    }
+
+    /**
      * The device run's w150 logbook (46863748797, `s-logbook-base` and nine more, shape SSIM 0.26): two days, rows of three,
      * two, three and two letter-lines. Gecko puts each row's cause badge (a 30 px box centered in `.body`'s content box) and
      * time chip (a 22 px line, its baseline snapped down) at the unrounded row top plus half the free space, then snaps

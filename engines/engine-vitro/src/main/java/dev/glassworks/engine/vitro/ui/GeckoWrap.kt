@@ -2,10 +2,13 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.text.Layout
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextDirectionHeuristics
+import android.text.TextUtils
 import android.text.style.AlignmentSpan
 import android.widget.TextView
 import kotlin.math.max
@@ -53,8 +56,10 @@ internal object GeckoWrap {
 
     /**
      * The lines of [text] in a [box] app units wide, as Gecko breaks them: at a space where the next word would pass the
-     * box, never inside a word. With [preLine] a "\n" starts a line too (`white-space: pre-line`); [nowrap] keeps each
-     * paragraph on one line (`white-space: nowrap`). Runs of spaces count as one (the collapsing of white space).
+     * box, never inside a word. With [preLine] a "\n" starts a line too (`white-space: pre-line`), except one that ends
+     * the text: a forced break at the end of a block starts no line after it ("12\n" is one line, "12\n\n" two);
+     * [nowrap] keeps each paragraph on one line (`white-space: nowrap`). Runs of spaces count as one (the collapsing of
+     * white space).
      */
     fun breakLines(text: CharSequence, adv: IntArray, box: Long, preLine: Boolean, nowrap: Boolean): List<Line> {
         val lines = ArrayList<Line>()
@@ -66,6 +71,7 @@ internal object GeckoWrap {
             wrapParagraph(text, adv, box, pos, paragraphEnd, nowrap, lines)
             if (paragraphEnd >= n) break
             pos = paragraphEnd + 1
+            if (pos >= n) break
         }
         return lines
     }
@@ -112,16 +118,17 @@ internal object GeckoWrap {
     }
 
     /** One line as it shows: its [text] (cut, with its "…" where there is one) and whether it's start-aligned. */
-    class Shown(val text: String, val startAligned: Boolean)
+    data class Shown(val text: String, val startAligned: Boolean)
 
     /**
      * The lines of [text] as GeckoView shows them in a [box] device px wide box drawn with [paint] at [density]:
      * wrapped at spaces, each line that overflows cut by its own `text-overflow: ellipsis`, and, with [clamp] lines
-     * (`-webkit-line-clamp`), the last of them ending in "…" when more text follows. A line that fits is centered or
-     * not as the block's `text-align` says (the caller's); a cut line, or one still wider than the box, starts at the
-     * box's start.
+     * (`-webkit-line-clamp`), the last of them ending in "…" when more text follows. A clamp of 0 or less is no clamp:
+     * CSS takes only a positive count, and drops any other as invalid. A line that fits is centered or not as the
+     * block's `text-align` says (the caller's); a cut line, or one still wider than the box, starts at the box's start.
      */
     fun show(source: CharSequence, paint: Paint, box: Float, density: Float, clamp: Int, preLine: Boolean, nowrap: Boolean): List<Shown> {
+        @Suppress("NAME_SHADOWING") val clamp = if (clamp <= 0) Int.MAX_VALUE else clamp
         val text = collapse(source, preLine)
         if (text.isEmpty()) return emptyList()
         val au = GeckoTextCut.appUnitsPerDevPx(density)
@@ -176,12 +183,17 @@ internal object GeckoWrap {
 /**
  * A TextView that shows its text as GeckoView wraps and cuts it ([GeckoWrap]): the lines are broken at spaces, each
  * overflowing line carries its own "…", and the line boxes (the spans the caller set over its whole text) apply to every
- * line. [getText] answers what the layout shows, so TalkBack gets the whole text through [setContentDescription].
+ * line. [getText] answers what the layout shows, so TalkBack gets the whole text through [setContentDescription],
+ * unless the caller has set a description of its own.
  *
- * Only a text with a width to wrap in changes: with no width offered (wrap_content, unbounded) it shows whole.
+ * Only a text with a width to wrap in changes: with no width offered (wrap_content, unbounded) it shows whole. A text
+ * whose lines all start at the box's start lays out on unbounded lines, as [GeckoCutText] does, so Android never wraps
+ * again a line Gecko says fits (its advances can add up to a hair more than the box) and draws a line Gecko clips as
+ * clipped. A centered line ([centerLines]) can't: TextView centers an unbounded line in its whole width and scrolls the
+ * first line into view, which moves every other line; those texts keep Android's bounded lines.
  */
 open class GeckoWrapText(context: Context) : TextView(context) {
-    /** How many lines the block keeps before its clamping "…" (`-webkit-line-clamp`); no clamp by default. */
+    /** How many lines the block keeps before its clamping "…" (`-webkit-line-clamp`); 0 or less is no clamp, as in CSS. */
     var clampLines: Int = Int.MAX_VALUE
         set(v) { if (field != v) { field = v; relayout() } }
 
@@ -210,10 +222,33 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         private set
 
     private var setting = false
-    private var shownKey: String? = null
+
+    /** Whether the fields below still say what the shown lines were made from; [show] makes them again otherwise. */
+    private var madeValid = false
+    private var madeBox = 0f
+    private var madeSize = 0f
+    private var madeTypeface: Typeface? = null
+    private var madeLetterSpacing = 0f
+    private var madeClamp = 0
+    private var madePreLine = false
+    private var madeNowrap = false
+    private var madeCenter = false
+    private var madeWhole: CharSequence? = null
+
+    /** The lines the view shows as its text, and whether they were centered; null while it shows [wholeText] as set. */
+    private var shownLines: List<GeckoWrap.Shown>? = null
+    private var shownCenter = false
+
+    /** The description the caller set, and the whole text this view describes itself with while its lines show less. */
+    private var callerDescription: CharSequence? = null
+    private var wrapDescription: CharSequence? = null
+
+    /** The horizontal scrolling the caller asked for, and what this view turned on for its unbounded lines. */
+    private var callerScrolling = false
+    private var wrapScrolling = false
 
     private fun relayout() {
-        shownKey = null
+        madeValid = false
         requestLayout()
     }
 
@@ -221,8 +256,19 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         if (!setting) {
             wholeText = text ?: ""
-            shownKey = null
+            madeValid = false
+            shownLines = null
         }
+    }
+
+    override fun setContentDescription(contentDescription: CharSequence?) {
+        callerDescription = contentDescription
+        super.setContentDescription(contentDescription ?: wrapDescription)
+    }
+
+    override fun setHorizontallyScrolling(whether: Boolean) {
+        callerScrolling = whether
+        super.setHorizontallyScrolling(whether || wrapScrolling)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -232,7 +278,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         if (gecko && !android && limit != null && wholeText.isNotEmpty()) {
             val box = (limit - compoundPaddingLeft - compoundPaddingRight).toFloat()
             show(box)
-        } else if ((!gecko || android) && shownKey != null) {
+        } else if ((!gecko || android) && shownLines != null) {
             restoreWhole()
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -250,20 +296,36 @@ open class GeckoWrapText(context: Context) : TextView(context) {
     }
 
     private fun show(box: Float) {
-        val key = "$box|${paint.textSize}|${paint.typeface}|${paint.letterSpacing}|$clampLines|$preLine|$nowrap|$centerLines|${System.identityHashCode(wholeText)}"
-        if (key == shownKey) return
-        shownKey = key
-        val lines = GeckoWrap.show(wholeText.toString(), paint, box, resources.displayMetrics.density, clampLines, preLine, nowrap)
+        val p = paint
+        if (madeValid && box == madeBox && p.textSize == madeSize && p.typeface === madeTypeface &&
+            p.letterSpacing == madeLetterSpacing && clampLines == madeClamp && preLine == madePreLine &&
+            nowrap == madeNowrap && centerLines == madeCenter && wholeText === madeWhole) return
+        madeValid = true
+        madeBox = box
+        madeSize = p.textSize
+        madeTypeface = p.typeface
+        madeLetterSpacing = p.letterSpacing
+        madeClamp = clampLines
+        madePreLine = preLine
+        madeNowrap = nowrap
+        madeCenter = centerLines
+        madeWhole = wholeText
+        val lines = GeckoWrap.show(wholeText, p, box, resources.displayMetrics.density, clampLines, preLine, nowrap)
+        // The same lines as shown (a new width they still fit the same way): the text, and its layout pass, stay.
+        if (lines == shownLines && centerLines == shownCenter) return
         val built = SpannableStringBuilder()
-        val starts = ArrayList<Int>()
+        val starts = ArrayList<Int>(lines.size)
         for ((i, line) in lines.withIndex()) {
             if (i > 0) built.append('\n')
             starts += built.length
             built.append(line.text)
         }
+        var centered = false
         for ((i, line) in lines.withIndex()) {
             val end = if (i + 1 < starts.size) starts[i + 1] else built.length
-            val alignment = if (centerLines && !line.startAligned) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
+            val center = centerLines && !line.startAligned
+            centered = centered || center
+            val alignment = if (center) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
             built.setSpan(AlignmentSpan.Standard(alignment), starts[i], end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         // The caller's line boxes and fonts, over every line.
@@ -275,23 +337,49 @@ open class GeckoWrapText(context: Context) : TextView(context) {
                 built.setSpan(GeckoMarkerRun(), end - 1, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
+        scrollLines(!centered && lines.isNotEmpty() && leftToRight(lines))
         setting = true
         try {
             super.setText(built, BufferType.SPANNABLE)
         } finally {
             setting = false
         }
-        contentDescription = if (built.toString() == wholeText.toString()) null else wholeText.toString()
+        shownLines = lines
+        shownCenter = centerLines
+        describe(if (TextUtils.equals(built, wholeText)) null else wholeText.toString())
+    }
+
+    /**
+     * Whether every line lays out left to right from the box's start: a right-to-left one starts at the box's end, which
+     * an unbounded line doesn't have.
+     */
+    private fun leftToRight(lines: List<GeckoWrap.Shown>): Boolean {
+        if (layoutDirection != LAYOUT_DIRECTION_LTR) return false
+        return lines.none { TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(it.text, 0, it.text.length) }
+    }
+
+    private fun scrollLines(on: Boolean) {
+        if (on == wrapScrolling) return
+        wrapScrolling = on
+        super.setHorizontallyScrolling(callerScrolling || on)
+    }
+
+    /** Describes the view with [whole] while its lines show less of it, unless the caller described it itself. */
+    private fun describe(whole: CharSequence?) {
+        wrapDescription = whole
+        if (callerDescription == null && !TextUtils.equals(contentDescription, whole)) super.setContentDescription(whole)
     }
 
     private fun restoreWhole() {
-        shownKey = null
+        madeValid = false
+        shownLines = null
+        scrollLines(false)
         setting = true
         try {
             super.setText(wholeText, BufferType.NORMAL)
         } finally {
             setting = false
         }
-        contentDescription = null
+        describe(null)
     }
 }

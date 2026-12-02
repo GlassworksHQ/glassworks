@@ -121,9 +121,10 @@ class HardwareRedrawTest {
 
     /**
      * Puts a [Counter] on every view in [card], settles a frame, then runs
-     * [update] and the next frame, and returns what recorded again.
+     * [update] and the next frame, and returns what recorded again. [beforeFrame] runs once the update's messages have,
+     * before the frame records.
      */
-    private fun measure(vv: VitroView, card: View, update: () -> Unit): Cost {
+    private fun measure(vv: VitroView, card: View, beforeFrame: () -> Unit = {}, update: () -> Unit): Cost {
         val counts = IdentityHashMap<View, Int>()
         val views = all(card)
         views.forEach { it.foreground = Counter(it, counts, it.foreground) }
@@ -132,7 +133,10 @@ class HardwareRedrawTest {
         counts.clear()
         update()
         val asked = java.util.Collections.newSetFromMap(IdentityHashMap<View, Boolean>())
-        hardwareFrame(vv) { views.filterTo(asked) { it.isInvalidated() } }
+        hardwareFrame(vv) {
+            beforeFrame()
+            views.filterTo(asked) { it.isInvalidated() }
+        }
         return Cost(card, views, asked, HashMap(counts).let { m -> IdentityHashMap<View, Int>().apply { putAll(m) } })
     }
 
@@ -243,6 +247,48 @@ class HardwareRedrawTest {
         assertTrue("the changed tile records itself again", tileA in update.recorded)
         assertFalse("the stack's guard keeps its list", guard in update.recorded)
         assertEquals(listOf<View>(tileA), update.guards)
+    }
+
+    /**
+     * A tile in a layout-card grid whose tracks take its CSS min-content: the grid measures it, and its lines, at an
+     * unspecified width for that ([TileCardView.minContentWidthPx]), and no layout need follow. A line's new text still
+     * cuts in place at the width it was last laid out at, with no layout pass up the tree, so only the tile records
+     * again, through more than one update.
+     */
+    @Test fun aChangeInATileInsideALayoutCardGridRecordsOnlyThatTile() {
+        fun light(id: String, state: String) = EntityState(id, state, mapOf("friendly_name" to if (id == "light.a") "Bedroom accent light" else "Reading lamp"))
+        store.putLocal(light("light.a", "off"))
+        store.putLocal(light("light.b", "off"))
+        val tiles = JSONArray()
+            .put(JSONObject().put("type", "tile").put("entity", "light.a"))
+            .put(JSONObject().put("type", "tile").put("entity", "light.b"))
+        val vv = dashboard(
+            JSONObject().put("type", "custom:layout-card").put("layout_type", "custom:grid-layout").put("cards", tiles)
+                .put("layout", JSONObject().put("grid-template-columns", "1fr 1fr")),
+        )
+        val tileA = all(vv).filterIsInstance<TileCardView>().first()
+        val lines = all(tileA).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>()
+        assertTrue("the tile's name and state cut as Gecko does", lines.size >= 2)
+        val laidOut = lines.associateWith { it.width }
+        val guard = generateSequence(tileA.parent as? View) { it.parent as? View }.filterIsInstance<ContainedCard>().first()
+        for ((i, state) in listOf("on", "off", "on").withIndex()) {
+            val update = measure(vv, guard, beforeFrame = {
+                assertEquals("update $i: the tile shows the new state", state.replaceFirstChar { it.uppercase() }, lines.last().text.toString())
+                assertFalse("update $i: the new state cuts in place, with no layout pass", tileA.isLayoutRequested)
+            }) {
+                // The grid's min-content measure, with no layout after it: a spec the views haven't cached, so they
+                // measure at it.
+                val unspecified = View.MeasureSpec.makeMeasureSpec(i + 1, View.MeasureSpec.UNSPECIFIED)
+                lines.forEach { it.measure(unspecified, unspecified) }
+                store.putLocal(light("light.a", state))
+            }
+            report("layout-card grid, tile light $state", update)
+            assertTrue("update $i: the changed tile records itself again", tileA in update.recorded)
+            assertFalse("update $i: the grid's guard keeps its list", guard in update.recorded)
+            assertEquals("update $i: only the tile's own list", listOf<View>(tileA), update.guards)
+            assertTrue(update.recorded.values.all { it == 1 })
+            lines.forEach { assertEquals("update $i: ${it.text} keeps its width", laidOut[it], it.width) }
+        }
     }
 
     /** A view that throws in its touch handling or its draw once armed. */
