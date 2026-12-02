@@ -21,14 +21,18 @@ import android.view.ViewGroup
  * column's tiles of `layout-card`, `s-layout-layout-grid-template-columns-1fr-1fr`,
  * `s-layout-layout-padding-4px-0px-4px-0px` and `x-layout-card-tile-plain-glass`). The walk below is
  * `ViewGroup.getChildVisibleRect`'s, level by level (a child's matrix and offset; the group's bounds when its own
- * parent clips children, as AOSP asks it; its padding when it clips to padding and has some), and it stops at [slot], the card, as
- * the web's does.
+ * parent clips children, as AOSP asks it; its padding when it clips to padding and has some; its `clipBounds` when it has
+ * them), and it stops at [slot], the card, as the web's does.
  *
  * A group that clips to its outline (`clipToOutline`, a card's rounded surface among them) cuts its children there too,
  * when it draws, which `getChildVisibleRect` doesn't know: Vitro's Markdown card at 150 px cut its nowrap table's
  * "21.4°" to "21." at its edge, as HA's does, while the dump read "21.4°" and "47%" past the card as shown (device run,
  * 2026-12-02, `w150/markdown-table`: ink 0.0%, SSIM 1.00, and four text failures). The outline's rect counts, the
  * corners' rounding doesn't.
+ *
+ * The `clipBounds` step was missing when this walk replaced `getGlobalVisibleRect` (which has it), and the Markdown card's
+ * side clip went with it: the same case read past the card's edge (PR #1419's device run 46917921912, #1173). Two lanes
+ * found the same case from the two sides; both clips count.
  */
 internal object SlotClip {
     /** [view]'s visible rect in screen px, or null when a clip below [slot] hides it all. [slot] is an ancestor of [view]. */
@@ -50,6 +54,11 @@ internal object SlotClip {
                 if (!r.intersect(group.paddingLeft.toFloat(), group.paddingTop.toFloat(), (group.width - group.paddingRight).toFloat(), (group.height - group.paddingBottom).toFloat())) return null
             }
             outlineRect(group)?.let { if (!r.intersect(it)) return null }
+            // AOSP's mClipBounds, in the group's own px: the clip a card sets on what it draws, the card's own included
+            // (MarkdownCardView.syncSideClip, HA's `overflow-y: auto` cutting a nowrap table at the card's sides).
+            group.clipBounds?.let { cb ->
+                if (!r.intersect(cb.left.toFloat(), cb.top.toFloat(), cb.right.toFloat(), cb.bottom.toFloat())) return null
+            }
             if (group === slot) break
             child = group
         }

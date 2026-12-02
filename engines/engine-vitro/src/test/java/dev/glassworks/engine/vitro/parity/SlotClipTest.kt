@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
+import android.graphics.Point
+import android.graphics.Rect
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -115,5 +117,50 @@ class SlotClipTest {
         assertEquals("cut at the card's 100 px", 0 to 100, SlotClip.visibleRect(text, card)!!.let { it.left to it.right })
         card.setLayerType(View.LAYER_TYPE_NONE, null)
         assertEquals("read whole without it", 0 to 200, SlotClip.visibleRect(text, card)!!.let { it.left to it.right })
+    }
+
+    @Test
+    fun aCardsOwnClipBoundsCutWhatItDraws() {
+        // The Markdown card's side clip (MarkdownCardView.syncSideClip): a card whose parent doesn't clip children, so its
+        // bounds aren't a clip, sets clipBounds to cut a nowrap table at its sides. The dump read past it before
+        // (w150/markdown-table: "21.4°" and "47%" where both screenshots show "21.").
+        val (_, card, text) = spill(windowClips = false, cardClips = false)
+        card.clipBounds = Rect(0, -1000, 100, 1050)
+        val r = SlotClip.visibleRect(text, card)!!
+        assertEquals("cut at the card's clipBounds", 0 to 100, r.left to r.right)
+        assertEquals("and not across: the bounds reach past the text's height", 0 to 20, r.top to r.bottom)
+    }
+
+    @Test
+    fun clipBoundsBelowTheCardCutToo() {
+        val (_, card, _) = spill(windowClips = false, cardClips = false)
+        val track = box(150, 20, clipChildren = false).apply { clipBounds = Rect(10, 0, 60, 20) }
+        val inner = TextView(context).apply { text = "Reading Lamp Reading"; layout(0, 0, 200, 20) }
+        (card as LinearLayout).addView(track, LinearLayout.LayoutParams(150, 20))
+        track.addView(inner, LinearLayout.LayoutParams(200, 20))
+        track.layout(0, 20, 150, 40)
+        inner.layout(0, 0, 200, 20)
+        val r = SlotClip.visibleRect(inner, card)!!
+        assertEquals("the track's clipBounds, in card px", 10 to 60, r.left to r.right)
+        track.clipBounds = Rect(300, 0, 400, 20)
+        assertNull("clipBounds that miss the text hide it", SlotClip.visibleRect(inner, card))
+    }
+
+    @Test
+    fun aospsOwnWalkHonorsClipBoundsAsThisOneDoes() {
+        // What this walk copies: ViewGroup.getChildVisibleRect (the framework's own code under Robolectric) applies a
+        // group's clipBounds. A root card 400 px wide, so its own bounds (a root clips to them) don't cut the text.
+        val card = box(400, 50, clipChildren = false)
+        val text = TextView(context).apply { text = "Reading Lamp Reading" }
+        card.addView(text, LinearLayout.LayoutParams(200, 20))
+        text.layout(0, 0, 200, 20)
+        val r = Rect(0, 0, 200, 20)
+        card.getChildVisibleRect(text, r, Point())
+        assertEquals("no clipBounds: the whole text", 0 to 200, r.left to r.right)
+        card.clipBounds = Rect(0, 0, 100, 50)
+        r.set(0, 0, 200, 20)
+        card.getChildVisibleRect(text, r, Point())
+        assertEquals("AOSP cuts the child at the card's clipBounds", 0 to 100, r.left to r.right)
+        assertEquals("as the dump's walk does", 0 to 100, SlotClip.visibleRect(text, card)!!.let { it.left to it.right })
     }
 }
