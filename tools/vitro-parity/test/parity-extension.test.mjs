@@ -103,29 +103,49 @@ test("the page asks the fake for the screen's instant once, synchronously, befor
   assert.match(injected[0], /vitro-parity\/held/);
 });
 
+// The page's reads of the clock are 1 ms apart (below), the boot's own among them: a read is the instant plus 0 to 999 ms.
+const inInstant = (v) => v >= AT && v <= AT + 999;
+
 test("with an instant the page's wall clock reads it: new Date(), Date.now() and Date()", () => {
   const { context } = boot({ held: AT });
-  assert.equal(inPage(context, 'Date.now()'), AT);
-  assert.equal(inPage(context, 'new Date().getTime()'), AT);
-  assert.equal(inPage(context, 'new Date().toISOString()'), '2026-11-12T15:08:20.250Z');
-  assert.equal(inPage(context, 'Date()'), new Date(AT).toString());
-  // HA's timerTimeRemaining: finishes_at minus new Date().getTime(), and so every draw of the timer reads the same.
-  const left = (finishes) => inPage(context, `Math.max((new Date(${JSON.stringify(finishes)}).getTime() - new Date().getTime()) / 1000, 0)`);
-  assert.equal(left('2026-11-12T15:21:00.000Z'), 760 - 0.25);
-  assert.equal(left('2026-11-12T15:21:00.000Z'), 760 - 0.25);
+  assert.ok(inInstant(inPage(context, 'Date.now()')));
+  assert.ok(inInstant(inPage(context, 'new Date().getTime()')));
+  assert.equal(inPage(context, 'new Date().toISOString()').slice(0, 20), '2026-11-12T15:08:20.');
+  assert.equal(inPage(context, 'new Date(Date()).getTime()'), Math.floor(AT / 1000) * 1000);
+  // HA's timerTimeRemaining: finishes_at minus new Date().getTime(); a timer shows whole seconds, and every draw reads
+  // the same ones.
+  const left = (finishes) => inPage(context, `Math.floor(Math.max((new Date(${JSON.stringify(finishes)}).getTime() - new Date().getTime()) / 1000, 0))`);
+  assert.equal(left('2026-11-12T15:21:00.000Z'), 759);
+  assert.equal(left('2026-11-12T15:21:00.000Z'), 759);
   // A playing media player's position: media_position plus the seconds since media_position_updated_at (HA's
-  // getCurrentProgress), the same on every draw.
-  const pos = () => inPage(context, `92 + (Date.now() - new Date('2026-11-12T15:07:20.250Z').getTime()) / 1000`);
+  // getCurrentProgress), shown in whole seconds, the same on every draw.
+  const pos = () => inPage(context, `Math.floor(92 + (Date.now() - new Date('2026-11-12T15:07:20.250Z').getTime()) / 1000)`);
   assert.equal(pos(), 152);
   assert.equal(pos(), 152);
 });
 
-test('the held clock moves with nothing: not with real time passing, not between draws', async () => {
-  const { context } = boot({ held: AT });
+test("the held clock moves with nothing real: not with real time passing, and never out of the instant's second", async () => {
+  // The run's instant is a whole second (device.mjs: the fake's `now` rounded), so 999 ms on is still its second.
+  const SEC = AT - 250;
+  const { context } = boot({ held: SEC });
   const a = inPage(context, 'Date.now()');
   await new Promise((r) => setTimeout(r, 30));
-  assert.equal(inPage(context, 'Date.now()'), a);
-  assert.equal(inPage(context, 'new Date().getSeconds() + ":" + new Date().getMinutes()'), inPage(context, 'new Date().getSeconds() + ":" + new Date().getMinutes()'));
+  // 30 ms of real time moved it by one read (1 ms), no more.
+  assert.equal(inPage(context, 'Date.now()'), a + 1);
+  // However often the page reads it, its second and minute stay the instant's: 5000 reads end 999 ms on.
+  assert.equal(inPage(context, 'let t = 0; for (let i = 0; i < 5000; i++) t = Date.now(); t'), SEC + 999);
+  assert.equal(inPage(context, 'new Date().getSeconds() + ":" + new Date().getMinutes()'), new Date(SEC).getSeconds() + ':' + new Date(SEC).getMinutes());
+});
+
+test('no two reads of the held clock are the same millisecond, until it is 999 ms on: a window start read twice differs', () => {
+  const { context } = boot({ held: AT });
+  // HA's history card requests from `now - 6 h`, then its chart's x-axis starts at `now - 6 h` again: the second is
+  // later, as on a live clock, so the step a chart draws at the first lies outside the second's plot.
+  const six = 6 * 3600 * 1000;
+  const request = inPage(context, `Date.now() - ${six}`);
+  const axis = inPage(context, `new Date(new Date().getTime() - ${six}).getTime()`);
+  assert.ok(axis > request, `${axis} > ${request}`);
+  assert.ok(inInstant(request + six) && inInstant(axis + six));
 });
 
 test('only the wall clock is held: dates with arguments, parse, UTC, subclasses and performance.now() are the real ones', () => {
@@ -138,7 +158,8 @@ test('only the wall clock is held: dates with arguments, parse, UTC, subclasses 
   assert.equal(inPage(context, 'new Date() instanceof Date && new Date(5) instanceof Date'), true);
   assert.equal(inPage(context, 'Date.name'), 'Date');
   // A library's own Date subclass keeps its prototype and reads the held instant too.
-  assert.equal(inPage(context, 'class D extends Date { tag() { return "d"; } }; const d = new D(); d.tag() + d.getTime()'), 'd' + AT);
+  const sub = inPage(context, 'class D extends Date { tag() { return "d"; } }; const d = new D(); d.tag() + d.getTime()');
+  assert.ok(sub.startsWith('d') && inInstant(Number(sub.slice(1))), sub);
   // The animation clock and the timers aren't touched: performance.now() is the stub page's own.
   assert.equal(inPage(context, 'performance.now()'), 0);
   assert.equal(inPage(context, 'typeof setInterval'), 'function');
@@ -155,8 +176,8 @@ test('with no instant for the screen, a bad one, or no fake to ask, the clock is
 test("an island page (Vitro's own server, no query) asks through its capability path and holds the same instant", () => {
   const { context, asked, injected } = boot({ held: AT, pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123' });
   assert.deepEqual(asked, [{ method: 'GET', url: '/0123456789abcdef0123456789abcdef/api/vitro-parity/held', sync: true }]);
-  assert.equal(runInContext('Date.now()', context), AT);
-  assert.equal(runInContext('new Date().getTime()', context), AT);
+  assert.ok(inInstant(runInContext('Date.now()', context)));
+  assert.ok(inInstant(runInContext('new Date().getTime()', context)));
   // And it holds its animations still before every frame, as the capture's probe does on HA's page.
   assert.ok(injected.some((src) => /iterations === Infinity/.test(src) && /requestAnimationFrame/.test(src)));
 });
