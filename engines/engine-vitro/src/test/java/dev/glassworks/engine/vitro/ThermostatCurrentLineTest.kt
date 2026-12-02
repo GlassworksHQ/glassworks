@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.GeckoDialBox
 import dev.glassworks.engine.vitro.cards.GeckoInfoColumn
 import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
+import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -73,6 +74,9 @@ class ThermostatCurrentLineTest {
         c.layout(0, 0, c.measuredWidth, c.measuredHeight)
         return c
     }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun render(v: View): Bitmap =
         Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
@@ -220,5 +224,28 @@ class ThermostatCurrentLineTest {
         assertEquals(31.5f to 31.5f, GeckoInfoColumn.shrink(33.6f, 33.6f, 31.5f, 50f))
         // Room enough: nothing moves.
         assertEquals(33.6f to 33.6f, GeckoInfoColumn.shrink(33.6f, 33.6f, 31.5f, 80f))
+    }
+
+    @Test
+    fun aHeatingDialWithNoRoomDrawsWithoutItsGlow() {
+        // GeckoDialBox gives a dial 0 px when its container is under half a CSS px tall (1 device px at 3x) or the card
+        // is narrower than the dial's 16 px of margin, while the dial's view can still have a px to draw in. The glow's
+        // RadialGradient of radius 0 threw from onDraw.
+        assertEquals(0f, GeckoDialBox.size((12 * dp).toInt(), (312 * dp).toInt(), fixed = true, dp = dp), 0f)
+        assertEquals(0f, GeckoDialBox.size((324 * dp).toInt(), 1, fixed = true, dp = 3f), 0f)
+        store.putLocal(
+            EntityState(
+                "climate.tiny", "heat",
+                mapOf("friendly_name" to "Tiny", "hvac_modes" to listOf("off", "heat"), "min_temp" to 7, "max_temp" to 35,
+                    "temperature" to 21, "current_temperature" to 19, "hvac_action" to "heating"),
+            ),
+        )
+        val c = ThermostatCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "thermostat", "entity": "climate.tiny"}""")))
+        c.measure(MeasureSpec.makeMeasureSpec((324 * dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((312 * dp).toInt(), MeasureSpec.EXACTLY))
+        c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        val dial = all(c).filterIsInstance<ThermostatDialView>().single()
+        dial.layout(dial.left, dial.top, dial.left + 40, dial.top + 1)
+        dial.setGeckoBox(0f, dial.left.toFloat(), dial.top.toFloat())
+        Bitmap.createBitmap(40, 1, Bitmap.Config.ARGB_8888).also { dial.draw(Canvas(it)) }
     }
 }

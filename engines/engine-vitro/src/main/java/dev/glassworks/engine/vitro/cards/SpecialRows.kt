@@ -144,7 +144,22 @@ internal object SpecialRows {
         private fun exactHeight(): Float? {
             val paint = strut?.paint
             if (!iconShown || paint == null) return null
-            return 16f * ctx.dp + haIconLinePx(paint, ctx.dp)
+            return 16f * ctx.dp + lineOf(parts(paint))
+        }
+
+        /** [haIconParts] for the strut's font as it was last read: the column reads it several times a pass. */
+        private var partsKey: Triple<android.graphics.Typeface?, Float, Float>? = null
+        private var partsCache: FloatArray? = null
+
+        /** How many times the row worked out [haIconParts] (tests): once for each font, size and density it met. */
+        internal var partsComputed = 0
+            private set
+
+        private fun parts(paint: android.graphics.Paint): FloatArray {
+            val key = Triple(paint.typeface, paint.textSize, ctx.dp)
+            partsCache?.let { if (key == partsKey) return it }
+            partsComputed++
+            return haIconParts(paint, ctx.dp).also { partsKey = key; partsCache = it }
         }
 
         /**
@@ -164,7 +179,7 @@ internal object SpecialRows {
                 val want = when {
                     c === icon -> {
                         val paint = strut?.paint ?: continue
-                        Math.round(exactTop + 8f * ctx.dp + haIconOffsetPx(paint, ctx.dp)) - top
+                        Math.round(exactTop + 8f * ctx.dp + offsetOf(parts(paint))) - top
                     }
                     c is TextView && c.background == null -> {
                         val fm = c.paint.fontMetrics
@@ -201,14 +216,17 @@ internal object SpecialRows {
      * above the baseline) and the icon's bottom (12.45 below), 36.25 px; in Inter, 36.58. Both are what the device run
      * measured (40.17 and 40.39 CSS px rows).
      */
-    internal fun haIconLinePx(paint: android.graphics.Paint, dp: Float): Float {
-        val (strutAbove, strutBelow, iconAbove, iconBelow) = haIconParts(paint, dp)
+    internal fun haIconLinePx(paint: android.graphics.Paint, dp: Float): Float = lineOf(haIconParts(paint, dp))
+
+    /** [haIconLinePx] from [haIconParts]' answer. */
+    private fun lineOf(parts: FloatArray): Float {
+        val (strutAbove, strutBelow, iconAbove, iconBelow) = parts
         return kotlin.math.max(strutAbove, iconAbove) + kotlin.math.max(strutBelow, iconBelow)
     }
 
-    /** How far below the top of `ha-icon`'s line box ([haIconLinePx]) the icon starts, px. */
-    private fun haIconOffsetPx(paint: android.graphics.Paint, dp: Float): Float {
-        val (strutAbove, _, iconAbove, _) = haIconParts(paint, dp)
+    /** How far below the top of `ha-icon`'s line box ([haIconLinePx]) the icon starts, px, from [haIconParts]' answer. */
+    private fun offsetOf(parts: FloatArray): Float {
+        val (strutAbove, _, iconAbove, _) = parts
         return kotlin.math.max(strutAbove, iconAbove) - iconAbove
     }
 

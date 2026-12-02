@@ -79,11 +79,16 @@ internal object SlotClip {
     /** The rect [group] clips its children to when it clips to its outline (its own px), or null when it doesn't. */
     fun outlineRect(group: View): RectF? {
         if (!group.clipToOutline) return null
+        // No provider: View.rebuildOutline sets no outline (RenderNode's `None`), which clips nothing.
+        val provider = group.outlineProvider ?: return null
         val o = Outline()
-        group.outlineProvider?.getOutline(group, o)
+        provider.getOutline(group, o)
+        // An empty outline (the provider set none, or a rect with no area) clips everything: hwui's
+        // RenderNode::nothingToDraw is true for a node that clips to an outline that is empty, so it draws nothing.
+        if (o.isEmpty) return RectF()
+        // A path outline Android can't clip to (no rect) clips nothing.
+        if (!o.canClip()) return null
         val rect = Rect()
-        // A path outline Android can't clip to (no rect) clips nothing; an empty one, everything (rect 0).
-        if (o.isEmpty || !o.canClip()) return null
         return if (o.getRect(rect)) RectF(rect) else RectF(0f, 0f, group.width.toFloat(), group.height.toFloat())
     }
 }

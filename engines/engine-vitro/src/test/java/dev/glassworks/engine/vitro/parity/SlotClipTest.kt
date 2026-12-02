@@ -109,6 +109,20 @@ class SlotClipTest {
     }
 
     @Test
+    fun anEmptyOutlineHidesEverythingANullProviderNothing() {
+        // hwui's RenderNode::nothingToDraw: a node that clips to its outline draws nothing when the outline is empty.
+        // With no provider View.rebuildOutline sets no outline at all, and nothing is clipped.
+        val (_, card, text) = spill(windowClips = false, cardClips = false)
+        card.clipToOutline = true
+        card.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setEmpty()
+        }
+        assertNull("an empty outline: nothing shows", SlotClip.visibleRect(text, card))
+        card.outlineProvider = null
+        assertEquals("no provider: the whole text", 0 to 200, SlotClip.visibleRect(text, card)!!.let { it.left to it.right })
+    }
+
+    @Test
     fun aCardOnAHardwareLayerCutsAtItsEdge() {
         // The layer is the card's size: what spills past the card isn't drawn, as Vitro's Markdown card shows its
         // spilling table at 150 px ("21." on both screens, device run 2026-12-02).

@@ -206,7 +206,8 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val ps = parts.style!!
         digitsPx = ps.fontSize
         digitsWeight = ps.fontWeight
-        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center", row.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+        // The relative mask keeps START and END as they are: the plain one made them LEFT and RIGHT.
+        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center", row.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
         hourView = MarkdownRenderer.cssLine(ctx.context, dp, "", hour.style!!)
         val colon = MarkdownRenderer.cssLine(ctx.context, dp, ":", hour.style!!)
         // The digits' line box as GeckoView lays it out: with a numeric `line-height` the column is laid out in fractions
@@ -341,7 +342,8 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         init {
             addView(text)
-            val xHeight = Math.round(GeckoMiddleIcon.ROBOTO_X_HEIGHT * text.textSize).toFloat()
+            // The date's own font's x-height (Inter's in the glass theme, not Roboto's), rounded as GeckoView rounds it.
+            val xHeight = Math.round(GeckoMiddleIcon.xHeight(text.paint)).toFloat()
             val blockAbove = xHeight / 2f + line.height / 2f
             val above = max(line.above, blockAbove)
             val below = max(line.height - line.above, line.height / 2f - xHeight / 2f)
@@ -826,11 +828,13 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val digits = getChildAt(0) ?: return
             val h = height
             // Where the container's `justify-content` puts the grid, unrounded, less where Android's whole px put it.
+            // START and END follow the container's direction, as its LinearLayout places the grid: in a right-to-left
+            // dashboard START is the right edge.
             val shift = (parent as? View)?.let { p ->
                 val inner = p.width - p.paddingLeft - p.paddingRight
-                p.paddingLeft + when (justify) {
+                p.paddingLeft + when (Gravity.getAbsoluteGravity(justify, p.layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK) {
                     Gravity.CENTER_HORIZONTAL -> (inner - geckoWidth) / 2f
-                    Gravity.END, Gravity.RIGHT -> inner - geckoWidth
+                    Gravity.RIGHT -> inner - geckoWidth
                     else -> 0f
                 } - left
             } ?: 0f
