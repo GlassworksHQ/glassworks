@@ -112,6 +112,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Cards that Vitro runs in their own browser view now lay out for the whole screen, as in Home Assistant.** With
+  Vitro on, a custom card that changes its layout for narrow screens used to see only its own width, so Bubble Card's
+  media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
+  the same buttons as Home Assistant. A Bubble Card name too long for its card also scrolls from the same place as in
+  Home Assistant, so it's cut at the same letter.
+- **Vitro text lines up with Home Assistant's in a few more places.** With Vitro on, a long weather condition in a
+  narrow card ("Partly cloudy") runs past the card's edge instead of being cut a pixel inside it. A cut name's "…" no
+  longer tucks under its last letter ("P…" in a glance card), a heading's badges fade out at their end
+  where they don't fit, the entity card cuts a long state ("Unknown") where Home Assistant does, and Markdown text at
+  15 px draws at that size.
 - **A new entity no longer redraws the whole Vitro view.** With Vitro on, when Home Assistant adds an entity a view
   names (one you just created, or one that comes back), the cards take it in place as Home Assistant's do, instead of
   the whole view being built again from scratch. A Mushroom chip whose entity is missing keeps its spacing in the row,
@@ -121,6 +131,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   instead of sitting off-center. A card whose entity is missing keeps its whole warning icon in a narrow grid cell
   instead of half of it. A logbook card that opened before Home Assistant had sent the panel its entities now draws
   its entries again once it has, so an entity Home Assistant doesn't have shows no colored dots, as in Home Assistant.
+- **Vitro no longer cuts a narrow alarm panel's keypad and state chip at the card's edge.** With Vitro on, the keypad
+  and the state chip of an alarm panel in a narrow column now show past the card's edges, as in Home Assistant,
+  instead of stopping at its border. A long state such as "Armed away" ends in "…" once the chip is as wide as the
+  card. A big clock in a narrow column isn't cut at the border either, and in a narrow entities card a running
+  script's "Cancel 2" button wraps onto two lines instead of running on in one.
 - **Vitro's layout-card grid sizes its columns as Home Assistant does.** With Vitro on, a column of a layout-card
   grid such as `1fr 1fr` is never narrower than the card in it needs, as in Home Assistant, so a card that runs in its
   own browser view, such as Mushroom's lock card, keeps its layout in a narrow column instead of being squeezed into
@@ -314,6 +329,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that
   wraps ends its second line with "…" right after that line's own words ("Guest…"), not after as many letters of the
   next word as fit.
+- **Vitro's alert cards and tiles in narrow spots look like Home Assistant's.** With Vitro on, an alert card's
+  status line is cut at the same letter as Home Assistant's, so "Unavailable · …" keeps its space before the dots. A
+  tile in a narrow grid column shows its icon and its warning badge running past the card's edge, as Home Assistant
+  does, instead of cutting them off.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

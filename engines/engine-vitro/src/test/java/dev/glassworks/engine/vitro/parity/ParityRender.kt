@@ -120,7 +120,7 @@ class VitroRender(
         val (vx, vy) = ParityViews.offsetIn(root, vt.view)
         var size = vt.paint.textSize / density
         (vt.text as? Spanned)?.let { sp ->
-            for (s in sp.getSpans(o, o + 1, AbsoluteSizeSpan::class.java)) size = if (s.dip) s.size.toFloat() else s.size / density
+            for (s in sp.getSpans(o, o + 1, AbsoluteSizeSpan::class.java)) size = if (s is dev.glassworks.engine.vitro.cards.MdSizeSpan) s.px / density else if (s.dip) s.size.toFloat() else s.size / density
             for (s in sp.getSpans(o, o + 1, RelativeSizeSpan::class.java)) size *= s.sizeChange
         }
         val layout = vt.layout ?: return Triple(vx / density.toDouble(), vy / density.toDouble(), size.toDouble())

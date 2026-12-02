@@ -354,7 +354,7 @@ class StateControlCardsTest {
         assertFalse((frame.parent as ViewGroup).clipToPadding)
         assertEquals(0, steppersShown(card))
         // `.title`: 30 px of padding each side, so "Hallway T…" fits where 52 px insets cut it to "Hall…".
-        val title = all(card).filterIsInstance<TextView>().single { it.text == "Hallway Thermostat" }
+        val title = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Hallway Thermostat" }
         val left = generateSequence<View>(title) { (it.parent as? View)?.takeIf { p -> p !== card } }.sumOf { it.left }
         assertEquals(30f, (left - card.paddingLeft) / d, 1.5f)
 

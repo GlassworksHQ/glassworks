@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
@@ -527,7 +528,7 @@ sealed class VisibilityCondition {
         nowSeconds: Int? = null,
         weekday: Int? = null,
     ): Boolean {
-        val now = if (nowSeconds == null || weekday == null) Calendar.getInstance() else null
+        val now = if (nowSeconds == null || weekday == null) Calendar.getInstance().apply { timeInMillis = VitroClock.now() } else null
         return evaluate3(
             lookup, widthDp, userId,
             nowSeconds ?: secondsOf(now!!),
@@ -732,13 +733,13 @@ sealed class VisibilityCondition {
             "thu" to Calendar.THURSDAY, "fri" to Calendar.FRIDAY, "sat" to Calendar.SATURDAY, "sun" to Calendar.SUNDAY,
         )
 
-        fun currentLocalSeconds(): Int = secondsOf(Calendar.getInstance())
+        fun currentLocalSeconds(): Int = secondsOf(Calendar.getInstance().apply { timeInMillis = VitroClock.now() })
 
         /**
          * Milliseconds from [nowMillis] (local time) until just after the next `after`/`before` bound of a `time`
          * condition in [conds] (nested ones too), or null when they have none: a check then sees the change on time.
          */
-        fun msUntilNextTimeBound(conds: List<VisibilityCondition>, nowMillis: Long = System.currentTimeMillis()): Long? {
+        fun msUntilNextTimeBound(conds: List<VisibilityCondition>, nowMillis: Long = VitroClock.now()): Long? {
             val bounds = ArrayList<Int>()
             fun walk(c: VisibilityCondition) {
                 when (c) {
@@ -760,7 +761,7 @@ sealed class VisibilityCondition {
             }
         }
 
-        fun currentLocalWeekday(): Int = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        fun currentLocalWeekday(): Int = Calendar.getInstance().apply { timeInMillis = VitroClock.now() }.get(Calendar.DAY_OF_WEEK)
 
         /**
          * A media query of `(min-width: Npx)` / `(max-width: Npx)` features joined with `and` (optionally after

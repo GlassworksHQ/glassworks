@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.KeyedText
@@ -287,7 +288,7 @@ private class SparklineCanvasView(
     secondaryColor: Int,
     private val labelColor: Int,
     /** The card's clock (VitroCardContext.now): the time axis runs up to it. */
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = VitroClock::now,
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val colors = intArrayOf(primaryColor, secondaryColor, EXTRA_COLORS[0], EXTRA_COLORS[1])
@@ -868,12 +869,29 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private val header = FrameLayout(ctx.context)
 
     /**
+     * [name] on `p.title`'s 32 px line (`--ha-line-height-expanded` on 16 px), under the row's 8 px of padding, with its
+     * baseline where GeckoView puts it: the face's ascent and descent rounded up and the leading split over them
+     * ([CssLineBoxSpan.geckoAbove]), so 8 + 23 + (48 - 29) / 2 = 40.5 px under the row's top at 1.5x, the 41 px nearest.
+     * A TextView centering its line puts the baseline at 40 (Android's own ascent, 22.3), a px above HA's
+     * (w324/thermostat, #1314).
+     */
+    private fun titleLine(name: String): CharSequence {
+        if (name.isEmpty()) return name
+        val fm = titleView.paint.fontMetrics
+        val above = 8f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, titleView.textSize, 32f * ctx.dp)
+        val row = 48f * ctx.dp
+        val text = android.text.SpannableString(name)
+        text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, row - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return text
+    }
+
+    /**
      * Shows [name] in the title row. HA's `p.title` with an empty name (`name: ""`) has no line box, only its 8 + 8 px
      * of padding, so the dial's container below takes the 32 px back.
      */
     private fun setTitle(name: String) {
         val renamed = titleView.text.toString() != name
-        titleView.text = name
+        titleView.text = titleLine(name)
         val rowPx = if (name.isEmpty()) ctx.px(16f) else ctx.px(48f)
         val lp = header.layoutParams as? LinearLayout.LayoutParams ?: return
         if (lp.height != rowPx) {
@@ -1221,6 +1239,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         setFadingEdgeLength(ctx.px(16f))
         addView(forecastRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
+    /**
+     * `.forecast { overflow-x: auto; overflow-y: hidden }` clips to its own box: a view the card's column lays out with
+     * `clipChildren` off (its `.temp span` hangs past the column) doesn't, so the scroller sits in a box that does.
+     */
+    private val forecastBox = FrameLayout(ctx.context).apply {
+        addView(forecastScroll, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
     private var forecastFromSocket = false
 
     /**
@@ -1358,7 +1383,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val showForecast = config.raw.optBoolean("show_forecast", true)
         if (showForecast) {
             // `.forecast` spans the card's width (its 16 px are its own padding), past the column's.
-            col.addView(forecastScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            col.addView(forecastBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = ctx.px(12f)
                 leftMargin = -ctx.px(16f)
                 rightMargin = -ctx.px(16f)
@@ -1631,7 +1656,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         lineBox(ctx, tempUnit, unit, 1.2f)
         tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
         // `.content + .forecast`: 16 px, 8 `very-very-narrow`, 12 `short` (its rule comes last).
-        (forecastScroll.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (!tall) 12f else if (stacked) 8f else 16f)
+        (forecastBox.layoutParams as? LinearLayout.LayoutParams)?.topMargin = ctx.px(if (!tall) 12f else if (stacked) 8f else 16f)
         if (lastDays.isNotEmpty()) renderForecast(lastDays, lastUnit, lastHourly)
     }
 

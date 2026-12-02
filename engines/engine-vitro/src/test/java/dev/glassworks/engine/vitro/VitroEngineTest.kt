@@ -1845,7 +1845,8 @@ class VitroEngineTest {
             // A socket that connects later (a reconnect) gets them right after its snapshot.
             val later = CopyOnWriteArrayList<JSONObject>()
             handler.onConnected { later += it }
-            assertEquals(listOf("theme", "auth", "conn", "snapshot", "registries"), later.map { it.getString("type") })
+            // The island's window size (`viewport`) comes right after auth, as every connect sends it.
+            assertEquals(listOf("theme", "auth", "viewport", "conn", "snapshot", "registries"), later.map { it.getString("type") })
 
             // Gone with the island.
             val parent = FrameLayout(activity)

@@ -5,11 +5,15 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.text.Layout
 import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
 import android.text.TextUtils
 import android.text.method.SingleLineTransformationMethod
 import android.text.method.TransformationMethod
+import android.text.style.MetricAffectingSpan
 import android.view.View
 import android.widget.TextView
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -73,16 +77,33 @@ open class GeckoCutText(context: Context) : TextView(context) {
      */
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
-        // The same text again (TextView says so for every setText) keeps its cut, and its layout pass.
-        val now = text?.toString()
-        val changed = now != lastText
-        lastText = now
-        if (changed && !measuring && !clip && oneLine()) recut()
+        // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
+        // their text on every render, so the same text is told apart char by char, with no copy of it.
+        if (TextUtils.equals(text, lastText)) return
+        lastText = text?.toString()
+        if (!measuring && !clip && oneLine()) recut()
     }
 
-    /** The specs of the last measure, so [recut] can measure again where the parent last did. */
+    /** The specs of the last measure, laid out or not. */
+    private var measuredWidthSpec = 0
+    private var measuredHeightSpec = 0
+
+    /**
+     * The specs of the measure the last layout pass used, so [recut] can measure again where the parent last laid the
+     * view out. A measure no layout follows (a grid asking a tile for its min-content at an unspecified width,
+     * [dev.glassworks.engine.vitro.cards.TileCardView.minContentWidthPx]) doesn't change them: a new text would cut at
+     * that width, find the size changed, and ask the whole tree for a pass.
+     */
     private var lastWidthSpec = 0
     private var lastHeightSpec = 0
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        // View.layout measures again, at the specs the parent last gave, before it lays out a view whose last measure
+        // came from its cache: the last onMeasure is always the one this layout uses.
+        lastWidthSpec = measuredWidthSpec
+        lastHeightSpec = measuredHeightSpec
+        super.onLayout(changed, left, top, right, bottom)
+    }
 
     /**
      * Cuts a new text again in place. When TextView has asked for a layout pass itself (the text's size may change),
@@ -108,8 +129,8 @@ open class GeckoCutText(context: Context) : TextView(context) {
     private var lastText: String? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        lastWidthSpec = widthMeasureSpec
-        lastHeightSpec = heightMeasureSpec
+        measuredWidthSpec = widthMeasureSpec
+        measuredHeightSpec = heightMeasureSpec
         measuring = true
         try {
             measureText(widthMeasureSpec, heightMeasureSpec)
@@ -144,7 +165,7 @@ open class GeckoCutText(context: Context) : TextView(context) {
         // A whole line well inside its box fits Gecko's too: its advances, each rounded to an app unit, can't add
         // up to more than a few hundredths of a px a character over Android's.
         if (android == GeckoTextCut.WHOLE && l.getLineWidth(0) + FIT_MARGIN_PER_CHAR * shown.length < box) return
-        if (GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density) == android) return
+        if (GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density) == android && !ellipsisKerns(shown, android)) return
         gecko = true
         measureCut(box, limit, widthMeasureSpec, heightMeasureSpec)
     }
@@ -227,6 +248,19 @@ open class GeckoCutText(context: Context) : TextView(context) {
         return l.getEllipsisStart(0)
     }
 
+    /**
+     * Whether Android's own "…" would kern against the last of the [keep] chars it keeps ("P…": Roboto pulls the dots
+     * under the P's arm). Android shapes the kept text and its ellipsis as one run, where Gecko lays the marker out as a
+     * run of its own and sets it after the last kept glyph at its plain advance ([Cut] does the same).
+     */
+    private fun ellipsisKerns(shown: CharSequence, keep: Int): Boolean {
+        if (keep <= 0 || keep >= shown.length) return false
+        val from = if (keep >= 2 && Character.isLowSurrogate(shown[keep - 1]) && Character.isHighSurrogate(shown[keep - 2])) keep - 2 else keep - 1
+        val last = shown.subSequence(from, keep).toString()
+        val ellipsis = GeckoTextCut.ELLIPSIS
+        return abs(paint.measureText(last + ellipsis) - paint.measureText(last) - paint.measureText(ellipsis)) > KERN_EPSILON
+    }
+
     /** Shows Gecko's cut for a [box] px wide content box: [Cut] over the view's own transformation. */
     private fun apply(box: Float?) {
         val current = transformationMethod
@@ -241,18 +275,36 @@ open class GeckoCutText(context: Context) : TextView(context) {
     private companion object {
         /** Px a character's app unit rounding (half of 1/40 px at 1.5) and Android's 1/256 px truncation can add. */
         const val FIT_MARGIN_PER_CHAR = 0.05f
+
+        /** Px a pair's kerning has to move the "…" to count (the paints are linear, so a pair without one measures to the float). */
+        const val KERN_EPSILON = 0.05f
     }
+
 
     /** The text cut after [keep] chars with "…" ([GeckoTextCut.keep]'s answer), over [inner]'s transformation. */
     private class Cut(val inner: TransformationMethod?, val keep: Int) : TransformationMethod {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
-            return SpannableStringBuilder(t, 0, keep).append(GeckoTextCut.ELLIPSIS)
+            // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
+            // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
+            return SpannableStringBuilder(t, 0, keep).append(GeckoTextCut.ELLIPSIS).apply {
+                setSpan(GeckoMarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
 
         override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
             inner?.onFocusChanged(view, sourceText, focused, direction, previouslyFocusedRect)
         }
     }
+}
+
+/**
+ * Changes nothing about the text; its edges end a shaping run, which keeps the glyphs on either side from kerning. Put on
+ * a cut text's "…", it's shaped as Gecko's marker is, a run of its own after the last kept glyph ([GeckoCutText],
+ * [GeckoWrapText]).
+ */
+internal class GeckoMarkerRun : MetricAffectingSpan() {
+    override fun updateMeasureState(textPaint: TextPaint) {}
+    override fun updateDrawState(textPaint: TextPaint) {}
 }

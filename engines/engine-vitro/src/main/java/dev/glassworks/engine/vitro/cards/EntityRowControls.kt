@@ -269,15 +269,28 @@ internal object EntityRowControls {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        private fun texts() = (0 until childCount).map { getChildAt(it) }.filterIsInstance<TextView>()
+        /** The visible buttons, filled again by each measure (no list of its own per measure). */
+        private val shown = ArrayList<TextView>(2)
 
+        /**
+         * A button's natural width is its one-line width, which a measure at an unspecified width answers whether it
+         * is wrapped or not (the line spacing and the line count change its height only): each button is then
+         * wrapped or unwrapped once, and a second measure with the same row sets nothing again, asking its parents for
+         * no layout.
+         */
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            for (b in texts()) unwrap(b)
-            val shown = texts().filter { it.visibility != View.GONE }
+            shown.clear()
+            for (i in 0 until childCount) {
+                val b = getChildAt(i) as? TextView ?: continue
+                if (b.visibility != View.GONE) shown += b else unwrap(b)
+            }
             for (b in shown) b.measure(unspecified, unspecified)
             val widths = flexWidths(shown, rowContentWidth())
-            shown.forEachIndexed { i, b -> if (widths[i] < b.measuredWidth) wrap(b, widths[i]) }
+            for (i in shown.indices) {
+                val b = shown[i]
+                if (widths[i] < b.measuredWidth) wrap(b, widths[i]) else unwrap(b)
+            }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
 
@@ -296,26 +309,36 @@ internal object EntityRowControls {
             return ceil(widest.toDouble()).toFloat()
         }
 
+        /** One line, cut with an ellipsis, 32 px tall: each property set only where it isn't already. */
         private fun unwrap(b: TextView) {
             if (b.maxLines == 1) return
             b.maxLines = 1
-            b.ellipsize = TextUtils.TruncateAt.END
-            b.setLineSpacing(0f, 1f)
-            b.setPadding(b.paddingLeft, 0, b.paddingRight, 0)
+            if (b.ellipsize != TextUtils.TruncateAt.END) b.ellipsize = TextUtils.TruncateAt.END
+            if (b.lineSpacingExtra != 0f || b.lineSpacingMultiplier != 1f) b.setLineSpacing(0f, 1f)
+            if (b.paddingTop != 0 || b.paddingBottom != 0) b.setPadding(b.paddingLeft, 0, b.paddingRight, 0)
             (b.layoutParams as MarginLayoutParams).apply { width = ViewGroup.LayoutParams.WRAP_CONTENT; height = ctx.px(32f) }
         }
 
-        /** Wraps [b]'s label in [width] px: lines of 14 px, centered in a box of 4 px above and below at least 32 px tall. */
+        /**
+         * Wraps [b]'s label in [width] px: lines of 14 px, centered in a box of 4 px above and below at least 32 px tall.
+         * Each property is set only where it isn't already, so a button that stays wrapped asks its parents for no layout.
+         */
         private fun wrap(b: TextView, width: Int) {
             val line = ctx.px(14f)
-            val natural = b.lineHeight
-            b.maxLines = Int.MAX_VALUE
-            b.ellipsize = null
-            b.setLineSpacing((line - natural).toFloat(), 1f)
+            // The font's own line height, as TextView's lineHeight answers with no line spacing (its extra is ours).
+            val natural = b.paint.getFontMetricsInt(null)
+            if (b.maxLines != Int.MAX_VALUE) b.maxLines = Int.MAX_VALUE
+            if (b.ellipsize != null) b.ellipsize = null
+            val extra = (line - natural).toFloat()
+            if (b.lineSpacingExtra != extra || b.lineSpacingMultiplier != 1f) b.setLineSpacing(extra, 1f)
             // CSS centers the glyphs in a line box shorter than the font's own height: half the difference higher.
-            b.setPadding(b.paddingLeft, 0, b.paddingRight, max(0, natural - line))
+            val bottom = max(0, natural - line)
+            if (b.paddingTop != 0 || b.paddingBottom != bottom) b.setPadding(b.paddingLeft, 0, b.paddingRight, bottom)
             val lp = b.layoutParams as MarginLayoutParams
             lp.width = width
+            // The line count is read from the button's layout, which a measure answered from the cache leaves as the last
+            // one made (the one-line measure above): one not made at this width is made again, in the button alone.
+            if (b.layout?.width != width - b.compoundPaddingLeft - b.compoundPaddingRight) b.forceLayout()
             b.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             lp.height = max(ctx.px(32f), b.lineCount * line + ctx.px(8f))
         }
@@ -886,9 +909,12 @@ internal object EntityRowControls {
      * open), so when the three don't fit it shrinks by its share of the overflow (`over × box / (30 % + box)`). It is as
      * wide as its field and unit make it ([naturalPx]) when they fit. `ha-input`'s field shrinks to nothing, so the
      * least is its 16 px sides and the unit ([unitPx]), or 45 px: the device run's `entities-number` at 150 px has the
-     * "°C" box 46.4 px wide and the "min" one 55.4, clipped at the row's end.
+     * "°C" box 46.4 px wide and the "min" one 55.4, clipped at the row's end. With no row width yet ([rowPx] 0 or less)
+     * it is its natural width.
      */
     internal fun numberBoxWidthPx(density: Float, rowPx: Int, naturalPx: Int, unitPx: Int): Int {
+        // No row width yet (not laid out): nothing to shrink against.
+        if (rowPx <= 0) return naturalPx
         val row = rowPx / density
         val box = naturalPx / density
         val basis = 0.3f * row

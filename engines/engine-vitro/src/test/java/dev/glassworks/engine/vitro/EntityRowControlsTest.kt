@@ -38,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowPopupMenu
 
 /**
@@ -537,6 +538,45 @@ class EntityRowControlsTest {
         val share = over / (0.3f * 300f * d + 200f * d)
         assertEquals(120f * d * (1 - share), both[0], 0.01f)
         assertEquals(80f * d * (1 - share), both[1], 0.01f)
+    }
+
+    /**
+     * The device run's `entities-buttons` at 150 px: "Cancel 2" wraps at its widest word. A second measure of the same
+     * row leaves every button as the first left it: no property set again, no layout asked for. A row that widens
+     * puts the button back on one line.
+     */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aWrappedButtonStaysWrappedThroughAnotherMeasureWithoutAskingForLayout() {
+        put("script.chime", "on", "mode" to "queued", "current" to 2, "max" to 10, "friendly_name" to "Chime")
+        val c = entities("\"script.chime\"")
+        layout(c, 150)
+        val cancel = button(c, "Cancel 2")
+        val run = button(c, "Run")
+        assertEquals("Cancel 2 wraps at its widest word", 2, cancel.lineCount)
+        val strip = cancel.parent as View
+        val props = { b: TextView -> listOf(b.maxLines, b.ellipsize, b.lineSpacingExtra, b.paddingBottom, b.layoutParams.width, b.layoutParams.height, b.lineCount) }
+        val before = listOf(props(cancel), props(run))
+        val row = strip.parent as View
+        assertFalse(row.isLayoutRequested)
+        strip.forceLayout()
+        strip.measure(View.MeasureSpec.makeMeasureSpec(strip.width, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertEquals("the same row, the same buttons", before, listOf(props(cancel), props(run)))
+        assertFalse("no button asks the row for a layout pass", row.isLayoutRequested)
+        strip.layout(strip.left, strip.top, strip.right, strip.bottom)
+        assertFalse("the wrapped button is laid out", cancel.isLayoutRequested)
+        assertFalse("and the one-line one", run.isLayoutRequested)
+        assertEquals(2, cancel.lineCount)
+        // Room for it: one line again, cut as a one-line button is.
+        layout(c, 500)
+        assertEquals(1, cancel.lineCount)
+        assertEquals(1, cancel.maxLines)
+        assertEquals(android.text.TextUtils.TruncateAt.END, cancel.ellipsize)
+        assertEquals(0, cancel.paddingBottom)
+    }
+
+    @Test fun aNumberBoxWithNoRowWidthYetKeepsItsNaturalWidth() {
+        assertEquals(135, EntityRowControls.numberBoxWidthPx(1.5f, 0, 135, 21))
+        assertEquals(135, EntityRowControls.numberBoxWidthPx(1.5f, -1, 135, 21))
     }
 
     @Test fun aRowShowsItsSecondaryLine() {

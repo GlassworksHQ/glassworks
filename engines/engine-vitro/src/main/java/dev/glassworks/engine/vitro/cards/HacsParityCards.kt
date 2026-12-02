@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Space
 import android.widget.TextView
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
@@ -2186,7 +2187,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 }
 
 /** How far through its track a media player is (0..1), advanced live while playing; null without duration. */
-internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = System.currentTimeMillis()): Float? {
+internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = VitroClock.now()): Float? {
     if (s == null || s.state == "off" || s.isUnavailable) return null
     val attrs = s.attributes
     val duration = (attrs["media_duration"] as? Number)?.toDouble() ?: return null

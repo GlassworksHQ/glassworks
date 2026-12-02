@@ -244,6 +244,9 @@ async function main() {
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
+  // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
+  // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
+  const heldNow = (b) => (b && !b.live_clock ? nowEpoch * 1000 : null);
   const fakePort = new URL(fake.origin).port;
 
   // toybox's date (Android 10) sets MMDDhhmmCCYY.ss; -u reads it as UTC. Checked, because a date it can't parse
@@ -295,7 +298,7 @@ async function main() {
       const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       // A transition screen's parts push the changes of their own cases only.
       const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
-      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}) };
+      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}) };
     });
     for (const p of parts) views.set(p.id, p);
     await postHome();
@@ -399,6 +402,9 @@ async function main() {
           expect: c0.view_config ? -1 : expect, timeoutMs,
           // The screen's profile language, which GeckoView's page starts in (lib/batches.mjs profileLanguage).
           lang: profileLanguage(views.get(current.id)?.fixture, home),
+          // The instant both sides' clocks are held at on this screen (epoch ms), or 0 (heldNow): Vitro's VitroClock, set
+          // by DeviceParityRun; the pages' Date from the fake (POST /begin).
+          now: heldNow(current) || 0,
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
         });
@@ -409,6 +415,10 @@ async function main() {
         islandStates = new Map();
         const batch = views.get(b.batch);
         await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
+        // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
+        // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
+        // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).
+        await fake.post('/vitro-parity/held', { now: heldNow(batch) });
         // The clock every card reads (relative times, the clock card): the fake's instant, set again before each
         // engine draws so a long batch doesn't drift a minute.
         await setClock(nowEpoch);
@@ -510,6 +520,8 @@ async function main() {
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
             id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
           }, null, 1));
+          // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
+          if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
           current = null;

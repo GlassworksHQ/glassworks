@@ -12,6 +12,9 @@
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 //   - has card-mod style a card made before card-mod arrived (below);
 //   - has a media control card that kept a measure from before its section was laid out measure again (below);
+//   - holds HA's page's wall clock (`Date`) at the instant the fake names for the screen, before any of the page's own
+//     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
+//   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -21,6 +24,44 @@
 (() => {
   // The fake Home Assistant only (the manifest's pattern can't name an address and leave the port open).
   if (window.top !== window || location.hostname !== "127.0.0.1") return;
+  // The screen's clock, first: HA's page reads `Date` as it starts (holdClock, below). Not in a Vitro island's page:
+  // Vitro writes the same instant into it (WebIslandCardView.heldClockScript, from VitroClock), with no request. The
+  // synchronous one held every island page of a screen at its first line behind the card scripts it had already asked
+  // the island server for (about 100 on CI's `b120`), for seconds.
+  if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
+  // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
+  // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
+  // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
+  // Bubble Card's marquee in an island was caught at another point of its loop in every screenshot, and the card was
+  // never judged. Canceled, an animation leaves its element as it stands without it, whenever that happens.
+  //
+  // Every 100 ms on a timer, never on animation frames: a frame loop that walked the page's tree and its shadow roots
+  // kept every island page painting every frame, and on CI's software-drawn emulator a screen of twelve islands then
+  // drew them seconds after their pages were done (PR #1419: all pages done at 3000 ms, all drawn at 8328 ms). Two wide
+  // Mushroom lock islands were captured with their icons in the page but not yet on screen, still on two screenshots
+  // in a row. A timer asks for no frame, so a page with nothing moving paints nothing. The walk through the shadow
+  // roots stays: a few hundred elements, ten times a second, where it ran on every frame.
+  if (location.pathname.includes("/__vitro/island/")) {
+    inject(`(() => {
+      const freeze = () => {
+        const roots = [document];
+        for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+        const seen = new Set();
+        for (const root of roots) {
+          for (const a of root.getAnimations ? root.getAnimations() : []) {
+            if (seen.has(a)) continue;
+            seen.add(a);
+            try {
+              const t = a.effect && a.effect.getComputedTiming();
+              if (t && t.iterations === Infinity) a.cancel(); else a.finish();
+            } catch (e) { /* not ours to stop */ }
+          }
+        }
+      };
+      freeze();
+      setInterval(freeze, 100);
+    })();`);
+  }
   const params = new URLSearchParams(location.search);
   // HA's sign-in and router may drop the query: the values live on in this tab's session storage.
   const keep = (k) => {
@@ -199,6 +240,61 @@
   })();`;
   inject(boot);
 
+  /**
+   * The page's wall clock held at the instant the fake Home Assistant names for this screen (`GET /api/vitro-parity/held`,
+   * which device.mjs sets as each engine's screen begins), before HA's code runs. HA reads the time as `new Date()` and
+   * `Date.now()`: a timer's time left (`timerTimeRemaining`: `finishes_at` minus now), the clock card's digits and date,
+   * "5 minutes ago", a graph's time axis and a playing media player's position (`media_position` plus the time since
+   * `media_position_updated_at`, read every second). All of them then print the same text on every draw, so a card that
+   * shows a running clock holds still between two captures. Vitro's own cards read the same instant from VitroClock
+   * (DeviceParityRun sets it from the screen's `now`).
+   *
+   * One request, synchronous, so the clock is held before the page's first script: HA's page asks the fake on its own
+   * origin. No answer, or none for the screen: the clock is the emulator's own (device.mjs pins it to the same instant
+   * every 20 s). Vitro's island pages never ask: Vitro writes the instant into them (WebIslandCardView.heldClockScript,
+   * the same clock). Asked through the island server, the request reached it only after the card scripts every island
+   * page of the screen had preloaded from it, and each island page stood at its first line until it came back: 2.4 s on CI's `b120`, up to 10 s on a 12-island screen.
+   *
+   * Held, but never two reads at one millisecond: each read of the clock is 1 ms after the one before it, up to 999 ms
+   * past the instant (a page reads it a few hundred times in all), so the second, the minute and every text printed
+   * from them stay the instant's. A chart that asks for its history from "now - 6 h" and then sets its x-axis to start
+   * at "now - 6 h" asks twice: on a live clock the request is a few ms before the axis, and the line's step up from the
+   * point HA's chart puts before the window falls just outside the plot, where it is clipped. On a clock that stood
+   * still both were the same millisecond, and that step stood on the plot's left edge, a vertical stub that is HA's
+   * only because the clock never moved (`s-history-graph-hours_to_show-6` at 672 px, CI run 46917921912).
+   *
+   * Only the wall clock is held: `new Date(x)` with an argument, `Date.parse`, `Date.UTC`, `performance.now()`, timers,
+   * `requestAnimationFrame` and every CSS animation still run, so the page keeps settling and redraws on its own timers
+   * (to the same text). `Intl` formatters called without a date read the engine's own clock (HA always hands them one).
+   */
+  function holdClock() {
+    return `(() => {
+    let at = 0;
+    try {
+      const x = new XMLHttpRequest();
+      x.open('GET', '/api/vitro-parity/held', false);
+      x.send();
+      if (x.status === 200) at = Number(JSON.parse(x.responseText).now) || 0;
+    } catch (e) { /* not the run's fake */ }
+    if (!(at > 0)) return;
+    const RealDate = Date;
+    // The instant, and then each later read 1 ms on from the one before, to 999 ms: the second never changes.
+    let reads = 0;
+    const read = () => at + (reads < 999 ? reads++ : 999);
+    // Date() without new returns a string of the time now, as the real one does.
+    function HeldDate(...args) {
+      if (!new.target) return new RealDate(read()).toString();
+      return Reflect.construct(RealDate, args.length ? args : [read()], new.target);
+    }
+    HeldDate.prototype = RealDate.prototype;
+    HeldDate.now = read;
+    HeldDate.parse = RealDate.parse;
+    HeldDate.UTC = RealDate.UTC;
+    Object.defineProperty(HeldDate, 'name', { value: 'Date' });
+    globalThis.Date = HeldDate;
+  })();`;
+  }
+
   /** Runs [src] in the page's own world, where its elements' properties (Lit's, the island's) are readable. */
   function inject(src) {
     const s = document.createElement("script");
@@ -235,8 +331,22 @@
         return !(svg && svg.path);
       }).length;
       const s = window.__vitroIsland;
+      // What each icon looks like now (the first 8): whether it has a path, and what the page draws it with. An island
+      // that passed every wait with its icons missing (x-sections-island-plain-light at 498 px, runs 46908809976 and
+      // 46917921912: the circle and the button drawn, their icons not) says here whether they have a path, a fill that
+      // is the background's, no box or no opacity. device.mjs keeps the last report of each page in the screen's islands.json.
+      const icons = all.filter((e) => e.localName === 'ha-svg-icon').slice(0, 8).map((e) => {
+        const cs = getComputedStyle(e);
+        const r = e.getBoundingClientRect();
+        const host = e.getRootNode() && e.getRootNode().host;
+        const p = e.shadowRoot && e.shadowRoot.querySelector('path');
+        const pcs = p ? getComputedStyle(p) : null;
+        return { icon: String((host && host.getAttribute && host.getAttribute('icon')) || ''), path: !!e.path, w: Math.round(r.width), h: Math.round(r.height),
+          display: cs.display, visibility: cs.visibility, opacity: cs.opacity, color: cs.color, fill: cs.fill, pathFill: pcs ? pcs.fill : null, pathOpacity: pcs ? pcs.opacity : null };
+      });
       return {
         card: !!s, settled: !!(s && s.settled), error: !!(s && s.error), waiting: !!(s && s.waiting),
+        icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
         updating: all.filter((e) => e.isUpdatePending === true).length,
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,

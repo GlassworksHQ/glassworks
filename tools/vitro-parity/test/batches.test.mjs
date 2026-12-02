@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -226,4 +226,41 @@ test("a screen's profile language: the fixture's user data, else the home's, els
   const c = { id: 'locale-de-x', card: { type: 'tile', entity: 'sensor.t' }, fixture: { states: { 'sensor.t': { state: '21' } }, user_data: de } };
   const [b] = planBatches([c], { heightOf: () => 100, budget: 2400 });
   assert.equal(profileLanguage(b.fixture, {}), 'de');
+});
+
+const timer = (id, state, extra = {}) => ({
+  id, card: { type: 'tile', entity: 'timer.laundry' },
+  fixture: { states: { 'timer.laundry': { state, attributes: { friendly_name: 'Laundry', remaining: '0:12:34' } } } },
+  ...extra,
+});
+
+test("every case's clock stands still, unless it says so", () => {
+  assert.equal(holdsClock({ id: 'clock', card: { type: 'clock', show_seconds: true } }), true);
+  assert.equal(holdsClock(timer('tile-timer', 'active')), true);
+  // Not only the cards that show the time: a playing media player's position reads the clock too, and so does a view.
+  assert.equal(holdsClock({ id: 'media', card: { type: 'media-control', entity: 'media_player.x' } }), true);
+  assert.equal(holdsClock({ id: 'a-view', view_config: { type: 'sections', sections: [] } }), true);
+  assert.equal(holdsClock(light('a', 'on')), true);
+  assert.equal(holdsClock(light('a', 'on', { freeze_clock: true })), true);
+  assert.equal(holdsClock(light('a', 'on', { freeze_clock: false })), false);
+});
+
+test("a case on the running clock gets a screen of its own kind, and only that screen says so", () => {
+  const live = light('b', 'on', { freeze_clock: false });
+  const b = planBatches([light('a', 'on'), { id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }, timer('tile-timer', 'active'), sensor('s'), live], { heightOf: () => 100, budget: 2400 });
+  assert.equal(b.length, 2);
+  const running = b.find((x) => x.live_clock);
+  const held = b.find((x) => !x.live_clock);
+  assert.deepEqual(running.cases, ['b']);
+  assert.deepEqual(held.cases.sort(), ['a', 'clock', 's', 'tile-timer']);
+  assert.equal('live_clock' in held, false);
+  assert.notEqual(batchKey(live), batchKey(light('a', 'on')));
+  // A clock and a light share a screen now: both are held.
+  assert.equal(batchKey({ id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }), batchKey(light('a', 'on')));
+});
+
+test("no corpus case keeps the running clock (one that does needs a reason in its title)", () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  const live = readdirSync(dir).filter((f) => f.endsWith('.json')).filter((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')).freeze_clock === false);
+  assert.deepEqual(live, []);
 });

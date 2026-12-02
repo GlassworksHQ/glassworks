@@ -11,10 +11,14 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -48,6 +52,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
@@ -74,6 +79,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -129,17 +135,6 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
     view.foreground = HaRipple(cornerRadiusPx, isDark)
 }
 
-/**
- * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card, and More Info's
- * [HaControlSelectMenu] and select row): a row whose fill is `.select-anchor:before`,
- * `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned pseudo-element, and the
- * value isn't positioned, so HA paints the fill over it, not under: the value reads dimmer than its
- * `--primary-text-color` (225 to 194 on HA's dark theme). The icon and the arrow are `ha-svg-icon`s (an `ha-icon`
- * holds one), whose `:host` is `position: relative` (`src/components/ha-svg-icon.ts`): positioned too and later in tree
- * order, they paint over the fill at full color (device parity run: HA's arrow at 225, Vitro's at 194 under the fill).
- * [fill] draws the same way here: over the children, then the icons ([MdiIconView]) over it; the ripple (the
- * foreground) still draws over all of them.
- */
 /**
  * A column of one-line CSS boxes, each [line]'s `line-height` in device px, laid out as GeckoView lays out block
  * lines: each at its fractional top snapped to the nearest px, and the column as tall as their sum rounded, where each
@@ -198,6 +193,17 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
     }
 }
 
+/**
+ * `ha-control-select-menu`'s trigger (the select feature, Mushroom's select card, and More Info's
+ * [HaControlSelectMenu] and select row): a row whose fill is `.select-anchor:before`,
+ * `--control-select-menu-background-color` (the disabled color) at 20%. That's a positioned pseudo-element, and the
+ * value isn't positioned, so HA paints the fill over it, not under: the value reads dimmer than its
+ * `--primary-text-color` (225 to 194 on HA's dark theme). The icon and the arrow are `ha-svg-icon`s (an `ha-icon`
+ * holds one), whose `:host` is `position: relative` (`src/components/ha-svg-icon.ts`): positioned too and later in tree
+ * order, they paint over the fill at full color (device parity run: HA's arrow at 225, Vitro's at 194 under the fill).
+ * [fill] draws the same way here: over the children, then the icons ([MdiIconView]) over it; the ripple (the
+ * foreground) still draws over all of them.
+ */
 internal open class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
     /** True while [dispatchDraw] draws the children under the fill, which leaves the icons for after it. */
     private var underFill = false
@@ -619,12 +625,67 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      */
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
+        spillIcon()
         val row = mushroom?.row ?: return
         val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
         if (row.visibility == GONE || lp.gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return
         val free = (bottom - top) - paddingTop - paddingBottom - row.measuredHeight - lp.topMargin - lp.bottomMargin
         val want = paddingTop + kotlin.math.floor(free / 2f + 0.5f).toInt() + lp.topMargin
         if (want != row.top) row.offsetTopAndBottom(want - row.top)
+    }
+
+    /** Whether the icon (with its badge) runs past the card's edges, and the card lets it show there ([spillIcon]). */
+    internal var iconSpills = false
+        private set
+
+    /**
+     * HA's tile clips nothing at its card's edges: `ha-card` has no `overflow: hidden`, and ha-tile-container's only
+     * clip is its `.background` (the ripple's). The 36 px icon doesn't shrink (`flex: none`), so in a cell narrower than
+     * the padding and the icon (a grid card's 44 px column at 150 px) the icon's disc and its `ha-tile-badge` (16 px,
+     * `top: -3px; right: -3px` round the icon) show past the card's right edge, over the gap to the next card. Vitro's
+     * card clipped them at its edge: the badge's right third went (device parity run, `w150/t-grid-available-to-unavailable`,
+     * SSIM 0.40). While the icon reaches past an edge the card lets its content spill ([CardSurface.contentSpills]);
+     * a tile whose icon fits keeps its clip, as every tile wider than about 50 px does.
+     */
+    private fun spillIcon() {
+        if (!isTile || mushroom != null) return
+        val frame = iconFrame ?: return
+        val spills = reachesPastEdge(frame) || unavailableBadge?.let { reachesPastEdge(it) } == true
+        if (spills == iconSpills) return
+        iconSpills = spills
+        if (spills) clipToPaddingBeforeIconSpill = clipToPadding
+        contentSpills = spills
+        if (!spills) {
+            clipChildren = true
+            // As unspillContent puts it back: the setter above took the padding box's clip off with the spill.
+            clipToPadding = clipToPaddingBeforeIconSpill
+        }
+        // The tile's column (its features' and the info row's) clips nothing then either: the row is its child.
+        (tileContainer as? ViewGroup)?.clipChildren = !spills
+        // The view's layer budget: a card that spills has no hardware layer, one that doesn't any more may have one.
+        layerHostSpillChanged()
+    }
+
+    /** What [spillIcon] measures each layout, kept: the card's layout runs for every card on every pass. */
+    private val spillRect = Rect()
+    private var clipToPaddingBeforeIconSpill = true
+
+    /** Whether the visible [v] (the icon, its badge) reaches past the card's edges. */
+    private fun reachesPastEdge(v: View): Boolean {
+        if (v.visibility != VISIBLE || v.width == 0 || !isDescendant(v)) return false
+        val r = spillRect
+        r.set(0, 0, v.width, v.height)
+        offsetDescendantRectToMyCoords(v, r)
+        return r.left < 0 || r.top < 0 || r.right > width || r.bottom > height
+    }
+
+    private fun isDescendant(v: View): Boolean {
+        var p = v.parent
+        while (p is View) {
+            if (p === this) return true
+            p = p.parent
+        }
+        return false
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -3528,16 +3589,28 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         // with a stop every half sigma, which draws on every canvas (a blur mask filter isn't drawn by Android 8's
         // hardware canvas). Checked against the device run's strip (2026-12-02): below the thumb the track's green
         // channel 46 reads 22, 28 and 35 in the three rows under it, and the model gives 21, 28 and 35.
-        for ((i, layer) in (if (dark) SHADOW_DARK else SHADOW_LIGHT).withIndex()) {
-            val (blur, alpha) = layer
-            val sigma = blur / 2f * ctx.dp
+        // The stops depend on the layer and the theme only, so a slide's frames (each a new place for the thumb) make
+        // only the gradient again, at its new center.
+        if (stopsDark != dark) {
+            stopsDark = dark
+            val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
+            for (i in layers.indices) {
+                val (colors, positions) = shadowStops(thumbR, layers[i].first / 2f * ctx.dp, layers[i].second)
+                stopColors[i] = colors
+                stopPositions[i] = positions
+                shadowKeys[i] = Float.NaN
+            }
+            stopsMade++
+        }
+        val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
+        for (i in layers.indices) {
+            val sigma = layers[i].first / 2f * ctx.dp
             val outer = thumbR + SHADOW_SIGMAS * sigma
             val key = cx * 31f + cy * 7f + (if (dark) 0.5f else 0f)
             if (shadowKeys[i] != key) {
                 shadowKeys[i] = key
-                val (colors, positions) = shadowStops(thumbR, sigma, alpha)
                 shadows[i].shader = android.graphics.RadialGradient(
-                    cx, cy + ctx.dp, outer, colors, positions, android.graphics.Shader.TileMode.CLAMP,
+                    cx, cy + ctx.dp, outer, stopColors[i]!!, stopPositions[i], android.graphics.Shader.TileMode.CLAMP,
                 )
             }
             canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
@@ -3547,6 +3620,15 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
 
     private val shadows = Array(2) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
     private val shadowKeys = FloatArray(2) { Float.NaN }
+
+    /** Each shadow layer's gradient stops ([shadowStops]) for the theme [stopsDark] says, made once per theme. */
+    private val stopColors = arrayOfNulls<IntArray>(2)
+    private val stopPositions = arrayOfNulls<FloatArray>(2)
+    private var stopsDark: Boolean? = null
+
+    /** How many times the shadow's stops were made (tests: once per theme, not per frame). */
+    internal var stopsMade = 0
+        private set
 
     private class Colors(
         val offTrack: Int, val offBorder: Int, val offThumb: Int,
@@ -4501,6 +4583,42 @@ internal class GlanceGrid(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        snapIcons()
+    }
+
+    /**
+     * Each icon's left edge where GeckoView snaps it: the `.entity` boxes are `calc(100% / columns)` of the exact row
+     * (fractions of a px), the icon is centered in its box, and GeckoView rounds the icon's left to the nearest device
+     * px; a LinearLayout's whole-px columns put it up to a px away (device parity case w672/m-glance-cover: four of
+     * the five icons a px left of HA's).
+     */
+    private fun snapIcons() {
+        val card = generateSequence<android.view.ViewParent>(parent) { it.parent }.filterIsInstance<CardSurface>().firstOrNull() ?: return
+        val dp = ctx.dp
+        val border = card.contentInsetPx.toFloat()
+        val cardW = (card.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.takeIf { !it.isNaN() }?.let { it * dp } ?: card.width.toFloat()
+        val rowExact = cardW - 2f * border - 2f * 16f * dp
+        val icon24 = 24f * dp
+        for (c in cells) {
+            val icon = c.icon ?: continue
+            if (c.warned) { icon.translationX = 0f; continue }
+            val cell = icon.parent as? ViewGroup ?: continue
+            val row = cell.parent as? LinearLayout ?: continue
+            if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
+            var before = 0f
+            for (i in 0 until row.indexOfChild(cell)) before += (row.getChildAt(i).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
+            val colW = rowExact / row.weightSum
+            val exact = border + 16f * dp + (before + c.lp.weight / 2f) * colW - icon24 / 2f
+            val box = android.graphics.Rect(0, 0, icon.width, icon.height)
+            card.offsetDescendantRectToMyCoords(icon, box)
+            // offsetDescendantRectToMyCoords includes the translation already set.
+            val laidOut = box.left - icon.translationX
+            icon.translationX = Math.round(exact) - laidOut
+        }
+    }
+
     /**
      * Each line's box as the browser has it, to a fraction of a px: `.entity` is `calc(100% / columns)` of a [rowWidth]
      * px row, less its padding (and a warning's margins), where a LinearLayout gives each column whole px (88 and 87
@@ -4615,6 +4733,11 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
         includeFontPadding = false
+        // GeckoView sets these lines without Roboto's "ff" and "ffi" ligatures though the card gives them no letter
+        // spacing: HA's "Office Blind" is 72.13 CSS px (its letters apart: 72.08; the ligature: 70.92), so a 50 px
+        // column shows "Office…" where Vitro's narrower "Office " fit its space, and a 15 px one "Of" where Vitro's
+        // "Off" fit (w324 and w150 m-glance-cover, #1310).
+        fontFeatureSettings = NO_OPTIONAL_LIGATURES
         maxLines = 1
         squeeze(false)
     }
@@ -4915,9 +5038,33 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             if (showIcon) {
                 val top = glyphTop.roundToInt()
                 icon.layout(0, top, width, top + icon.measuredHeight)
+                icon.translationX = glyphShift(width, icon.measuredHeight)
             }
             if (showName) place(label, labelTop, labelLine, width)
             if (showState) place(state, stateTop, stateLine, width)
+        }
+
+        /**
+         * How far the glyph moves sideways from where [MdiIconView] centers it in the column ([width] wide, its box
+         * [size] px tall). GeckoView lays `ha-state-icon` (40% of the card's content, centered) out in app units and
+         * snaps its box to the nearest device px at both edges; the svg inside it is as wide as that box and fits its 24
+         * unit view box in it, centered, at the height's whole px: so the glyph's left is the box's snapped left plus half
+         * of what the snapped width leaves over (w498 of the door-open case, a half px right of Vitro's exact center).
+         */
+        private fun glyphShift(width: Int, size: Int): Float {
+            if (iconEmpty) return 0f
+            val card = this@ButtonCardView
+            val border = card.contentInsetPx.toFloat()
+            val cardW = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
+                ?.takeIf { !it.isNaN() }?.let { it * ctx.dp } ?: card.width.toFloat()
+            val inner = cardW - 2f * border
+            val box = 0.4f * inner
+            val left = border + (inner - box) / 2f
+            val snappedLeft = Math.round(left)
+            val snappedWidth = Math.round(left + box) - snappedLeft
+            val side = minOf(width, size)
+            val target = snappedLeft + (snappedWidth - side) / 2f
+            return target - (this.left + (width - side) / 2f)
         }
 
         /**
@@ -4927,8 +5074,36 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         private fun place(tv: TextView, lineTop: Float, line: FloatArray, width: Int) {
             val top = (lineTop + line[0]).roundToInt() - line[0].roundToInt()
             // Centered (`align-items: center`): a span wider than the column spills evenly past both sides.
-            val left = ((width - tv.measuredWidth) / 2f).roundToInt()
+            var left = ((width - tv.measuredWidth) / 2f).roundToInt()
+            left += snapShift(tv, left, width)
             tv.layout(left, top, left + tv.measuredWidth, top + tv.measuredHeight)
+        }
+
+        /**
+         * How many device px a one-line span moves so its text starts where GeckoView draws it. The span is centered in
+         * the column in app units (1/60 CSS px, the division truncated), and the card in a sections grid is a fraction
+         * of a px short of the view's whole px ([HaGridLayout.LayoutParams.exactWidthCss]: 497.8 CSS px at 1.5x is
+         * 746.7, the view 747). GeckoView draws the run from that exact position rounded to the nearest device px, a
+         * half going down (in the device run's 116 button names every start at .5 drew a px left and every one from
+         * .55 drew right). [android.text.Layout] centers a line on whole px of its own
+         * (`(width - (lineMax & ~1)) >> 1`), which lands a px right of that
+         * in most cards (25 of 29 names at 324 and 672 px). 0 outside a grid cell (a masonry column's own fraction isn't
+         * carried) and for a span of several lines (each one centers on its own width).
+         */
+        private fun snapShift(tv: TextView, viewLeft: Int, width: Int): Int {
+            val layout = tv.layout ?: return 0
+            if (layout.lineCount != 1 || tv.gravity and Gravity.HORIZONTAL_GRAVITY_MASK != Gravity.CENTER_HORIZONTAL) return 0
+            val card = this@ButtonCardView
+            val exactCss = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
+                ?.takeIf { !it.isNaN() } ?: return 0
+            val lineMax = layout.getLineMax(0)
+            // The column's exact width: the card's fraction goes to the column (its padding is whole px).
+            val px = ctx.dp / 60.0
+            val columnAu = Math.round((width + (exactCss * ctx.dp - card.width)) / px)
+            val textAu = Math.round(lineMax / px)
+            val target = Math.ceil(this.left + ((columnAu - textAu) / 2) * px - 0.5 - 1e-6).toInt()
+            val drawn = this.left + viewLeft + tv.compoundPaddingLeft + ((layout.width - (lineMax.toInt() and 1.inv())) shr 1)
+            return target - drawn
         }
     }
 
@@ -5008,6 +5183,33 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             badgesRow.layout(0, 0, badgesRow.measuredWidth, badgesRow.measuredHeight)
         }
+
+        /**
+         * `.scroll-fade-end` (`scrollFadeStyles`, hui-heading-card.ts:144-145): while the row holds more than the box
+         * shows (`scrollWidth - clientWidth - scrollLeft > 1`), `mask-image: linear-gradient(to right, transparent 0%,
+         * black 0px, black calc(100% - 16px), transparent 100%)` fades the last 16 CSS px to nothing, so a badge the
+         * card's edge cuts melts away ("On" of "On · 5%" at 150 px) instead of ending in a hard edge.
+         */
+        override fun dispatchDraw(canvas: Canvas) {
+            val w = width
+            if (w <= 0 || badgesRow.measuredWidth - w <= ctx.dp) return super.dispatchDraw(canvas)
+            val fade = minOf(w, ctx.px(16f)).toFloat()
+            val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
+            super.dispatchDraw(canvas)
+            // The gradient follows the width: made once per width, not every draw.
+            if (fadeShader == null || fadeShaderWidth != w) {
+                fadeShader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                fadeShaderWidth = w
+            }
+            fadePaint.shader = fadeShader
+            canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
+            canvas.restoreToCount(layer)
+        }
+
+        /** The mask: only the faded stretch is drawn, keeping the layer's pixels in proportion to the gradient's alpha. */
+        private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+        private var fadeShader: LinearGradient? = null
+        private var fadeShaderWidth = -1
     }.apply {
         clipChildren = true
         addView(badgesRow)

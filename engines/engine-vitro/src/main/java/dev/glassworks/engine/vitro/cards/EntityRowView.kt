@@ -262,7 +262,7 @@ internal class EntityRowView(
         val st = state!!
         val content = (w - padStart - padEnd).coerceAtLeast(0)
         val full = st.desiredWidth(dir)
-        val widest = st.minContentWidth(dir)
+        val widest = st.minContentWidth()
         var width = minOf(full, content)
         if (widest < full && full <= content) {
             val d = ctx.dp
@@ -405,11 +405,15 @@ internal class EntityRowView(
                 field = v
                 relayoutText()
                 desired = -1
+                minContent = -1
                 layout = null
                 boringDir = null
                 probe = null
             }
         private var desired = -1
+
+        /** [minContentWidth] of [layoutText], made once per text (the paint doesn't change), or -1 until asked. */
+        private var minContent = -1
         private var layout: Layout? = null
         private var laidWidth = -1
         private var laidEllipsized = false
@@ -431,6 +435,7 @@ internal class EntityRowView(
             text = t
             relayoutText()
             desired = -1
+            minContent = -1
             layout = null
             boringDir = null
             probe = null
@@ -448,9 +453,15 @@ internal class EntityRowView(
 
         /**
          * The width of the widest unbreakable run, what `min-width: auto` gives a flex item that wraps (the state's
-         * `div`): the text broken at its blanks, never at a no-break space.
+         * `div`): the text broken at its blanks, never at a no-break space. Measured once per text: every measure of the
+         * row asks for it ([fitState]).
          */
-        fun minContentWidth(dir: TextDirectionHeuristic): Int {
+        fun minContentWidth(): Int {
+            if (minContent < 0) minContent = widestRun()
+            return minContent
+        }
+
+        private fun widestRun(): Int {
             val t = layoutText
             var widest = 0f
             var start = 0

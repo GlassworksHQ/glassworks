@@ -250,6 +250,17 @@ class EntityRowViewTest {
         assertEquals("21.4 °C", rows[2].stateText.toString())
         assertEquals("one word keeps its line", 1, rows[3].drawnTexts().last().layout.lineCount)
         assertEquals(Math.round(40 * d), rows[3].height)
+        // The widest word is the new state's: one word now keeps its line, and two wrap again at the new widest one.
+        put("sensor.alarm", "Disarmed", "friendly_name" to "House Alarm")
+        repeat(3) { idle() }
+        assertEquals("Disarmed", rows[0].stateText.toString())
+        assertEquals(1, rows[0].drawnTexts().last().layout.lineCount)
+        assertEquals(Math.round(40 * d), rows[0].height)
+        put("sensor.alarm", "Armed night", "friendly_name" to "House Alarm")
+        repeat(3) { idle() }
+        val night = rows[0].drawnTexts().last()
+        assertEquals(2, night.layout.lineCount)
+        assertEquals("…at the new widest word", widest("Armed night"), night.clipWidth)
         // A wide row has room for all of it.
         val (wide, _) = render("""{"type": "entities", "entities": ["sensor.alarm"]}""", widthPx = (500 * d).roundToInt())
         val one = all(wide).filterIsInstance<EntityRowView>().single()
@@ -371,6 +382,34 @@ class EntityRowViewTest {
         val above = listOf(2, 3, 4).map { channel(42, it, 8) }
         for ((i, want) in listOf(22, 28, 35).withIndex()) assertEquals("below the thumb, row ${26 + i}: $below, the column $column", want.toDouble(), below[i].toDouble(), 2.0)
         for ((i, want) in listOf(45, 44, 41).withIndex()) assertEquals("above the thumb, row ${2 + i}: $above", want.toDouble(), above[i].toDouble(), 2.0)
+    }
+
+    /**
+     * The thumb's shadow makes its gradient stops once for its theme: the frames of a slide, each with the thumb in a new
+     * place, make only the gradient again at the new center, and draw the pixels a switch drawn there afresh does.
+     */
+    @Test
+    fun theSwitchShadowMakesItsStopsOncePerTheme() {
+        dark = true
+        fun drawn(sw: HaSwitchView): IntArray {
+            sw.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            sw.layout(0, 0, sw.measuredWidth, sw.measuredHeight)
+            val bmp = Bitmap.createBitmap(sw.width, sw.height, Bitmap.Config.ARGB_8888)
+            sw.draw(Canvas(bmp))
+            return IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+        }
+        val sw = HaSwitchView(ctx())
+        val frames = (1..4).map { i ->
+            sw.setOn(i % 2 == 1)
+            idle()
+            drawn(sw)
+        }
+        assertEquals("the stops, made once for the theme", 1, sw.stopsMade)
+        for ((i, pixels) in frames.withIndex()) {
+            val fresh = HaSwitchView(ctx()).apply { setOn(i % 2 == 0) }
+            idle()
+            assertTrue("frame $i draws as a switch drawn there afresh", pixels.contentEquals(drawn(fresh)))
+        }
     }
 
     @Test

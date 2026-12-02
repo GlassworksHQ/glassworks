@@ -202,6 +202,18 @@ class ParityGatesTest {
     }
 
     @Test
+    fun aLineWhoseLastNodeShowsOnlyTheEllipsisMatchesVitrosOneRun() {
+        // HA's alert card at 150 px, unavailable: "Unavailable", " · " and ha-relative-time's "1 min. ago" in one cut
+        // span, where not one character of the time fits before the "…": GeckoView draws "Unavailable · …", and the
+        // probe reads the time's node as the "…" alone, after the kept space (run 46832386994,
+        // `w150/t-alert-available-to-unavailable`'s web dump: 781.67, 850.93 and 857.85 CSS px at 1.5x).
+        val web = listOf(at("Unavailable", 1172, 99), at("·", 1276, 5), at("…", 1287, 12))
+        assertTrue(ParityGates.matchTexts(web, listOf(at("Unavailable · …", 1173, 126))).all { it.problems.isEmpty() })
+        // Vitro without the space Gecko keeps is still a different cut.
+        assertTrue(ParityGates.matchTexts(web, listOf(at("Unavailable ·…", 1173, 122))).any { it.problems.isNotEmpty() })
+    }
+
+    @Test
     fun exactMatchesAreReservedBeforePartialOnes() {
         // "Light" comes first and sits inside "Hall Light": the exact pair is "Hall Light"'s, and "Light" has no run left.
         val pairs = ParityGates.matchTexts(listOf(run("Light"), run("Hall Light")), listOf(run("Hall Light")))

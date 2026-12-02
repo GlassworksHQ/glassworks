@@ -213,6 +213,83 @@ class CoreCardParityTest {
         assertEquals(wideTexts.single { it.text.toString() == "Arm home" }.top, wideTexts.single { it.text.toString() == "Arm away" }.top)
     }
 
+    @Test
+    fun aNarrowAlarmPanelDrawsItsKeypadAndChipPastItsEdges() {
+        // Laid out past the card is not enough: every padded ViewGroup on the way clips what it draws to its padding
+        // while clipToPadding holds, whatever clipChildren says. The device run showed Vitro's keypad cut at the card's
+        // border and its chip 16 px inside the card's end, where HA draws both whole (w150/alarm-panel, #1336). So the
+        // card is drawn in a parent wider than it and the ink past its edges is counted.
+        put("alarm_control_panel.house", "armed_custom_bypass", "friendly_name" to "Alarm", "supported_features" to 3, "code_format" to "number")
+        // The parent lets it spill, as the sections grid holding a card does (HaGridLayout).
+        val root = FrameLayout(activity).apply { clipChildren = false }
+        activity.setContentView(root)
+        val card = AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house", "name": "Alarm"}""")))
+        val side = (60 * dp).roundToInt()
+        root.addView(card, FrameLayout.LayoutParams((150 * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side })
+        repeat(3) { idle() }
+        val bmp = android.graphics.Bitmap.createBitmap(card.width + 2 * side, card.height, android.graphics.Bitmap.Config.ARGB_8888)
+        root.draw(android.graphics.Canvas(bmp))
+        fun inkIn(x0: Int, x1: Int, y0: Int, y1: Int): Int {
+            var n = 0
+            for (y in y0.coerceAtLeast(0) until y1.coerceAtMost(bmp.height)) for (x in x0.coerceAtLeast(0) until x1.coerceAtMost(bmp.width)) {
+                if (Color.alpha(bmp.getPixel(x, y)) > 0) n++
+            }
+            return n
+        }
+        fun View.topIn(): Int {
+            var y = 0
+            var v: View = this
+            while (v !== card) { y += v.top; v = v.parent as View }
+            return y
+        }
+        val texts = all(card).filterIsInstance<TextView>()
+        val keyTop = texts.single { it.text.toString() == "1" }.topIn()
+        val pastStart = inkIn(0, side - 2, keyTop, keyTop + (56 * dp).roundToInt())
+        val pastEnd = inkIn(side + card.width + 2, bmp.width, keyTop, keyTop + (56 * dp).roundToInt())
+        assertTrue("the keypad's first column shows past the card's start: $pastStart px", pastStart > 200)
+        assertTrue("its last column past the card's end: $pastEnd px", pastEnd > 200)
+        val chip = all(card).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+        val chipTop = chip.topIn()
+        val chipPast = inkIn(side + card.width + 2, bmp.width, chipTop, chipTop + chip.height)
+        assertTrue("the chip runs past the card's end: $chipPast px", chipPast > 200)
+
+        // ha-chip-base's `max-width: 100%`: the chip is as wide as the header's content box at most, and its label cut.
+        val header = chip.parent as ViewGroup
+        assertEquals(header.width - header.paddingLeft - header.paddingRight, chip.width)
+        val label = chip.getChildAt(1) as TextView
+        assertTrue("the label is cut: ${label.width} px for \"${label.text}\"", label.width < label.paint.measureText(label.text.toString()))
+    }
+
+    // ------------------------------------------------------------------ entities card: row buttons
+
+    @Test
+    fun aSqueezedRowButtonWrapsDownToItsLongestWordAsHas() {
+        // HA's `.button { text-wrap: wrap }`: in a 150 px card the name shrinks to its padding and a running script's
+        // button takes what's left, but never less than its longest word, so "Cancel 2" wraps to "Cancel" over "2" and
+        // runs past the row's end (w150/entities-buttons). With room, one line as before.
+        put("script.water", "on", "mode" to "single", "current" to 1, "friendly_name" to "Water garden")
+        // Queued with a `max`: HA shows Run after Cancel, and both buttons shrink with the name.
+        put("script.chime", "on", "mode" to "queued", "current" to 2, "max" to 10, "friendly_name" to "Chime")
+        fun at(widthDp: Int) = show(EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["script.water", "script.chime"]}"""))), widthDp)
+        fun label(card: View, text: String) = all(card).filterIsInstance<TextView>().first { it.text.toString() == text && it.isShown }
+        val narrow = at(150)
+        val two = label(narrow, "Cancel 2")
+        val one = label(narrow, "Cancel")
+        assertEquals(2, two.layout.lineCount)
+        assertEquals("Cancel", two.text.subSequence(two.layout.getLineStart(0), two.layout.getLineEnd(0)).toString().trim())
+        val word = kotlin.math.ceil(two.paint.measureText("Cancel")).toInt() + two.compoundPaddingLeft + two.compoundPaddingRight
+        assertEquals("as wide as its longest word", word.toFloat(), two.width.toFloat(), 1f)
+        assertEquals(1, one.layout.lineCount)
+        assertEquals("a one-word label keeps its width", word.toFloat(), one.width.toFloat(), 1f)
+        // Two 14 px lines (`line-height: 1`) and the label's 4 px above and below: the button grows to 36 px, as the web's
+        // strip measures it (EntityRowControls.ButtonStrip, EntityRowViewTest).
+        assertTrue("36 px tall: ${two.height}", two.height >= (36f * dp).roundToInt() - 1)
+        val run = label(narrow, "Run")
+        assertEquals(1, run.layout.lineCount)
+        assertTrue("Run after Cancel 2, past the row", run.parent === two.parent && run.left >= two.right)
+        assertEquals(1, label(at(324), "Cancel 2").layout.lineCount)
+    }
+
     // ------------------------------------------------------------------ entity card
 
     @Test

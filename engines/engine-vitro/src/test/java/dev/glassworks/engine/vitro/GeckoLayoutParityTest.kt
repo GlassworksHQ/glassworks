@@ -161,7 +161,9 @@ class GeckoLayoutParityTest {
         val h = HeadingCardView(ctx(), card("""{"type": "heading", "heading": "A long living room heading that won't fit", "icon": "mdi:sofa"}"""))
         h.measureAt(150f)
         val title = all(h).filterIsInstance<TextView>().first()
-        assertTrue("cut: ${title.layout.getEllipsisCount(0)}", title.layout.getEllipsisCount(0) > 0)
+        // Android's own ellipsis, or Gecko's cut with its "…" a run of its own where the last kept letter would kern against it.
+        val cut = title.layout.getEllipsisCount(0) > 0 || title.layout.text.toString().replace("﻿", "").endsWith("…")
+        assertTrue("cut: ${title.layout.getEllipsisCount(0)} ${title.layout.text}", cut)
         assertTrue(all(h).filterIsInstance<HeadingRow>().single().content.width <= h.width)
     }
 

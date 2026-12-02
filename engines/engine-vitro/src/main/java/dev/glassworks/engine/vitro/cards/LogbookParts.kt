@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -176,6 +178,13 @@ internal class LogbookInlineLine(
     /** The value's flex width (what the trailing block leaves it, down to nothing), as the last measure found. */
     private var valueFlex = 0
 
+    /** The time chip's Gecko line ([timeLine] tall, its baseline [timeAbove] down) for [timeSize] and [timeFace], as [placeAt] last found it. */
+    private val timeMetrics = Paint.FontMetrics()
+    private var timeSize = -1f
+    private var timeFace: Typeface? = null
+    private var timeLine = 0f
+    private var timeAbove = 0f
+
     /** `.content`'s width: the body less the chevron and its 8 px. */
     private fun contentWidth(w: Int) = w - px(8f) - px(24f)
 
@@ -217,9 +226,17 @@ internal class LogbookInlineLine(
         badge?.let { b ->
             b.offsetTopAndBottom(round(exactTop + (content - b.measuredHeight) / 2f) - top - b.top)
         }
-        val fm = time.paint.fontMetrics
-        val (lineHeight, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, time.textSize).let { it[0] to it[1] }
-        val baseline = kotlin.math.floor(exactTop + (content - lineHeight) / 2f + above + SNAP_EPSILON).toInt()
+        val face = time.paint.typeface
+        if (time.textSize != timeSize || face !== timeFace) {
+            // Gecko's normal line for the chip's font: made once per text size, not for every row on every layout.
+            time.paint.getFontMetrics(timeMetrics)
+            val line = CssLineBoxSpan.normalLine(-timeMetrics.ascent, timeMetrics.descent, time.textSize)
+            timeSize = time.textSize
+            timeFace = face
+            timeLine = line[0]
+            timeAbove = line[1]
+        }
+        val baseline = kotlin.math.floor(exactTop + (content - timeLine) / 2f + timeAbove + SNAP_EPSILON).toInt()
         time.offsetTopAndBottom(baseline - time.baseline - top - time.top)
     }
 
@@ -276,12 +293,11 @@ internal interface FractionalHeight {
 
 /**
  * A day header (`.date`): its text on 22.4 CSS px lines ([lineBox] with `cumulative`) under its padding. Its height is
- * the padding and the lines unrounded, as [LogbookList] needs it.
+ * the padding and the lines unrounded, as [LogbookList] needs it: its own padding, not TextView's total padding, which
+ * counts the room under the text once the header is given a height ([LogbookList] keeps the one it gave).
  */
 internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
-    // The padding itself: `totalPaddingBottom` adds the room a taller view leaves under its text (the px the list rounded up
-    // to), which would grow this height by what it was given and put every row under it a px low.
-    override fun fractionalHeight(): Float = paddingTop + paddingBottom + lineCount * linePx
+    override fun fractionalHeight(): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
 }
 
 /**
@@ -293,6 +309,10 @@ internal class LogbookDate(context: Context, private val linePx: Float) : TextVi
  */
 internal class LogbookList(context: Context) : android.widget.LinearLayout(context) {
     init { orientation = VERTICAL }
+
+    /** How many times the last measure measured the rows (tests): twice only when a child's height changed. */
+    internal var lastPasses = 0
+        private set
 
     /**
      * How far the list's own top lies below the whole px Vitro placed it at, in px (-0.5 to 0.5 or more): the card's
@@ -313,11 +333,13 @@ internal class LogbookList(context: Context) : android.widget.LinearLayout(conte
     /** The child [FractionalHeight] places by its running total; a listed row's fixed height and anything else is its own. */
     private fun exact(c: View): FractionalHeight? = (c as? FractionalHeight)?.takeUnless { it is LogbookRow && it.line == null }
 
+    /**
+     * A child's unrounded height comes from its lines at its width, never from the height it's given, so the rows are
+     * measured at the heights the last measure gave them, and again only where the running total now gives one another:
+     * a second measure at the same width measures each row once.
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (exact(c) != null) (c.layoutParams as? LayoutParams)?.height = LayoutParams.WRAP_CONTENT
-        }
+        lastPasses = 1
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         var total = offset
         var prev = 0
@@ -338,7 +360,10 @@ internal class LogbookList(context: Context) : android.widget.LinearLayout(conte
             prev = end
             if (h != c.measuredHeight) { lp.height = h; changed = true }
         }
-        if (changed) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (changed) {
+            lastPasses = 2
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -346,6 +371,8 @@ internal class LogbookList(context: Context) : android.widget.LinearLayout(conte
         val settled = originOffset()
         if (kotlin.math.abs(settled - offset) > 0.01f) {
             offset = settled
+            // Intended: a request from onLayout runs one more pass. The card lays its header out before this list, so the
+            // offset it reports is settled by now and the second pass finds it unchanged: it converges in one extra pass.
             requestLayout()
         }
         // The rows' own contents settle where Gecko's fractional offsets put them, now the rows have their tops.

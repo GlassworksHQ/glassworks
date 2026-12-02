@@ -599,7 +599,7 @@ internal class CardHeaderRow(
         title.measure(MeasureSpec.makeMeasureSpec(titleWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val exact = MeasureSpec.makeMeasureSpec(linkSize, MeasureSpec.EXACTLY)
         link.measure(exact, exact)
-        if (paddingLeft + titleWidth + (if (linkInRow) 0 else linkSize) > w) spill()
+        if (paddingLeft + titleWidth + (if (linkInRow) 0 else linkSize) > w) spill() else unspill()
         setMeasuredDimension(w, paddingTop + max(title.measuredHeight, linkSize) + paddingBottom)
     }
 
@@ -608,17 +608,60 @@ internal class CardHeaderRow(
      * `overflow: hidden`, `src/components/ha-card.ts`), and neither does the card's `.card-header`
      * (`hui-history-graph-card.ts` `static styles`, `hui-statistics-graph-card.ts`), so GeckoView draws the rest of the
      * word past the card's edge, over the gap and the next column: "Temperatures" in a 150 px card, where Vitro cut it
-     * to "Temperatur". Nothing between this row and its card cuts it then ([CardSurface.spillContent]).
+     * to "Temperatur". Nothing between this row and its card cuts it then ([CardSurface.spillContent]). Once per spill:
+     * [unspill] puts back what it changed when the title fits again.
      */
     private fun spill() {
+        if (spilled) return
+        spilled = true
         var p: android.view.ViewParent? = this
         while (p is ViewGroup) {
-            if (p is CardSurface) { p.spillContent(); return }
+            if (p is CardSurface) {
+                spillCard = p
+                p.spillContent(this)
+                return
+            }
             // Neither at the children's boxes nor at the padding box (the row's own 16 px sides).
+            unclipped += p
+            unclippedFlags += (if (p.clipChildren) CLIPS_CHILDREN else 0) or (if (p.clipToPadding) CLIPS_TO_PADDING else 0)
             p.clipChildren = false
             p.clipToPadding = false
             p = p.parent
         }
+    }
+
+    /** The title fits the card again: the views between it and its card clip as they did, and the card is told. */
+    private fun unspill() {
+        if (!spilled) return
+        spilled = false
+        val card = spillCard
+        spillCard = null
+        for (i in unclipped.indices) {
+            val flags = unclippedFlags[i]
+            unclipped[i].clipChildren = flags and CLIPS_CHILDREN != 0
+            unclipped[i].clipToPadding = flags and CLIPS_TO_PADDING != 0
+        }
+        unclipped.clear()
+        unclippedFlags.clear()
+        card?.unspillContent(this)
+    }
+
+    /** The title runs past the card ([spill]), and the card it told (null with no card round the row). */
+    private var spilled = false
+    private var spillCard: CardSurface? = null
+
+    /** The views [spill] stopped clipping, and their clips before it ([CLIPS_CHILDREN], [CLIPS_TO_PADDING]). */
+    private val unclipped = ArrayList<ViewGroup>(0)
+    private val unclippedFlags = ArrayList<Int>(0)
+
+    /**
+     * A row that leaves the window no longer spills: its card keeps a list of the rows that do ([CardSurface.spillContent]),
+     * and a card whose row was rebuilt (a new config, a card made again) would stay a spilling card, with no hardware
+     * layer, for a row nobody holds. Back in a window, the next measure spills it again if the title still runs over.
+     */
+    override fun onDetachedFromWindow() {
+        unspill()
+        super.onDetachedFromWindow()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -629,6 +672,11 @@ internal class CardHeaderRow(
         val linkStart = if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth
         val top = paddingTop + if (centerLink) (title.measuredHeight - linkSize) / 2 else Math.round(linkTopInLine())
         link.layout(x(linkStart, linkSize), top, x(linkStart, linkSize) + linkSize, top + linkSize)
+    }
+
+    private companion object {
+        const val CLIPS_CHILDREN = 1
+        const val CLIPS_TO_PADDING = 2
     }
 }
 

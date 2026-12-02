@@ -80,6 +80,56 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test("visible text: a text whose line-height is well under its font's height reads its line box, as Vitro's dump does", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A large clock's digits (`line-height: 0.8`) over the date: the characters' rects are the font's content area, which
+    // reaches into the date's line, so the digits' ink in that box held the date's tops (the device run's "08" read 105
+    // device px wide against Vitro's 101, the digits alone). Normal and 1.2 lines keep the content area as before.
+    await page.setContent(`<style>body{margin:0;font:64px/0.8 sans-serif}.d{font:24px/1.1 sans-serif}.n{font:16px/1.2 sans-serif}.o{font:16px/1 sans-serif}.s{font:16px/0.85 sans-serif}
+      /* A face with Roboto's 1.2 em content area, whatever the host's own font is (the emulator's Gecko: 19.33 px at 16 px). */
+      @font-face{font-family:T;src:local(Arial),local("Liberation Sans"),local("DejaVu Sans");ascent-override:98%;descent-override:22%;line-gap-override:0%}
+      .t{font:16px/1 T,sans-serif}</style>
+      <masonry-layout><hui-card><div><div id="digits">08</div><div class="d">Thursday</div><div class="n">Normal</div><div id="one" class="o">One</div><div class="s">Short</div><div id="tall" class="t">Tall</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [digits, , normal, one, short, tall] = r.texts;
+    assert.ok(Math.abs(digits.box.h - 51.2) < 0.01, `the digits' box is their ${digits.box.h} px tall, the line box is 51.2`);
+    const content = await page.evaluate(() => {
+      const n = document.getElementById('digits').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return range.getBoundingClientRect();
+    });
+    assert.ok(content.height > 60, `the characters' own rect is the font's ${content.height} px`);
+    assert.ok(Math.abs((digits.box.y + digits.box.h / 2) - (content.top + content.height / 2)) < 0.01, 'about the same center');
+    assert.ok(normal.box.h > 16.5, `a 1.2 line keeps its content area (${normal.box.h})`);
+    assert.ok(one.box.h > 16.5, `a line-height of 1 at 16 px is within a tenth of the content area and keeps it (${one.box.h})`);
+    // Whatever the font's content area is (Roboto's on the emulator's Gecko is 1.2 em, 19.33 px at 16 px): a line-height of
+    // 1 is not "well under the font's size", so the box is the characters' own rect, never cut to the 16 px line. A card's
+    // "+1", "Accent" and "Away" read 1 to 3 px shorter than the green run's, and Vitro's dump doesn't cut them.
+    const oneRect = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('one').firstChild);
+      return r.getBoundingClientRect().height;
+    });
+    assert.ok(Math.abs(one.box.h - oneRect) < 0.01, `a line-height of 1 keeps the characters' ${oneRect} px (${one.box.h})`);
+    // The same at a content area of 1.2 em, where "a tenth taller than the line" held: still the characters' own rect.
+    const tallRect = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('tall').firstChild);
+      return r.getBoundingClientRect().height;
+    });
+    assert.ok(tallRect > 19, `the test face's content area is ${tallRect} px at 16 px`);
+    assert.ok(Math.abs(tall.box.h - tallRect) < 0.01, `a line-height of 1 over a 1.2 em content area keeps the ${tallRect} px (${tall.box.h})`);
+    // A line shorter than the font's size (0.85 em) is the clock digits' case, and is cut to its line box.
+    assert.ok(Math.abs(short.box.h - 13.6) < 0.01, `a 0.85 line is cut to its 13.6 px line box (${short.box.h})`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes a raw state", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -95,6 +145,47 @@ test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes
     const read = r.texts.map((t) => t.visible);
     assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on']);
     assert.equal(r.texts[0].text, 'Off');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a line of several text nodes is cut as one line (a tile\'s state parts, #1309)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:12px/14px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="cut"></div><div class="c" id="whole"></div><div class="c" id="inner"></div></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      // As state-display draws a tile's state: one text node per part, joined by " · " nodes of their own.
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '12px sans-serif';
+      const ell = c.measureText('…').width;
+      const cut = document.getElementById('cut');
+      cut.append('Partly cloudy', ' · ', '12.2 °C', ' · ', '76 %');
+      // Room for the first part and the "…", not for the " · " after it.
+      cut.style.width = `${Math.ceil(c.measureText('Partly cloudy').width + ell) + 1}px`;
+      const whole = document.getElementById('whole');
+      whole.append('On', ' · ', '65 %');
+      whole.style.width = '300px';
+      // The cut falls inside the first node: one node, as before.
+      const inner = document.getElementById('inner');
+      inner.append('Partly cloudy and windy', ' · ', '12.2 °C');
+      inner.style.width = '90px';
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const cut = r.texts.filter((t) => t.text.startsWith('Partly cloudy · '));
+    assert.equal(cut.length, 1, JSON.stringify(r.texts.map((t) => t.visible)));
+    assert.equal(cut[0].visible, 'Partly cloudy…');
+    assert.equal(cut[0].ellipsized, true);
+    // The only " · " read is the one in the line that fits: the cut line's is under its "…".
+    assert.equal(r.texts.filter((t) => t.visible === '·').length, 1, JSON.stringify(r.texts.map((t) => t.visible)));
+    // A line that fits reads node by node, the " · " as a text of its own.
+    assert.deepEqual(r.texts.filter((t) => ['On', '·', '65 %'].includes(t.visible)).map((t) => t.visible), ['On', '·', '65 %']);
+    const inner = r.texts.filter((t) => t.text.startsWith('Partly cloudy and windy'));
+    assert.equal(inner.length, 1);
+    assert.match(inner[0].visible, /^Partly cloudy.*…$/);
   } finally {
     await browser.close();
   }
@@ -135,6 +226,27 @@ test('visible text: cut on any overflow, only on its own block\'s lines, and rea
     });
     assert.ok(Math.abs(today[0].box.y - top) < 0.5, `${today[0].box.y} against ${top}`);
     assert.equal(await page.evaluate(() => document.body.lastElementChild.localName), 'masonry-layout');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: an inline element clips nothing, whatever its overflow says', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's entities card: `#states > div > * { overflow: clip visible }` on a row that is an inline custom element,
+    // around a flex row whose button runs past it. The browser draws the whole word; a block with the same style
+    // cuts it.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.row{overflow:clip visible}
+      .box{width:60px}.flex{display:flex}.flex span{flex:none;white-space:nowrap}</style>
+      <masonry-layout><hui-card><div><div class="box"><script-row class="row"><div class="flex"><span>Cancel everything</span></div></script-row></div>
+      <div class="box"><div class="row"><div class="flex"><span>Cancel everything</span></div></div></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inline, block] = r.texts;
+    assert.equal(inline.visible, 'Cancel everything');
+    assert.ok(block.visible.length < block.text.length && !block.visible.includes('…'), block.visible);
   } finally {
     await browser.close();
   }
@@ -413,6 +525,54 @@ test('visible text: a negative letter-spacing leaves the glyph its box, not the 
   }
 });
 
+test('visible text: one line cut across nodes, where no character of the last node fits before the "…", reads as one run', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's alert card: its state, " · " and an ha-relative-time in one `white-space: nowrap; text-overflow: ellipsis`
+    // span (hui-alert-card.ts, frontend 20261125.1). The box ends where the space after "·" fits before the "…" and
+    // the time's first character doesn't: the line keeps "Unavailable · " and the "…" follows it, as GeckoView
+    // draws `w150/t-alert-available-to-unavailable`. A line whose first node can't keep a character still shows that
+    // node's letters clipped, no "…" (the rule `narrow` checks above).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="alert"><span>Unavailable</span> · <rel-time>1 min. ago</rel-time></div>
+      </div></hui-card></masonry-layout>`);
+    const want = await page.evaluate(() => {
+      const box = document.getElementById('alert');
+      const span = box.firstElementChild;
+      const sep = span.nextSibling;
+      const r = document.createRange();
+      r.setStart(span.firstChild, 0);
+      r.setEnd(sep, sep.textContent.length);
+      const lineEnd = r.getBoundingClientRect().right;
+      const m = document.createElement('span');
+      m.textContent = '…';
+      box.appendChild(m);
+      const ell = m.getBoundingClientRect().width;
+      m.remove();
+      const one = document.createRange();
+      one.setStart(document.querySelector('rel-time').firstChild, 0);
+      one.setEnd(document.querySelector('rel-time').firstChild, 1);
+      // The space fits before the "…", the "1" doesn't: half way between.
+      const firstEnd = one.getBoundingClientRect().right;
+      box.style.width = `${(lineEnd + firstEnd) / 2 + ell}px`;
+      return { lineEnd, ell };
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    // One line, read as one run (the nodes of a cut line are, `group` in the probe): "Unavailable · …", the "…" after
+    // the kept space, where the report's line join read three runs before (ParityGates.cutLines still joins those).
+    assert.deepEqual(r.texts.map((t) => t.visible), ['Unavailable · …']);
+    const [line] = r.texts;
+    assert.equal(line.ellipsized, true);
+    assert.equal(line.lines, 1);
+    // Its box ends where the "…" does: right after the space that fits, the time's "1" not kept.
+    assert.ok(Math.abs(line.box.x + line.box.w - (want.lineEnd + want.ell)) < 0.5, `${line.box.x + line.box.w} against ${want.lineEnd + want.ell}`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('visible text: `overflow` clips a block host and not an inline one', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -429,6 +589,55 @@ test('visible text: `overflow` clips a block host and not an inline one', { skip
     const [inline, block] = r.texts;
     assert.equal(inline.visible, 'Unavailable state');
     assert.ok(block.visible.length < 'Unavailable state'.length, block.visible);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a text that runs past the screen is read whole, up to its card, as the Vitro dump reads it', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A card in the screen's last column whose content spills past it (layout-card's `1fr` track at a tile's
+    // min-content): the name runs on past the viewport's right edge. VitroDump reads it whole (SlotClip), so the probe
+    // does too: with the screen as a clip the web read "Bedroom Strip Acc" against Vitro's whole name (CI, batch 6).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}</style>
+      <masonry-layout><hui-card style="position:absolute;left:300px;top:0;width:90px"><div style="white-space:nowrap">Bedroom Strip Accent</div>
+      </hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const right = await page.evaluate(() => {
+      const n = document.querySelector('hui-card div').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return range.getBoundingClientRect().right;
+    });
+    assert.ok(right > 400, `the name runs past the viewport (${right})`);
+    assert.equal(r.texts[0].visible, 'Bedroom Strip Accent');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('freeze: endless animations cancelled, the rest finished, and the clock left to the parity extension', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>@keyframes s{to{transform:translateX(-50%)}}#m{animation:s 4s linear infinite}</style>
+      <masonry-layout><hui-card><div><span id="m">Kitchen Pendant | Kitchen Pendant |</span></div></hui-card></masonry-layout>`);
+    // A probe that doesn't freeze leaves the marquee alone.
+    await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 1);
+    const before = await page.evaluate(() => Date.now());
+    await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true, align: true })})`);
+    // The marquee stands at its start (Bubble Card's, as Vitro's BubbleTextLine holds it), and stays there.
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('m')).transform), 'none');
+    // The probe holds no clock: the parity extension holds the page's Date from document start (holdClock), so a
+    // capture's probe never moves the time a page already drew.
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(await page.evaluate(() => Date.now()) > before);
   } finally {
     await browser.close();
   }

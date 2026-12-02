@@ -185,4 +185,18 @@ class CalendarCardTest {
         assertEquals((278 * dp).toDouble(), bar.left.toDouble(), 1.0)
         assertEquals((66 * dp).toDouble(), bar.width.toDouble(), 1.0)
     }
+
+    /** Seven columns need 8 CSS px for the box's border and the six lines between days; under it a day is 0 wide, not negative. */
+    @Test
+    fun aGridUnderEightDpGivesItsDaysNoWidthNotANegativeOne() {
+        assertEquals(68f, CalendarCardView.cellCss(484, 1f, 7), 0.001f)
+        assertEquals(0f, CalendarCardView.cellCss(8, 1f, 7), 0.001f)
+        assertEquals(0f, CalendarCardView.cellCss(4, 1f, 7), 0f)
+        assertEquals(0f, CalendarCardView.cellCss(6, 1.5f, 7), 0f) // 4 CSS px at 1.5x
+        assertEquals(0f, CalendarCardView.cellCss(1, 1f, 1), 0f)
+        // And the card itself lays out at 4 dp with no day or name of negative size.
+        val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""")
+        show(c, w = 4)
+        assertTrue(all(c).all { it.width >= 0 && it.height >= 0 && it.measuredWidth >= 0 })
+    }
 }

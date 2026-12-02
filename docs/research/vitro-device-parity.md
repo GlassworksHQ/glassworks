@@ -2093,6 +2093,1251 @@ text is identical, so the two merge), the other two are new here and don't touch
 - Whether Gecko can paint a transparent canvas (a GeckoView setting this lane didn't find). If it can, (a) draws HA's order
   exactly and the replay goes.
 
+## Near-closed families: eight causes behind 15 cards (2026-12-02)
+
+### Question
+
+Nine Vitro parity issues were one to four failing cases from closing in exp/vitro's full run 46804049500 (68b4b516f):
+#1173/#1341 (Markdown table), #1177/#1192 and #1309 (weather), #1344, #1197, #1405, #1347, #1310 and #1314. What was
+left in each?
+
+### How we got here
+
+The run's twelve shards (`gh run download 46804049500 -p "vitro-parity-[0-9]*"`) hold, per screen, both engines'
+screenshots and dumps (`web.json`, `vitro.json`: every card's box and every text's box and visible characters). For each
+case the dump says what differs (a text's visible characters or box), and cropping both screenshots at the card's slot
+(HA's at 1.5x its CSS box, Vitro's in device px) shows where. Fixes were checked on an API 29 emulator with
+`tools/vitro-parity/device.sh --cases ...`, and 1,206 of the cases a change could reach against the run's statuses.
+
+| Case | What the dumps and strips showed | Cause | Status |
+|---|---|---|---|
+| `w150/m-entity-sensor-unknown` | HA cuts "Unkno…", Vitro shows "Unknown" | `.value` is `.first-part { margin-right: 4px }` with or without a unit; Vitro put the 4 px on the unit | fixed, **verified** |
+| `w150/s-date-date_size-large`, `-medium` | HA "Thur… / Nov…", Vitro "Thurs / day," | `.date-text` is `pre-line` + `ellipsis`: a word wider than the box overflows and is cut with its own "…", never broken; Android broke it | fixed, **verified** |
+| `w150/date-large-title` | the date's lines a px high | a flex column shrinks in fractions of a px and GeckoView splits leading over rounded-up ascent and descent | fixed, **verified** |
+| `w150/s-clock-clock_size-large` | HA's digits show past the card's edges, Vitro's stop at the border | `contentSpills` turned `clipChildren` off but a ViewGroup with padding (the border inset) still clips to its padding box (`clipToPadding`) | fixed, **verified** |
+| `w150/weather-current` | the "y" of "Partly cloudy" cut | the same | fixed, **verified** |
+| `w150/markdown-table` | HA "21.", Vitro "21": Vitro's column 3 px late | `AbsoluteSizeSpan` takes whole px: 15 CSS px at 1.5x (22.5) drew at 23, 2.2% wide, "Living Room" 133 px for HA's 130 | fixed, **verified** |
+| `w672/m-glance-cover` | four of five icons 1 px left | LinearLayout's whole-px columns; GeckoView rounds each icon's left edge from its exact position | fixed, **verified** |
+| `w498/m-button-binary-sensor-door-open` | glyph 0.5 px off | same, for the button card's `ha-state-icon` | fixed, **verified** |
+
+### What's left
+
+A run of the four shards that hold these cases (8, 10, 11 and 1 of 12, 2,416 card-widths, emulator API 29) matched 15 more
+cards than the baseline and made none worse but `w498/history-graph-two` (shape SSIM 0.31 on a chart card these changes
+don't reach, matched at the other three widths).
+
+- `w150/tile-state-content-weather` (#1309): HA cuts "Partly cloudy…" and keeps a "·" beside it as a text of its own,
+  Vitro draws one text. **Read** only: it needs the tile's state parts as separate flex items.
+- `w150/m-glance-cover`, `w324/m-glance-cover`: GeckoView shows "Of" where Vitro's "Off" fits by a px, a text-cut case
+  of the family in #1070.
+- `w150/clock`, `s-clock-border-true`, `s-clock-clock_size-medium` (#1347): the digits now spill as HA's do, and what
+  is left is glyph rasterization, 1 to 2 px: the "1" of "10" is 11 device px wide in GeckoView and 10 in Vitro, and
+  every glyph after it sits that far off (ink 21 to 43%, no layout difference in the dumps).
+- The thermostat cards (#1314) differ in ink only (16%, the gate 15%): the target's digits sit a px apart, not a
+  layout cause found.
+
+## Near-closed families, second pass: the weather tile, glance, clock and thermostat (2026-12-02)
+
+### Question
+
+Four cases were left after the first pass: `w150/tile-state-content-weather` (#1309), `m-glance-cover` at w150 and w324
+(#1310), the clock cards (#1347) and the thermostat's ink at w324 and w672 (#1314). What did the full run's own dumps and
+screenshots say about each?
+
+### How we got here
+
+No emulator ran for this pass (the build host had 0.5 GB free beside someone else's emulator), so the evidence is the
+device run of PR #1416, [46820072777](https://github.com/GlassworksHQ/glassworks/actions/runs/46820072777) (10929c5a2),
+downloaded for the shards that hold these cases (1, 3, 4, 5 and 11 of 12) into an empty folder and read as data. That run
+predates the first pass's fixes (it has 68b4b516f but not 5997c8bfb), so a clock's spill is still clipped in its Vitro
+screenshots. Every measurement below is a card-relative offset or a width, which the earlier fixes don't touch. HA's
+frontend (20261125.1) was read from the wheel in `~/.cache/glassworks-perf`, and Roboto's advances from HA's own
+`Roboto-Regular.woff2` (2.137) with fontTools.
+
+| Case | What the dumps and crops showed | Cause | Status |
+|---|---|---|---|
+| `w150/tile-state-content-weather` | HA and Vitro crops identical (ink 0.0%, SSIM 1.00); the dumps differ: HA reads "Partly cloudy" and "·" as two texts, Vitro "Partly cloudy…" | `state-display` renders each state part as a text node, joined by `" · "` nodes of their own, and the cutting block (`.secondary`, ellipsis) cuts the **line**. The probe read each node alone, so it kept the `" · "` node's "·" and drew no "…". HA's pixels show the "…" and no "·" | probe fixed, **verified** in Chrome; GeckoView's own cut is **read** (TextOverflow clips the line) |
+| `w150`, `w324/m-glance-cover` | HA "Of" and "Office…", Vitro "Off" and "Office …" | GeckoView sets glance names without Roboto's `ff` ligature though the card gives them no letter spacing: HA's "Office Blind" is 72.13 CSS px (letters apart 72.08, ligature 70.92), Vitro's Minikin draws 71.3 | fixed, **read** (widths from the dumps) |
+| `thermostat`, `m-thermostat-climate-off` (w324, w672) | dial arcs identical (diff 0.03 to 0.08 of 255), the title and the current-temperature row 1 px high at every width | Android centers a line using its own ascent (22.27 px at 24 px); GeckoView rounds ascent and descent up and splits the rest of the line over them | fixed, **read**; the ink gain is **untested** on a device |
+| `clock`, `s-clock-border-true`, `s-clock-clock_size-medium` | Vitro's digits a px high at all four widths (HA's "0" spans rows 54 to 123 of the card, Vitro's 53 to 122) | the free space of the flex column was halved in whole px (a 77 px line, 51 down, 71 under it: 122), where GeckoView keeps 76.8 and 51.6 + 71.4 = 123 | fixed, **read** |
+
+### The weather tile: the probe, not Vitro
+
+The crops at 6x are the same picture, "Partly cloudy…" with the "…" right after the "y". HA's dump nevertheless lists a
+text "·" with a box at x 337.3 (the `" · "` node's middle character) and no text carries a "…". `lib/devicepage.mjs`
+decides a cut per text node: the `" · "` node runs past the block's edge, none of its characters ends before the edge
+less the "…" (8.03 px at 12 px Roboto), and the probe's rule for "no character fits" (GeckoView draws the text clipped,
+no "…") keeps its "·". That rule is right for a block with one text node. Gecko's `TextOverflow` clips the line as a
+whole, over every frame on it, so the node that holds the cut loses its characters and the "…" follows the last
+character kept, in the node before.
+
+`onText` now reads the text nodes of one cutting block's line together (`mates`) and, only when that line is cut, emits one
+run for the line (the line's first node speaks for the rest). A line that fits still reads node by node. Chrome run on a
+made-up page (`devicepage.e2e.test.mjs`): five nodes `"Partly cloudy"`, `" · "`, `"12.2 °C"`, `" · "`, `"76 %"` in a box
+with room for the first and the "…" read as one text, "Partly cloudy…". "On", " · " and "65 %" in a wide box stay three
+texts, and a cut inside the first node stays one. It applies to every state-content tile that overflows too
+(`tile-state-content` at w150, whose Vitro text is already one cut string); that case was **not** re-read.
+
+```sh
+cd tools/vitro-parity && npm install --no-save playwright-core@1.56.1
+CHROME="<path to chrome>" GW_VITRO_DEVICEPAGE_E2E=1 node --test test/devicepage.e2e.test.mjs   # 10 pass (2026-12-02)
+```
+
+### Glance: the ligature
+
+`m-glance-cover` at w150 has five 23.3 CSS px columns and 15.3 px of text box. HA reads "Of", Vitro "Off". Roboto's
+advances at 14 px: O 9.625, f 4.860, the `ff` ligature 8.661. "Of" in HA's dump is 14.5 px wide, O and one f, so GeckoView
+set the f's apart. Vitro's "Off" box was 27 device px (18.0 CSS), the ligature's. At w672 the same text is 72.13 px in HA
+and 107 device px (71.3 CSS) in Vitro. At w324 the 50.1 px box fits "Office " and the 8.0 px "…" only with the
+ligature: the space ends at 40.96 px without it and 40.0 with it, against a 40.74 limit, so HA reads "Office…" and Vitro
+"Office ". `GlanceLine` now sets `fontFeatureSettings = NO_OPTIONAL_LIGATURES`.
+
+The same pattern is in the run's other cards: texts with "ff" in `EntityRowView` ("Offline Meter", +1.75 device px in
+HA) and `GeckoCutText` ("Office Printer…", +1.5 to +1.7) read narrower in Vitro by about a ligature. **Untested:**
+whether GeckoView drops the ligature everywhere, not only under letter spacing as the first typesetting note concluded.
+If it does, the ligature setting becomes a default for every text.
+
+### Thermostat: text a px high, not the dial
+
+Shifting regions of Vitro's crop to find the best match: the arcs match at 0 (diff 0.05 of 255), "Off" at 0, the title and
+the current-temperature row at one px up for every width and both cases. The title is 16 px on `p.title`'s
+`line-height: var(--ha-line-height-expanded)` (32 px) under 8 px of padding: GeckoView puts its baseline at
+12 + 23 + (48 - 29) / 2 = 44.5, the 45th device px, where a `TextView` centering the line has it at 44. The dial's
+`.label.secondary` is 16 px on 1.6: 27.7 under its top in GeckoView, 27.4 in Android. `ThermostatCardView.titleLine`
+and `ThermostatDialView.geckoLineBaseline` use `CssLineBoxSpan.geckoAbove`. The big number and the state keep Blink's
+split: they matched. Moving the title and the row down 1 px in a copy of Vitro's crop cut the differing share of the
+ink union by about a quarter (0.49 to 0.37, by a stand-in for `ParityGates.inkShare`; the gate's own number was not
+computed), against an overrun of 1 to 1.4 points of the 15% gate (16.3%, 16.2%, 15.3%, 15.4%). The thermometer icon
+moves with the text.
+
+### Clock: the digits a px high
+
+At every width Vitro's digits start a row early. `.time-parts` is `line-height: 0.8` on 64 px, a 76.8 px line at 1.5x.
+`FlexColumn` made it 77, centered it with an integer half of the free space, and drew its baseline `round(70.5)` = 71
+under its top: 51 + 71 = 122. GeckoView, in the large clock's wrapper (24 px of padding, 132 px of height): 24 + (132 - 76.8) / 2 = 51.6, plus `geckoAbove` 71.4 = 123.0.
+`FlexColumn.layoutInFractions` does that for the digits line.
+
+**Not found, not fixed:** the first pass's "the 1 is 11 px wide in HA and 10 in Vitro" (after the spill fix) did not show
+in this run's data. Both engines' "1" stems are 12 px wide (one partial and 11 full columns) and the digits' pixels match
+up to a whole-px offset. The horizontal offsets are at most 1 px per group: "10" starts 0.6 px right in HA, "08" 0.8 px
+left, from the ceil of each text's width (110, 26 and 110 device px where HA's are 109.2, 31.4 less the margins and 109.2),
+which makes the row 2.25 px wider. That is the next thing to try.
+
+### Host tests
+
+`NearClosedDeviceParityTest` (Robolectric, native graphics, 1.5x) pins the values above. Without the fixes it reads what
+the device run drew: the clock digits' baseline at 122 and the thermostat title's at 44 px, the glance name with no
+feature settings. With them it reads HA's 123, 45 and `'liga' 0`. The existing glance, thermostat, climate, clock
+(GeckoLayoutParityTest), accessibility and parity-harness tests for these cards pass; `StateControlCardsTest` compared a
+title's `text == "…"` and now takes `toString()`, since the title is a `Spanned`.
+
+## Text widths that weren't the font: seven cases of #1110, #1128, #1173, #1177, #1192, #1197 and #1344 (2026-12-02)
+
+### Question
+
+Run 46832386994 (`ba931998b`, 12 shards) left these cases past a gate, all but one on text width: `w150/weather-current`
+(width −3.9% against ±3%, the one case that kept #1177, #1192 and part of #1128 open), `clock-date` and
+`markdown-cardmod` (#1128), `m-glance-switch` (#1110), `heading-badges-options` (#1173), `m-entity-sensor-unknown`
+(#1344) and `w498/m-button-binary-sensor-door-open` (#1197, ink 16.1% against 15%). The typesetting note had ruled out
+fonts, weights and ligatures for Roboto text, and another lane found GeckoView drawing glance names without Roboto's
+`ff` ligature. Was it that cause again?
+
+### How we got here
+
+The run's shards 0, 1, 8, 10 and 11 hold the cases (`gh run download 46832386994 -p vitro-parity-N`). Each batch has
+both sides' `web.json` and `vitro.json` (text boxes: web in CSS px, Vitro in device px) and both screenshots, so every
+case was measured the same way: the boxes first, then the ink inside them as `ParityGates.inkProfile` reads it, then
+a crop of both screenshots. The width gate measures ink inside each run's box, so a wide gap with equal boxes means the
+two sides' ink differs, and a gap with unequal boxes means the layout does.
+
+**The ligature isn't the cause.** None of these texts has an "ff", "fi" or "fl", and none has a letter spacing under
+0.03 em other than "Office" (fixed in #1362). Every one of them has its own cause, and one is the harness reading the
+two sides' boxes differently, not Vitro's text.
+
+### Findings
+
+| Case | What the data says | Cause | Now |
+|---|---|---|---|
+| `w150/weather-current`, "Partly cloudy" (24 px) | Boxes equal (137.97 and 138.00 CSS px) but Vitro's "y" is cut: in a wide crop the web draws the "y" to 231 device px, Vitro to 224 | `CardSurface.contentSpills` (#1354) cleared `clipChildren` only. A ViewGroup with padding clips to its padding box whenever `clipToPadding` is on, whatever `clipChildren` says (`ViewGroup.dispatchDraw`: `FLAG_CLIP_TO_PADDING` and `FLAG_PADDING_NOT_NULL`), and the card's border is 1 device px of padding. **Verified** on the host: a native-graphics draw of the card in an unclipped root had no pixel past the card (−1) and has 231 now, HA's 232 less anti-aliasing | `CardSurface.kt`: `contentSpills` also clears `clipToPadding` |
+| `w150/m-glance-switch`, "P…" | Vitro's box 16.67 CSS px against 18.12, ink −12%. In the crop GeckoView's first dot is 4 device px right of Vitro's, and the dots' own spacing is equal | Kerning. Roboto kerns "P" and a dot ("P…" measures 24 px against 27 for "P" plus "…" at 21 px; F 24/26, T 25/27, r 20/21; n and R none). Minikin shapes the kept text and Android's ellipsis as one run, and Gecko lays its marker out as a run of its own. In the run's ellipsized pairs the letters that kern ("F…", "Fir…", "P…") were the ones where Vitro was narrower, by 0.9 to 1.5 CSS px, where the others were 0.4 to 1 px wider from the box's rounding | `GeckoCutText.kt`: the view takes Gecko's cut (its own text, Android's ellipsis off) when Android's "…" would kern against the last kept letter, and the "…" carries an empty `MetricAffectingSpan`, which makes Minikin shape it apart. **Verified** on the host: with the span "P…" measures 27, as the parts do. Gecko's own marker code (`TextOverflow.cpp`, `CreateMarkers`) places it after the kept text |
+| `w150/m-entity-sensor-unknown`, "Unknown" (28 px) | HA cuts it to "Unkno…" (box 97.97), Vitro shows it whole (116.00 against 115.73 CSS px of text); at 324 both show it whole | `hui-entity-card.ts:241, 401-405`: `.value` takes `.first-part { margin-right: 4px }` with or without a unit after it. `.info` leaves 116.67 px at 150 (150 less 1.33 of snapped border and 32 of padding), less the 4 px: 112.67, under the word's 115.73. Vitro put the 4 px on the unit, which isn't there for a state | `ExtendedCoreCards.kt`, `EntityCardView`: the margin is on the value |
+| `heading-badges-options` w150 "On", w324 "12:" | Weight +39% and width +23% on a run the card's edge cuts. The crop shows the web fading "On" out and Vitro drawing it whole, its "n" cut by the edge | `hui-heading-card.ts:144-145` and `scroll-fade-controller.ts`: `.badges` is `overflow: auto` and gets `scroll-fade-end` while it holds more than it shows, a `mask-image` that fades its last 16 CSS px to nothing. Vitro had no mask | `CoreCards.kt`, `HeadingRow.badges`: while its row is wider than its box, the last 16 px fade through a `DST_IN` gradient |
+| `clock-date` w324 and w672, "08" | Boxes equal (72.77 and 73.33 CSS px, same x) and the digits equal: the web's screenshot read in a box cut to Vitro's height gives 101 device px, Vitro's own gives 101, the web's whole box gives 105 | The web probe reads a character's rect, which is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px; 10,690 of 10,790 one-line Roboto runs in these shards match that to 0.05 px), 76 CSS px tall for 64 px digits. With `line-height: 0.8` the line box is 51.2, Vitro's dump reads that, and the web's box reached 8 CSS px into the date's line, so the tops of "Thursday No…" counted as ink of "08" | `lib/devicepage.mjs`: a one-line run whose `line-height` is at most 0.9 of its box is cut to that line box, about the same center. Runs near the content area (1.2 on 14 px, 1 on 16 px) keep their rects |
+| `markdown-cardmod` w150 "21.4 °" | Line 1 of the h1 is 133 device px of ink on both sides. "Humidity 47%" (15 px) is 145 on the web and 149 in Vitro | `MarkdownRenderer.styleRun` set `AbsoluteSizeSpan(round(15 × 1.5))`: 23 px for GeckoView's 22.5, 2.2% big (the host report says 15.33 CSS px; the dump reads the view's paint, so the device report never showed it). The h1 and the 12 px label are whole px at 1.5x. A desktop Firefox at 1.5x measures "Humidity 47%" in Inter at opsz 15 as 99.90 CSS px, the web's 99.9 exactly | `MarkdownRenderer.kt`, `MdSizeSpan`: keeps the fraction, and stays an `AbsoluteSizeSpan` for what reads the rounded one |
+| `w498/m-button-binary-sensor-door-open` | Ink 16.1% (gate 15%); the icon and the label sit about 1 device px right of the web's, at 498 only (the other three widths match) | **Read, not fixed.** The web card is 497.8 CSS px wide: the section's 36 columns of 6.0556 px round to 363 app units each in Gecko's grid, 29,868 in all. Vitro's views are whole device px, 747 for 746.7, so its centered content lands half a device px away. A fix would have the grid carry the fraction into a card's centering | open; the name was the part left, and every width's name was a px right ([A button's name on the exact box](#a-buttons-name-on-the-exact-box-1197s-last-case-2026-12-02)) |
+
+The other lane's ligature was checked against the cases that remain: `m-glance-switch` has "Patio Heater" and "Unavailable"
+(no ligature letters), and Roboto's `ff` doesn't turn up in any of the other six. Making "no optional ligatures" the default
+for Gecko-cut text has no evidence behind it here, so it isn't done.
+
+### What it rules out and what's left
+
+- **Kerning is wider than the cut cases.** Any ellipsized run whose last kept letter kerns against "…" (P, F, T, V, W, Y, r, y, 7
+  and others in Roboto) was narrower in Vitro than in GeckoView. #1128's `Upstairs Guest Bedroom R…` (+5.2%) and #1110's
+  `Kitchen Pen…` (+12.7%) end in letters that don't kern, so those families aren't this cause.
+- **The dump reads two different boxes.** Vitro's dump box is the layout line (the CSS line box for Markdown and clock text, the
+  font's own height elsewhere) where the web's is the content area: 4,441 of 9,188 one-line Vitro runs in these shards aren't the
+  content area's height (14 px tile and glance names: 16 against 17.33 CSS px). A change to Vitro's side for all of them was tried
+  on the data first (the web's screenshots, the same runs with a content-area box about Vitro's center): it failed 24 more weight
+  checks than it passed, mostly calendar day numbers, because the center isn't the baseline. It needs Vitro's baseline in the
+  dump, so only the web's short line boxes were changed, where the two clearly disagree.
+- **`heading-badges-options` was *unsettled* at w498 and w672** (and moving at w150): the laundry timer counted down, so "12:31" (web)
+  and "12:32" (Vitro) were a second apart between the two captures. That was the corpus's fixture, not Vitro. See
+  [Fixtures that read the clock](#fixtures-that-read-the-clock-2026-12-02) for the fix and for the other cases that read the clock.
+- **Nothing here ran on a device.** The weather clip, the fade, the kerning and the Markdown size were verified on the host's
+  native graphics (Robolectric's Roboto and Inter). How far the kerning and the fade match the emulator's GeckoView (the dots'
+  exact place, the fade's easing) is **untested** until the next device run.
+- `device-known.json` keeps every entry: only a run's `--prune-known` may drop one.
+
+### Tests
+
+- `TextWidthsParityTest` (host, native graphics): the weather condition's pixels past the card's edge; "P…" laid out as "P" plus
+  "…", and the control "n…" left as Android's; the entity card cut one step before the margin-less width; the heading badges'
+  faded last column, and none with room; the Markdown run's 22.5 px span.
+- `devicepage.e2e.test.mjs`: the clock digits' box is the line box about the content area's center, and the other line heights
+  keep theirs (`GW_VITRO_DEVICEPAGE_E2E=1`, Chrome).
+
+## Fixtures that read the clock (2026-12-02)
+
+### Question
+
+Run 46832386994 left `heading-badges-options` (#1173) unsettled at w150, w498 and w672. The device run captures HA's page and
+Vitro a few seconds apart on an emulator whose clock is set back to the fake's instant every 20 s (`device.mjs`), so anything
+that shows a running clock moves between the two captures. Which corpus cases do that, and which of them are the fixture's doing?
+
+### How we got here
+
+The case's timer badge is the only text that differs ("12:31" on the web, "12:32" in Vitro, no other text problem at w498 and
+w672). A running timer's time left is `finishes_at` minus the device's clock, to the second, so the two sides can't agree
+unless both capture inside the same second. Pinning `finishes_at` to the fixed instant doesn't help: the instant is fixed, the
+emulator's clock isn't (it runs up to 20 s between resets). A **paused** timer has no `finishes_at` (core's `Timer.async_pause`
+clears `_end` and keeps `remaining`), so HA's `timerTimeRemaining` and Vitro's `HaStateDisplay.timerRemaining` both read the
+`remaining` attribute and print "12:34 (Paused)" whatever second it is. The badge still shows the time, and its option
+(`show_icon: false`) is unchanged, so the case still tests what it was for.
+
+To find the other cases, the 12 shards' `report.json` were read for every non-match whose text problems mention a digit, a
+relative word or a time, and the web side's text for "ago", "In n", "Today" and clock digits was listed per batch.
+
+### Findings
+
+| Case | What reads the clock | Run 46832386994 | Fixed? |
+|---|---|---|---|
+| `heading-badges-options` | `timer.laundry` active, its time left counts down | unsettled w150, w498, w672 (the web moved) | **Yes**: the timer is paused, `remaining: 0:12:34`, no `finishes_at`; references recaptured |
+| `tile-timer` | The same active timer, shown as the tile's state ("12:31" web, "12:29/12:30" Vitro) | unsettled at all four widths | **No**: the case is the countdown, so it needs an active timer, and no fixture value holds the time still. `tile-timer-paused` already covers the paused look and the time format. It needs the run to hold the emulator's clock still (a `device.mjs` change), or a case that is allowed to be unsettled |
+| `s-clock-show_seconds-true` | The clock card's seconds ("03" web, "02" Vitro) | unsettled at all four widths | **No**: a clock reads the clock by design; same remedy as above |
+| `clock-date` (w150), `locale-fr-clock` | The clock card's digits and date | unsettled (w150; all four widths for the French clock) | **No**, and not a fixture problem: the two sides cut the text differently ("10" against "0", "AM" missing; "eudi 12 nov" against "2 novembre 2"), and each moved on both sides. The time shown holds at 10:08 inside the 20 s window |
+| `tile-timer-finishes-at`, `ha2611-tile-timer-finishes-at` | An active timer, shown as its finish *date and time* | match at every width | Nothing to fix: the finish time is a fixed date |
+| Relative times ("5 min. ago", "35 minutes ago", "3 hours ago") in `entities-timestamp`, `alert*`, the Mushroom `last-changed` and `last-updated` sweeps, `tile-*-relative` | `last_changed`, a whole number of minutes or hours before the instant | match; the ones *open* (`alert-clear`, `s-alert-vertical-true`, `entities-timestamp` w150) differ in how the line is cut or wrapped, not in the time | Nothing to fix. **Read** (not run): HA rounds a relative time to the nearest unit, so a drift of up to 20 s flips one only if a fixture's seconds sit near the half-minute; the corpus's are whole minutes and hours |
+| Bubble Card relative times (`t-bubble-*`, `m-bubble-*`, `s-bubble-*`: "text: 1") | `last_changed` | unsettled w150 | Left to the Bubble Card lane |
+| `sun`, next dawn, `relative_time` templates | `home.json`'s fixed instant, resolved by the fake (`"@D+1 14:30"`) | match | Nothing to fix |
+
+### What it rules out and what's left
+
+- **Pinning `finishes_at`** can't settle an active timer on the device: the clock is only held within 20 s.
+- **Nothing here ran on a device.** The paused badge is wider than the active one by " (Paused)", so w150 and w324 (already
+  *open* with `pending` text-cut and text-extra entries in `device-known.json`) will cut it at another letter. The next run
+  decides whether those entries still describe it. The three references were recaptured on a Linux WSL host whose Chromium draws
+  Roboto text about 3% wider than the committed references' host (an untouched case, `tile-timer-paused`, came out the same
+  way: 32.2 to 33.41 and 86.67 to 88.61 CSS px), so their texts' widths read a little different from their neighbors'.
+- `tile-timer` and `s-clock-show_seconds-true` stayed unsettled until the harness held both sides' clocks still for the
+  capture, which isn't a fixture change: see [Frozen clocks](#frozen-clocks-for-the-cases-that-read-the-clock-2026-12-02).
+
+### Tests
+
+- `test_fakehome.py`: `heading-badges-options`' timer is paused with `remaining: 0:12:34`, no `finishes_at`, and `expect` says
+  paused; the badge keeps `show_icon: false`; and no other case may hold an active timer except the three above, so the next
+  one that counts down fails here instead of showing up as unsettled in a device run.
+
+## Merging the near-closed and text-widths lanes onto batch 6 (2026-12-02)
+
+### Question
+
+Two lanes were cut from an older exp/vitro: the near-closed one (`edu/vitro-near-close` and `-2`, #1344 and #1405) and the
+text-widths one (`edu/vitro-text-widths`, #1110 to #1344). The batch had since taken the date lane's rewrite of the same
+date-card line breaking. What does each side do that the other doesn't, so none of the fixes are lost?
+
+### How we got here
+
+Both lanes fixed the date card's "Thurs / day," (a word wider than the box, which Gecko leaves whole and cuts with its
+own "…") from the same device dump, each with its own code. The near-closed lane put the breaking inside the card's
+private `CssLineText` (`breakLines`, `showLines`, a 2 px `SLACK` so Android never wraps a line Gecko keeps whole). The
+batch's lane made it `GeckoWrapText`, shared with Bubble Card's clamped name, and gave the column `FlowLineSpan` for the
+baselines. The batch's is the newer one and has two users, so it stays, and the other's behaviors were listed one by one
+and checked against it:
+
+| Behavior of the near-closed date | In the batch's `GeckoWrapText` | Decision |
+|---|---|---|
+| Break at spaces only, overflow keeps its word whole | Same (`GeckoWrap.breakLines`) | Nothing to port |
+| Cut a line with its own "…" from `GeckoTextCut.keep`; an overflowing line starts at the box's start | Same | Nothing to port |
+| Baselines on the device px nearest each line's exact top (`tops` rounding in `DateColumn`) | `FlowLineSpan` with the column's fraction, same answer by a different path | Batch's kept |
+| The "…" shaped apart from the last letter (`ScaleXSpan(1f)`) | Missing; the text-widths lane has the same fix for `GeckoCutText` (`MarkerRun`) | **Ported**: that span is now `GeckoMarkerRun`, shared, and each cut line of a `GeckoWrapText` carries it |
+| Thai, CJK and full-width dates left to Android (Gecko breaks between those characters; `GeckoWrap` would keep the date as one word and cut it) | Missing | **Ported**: an unclamped, wrapping block shows such a text whole (`GeckoWrap.breaksBetweenChars`); Bubble's clamped name is unchanged |
+| `SLACK`, a box 2 px wider than the column on each side | Missing | Not ported: it only guards a line Gecko fits but Android's float widths push over, and `GeckoCutText`'s notes put Gecko's app-unit sums at or above Android's, not below (**read**, no case seen) |
+
+**The test that was wrong.** `NearClosedParityTest.aDateCardCutsAWordWiderThanItItsLineAndNeverBreaksIt` used a 70 px card
+(a 36 px box at 40 px). That box has no room for even a letter and the "…", so every
+word fell to Gecko's clip case. The near-closed code showed the whole words there, and its test checked the string only,
+never the layout (Android would have broken each word again in a view 4 px wider than the box: **read**, not run). The batch shows
+what fits ("W", "D", "2", **verified** 2026-12-02: texts `W|D|2` in a 36 x 86 px view) and the test's finder, which
+looks for a line starting with the word's first two letters, found nothing. The test now runs at 150 px (a 116 px box,
+where a word wider than the box is cut with its own "…") and also pins the layout: one Android line to a word. The
+70 px case is a test of its own for the clip: each line the start of its word, one line a word.
+
+**`geckoAbove` has two overloads, and the batch didn't change either.** The four-argument one (face-aware: Roboto's and
+Inter's typo metrics) serves the thermostat, the climate title, the clock, the glance and the batch's date; the
+three-argument one serves the button cards and Bubble's name, whose measured values (`ButtonCardsDeviceTest`) it was
+made for. The near-closed date used the three-argument one and now uses the four-argument one, as the batch's does. Folding
+the two (the TODO on the three-argument one) would move the button cards' baselines, so it stays out of a merge.
+
+**The rest.** `MdSizeSpan` (text-widths) and `MdTextSizeSpan` (near-closed) were the same class; `MdSizeSpan` stays,
+since `ParityRender` and `TextWidthsParityTest` read its `px`. The probe keeps both lanes' reads: the near-closed
+`read(group)` for a line of several text nodes, with the batch's letter-spacing overhang and `::first-letter`
+transform, and the text-widths line-box clip of a tall rect. `device-known.json` was changed by none of the three
+branches, so nothing was added or removed there.
+
+### Result
+
+- Host tests (Robolectric, native graphics, 2026-12-02): `GlanceCardTest`, `GeckoWrapTest`, `GeckoClipTextTest`,
+  `GeckoTextCutTest`, `GeckoLayoutParityTest`, `TextWidthsParityTest`, `NearClosedDeviceParityTest`,
+  `NearClosedParityTest` (the CJK test fails with the guard off, **verified**), `HardwareRedrawTest`,
+  `CoreCardParityTest`, `DeviceKnownTest`, the Bubble and button card tests, the climate
+  tests and the entity row tests all pass. `DeviceParityReportTest` skips itself without a device run (`-PvitroDeviceParity`).
+- The probe's e2e tests pass in Chrome on Windows (15 of 15). Playwright's headless shell in WSL has no real sans-serif
+  and fails the line-height test, on `edu/vitro-text-widths` alone too, so that result says nothing about the merge.
+- **Untested on a device**: the marker run and the CJK hand-off. The next full exp/vitro device run is the one that
+  counts.
+
+## A button's name on the exact box: #1197's last case (2026-12-02)
+
+### Question
+
+`w498/m-button-binary-sensor-door-open` was the one case holding #1197 open (ink 16.1% against 15%). The text-widths
+lane read the cause as "Gecko's grid makes the card 497.8 CSS px, Vitro's views are whole device px, so the centered
+content lands half a px away" and left it unfixed. Which part of the card is off, and does carrying the grid's fraction
+into the card's centering fix it?
+
+### How we got here
+
+Run 46832386994 shard 8, batch `b020` (`gh run download 46832386994 -p vitro-parity-8`): both engines' screenshots and
+dumps for the whole button family at all four widths. The first check was to cut both screenshots at the card
+(x 45, y 3972, 747 x 180 device px) and look for the shift that makes them agree, region by region (mean absolute
+difference over the icon's rows and the name's rows, shifts of -2 to 2 px):
+
+| Region | Zero shift | Best shift | Best error |
+|---|---|---|---|
+| icon | 3.64 | Vitro 1 px right | 2.90 |
+| name "Back Door" | 10.21 | Vitro 1 px right | 4.56 |
+
+Both are a px right, but the run is of `ba931998b`, which doesn't have `d49eea180` (the button's glyph snapped from its
+exact box, `ButtonCardView.glyphShift`), so the icon half of the diagnosis was already fixed on the branch. What was
+left was the name.
+
+**The name is wrong at every width, not only 498.** Joining the dumps' text boxes to the same shift measured on the ink
+for all 116 `hui-button-card` names and states in the five shards downloaded (29 per width), Vitro's name sits a px
+right of the web's in 25 of 29 at 324, 25 of 29 at 672, and 1 of 29 at 150 and at 498. The door-open case is the one at
+498, and its name is a px right at all four widths. The other cases pass their gates (a px of a 16 px name is 2 to 3%
+ink), which is why only this one kept an issue open.
+
+Why: Vitro's name is a `TextView` with `gravity = center_horizontal`, and `android.text.Layout` draws a centered line at
+the integer `(right + left - (int(lineMax) & ~1)) >> 1` (`Layout.drawText`). Gecko centers the span in app units
+(1/60 CSS px, flex `align-items: center`) and draws the run from that position rounded to a device px. The two agree
+only by chance. For "Back Door" (109.97 device px of text):
+
+| Width | Card (device px, exact) | Web start (card-relative) | Vitro's line start | Result |
+|---|---|---|---|---|
+| w672 | 1008 | 449.0 | 450 | a px right |
+| w324 | 486 | 188.0 | 189 | a px right |
+| w498 | 746.7 (view 747) | 318.35 | 319 | a px right |
+| w150 | 225 | 57.5 | 58 | a px right |
+
+The fraction matters at 498 only through rounding (318.35 drawn at 318, where 318.5 from the whole-px view drew at
+319), but the shift is wrong at all four, so carrying the fraction alone wouldn't have made the case match at the
+other widths either.
+
+### The rounding rule, measured
+
+For every button name and state in the shards, the web's text box (`box.x`, the probe's range rect, less the card's left)
+against where the web drew it (Vitro's start from its dump, less the shift the ink needed):
+
+| Fraction of the exact start | Web drew it at | Cases |
+|---|---|---|
+| .00 to .45 | the integer below | 57 |
+| .50 exactly | the integer below | 5 |
+| .55 to .95 | the integer above | 59 |
+
+(A handful of long names ellipsized differently on the two sides fall outside, a separate cause.) So GeckoView rounds a
+half down, which fits Gecko's app-unit arithmetic reaching the font as a float (56300 app units is 938.3333 CSS px,
+and times 1.5 is 1407.4999 in the dump). The card's own left is whole in all 116 cases (the sections' lefts are 30,
+726, 552 and 900 CSS px), so card-relative rounding is the absolute one.
+
+The model that reproduces the web's start: `columnAu` is the card's exact width in app units less the two border px,
+`textAu` is the line's width in app units, and the start is the border plus `trunc((columnAu - textAu) / 2)` app
+units, rounded half down. It gives the web's 363.35 at 498 and the drawn column in all 116.
+
+### The fix
+
+`CoreCards.kt`, `ButtonCardView.Column.snapShift` (called from `place`): for a one-line, center-gravity span in a
+sections-grid cell (where `HaGridLayout.LayoutParams.exactWidthCss` is known), compute that start from the cell's exact
+box (the grid's fraction goes to the column), compute where `Layout` will draw the line, and move the view the whole px
+between the two. Nothing is drawn at a fraction, and the text keeps Android's alignment inside its view. Spans of several
+lines keep Android's centering (each line centers on its own width), and a card outside a grid cell (masonry: the
+column's fraction isn't carried, and none of the shards holds a masonry button case) is untouched.
+
+The grid itself wasn't changed. `HaGridLayout` already carries each cell's exact width, and nothing else needed the cell's
+exact left: the cards' lefts are whole device px in all 116 cases, the tile's and glance's texts don't read the
+cell's fraction (the glance snaps its icons from exact positions in `snapIcons`), and `HaGridLayout.onLayout` places the
+views as it did. A tile and a glance at 498 stay where the run measured them (below).
+
+### Measured positions (card-relative device px, run 46832386994)
+
+| Element | Web (exact) | Vitro before | Vitro after | Test |
+|---|---|---|---|---|
+| door-open name, w498 | 318.35, drawn at 318 | 319 | 318 | `theGridsFractionReachesTheButtonsCentering`, `theDoorOpenButtonsNameStartsWhereGeckoViewRoundsItsExactPosition` (host ink columns) |
+| the same, w672 and w324 | 449.0 and 188.0 | 450 and 189 | 449 and 188 | the same |
+| door-open icon, w498, glyph left | 224 + (298 - side) / 2 | centered, 0.5 px right | `glyphShift` of -0.5 | `theDoorOpenIconIsCenteredOnTheExactBoxAtTheDevicePxGeckoViewPicks` |
+| tile "Kitchen Pendant", w498 | 83.5, drawn at 84 | 84 | 84 | `aTileAndAGlanceInTheSameGridStayWhereTheDeviceRunMeasuredThem` |
+| glance "Next sunrise", w498 | 140.75 | 141 | 141 | the same |
+
+With the shift disabled the host test fails with the name's line at 319 and, at w672, the rendered ink a px right:
+**verified** on the host (2026-12-02).
+
+### What's left
+
+- **Not run on a device.** The host tests read the ink columns of Robolectric's native graphics at API 29, which runs the
+  same `Layout.drawText` as the emulator, but nothing here ran GeckoView against the new Vitro. The expected result is
+  the door-open case's ink dropping under 15% at 498 and the names at 324 and 672 matching to the px; the next full
+  device run decides.
+- **The half-px cases.** w150's "Back Door" starts at 57.5 exactly, and GeckoView drew it at 57. Whether Vitro lands
+  there depends on its text width agreeing with Gecko's to one app unit (0.025 device px). The host's Roboto measured a
+  hair under, so that width isn't pinned by a test.
+- **Masonry cards** keep Android's centering until a masonry run says whether the same px is lost there. The fraction
+  would have to come from the masonry layout.
+- The rounding rule is measured at 1.5x only (the panel's density, and every case of the corpus).
+- The cards in the shards sit at whole device px lefts. A section at a fractional left would need the exact left
+  carried as well (**untested**).
+- `device-known.json` is unchanged: only a run's `--prune-known` drops an entry.
+
+### Tests
+
+`GridFractionParityTest` (host, native graphics): the name's ink column at 1008, 486 and 747 px against the web's start
+plus the glyph's bearing; the 497.8 exact width and the 318 px start `Layout` draws; the icon's drawn left at w498 and
+w672; the tile's and glance's text lefts at 498. `ButtonCardsDeviceTest`, `SectionsHiddenTest`, `CoreParityTest` and
+`GlanceCardTest` pass with it.
+
+## A narrow alarm panel cut at its padding, not at its bounds (#1336, 2026-12-01)
+
+### Question
+
+Every alarm panel case failed at w150 and only there (12 cases in #1336, the alarm ones of #1121 and its
+`t-alarm-panel-*` transitions): SSIM about 0, region color Δ0.5, the keypad's "7" weighed +26.7% and its "6"
+measured -38.9%. #1364 had ported HA's narrow layout (the name wraps, the chip and the 224 px keypad run past the card,
+the buttons stack), set `contentSpills` and turned `clipChildren` off. The next full exp/vitro run still failed the
+same cases, and the w150 alert transition next to one failed too. Why did the spill never show?
+
+### How we got here
+
+The strips of the last full run (`alarm-panel`, batch `b000aa`, shard 0) answered the first part. Cropping the two
+screenshots around the w150 card (`web.png` and `vitro.png`, 1620 × 8100) showed Vitro laying everything out where
+HA does: the keypad's "1" and "3" columns at the same x, the chip right after "Alarm". But the keypad stopped at the
+card's border and the chip stopped about 25 device px inside the card's end, where HA drew both whole, the chip under the
+next card (the later section paints on top, in GeckoView and in Android alike). `w150/clock` had the same cut, its
+"8" stopping at the border, so it wasn't the alarm panel's layout.
+
+What cut them wasn't `clipChildren`, which #1364 turned off on the card, the column and the header, but
+`clipToPadding`. It's true by default, and `ViewGroup.dispatchDraw` clips every child to the padding box of a group
+with padding, whatever `clipChildren` says. The header has 16 px of side padding, which matches the chip's cut (24
+device px, plus the card's 1 px border inset). The column has 16 px at its bottom, so its padding box is the
+column's full width and the keypad stopped at the card's content edge. The card surface's own padding is its border
+inset. The host tests checked the flags (`contentSpills`, `clipChildren`, no layer), never the pixels, so they
+passed. **Verified** with a host test that draws the card inside a wider parent and counts the ink past its edges:
+0 px past the start on exp/vitro, the keypad's columns and the chip there with the fix. The clock's test fails and
+passes the same way.
+
+The run's other alarm difference was text: `alarm-panel-armed-away` read "Armed aw…" on the web and "Ar" in Vitro.
+HA's chip is `ha-chip-base`, `:host { display: inline-flex; max-width: 100% }`, with its label `min-width: 0;
+overflow: hidden; text-overflow: ellipsis` (frontend 20261125.1). So the chip is never wider than the header's
+content box: 116.67 CSS px in a 150 px card with Gecko's 1 device px border, which leaves the label 66.67 px for
+"Armed away" (about 68). It doesn't shrink below that for the name either, since a flex item's automatic minimum is
+its min-content clamped by its max-width, so it runs past the card from right after "Alarm". The web dump agrees: the
+label starts at x 142.97, 34 px after the name's end at 108.97 (8 + 18 + 8 px of padding, icon and gap). **Read**
+and **verified** against the dump.
+
+`entities-buttons` (#1121) failed at w150 on text alone: the web read "Cance" and "Cance" / "2", Vitro "Cancel" and
+"Cancel 2" on one line. Zoomed, GeckoView's pixels show the whole "Cancel", its "l" from x 511.3 to 513.7, past the
+row's end at 511.33. So the web side's "Cance" was the probe's. HA's `#states > div > * { overflow: clip visible }`
+lands on `hui-script-entity-row`, an inline custom element, and `overflow` applies to block, flex and grid
+containers only. The probe read every element whose computed `overflow` isn't `visible` as a clip, inline ones
+included, and cut at the row's box. What Vitro got wrong is the wrap. HA's `.button` sets `text-wrap: wrap`
+(ha-button.ts), and the row's `.info` (`flex: 1 1 30%`, `overflow: hidden`, so its minimum is 0) shrinks to its
+padding first. The button gets what's left (60.65 px) but never less than its min-content, its longest word plus
+padding (66.9 px), so "Cancel 2" wraps to "Cancel" over "2", centered on 14 px lines (`line-height: 1`). That's the
+"2" under "Cancel" in the strip. **Read** and **verified** against the strip and the dump's line count (2).
+
+### The fix
+
+- `CardSurface.contentSpills` turns `clipToPadding` off with `clipChildren`, and the alarm panel's column and header
+  turn it off too. The clock card, which sets the same flag, spills past its border with it (its host test fails
+  and passes the same way).
+- The alarm header measures its chip no wider than its content box (`AlarmHeader.onMeasure`), and the chip's label
+  cuts as Gecko does there (`GeckoCutText`).
+- A row's plain buttons shrink and wrap with the name, as CSS flexbox does (css-flexbox-1 9.7). This lane first wrote
+  it as `RowButtonText` and a shrink in `EntityRowLayout`: the name's `.info` from 30% of the row down to nothing,
+  each button from its one-line width down to its longest word. `edu/vitro-entities` had already done the same in
+  `EntityRowControls.ButtonStrip` (`flexShrink`), so the merge into batch 6 kept `ButtonStrip`, which has the more
+  tests and had been through batch 5's CI, and dropped `RowButtonText` with its one shrink test. This lane's
+  `aSqueezedRowButtonWrapsDownToItsLongestWordAsHas` (a queued script's "Cancel 2" and Run at w150) stays and runs
+  against `ButtonStrip`. A first version that handled only a lone button left that row on one line on the device.
+- The alarm title has ha-card's header letter spacing (`::slotted(.card-header) { letter-spacing: -0.012em }`, which
+  reaches the h1 because it's slotted into ha-card). The chip's label is in a `<button>`, which resets it. Without it
+  "House" measured 104 device px in Vitro against 101.6 in GeckoView, and the chip after it sat 2.4 px further along,
+  so the crop's edge showed less of "Unavailable" (width -6.0%) and cut the "d" of "Disarmed" after "Reading".
+- The device probe (`lib/devicepage.mjs`) skips `overflow` on `display: inline` and `contents` elements. A test in
+  `devicepage.e2e.test.mjs` fails without it.
+
+### Result
+
+Two device runs on this Mac's emulator (`gw_devparity_api29`, API 29), 2026-12-01 and 2026-12-02, with
+`device.sh --cases`. **Verified** there:
+
+| Cases (every width) | Before (full exp/vitro run) | After |
+|---|---|---|
+| `alarm-panel`, `alarm-panel-armed-away`, `s-alarm-panel-*` (5 drawn; `-entity-empty` HA's frontend draws), `m-alarm-panel-*` (6) | w150 failed in all: SSIM about 0, region Δ0.5, keypad weight and width | match, all four widths |
+| `t-alarm-panel-*` (6) | w150 failed in 5 | match, all four widths |
+| `t-alert-added-to-removed` (the chip spilled into its crop) | w150 regression, ink 100% | match |
+| `clock` | w150 failed, ink 100%, width -12.5% | match |
+| `entities-buttons` | w150 failed, "Cance" / "Cancel 2" | match |
+| `entities-lock` | match | match |
+| `entities-controls`, `entities-controls-light` | w150 failed: text, shape, region | w150 still fails on shape and region (the number row's slider, which HA draws shorter and without a thumb, and the select row), and the light row's "Aw" and "°C"; their row buttons' text problems are gone |
+| `entities-secondary-info` | SSIM 0.47 at every width | the same |
+
+The first run, before the flex shrink and the letter spacing, still failed `entities-buttons`,
+`m-alarm-panel-alarm-control-panel-unavailable`, `t-alarm-panel-available-to-unavailable` and
+`s-alarm-panel-name-reading-lamp` at w150, which led to the two fixes above.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'alarm-panel*,s-alarm-panel-*,m-alarm-panel-*,t-alarm-panel-*,t-alert-added-to-removed,entities-buttons,clock'
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*CoreCardParityTest*' --tests '*OutlineClipSdkTest*' --tests '*EntityRowControlsTest*'
+GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.test.mjs
+```
+
+## To-do lists, a layout card, a narrow grid and an alert after a change (2026-12-02)
+
+### Question
+
+PR #1416's full device run (46832386994, the head of `edu/vitro-batch-5`) still had seven transition cases open:
+`t-todo-list-{available-to-unavailable,unavailable-to-available}` and the shopping list's two at every width,
+`t-layout-removed-to-added`, `t-grid-available-to-unavailable` (borderline) and `t-alert-available-to-unavailable` at
+150 px (#1400–#1403, #1334). Which of them is Vitro failing to rebuild what HA rebuilds after the change, and which is
+something else?
+
+### How we got here
+
+Only the four shards that drew these cases were downloaded (1, 5, 9 and 11, found by planning the run's screens with
+`lib/batches.mjs` as `device.mjs` does, `run-*.json`'s screens) and each case's strip, `report.json` entry and both
+dumps were read. There were four causes, and none of them was Vitro failing to rebuild what HA rebuilds after the
+change.
+
+- **The to-do and shopping lists** (verified on the strips, all eight cases and four widths). Every difference is the
+  checkboxes' opacity: GeckoView's page keeps them as they were before the change, at 1 after
+  `available-to-unavailable` and at 0.5 after `unavailable-to-available`, and Vitro draws the end state. That is the
+  Gecko `:has()` invalidation bug [above](#the-shopping-lists-checkboxes-geckos-has-inside-a-shadow-root-2026-12-01),
+  which the maintainer decided Vitro doesn't copy. The only other ink is the rows' texts a device px apart, which the
+  `removed-to-added` cases have too and match with. At 150 the static checks listed for these cases (`size`,
+  `text-chars`, `text-cut`) pass now: the to-do lane's due-line fix (7e4747d13) took them. So nothing Vitro can change
+  closes these cases.
+- **The layout card** (verified on the emulator). Vitro's dump read "Bedroom Strip Acc" and "Reading Lamp Rea" where
+  the web read both names whole. A layout-card's `1fr` track takes its widest tile's min-content (30da9a7fb), so at
+  150 px its tiles are 318 device px wide in a 213 px card and their names run on past it, as HA's do. The first guess
+  was the update: the tile that shows HA's warning before the change has no min-content, and the track might keep the
+  narrower size. The host didn't reproduce it (the grid built missing and then updated, attached or not, laid out as a
+  fresh build), and neither did the emulator with the four layout cases alone: all matched. With PR #1416's own screen
+  (b097's 11 cases) it did, so temporary logs went into `LayoutCardView.onMeasure` and `TileCardView.minContentWidthPx`:
+  the mins were right (`[308, 318, 210, 204]` px after the change, `[0, 318, …]` before) and every tile measured 318 px.
+  The difference was where the card sat: on that screen `removed-to-added` lands in the canvas's last column, its card
+  ends at 1575 px and its tiles at 1680, past the screen's 1620. Both screenshots show the names cut at the screen's
+  edge. Vitro's dump reads each text inside the window (`getGlobalVisibleRect`), and the web probe read every character
+  inside its clipping ancestors with no screen around them, so it read the whole name. A probe reading, not Vitro.
+- **The alert** (verified on the strip and the dumps). GeckoView draws "Unavailable · …", Vitro "Unavailable ·…", and
+  the probe read "Unavailable", "·" and "1". Two causes:
+  - *Vitro's box.* `hui-alert-card` writes its state, " · " and an `ha-relative-time` in one cut span inside
+    `ha-tile-info`, in `ha-tile-container`, whose `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`
+    takes the variable while GeckoView floors the 1 px border to one device px. The container runs half a px past each
+    edge of the card, and the line box with it: 781.67 to 866.33 CSS px in the web dump, 127 device px. Vitro's row
+    gave its lines 126. Gecko keeps a character whose end is at or before the box less the "…": the space after "·"
+    ends 76.18 CSS px in, the box less the marker is about 76.3, so the space stays by about a tenth of a px. One device
+    px less and it goes. `TileCardView` already lays its container out that way, and the Mushroom cards give their
+    lines the exact box (`exactInfoBoxes`); the alert, shortcut and toggle-group cards (`HaTileLikeCardView`) did
+    neither.
+  - *The probe.* Gecko's `TextOverflow` cuts a line box once, across every node on it, and drops the marker only when
+    no character of the whole line fits before it (the `retryEmptyLine` pass). The probe decided that per text node:
+    the time's node had no character left before the "…", so it read it as Gecko's marker-less clip and kept "1".
+- **The narrow grid** (verified on the strip, zoomed). In a grid card's 44 CSS px column at 150 px, HA's tile icon
+  (36 px, `flex: none`, 10 px in) ends 2 px past the card's right edge, and its `ha-tile-badge` (16 px, 3 px out from
+  the icon's corner) 5 px past it, over the gap to the next tile: `ha-card` has no `overflow: hidden`, and
+  `ha-tile-container`'s only clip is its `.background`, the ripple's. Vitro's tile clipped both at its edge, which cut
+  the badge's right third (SSIM 0.40).
+
+### What we tried
+
+- The layout card's update path on the host: `LayoutCardView` with the first tile's entity missing, then added, against
+  a fresh build, measured directly and in an activity's window: identical. Dropped once the emulator showed the cause.
+- A reference that draws the to-do list's end state (verified in desktop Firefox 160, a shadow root styled through
+  `adoptedStyleSheets` with Web Awesome's `:host [part~=base]:has(input:disabled){opacity:.5}`): after the input's
+  `disabled` changes, reassigning the root's `adoptedStyleSheets` to the same sheets, hiding and showing the host, or
+  toggling the label's `part` each makes Gecko restyle it to 0.5; without any, it stays at 1. So the device run's web
+  side could restyle each shadow root once after a transition's change and draw what Chromium and a fresh render draw.
+  Not done: it would change what the judge treats as HA's look on GeckoView, which is the maintainer's call after the
+  2026-12-01 decision. The cases stay in `device-known.json` as they were.
+
+### The fixes
+
+| Case | Cause | Fix | Test |
+|---|---|---|---|
+| `t-alert-available-to-unavailable` (150) | Vitro: the info lines' box 1 px short of `ha-tile-container`'s | `HaTileLikeCardView.exactLineBoxes` gives the lines the container's exact box (the card's width less its padding and the border drawn, plus the variable on each side), as `exactInfoBoxes` does for Mushroom's; the toggle-group card, which lays its container out itself, keeps its row's | `TileLikeLineBoxTest`: 127 device px in a 150 px alert card, the row's 126 + 1 |
+| | Probe: a line's cut decided per node | `devicepage.mjs` keeps what each cutting block's earlier nodes keep on a line (`lineMarks`); a node with no character left before the "…" shows the "…" alone, after them, when they keep one | `devicepage.e2e.test.mjs`: "Unavailable", "·", "…" with the "…" at the kept space's end (read "1 m" before) |
+| `t-layout-removed-to-added` (150, when in the canvas's last column) | Probe: no screen edge | The probe's first clip is the viewport, as the screenshot and Vitro's dump are | `devicepage.e2e.test.mjs`: a name past the viewport's right edge reads up to it (read whole before) |
+| `t-grid-available-to-unavailable` (150) | Vitro: the tile clipped its icon and badge at its edge | `TileCardView.spillIcon`: while the icon or its badge reaches past the card's edge, the card lets its content spill (`contentSpills`); a tile whose icon fits keeps its clip | `TileIconSpillTest`: a 44 px tile spills, a 150 px one doesn't, one that widens takes its clip back |
+| `t-todo-list-*`, `t-shopping-list-*` (availability, every width) | Gecko's `:has()` invalidation (HA quirk, maintainer 2026-12-01) | None in Vitro. A reference-side restyle is possible (above), pending the maintainer | |
+
+### Result
+
+All on this Mac's emulator (`gw_devparity_api29`, API 29 `google_apis` arm64, SwiftShader), 2026-12-02:
+
+- **A selection of 133 cases** (106 drawn on the device, 424 card-widths): the seven cases and every transition of their
+  five card types, their static twins (`s-todo-list-*`, `s-shopping-list-*`, `s-layout-*`, `s-alert-*`, `alert*`,
+  `layout-*`) and the cards the changes reach (`x-layout-card-tile*`, `s-grid-*`, `s-shortcut-*`, `shortcut*`,
+  `s-tile-*`). 418 match, 6 open, none regressed; the 6 are known entries of other cases (`s-alert-vertical-true` at
+  every width, `x-layout-card-tile-plain-glass` at 324) and `t-alert-available-to-unavailable` at 150, which the
+  probe's one-line fix below then closed.
+- **Then the alert and layout cases again** (`t-alert-*`, `s-alert-*`, `alert*`, `t-layout-*`), with the probe giving the
+  lone "…" its line (the report joins a line's runs only when each is on one line, `ParityGates.cutLines`): 96 match,
+  the 4 open are `s-alert-vertical-true`'s known entries.
+- **And PR #1416's own screen** (b097's 11 cases, where `t-layout-removed-to-added` lands in the canvas's last column):
+  the web reads "Bedroom Strip Acc" as Vitro does, and the case matches at every width.
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `t-alert-available-to-unavailable` | match, SSIM 1.00 (was text: 3) | match | match | match |
+| `t-layout-removed-to-added` | match, also in the last column (was text: 2) | match | match | match |
+| `t-grid-available-to-unavailable` | match, SSIM 0.84 (was borderline, 0.40) | match | match | match |
+| `t-todo-list-{available-to-unavailable,unavailable-to-available}` | match | match | match | match |
+| `t-shopping-list-{available-to-unavailable,unavailable-to-available}` | match | match | match | match |
+
+The to-do and shopping rows prove nothing about the fix: nothing here changed how either side draws them. On this
+emulator GeckoView drew the checkboxes' end state after the change (ink 0.8–2.3%), so the Gecko quirk didn't show,
+where CI's GeckoView kept the state before in every run since 2026-12-01. Why it shows on CI and not here is
+**untested** (a guess: whether HA's to-do items had rendered before the change, the subscription's answer racing the
+2 s hold). They keep their `device-known.json` entries for the quirk (`ink`, `region`, and `shape` at 150).
+
+`device-known.json` loses what CI's run and this one both found stale for these cases (`--prune-known`'s rule): the
+alert's three 150 px entries, the layout card's four, the lists' `removed-to-added` at 150, and `size`, `text-chars` and
+`text-cut` of the lists' availability cases at 150 (the to-do lane's due-line fix took those).
+
+Confidence: the causes are **verified** (strips, dumps, the emulator's logs of the layout card's track sizes, desktop
+Firefox for the checkbox restyle) and **read** (`hui-alert-card.ts`, `ha-tile-container.ts`, `ha-tile-icon.ts`,
+`hui-tile-card.ts` at frontend 20261125.1; Gecko's `TextOverflow.cpp` as `GeckoTextCut` cites it). The fixes are
+**verified** on the emulator as above and by the tests named, each failing before its fix. CI's run on the device,
+the judge, is still owed: the probe's changes reach every case (a text past the screen's edge, a line cut across
+nodes), so `affected.py` draws the whole corpus for them.
+
+### How to reproduce
+
+```sh
+# PR #1416's screen b097, with the layout card in the canvas's last column:
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-layout-*,t-light-available-to-unavailable,t-light-removed-to-added,t-light-state-*,t-media-control-added-to-removed,t-media-control-available-to-unavailable,t-mushroom-alarm-control-panel-added-to-removed'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-alert-*,s-alert-*,alert*'
+GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.test.mjs
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*TileLikeLineBoxTest*' --tests '*TileIconSpillTest*'
+```
+
+## Batch 6, pre-built on batch 5: six lanes and the three places two of them did the same thing (2026-12-02)
+
+### Question
+
+`edu/vitro-near-close-3`, `edu/vitro-b5-followups-2`, `edu/vitro-grid-fraction`, `edu/vitro-alarm-panel`,
+`edu/vitro-list-transitions` and `edu/vitro-sensor-footer` were each cut from a different point of batch 5, and three
+of them changed the same device-run reading or the same card from another side. Which side stays where two lanes fixed
+one thing, and what has to be carried over from the other?
+
+### How we got here
+
+Merging in that order, `edu/vitro-grid-fraction` and `edu/vitro-sensor-footer` applied without a conflict, and the
+other four had text conflicts, most of them two lanes appending to the same files. Three rules decided each one: a removal on either side stays removed, the fix with
+more tests (and a CI run behind it) stays, and what the other fix did that the first lacks is ported.
+
+- **An entities row's buttons (`edu/vitro-alarm-panel`).** The alarm lane made a running script's "Cancel 2" shrink and
+  wrap with the name (`RowButtonText`, and a shrink in `EntityRowLayout`). `edu/vitro-entities`, already in batch 5, had
+  made the same row do it in `EntityRowControls.ButtonStrip` (`flexShrink`), with its own unit tests, an `EntityRowViewTest`
+  case and the device run's 150 px numbers. Both ran together, a `RowButtonText` inside a `ButtonStrip`, each
+  setting the button's width, so one had to go: `ButtonStrip` stays, `RowButtonText` and its one shrink test left, and
+  the alarm lane's behavior test (`aSqueezedRowButtonWrapsDownToItsLongestWordAsHas`, Cancel 2 and Run at w150) runs
+  against `ButtonStrip`.
+- **How the probe reads a line HA writes in several nodes (`edu/vitro-list-transitions`).** Batch 6's near-close lane
+  reads the nodes of one cut line as one run (`group` in `onText`), because Gecko cuts the line once. The transitions
+  lane reached "Unavailable · …" in an alert card the other way: each node read alone, with `lineMarks` carrying what
+  the earlier nodes kept so the last node could show the "…" alone, and the report's `ParityGates.cutLines` joining the
+  three runs again. The one-run read gives that line without any of it, in the first run's own box, so `lineMarks`, the
+  marker box and the two owner variables went, and the transitions lane's test was kept with its page and its numbers
+  and asserts the one run: `Unavailable · …`, one line, ending where the "…" does. `cutLines` stays for the lines the
+  probe doesn't group (a clamped block's). The viewport as the probe's first clip, which the one-run read doesn't have,
+  came over as it was.
+- **`GeckoWrap` (`edu/vitro-b5-followups-2`).** The follow-ups replaced the shown-text key with the shown lines
+  (`shownLines`) and the near-close lane added the case where Android, not Gecko, breaks a text between characters
+  (`android`). The merged `onMeasure` restores the whole text for either, tested on `shownLines`, and the cut line's
+  "…" run (`GeckoMarkerRun`) and the follow-ups' `scrollLines` both run when the text is shown.
+- **An alert's info line box (`edu/vitro-list-transitions`).** Batch 5 gave the alert's row a margin that runs it to
+  ha-tile-container's far edge (127 px at 150 px, `AlertCardView.measureCard`); the transitions lane got the same 127 px
+  for every tile-like card with `exactLineBoxes`, the container's exact box less what the row has. They add up, since the
+  second only measures what the row still lacks (nothing, at a whole px; the fraction, otherwise), so both stay. Their
+  tests had each pinned the other's geometry: `anAlertsLinesCutAtTheContainersBoxNotTheRows` expected an exact box where
+  the row already has the 127 px, and the alarm lane's `aSqueezedRowButtonWrapsDownToItsLongestWordAsHas` expected a 32 px
+  button with 28 px of lines, where `ButtonStrip` (and the web's strip) has 36 px. Both assert the cut and the height as
+  `ButtonStrip` and the row now give them.
+- **`TileCardView.layoutCard`.** The Mushroom centering of this batch and the transitions lane's `spillIcon` each
+  overrode it, so one override calls `spillIcon()` and then centers a Mushroom row.
+- **The probe's `overflow` rule and the alarm title's clip.** The same rule twice (an inline box or `display: contents`
+  clips nothing), once with the entities lane's wording and once with the alarm lane's. One stays, with the wording that
+  says why the number rows are still clipped; the alarm lane's e2e test for it stays too. `CardSurface.contentSpills`
+  clears `clipToPadding` in both lanes, the same lines.
+- **`device-known.json`.** Merged by card and check against each lane's own base, not by hand: a check one side removed
+  stays removed (the alarm lane's w150 alarm, clock and entities-button checks, the transitions lane's w150 alert,
+  layout and to-do checks), a check only one side has stays, and an issue number replaces "pending". Neither lane added a
+  check the other lacked.
+
+### Result
+
+Both unit-test source sets compile and the classes each lane added or touched pass; the probe's end-to-end tests (21,
+with the adapted alert test) pass in Chrome on Windows. **Untested on a device**: the checks the two lanes removed from
+`device-known.json` were each measured on a base that didn't have the other lane's change, and the ones that rest on the
+alarm lane's `RowButtonText` (`w150/entities-buttons`) are now carried by `ButtonStrip`, so the next full exp/vitro run
+is the one that says whether they hold together.
+## Frozen clocks for the cases that read the clock (2026-12-02)
+
+### Question
+
+`tile-timer` (an active timer counting down) and `s-clock-show_seconds-true` (a clock with seconds) never settle on the device:
+the clock moves between the captures of HA's page and Vitro, which keeps their issues open. The fixture can't hold a countdown
+still. Can the run give both sides the same frozen instant for such a case, without Vitro's production behavior changing?
+
+### How we got here
+
+The run already sets the emulator's clock to the fake's instant (`home.json`'s `now`, 10:08:00) before each engine draws, and
+every 20 s. That keeps every *minute* the same, but a case that prints seconds or counts down changes every second, and each
+engine takes its captures seconds apart. Three ideas:
+
+1. **Stop the emulator's clock.** There is no way to: `date -u` sets it, and Android's time keeps running. Setting it every
+   second from adb costs a round trip per second, still gets the second wrong by up to the round trip, and moves the clock
+   backwards under everything else the system times. Rejected.
+2. **Freeze only what the two sides read.** HA reads time in JavaScript, Vitro in Kotlin. Replacing what each reads, and
+   leaving the system clock alone, can't confuse anything outside the two. This is what the run does.
+3. **Freeze every case.** The simplest, and wrong: HA's code isn't written for a `Date` that never moves (a loop that waits
+   on `Date.now()` would not end), and most cases don't show the time. Only cases that read the clock are frozen.
+
+*Time sources, HA's side* (frontend 20261125.1's source, **read** in `~/.cache/glassworks-perf/src/home-assistant__frontend-20261125.1`):
+
+| Text | Code | Reads |
+|---|---|---|
+| A timer's time left (tile, entity row, badge) | `data/timer.ts` `timerTimeRemaining` (`finishes_at` minus now); `TimerRemainingTimeController` re-renders every 1 s | `new Date().getTime()` |
+| The clock card's digits, seconds and date | `hui-clock-card-digital.ts` `_tick` (1 s), `hui-clock-card-analog.ts` `_updateDate` | `new Date()` |
+| "5 minutes ago" | `hui-timestamp-display.ts`, `common/datetime/relative_time.ts` | `new Date()` |
+| A graph's time axis | `hui-graph-header-footer.ts` and others | `Date.now()` |
+
+None reads `performance.now()` for the text, and each re-renders on a timer to the same text once `Date` is fixed, so only
+`Date` needs freezing. The `setInterval` stays, and so do animation frames.
+
+*Time sources, Vitro's side* (**read**, `engines/engine-vitro/src/main`): there was an injectable clock,
+`VitroCardContext.now`, which the timer (`TimestampText`, `HaStateDisplay.timerDisplay`), the relative times, the graphs and
+the date card already read, but its default was `System::currentTimeMillis`, and about nine other places read the system clock
+on their own: the clock card (`Date()`), `EntityStore.relativeLastChanged`, `HaFormat.formatShortDateTimeWithConditionalYear`,
+`mediaProgressFraction`, the graph's own `now`, `LovelaceModel` (time conditions and the weekday), `VitroView`'s periodic
+visibility check, `HaDashboardClient.fetchHistory` and the date text of a `time` state. Not wall-clock time of day and left
+alone: `SystemClock.uptimeMillis()` and `elapsedRealtime()` (marquees, spinners, camera timeouts, caches) and the
+`Choreographer`.
+
+### The seam
+
+`VitroClock` (`engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/VitroClock.kt`): an `internal object` whose `now()`
+is the system clock unless `freeze(epochMs)` was called. The defaults above now read it, so a card that isn't given a `now` of
+its own (every card in the app) reads the same value, and an app never freezes it: `freeze` and `reset` are `internal`, used by
+the engine's tests and its androidTest. In production `VitroClock.now()` is `System.currentTimeMillis()` plus a volatile read,
+so nothing changes. `DeviceParityRun` freezes it before it opens Vitro's page for a screen and resets it when the screen ends
+(and at the start of every Vitro screen, so none inherits another's).
+
+### What the extension freezes
+
+For a screen with a `gw_now` in the URL the extension injects, before HA's code runs, a `Date` that returns the instant for
+`Date.now()` and `new Date()` (and `Date()` as a string). `new Date(x)` with arguments, `Date.parse`, `Date.UTC`, `instanceof`
+and the prototype are the real ones, so every date HA computes from a state is unchanged; `performance.now()`, timers,
+`requestAnimationFrame` and CSS animations still run, so the page settles and redraws as usual. Vitro's island pages (its own
+server, same extension) take the instant from the extension's storage, which HA's page of the screen wrote: HA's page opens
+first. `Intl` formatters called without a date read the engine's own clock; HA always passes one.
+
+### Which cases settle
+
+`freezesClock` (`lib/batches.mjs`) picks them: a clock card (any style, also in a stack or a view), a fixture with an active
+timer, and `"freeze_clock": true`. Those are `tile-timer`, `tile-timer-finishes-at`, `ha2611-tile-timer-finishes-at`, `clock`,
+`clock-date`, `locale-fr-clock` and the `s-clock-*` sweep cases (`s-clock-show_seconds-true` among them). Their texts now read
+10:08:00 on both sides and a timer shows its fixture's time left, exactly. A frozen case only shares a screen with frozen cases
+(it is part of the batch key), so every other screen keeps the emulator's clock. `tile-timer`'s fixture is unchanged.
+
+**The 20 s reset stays.** It still serves every screen that isn't frozen (relative times in minutes, graph windows, the sun),
+which are the great majority, and it keeps the *emulator's* clock near the fake's instant for what the system itself reads. A
+frozen screen simply stops depending on it.
+
+### What it rules out and what's left
+
+- **Not frozen**: `performance.now()`, `Intl` calls with no date, and the Bubble Card's relative times (`t-bubble-*`,
+  `m-bubble-*`, `s-bubble-*`, unsettled at w150: Bubble's own lane). They read `last_changed` against the clock, so they could be
+  listed with `"freeze_clock": true` once that lane wants to try it.
+- **Nothing here ran on a device** (no emulator was started for this lane). The Kotlin and the extension are covered by host and
+  Node tests, and `:engine-vitro:compileDebugAndroidTestKotlin` compiles `DeviceParityRun`'s changes. Unconfirmed until a run:
+  that GeckoView's content script runs the freeze before HA's first `new Date()` (it runs at `document_start`, as the font and
+  token set-up does), that the analog clock's hands then agree to the pixel, that the island pages' storage hand-off beats their
+  first script, and that the frozen screens stay within their budget.
+- `tile-timer` and `s-clock-show_seconds-true` should now settle at all four widths; whether they *match* is another question
+  (their open text and shape entries in `device-known.json` stay until a run's `--prune-known` drops them).
+
+### Tests
+
+- `VitroClockTest` (host, Robolectric): the clock follows the system until frozen; a timer tile given no `now` shows "12:31" at
+  the frozen instant, still after 7 s of idle looper time, and "11:31" once the seam moves; `HaStateDisplay` timer text; a clock
+  with seconds shows "37" through six ticks and moves with the seam.
+- `parity-extension.test.mjs`: with `gw_now` the page's `Date.now()`, `new Date()` and `Date()` are the instant and stay put;
+  dates with arguments, `Date.parse`, `Date.UTC`, `instanceof` and `performance.now()` are the real ones; nothing is frozen
+  without it (empty, 0 or garbage); the instant reaches an island page. The stub page also lacked `browser`, which made two of
+  the three existing tests there fail at HEAD (**verified** 2026-12-02): fixed.
+- `batches.test.mjs`: which cases freeze, that a screen is all frozen or none, a view that reads the clock, and the corpus's own
+  cases.
+
+## Cards that never held still (2026-12-02)
+
+### Question
+
+Nine "Vitro parity" issues stayed open mostly because their cases came out *unsettled* in the last full `exp/vitro`
+run (46804049500 on 68b4b516f). Among them were 26 Bubble Card cases in the text weight family (#1109), six Bubble
+Card islands (#1161, #1221, #1223), clock-weather-card (#1296), mini-media-player (#1297), a live camera (#1275) and
+two whole views (#1254, #1293). An unsettled card is never judged, and the reporter closes an issue only when every
+case of it matches. So the question was why each one never held still, and whether the capture or Vitro was at fault.
+
+### How we got here
+
+"Unsettled" has three causes in `DeviceParityReportTest`. The card differed between the run's last two screenshots on
+either side (`moving`, from `DeviceParityRun`'s 16 rounds), its island still showed one flat fill after 40 s
+(`undrawnIslands`), or its case shows a live camera. The run's artifacts told the cases apart.
+
+- **The Bubble Card names moved in Vitro only.** At w150, "Kitchen Pendant" and "Living Room Temperature" are wider
+  than the name's box, so Bubble scrolls them in a marquee. On HA's page that is an endless CSS animation
+  (`bubble-scroll` in Bubble's `text-scrolling.js`), and the capture probe's `freeze` cancels it, which leaves the
+  name at its start. Vitro's `BubbleTextLine` draws the same marquee itself, frame after frame, and nothing stopped
+  it. The strips showed it plainly: the web's name at its start, Vitro's half a loop on ("lant | Kitche").
+- **The Bubble Card islands moved in Vitro only.** These were the same marquee in an island's own GeckoView page,
+  which the web probe never reaches.
+- **The playing media players moved on both sides.** That covers the media control cards at w498 and w672, the media
+  cluster in both views and mini-media-player. Their position is `media_position` plus the time since
+  `media_position_updated_at`, read from `Date.now()` each second (HA's `getCurrentProgress`, the same in
+  mini-media-player). The run sets the emulator's clock back to the fake's instant every 20 s and before each capture,
+  but the clock runs on between, so the progress bar grew a pixel between screenshots. Before this change, the
+  media-control lane on METIS read HA's bar at 66% where the instant gives 62% (92 + 60 of 245 s).
+- **clock-weather-card moved on both sides.** The new per-slot log (below) put the change in the big weather icon.
+  The case asks for still icons with `animated_icons: false`, the option's v2 name. The card is pinned at v3.1.0,
+  which reads `sections.header.animated_icons` (true by default) and ignores the old key. So the header drew an
+  animated SVG in an `<img>`, whose own CSS animation no page script can reach. The host reference is
+  `stable: false` for the same reason.
+- **`s-bubble-card_type-sub-buttons`'s island "never drew".** It had drawn: the card is an empty pill, and its inside
+  is one flat fill on both sides.
+
+### What we tried
+
+| Change | Where |
+|---|---|
+| A view with an endless animation of its own (`HoldsStill`) goes back to its start and stays there on each capture dump, as the web probe's cancel leaves HA's. Bubble's name line is the one | `ui/HoldsStill.kt`, `BubbleTextLine.holdStill`, `DeviceParityRun.holdStill` |
+| An island's page cancels its endless animations and finishes the rest before every frame, as the probe does on HA's page | the parity extension's `content.js` |
+| The capture holds the time: the probe sets HA's page's `Date.now()` to the fake's instant (`now` in `freeze`), Vitro's cards read a clock held there (`VitroEngine`'s `now`, `DeviceParityRun.heldNow`), and an island's page asks the fake for it through Vitro's proxy (`GET /api/vitro-parity/held`, set by `POST /clock` in Vitro's stage) | `lib/devicepage.mjs`, `device.mjs`, `fakehome.py`, `content.js` |
+| An island flagged as never drawn whose inside is the same flat fill as HA's card's is judged | `DeviceParityReportTest.undrawnIsland` |
+| The clock-weather-card case says `sections.header.animated_icons: false`, so its icons are still as its title says | `corpus/clock-weather-card.json` |
+| A moving card's log line says where inside it the two screenshots differ | `DeviceParityRun.changedArea` |
+
+Two dead ends:
+
+- **The extension's storage.** The island's page first got the control server's address from HA's page through
+  `browser.storage.local`. Nothing reached it: no island page ever asked the control server. A logging run showed no
+  request at all (**verified** 2026-12-02). Moving the instant to the fake, which the island already reaches through
+  Vitro's proxy, made it work. In the same run mini-media-player's bar at w498 ended at 462 px on both sides; it had
+  ended 5 px further on in Vitro before (467 against 462).
+- **A built-in extension's manifest.** GeckoView's `ensureBuiltIn` keeps an installed extension whose version hasn't
+  changed, so a manifest change only applies once the version changes too. The version is now 1.1.
+
+### What it showed
+
+Once the Bubble names held still, the Bubble cases at w150 differ in one text: the web reads "Kitchen Pen" and
+Vitro "Kitchen Pend". In the CI run that was about 20 cases, all unsettled until now. The strips look the same, and
+both cut the "d" through its bowl. A debugging run printed the probe's clip and each character's middle
+(**verified** 2026-12-02, `m-bubble-state-light-off`). On HA's page the name's box spans 59.67 to 133.33 CSS px from
+the card's left edge, and the "d"'s middle sits at 133.68, just past it. Vitro's name view spans 60 to 134 (90 to 201
+device px), so the same middle falls inside it. That's a real difference of one device pixel at the name box's right
+end, from where Vitro rounds the name column. It wasn't fixed here.
+
+Dead end: the probe snapping a clip's edges to device pixels, on the idea that GeckoView paints the clip there. It
+changed no verdict in a 15-case check of cut texts, and it couldn't change this one: the web's edge is already at a
+whole device pixel (200).
+
+`s-bubble-card_type-media-player` at w150 held still and then differed for real (ink 84.5%). HA's page shows Bubble's
+next and volume buttons, and Vitro's island shows the name and a play button. Bubble picks those by the width it
+measures, so the island seems to measure another width. That needs an issue of its own.
+
+### Result
+
+On the emulator (`gw_devparity_api29`, API 29, 2026-12-02), every case below held still on both sides:
+
+| Case (issue) | Widths | Before (CI run 46804049500) | Now |
+|---|---|---|---|
+| `m-bubble-state-sensor-power`, `m-bubble-switch-lock-locked` (#1109) | all 4 | w150 unsettled | match |
+| `m-bubble-state-light-off`, `m-bubble-switch-light-on-ct`, `m-bubble-switch-details-light-on-dimmed`, `s-bubble-base`, `s-bubble-show_icon-true` (#1109) | all 4 | w150 unsettled | w324–w672 match; w150 differs: "Kitchen Pen" against "Kitchen Pend" (above) |
+| `s-bubble-button_type-custom`, `s-bubble-button_type-slider`, `s-bubble-card_layout-empty`, `s-bubble-card_type-climate`, `s-bubble-rows-auto`, `bubble-card-button` (#1161, #1221, #1223) | 150, 498 | w150 unsettled | match |
+| `s-bubble-card_type-sub-buttons` (#1161) | 150, 498 | unsettled (island never drew) | match |
+| `clock-weather-card` (#1296) | 150, 498 | unsettled on both sides | match |
+| `mini-media-player` (#1297) | 150, 498 | unsettled | match |
+| `d-sections-home` (#1293), `r-tablet-home` (#1254, #1293) | view | unsettled on both sides | match |
+| `m-media-control-media-player-playing`, `media-control-playing`, `s-media-control-base` | 498, 672 | unsettled on both sides | match |
+| `s-bubble-card_type-media-player` | 150 | unsettled | differs (above) |
+| `picture-glance-camera-live` (#1275) | all 4 | unsettled (live camera) | unsettled (live camera) |
+
+The live camera (`picture-glance-camera-live`, #1275) stays unsettled by rule. Two streams never show the same frame,
+so this case can close only when the video area is masked on the device as the host harness masks it (its `masks`).
+
+## One held clock, and Bubble names at 150 px (2026-12-02)
+
+### Question
+
+Two lanes each built a way to hold time still during a device capture, and they overlapped:
+[Frozen clocks](#frozen-clocks-for-the-cases-that-read-the-clock-2026-12-02) froze `Date` in HA's page for clock and
+timer cases only and added `VitroClock`; [Cards that never held still](#cards-that-never-held-still-2026-12-02) held
+`Date.now()` on every screen, but only at the capture's probe, and gave `VitroEngine` a `now`. Which one should stay,
+on each side? And the second lane left about 20 Bubble cases at w150 reading "Kitchen Pen" on HA's page and "Kitchen
+Pend" in Vitro, plus `s-bubble-card_type-media-player` at w150 drawing other buttons in its island.
+
+### How we got here
+
+**Vitro's side** had to be one source of truth. `VitroEngine.now` reached only `VitroCardContext.now`, so everything
+that reads the clock without a card context stayed on the system clock: `EntityStore.relativeLastChanged`,
+`HaFormat.formatShortDateTimeWithConditionalYear`, the visibility conditions in `LovelaceModel`, `VitroView`'s periodic
+check, `HaDashboardClient.fetchHistory`, `mediaProgressFraction` and the clock card. `VitroClock` is the default of
+every one of those and of `VitroCardContext.now`, so it stays, and `VitroEngine`'s `now` goes. Two more reads joined
+it: `VisibilityCondition.evaluate`'s and `currentLocalSeconds`' `Calendar.getInstance()` (**read**,
+`engines/engine-vitro/src/main`).
+
+**The page's side** had to be in place before HA's first `new Date()`, on HA's page and in every island page. Neither
+lane's was:
+
+| | Frozen clocks | Cards that never held still | Kept |
+|---|---|---|---|
+| What it holds | `Date`, `Date.now()`, `new Date()` | `Date.now()` only | `Date`, `Date.now()`, `new Date()` |
+| When, on HA's page | document start (the URL's `gw_now`) | the capture's probe, after the page had drawn with the running clock | document start |
+| When, in an island | after `browser.storage.local.get` answers (asynchronous) | the first answer of a 300 ms poll of the fake | document start |
+| How an island learns it | the extension's storage, written by HA's page | `GET /api/vitro-parity/held` through Vitro's island proxy | the same request, synchronous |
+
+The storage hand-off was the weak point: the second lane found that an island page never got the control server's
+address that way (**verified** 2026-12-02, its "What we tried"). Its request to the fake did reach the fake, but
+only after the island's own scripts had run. So the extension's content script (`holdClock`, at `document_start`)
+now asks the fake once, synchronously, for both pages: HA's page on its own origin, and an island under its
+capability path, through the island proxy. The fake answers whatever `device.mjs` set as the engine's screen began
+(`POST /vitro-parity/held` right after `POST /vitro-parity/case`, which clears it). The answer is in place before any
+page script runs. The probe's late `Date.now()` hold and the island's poll are gone, and so is the URL's `gw_now`.
+
+**Which screens.** Frozen clocks argued that HA's code isn't written for a `Date` that never moves. The other lane had
+held every screen, but only at capture time and only `Date.now()`, which is a weaker test. So both were run on the
+emulator with the single mechanism above, on the same APK: a mixed selection of 25 cases (the clock and timer cases,
+Bubble, media control and mini-media-player, clock-weather-card, `r-tablet-home`, `d-sections-home`, tiles, entities,
+an alert, two graphs) at all four widths.
+
+| Moved between the last two screenshots (`gw_devparity_api29`, 2026-12-02) | Clock and timer cases held | Every case held |
+|---|---|---|
+| `media-control-playing`, `m-media-control-media-player-playing` at w498 and w672 | web and Vitro | still |
+| `mini-media-player` | web at w150, both at w498 | still |
+| `s-bubble-card_type-media-player` at w498 | web | still |
+| `d-sections-home`, `r-tablet-home` | web (one card each, the media cluster) | still |
+| `clock-date`, `locale-fr-clock` at w150 | web | web |
+| Every other card at every width (75 of 88) | still | still |
+| The 7 screens took | 584 s | 423 s |
+
+The movers in the first column sit where a media control card draws its progress bar (`moved within (660, 264)–(675,
+277) px of its 1008×300`, the per-slot log), and they all held still once every screen was held. Nothing that held
+still with the clock running moved with it held: no graph, no relative time, no card that waits on a timer. **Every
+screen is held**, and a case can still keep the running clock with `"freeze_clock": false` (`holdsClock` in
+`lib/batches.mjs`); none does. The two clock cases at w150 moved in the same place in both runs, in the date line
+under the digits (x 25 to 201, y 118 to 153 of the 225×180 card), with the clock held, so the clock isn't what
+moves there. That's left to the clock card's own issue.
+
+The animation holds of the second lane stay as they were: the probe's `freeze` on HA's page, `HoldsStill` in Vitro and
+the island pages' own loop.
+
+### Bubble names at 150 px: Gecko's border, at whole device px
+
+A debugging probe printed the clip and each character's middle on HA's page (a temporary `debug` option of the
+probe, not kept; **verified** on `gw_devparity_api29`, 2026-12-02). For `m-bubble-state-light-off` at w150, the clip and
+the characters relative to the card:
+
+```
+clip [60, 133.667]   (the name's box: 60 to 134)
+chars ... ('n', 126.375), ('d', 133.683), ('a', 140.833) ...
+div.scrolling-container 959.000..1034.333   (border box, page px; the card starts at 900)
+div.bubble-name         960.000..1034.000
+```
+
+Bubble's marquee is a `.scrolling-container` with `width: 100%`, `border-inline: 1px solid transparent` and
+`margin-inline: -1px` (its stylesheet says the border is there to give the mask a pixel of slack). The margin is 1 CSS
+px, 1.5 device px at the canvas's density. Gecko draws the border at whole device px, rounded down and at least one
+(`NS_ROUND_BORDER_TO_PIXELS` in nsStyleStruct.h, **read**, not at a pinned revision; the measured border box is what it
+gives): 1 device px, 0.667 CSS px. So the container's border box is 75.33 px wide where
+Chromium's is 76, and its content box, which clips the text and where the text starts, is 59.67 to 133.67 of the card,
+half a device px left of the name's box. Chromium lays the same card out at exactly 60 to 134 (**verified** in headless
+Chromium on the fake HA, 2026-12-02). The "d" of "Kitchen Pendant" has its middle at 133.683, just past 133.667, so HA's
+page reads "Kitchen Pen".
+
+Vitro's name view is 90 to 201 device px (60 to 134). Its dump counts a character whose middle is up to half a device
+px past a whole-px clip, standing for a fraction a whole-px clip can't hold, and the "d" (middle at about 201) counted.
+The first fix gave Vitro's marquee Gecko's geometry. While the name overflows, `BubbleTextLine` draws the text
+`ExactTextClip.hairlineShift(density)` device px left (0.5 at 1.5x, 0 at whole densities), clips it that much short of
+its right edge, and lays the fade over the container's border box. `ExactTextClip` tells the dump both fractions, and
+the dump then cuts at the exact edge with no slack.
+
+That wasn't enough: the next emulator run still read "Kitchen Pend" (the dump's text now started at 89, so the shift was
+in). The "d" is a hair from the edge: its middle is 74.016 CSS px, 111.024 device px, from the text's start on HA's page,
+and the port's edge is 111.0 from it. A throwaway host test printed both models for the same paint:
+
+```
+TMPPROBE n android mid=100.006 gecko-model mid=100.063
+TMPPROBE d android mid=110.963 gecko-model mid=111.025
+TMPPROBE a android mid=121.688 gecko-model mid=121.750
+```
+
+Gecko rounds each glyph's advance to an app unit (1/40 device px at 1.5x) at FreeType's 26.6 size, and the rounding
+adds up over the line. `GeckoTextCut.advances` models that, and it lands within 0.001 px of what HA's page measured.
+Android's own layout puts the "d" 0.06 px further left, inside the edge. So the marquee now draws each cluster at
+Gecko's advance (`BubbleTextLine.geckoStarts`), and `ExactTextClip.drawnX` gives the dump those places. In this card
+that puts the "d" at 110.525 from the view's left against an edge at 110.5: out, as on HA's page.
+
+A second w150 card on the same screen (`s-bubble-base`) had no marquee on HA's page at capture time (Bubble hadn't
+set it up), so its clip was the name's box itself, 60 to 134, with the "d" at 134.017. Vitro read it in through the
+same half-px slack. With the fix both cards cut at the same place in Vitro.
+
+### `s-bubble-card_type-media-player` at w150: the island's viewport
+
+Bubble's media player hides buttons by the viewport's width, not its own:
+
+```css
+@media screen and (max-width: 250px) { .bubble-previous-button { display: none; } }
+@media screen and (max-width: 206px) { .bubble-next-button { display: none; } }
+@media screen and (max-width: 160px) { .bubble-volume-button { display: none; } }
+```
+
+HA's page is the dashboard's 720 CSS px window, so none of them matches. An island's page is as wide as its card, 150
+px, so all three did, and the name took the buttons' room. The island page now starts with `vitroHostViewport`
+(`WebIslandCardView.ISLAND_VIEWPORT_JS`). It rewrites every viewport width and height feature in the page's media
+queries to one that always or never matches, as it would for the display's CSS size, which is what HA's page has. That
+covers style sheets in the document and in every shadow root (as each is attached, and as a `<style>` or `<link>` comes
+in) and constructed sheets (`replaceSync`, `replace`, `insertRule`), and `matchMedia` gets the rewritten query. Other
+features (hover, orientation, color scheme) stay as they are. In headless Chromium, with Bubble's pinned script and
+the island page at 150 px (`island-probe.mjs`), a host width of 720 showed three media buttons and gave the name no
+width, as HA does. A host width of 150 showed one button and a 36 px name, which is what the device run saw
+(**verified** 2026-12-02).
+
+### Result
+
+On the emulator (`gw_devparity_api29`, API 29), with every fix above:
+
+Each draw's statuses are against `device-known.json` as it stood before this change (`regression`: a difference the list
+didn't hold). r1 ran before the Bubble fixes, r3 with all of them.
+
+**The mixed selection, every screen held, final code (r3)**, 88 cards: 54 match, 7 borderline, 14 open, 11 regression,
+2 unsettled. Under the clock-only hold (r1) the same cards gave 48 match, 13 unsettled.
+
+| Case | w150 | w324 | w498 | w672 | Clock-only hold (r1) |
+|---|---|---|---|---|---|
+| `tile-timer`, `tile-timer-finishes-at`, `tile-timer-paused`, `heading-badges-options`, `tile-light`, `alert-clear`, `ha2611-sensor-graph-quiet`, `history-graph-two` | match | match | match | match | the same |
+| `clock` | open (#1347) | match | match | match | the same |
+| `s-clock-show_seconds-true` | borderline (weight −12.2%) | match | borderline (−12.1%) | match | w150 regression (ink 97%) |
+| `clock-date` | unsettled (date line moves) | open | regression (width +8.2%) | open | the same |
+| `locale-fr-clock` | unsettled (date line moves) | open | open | open | the same |
+| `entities`, `entities-secondary-info`, `entities-timestamp` | open | borderline or match | borderline, open or match | borderline or match | the same |
+| `clock-weather-card` | match | | match | | the same |
+| `mini-media-player` | match | | match | | unsettled at both |
+| `media-control-playing` | open | open | regression (ink 31%) | regression (ink 32%) | unsettled at w498, w672 |
+| `m-media-control-media-player-playing`, `s-media-control-base` | regression (ink 45%) | open | regression (ink 31%) | regression (ink 32%) | unsettled at w498, w672 |
+| `m-bubble-state-light-off`, `s-bubble-base` | **match** | match | match | match | w150 regression ("Kitchen Pend") |
+| `s-bubble-card_type-media-player` | **match** | | match | | w150 regression (ink 84.5%) |
+| `d-sections-home`, `r-tablet-home` (whole views) | regression (ink 31% and 19%, the media cluster) | | | | unsettled |
+
+Held, the media control cards and both views are judged for the first time, and what they show is a real difference,
+of the media control card's family (#1332), which already had them open at w324 with the same kind of ink difference. `device.sh
+--update-known` on r3 listed them with their families' issues (#1332, #1254, #1293, #1347; `backfill_known.py` filled
+those, and four checks it had no family for were linked by hand to the view's and the clock card's issues), and
+dropped the checks r3 passes, so the next full run starts from what the held clock shows.
+
+**Every Bubble case** (69 cases, 234 cards):
+
+| Draw | Code | Match | Regression | What differed |
+|---|---|---|---|---|
+| r1 | before both Bubble fixes | 208 | 26 | 25 cards at w150 read "Kitchen Pen" on HA's page and "Kitchen Pend" in Vitro (`m-bubble-state-light-off` and `-on-dimmed`, the five `m-bubble-switch-light-*` and `m-bubble-switch-details-light-on-dimmed`, twelve `s-bubble-*` sweep cases, five `t-bubble-*` transitions), and `s-bubble-card_type-media-player` at w150 (ink 84.5%) |
+| r2 | the island viewport and the port's edge, not the advances | 209 | 25 | the same 25 names; the media player matches |
+| r4 | final | **234** | 0 | nothing; every card holds still on both sides |
+
+Every Bubble card at every width matches, and none moves. The ten island cards that are one flat fill inside
+(`s-bubble-card_type-empty-column`, `-horizontal-buttons-stack`, `-n-a`, `-sub-buttons`, `s-bubble-entity-n-a`, at w150
+and w498) were the same in every draw, and the report judges them, since HA's card is the same fill.
+`device.sh --prune-known` on r4 dropped three Bubble checks it passes by a clear margin
+(`w150/m-bubble-state-cover-closed-position`, `w150` and `w498/s-bubble-card_type-separator`).
+
+r3's own Bubble draw never ran: the emulator's QEMU died at the end of its first draw ("Failed to find ColorBuffer",
+this Mac's known emulator crash, not the app), after every screen of the mixed selection was in. r4 drew the Bubble
+cases again on a fresh boot of the same code.
+
+### What it rules out and what's left
+
+- **Holding only the cases that show the time** leaves every playing media player unsettled, on both sides.
+- **A capture-time hold** comes after the page has drawn with the running clock, and an asynchronous one after an
+  island's first script. Only a hold in place before the first script gives both pages the same instant.
+- `clock-date` and `locale-fr-clock` at w150 still move in their date line on HA's page with the clock held.
+  Something else redraws there.
+- The island viewport covers width and height media features in px, em and rem. A card that reads
+  `window.innerWidth` itself still sees its island's width.
+
+### Tests
+
+- `parity-extension.test.mjs`: the page asks the fake once, synchronously, before anything else it injects. The
+  held clock reads the instant for `Date.now()`, `new Date()` and `Date()` (a timer's time left and a media position
+  among them), and doesn't move with real time. Dates with arguments, `Date.parse`, `Date.UTC`, subclasses and
+  `performance.now()` are the real ones. No instant, a bad one or no fake leaves the real clock. An island page asks
+  through its capability path, holds the same instant and runs its animation loop.
+- `batches.test.mjs`: every case is held unless it says `freeze_clock: false`, which gets a screen of its own kind;
+  no corpus case opts out.
+- `test_fakehome.py`: the held instant, cleared by the next case, rejecting a bad value (a `true` read as 1 ms before);
+  no active timer runs on a live clock.
+- `VitroClockTest` (kept as it was).
+- `devicepage.e2e.test.mjs`: the probe's freeze cancels endless animations and holds no clock.
+- `BubbleMarqueeTest`: Gecko's border rounding at 1, 1.5, 2, 2.625, 3 and 0.75x. A scrolling name at w150 is 90 to
+  201 device px, drawn from half a px left and cut at 110.5. With the emulator's numbers the "d" is out and the "n"
+  in. A name that fits is drawn as its box says. The held marquee draws the same frame as time passes.
+- `IslandViewportTest`: the viewport script is the island's first, with the display's CSS size, and under node it
+  rewrites Bubble's three queries, min/max/exact and range forms in px, em and rem, leaves other features alone,
+  rewrites `matchMedia` and constructed and shadow-root sheets once each.
+
+### Review follow-ups to the two fixes above (PR #1419's in-house review, 2026-12-02)
+
+Both fixes ran on every production page or frame, on a slow panel, so the review looked at what they cost. **Read** and
+tested off the device (Robolectric and node); not run on the S1.
+
+- **The marquee drew a char at a time.** Its cluster loop grouped chars whose Gecko start equalled the first's, and a base
+  char has a non-zero advance, so every cluster was one char: an emoji's surrogates were drawn apart, a combining accent
+  came loose and Arabic lost its joining, on a name that overflows and scrolls, and a frame cost two `drawText` calls a
+  char. `BubbleTextLine.drawGecko` now draws runs: a run keeps Android's own advances and ends where they would drift
+  from Gecko's by more than an eighth of a device px (Skia places glyphs on quarter px), at a cluster's edge (a char and
+  the chars after it that advance 0), through `drawTextRun` on the whole text as the shaping context. "Kitchen Pendant"
+  is a few calls. A name with a char outside Latin, Greek and Cyrillic, or with a surrogate, a combining mark or a bidi
+  control (`isSimpleText`, by code point range because the engine runs down to API 23), is drawn by one `drawText` of
+  the whole string, as Android shapes it. The clip decision (`drawnX`) still follows Gecko's advances.
+- **The viewport script's cost.** It re-walked every style sheet on each DOM mutation, and the whole sheet after each
+  `insertRule`, which is quadratic for CSS-in-JS. It now scans only after a mutation that added a `<style>` or `<link>`
+  (or a node holding one), changed a `<style>`'s text or a `media` attribute, queued on one animation frame; skips the
+  sheets already done at the current size (a `<style>` whose text changes is a new sheet); and rewrites only the rule
+  `insertRule` inserted (`CSSGroupingRule.insertRule` too). `IslandViewportTest` counts the rules visited: 100 redraws
+  of other content visit none, and 100 `insertRule` calls visit 100 rules, not about 5,000.
+- **A rotation.** The window's size was baked into the page, so after a rotation or a multi-window resize an open
+  island answered for the old one. The island card tells its pages the new size (`viewport` message, from
+  `onSizeChanged` and `onConfigurationChanged`, and to every page that connects); the script rewrites its rules from the
+  text each list first had and fires `change` on the `matchMedia` lists the new size flips
+  (`__vitroViewportResize`; `IslandViewportSyncTest` and `IslandViewportTest`).
+- **Also.** `<link media>` and `<style media>` (the sheet's own list) and an `@import`'s media are rewritten, and
+  `matchMedia(q).media` is the text the page asked.
+- **Smaller.** A tile whose icon fits again restores `clipToPadding` and tells the view (the layer budget); a history
+  graph's header row leaves its card's spillers when it leaves the window; a wrapped line gets Gecko's marker run only
+  when it was cut (`GeckoWrap.Shown.cut`), not when its own text ends in "…"; the heading badges' fade gradient is
+  made once per width.
+
+## `s-sensor-graph-line`: a viewBox measured alone left HA's line in 149 px (run 46917921912, 2026-12-02)
+
+### Question
+
+In batch 6's device run (`edu/vitro-batch-6` at 1e915199b, run 46917921912, shard 3) `s-sensor-graph-line` fails at w324 (ink
+76.1%, shape SSIM -0.08, weight -10.8%) and w498 (84.3%, -0.08, -12.0%), where `exp/vitro`'s green run (46891349949) had it
+at ink 0.0%. Which side changed, HA's or Vitro's, and which batch-6 lane did it: `graphSettle`, the narrowed line-box cut, or
+the held clock?
+
+### How we got here
+
+**Which side.** Both runs' strips and dumps (shard 3, screen b075). Vitro's side is the same picture in both runs. The web's
+isn't: in the green run HA's line and fill span the card; in the failing run the fill ends partway across, and the line is a
+different shape (the wave seen over part of the card, at another scale). The dump's other fields (`ready`, `stable`, `moving`,
+`chartsPending`) are the same and the card's text matches, so the line-box cut isn't involved: the failures are the line's
+ink, and "hPa" weighs less only because the line crosses it.
+
+**Where the fill ends.** The rightmost fill-colored pixel on the card's bottom row of the web panel, per width (strip
+pixels; **verified** from the two artifacts, 2026-12-02):
+
+| Width | green run | failing run |
+|---|---|---|
+| w150 | 241 | 241 |
+| w324 | 502 | 247 |
+| w498 | 763 | 248 |
+| w672 | 1024 | 247 |
+
+In the failing run the fill's right edge sits at the same distance from the card's left at all three wider cards, 148-149
+CSS px: 46%, 30% and 22% of 324, 498 and 672 px, which is `149 / width`. 149 is the footer's width in the 150 px card. So
+HA's points in those three cards are laid out for a footer 149 px wide.
+
+**Why that is a state HA can be in.** `hui-graph-header-footer._computeCoordinates` (frontend 20261125.1, **read**) lays its
+points out in its own `clientWidth`: `x = (lu - minX) / (maxX - minX) * width`, and the last point is `[width, y]`. It runs
+when the history arrives and from a timer every minute (`_redrawGraph`). The base measures its size (`_measureSize`) when
+its points change. A footer that took its points while its card was 149 px wide (the screen draws a 150 px section and three
+wider ones, and a section may not be at its width yet) has points in 149 px *and* a viewBox of 149 x 30, and the svg
+stretches that viewBox over the card as it is (`preserveAspectRatio="none"`): the line still fills the card, at about a
+fifth of its width in height. That is what the green run drew, and it is the stale viewBox the section above chased as 1-2
+px of height.
+
+**What batch 6 changed.** `graphSettle` measured the base again whenever its viewBox wasn't `round(w) x round(w / 5)`. A
+149 x 30 viewBox in a 323 px footer isn't, so it was measured again at 323 x 65 while the points stayed in 149 px: the line
+now fills 46% of the card. The settle loop's last dump (`graphs`) shows `was` equal to `now` and `reset: false` for all four
+footers, because by then they had been measured again and a later probe finds nothing to do; it can't show the earlier step,
+and it had no field for the points' width. The rule was written for a footer whose *height* differs, on the assumption that
+HA's points are right as they stand, which fails whenever the width differs.
+
+**Ruled out.** The held clock: `minX`, `maxX` and the history request all read the held `Date`, and the fake's history is
+relative to the same instant, so the x axis is the same; the other graph cases of that run (the w672 `sensor-graph-quiet`
+the settle was made for among them) are fine under the same clock. The line-box cut (it changes a text's box, not a path).
+Vitro (the same picture in both runs).
+
+### Fix
+
+- `lib/devicepage.mjs` (`graphSettle`): a footer whose points were laid out for another width than it has (the largest x of
+  `b.coordinates` differs from its `clientWidth` by more than 1 px) has its `hui-graph-header-footer` lay them out again with
+  HA's own `_computeCoordinates`, as its next minute's redraw does, and then goes through the same fresh-measure steps as
+  before (hidden svg, measure, show, measure, the glide ended on the same points). The result carries the width the points
+  were laid out for (`graphs[].points`) and `recomputed`. A capture's probe (`freeze`) still only reads. A footer whose points
+  are in the card's width and only its height was stale (the w672 `sensor-graph-quiet` case) takes the old path, unchanged.
+
+### What is not confirmed
+
+- **Untested on the device run.** The cause fits the artifacts (the fill's edge at 149 px on every width, the viewBox right in
+  the dump, the green run drawing the stretched version), but nothing recorded the points' width, so that the footers' points
+  were 149 wide in the failing run is inferred from the picture. The next web dump says (`graphs[].points`, `recomputed`).
+- **Why the three footers took their points at 149 px** isn't known: a section laid out at the first screen's width, or a
+  card measured before the grid theme applied, are the guesses. The fix doesn't depend on it, since it settles whatever the
+  width was.
+- With the points laid out at the card's width, HA's line has Vitro's shape (the same history, `minX` and `maxX`;
+  `GraphFooterRowsTest` pins Vitro's rows). The green run's line came from a stretched 149 x 30 viewBox, so a px or so of
+  difference from the green run's rows at w324 and w498 is possible; Vitro's rows are the ones this is for.
+
+### Tests
+
+- `graphsettle.e2e.test.mjs` ("points laid out for another width"; `GW_VITRO_DEVICEPAGE_E2E=1`, Chrome; **verified**
+  2026-12-02): a footer with points for 149 px and a 149 x 30 viewBox, in a 670 px card. A `freeze` probe leaves it. The
+  settle probe has the footer lay the points out again (last x 670), the base measures 670 x 134 and shows, `graphs` carries
+  `points: 149` and `recomputed`, and the next probe does nothing. Against the old `graphSettle` the test fails (the points
+  stay at 149).
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
@@ -2112,6 +3357,9 @@ text is identical, so the two merge), the other two are new here and don't touch
   `markdown-table`'s text characters wait on it.
 - Whether Vitro's alarm panel should draw its state chip past the card's edge, as HA does at 150 px: its neighbor's
   crop (`m-bubble-state-cover-closed-position`) holds the chip's end until it does.
+- Whether the device run's web side should restyle each shadow root once after a transition's change, so GeckoView
+  draws the to-do list's end state as Chromium and a fresh render do, and why the quirk shows on CI's emulator and not
+  on this Mac's ([To-do lists, a layout card, a narrow grid and an alert](#to-do-lists-a-layout-card-a-narrow-grid-and-an-alert-after-a-change-2026-12-02)).
 
 ## The logbook's badges and times at 150 px, and two sensor graphs a px or two off (2026-12-02)
 
@@ -2177,3 +3425,487 @@ between the two sides (**verified**: the web's line is 1 px higher at 498, 2 px 
 follows how many times the page measured it. That would be the web page's state, which a fixed Vitro can't follow; the only web-side change between the two runs is
 the parity extension's early Roboto faces (6fbc2c08a), which would change when the page measures. **Read** from HA's
 bundle (`hui-graph-base`, frontend 20261125.1) and the shards' pixels, **not reproduced**: it needs a web page run. Left as #1408's.
+
+## The sensor graph's footer: HA never measures it again, and a slow page keeps a stale size (#1408, 2026-12-02)
+
+### Question
+
+`w672/sensor-graph-quiet` and `w672/sensor-graph-no-state-class` fail on ink (37.6% and 26.5%) in the batch's device
+run (46863748797), and the web's line sits 0, 0, 1 and 2 device px above Vitro's at 150, 324, 498 and 672 px. The
+section above says that is HA measuring the footer a different number of times, which a fixed Vitro can't follow. What
+state does HA end in once it has settled, is it deterministic, and who is off, Vitro or the capture?
+
+### How we got here
+
+**HA's code, read** (frontend 20261125.1: `hui-sensor-card` is `hui-entity-card` with a graph footer,
+`hui-graph-header-footer` and `hui-graph-base`). Two things in the section above were off. `hui-graph-base` has **no
+ResizeObserver**, in this build or in 2026.11's (the two bundles hold the same class). And its size isn't read whenever the
+page measures: it is read in `_setCoordinates`, which runs when its `coordinates` change (the loading line, the history
+arriving, and `_redrawGraph` each minute), and nowhere else:
+
+```js
+_measureSize() { const t = this.clientWidth || 500; return { width: t, height: this.clientHeight || t / 5 }; }
+_setCoordinates(t) { this._size = this._measureSize(); … }   // render: viewBox="0 0 ${width} ${height}", preserveAspectRatio="none"
+```
+
+`:host { width: 100%; height: 100%; display: flex }` holds an svg with `width="100%" height="100%"`, so the base is as tall as
+its svg, and the svg is as wide as the footer and as tall as its viewBox's ratio makes it. `hui-graph-header-footer` computes
+the line's points in `clientWidth` x `clientWidth / 5`. In a sections grid `.with-fixed-footer` pins the footer to the bottom
+of the card (`position: absolute; bottom: 0; left: 0; right: 0`), so its top is the padding box's bottom less the svg's
+height, and **every row of the line follows the viewBox of the last measure**.
+
+**What a fresh mount ends at.** The first measure finds an empty base (`clientHeight` 0): a viewBox `w x w/5`, so an svg a fifth
+as tall as it is wide. The second, when the history arrives, reads the svg that drew: its `clientHeight`, rounded to a whole CSS
+px. That gives `round(w) x round(w/5)`, and it is a fixed point, which is the catch: measuring again returns
+`round(w * h / w) = h`, so *any* whole px of height a measure once took is kept for good. Nothing in HA brings a footer back to
+the fresh mount's height, so the settled state isn't one the page converges to; it is the one a fresh mount reaches.
+
+**Measured, in real Gecko** (**verified**, 2026-12-02). The device run needs an emulator, which this lane didn't have, and desktop
+Firefox 161 is the same Gecko. `tools/vitro-parity/graph-footer-probe.mjs` serves the harness's fake HA with the corpus case as the
+device run's sections view (`batchView`, the grid theme, one section of the span asked for, density 1.5) and reads HA's real page:
+
+| Card (CSS px) | footer width | viewBox | svg height | svg top (device px, card border box) |
+|---|---|---|---|---|
+| 150 | 148.667 | 149 x 30 | 29.933 | 134.1 |
+| 324 | 322.667 | 323 x 65 | 64.933 | 81.6 |
+| 497.8 | 496.467 | 496 x 99 | 99.100 | 30.35 |
+| 672 | 670.667 | 671 x 134 | 133.933 | -21.9 |
+
+The same at the first poll after the page loaded and 35 s later, for all three sensor-graph cases. A three-column section is 497.8
+px wide in Gecko, not 498 (its 36 sub-columns add up to it), and the device run's card, 747 device px wide, is that rounded. The
+footer's width is the card's less two device px of border (Gecko rounds a 1 CSS px border down to 1 device px at 1.5x). Gecko
+draws the svg (it has masks, so it paints into a surface snapped to a device px) at its top *rounded*: -21.9 is -22, 81.6 is 82,
+30.35 is 30.
+
+**Against the shards** (**verified**, shard 2 of run 46863748797; `tools/vitro-parity/shard-line-rows.py` takes, per column, the
+centroid of the accent-colored pixels on each side of the strip, card-relative, and prints the web's minus Vitro's):
+
+| Card | web (GeckoView, the run) minus Vitro, device px | desktop Gecko minus Vitro | rows of the quiet case's flat stretch: web / Vitro / desktop |
+|---|---|---|---|
+| 150 | 0.00 | 0.00 | 155-157 / 155-157 / 155-157 |
+| 324 | 0.00 | 0.00 | 130-131 / 130-131 / 130-131 |
+| 498 | -0.99 | 0.00 | 103-105 / 104-106 / 104-106 |
+| 672 | -2.00 | 0.00 | 77-78 / 79-80 / 79-80 |
+
+The three cases (`sensor-graph-quiet`, `sensor-graph-no-state-class`, `sensor-graph`) come out the same, every column's shift
+within 0.02 px of those, and the fit of one side's rows to the other's has a slope of 1.000 (a translation, not a scale).
+**Vitro is at HA's settled rows at every width**: its footer is 45, 97, 149 and 201 device px tall from 134, 82, 30 and -22,
+which is where Gecko's rounding puts HA's (134.1, 81.6, 30.35, -21.9). The run's web side isn't settled: its footer is 1 px
+taller at 498 and 2 at 672.
+
+**Why it isn't settled.** A viewBox of height 135 at width 671 gives a footer 134.93 tall and a line 1.00 px above the settled
+one (**verified**: set on the real page in desktop Gecko, 2026-12-02: `_size = {671, 135}` moved every column of the line by
+-1.00 px, and measuring it again put it back). The run saw -1 at 498 and 672 before and -2 at 672 now, so its viewBox heights
+differed from run to run. What made them differ **isn't reproduced**: a desktop page that loads in under a second measures the
+fresh mount's way every time, with the same sequence at every poll. It takes a measure at a moment when the base was taller than
+a fifth of its final width (a section wider for a moment, or a base already drawn), the kind of thing a slow emulator does and a
+fast desktop doesn't. Commit 6fbc2c08a (HA's Roboto faces at document start) changes when the card's text settles, which is one
+way to move that moment; it was not tested.
+
+**Ruled out.** Vitro's footer (the same at the batch's head and the run before, and equal to desktop Gecko's). A ResizeObserver
+(there is none). HA's animation (the line glides between its coordinates over `--ha-animation-duration-slow` and ends on the
+same points; the shift is a pure translation). Fonts alone: the footer's size doesn't depend on any text.
+
+### The fix
+
+HA's settled state is the fresh mount's, and it is deterministic given the card's width. The maintainer decided (2026-12-02) that
+Vitro matches HA's settled layout, and it already does at all four widths, so **nothing changes in Vitro**. The harness was
+drawing the web side in whatever viewBox its page happened to measure, so the fix is there. `graphSettle`
+(`tools/vitro-parity/lib/devicepage.mjs`) runs in the device probe before the page is read, as `masonrySettle` does for the
+masonry view. For each `hui-graph-base` that isn't loading or hidden and whose viewBox isn't `round(w) x round(w/5)`, it measures
+the footer again from the start with HA's own code: the svg hidden (an empty base, `clientHeight` 0), `_setCoordinates`, the svg
+shown and drawn, `_setCoordinates` again, and the glide ended on the same points. It never recomputes a coordinate. It does
+nothing on a capture's probe (`freeze`), which only reads. It counts the footers it measured again and the ones not drawn yet
+in `graphsPending`, which the screen waits on like its other flags (`DeviceParityRun`'s `flags`), and the probe's result carries
+`graphs` (each footer's width and its viewBox before and after). There is no "wait for the last resize" to add: nothing
+resizes, and waiting doesn't bring a footer back.
+
+**Real HA, real Gecko** (**verified**, 2026-12-02, desktop Firefox 161): with a stale viewBox (671 x 135) a `freeze` probe left
+the footer alone (134.93 tall, the line 1 px high); the settle probe measured it again to 671 x 134 (133.93), the line back on
+the rows of the page as it loaded (0.00 px apart); the next probe did nothing.
+
+### Tests
+
+- `tools/vitro-parity/test/graphsettle.e2e.test.mjs` (Chromium, `GW_VITRO_DEVICEPAGE_E2E=1`; ran on Chrome here): a stand-in
+  `hui-graph-base` with HA's `_measureSize` and render in a card with a pinned footer. A fresh mount is left alone; a stale
+  viewBox (136 at 670) is left by a `freeze` probe and measured again by the settle probe to 134, with the points as they were
+  and the svg shown, then nothing more; a footer still loading or hidden isn't touched, and the loading one counts as pending.
+- `GraphFooterRowsTest` (`:engine-vitro`, host): the sensor card in a 120 px sections cell at 1.5x and the four widths. Its
+  footer's height and top against HA's settled rule (the viewBox rule above and Gecko's rounding), pinned as numbers as well: 45,
+  97, 149 and 201 px from 134, 82, 30 and -22. And a flat line's centre against the same rule (`top + 0.1 * footer width * dp`)
+  within 0.6 px at all four widths, so a change to Vitro's footer height, the card's border or the path's rows fails there.
+
+### What is not confirmed
+
+- That `graphSettle` brings the emulator's web side to Vitro's rows. It brings real HA in desktop Gecko there from a stale
+  viewBox, and the run's state (a footer 1-2 px taller than the fresh mount's) is the same kind of state, but the device run was
+  not repeated: **untested on the device run**. Its next web dump says (`graphs`: `was`, `now`).
+- What put the run's footers in that state (above): a theory that fits the numbers, not shown.
+- The 498 px case rests on the section being 497.8 px wide, read in desktop Gecko; the strip's 747 px card is that rounded, and a
+  498.0 px card is 747 too. At exactly 498.0 the settled top would be 30.6, which rounds to 31, a px under Vitro's 30. The run's
+  `graphs` record has the footer's width to check it.
+
+## Batch 6's blank screen, and a text box cut too short (run 46908809976, 2026-12-02)
+
+### Question
+
+Batch 6's CI run (`edu/vitro-batch-6` at 904c12ca5, run 46908809976) had 103 card widths in `regression` where
+`exp/vitro`'s green run (46891349949) had none. 54 of them read "ink 100.0%; shape SSIM 0.00", as if one side drew
+nothing, and about 40 more were text weight and width failures on cards that read no clock. Batch 6's held-clock lane
+holds `Date` on every screen, and an earlier lane had warned that HA's code isn't written for a `Date` that never moves.
+Is that what blanked the cards?
+
+### How we got here
+
+The first suspect was the held clock: weather forecasts, statistics over a period, sensor graphs and relative times all
+read the time, and a frozen `Date.now()` stalls any code that waits on `Date.now() - start`. So the questions were which
+side is blank, and whether it's the whole screen or only the time-reading cards. Both runs' artifacts (all 11 shards
+the failing run uploaded, and the green run's) answered it.
+
+**Which side, which screen.** The blank side is the web (GeckoView) side, at every width. The 54 failures are the cards
+of one screen, `b086` of shard 2 (14 cases, 4 widths: 54 of its 56 card widths failed). That screen also holds
+`shortcut`, `shortcut-area` and `section-card`, which read no clock, and they are blank too. The whole `web.png` of that
+screen is 1620×8100 of pure black with one white box in the middle: "System UI isn't responding" (Close app / Wait). It is
+51 KB, where the same screen's capture in the green run is 644 KB. No other screen of any shard shows it.
+
+**What HA drew meanwhile.** `web.json` of the same screen, taken before the screenshot, has HA's page complete: the same
+720 texts in the same order as the green run's (`Sunny`, `15.3`, `Kitchen Energy`, `96.6`, `kWh`), the same slots to the
+pixel, nothing pending (`iconsPending`, `chartsPending`, `formatsPending`, `undefinedElements` all 0), and `ready`,
+`loaded` and `stable` true. So the held `Date` didn't stop the weather, statistics or graph cards from drawing: the DOM
+drew them, and the screenshot is what was black. Vitro's side of the same screen drew normally. Time-reading cards on
+the other shards drew under the same held clock and matched: the 99 cards that were `unsettled` in the green run and are
+`match` now are what the hold was for.
+
+**Where the dialog came from.** Shard 2's logcat has the only `ANR in com.android.systemui` of the run's 11 logs:
+`Reason: Broadcast of Intent { act=android.intent.action.BOOT_COMPLETED ... }`, systemui at 68% kernel CPU, and a
+`CPU usage from 63081ms` window that starts at the boot's unlock (the framework had been restarted once by
+`prepareEmulator` for the app heap). A persistent process in an ANR gets its dialog from Android, and an emulator
+with nobody to press "Wait" leaves it there. The green run's shard 2 booted the same way (the same `DeadSystemException`
+of the restart) without the ANR. The emulator's clock is pinned to 10:08 every 20 s, so every logcat line reads 10:08:00
+to 10:08:19 and the lines can't be put in order: **when the dialog went up is not known**, only that it is in the b086
+capture and that the log has the ANR.
+
+**Why the run didn't redraw it.** `DeviceParityRun` has a blank guard (a capture of one flat fill is taken again for
+10 s, and `device.mjs` draws the screen once more), but it asked for the whole screenshot to be flat. A dialog box in
+the middle made the capture not flat, so the guard said nothing and the report judged a black screenshot.
+
+**The weight and width failures.** 29 calendar widths (`s-calendar-*`, `t-calendar-*`, `calendar-month`: "+1" at 150
+and 324 px, "+1 more" at 498 px), 9 `picture-entity` widths ("Accent" +9.1%), `m-mushroom-chip-row` ("Away" +25%) and the
+two `s-row-entity-*` widths don't read the clock. Their screenshots are the same pixels as the green run's (`b046`, the
+calendar screen: no pixel differs by more than 30 levels on either side), and Vitro's dump is the same text for text. The
+web dump is not: every "+1" is 12 px tall where it was 14, "Accent" 16 where it was 19.33, "Away" 10.8 where it was
+13.33, about the same center. That is batch 6's probe cutting a text's box to its line box (`outBox` in
+`lib/devicepage.mjs`, written for the clock's digits): it cut when `line-height` was at most 0.9 of the characters'
+rect. Gecko's rect on the emulator is `ceil(ascent) + ceil(descent)`, 1.2 em for Roboto, so every `line-height: 1` text
+qualified (a 16 px line over a 19.33 px rect is 0.83), though the rule was meant for a line well under the font's size.
+Across the 122 screens that are the same in both runs, 659 texts at 16 px, 577 at 12 px, 397 at 14 px, 355 at 10.8 px
+and 391 at 11 px lost a few tenths of their box that way, against about 400 that really are a line under the font's
+size (the clock digits at 0.8). Vitro's dump doesn't cut those, so each side's ink was weighed in a box of another
+height, and the gates (weight ±6%, ±12% to ±24% for a run of three glyphs or fewer) moved over identical pixels.
+
+**The calendar.** It is that same cause, not the batch's calendar changes. `CalendarCard.kt`'s only change is a day
+width that can't go negative (`cellCss`), which doesn't touch a 150 px or wider grid, and the calendar reads today,
+which the emulator's own clock was already pinned to: the held `Date` gives the page the same 10:08 it had. The
+calendar's pixels are unchanged.
+
+### Fix
+
+- `lib/devicepage.mjs` (`outBox`): the line box cuts the box only when `line-height` is at most 0.9 of the font's SIZE
+  (and, as before, of the characters' rect). The clock digits at 0.8 still read their line box; `line-height: 1`, 1.2
+  and normal keep the characters' rect, as before the cut existed.
+- `lib/emulator.mjs` (`prepareEmulator`): `settings put global hide_error_dialogs 1`, after the framework restart and
+  before `wm size` and `wm density`. As I remember AOSP (Android 10's ActivityTaskManagerService), the setting is read
+  into "show dialogs" whenever the configuration changes, which those two commands do: with it set Android draws no ANR
+  or crash dialog and kills the process instead of waiting for a click. **Read from memory, untested.**
+- `DeviceParityRun.kt` (`blankOf`): a capture is blank when its corner is the black or white a page is opened with and
+  **each card's own area** is one flat fill of that color, not the whole screenshot. A dialog box over a black capture
+  is a blank capture: it is taken again for 10 s and, still blank, the screen is drawn once more.
+
+The held clock is unchanged: nothing in the data says it stalls the page, and the 99 unsettled cards it settled stay
+settled. A `Date.now()` that advances from the held instant was weighed and rejected: it would put the capture back at
+the mercy of which second each side draws in, which is what the hold removed (a media position, the clock's digits).
+
+### What it rules out and what's left
+
+- **The held `Date` is not what blanked the screen.** HA's DOM for those cards was complete in the failing run, and the
+  cards that read no clock were as blank as those that do. This is read from one run's artifacts: a re-run of shard 2
+  without the ANR is the confirmation, and it needs a device run.
+- That `hide_error_dialogs` keeps the dialog off on API 29 is not shown. If it doesn't, `blankOf` now makes the screen
+  draw twice, and a dialog that outlives both draws still blanks it, reported as "the web capture stayed blank".
+- Not explained, not touched: `x-sections-island-plain-light` at w498 (Vitro's island drew neither of its two lock
+  icons while the page's icon requests are the same count as in the green run, ink 96.9%: an island not yet drawn at
+  capture, or a timing flake), `view/button-name-wrap` (ink 94%) and `s-history-graph-hours_to_show-6` at w672 (a
+  one-pixel stub at the left of the web's line). `clock`, `clock-weather-card`, `history-graph-two` and
+  `s-bubble-button_type-custom` at w150 were `open` or `unsettled` in the green run and are judged now, so they need
+  `device-known.json` entries from a device run (`--update-known`). `t-layout-removed-to-added` is the batch's own clip
+  change.
+
+### Tests
+
+- `devicepage.e2e.test.mjs` ("a text whose line-height is well under its font's height reads its line box"): a
+  `line-height: 1` text over a face with a 1.2 em content area (`ascent-override` and `descent-override`, whatever the
+  host's font is) keeps the characters' 20 px, where the old rule gave 16 (**verified** 2026-12-02: the test fails on the
+  old rule with "keeps the 20 px (16)" and passes on the new one); a 0.85 line is cut to 13.6 px; the clock digits at
+  0.8 and the 1.2 and 1 lines are as before. Needs `GW_VITRO_DEVICEPAGE_E2E=1` and a Chrome.
+- `emulator.test.mjs`: `hide_error_dialogs` is set after the framework restart and before `wm size` and `wm density`.
+- `DeviceParityRun.blankOf` runs only on a device: no test, and not compiled here.
+
+
+## Batch 6's three regressions: the held clock met a chart's window, and two lanes disagreed about the screen's edge (2026-12-02)
+
+### Question
+
+Run 46891349949 (`exp/vitro`, green) matched three cases that batch 6 (PR #1419) fails: `w498/x-sections-island-plain-light`
+and `-cardmod-light` (ink about 96%, SSIM 0.00), `w150/t-layout-removed-to-added` (text-chars 2) and
+`w672/s-history-graph-hours_to_show-6` (shape SSIM 0.30, was 0.66). Which side changed in each, and why?
+
+### How we got here
+
+The artifacts of shards 0, 1 and 5 of the green run, of 46908809976 (shard 0) and of 46917921912 were downloaded into a
+fresh folder and read as data: each case's strip, `report.json` entry, both dumps and the screen's logcat. Two of the three
+causes then reproduced without an emulator, in desktop Firefox 160 (the panels' engine) with HA's pinned frontend and the
+fake HA, through the BiDi harness `graph-footer-probe.mjs` is built on.
+
+#### `t-layout-removed-to-added` at 150: two lanes, one screen edge
+
+The strip is the same pixel for pixel in both runs. Only the web dump's text moved. Slot 35, the last column's tile
+(`x` 963.7 CSS px, 139.5 wide), reads `visible: "Bedroom Strip Accent"` in the green run and `"Bedroom Strip Acc"` in
+batch 6, with Vitro's dump reading it whole in both. The two lanes that met in batch 6 had opposite beliefs about the same
+edge:
+
+- `a2513b0ee` (list transitions) made the probe's first clip the viewport (`window.innerWidth`), believing "Vitro's dump
+  stops at the window".
+- `b0a055430` (layout-card tiles off the canvas, already in the green run) made Vitro's dump read a text up to its card and
+  no further (`SlotClip`: "the window's edge isn't a clip there") and left the probe unclipped, so the web read whole.
+
+After the merge the probe clipped and Vitro's dump didn't: the web read less than Vitro (**verified**, the two dumps above).
+Both screenshots cut the name at the screen's edge, so the pixels never disagreed.
+
+#### `s-history-graph-hours_to_show-6` at 672: the held clock put a chart's step on its edge
+
+The web's strip differs from the green run's by 141 pixels over the threshold, all at the left edge of the plot: a vertical
+segment from the 1013 line up to 1014 at the axis' minimum, in both series, which the green run's web and Vitro don't have.
+Held-clock (`holdClock`) is batch 6's, and `graphSettle` only touches `hui-graph-base` footers, not ECharts, so the held clock
+was the suspect.
+
+It reproduces in Firefox (**verified** 2026-12-02): the case at span 4, HA's frontend, `prefers-reduced-motion` on as on the
+emulator (`animator_duration_scale 0`), a `Date` held at the fake's instant against one running from it. The held page draws
+the same stub as CI's strip (three crops side by side were compared); the running one draws none. Reading the chart's
+option shows why:
+
+| | held clock | running clock |
+|---|---|---|
+| x-axis `min` | 04:08:00.000 | 04:08:00.534 |
+| first points of "Living room" | `[04:00:00, 1013.5]`, `[04:08:00.000, 1014]` | `[04:00:00, 1013.5]`, `[04:08:00.498, 1014]` |
+
+(Times are the chart's, as its x-axis shows them; the offsets are what matters.) HA's chart puts a point before the window
+(1013.5) and steps to the first state at the window's start, which is the history request's `start_time`, `now - 6 h`
+read when the card subscribes. The axis' `min` is `now - 6 h` read again when the chart draws. On a live clock the request
+is a few ms before the axis, so that step sits just left of the plot and ECharts clips it. On a clock that stands still both
+reads are the same millisecond, and the step stands on the plot's edge and is drawn. It is HA's, drawn only because time
+never moved; Vitro, which has no point before the window, draws none.
+
+Also found: with the held clock and *normal* motion the whole chart stays empty. zrender, ECharts' animation clock, reads
+`(new Date).getTime()` (`P()` in the pinned frontend's `frontend_latest/19141…js`), so its 500 ms entry animation never
+advances under a held `Date`. On the emulator `prefers-reduced-motion` turns that animation off (`animation:
+!this._reducedMotion`), which is why CI's chart was complete. A chart whose animation is on would be empty under the
+hold; none of the corpus's seems to be on the device.
+
+#### `x-sections-island-plain-light` at 498 (and `-cardmod-light`): not explained
+
+What the artifacts say:
+
+- Both batch 6 runs draw the island, its circle, its texts and its button, with **neither lock icon** (the header's and
+  the button's). The wide direct Mushroom lock islands are slots 2 and 3 of `b120` (8 islands, light theme); the same card
+  at 225 px (slots 6, 7), inside a layout card (slots 0, 1, 4, 5), and all of the 12-island screens `b060` and `b072` are
+  pixel-identical to the green run (0 differing pixels in both runs). So it is specific to this screen, not to islands in
+  batch 6 in general.
+- The missing icons are not drawn in any colour: the card region has no `(76,175,80)` or `(20,20,20)` pixel left; its circle
+  colour has 603 more pixels than green's and the button's grey 472 more, the area the icons covered. Either the icons are
+  absent, or they are drawn in their background's colour.
+- Run 1 lost one island (slot 3), run 2 two (slots 2 and 3); the pages said they were done each time (`card`, `settled`,
+  `iconsPending` 0), and the island server was asked for the same number of icons.
+- Island pages were slower in batch 6: "all pages done at" 251 ms in the green run against 997 ms and 2743 ms, and 293 ms
+  against 5172 ms on a 12-island screen. Whether that is the cause or the load is not known.
+
+Ruled out by reading (**read**): Mushroom 5.3.0 has no `@media` rule in its card CSS, only in an editor's (`max-width:
+450px`), and no `matchMedia`; so `ISLAND_VIEWPORT_JS` has nothing of the card's to rewrite, and its `viewport` message on
+connect (`currentViewport()`) equals the size baked into the page, so `__vitroViewportResize` returns at once. `IslandSpill`
+and `cacheCardAsLayer` for an island (it stays off a layer) are unchanged; the only change in `WebIslandCardView` is the
+viewport. The island's own JavaScript reads `Date` for a relative time and a theme event only, nothing for icons. A held
+`Date` and the island `freeze` loop were tried on HA's own page in Firefox with the same light theme at span 3: its lock
+icons draw (506 green pixels both ways), which says nothing about the island page.
+
+Not done: no change of behaviour for this case. The island's DOM at capture is the thing not in the artifacts, and a guess at
+the cause would be a guess. What this lane adds is to record it: each island page's report now lists its first eight
+`ha-svg-icon`s with whether they have a path, their size, display, visibility, opacity, colour and fill, and `device.mjs`
+writes the last report of every island of a screen to `islands.json` beside `batch.json`. A re-run of shard 0 says whether
+the icons are absent or the colour of their background (`tools/vitro-parity/device.sh --cases 'x-sections-island-*-light'`).
+
+### The fixes
+
+| Case | Which side changed | Fix | Test |
+|---|---|---|---|
+| `t-layout-removed-to-added` (150) | Probe: the viewport clip from `a2513b0ee` against `SlotClip` from `b0a055430` | `devicepage.mjs`: no screen in the probe's clips again, a text is read up to its card, as Vitro's dump does | `devicepage.e2e.test.mjs`: a name past the viewport's right edge reads whole (it read "Bedroom Strip" with the clip, **verified**) |
+| `s-history-graph-hours_to_show-6` (672) | Web: the held clock (batch 6) made two reads of "now" the same millisecond | `parity-extension/content.js` (`holdClock`): each read is 1 ms after the one before, to 999 ms past the instant | `parity-extension.test.mjs`: three tests (reads differ, the second never changes over 5000 reads, a window start read twice differs), failing on the old clock (**verified**) |
+| `x-sections-island-{plain,cardmod}-light` (498) | Not found | A record of the island's icons (`islands.json`), no change of behaviour | |
+
+### What is unconfirmed
+
+- That the `holdClock` change closes the history graph on the emulator: it is **verified** in desktop Firefox with the
+  case's frontend (the stub appears with the held clock and not with a clock that moves, and the 1 ms-per-read clock draws
+  none), not on GeckoView in the device run. A page reads the clock about 80 times by the chart's draw there, far below 999,
+  so the clock doesn't saturate before the chart reads its window twice.
+- That removing the probe's viewport clip closes `t-layout-removed-to-added`: the dump says both sides read the name whole
+  then (Vitro already did), and the unit test shows the probe doing so; the device run is the judge.
+- The island case, all of it.
+
+### How to reproduce
+
+```sh
+# The history graph's stub, in desktop Firefox (tools/vitro-parity/clock-probe.mjs, built on graph-footer-probe.mjs):
+REDUCED=1 node tools/vitro-parity/clock-probe.mjs s-history-graph-hours_to_show-6 --span 4 --clock held    # the stub
+REDUCED=1 node tools/vitro-parity/clock-probe.mjs s-history-graph-hours_to_show-6 --span 4 --clock mono    # none: 1 ms per read
+node --test tools/vitro-parity/test/parity-extension.test.mjs
+GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/devicepage.e2e.test.mjs
+```
+
+## Batch 6's wide island locks without icons: the island pages' held clock waited behind their card scripts (2026-12-02)
+
+### Question
+
+`w498/x-sections-island-plain-light` and `-cardmod-light` were green on `exp/vitro` (run 46891349949) and fail on batch 6
+(runs 46908809976, 46917921912). The section above narrowed it down to the two wide, direct Mushroom lock islands of
+`b120`, which draw their circle, texts and button with **neither lock icon**, while the pages say they're done
+(`iconsPending` 0). What changed for them?
+
+### How we got here
+
+Only the island side changed: the web strip and dump match the green run. Batch 6 changed three things in an island page.
+`ISLAND_VIEWPORT_JS` is in the page itself, and the parity extension adds two more on the device run: `holdClock`, a
+synchronous `GET /api/vitro-parity/held` at the page's start, and the per-frame `freeze` loop. The leads were the light
+theme (a colour or theme race), the held clock and the cancelled animations, and the slowdown (all pages done at 251 ms
+on green, 2743 ms on batch 6).
+
+**The theme lead doesn't hold.** `b120` is the light screen, but it is also the last screen of shard 0, and the dark and
+glass cases sit on other screens of other shards. The same card at 225 px and inside a layout card, on the same screen in
+the same theme, draws its icons. So "light only" says where the cases landed. It says nothing about colour.
+
+**The slowdown is the held clock's request.** The island server numbers each request as it arrives, so its log orders
+them. On `b120` (logcat of shard 0, read as data):
+
+| | green (46891349949) | batch 6 (46917921912) |
+|---|---|---|
+| island pages | 6 at 00.62 | 8 at 00.32–01.35 |
+| card scripts (`hacsfiles`) | 104 at 00.93–03.43 | 96 at 02.56–05.31, then 8 more at 05.42–06.58 |
+| held clock (`/api/`) | none | 8 at 05.35–05.40, **request ids 711–718, after all 96 scripts (615–710)** |
+| bridges (`/__vitro/ws/`) | 03.59–03.95 | 06.75–08.95 |
+| lock icons | 03.84 | 07.57 |
+
+(Seconds past 10:08 on the emulator's clock, **verified** from the artifacts.) Each island page's first line was the
+extension's synchronous request. Gecko had already preloaded every card script the pages name, and the request for the
+instant reached the island server only after all of them, about 100 (**verified**, the ids). Why it queued there is
+**read**, not measured: Gecko keeps a few connections per server (6 by default), and all island pages share one server. Every island page sat at
+its first line until the answer came back. Its bridge connected 2.4 s later than on green, and on the 12-island screens
+"all pages done" went from 293 and 245 ms to 5172 and 9997 ms.
+
+**The DOM is right, and the island page draws in Gecko.** The page Vitro serves for the card (`IslandPageDumpTest`, light
+theme, `grid` 120) was run in headless desktop Firefox 161 over WebDriver BiDi, with a fake island server and bridge (the
+theme, grid, viewport, `conn` and snapshot messages Vitro sends on connect) and the extension's island scripts injected
+before the page's first script. It drew both lock icons in all four combinations (no extension, the held clock alone with
+a 2.5 s answer, the `freeze` loop alone, both). The page reported the same as the device run: both `ha-svg-icon`s with a
+path, 24 and 21 px, `opacity` 1, `fill` (76,175,80) and (20,20,20) (**verified** 2026-12-02). So a single page's DOM and style
+aren't what loses the icons. The device's screenshot shows a frame of the island drawn before its icons arrived: the
+circle and button are there, and the icon areas hold their background. That points at a frame the island's surface
+never presented after the late load, with eight GeckoView pages loading at once on CI's emulator. This could not be run
+here (no emulator on this machine), so the last step is **untested**.
+
+### The fix
+
+The island page no longer asks for the instant. Vitro holds its own clock for the run already (`VitroClock`, which
+`DeviceParityRun` freezes at the screen's instant before the view is built), and an island is Vitro's page:
+
+- `WebIslandCardView.heldClockScript` writes `vitroHoldClock(window, <VitroClock.now()>)` as the page's first script while
+  `VitroClock` is frozen. It reads like the extension's clock: 1 ms per read, up to 999 ms past the instant. While the
+  clock runs (always, in an app) it writes nothing.
+- The parity extension's `holdClock` runs on HA's page only. An island page makes no request before its first script.
+
+The island pages then load in the order they did on `exp/vitro` (scripts, bridge, icons), with the held clock the screen
+needs.
+
+Ruled out along the way (**read** unless marked): the viewport script has nothing of Mushroom's to rewrite (the section
+above). Mushroom 5.3.0's lock card sets no animation on its icon in any state (the `pulse` class is the alarm panel
+card's), so the `freeze` loop cancels nothing on it. Its only transitions are `color 280ms` on the slotted icon and the
+shape's `background-color`, which the loop finishes to their end values. The held `Date` reaches no icon code: the
+island's `ha-icon` fetches by name, and Mushroom 5.3.0 has no `Date.now()`. The island server's icon count is the same
+as on green (one `lock`, one `lock-open`, from Gecko's cache after that). The spill replay over an island
+(`IslandSpill`) draws only where the card lets the view through, which the plain card's opaque `ha-card` doesn't.
+
+### Tests
+
+| Test | What it checks | Before the fix |
+|---|---|---|
+| `parity-extension.test.mjs`: "an island page … asks for no instant" | the extension makes no request on an island page, injects no held clock there, and still injects the `freeze` loop | fails (it asked `/<cap>/api/vitro-parity/held` synchronously) |
+| `IslandHeldClockTest` (Robolectric) | with `VitroClock` frozen, the page's first script holds the clock at its instant, before the viewport and the card's script, and nothing in the page asks for it; with the clock running, no script | doesn't compile (no `heldClockScript`) |
+| `IslandHeldClockTest.thePageReadsTheInstantAsHasPageDoes` (node) | `Date`, `Date.now()`, `Date()` read the instant, 1 ms per read up to 999 ms; dates with arguments, `parse`, `UTC` and subclasses are real; a missing or bad instant leaves `Date` alone | doesn't compile |
+
+### What is unconfirmed
+
+- That the icons come back. The fix restores the green run's order of loading, which is what changed. That the late load
+  is what left the icons unpainted is inferred, since the page's DOM is right and desktop Gecko draws it. The device
+  run is the judge: `tools/vitro-parity/device.sh --cases 'x-sections-island-*-light'`, then the island report in
+  `b120/islands.json` from the section above.
+- The `freeze` loop still walks every island page's tree on every frame. It wasn't the slowdown (the request order above
+  accounts for it), but it costs a little CPU on a slow emulator.
+
+### How to reproduce
+
+The Firefox probe is a scratch script, not kept in the repo: the island page from `IslandPageDumpTest` (a case's
+`"dark": false` needs a one-line local change there), served by a small Node server with a bridge socket, loaded in
+`firefox -headless --remote-debugging-port` with the extension's `holdClock` and `freeze` sources as a BiDi preload
+script. The request order is in every shard's `logcat-*.txt` (`island: [id] GET …`).
+
+## Batch 6's tile timer: a held clock that moves reads past the instant on both sides (2026-12-02)
+
+### Question
+PR #1419's run on 6335496c3 failed `tile-timer` at all four widths on text alone: HA showed "12:33" and Vitro "12:34". The fixture's timer finishes at the held instant + 12 min 34 s. The case matched on exp/vitro's green run 46891349949.
+
+### How we got here
+- The batch's history-graph fix makes HA's held `Date` move 1 ms per read, up to 999 ms past the instant. Without it, a chart's window start and its axis minimum were the same millisecond.
+- By the time HA's timer reads the clock, it stands a few ms past the instant. `timerTimeRemaining` gives 753.99 s, and `secondsToDuration` floors it to 12:33.
+- Vitro's clock stood exactly at the instant, giving 754 s, or 12:34. On a live clock both sides would read a few ms past any whole second, and both would show 12:33.
+- **Verified:** from the shard's report (`not in Vitro: "12:33"`, `extra in Vitro: "12:34"`, ink 0 %, SSIM 1.00). **Read:** HA's `timerTimeRemaining` and `secondsToDuration`.
+
+### The fix
+`DeviceParityRun` freezes `VitroClock` 1 ms past the screen's instant (`HELD_PAST_MS`). Both sides then read just after the instant, and a time HA floors at a whole second from it floors the same way in Vitro. Island pages start their held clock at `VitroClock.now()`, so they also start 1 ms past the instant. No time that a card prints at minute or second precision moves.
+
+### What is unconfirmed
+The next device run is the first check. A fixture that rounds, rather than floors, at a whole second from the instant would still agree, because both sides stay within the same millisecond window.
+
+## Batch 6's island icons, again: the island pages' animation loop kept them painting every frame (2026-12-02)
+
+### Question
+After the island clock fix (6335496c3), `w498/x-sections-island-cardmod-light` and `w150/x-sections-island-plain-light` still failed, with 97 % ink and both lock icons missing from Vitro's islands. Run 46932897871, shard 0.
+
+### How we got here
+- **The page had its icons.** `b120/islands.json` from that shard lists both `ha-svg-icon`s in every lock island with a path, 24 × 24 and 21 × 21 boxes, visible, opacity 1, and HA's colors (`rgb(76, 175, 80)`, `rgb(20, 20, 20)`). So the page drew them and the screen didn't show them yet.
+- **Islands drew far behind their pages.** The logcat's `islands:` lines for the same shard:
+
+  | Screen | Pages done | Islands drawn |
+  |---|---|---|
+  | 12 islands | 3000 ms | 8328 ms |
+  | 12 islands | 3221 ms | 2 never drawn, captured on the empty-page rule |
+  | `b120` | 1062 ms | 1062 ms |
+
+  On green run 46891349949, pages were done and drawn together at about 250 ms.
+- **The batch's change:** `holdStill` for island pages (`edu/vitro-held-clock`) injects a `requestAnimationFrame` loop into every island page. It walks the page and its shadow roots and cancels endless animations before every frame. A page that asks for a frame on every frame keeps Gecko's refresh driver and compositor running for that page. On CI's software-drawn emulator, a screen of up to twelve island pages then competed for every frame.
+- **Why the capture missed it:** the device run waits for each island's page to be done and its crop to be the same on two screenshots in a row. An island whose last paint hasn't been composited yet is the same on both.
+- **Confidence:** the page state and the timings are **verified** from the shard's artifacts. That the frame loop is what slowed the compositing is **read** and inferred: it's the only per-frame work batch 6 added to island pages, and the run is the check.
+
+### The fix
+`parity-extension/content.js` stills an island page's animations on a 100 ms timer instead of on animation frames. A timer asks for no frame, so a page with nothing moving paints nothing. The steps are the same: walk the shadow roots, cancel endless animations, finish the rest.
+- `parity-extension.test.mjs` checks that the injected script requests no animation frame, sets one 100 ms timer, and cancels or finishes as before. It fails on the old loop.
+
+### What is unconfirmed
+- The next device run is the check.
+- An animation a card starts again can move for up to 100 ms before it's stilled. The two-screenshot wait covers that.

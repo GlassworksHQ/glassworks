@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import org.json.JSONArray
 import org.json.JSONObject
@@ -147,7 +148,7 @@ data class EntityState(
                 parts.size == 1 && ':' in state -> {
                     // `new Date(<today in UTC>T<time>)`: the time on today's date, read in the panel's zone.
                     val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-                        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+                        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(VitroClock.now()))
                     jsDateMs("${today}T$state")?.let { HaFormat.formatTime(it, local) }
                 }
                 else -> null
@@ -203,7 +204,7 @@ data class EntityState(
      * minutes ago", "Yesterday"), or null when it is unknown (<= 0). [nowEpochSec] is a parameter so tests (and a
      * ticking card) control the clock.
      */
-    fun relativeLastChanged(nowEpochSec: Double = System.currentTimeMillis() / 1000.0): String? {
+    fun relativeLastChanged(nowEpochSec: Double = VitroClock.now() / 1000.0): String? {
         if (lastChanged <= 0.0) return null
         return HaFormat.capitalize(HaFormat.relativeTime((lastChanged * 1000).toLong(), (nowEpochSec * 1000).toLong()))
     }

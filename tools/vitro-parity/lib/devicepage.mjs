@@ -259,6 +259,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
     // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
     // on that box's lines either: it is only clipped.
+    // No screen in the clips: a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
+    // window's edge isn't a clip there). A layout-card in the canvas's last column keeps a tile's name past the 1080 CSS
+    // px the page is wide, where both screenshots cut it at the screen but both dumps read it whole (`w150/
+    // t-layout-removed-to-added`, `layout-card`, `x-layout-card-tile-plain-glass`). The probe once stopped at the
+    // viewport on the belief that Vitro's dump did, and the two lanes met in batch 6 (docs/research/vitro-device-parity.md).
     let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
@@ -295,107 +300,180 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       if (e.localName === 'ha-card') break;
     }
-    // Character by character, with the line each sits on.
-    const chars = [];
-    const range = document.createRange();
-    for (let i = 0; i < raw.length; i++) {
-      range.setStart(n, i);
-      range.setEnd(n, i + 1);
-      const rs = range.getClientRects();
-      const r = rs.length ? rs[0] : null;
-      chars.push({ ch: raw[i], r: r && r.width + r.height > 0 ? r : null });
-    }
-    const lineTops = [];
-    const lineOf = (r) => {
-      let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
-      if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
-      return k;
-    };
-    for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
-    const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-    const rank = new Map(order.map((k, i) => [k, i]));
-    for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
-    // A character is shown when its middle is inside the clip: a glyph's box can overhang its advance (the "T" of
-    // "Thursday" pokes left of the edge it starts on) without being cut.
-    const shown = (r) => (r.left + r.right) / 2 >= clip.l && (r.left + r.right) / 2 <= clip.r && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
-    let ellipsized = false;
-    const keep = chars.map((c) => !!(c.r && shown(c.r)));
-    // Whitespace between kept characters reads as a space.
-    for (let i = 0; i < chars.length; i++) if (!chars[i].r && /\s/.test(chars[i].ch)) keep[i] = null;
-    const linesShown = [...new Set(chars.filter((c, i) => keep[i] && c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
-    let cutLine = -1;
-    // Clamped: the lines past the clamp are cut whether or not the box's height already hides them.
-    const linesAll = [...new Set(chars.filter((c) => c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
-    if (clamp && linesAll.length > clamp) {
-      cutLine = linesAll[clamp - 1];
-      chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
-    }
-    // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
-    if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
-    if (ell) {
-      // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
-      // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
-      // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
-      // shows an ellipsis even when every character it keeps already fit.
-      const edge = au(ell.right);
-      const limit = edge - au(ell.width);
-      for (const line of linesShown) {
-        const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-        const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
-        if (!over) continue;
-        // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
-        // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
-        // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-        for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+    // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
+    // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
+    // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
+    const read = (nodes) => {
+      // Character by character, with the line each sits on.
+      const chars = [];
+      const range = document.createRange();
+      for (const nd of nodes) {
+        const rawNd = nd.textContent;
+        for (let i = 0; i < rawNd.length; i++) {
+          range.setStart(nd, i);
+          range.setEnd(nd, i + 1);
+          const rs = range.getClientRects();
+          const r = rs.length ? rs[0] : null;
+          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+        }
+      }
+      const lineTops = [];
+      const lineOf = (r) => {
+        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
+        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
+        return k;
+      };
+      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
+      const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const rank = new Map(order.map((k, i) => [k, i]));
+      for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
+      // A character is shown when its middle is inside the clip: a glyph's box can overhang its advance (the "T" of
+      // "Thursday" pokes left of the edge it starts on) without being cut.
+      const shown = (r) => (r.left + r.right) / 2 >= clip.l && (r.left + r.right) / 2 <= clip.r && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
+      let ellipsized = false;
+      const keep = chars.map((c) => !!(c.r && shown(c.r)));
+      // Whitespace between kept characters reads as a space.
+      for (let i = 0; i < chars.length; i++) if (!chars[i].r && /\s/.test(chars[i].ch)) keep[i] = null;
+      const linesShown = [...new Set(chars.filter((c, i) => keep[i] && c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+      let cutLine = -1;
+      // Clamped: the lines past the clamp are cut whether or not the box's height already hides them.
+      const linesAll = [...new Set(chars.filter((c) => c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+      if (clamp && linesAll.length > clamp) {
+        cutLine = linesAll[clamp - 1];
+        chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
+      }
+      // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
+      if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
+      if (ell) {
+        // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
+        // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
+        // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
+        // shows an ellipsis even when every character it keeps already fit.
+        const edge = au(ell.right);
+        const limit = edge - au(ell.width);
+        for (const line of linesShown) {
+          const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
+          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          if (!over) continue;
+          // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
+          // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
+          // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
+          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+          for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+          ellipsized = true;
+          chars[on[on.length - 1][1]].ellipsisAfter = true;
+        }
+      } else if (cutLine >= 0) {
         ellipsized = true;
-        chars[on[on.length - 1][1]].ellipsisAfter = true;
       }
-    } else if (cutLine >= 0) {
-      ellipsized = true;
+      // Under a negative letter-spacing each character's box is its advance less the spacing, so the last one ends short
+      // of the glyph it holds: Gecko's range for the "4" of "21.4" at -0.02em stops 1.1 px before the digit's own edge, and
+      // the run's ink, measured inside this box, lost its last column or two (markdown-cardmod's text width +3.9%, the
+      // ink of a run the box cut). The box takes the spacing back, so it holds what the run draws.
+      const overhang = Math.max(0, -(parseFloat(st.letterSpacing) || 0));
+      let out = '';
+      let bx = null;
+      let lastLine = -1;
+      let lines = 0;
+      const lastKeptOnLine = new Map();
+      chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
+      chars.forEach((c, i) => {
+        if (keep[i] === true) {
+          if (c.line !== lastLine && lastLine >= 0) out += ' ';
+          if (c.line !== lastLine) { lines++; lastLine = c.line; }
+          out += c.ch;
+          if (!/\s/.test(c.ch)) {
+            const r = c.r;
+            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
+          }
+          if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
+            // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character
+            // that ends before the ellipsis's place, so "Front Door Lock" cut after its space reads "Front Door …" (and
+            // Android's ellipsis does the same where the space fits, VitroDump). A collapsed space has no box to keep.
+            out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
+            // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
+            // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
+            const r = c.r;
+            const right = r.right + (ell ? ell.width : ellipsisWidth(st));
+            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+          }
+        } else if (keep[i] === null && lastLine >= 0) {
+          out += ' ';
+        }
+      });
+      if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+      return { out, ellipsized, lines, bx };
+    };
+    // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
+    // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
+    // one by one, the node holding the cut would show its "·" and no "…" where GeckoView draws the "…" and no "·"
+    // (the same pixels as Vitro's one text, #1309). A line that isn't cut reads node by node, as before.
+    let group = [n];
+    if (ell && block && !clamp) {
+      const ownBlock = (m) => {
+        for (let e = m.assignedSlot || m.parentElement || (m.parentNode && m.parentNode.host); e && e.nodeType === 1; e = up(e)) {
+          const d = getComputedStyle(e).display;
+          if (d !== 'inline' && d !== 'contents') return e;
+        }
+        return null;
+      };
+      const firstRect = (m) => {
+        const r = document.createRange();
+        r.selectNodeContents(m);
+        return [...r.getClientRects()].find((x) => x.width > 0 && x.height > 0) || null;
+      };
+      const mine = firstRect(n);
+      const found = [];
+      const collect = (root) => {
+        for (const c of root.childNodes) {
+          if (c.nodeType === 3) { if (c.textContent.trim()) found.push(c); }
+          else if (c.nodeType === 1) {
+            if (c.localName === 'style' || c.localName === 'script' || c === meter) continue;
+            if (c.shadowRoot) collect(c.shadowRoot);
+            collect(c);
+          }
+        }
+      };
+      collect(block);
+      const mates = found.filter((m) => {
+        if (m === n) return true;
+        const r = firstRect(m);
+        return !!(r && mine && Math.abs(r.top - mine.top) < mine.height / 2 && ownBlock(m) === block);
+      });
+      if (mates.length > 1) group = mates;
     }
-    // Under a negative letter-spacing each character's box is its advance less the spacing, so the last one ends short
-    // of the glyph it holds: Gecko's range for the "4" of "21.4" at -0.02em stops 1.1 px before the digit's own edge, and
-    // the run's ink, measured inside this box, lost its last column or two (markdown-cardmod's text width +3.9%, the
-    // ink of a run the box cut). The box takes the spacing back, so it holds what the run draws.
-    const overhang = Math.max(0, -(parseFloat(st.letterSpacing) || 0));
-    let out = '';
-    let bx = null;
-    let lastLine = -1;
-    let lines = 0;
-    const lastKeptOnLine = new Map();
-    chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
-    chars.forEach((c, i) => {
-      if (keep[i] === true) {
-        if (c.line !== lastLine && lastLine >= 0) out += ' ';
-        if (c.line !== lastLine) { lines++; lastLine = c.line; }
-        out += c.ch;
-        if (!/\s/.test(c.ch)) {
-          const r = c.r;
-          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
-        }
-        if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
-          // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character
-          // that ends before the ellipsis's place, so "Front Door Lock" cut after its space reads "Front Door …" (and
-          // Android's ellipsis does the same where the space fits, VitroDump). A collapsed space has no box to keep.
-          out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
-          // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
-          // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
-          const r = c.r;
-          const right = r.right + (ell ? ell.width : ellipsisWidth(st));
-          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
-        }
-      } else if (keep[i] === null && lastLine >= 0) {
-        out += ' ';
-      }
-    });
-    if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+    let res = read(group);
+    if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
+    // The line's first node speaks for all of them once the line is cut.
+    if (group[0] !== n) return;
+    const { out, ellipsized, lines, bx } = res;
+    const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const letter = firstLetter(n, box);
     const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
     if (!vis) return;
+    // A character's rect is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px), which is taller
+    // than the line box when `line-height` is well under the font's size (a line box shorter than the font's em:
+    // a large clock's digits at `line-height: 0.8`). Vitro's dump reads that text's line box (CssLineBoxSpan), so the
+    // box here is cut to it, about the same center: the area above and below belongs to the lines next to it, and reading it
+    // takes their glyphs into the run's ink ("08" read 105 device px wide with the date's "Novemb…" tops in its
+    // box, and 101 in the line box Vitro reads, the digits themselves).
+    // Measured against the font SIZE, not the content area: Gecko's content area on the emulator is ceil(ascent) +
+    // ceil(descent), 1.2 em for Roboto, so "more than a tenth taller than the line" held for every `line-height: 1`
+    // text (Calendar's "+1", a picture's "Accent", Mushroom's "Away"), which Vitro's dump doesn't cut: the web's box
+    // went 1 to 3 px shorter than the one in the green run, over the same pixels, and the weight gate read +9% to +40%
+    // (run 46908809976). A normal, 1.2 or 1 line keeps the content area, as before the cut existed.
+    let outBox = bx;
+    if (bx && lines === 1) {
+      const lh = parseFloat(st.lineHeight);
+      const fontSize = parseFloat(st.fontSize);
+      if (lh > 0 && fontSize > 0 && lh <= 0.9 * fontSize && lh <= 0.9 * (bx.b - bx.t)) {
+        const mid = (bx.t + bx.b) / 2;
+        outBox = { ...bx, t: mid - lh / 2, b: mid + lh / 2 };
+      }
+    }
     texts.push({
-      slot, text: transformFirstLetter(transform(text, st.textTransform), letter), visible: vis, lines, ellipsized,
-      box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
+      slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
+      box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
     });
     holders.push(box);
@@ -611,13 +689,111 @@ export async function masonrySettle(opts) {
 }
 
 /**
+ * HA's graph footers (`hui-graph-base`, the line under a sensor card or an entity card's graph footer), measured as HA
+ * measures them on a page that is done loading, not as the page's timing left them.
+ *
+ * `hui-graph-base` has no ResizeObserver. It reads its own size in `_setCoordinates` (`_size`: `clientWidth`, and
+ * `clientHeight || clientWidth / 5`), each time its coordinates change (the history arriving, and every minute), and
+ * draws its svg in a viewBox of that size. The svg is as wide as the footer and as tall as that viewBox's ratio makes
+ * it, and the footer is pinned to the card's bottom (a sections grid's `.with-fixed-footer`), so the line's rows follow
+ * the ratio of the *last* measure. A mounted footer measures first on an empty base (`clientHeight` 0: a viewBox of
+ * `w x w/5`, so an svg a fifth as tall as it is wide) and again once it has drawn (`clientHeight`: that svg's height,
+ * rounded to a whole CSS px), and ends at `round(w) x round(w / 5)`. A measure taken at any other moment (a card that was
+ * wider, or a base that was already drawn) keeps its own whole px of height, and every later measure keeps that too
+ * (`round(w * h / w)` is `h` again), so a page the emulator drew slowly could keep a footer a device px or two taller
+ * than the settled one and never correct it (the device run's `sensor-graph-quiet` at 498 and 672 px: the web's line
+ * 1 and 2 px above the same line on a page that measured once, desktop Gecko at the same size and density).
+ *
+ * A footer whose points were laid out for another width than it has (the last point's x isn't its width) lays them out
+ * again first, by HA's own `_computeCoordinates`: measuring the base alone would leave them in a part of the card.
+ *
+ * A footer whose viewBox isn't that settled one is measured again from the start, by HA's own `_setCoordinates` and
+ * the page's own render: the svg hidden (the empty base's `clientHeight` 0), measured, shown and drawn, measured
+ * again. Coordinates are never recomputed (the line's points are HA's, and the same). Never on a capture's probe
+ * (`freeze`), which only reads. A footer that is loading, hidden or not drawn yet is left alone and counted in
+ * `pending`.
+ *
+ * Returns `pending` (footers not drawn yet), `reset` (footers measured again now) and each footer's `width`, the
+ * viewBox `was` and `now`, the width its `points` were laid out for and whether they were `recomputed`. Runs inside
+ * HA's page: self-contained, as [pageProbe].
+ */
+export async function graphSettle(opts) {
+  const bases = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'hui-graph-base') bases.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const out = { pending: 0, reset: 0, graphs: [] };
+  const frame = () => new Promise((ok) => requestAnimationFrame(() => ok()));
+  const size = (b) => (b._size ? [b._size.width, b._size.height] : null);
+  for (const b of bases) {
+    const info = { width: b.clientWidth, was: size(b), now: null, reset: false };
+    out.graphs.push(info);
+    const svg = b.shadowRoot && b.shadowRoot.querySelector('svg');
+    // Not drawn yet: HA has no size for it, or the history hasn't come (the shimmering line), or it isn't on the page.
+    if (!b.isConnected || b.loading || !svg || !b._size || !b.coordinates || !b.clientWidth || typeof b._setCoordinates !== 'function') {
+      if (b.isConnected && b.clientWidth) out.pending++;
+      continue;
+    }
+    info.now = info.was;
+    const w = b.clientWidth;
+    // Points computed for another width than the footer has now: `hui-graph-header-footer` lays its points out in its own
+    // `clientWidth` (the last point's x is that width), when its history arrives and every minute. A footer that took its
+    // points while its card was narrower (a section not at its width yet) keeps them, and its base, measuring in the same
+    // moment, drew them in a viewBox of that narrow width, which the svg stretches over the card as it is: a line that
+    // fills it. Measuring the base again at the card's width alone would leave those points in a fraction of the card
+    // (the device run's `s-sensor-graph-line` at 324 and 498 px: HA's line and fill ended 149 px in, the width of the
+    // 150 px card). So the footer lays its points out again first, by HA's own `_computeCoordinates`, as its next
+    // minute's redraw does; they are never recomputed by us.
+    const host = b.getRootNode && b.getRootNode().host;
+    const xs = b.coordinates.map((c) => c && c[0]).filter((x) => Number.isFinite(x));
+    const laidOutFor = xs.length ? Math.max(...xs) : w;
+    info.points = Math.round(laidOutFor);
+    const wrongWidth = Math.abs(laidOutFor - w) > 1 && !!host && typeof host._computeCoordinates === 'function';
+    if (!wrongWidth && b._size.width === w && b._size.height === Math.round(w / 5)) continue;
+    if (opts && opts.freeze) continue;
+    if (wrongWidth) {
+      host._computeCoordinates();
+      await host.updateComplete;
+      await b.updateComplete;
+      await frame();
+      info.recomputed = true;
+    }
+    // The first measure, on an empty base: hidden, the svg leaves the host no height. HA's own method, then its own
+    // render at that size.
+    if (b._cancelAnimation) b._cancelAnimation();
+    b._size = undefined;
+    svg.style.display = 'none';
+    b._setCoordinates(b.coordinates);
+    if (b._cancelAnimation) b._cancelAnimation();
+    b.requestUpdate();
+    await b.updateComplete;
+    (b.shadowRoot.querySelector('svg') || svg).style.removeProperty('display');
+    svg.style.removeProperty('display');
+    await frame();
+    // The second, of the svg that drew: its height, in whole px.
+    b._setCoordinates(b.coordinates);
+    if (b._cancelAnimation) b._cancelAnimation();
+    // HA glides the line from where it was to its new points; the points are the same, so it stays.
+    b._displayCoordinates = b.coordinates;
+    b.requestUpdate();
+    await b.updateComplete;
+    await frame();
+    info.now = size(b);
+    info.reset = true;
+    out.reset++;
+  }
+  return out;
+}
+
+/**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
- * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`.
+ * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
+ * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`.
  */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
     const m = await (${masonrySettle})(opts);
+    const g = await (${graphSettle})(opts);
     const r = await (${pageProbe})(opts, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
@@ -628,6 +804,9 @@ export function probeSource(topLevelViewCards) {
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;
     r.masonry = m.views;
+    r.graphsPending = g.pending + g.reset;
+    r.graphsReset = g.reset;
+    r.graphs = g.graphs;
     return r;
   }`;
 }
