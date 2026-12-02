@@ -1,6 +1,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -34,10 +35,43 @@ open class GeckoCutText(context: Context) : TextView(context) {
             requestLayout()
         }
 
+    /**
+     * HA's `white-space: nowrap; overflow: hidden` with no `text-overflow` (or with the ellipsis on a parent the text
+     * isn't an inline of: a flex container, a block around the text's own block): Gecko lays the whole line out and
+     * clips it at the box, with no marker, so the last glyph can be cut through ([GeckoTextCut.clipEdge]). The view
+     * then lays its text out on one unbounded line, never ellipsized, and draws it clipped at its content box, or at
+     * [exactBox] in app units when that's narrower. Its content box is the overflow element's padding box: Gecko
+     * clips a scroll container at its scroll port, inside the border. Set it when the view is built.
+     */
+    var clip: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (v) {
+                (transformationMethod as? Cut)?.let { transformationMethod = it.inner }
+                gecko = false
+            }
+            requestLayout()
+            invalidate()
+        }
+
     /** True once Android's cut differed from Gecko's for this view: it then shows [GeckoTextCut]'s choice. */
     private var gecko = false
 
+    /** Whether [clip] has turned Android's horizontal scrolling on (TextView has no getter before API 29). */
+    private var clipScrolling = false
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (clip) {
+            // The whole line, never Android's "…": a view that sets `ellipsize = END` after [clip] loses it here.
+            if (ellipsize != null) ellipsize = null
+            if (!clipScrolling) {
+                setHorizontallyScrolling(true)
+                clipScrolling = true
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
         val limit = limit(widthMeasureSpec)
         val box = if (limit == null) null else exactBox ?: (limit - compoundPaddingLeft - compoundPaddingRight).toFloat()
         if (gecko && !fitsAgain(box)) {
@@ -56,6 +90,27 @@ open class GeckoCutText(context: Context) : TextView(context) {
         if (GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density) == android) return
         gecko = true
         measureCut(box, limit, widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * In [clip] mode with an [exactBox] narrower than the content box, the line is clipped at the exact box's edge:
+     * TextView's own clip is its content box in whole px ([GeckoTextCut.clipEdge]).
+     */
+    override fun onDraw(canvas: Canvas) {
+        val box = exactBox
+        if (!clip || box == null) {
+            super.onDraw(canvas)
+            return
+        }
+        val edge = GeckoTextCut.clipEdge(box, resources.displayMetrics.density)
+        if (edge >= width - compoundPaddingLeft - compoundPaddingRight) {
+            super.onDraw(canvas)
+            return
+        }
+        val save = canvas.save()
+        canvas.clipRect(scrollX.toFloat(), scrollY.toFloat(), scrollX + compoundPaddingLeft + edge, (scrollY + height).toFloat())
+        super.onDraw(canvas)
+        canvas.restoreToCount(save)
     }
 
     /**
