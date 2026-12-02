@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
+import dev.glassworks.engine.vitro.cards.ArtworkColors
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.RepoFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 /**
  * The media control card's artwork is decoded in full color. The parity corpus's album cover is a dusk gradient: 256
@@ -47,5 +50,20 @@ class ArtworkDecodeTest {
         // The source's red alone has 210 levels over 300 rows: RGB_565 keeps 32 of them.
         val levels = rowColors(full)
         assertTrue("levels: $levels", levels >= 200)
+    }
+
+    /**
+     * The corpus's album cover, decoded as the card decodes it, gives the colors GeckoView's HA draws on the device
+     * (read from its render, 2026-12-02): #2e1f57 behind #f6ca75. Its three biggest swatches are near-tied, and how
+     * the picture is scaled to a fifth picks one: Chrome's mipmaps put mauve (#8f535a) first and found no foreground
+     * with contrast (white), on the full-color pixels the media control card now decodes.
+     */
+    @Test
+    fun theCorpusAlbumCoverGetsGeckoViewsColors() {
+        val png = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/images/album.png").readBytes()
+        val bmp = VitroCardContext.decodeDownsampled(png, fullColor = true)!!
+        val (background, foreground) = ArtworkColors.extract(bmp)
+        assertEquals(Color.rgb(46, 31, 87), background)
+        assertEquals(Color.rgb(246, 202, 117), foreground)
     }
 }

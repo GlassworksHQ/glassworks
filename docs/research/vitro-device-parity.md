@@ -1724,7 +1724,7 @@ Read off the strips and the dumps (**verified**):
 The plain dark and plain light islands match, because their opaque card hides the spill in HA too. Drawing these means an
 island that is transparent where its card is, composited over the native views under it. The note in `themeCss` says a
 GeckoView page can't do that (it is white where transparent), and this lane had no emulator to try it on. **Not fixed**:
-the cases stay in `device-known.json` with their issues.
+the cases stay in `device-known.json` with their issues. (The next section, "Spills over islands", draws the spill over the island instead.)
 
 #### 4. `x-sections-tile-cardmod-light`: 6.1% against a 6% limit, with nothing to see
 
@@ -2569,6 +2569,255 @@ cases again on a fresh boot of the same code.
   rewrites Bubble's three queries, min/max/exact and range forms in px, em and rem, leaves other features alone,
   rewrites `matchMedia` and constructed and shadow-root sheets once each.
 
+## Calendar and media control transitions: a cover's colors and a "+N" a row low (#1308, #1332, #1400–#1403, 2026-12-02)
+
+### Question
+
+PR #1416's run 46832386994 left eight transition cases open: the four `t-calendar-*` (#1308, #1400–#1403) and four
+`t-media-control-*` (#1332). A transition draws the card, changes its entity and compares after the change, so the
+first suspect was something Vitro keeps from before the change. That run came before the calendar-2 and media control
+lanes. Then the PR's next run, 46863748797 (the media control lane in, calendar-2 not), turned media control into
+regressions at every width: ink 45%, SSIM 0.40, region Δ0.26 at w150 and 31%, 0.15, 0.26 at w498 and w672 on every
+case with album art, and the calendar's w324 "+1" weight to +20.8% against ±12%. Which of these are transitions, and
+which lane did what?
+
+### How we got here
+
+**None of the eight is a transition bug.** In run 46832386994 each `t-*` case failed exactly where its static twin
+did, with the same numbers: the calendar at w672 ("+1 more" extra in Vitro, SSIM 0.21, like `s-calendar-base`) and
+media control at w324 (SSIM 0.06, like `s-media-control-base`). `t-media-control-available-to-unavailable` at w324
+added its More info dots 4 CSS px left of HA's, the narrow 40 px button the media control lane ported. So the work was
+the two cards' static drawing.
+
+**A device run at this branch's head before any change** (verified 2026-12-02, `gw_devparity_api29`, `device.sh
+--cases 't-calendar-*,t-media-control-*,calendar-month,s-calendar-base,media-control,media-control-playing,
+s-media-control-base'`):
+
+| Cases | Before | Why |
+|---|---|---|
+| `t-calendar-*` (4) | Match at every width | The calendar-2 lane's day cells and dot fit took the w672 "+1 more" away |
+| `t-media-control-added-to-removed` | Match at every width | |
+| `t-media-control-*` (the other 4), `s-media-control-base`, `media-control-playing` | ink 45%/27%/31%, SSIM 0.40/0.40/0.15, region Δ0.26 at w150/w324/w498 (CI's 46863748797 numbers to the decimal) | Below |
+| `t-media-control-available-to-unavailable` | region Δ0.22, SSIM 0.37–0.38 at every width | The same, greyed |
+
+The strips showed it at once: HA's card is dark purple (46, 31, 87) with gold text (246, 202, 117), and Vitro's
+mauve (143, 83, 90) with white text. The unavailable card is that mauve in grey. The colors come from the album cover
+through HA's `extractColors` (node-vibrant with HA's generator), which Vitro ports in `ArtworkColors`.
+
+**The media control regression is the media control lane's own change, not a mix of lanes.** Its commit (c47bbfb1d)
+decodes the artwork as ARGB_8888 instead of RGB_565, to stop the sky gradient banding. A port of `ArtworkColors` in
+Python (`quantize` and `pick` as the Kotlin has them, `tools/vitro-parity/debug/artwork_colors.py`) on the corpus's
+`album.png` (300 × 300, a fifth is 60 × 60):
+
+| Downscale to a fifth | On RGB_565 values | On 8-bit values |
+|---|---|---|
+| Vitro's, Chrome's mipmaps (2 × 2 box halvings to 75, then bilinear) | (44, 31, 87) behind (247, 203, 117) | **(143, 83, 90), no foreground with contrast: white** |
+| Bilinear, no mipmaps (each pixel the 2 × 2 around its center: at a whole fifth, source pixel 5x + 2) | (46, 31, 87) behind (246, 202, 117) | **(46, 31, 87) behind (246, 202, 117)**, HA's exactly |
+| PIL's box | (44, 31, 87) behind (247, 203, 117) | (211, 147, 99) behind (50, 36, 92) |
+| PIL's Lanczos | (212, 148, 99) behind (44, 31, 87) | (211, 148, 99) behind (46, 31, 88) |
+
+The cover's three biggest swatches are near-tied: 615 mauve, 593 purple and 394 orange pixels of 3,600 under the
+mipmaps. Which comes first depends on how the picture is scaled. The 5-bit values happened to tip Vitro's mipmaps the
+way HA goes, and the full-color ones didn't. The mipmaps were the bug all along: they model Chrome's canvas. HA's page
+on a panel, and in the device run, is GeckoView, and Gecko draws `drawImage` with
+`SkSamplingOptions(SkFilterMode::kLinear)` and no mipmaps (**read**: `DrawTargetSkia::DrawSurface`,
+`gfx/2d/DrawTargetSkia.cpp` in gecko-dev). That sampling gives HA's two colors exactly at either depth (**verified** by
+the port above and by the device run below).
+
+**The calendar's +20.8% is a mix of lanes.** Run 46863748797's head doesn't hold calendar-2, and between its base and
+run 46832386994's (+12.0%) the graphs-3 lane's 6fbc2c08a changed how VitroDump measures a text's box (Gecko's range
+rect, ceil(ascent) above the baseline and ceil(descent) below). With the old link placement that box takes in more of
+the day number under the "+1". With calendar-2's placement it read +10.4 to +11.1% on this branch, under the gate but
+not by a clear margin.
+
+Where the rest comes from: on the before run's screenshots (`tools/vitro-parity/debug/link_rows.py`), every narrow
+"+N" (w324 and w498) has its glyphs one device row under HA's, in every week row (the "+" glyph's first ink row 1156 against 1157, 1216 against 1217, …). HA's
+link line tops are 309.43, 369.35 and 430.45 device px into the card, with the text on rows 324, 384 and 445. GeckoView
+keeps a line's top unrounded, splits the leading evenly around the font's ascent and descent rounded out to device px
+(16 + 5 for 11 px Roboto at 1.5x, on an 18 px line: 14.5 above the baseline) and snaps only the baseline. Vitro
+rounded the link's top first and centered the text in it with Android's integer metrics. Its tops sit a fraction of a
+pixel under HA's, past the half pixel (they rounded to 310, 370 and 431), so the text landed a row low.
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| The artwork is scaled to a fifth with plain bilinear sampling, as Gecko's canvas does it | `ArtworkColors.downscale` (`MediaControlCard.kt`) | `ArtworkDecodeTest.theCorpusAlbumCoverGetsGeckoViewsColors` (the corpus cover, decoded as the card decodes it, gives (46, 31, 87) and (246, 202, 117)); `MediaControlCardTest.aWholeFifthReadsOneSourcePixelAsGeckoSamplesIt` |
+| A "+N" link is placed by its baseline: the line's top unrounded plus Gecko's split (`CssLineBoxSpan.geckoAbove`), rounded once | `CalendarCardView.moreLinkTop` (`CalendarCard.kt`) | `CalendarMoreLinkTest`: HA's measured line tops land on its rows (324, 384, 445), and a top past the half pixel (309.55) stays on HA's row where rounding it first gave 325 |
+
+### Result
+
+A device run after both fixes (verified 2026-12-02, at b0f44db62, every `calendar*`, `s-calendar-*`, `media-control*`,
+`s-media-control-*`, `m-media-control-*` and the eight `t-*` cases: 34 cases on the device, 136 cards): 112 match, 19
+unsettled, 5 open, and the gate passes.
+
+| Cases | Before | After |
+|---|---|---|
+| `t-calendar-added-to-removed` | match at all four | match at 150, 324 and 672; unsettled at 498 ("Vitro's render was still moving"; it matched in the run before) |
+| `t-calendar-available-to-unavailable`, `-removed-to-added`, `-unavailable-to-available` | match at all four | match at all four |
+| `t-media-control-added-to-removed` | match at all four | match at all four |
+| `t-media-control-available-to-unavailable` | region Δ0.22 at all four | match at all four (SSIM 0.99) |
+| `t-media-control-state-playing-to-paused` | ink 45/27/31/32% | match at all four |
+| `t-media-control-removed-to-added`, `-unavailable-to-available` | ink 45/27/31/32% | match at 150 and 324; unsettled at 498 and 672 (the playing progress bar, another lane's) |
+| `s-media-control-*`, `m-media-control-*`, `media-control-playing` | ink 45% at 150, 27% at 324 | match wherever settled |
+
+`device.sh --compare-only --prune-known` on that run dropped the checks it passes by a clear margin: every w324
+media control entry (#1332, #1401–#1403), the w150 `media-control-playing`, `s-media-control-name-reading-lamp` and
+`m-media-control-media-player-idle` entries, and the four `t-calendar-*` w672 entries down to `shape` (SSIM 0.573
+against the 0.50 gate, kept as the static `calendar-month` and `s-calendar-base` keep it).
+
+Still open in that run, none of them this change: `media-control` at w150 (SSIM 0.49 against 0.50, the card without
+artwork, the same in run 46863748797) and `s-calendar-title-living-room` (its scroll, a known check).
+
+**What's left.** The w324 "+1" weight reads +10.2 to +10.8% after the fix, still near its ±12% gate. Only the third week
+row's link moved up: in the first two rows Vitro's link tops sit more than half a pixel under HA's. HA's link tops don't
+keep one step from their row's day numbers either (48.0 device px in one row, 47.4 in the next), so placing them exactly
+needs HA's row frames (`.fc-daygrid-day-frame` rects), which the dump doesn't carry (**not fixed**).
+
+### How to reproduce
+
+```sh
+python3 -I tools/vitro-parity/debug/artwork_colors.py engines/engine-vitro/src/test/parity/fixtures/images/album.png
+python3 -I tools/vitro-parity/debug/link_rows.py <device.sh --out>/b000 s-calendar-base    # the "+N" glyph rows, both sides
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ArtworkDecodeTest*' --tests '*MediaControlCardTest*' \
+  --tests '*CalendarMoreLinkTest*' --tests '*CalendarCardTest*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-calendar-*,t-media-control-*,calendar-*,s-calendar-*,media-control*,s-media-control-*,m-media-control-*'
+```
+
+## Spills over islands: what HA paints, and what an island's page cuts away (2026-12-02)
+
+### Question
+
+Six cases still failed at 150 px in PR #1416's device run (46832386994) because a neighbor's spill lands on an island:
+`x-layout-card-island-plain-glass` (#1406), `x-sections-island-cardmod-dark`, `-glass` and `-light` (#1404),
+`x-sections-island-plain-glass` (#1409), `x-layout-card-tile-plain-dark` (#1121, text weight), and
+`m-bubble-state-cover-closed-position` (#1311), whose crop holds the end of the next-door alarm card's chip. The note above
+left the first five "not fixed": an island needs to be transparent where its card is, and a GeckoView page is white where
+it is transparent. What does HA paint there, in which order, and can Vitro paint it?
+
+### How we got here
+
+The strips are the spec (shards 0, 2, 3 and 11 of the run, read as data). Four facts, each read off them:
+
+1. **The spill is a native card's, and a later island hides it.** In `x-sections-island-cardmod-dark` HA's strip shows the
+   yellow tile icon and "Patio Heater On" over the island's "Front Door" card; Vitro's shows only the island. The tile is
+   the second item of the layout-card in the section to the left: the text boxes in `web.json` put "Patio Heater" at 620 to
+   700 CSS px, and the island's slot at 552 to 702 (read in the section above; **read** again here from the strip). The same cell's crop in
+   `x-layout-card-island-plain-glass` holds the tile of the layout-card of the section before it: its "Patio Heater" box
+   runs 298 to 381 (slot 10 in batch b119 of shard 11, **verified**, 2026-12-02), and slot 11, which is next to it, starts at
+   204 and is 150 wide.
+2. **HA paints in DOM order, and a card's `ha-card` lies over what an earlier card spilled.** Dark and light islands with no
+   `card_mod` (`x-sections-island-plain-dark`, `-light`) already matched: their opaque card hides the spill in HA too, so
+   Vitro's opaque page agrees. The cases that fail are the ones whose card lets it through: `background: none`, and the
+   Vitro Glass theme's `rgba(255, 255, 255, 0.045)`. Native cards in the same place matched, because Vitro's views paint in
+   the same order (the layout-combos lane's work).
+3. **An island's page is a hole in the window and an opaque canvas.** The page is a GeckoView `SurfaceView`, which punches a
+   hole where it sits (`IslandSessionsTest` finds it as the page view's first child). Whatever an earlier view drew there is
+   gone, and Gecko paints an opaque canvas in the hole (`WebIslandCardView.themeCss` has the page paint what lies under its
+   card). So no card an island is drawn over can show through it, whatever HA's `ha-card` lets through.
+4. **The alarm chip is a different bug.** In `m-alarm-panel-alarm-control-panel-unavailable` at 150 px HA's chip runs past the
+   card's right edge, and its end ("ble" of "Unavailable") is in the crop of the Bubble card next to it. Vitro's chip stops
+   25 device px inside the card's edge, 16 CSS px of the header's padding.
+
+The options for the island, in the order the maintainer listed them:
+
+| Option | What it takes | Verdict |
+|---|---|---|
+| (a) Make the page transparent where HA's card is | Gecko to paint a transparent canvas for a top-level page. `PresShell.cpp` gives one an opaque backstop where the widget is opaque (upstream-bugs G09), the reason the pages paint their own backdrop since #1288. An earlier build left the page transparent and composited it over the native views, which the better-thermostat note suspects of the white arcs on Bubble's slider | Not tried: no emulator or device on this lane, and the one source line we have says it won't work. Nothing here rules it out; **untested** |
+| (b) Draw the spilling native content above the island | After the SurfaceView's hole, over it, in the window's own canvas | Done, below |
+
+For (b), HA's paint order says what to draw: the island is later in the DOM than the spilling layout-card, so in HA its
+`ha-card` lies over the spill and its content over that. A tile after the island in the same layout-card lies over the
+island in Vitro already, as in HA (its view comes after the island's page). So only cards *before* the island need to come
+back, and only as much as the island's card lets through: `1 - alpha` of its fill, times a `card_mod` opacity.
+
+### The change
+
+`WebIslandCardView.dispatchDraw` (after `super.dispatchDraw`, which draws the page and punches its hole) calls
+`IslandSpill.replay`, which draws again, clipped to the island's box, each native card before the island in draw order that
+paints past its edges: a card inside a `SpillsPastEdges` view (layout-card), or one whose `contentSpills` is set. They go
+through one layer at `letsThrough()`:
+
+| Island's card | `letsThrough()` | What lies over the page |
+|---|---|---|
+| Opaque (HA's dark and light default, an opaque `card_mod` fill) | 0 | Nothing: as before |
+| `card_mod: background: none` | 1 | The spill, whole |
+| Vitro Glass (4.5% white) | 0.955 | The spill, at that |
+| A translucent `card_mod` fill, or an `opacity` | 1 - alpha x opacity | The spill, at that |
+| A gradient or layered fill, a view-sized island, a card inside a stack that took its card away | 0 | Nothing (alpha can't be told) |
+
+The fills of the cards the island sits in count as well (a stack's opaque card hides what is under it, as in HA). A card
+that holds an island, a camera or any surface is left out of the replay: a SurfaceView drawn twice has two places in the
+window for one surface.
+
+The island's own ink still lies *under* the spill here; in HA it lies over it. Where the two overlap (the tile's "Patio
+Heater" over the lock's "Front Door") both are the same light text, and the tile's translucent icon fill sits over the
+lock's green circle instead of under it. That is the part of the diff a device run can still show.
+
+What a review of the first version found, and what the replay does now (all **host-tested**, none run on a panel):
+
+- **It goes stale.** The cards' places are recorded into the island's display list, and a layout pass that moves a card
+  without touching the island doesn't record the island again. The island's pre-draw (`IslandSpill.check`) reads, for each
+  card, its place, size, alpha and shown and culled state, plus what the island's card lets through, and invalidates the
+  island when that changed. A card records itself again when anything in it changes, and then says so
+  (`CardSurface.replayWatchers`), so its recorded copy isn't kept. The cards are found again when any card view attaches or
+  detaches (`IslandSpill.treeChanged`), and a layout pass only measures their extents again. An island whose card is opaque
+  holds no cards and watches none, as one that is detached or not shown.
+- **It must not undo culling.** A card the masonry view culled (`CardSurface.culled`, which `ViewportCull` sets on every card
+  of a column child it leaves out), a hidden card and one with an alpha under 0.4% aren't replayed. A card that says its
+  content spills is tested by its extent, its box and every view under it, not as unbounded.
+- **Layers.** One `saveLayerAlpha`, as big as what shows of the cards, around all of them; none when the island's card lets
+  everything through; one more only for a card with an alpha of its own.
+- **Cost of a search.** One walk down the tree, once per change (a rescan of every subtree at each level, as
+  `VitroView.spillsPastCard` does, cost more than it saved).
+- **Failures.** A throw in the setup ends the replay for that island and a throw in a card's replayed draw ends it for the
+  card, for good (`CardSurface.replayFailed`, which a rebuilt list keeps); each is reported once (`VitroFailures`,
+  `replay`), and the island isn't failed.
+- **The canvas.** The first version read `canvas.saveCount` and then clipped and translated without a `save()`, so its
+  `restoreToCount` undid nothing: the second card's offset added to the first's, and the island-wide clip leaked. Both
+  now `save()` (`IslandSpillTest`: a green and a red tile before one island 300 px wide; the red one is where it is).
+- **Extents** follow each child's translation, scale and rotation (`View.getMatrix`).
+- **Left out, as before:** the clips of the replayed card's ancestors and its own outline.
+- `letsThrough()` also counts the `card_mod` opacity of the cards the island sits in.
+
+The alarm panel: `AlarmPanelCardView` clipped its chip three times, at the header's padding (16 CSS px in), at the
+column's padding (the card's own width) and at the card's own border inset. A `ViewGroup` with any padding clips what it
+draws to it, `clipChildren = false` doesn't change that, and the chip is the one thing in that card that is meant to pass the
+card's edge. The three get `clipToPadding = false`: the header's is the same line `edu/vitro-logbook-alert` adds (the
+text is identical, so the two merge), the other two are new here and don't touch #1358's.
+
+### Tests
+
+- `IslandSpillTest` draws a section with a tile 200 px wide in a 100 px slot, then an island with a blue (opaque) page, to a
+  bitmap with the real draw path: with `background: none` the island's pixels are the tile's red; with an opaque card they
+  stay the page's blue; at a half-transparent `card_mod` fill 128/127; in the Glass theme red is 0.955 of the way. Which
+  cards come back: only those before the island, not the island's own later tile, not a card that doesn't spill, not a card
+  with an island in it, nothing for a hidden card or a view-sized island.
+- `HardwareRedrawTest` records real display lists: a layout pass that moves the tile 30 px and nothing else records the island
+  again at the new offset, and then no more; a tile that records itself again records the island again; a culled tile, a tile
+  too faint to see, a content-spilling card whose content stops short of the island, and a spilling card before an island
+  with an opaque card aren't replayed (the island records nothing extra, frame after frame); a card that throws when
+  replayed is reported once and the island works, and is never replayed again after a layout pass and a new card view; an
+  island that leaves the window, or whose card turns opaque, watches no card; a replaced card is found and the old one
+  let go; an island in a stack records alone when a tile spilling on it does (the stack's guard keeps its list); a child's
+  translation and scale count in whether a content-spilling card reaches the island. Two other tests in that class (`aChangeInACardInsideAStackInCardLeavesTheStackAlone`,
+  `aChangeInATileInsideAVerticalStackLeavesTheStacksGuardAlone`) fail on native Windows with and without this branch.
+- The alarm chip test draws a 150 px alarm card in `unavailable` and reads the chip's pixels at the header's padding edge and
+  past the card's edge. It failed until all three clips were off (the header's alone gave the padding edge, not the card's).
+
+### What a device would confirm
+
+- That a SurfaceView's hole doesn't also take what is drawn after it in the island's own canvas. This is how a view over
+  a SurfaceView works (the toast, the notification overlay), but no case here has run it on a panel.
+- That the order inside the island (its ink under the spill) doesn't tip a case over the ink or region gates.
+- That `x-layout-card-tile-plain-dark`'s weight at 150 px comes back (its "Patio Heater" is the spill the island hid), and the
+  Bubble crop's "ble" with it. `device-known.json` is unchanged: nothing there was verified on a device.
+- That a replayed card isn't stale: its own drawing is recorded into the island's display list and updates with it; its
+  children are drawn as view nodes, so they follow. A card that changes its own `onDraw` and no child (a fill that animates)
+  may lag until the island redraws.
+- Whether Gecko can paint a transparent canvas (a GeckoView setting this lane didn't find). If it can, (a) draws HA's order
+  exactly and the replay goes.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
@@ -2588,3 +2837,68 @@ cases again on a fresh boot of the same code.
   `markdown-table`'s text characters wait on it.
 - Whether Vitro's alarm panel should draw its state chip past the card's edge, as HA does at 150 px: its neighbor's
   crop (`m-bubble-state-cover-closed-position`) holds the chip's end until it does.
+
+## The logbook's badges and times at 150 px, and two sensor graphs a px or two off (2026-12-02)
+
+### Question
+
+The batch's device run (46863748797, head fa0a800b7) listed 10 logbook cases at 150 px as regressions (shape SSIM 0.26,
+against 0.17 in the run before the logbook lane was merged) and `sensor-graph-quiet` and `sensor-graph-no-state-class` at
+672 px (ink 37.6% and 26.5%). Did another lane's change interact with the logbook lane's fix, and is the sensor's the
+graph lanes'?
+
+### How we got here
+
+**Not an interaction.** The logbook card's code is the same in the batch as in the lane (`git diff c1b700acd fa0a800b7`
+over `LogbookParts.kt` and the card is the lane's own); the batch's other changes (`GeckoWrapText`, `recut()`, the graph
+lanes' `spillContent`) don't reach it. The lane's note said its fix was untested on a device, and it was: 0.17 became 0.26,
+better, but under the 0.5 gate. The reporter calls a case a regression once its known entry has gone.
+
+**What was left.** The strips of `w150/logbook` look the same; aligned on each card's own top (the harness crops each
+side at its card) the rows' text, dividers and dots sit on the same pixels. The worst square (the gate's 16 CSS px SSIM,
+text boxes excluded; a port of `ParityGates.worstSsim` found it at 0.30 against the report's 0.26) is the card's bottom
+right: HA draws the top pixel row of the fourth row's time chip and chevron under the scroller's clip, Vitro none. The
+rows themselves are a pixel off in a few places (**verified**, from the shards' pixels, card-relative):
+
+| | HA | Vitro |
+|---|---|---|
+| Badge of rows 1-3 (glyph top) | 155, 240, 325 | 154, 239, 324 |
+| Time of row 4 (glyph top) | 538 | 539 |
+| Time of the first two rows at 324 | 105, 165 | 106, 166 |
+
+**Gecko's rule.** `.primary` is a flex row with `align-items: center`, so the badge (30 px) and the chip (a 22 px line) sit
+at `rowTop + (content - h) / 2` of the *unrounded* row top, and Gecko snaps them where they fall: a box to the nearest
+device px, a text's baseline down. With the first header 91.2 px (24 and two lines of 33.6), the rows 101.8, 68.2 and
+100.8: the badge of row 1 is round(91.2 + 35.4) = 127 from the list's top, Vitro's whole-px centering 126.4 -> 126; the
+chip of row 4 has its baseline at floor(486.8 + 22.6 + 17.5) = 526, where Vitro's (67 - 21) / 2 centering under the row's rounded top put it a px lower.
+The formula reproduces every measured badge and time at 150 (8 values) and 324 (4 values). **Verified** against the
+shards' pixels, 2026-12-02.
+
+**The titled card.** `s-logbook-title-living-room` (0.94, passing) had every row a px high: its two title lines are 43.2
+px each in Gecko and 43 in Vitro, so the list starts 0.4 px lower than the px it sits on, and every rounding starts from
+there (the web's badge boxes at 244, 329 and 414, Vitro's at 243, 328 and 413).
+
+**A feedback in the day header.** `LogbookDate.fractionalHeight` read `totalPaddingBottom`, which for a taller view adds
+the room under its text: the px the list rounded the header up to came back as padding, and every row under it moved a
+px. It reads `paddingBottom` now.
+
+### The fix
+
+`LogbookInlineLine.placeAt` puts the badge and the time at those positions (the list tells each row its exact top after it
+lays out); `LogbookList` starts its running total at `originOffset`, the card's title lines' remainder
+(`CardHeaderRow.titleLinesRemainder`), read at layout because the header is measured more than once a pass. Tests:
+`LogbookCardTest` (`aRowsBadgeAndTimeSitWhereGeckoSnapsThemNotWhereTheRoundedRowCentersThem`,
+`aTwoLineTitlesUnroundedLinesPushTheListsRowsDownTheTenthsTheyLeftOut`). **Untested on the device.**
+
+### The sensor graphs
+
+Not the graph lanes'. `w672/sensor-graph-quiet` is the open #1408's case (28.8% in its first run, 29.0% in the run before
+this one). Vitro's footer is the same at the run before this one and at this head (read with a Robolectric probe: a 180 px
+card at 672 px has its 201 px footer from -22 to 179, the same at ba931998b and fa0a800b7). The line is a pure translation
+between the two sides (**verified**: the web's line is 1 px higher at 498, 2 px at 672, 0 at 324 and 150; it was 1 px at
+498 and 672 in the run before): HA's footer sits 1 or 2 px higher, growing with its height, and the run before it was 1.
+`hui-graph-base` takes its svg's viewBox height from its own `clientHeight` each time its coordinates change
+(`_measureSize`), and the svg is as tall as its width times that ratio, so the footer's top, pinned to the card's bottom,
+follows how many times the page measured it. That would be the web page's state, which a fixed Vitro can't follow; the only web-side change between the two runs is
+the parity extension's early Roboto faces (6fbc2c08a), which would change when the page measures. **Read** from HA's
+bundle (`hui-graph-base`, frontend 20261125.1) and the shards' pixels, **not reproduced**: it needs a web page run. Left as #1408's.

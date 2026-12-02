@@ -316,6 +316,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro drops a section whose cards are all hidden, as Home Assistant does.** With Vitro on, a Sections view no
   longer keeps an empty cell, and a row gap, for a section whose only card a conditional hides. The sections after it
   move up into its place, and the columns count only the sections that show, again as a card is shown or hidden.
+- **Vitro's logbook puts each entry's icon and time where Home Assistant does.** With Vitro on, the cause icon and the
+  time of a logbook entry sat a pixel off in a narrow column, and in a card with a two-line title every entry sat a pixel
+  high. They now land on the pixel Home Assistant's page puts them.
 - **Vitro's date card and Bubble Card names wrap in a narrow card as Home Assistant's do.** With Vitro on, a date card
   too narrow for its words keeps each word whole and ends it with "…" ("Thur…", "Nov…"), instead of breaking
   "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that

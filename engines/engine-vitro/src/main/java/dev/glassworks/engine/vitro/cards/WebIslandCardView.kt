@@ -274,7 +274,13 @@ class WebIslandCardView(
     private var placeSent: String? = null
 
     /** Tells the page where the island sits on a view background it paints itself, on every frame it moved. */
-    private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); true }
+    private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); spill.check(); true }
+
+    /** The cards before this island that spill onto it, drawn over its page again ([IslandSpill]). */
+    internal val spill = IslandSpill(this)
+
+    /** A layout pass ran: the cards that spill onto the island are measured again before the next frame ([IslandSpill]). */
+    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener { spill.onLayout() }
 
     // An inline island sits in Vitro's vertical scroller: a vertical drag belongs to the scroller, while taps and
     // horizontal drags (sliders, carousels, charts) stay inside the island.
@@ -846,7 +852,10 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(releaseIfDetached)
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
-        if (!fillViewport) viewTreeObserver.addOnPreDrawListener(placeWatch)
+        if (!fillViewport) {
+            viewTreeObserver.addOnPreDrawListener(placeWatch)
+            viewTreeObserver.addOnGlobalLayoutListener(layoutWatch)
+        }
         // Into a card that already has a layer (a child made later in a card of fixed size): off it, or it's blank.
         dev.glassworks.engine.vitro.ui.VitroView.liftLayersAbove(this)
         // Back from a move (the observer was off while detached): the page catches up on what changed meanwhile.
@@ -862,6 +871,8 @@ class WebIslandCardView(
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(placeWatch)
+        viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
+        spill.onDetached()
         placeSent = null
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
@@ -1018,6 +1029,41 @@ class WebIslandCardView(
             p = p.parent
         }
         return backdropOf(ctx, fills)
+    }
+
+    /**
+     * How much of what lies under the island its card lets through, 0..1 (1: an empty card, `card_mod: background:
+     * none`). HA paints cards in DOM order, so an earlier card's spill shows through this card's `ha-card` by that much
+     * ([IslandSpill]). The island's page paints an opaque backdrop under its card ([themeCss]), so what the card lets
+     * through is drawn again over the island ([dispatchDraw]). 0 when it can't be told: a gradient or layered fill, a
+     * view-sized island, a card inside a stack that took its card away ([onMadeSeamless]), or a card round it with a fill
+     * that isn't one color. The fills of the cards round the island lie over what is under them too, so they count.
+     */
+    internal fun letsThrough(): Float {
+        if (fillViewport || stackKeep != null) return 0f
+        val mod = activeCardMod
+        if (mod.backgroundGradient != null || mod.backgroundLayers != null) return 0f
+        val own = android.graphics.Color.alpha(mod.backgroundColor ?: ctx.theme.cardBackgroundColor) / 255f * (mod.opacity ?: 1f).coerceIn(0f, 1f)
+        var through = 1f - own
+        var p = parent
+        while (p is android.view.View && through >= 0.004f) {
+            if (p is CardSurface) {
+                val fill = p.surfaceFill() ?: return 0f
+                through *= 1f - android.graphics.Color.alpha(fill) / 255f * (p.activeCardMod.opacity ?: 1f).coerceIn(0f, 1f)
+            }
+            p = p.parent
+        }
+        return through
+    }
+
+    /**
+     * The island's page, then the cards before it that spill onto it, over it, as much as the card lets through: the
+     * page's SurfaceView cuts a hole in the window, which what an earlier card painted there doesn't survive
+     * ([IslandSpill]).
+     */
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!fillViewport && islandPage != null) spill.replay(canvas)
     }
 
     /**
