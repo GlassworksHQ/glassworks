@@ -804,11 +804,10 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
          * second) starts at the box's start whatever `text-align: center` says, as any overflowing line does.
          */
         private fun showLines(lines: List<Pair<String, Boolean>>, text: String) {
-            // Blink in device pixels: the font's ascent and descent rounded, the half-leading floored over them.
+            // GeckoView's split ([CssLineBoxSpan.geckoAbove]): the font's ascent and descent rounded up to whole device px,
+            // the rest of the line shared evenly and kept in fractions.
             val fm = paint.fontMetrics
-            val ascent = Math.round(-fm.ascent)
-            val descent = Math.round(fm.descent)
-            above = (kotlin.math.floor((lineHeightPx - ascent - descent) / 2f) + ascent)
+            above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, lineHeightPx)
             val sb = android.text.SpannableStringBuilder(text)
             if (text.isNotEmpty()) {
                 sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, text.length, above, lineHeightPx - above)), 0, text.length,
@@ -915,27 +914,27 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val total = natural.sum() + gaps
             val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else total + paddingTop + paddingBottom
             val space = h - paddingTop - paddingBottom - gaps
-            tops = null
-            heights = if (natural.sum() <= space || natural.sum() == 0) natural else {
-                // Shrunk by their share of their heights, in fractions of a px as GeckoView lays the flex column out (a 28.8 px
-                // title and 144 px of date at 1.5x shrink to 15.5 and 77.5 device px, not 15 and 78), and each edge rounded
-                // once: a text's baseline on the nearest device px, the box's bottom (its clip) on the nearest one too.
-                val exact = FloatArray(natural.size) { i -> (getChildAt(i) as? CssLineText)?.cssHeight()?.takeIf { it > 0f } ?: natural[i].toFloat() }
-                val sum = exact.sum()
-                val room = space.coerceAtLeast(0).toFloat()
-                val top = IntArray(natural.size)
-                val out = IntArray(natural.size)
-                var y = paddingTop.toFloat()
-                for (i in exact.indices) {
-                    val h = exact[i] * room / sum
-                    val text = getChildAt(i) as? CssLineText
-                    top[i] = if (text != null && text.cssHeight() > 0f) Math.round(y + text.above) - Math.round(text.above) else Math.round(y)
-                    out[i] = (Math.round(y + h) - top[i]).coerceAtLeast(0)
-                    y += h + gap
-                }
-                tops = top
-                out
+            // GeckoView lays the flex column out in fractions of a px: the items' heights (a 28.8 px title and a 144 px date
+            // at 1.5x are 43.2 and 216 device px), the free space shared by `justify-content: center`, or taken back from
+            // them by their share of their heights when they don't fit (`overflow: hidden` lets them shrink to nothing).
+            // Each text's baseline is then drawn on the nearest device px and each box's bottom, its clip, too.
+            val exact = FloatArray(natural.size) { i -> (getChildAt(i) as? CssLineText)?.cssHeight() ?: natural[i].toFloat() }
+            val base = exact.sum()
+            val avail = (h - paddingTop - paddingBottom).toFloat()
+            val room = (avail - gaps).coerceAtLeast(0f)
+            val scale = if (base > room && base > 0f) room / base else 1f
+            var y = paddingTop + if (scale < 1f) 0f else ((avail - base - gaps) / 2f).coerceAtLeast(0f)
+            val top = IntArray(natural.size)
+            val out = IntArray(natural.size)
+            for (i in exact.indices) {
+                val hh = exact[i] * scale
+                val text = getChildAt(i) as? CssLineText
+                top[i] = if (text != null && text.cssHeight() > 0f) Math.round(y + text.above) - Math.round(text.above) else Math.round(y)
+                out[i] = (Math.round(y + hh) - top[i]).coerceAtLeast(0)
+                y += hh + gap
             }
+            tops = top
+            heights = out
             for (i in 0 until childCount) {
                 getChildAt(i).measure(MeasureSpec.makeMeasureSpec(innerFor(getChildAt(i)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY))
             }
