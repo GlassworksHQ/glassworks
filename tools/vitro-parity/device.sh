@@ -11,18 +11,22 @@
 #   export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=5099
 #
 #   tools/vitro-parity/device.sh [--cases 'tile-*,m-entities-*'] [--cases-file FILE] [--shard 0/4] [--out DIR] [--apk PATH]
-#                                [--compare-only] [--no-compare] [--update-known]
+#                                [--compare-only] [--no-compare] [--update-known | --prune-known] [--affected FILE]
 #
 # --update-known: rewrites device-known.json from this run (DeviceParityReportTest, -PvitroDeviceKnownUpdate): keeps
 # every entry's issue, drops what matches now, and adds new differences without one (the gate fails on those until
 # report_issues.py --write-device-known links them).
+# --prune-known: drops only the stale checks from device-known.json, the ones this run passes by a clear margin
+# (-PvitroDeviceKnownPrune), and the entries left with none; adds nothing.
+# --affected FILE: the cases a pull request can affect, one per line (affected.py's): a stale check of one of them fails
+# the run, as on CI (-PvitroDeviceAffected).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out="$repo/build/vitro-parity-device"
 apk=""
-known=0
+known=0 prune=0 affected=""
 compare=1 draw=1
 pass=()
 while [ $# -gt 0 ]; do
@@ -30,13 +34,16 @@ while [ $# -gt 0 ]; do
     --out) out=$2; shift 2 ;;
     --apk) apk=$2; shift 2 ;;
     --update-known) known=1; shift ;;
+    --prune-known) prune=1; shift ;;
+    --affected) affected=$2; shift 2 ;;
     --compare-only) draw=0; shift ;;
     --no-compare) compare=0; shift ;;
     --cases|--cases-file|--shard|--max-cards|--max-islands|--timeout) pass+=("$1" "$2"); shift 2 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
+if [ "$known" = 1 ] && [ "$prune" = 1 ]; then echo "--update-known and --prune-known: one or the other" >&2; exit 2; fi
 case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
 ADB=${ADB:-adb}
 adb=("$ADB")
@@ -56,5 +63,10 @@ fi
 if [ "$compare" = 1 ]; then
   props=("-PvitroDeviceParity=$out")
   [ "$known" = 1 ] && props+=("-PvitroDeviceKnownUpdate=true")
+  [ "$prune" = 1 ] && props+=("-PvitroDeviceKnownPrune=true")
+  if [ -n "$affected" ]; then
+    case "$affected" in /*) ;; *) affected="$PWD/$affected" ;; esac
+    props+=("-PvitroDeviceAffected=$affected")
+  fi
   "${gradle[@]}" :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' "${props[@]}"
 fi

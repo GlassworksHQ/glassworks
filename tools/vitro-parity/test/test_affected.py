@@ -217,6 +217,8 @@ class ChooseTest(unittest.TestCase):
     def test_a_host_only_harness_change_runs_the_smoke_set(self):
         p = A.plan(self.choose("tools/vitro-parity/report_issues.py"), self.cases)
         self.assertEqual((p["mode"], p["cases"], p["count"], p["affected"]), ("selected", list(A.SMOKE), 1, 0))
+        # The smoke set is never this change's own: a stale known check there doesn't fail the run.
+        self.assertEqual(p["affected_cases"], [])
 
     def test_corpus_changes_pick_their_cases(self):
         root = "engines/engine-vitro/src/test/parity/"
@@ -247,6 +249,7 @@ class ChooseTest(unittest.TestCase):
         p = A.plan(sel, self.cases)
         self.assertEqual((p["mode"], p["affected"], p["smoke"], p["count"]), ("selected", 1, len(A.SMOKE), 1))
         self.assertEqual(p["cases"], ["stack-a", *A.SMOKE])
+        self.assertEqual(p["affected_cases"], ["stack-a"])
 
     def test_a_case_the_device_doesnt_draw_isnt_selected(self):
         sel = self.choose("engines/engine-vitro/src/test/parity/corpus/t-tile.json")
@@ -285,6 +288,21 @@ class CorpusTest(unittest.TestCase):
                              input=json.dumps(sorted(self.cases)), capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), sorted(c for c, v in self.cases.items() if A.drawn(v)))
 
+
+    def test_the_github_output_names_the_affected_cases_apart_from_the_smoke_set(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            # No change between a commit and itself: skipped, and no case is this change's own.
+            with open(os.devnull, "w") as null:
+                old, sys.stdout = sys.stdout, null
+                try:
+                    A.main(["--base", "HEAD", "--head", "HEAD", "--github-output", out])
+                finally:
+                    sys.stdout = old
+            lines = open(out).read().splitlines()
+        self.assertIn("mode=skip", lines)
+        self.assertIn("affected_cases=", lines)
 
 if __name__ == "__main__":
     unittest.main()
