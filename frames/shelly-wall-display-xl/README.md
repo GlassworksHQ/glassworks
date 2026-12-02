@@ -12,9 +12,15 @@
       <img alt="Built on Glassworks" src="https://www.glassworks.dev/brand/badge-on-light.svg" height="30">
     </picture>
   </a>
+  <a href="https://kiln.glassworks.dev/shelly-wall-display-xl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-kiln-on-dark.svg">
+      <img alt="Glassworks Kiln" src="https://www.glassworks.dev/brand/badge-kiln-on-light.svg" height="30">
+    </picture>
+  </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-under-development-on-dark.svg">
-    <img alt="Status: under development" src="https://www.glassworks.dev/brand/badge-status-under-development-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -24,43 +30,33 @@
   </a>
 </p>
 
-**Status: under development.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a
-**full frame** for Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in
-[`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)). Its Glassworks app, root side,
-and branding overlays have run on a real panel; its browser Kiln installer is written and tested on a simulated
-panel and still needs an end-to-end browser run on a real unit before going public.
+**Status: beta.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
+Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in [`design/frame.json`](design/frame.json) (see
+[frames/README.md](../README.md)). Browser installation via [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl),
+one-click Undo back to stock Shelly software, the Glassworks app, root side, hardened USB ADB, and boot branding have
+all been verified end to end on a real panel.
 
 ## Status
 
-What works today is the way in, and what we know about the hardware:
+What works today:
 
-- **A way in without opening the case.** Holding the top bezel button while the panel powers up starts
-  Rockchip's RockUSB Loader, and the whole eMMC can be read over USB. Shelly's own boot loader adds a read
-  limit on top of that, and a one-instruction patch to one of its two copies removes it. The details and the
-  proof are in [hardware.md](research/hardware.md).
-- **Stock Android is open to `adb`.** The panel authorizes any host with no prompt, so the hardware nodes in
-  the table below can be read without root.
-- **A byte-exact backup is possible.** Every partition can be read back and hashed before anything is
-  written.
-- **The boot image has nothing in the way.** It is an Android boot image v2 with an uncompressed ARM64 kernel,
-  no dm-verity, no file-based encryption, and a `vbmeta` image that already disables verification
-  ([hardware-interfaces.md](research/hardware-interfaces.md)).
+- **No-disassembly browser install and Undo.** Holding the top end of the upper bezel button while plugging in a
+  USB-C to USB-A cable enters Rockchip's RockUSB Loader. [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl)
+  checks the partition layout and both copies of U-Boot, writes a temporary read-unlocked loader to Copy A only, backs
+  up stock `boot` and `recovery` with double-read verification, patches `boot` with ARM64 Magisk and Glassworks' root
+  side, flashes and verifies every byte, restores stock Copy A, and finishes provisioning over USB ADB. Undo puts the
+  backed-up stock software back the same way. Details in [hardware.md](research/hardware.md).
+- **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
+  Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
+  you approve or revoke USB computers in Manage → Security.
+- **Glassworks app, hardware interfaces, and branding.** The XL app (`dev.glassworks.shelly_xl`, in
+  [`android/`](android)), its [relay pane](#relay-pane), on-board CHT8305 temperature and humidity sensors, radar
+  presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`), bezel LEDs (`gpio147`–`150`), latching relay
+  (`relay1`), root side ([`tools/root/`](tools/root)), early Rockchip RSCE boot splash, and 1280 × 800 boot animation
+  all run on real hardware.
 
-- **The Glassworks app, hardware interfaces, and root side are verified on the panel.** The XL app
-  (`dev.glassworks.shelly_xl`, in [`android/`](android)), its [relay pane](#relay-pane), on-board CHT8305
-  temperature and humidity sensors, radar presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`),
-  bezel LEDs (`gpio147`–`150`), latching relay (`relay1`), and the root side ([`tools/root/`](tools/root)) with
-  both Android 11 RRO branding overlays (`Glassworks` hotspot name and boot strings) have all been verified on a
-  real panel with the early RSCE splash and 1280 × 800 boot animation.
-- **A Kiln installer, tested on a simulated panel.** [`installer/`](installer) holds the recipe: Kiln reads
-  the partition table and both copies of the boot loader before it writes anything, writes a temporary loader
-  to the first copy only, backs up the whole boot and recovery partitions, patches boot with ARM64 Magisk,
-  writes it and reads every byte back, then puts the stock loader back and checks both copies. Undo runs the
-  same way in reverse. Kiln's page for the panel isn't public until this has run end to end in a browser on a
-  real panel.
-
-What is still to confirm on a real panel: an end-to-end browser Kiln run (once assets are staged) and which
-wired wall-switch (`event5`) key means closed.
+What is still to confirm during beta: wired wall-switch polarity (`event5` open vs. closed) and long-term field testing
+across additional units.
 
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.
@@ -77,7 +73,7 @@ leave it installed so it can be turned back on.
 | Sensors | Radar presence, Sensortek STK3A5x light sensor, CHT8305 room temperature and humidity sensor |
 | Audio | Microphone array and stereo speakers (two Awinic AW88399 amplifiers) |
 | Extras | One latching mains relay, an external switch input, four bezel buttons and button LEDs |
-| Root method | RockUSB Loader through the top bezel button, then a patched boot image (planned) |
+| Root method | RockUSB Loader through the top bezel button, then a patched boot image |
 
 The nodes, addresses and read-from-firmware details behind every row are in
 [hardware-interfaces.md](research/hardware-interfaces.md). Each is tagged **verified**, **read** or
@@ -87,17 +83,17 @@ The nodes, addresses and read-from-firmware details behind every row are in
 
 | Pane | Support | Notes |
 |---|---|---|
-| Assist | Planned | Needs the microphone and speaker, which the panel has |
-| Timers | Planned | Needs the microphone and speaker, which the panel has |
-| Sendspin | Planned | Needs the speaker, which the panel has |
+| Assist | Beta | Needs the microphone and speaker, which the panel has |
+| Timers | Beta | Needs the microphone and speaker, which the panel has |
+| Sendspin | Beta | Needs the speaker, which the panel has |
 | Zigbee / Thread radio | Not supported | No Zigbee or Thread radio |
 | Time zone | Not supported | Keeps the time zone Aqara resets at every boot; the S1 only |
-| Diagnostics | Planned | System and app health sensors |
-| Bluetooth proxy | Planned | The AIC8800 handles Bluetooth LE; not yet tried on a panel |
-| Notifications | Planned | Rich alerts, snapshots, buttons and dashboard views |
+| Diagnostics | Beta | System and app health sensors |
+| Bluetooth proxy | Beta | Runs on the built-in AIC8800 Bluetooth LE adapter |
+| Notifications | Beta | Rich alerts, snapshots, buttons and dashboard views |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
-| Relay | Planned | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
+| Relay | Beta | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
 
 Panes without an explicit override in `frame.json` derive their support from the frame's declared hardware
 ([how it works](../README.md#the-panes-a-frame-runs)). The radar and the light sensor aren't panes: they feed the

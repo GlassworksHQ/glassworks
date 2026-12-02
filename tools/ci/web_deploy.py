@@ -64,11 +64,12 @@ NAMES = {'site': 'glassworks.dev', 'kiln': 'Kiln', 'installer': 's1.edm.sh', 're
 KILN = (
     'kiln', 'frames/*/installer', 'frames/*/design', 'packages', 'branding',
     'frames/lululemon-mirror/overlay', 'tools/mirror/stock-probe-app/prebuilt', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio',
-    'frames/aqara-s1-plus/tools/install', 'docs/img/fel-button.jpg',  # the S1 recipe imports it
+    'frames/aqara-s1-plus/tools/install', 'frames/shelly-wall-display-xl/tools/root',
+    'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp',  # frame recipes import these
     'package.json', 'package-lock.json', 'tsconfig.base.json',
     '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py',
     '!**/*.md', '!kiln/test', '!kiln/packages/*/test', '!kiln/apps/*/test', '!kiln/mockup', '!kiln/workers', '!kiln/s1-redirect',
-    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test',
+    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test', '!frames/shelly-wall-display-xl/tools/*/test',
 )
 
 # s1.edm.sh's redirect.

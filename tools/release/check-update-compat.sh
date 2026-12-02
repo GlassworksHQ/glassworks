@@ -24,7 +24,7 @@
 # (or $ANDROID_SDK_ROOT, or ~/Library/Android/sdk).
 set -euo pipefail
 
-usage="usage: check-update-compat.sh [--app aqara-s1-plus|generic-android|generic-android-legacy] [--signed] <apk>"
+usage="usage: check-update-compat.sh [--app aqara-s1-plus|generic-android|generic-android-legacy|shelly-wall-display-xl] [--signed] <apk>"
 signed=false app=aqara-s1-plus
 while [ $# -gt 1 ]; do
   case "$1" in
@@ -56,6 +56,15 @@ case "$app" in
     ) ;;
   generic-android) PKG=dev.glassworks.generic_android CERT_FILE=generic-release-cert.sha256 COMPONENTS=("${GENERIC_COMPONENTS[@]}") ;;
   generic-android-legacy) PKG=dev.glassworks.generic_android.legacy CERT_FILE=generic-release-cert.sha256 COMPONENTS=("${GENERIC_COMPONENTS[@]}") ;;
+  shelly-wall-display-xl)
+    PKG=dev.glassworks.shelly_xl CERT_FILE=generic-release-cert.sha256
+    COMPONENTS=(
+      dev.glassworks.AdminReceiver
+      dev.glassworks.MainActivity
+      dev.glassworks.provisioning.ImprovActivity
+      dev.glassworks.BootReceiver
+      dev.glassworks.shellyxl.Launcher
+    ) ;;
   *) echo "unknown app '$app'; $usage" >&2; exit 2 ;;
 esac
 

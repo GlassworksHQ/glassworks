@@ -999,6 +999,8 @@ jobs:
             out: branding/glass-tile
           - frame: lululemon-mirror
             out: branding/lululemon-mirror
+          - frame: shelly-wall-display-xl
+            out: branding/shelly-wall-display-xl
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
