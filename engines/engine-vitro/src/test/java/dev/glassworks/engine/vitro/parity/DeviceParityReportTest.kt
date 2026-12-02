@@ -53,9 +53,24 @@ class DeviceParityReportTest {
             out += ParityGates.Run(
                 visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
                 box = t.optJSONObject("box")?.let(toPx), size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
+                color = textColor(t.optString("color")),
             )
         }
         return out
+    }
+
+    /**
+     * A dump's text color as ARGB: the web's CSS `rgb(r, g, b)` or `rgba(r, g, b, a)`, or Vitro's `#aarrggbb`. Null when
+     * there's none or it's fully transparent (text drawn some other way): the run is then weighed without it.
+     */
+    private fun textColor(s: String): Int? {
+        val c = s.trim()
+        if (c.startsWith("#") && c.length == 9) return c.substring(1).toLongOrNull(16)?.toInt()?.takeIf { (it ushr 24) != 0 }
+        val m = Regex("""^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+%?))?\s*\)$""").find(c) ?: return null
+        val (r, g, b) = m.groupValues.drop(1).take(3).map { it.toDouble().roundToInt().coerceIn(0, 255) }
+        val a = m.groupValues[4].takeIf { it.isNotEmpty() }?.let { if (it.endsWith("%")) it.dropLast(1).toDouble() / 100 else it.toDouble() } ?: 1.0
+        if (a <= 0.0) return null
+        return (0xff shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     private fun pixels(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
@@ -368,8 +383,8 @@ class DeviceParityReportTest {
             if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
             val wb = p.web.box ?: return@mapNotNull null
             val vb = v.box ?: return@mapNotNull null
-            val pw = ParityGates.inkProfile(a, aw, ah, wb) ?: return@mapNotNull null
-            val pv = ParityGates.inkProfile(b, bw, bh, vb) ?: return@mapNotNull null
+            val pw = ParityGates.inkProfile(a, aw, ah, wb, p.web.color) ?: return@mapNotNull null
+            val pv = ParityGates.inkProfile(b, bw, bh, vb, v.color) ?: return@mapNotNull null
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).

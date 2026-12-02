@@ -143,6 +143,28 @@ class SubpixelHeightsTest {
         assertEquals(1, label.lineCount)
     }
 
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aChipLabelSitsOnTheBaselineGeckoRoundsTo() {
+        // Mushroom's label is a `line-height: 1` span centered in the chip's 54 px row: its baseline is the row's middle
+        // plus half of (ascent - descent), at fractional px, and GeckoView draws it from the device pixel that rounds
+        // to (34 on the device run, where Android's floored centering of its whole-pixel font box drew it at 33).
+        val store = EntityStore()
+        store.putLocal(EntityState("person.robin", "home", mapOf("friendly_name" to "Robin")))
+        val chips = MushroomChipsCardView(
+            context(store),
+            card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": "person.robin"}, {"type": "template", "content": "21.4 °C"}]}"""),
+        )
+        chips.measureAt((430 * activity.resources.displayMetrics.density).toInt())
+        for (i in 0 until chips.childCount) {
+            val chip = chips.getChildAt(i) as ViewGroup
+            val label = (0 until chip.childCount).map(chip::getChildAt).filterIsInstance<TextView>().single()
+            assertEquals(56, chip.height)
+            val fm = label.paint.fontMetrics
+            val expected = Math.round(1 + 54 / 2f + (-fm.ascent - fm.descent) / 2f)
+            assertEquals("chip $i: ${label.text}", expected, label.top + label.baseline)
+        }
+    }
+
     private fun mediaInfoHeight(): Int {
         val store = EntityStore()
         store.putLocal(EntityState("media_player.den", "playing", mapOf(
