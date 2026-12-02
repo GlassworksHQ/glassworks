@@ -215,6 +215,7 @@
  "w498/entities-special-rows-theme-primary": {"weight": "pending"},
  "w498/entity-filter": {"shape": "pending"},
  "w498/history-graph-climate": {"region": "#1306"},
+ "w498/history-graph-two": {"shape": "#1306"},
  "w498/locale-fr-clock": {"region": "#1347", "width": "#1128"},
  "w498/logbook": {"ink": "#1312"},
  "w498/m-entity-light-unavailable": {"ink": "#1344"},
