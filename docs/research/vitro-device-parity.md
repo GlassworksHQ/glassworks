@@ -4043,3 +4043,119 @@ After the island clock fix (6335496c3), `w498/x-sections-island-cardmod-light` a
 ### What is unconfirmed
 - The next device run is the check.
 - An animation a card starts again can move for up to 100 ms before it's stilled. The two-screenshot wait covers that.
+
+## The media control's join button and the charts' Roboto (#1332, #1306, 2026-12-02)
+
+### Question
+
+Batch 6's run 46932897871 still failed two cases on the shape gate. `media-control` (no artwork) at w150 and w324 read
+SSIM 0.49 and 0.50 (the gate is 0.50) and has done so since batch 5. `w498/s-history-graph-title-pressure` read 0.31,
+the same as `w498/history-graph-two`, which has its own known entry. What differs, card by card?
+
+### How we got here: the media control
+
+- **Where the gate looks.** `debug/slot_ssim.py` ports `ParityGates.worstSsim` and prints the worst squares of one
+  slot. It reads 0.48 and 0.49 here (the report's 0.50 and 0.49), and at both widths the worst square is the bottom-right
+  corner: the join button (`mdi:speaker-multiple`), not the text.
+- **The glyphs, side by side** (white ink in the bottom row of each crop, device px, b032 of shard 8):
+
+  | Width | Side | Play | Browse | Join |
+  |---|---|---|---|---|
+  | w672 | web / Vitro | 27 × 34 / 27 × 33 | 30 × 30 / 30 × 30 | 26 × 36 / 26 × 36 |
+  | w324 | web / Vitro | 24 × 30 / 24 × 30 | 30 × 30 / 30 × 30 | **30 × 42** / 26 × 36 |
+  | w150 | web / Vitro | 27 × 34 / 27 × 33 | 30 × 30 / 30 × 30 | 26 × 36 / **23** × 36 |
+
+- **w324 is HA's cascade.** In the pinned frontend (20261125.1), `ha-icon-button.browse-media,
+  ha-icon-button.join-media { --mdc-icon-size: 24px }` comes before `.narrow ha-icon-button { --ha-icon-button-size:
+  40px; --mdc-icon-size: 28px }`. Both selectors are (0,1,1), so the later one wins for both buttons. Only
+  `.narrow ha-icon-button.browse-media { --mdc-icon-size: 24px }` takes browse back to 24. The join button's icon is a
+  slotted `<ha-svg-icon>` (`width: var(--mdc-icon-size, 24px)`), so it reads the button's 28 px: 42 device px, as the
+  screenshot shows. Vitro gave join 24 px at every width (**verified** in the screenshots, **read** in the bundle).
+- **w150 is a clip.** Play (56), browse (44) and join (44) don't fit a 150 px card's 130 px row, and HA lets them
+  overflow. The existing test (`theEndButtonsOverflowAFullRowInsteadOfShrinkingTheStartOnes`) checked every parent up to
+  the player but not the player. `player` was a plain `LinearLayout`, which clips its children to its padding, so the
+  join icon stopped at the padding's edge, 3 device px short (**verified**: the glyph is 23 px wide and ends at x 200,
+  the player's content edge, where HA's is 26 px and ends at 203).
+- **And one more px at w150.** "Living Room" over "Speaker" put "Speaker" 1 px lower in Vitro, and with it the controls
+  and the card's bottom (Vitro's card was 202 px, HA's 201). HA's name lines are 22.4 CSS px, 33.6 device px. GeckoView
+  stacks them unrounded and snaps each baseline to the device px nearest its exact place: 23.8 px under each line's
+  top, so 24 and 57.4 → 57, 33 apart, in a 67 px block. Vitro's `lineBox` rounded each line to 34 px (68 in all, second
+  baseline 34 under the first). Measured from the ink: the lines' first rows are 32 apart on the web and 33 in Vitro,
+  and their descenders 33 and 34 (**verified**). The shape gate leaves text out, so this isn't what failed it. It's still
+  what HA draws.
+
+### How we got here: the pressure history graph
+
+- **Not the title.** An earlier lane listed this card as "a titled w498 card's title a row off". Vitro's "Pressure" is
+  1 px high and its chevron 2 px high, but in run 46832386994 as well. The title is a text run (the gate skips it), and
+  2 px sits within the gate's 1 CSS px shift steps. `slot_ssim.py` puts the worst square (0.34) on the y-axis labels at
+  the bottom left.
+- **The labels are a row off, the chart isn't.** Every grid line matches to 0.01 device px. The step lines' flat
+  segments, which aren't snapped, match to 0.005 px, so ECharts placed every value at the same y on both sides. Only
+  "1,017" and "1,014" draw a row lower in Vitro.
+- **Which rule.** GeckoView draws a `textBaseline: 'middle'` label on row `floor(cy + 6 - s)`. Vitro's `MIDDLE_EM`
+  models HA's woff2 Roboto, `s` = 0.0025, from run 46832386994's statistics graphs. Android's own Roboto steps at
+  0.1986: its OS/2 typo metrics, 2146 up and 555 down, put the middle 1591 / 5402 em (5.30 px) above the baseline, where
+  the canvas probe read 0.205. `debug/chart_labels.py` finds, for every unstretched chart of a run, the label centers
+  that give Vitro's rows, and which rule then gives HA's:
+
+  | Run | HA's page | Charts only one rule fits | Statistics label at 146.1 device px |
+  |---|---|---|---|
+  | 46832386994 (batch 5, before 6fbc2c08a) | HA's own Roboto faces | none (Vitro drew by 0.25 then) | row 152, woff2 (and 119.1 → 125, woff2) |
+  | 46891349949 (exp/vitro, green) | the run's copies of HA's faces (6fbc2c08a) | 24 Android, 0 woff2 | row 151, Android, 7 of 7 |
+  | 46932897871 (batch 6) | copies, held clock and animations | 51 Android, 0 woff2 | row 151 on 8 charts, 152 on 7 |
+
+  The Android rule gives HA's rows on all 103 unstretched charts of batch 6 and all 39 of the green run. Vitro's rule
+  gives them on 52 and 15. The label at 79.2 device px (52.8 CSS) lands on row 85 in every run, which rules out a 0.205
+  step and fits 0.1986 (**verified**, the runs' screenshots).
+- **What changed is the harness.** 6fbc2c08a (batch 5) added six `FontFace`s to HA's page at document start, with HA's
+  own sources (`local("Roboto Regular")`, `local("Roboto-Regular")`, the woff2). They come after HA's, so every Roboto
+  text and canvas takes them. From that commit on, HA's charts draw by Android's rule. Before it, the same emulator drew
+  139 of 145 labels by the woff2's. Which file the copies resolve to (Android's by `local()`, or a face that fails and
+  leaves the canvas on the next family, the system Roboto) isn't in the dumps. DOM text can't tell: 12, 14 and 16 px
+  widths are identical in both runs and the 24 px titles' boxes have the same height, so both files share their
+  advances and hhea. Either way the page drew labels by a rule its own faces don't (**verified** that the change
+  follows the commit, **untested** which mechanism).
+- **It explains `history-graph-two` too.** Its w498 labels are off the same way (`.+.+..+..`, Vitro lower), at the
+  same SSIM 0.31. Its known entry stays until a run shows it.
+
+### The fix
+
+- **Media control** (`MediaControlCard.kt`): the join icon is 28 px in a `.narrow` player (`narrow && !veryNarrow`) and
+  24 px otherwise. The player clips neither its children nor to its padding (only `ha-card` hides what spills). The
+  name's lines stack as GeckoView stacks them (`lineBox(…, geckoBaselines = true)`).
+- **`CssLineBoxSpan`** (`MarkdownRenderer.kt`) takes `baselineAbove`. In cumulative mode, each line's baseline then
+  lands on the px nearest the line's exact top plus GeckoView's split (`geckoAbove`), and the line's box keeps the
+  cumulative edges. `lineBox` (`HistoryGraphCards.kt`) passes it with `geckoBaselines`. Only the media control's name
+  uses it. The logbook's dates keep `cumulative` alone, unchanged.
+- **The harness** (`parity-extension/content.js`) adds no Roboto faces of its own. It loads HA's own faces as soon as
+  HA defines them (a 50 ms timer until `document.fonts` holds them), and once they're in (or have failed), calls
+  `resize()` on every `ha-chart-base`'s ECharts instance. That renders each chart again, so a chart that drew before
+  the face arrived (6 of 145 labels in run 46832386994) draws with it. Vitro's woff2 rule stays.
+- Tests that fail before and pass after:
+  - `MediaControlCardTest`: `theJoinIconIs28PxOnlyInANarrowPlayer` (24 at w324 before),
+    `thePlayerLetsTheEndButtonsDrawIntoItsPadding` (the player clipped to its padding) and
+    `aWrappedNameStacksItsLinesAsGeckoViewDoes` (68 px before, 67 after, at 1.5x).
+  - `CssLineBoxGeckoBaselineTest`: baselines 24 and 57 in lines of 34 and 33 (doesn't compile before).
+  - `parity-extension.test.mjs`: no Roboto faces of the run's own, HA's faces loaded once defined, charts drawn again
+    only after they load (4 fail on the old script).
+  - `LogbookCardTest` still passes (the cumulative dates).
+
+```sh
+gh run download 46932897871 -p 'vitro-parity-*' -D <dir>
+python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> media-control 324     # its batch and section
+python3 -I tools/vitro-parity/debug/slot_ssim.py <dir>/vitro-parity-8/build/vitro-parity-device/b032 13
+python3 -I tools/vitro-parity/debug/chart_labels.py <dir>                # which rule each chart fits
+python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <dir>   # HA's rows at the statistics labels' centers
+```
+
+### What is unconfirmed
+
+- No device run of this branch: the next one is the check (this machine's emulator is for the panel's lanes).
+- That HA's own faces, loaded early, draw by the woff2 rule on every chart. Run 46832386994 says so for 139 of 145
+  labels. If a run shows Android's rule on most charts again, the faces themselves resolve to Android's file, and
+  `ChartView.MIDDLE_EM` should follow (0.294521 em; `chart_labels.py` shows it).
+- That `resize()` redraws a chart's labels with the loaded face. ECharts renders the whole chart again on it, and
+  GeckoView's canvas picks up a font set's new faces on the next draw (**read**).
+- The `device-known.json` entries for these cases (`w150/media-control`, `w324/media-control`,
+  `w498/history-graph-two`) stay until a run prunes them.
