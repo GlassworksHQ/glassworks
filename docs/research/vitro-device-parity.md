@@ -800,6 +800,108 @@ log shows "its surface is gone: asking for a new one" and the screen is framed. 
 `am instrument -w -e class dev.glassworks.engine.vitro.ui.SurfaceRecoveryDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 
+## Islands captured before their icons (2026-12-01)
+
+### Question
+
+Three pull requests that didn't touch the Mushroom alarm panel failed its island cases at w150 and w498: #1379
+(docs and tools only; run 46749319248, shard 9: `fill_container-true`, `layout-vertical` and `name-empty-list` at
+w150, each ink about 31%, SSIM 0.03), #1375 (run 46740204007, shard 5: `entity-unset` at w150, ink 100%) and #1369
+(run 46707466828, shard 9: the shape drawn and the shield inside missing, and five more alarm islands unsettled
+because they never drew). The same cases match on other runs (exp/vitro's 46671479930). Which side is late, the web
+(GeckoView) or Vitro's island, and why do the settle checks let it through?
+
+### How we got here
+
+The crops answer the first half (**verified**, the runs' artifacts, `gh run download -n vitro-parity-9`). In all
+three runs the web side drew the shield; on #1379's and #1369's crops Vitro's island drew the card, the name, the state
+and the round shape, with nothing inside it. On the passing run both sides drew it. So Vitro's island was late.
+
+Each alarm card in those cases is an island: Mushroom's own card in a GeckoView page of its own, with Vitro's
+stand-ins for HA's elements. The island's `ha-state-icon` resolves the icon at once (the panel sends it with the
+state), but its `ha-icon` fetches the path from Vitro's island server (`/__vitro/icon/shield-off`) after the card has
+drawn, so the island paints its shape first and its icon a fetch later. On CI's emulator that gap is long. Its log
+for #1379's screen (`logcat-9-of-12.txt`) says "islands: 0 of 10 drawn after 40730 ms", with HWUI's lost-surface
+pair (`dequeueBuffer failed, error = -110`) throughout: a starved emulator, as in #1318.
+
+The harness had three chances to wait for the icon, and each missed it (**read**, `DeviceParityRun.kt`):
+
+1. `waitForIslands` waited until each island slot was "more than a flat fill". The card's frame and shape pass that.
+2. The capture loop waits for two equal screenshots in a row. b057 holds playing media cards, so it never holds
+   still (`stable: false` in all four runs' `vitro.json`), and the capture is the last of 16 rounds, whatever it shows.
+3. The "moving" check compares the last two screenshots. An island that sat without its icon for both passed it.
+
+The web side's own wait (`iconsPending` in `devicepage.mjs`) never looks into an island page, and it had its own gap:
+HA's `ha-state-icon` draws nothing at all, no `ha-icon` to count, while its icon task runs (frontend 20261125.1:
+`render()` returns `nothing` until `_iconTask` resolves). It wasn't what failed here, but it's the same kind of wait.
+
+**#1375 is something else** (**verified**, its b026). Its `entity-unset` alarm card draws nothing on either side; its
+crop at w150 sits right of `s-layout-layout-padding-4px-0px-4px-0px`, whose layout-card overflows its 150 px column
+on the web side (a known difference, `open` in the same report), and the overflow's "Bedroom Strip Accent" lands in
+the empty card's crop. #1375 added cases, so its batches packed differently. Neither side was late there.
+
+### The fix
+
+The island pages report where they are, and the run waits on that. Test only, except one getter:
+
+- The parity extension's content script (`androidTest/assets/parity-extension/content.js`) also runs in Vitro's island
+  pages (127.0.0.1 too). HA's page keeps the control server's address in the extension's storage (the web side of a
+  screen always draws first). Each island page posts its state to `POST /island/state` when it changes, and every
+  2 s: its `window.__vitroIsland` (card settled, HA's error card, a script still on its way, a card handed to HA's
+  frontend), its stand-in `ha-icon`s that name an MDI icon and have no path yet, Lit updates queued, and elements not
+  defined yet. `device.mjs` keeps them per screen (`GET /island/states`).
+- `VitroDump` names each island slot's page (`islandIds`, from `WebIslandCardView.islandSlotId`).
+- `waitForIslands` waits until every island has drawn, its page is done (settled with no icon still loading, or an
+  error card, or handed to HA's frontend; Lit updates and undefined elements as the web probe counts them, with a
+  count that holds 3 s taken as kept), and every island crop is the same on two screenshots in a row (Gecko composites
+  a change a frame or more after its page makes it). An island that keeps changing gets 5 s more at most, and one
+  whose page is done and that stays one flat fill for 5 s draws nothing (it stays unsettled in the report). The wait
+  runs up to 60 s, never past the screen's budget less 20 s for the capture. Without a single report the pixels
+  decide after 10 s, as they used to. Its log line says when every island first drew and when every page was done.
+- `devicepage.mjs` counts an `ha-state-icon` with a state and nothing drawn yet as an icon pending, on the web side.
+
+The icon really is drawn a fetch later in Vitro's island, for users too, but so it is in HA's frontend: HA's `ha-icon`
+loads each icon asynchronously, from its icon database or a chunk. So this is the harness capturing a moment, not a
+drawing to change.
+
+### Result
+
+The Mushroom alarm panel's cases (`s-mushroom-alarm-control-panel-*` and `mushroom-alarm-*`: 29 cases, 88 cards on 3
+screens, 12 of them islands at w150 and w498) were drawn 5 times on this branch's head, on the API 29 emulator
+(`gw_devparity_api29`, `-gpu swangle_indirect`, 1620×8100), 2026-12-01 (**verified**): twice idle, and three times
+under load (`-cores 1`, two busy loops in the guest). Each island's log line says how long it showed more than a flat
+fill (all the old wait looked for) before its page said it was done:
+
+| Run | Islands drawn but not done, longest (b000, b001, b002) | Island cards | All cards |
+|---|---|---|---|
+| Idle 1 | 0, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Idle 2 | 0, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Load 1 | 3,594, **6,285**, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Load 2 | 2,889, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+| Load 3 | 0, 0, 0 ms | 10 match, 2 unsettled | 86 match, 2 unsettled |
+
+So 50 island captures with an icon, none failed and none unsettled. Under load, an island stood drawn for up to 6.3 s
+before its page was done (load 1's b001, the 12 alarm islands: all drawn at 21.7 s, all done at 25.9 s), and the run
+waited it out. That gap is the window the old wait could capture in. The 2 unsettled cards in every run are
+`s-mushroom-alarm-control-panel-entity-empty` at w150 and w498: its card draws nothing, on the web side too, so its
+island stays one flat fill and the run calls it unsettled, as it did before. The wait now gives such an island 5 s
+after its page is done, instead of its whole 40 s: b000's Vitro side took 26 s idle, against 77 s with only the page
+reports and no such limit.
+
+Two things about this Mac's emulator, not the change. Android's framework restart in `lib/emulator.mjs` (`stop`,
+`start`) crashed QEMU on 4 of 5 boots ("Failed to find ColorBuffer", segfault), with `swangle_indirect`,
+`swiftshader_indirect` and `host` alike. For these runs only, zygote alone was restarted (`setprop ctl.restart
+zygote`, which gives the app the same 576 MB heap), and the file was put back after. And macOS's background band for
+the emulator (`taskpolicy -b`) starved it too far to draw one screen in 17 minutes. CI's own runs on this branch are
+the next check (**untested** there).
+
+### How to reproduce
+
+`ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 's-mushroom-alarm-control-panel-*,mushroom-alarm-*'`,
+on an emulator started with `-cores 1` for the load. The test app's log (`logcat-*.txt` in the run's folder) has one
+line per Vitro screen with islands: `islands: 12 of 12 drawn, 12 of 12 pages done after 29505 ms: in and still; all
+drawn at 21699 ms, all pages done at 25946 ms, an island drawn but its page not done for up to 6285 ms`.
+
 ## The last card types' known checks (2026-12-01)
 
 ### Question

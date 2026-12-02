@@ -147,7 +147,8 @@ test('the island draws HA\'s icon elements as HA does, and its rem is HA\'s', { 
 //   it in --ha-slider-indicator-color and the rest in --ha-slider-track-color, as mini-media-player sets them; a press
 //   on the track sets the value there and fires input, and the release fires change;
 // - ha-icon-button is a 48 px round box with its slotted icon centered, and a card's own display wins;
-// - with a `path` attribute, it draws an ha-svg-icon with that path.
+// - with a `path` attribute, it draws an ha-svg-icon with that path;
+// - disabled, it's at half opacity (Web Awesome's `:host([disabled])` on the ha-button) with a not-allowed cursor.
 // HA's frontend in Chromium gives the same numbers for the same elements (2026-12-01).
 test('the island draws HA\'s slider and icon button as HA does', { skip: !lib && !required ? why : false }, async () => {
   assert.ok(lib, why);
@@ -187,6 +188,7 @@ test('the island draws HA\'s slider and icon button as HA does', { skip: !lib &&
         button: rect(b1) + ' ' + getComputedStyle(b1).display + ' inner=' + rect(inner) + ' radius=' + getComputedStyle(inner).borderTopLeftRadius,
         iconCentered: Math.round(icon.left - ib.left) + ',' + Math.round(icon.top - ib.top) + ' ' + icon.width + 'x' + icon.height,
         pathButton: rect(b2) + ' ' + getComputedStyle(b2).display + ' ' + (b2.shadowRoot.querySelector('ha-svg-icon')?.path || ''),
+        disabled: (() => { b2.disabled = true; const st = getComputedStyle(b2.shadowRoot.querySelector('button')); return st.opacity + ' ' + st.cursor; })(),
       };
     }`,
   });
@@ -199,5 +201,6 @@ test('the island draws HA\'s slider and icon button as HA does', { skip: !lib &&
     button: '300x48 block inner=48x48 radius=50%',
     iconCentered: '12,12 24x24',
     pathButton: '48x48 inline-block M1 2h3',
+    disabled: '0.5 not-allowed',
   });
 });

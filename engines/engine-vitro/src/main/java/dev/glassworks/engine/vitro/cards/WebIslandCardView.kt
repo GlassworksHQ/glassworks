@@ -135,6 +135,9 @@ class WebIslandCardView(
      */
     @Volatile private var stackKeep: JSONObject? = null
     private var slotId: String? = null
+
+    /** The island's slot on the island server (the last part of its page's address); null without a page. */
+    internal val islandSlotId: String? get() = slotId
     private var islandPage: Page? = null
 
     /** The island's address on the island server, and whether its document ever ran there (a bridge connected). */
@@ -1991,7 +1994,9 @@ const HA_ICON_BUTTON_CSS = ':host{display:inline-block;outline:none;--ha-button-
   'background-color:currentColor;opacity:0;pointer-events:none}' +
   ':host([selected]) .button::after{opacity:.1}' +
   '@media (hover:hover){:host(:hover:not([disabled])) .button::after{opacity:.1}}' +
-  '.button:disabled{cursor:not-allowed;color:var(--ha-color-on-disabled-quiet)}' +
+  // Disabled: ha-button's plain look (`.button.disabled { color: var(--ha-color-on-disabled-quiet) }`), and Web
+  // Awesome's `:host([disabled]) { opacity: .5; cursor: not-allowed }` on the ha-button, which is the button here.
+  '.button:disabled{cursor:not-allowed;color:var(--ha-color-on-disabled-quiet);opacity:.5}' +
   '.label{display:flex;overflow:var(--ha-button-label-overflow,visible);text-overflow:ellipsis;padding:var(--ha-space-1,4px) 0}';
 class VitroHaIconButton extends HTMLElement {
   static get observedAttributes() { return ['disabled', 'selected', 'path', 'label', 'hide-title']; }

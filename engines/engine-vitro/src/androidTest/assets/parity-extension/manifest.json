@@ -1,12 +1,12 @@
 {
   "manifest_version": 2,
   "name": "Glassworks device parity probe",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Test only (engine-vitro's androidTest): signs HA's page in to the parity harness's fake Home Assistant, hides HA's header as the kiosk does, and answers the device parity run's probe requests over HTTP.",
   "browser_specific_settings": {
     "gecko": { "id": "device-parity@glassworks.dev" }
   },
-  "permissions": ["geckoViewAddons"],
+  "permissions": ["geckoViewAddons", "storage"],
   "content_scripts": [
     {
       "matches": ["http://*/*"],

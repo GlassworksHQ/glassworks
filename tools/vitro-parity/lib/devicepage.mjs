@@ -49,7 +49,11 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
   // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
   // hold still between two screenshots, so the run waits for both to reach 0 (DeviceParityRun).
-  const iconsPending = all.filter((e) => e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path)).length;
+  // An `ha-state-icon` with a state and no icon of its own draws nothing at all until HA's icon data for that state
+  // has loaded (its `_iconTask`, frontend 20261125.1: `nothing` while the task runs), so there's no `ha-icon` to count
+  // yet: one with a state object and neither an `ha-icon` nor its fallback `ha-svg-icon` drawn is waiting too.
+  const iconsPending = all.filter((e) => (e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path))
+    || (e.localName === 'ha-state-icon' && e.stateObj && e.hasUpdated && !(e.shadowRoot && e.shadowRoot.querySelector('ha-icon, ha-svg-icon')))).length;
   const updating = all.filter((e) => e.isUpdatePending === true).length;
   // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
   // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
