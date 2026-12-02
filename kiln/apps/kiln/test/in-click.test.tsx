@@ -71,6 +71,7 @@ describe('requestDevice() runs inside the click', () => {
     const { session } = await setup('undo');
     await session.undoFromBrowser();
     session.store.dispatch({ type: 'undo', patch: { depth: 'keep' } });
+    session.store.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
     await click(await screen.findByRole('button', { name: 'Remove Glassworks' }));
     expect(calls).toEqual([true]);
   });

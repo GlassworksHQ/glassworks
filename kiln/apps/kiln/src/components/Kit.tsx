@@ -64,8 +64,7 @@ export function useElapsed(o: { now?: () => number; every?: number } = {}): numb
 /* ------------------------------------------------------------------ progress */
 
 /** Where a step is: done, running now, waiting on the person (`turn`), still to come, or stopped. */
-/** `skip`: passed without running (its note says why); it counts as behind, like `done`. */
-export type RowState = 'done' | 'skip' | 'now' | 'turn' | 'next' | 'bad';
+export type RowState = 'done' | 'now' | 'turn' | 'next' | 'bad';
 
 export interface ProgressRow {
   id: string;
@@ -80,7 +79,7 @@ export interface ProgressRow {
 }
 
 /** Rows from labels, with the one at `at` running (or waiting on the person, or stopped) and those before it done. */
-export function rowsAt(rows: readonly Omit<ProgressRow, 'state'>[], at: number, cur: Exclude<RowState, 'done' | 'skip' | 'next'> = 'now'): ProgressRow[] {
+export function rowsAt(rows: readonly Omit<ProgressRow, 'state'>[], at: number, cur: Exclude<RowState, 'done' | 'next'> = 'now'): ProgressRow[] {
   return rows.map((r, i) => ({ ...r, state: i < at ? 'done' : i === at ? cur : 'next' }));
 }
 
@@ -91,7 +90,7 @@ export function useForward(at: number): number {
   return max.current;
 }
 
-const META: Record<RowState, string> = { done: 'Done', skip: 'Skipped', now: 'Now', turn: 'Your turn', next: '', bad: 'Stopped' };
+const META: Record<RowState, string> = { done: 'Done', now: 'Now', turn: 'Your turn', next: '', bad: 'Stopped' };
 
 /**
  * The one way Kiln shows work: "Step 2 of 5", a bar, then every step with its mark and its word (Done, Now, Your turn,
@@ -105,7 +104,7 @@ export function Progress({ rows, label, aside, live = true }: {
   /** `false`: the screen announces its steps in its own words. */
   live?: boolean;
 }) {
-  const at = rows.findIndex((r) => r.state !== 'done' && r.state !== 'skip');
+  const at = rows.findIndex((r) => r.state !== 'done');
   const cur = at >= 0 ? rows[at] : undefined;
   const done = at < 0 ? rows.length : at;
   const whole = rows.length ? Math.min(100, Math.round(((done + (cur?.state === 'now' ? cur.x ?? 0 : 0)) / rows.length) * 100)) : 100;
@@ -125,10 +124,10 @@ export function Progress({ rows, label, aside, live = true }: {
           const pct = r.state === 'now' && r.x !== undefined && r.x > 0 && r.x < 1 ? `${Math.floor(r.x * 100)}%` : undefined;
           return (
             <li key={`${r.id}-${i}`} className={`prow ${r.state}`} aria-current={r.state === 'now' || r.state === 'turn' || r.state === 'bad' ? 'step' : undefined}>
-              <span className="pmark" aria-hidden="true">{r.state === 'done' ? <CheckGlyph size={12} /> : r.state === 'skip' ? '–' : r.state === 'bad' ? '!' : r.state === 'now' ? <span className="spin" /> : r.state === 'turn' ? <span className="dot" /> : i + 1}</span>
+              <span className="pmark" aria-hidden="true">{r.state === 'done' ? <CheckGlyph size={12} /> : r.state === 'bad' ? '!' : r.state === 'now' ? <span className="spin" /> : r.state === 'turn' ? <span className="dot" /> : i + 1}</span>
               <span className="pbody">
                 <span className="plabel">{r.label}</span>
-                {(r.state === 'now' || r.state === 'turn' || r.state === 'bad' || r.state === 'skip') && r.note && <span className="pnote">{r.note}</span>}
+                {(r.state === 'now' || r.state === 'turn' || r.state === 'bad') && r.note && <span className="pnote">{r.note}</span>}
               </span>
               <span className="pmeta">{pct ?? (r.state === 'next' ? r.time ?? '' : META[r.state])}</span>
             </li>

@@ -70,7 +70,10 @@ describe('a double click starts one action', () => {
   it('Undo, keeping the settings: one adb picker', async () => {
     const { session, requestAdb } = setup('undo');
     await act(() => session.undoFromBrowser());
-    act(() => session.store.dispatch({ type: 'undo', patch: { depth: 'keep' } }));
+    act(() => {
+      session.store.dispatch({ type: 'undo', patch: { depth: 'keep' } });
+      session.store.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+    });
     const give = screen.getByRole('button', { name: 'Remove Glassworks' });
     fireEvent.click(give);
     fireEvent.click(give);

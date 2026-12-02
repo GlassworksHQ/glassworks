@@ -45,7 +45,12 @@ describe('one ember action per screen', () => {
     ['home-assistant-signed-in', 'Continue'], // signed in with custom dashboards: Continue saves the pick and moves on
     ['radio', 'Finish'],
     ['radio-next', 'Finish'],
-    ['undo', 'Remove Glassworks'], // Undo's first step, at either depth
+    ['undo', 'Continue'],
+    ['undo-remove', 'Remove Glassworks'],
+    ['undo-remove-factory', 'Remove Glassworks'],
+    ['undo-still-on', 'Try again'],
+    ['undo-reset-no-usb', 'Continue to recovery mode'],
+    ['undo-apps-back', 'Connect'],
     ['undo-connect', 'Connect'],
     ['error', 'Try again'],
     ['error-written', 'Undo with your backup'],

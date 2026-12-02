@@ -217,8 +217,10 @@ describe('the real InstallFlow through the wizard', () => {
     await until(() => s.store.state.undo.ready);
     s.store.dispatch({ type: 'undo', patch: { depth: 'factory' } });
     await new Promise((r) => setTimeout(r)); // the adb key loads
-    await s.undoContinue(); // the clean-up over adb: this panel's Android isn't reachable, so Kiln goes on without it
-    expect(s.store.state.undo).toMatchObject({ tried: true, note: { title: 'Kiln couldn\'t reach the panel over USB' } });
+    await s.undoContinue(); // Step 1 (Backup) -> Step 2 (Remove Glassworks)
+    expect(s.store.state.screen).toBe('undo-remove');
+    await s.undoRemove(); // the clean-up over adb: this panel's Android isn't reachable, so Kiln lets it go on without it
+    expect(s.store.state.undo).toMatchObject({ tried: true, note: { title: 'Couldn\'t reach the panel over USB' } });
     await s.undoContinue();
     expect(s.store.state.screen).toBe('connect');
     const done = s.connectFel();

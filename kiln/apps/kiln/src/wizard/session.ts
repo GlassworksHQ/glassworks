@@ -78,15 +78,20 @@ export class Session extends StandardSession {
     return this.afterFel(picked);
   }
 
+  /** Undo's rail puts Remove Glassworks before Recovery, so its recovery-mode list is step 2. */
+  protected override pickAt(): number {
+    return this.s.flow === 'undo' ? 2 : 1;
+  }
+
   private async afterFel(picked: Promise<LoaderDevice>) {
+    const flowKind: Flow = this.s.flow;
     let fel: LoaderDevice;
     try {
       fel = await picked;
     } catch (e) {
-      this.fail(1, e);
+      this.fail(flowKind === 'undo' ? 2 : 1, e);
       return;
     }
-    const flowKind: Flow = this.s.flow;
     this.began = true;
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
@@ -97,7 +102,7 @@ export class Session extends StandardSession {
       this.result = await flow.install(fb);
       void this.waitForPanel();
     } catch (e) {
-      this.fail(2, e);
+      this.fail(flowKind === 'undo' ? 3 : 2, e);
     }
   }
 
@@ -185,7 +190,7 @@ export class Session extends StandardSession {
     if (this.s.undo.locked) {
       // the apps were given back against the backup in use: keep it, and keep its label
       this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
-      this.dispatch({ type: 'undo', patch: { checking: false } });
+      this.dispatch({ type: 'undo', patch: { checking: false, note: undefined } });
       return;
     }
     const mine = ++this.choice;
@@ -256,25 +261,87 @@ export class Session extends StandardSession {
   }
 
   /**
-   * Continue: both depths first give the panel back to its own apps over adb (the picker opens inside this click), then
-   * go to recovery mode. "keep" needs the give-back to finish. "factory" only tries it: a device whose Android won't
-   * start can't take it, and its factory reset (`wayBack.wipe`) removes Glassworks anyway. The clean-up is there for a
-   * reset that doesn't run, so the device still comes back to its own apps.
+   * Refused backup, or a broken plan in the frame's recipe: either way a backup or recipe problem, not USB, and
+   * nothing on the panel has changed. Undoing by hand is the way on. Returns false when it refused.
+   */
+  private async checkUndoBackup(files: ReadonlyMap<string, Uint8Array>): Promise<boolean> {
+    try {
+      await checkRestorable(this.d.recipe.backup, files);
+      return true;
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      this.dispatch({ type: 'undo', patch: { note: {
+        kind: 'err',
+        title: e instanceof BackupRefused ? 'This backup can\'t undo the install' : 'Couldn\'t verify this backup',
+        sub: `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`,
+        link: { href: this.d.frame.help.undo, text: 'Manual restore guide' },
+      } } });
+      return false;
+    }
+  }
+
+  /**
+   * Continue on Undo: from Backup, check the backup and move to Remove Glassworks (or straight to Recovery if that step
+   * is already behind us for this depth). From Remove Glassworks, move to Recovery if done/skipped, else run give-back.
    */
   undoContinue(): Promise<void> {
     const u = this.s.undo;
     if (!this.undoFiles) return Promise.resolve();
-    if (!undoGivenBack(u, this.d.frame)) {
-      const key = this.key;
-      if (!key) { this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Almost ready', sub: 'Kiln is still getting ready. Please click again in a moment.' } } }); return Promise.resolve(); }
-      const picked = this.d.devices.requestAdb(key);
-      // the give-back takes the choice: a backup read still pending can no longer land
-      ++this.choice;
-      this.givingBack = true;
-      return this.giveBack(picked, this.undoFiles, undoDepth(u, this.d.frame)).finally(() => { this.givingBack = false; });
+    if (this.s.screen === 'undo') return this.advanceFromBackup();
+    if (undoGivenBack(u, this.d.frame)) {
+      this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+      return Promise.resolve();
     }
+    return this.undoRemove();
+  }
+
+  private async advanceFromBackup(): Promise<void> {
+    const files = this.undoFiles;
+    if (!files) return;
+    const mine = this.choice;
+    if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
+    this.dispatch({ type: 'undo', patch: { note: undefined } });
+    this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove', flow: 'undo' });
+  }
+
+  /**
+   * Remove Glassworks over adb (the Remove screen's action): the browser's device picker MUST open synchronously inside
+   * the click handler, before any await.
+   */
+  undoRemove(): Promise<void> {
+    const u = this.s.undo;
+    if (!this.undoFiles) return Promise.resolve();
+    const key = this.key;
+    if (!key) {
+      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Almost ready', sub: 'Kiln is still getting ready. Please click again in a moment.' } } });
+      return Promise.resolve();
+    }
+    const picked = this.d.devices.requestAdb(key);
+    // the give-back takes the choice: a backup read still pending can no longer land
+    ++this.choice;
+    this.givingBack = true;
+    return this.giveBack(picked, this.undoFiles, undoDepth(u, this.d.frame)).finally(() => { this.givingBack = false; });
+  }
+
+  /** Factory reset only: skip removing Glassworks over USB (e.g. panel won't start Android) and go straight to recovery. */
+  async undoSkipRemove(): Promise<void> {
+    if (!this.undoFiles || undoDepth(this.s.undo, this.d.frame) !== 'factory') return;
+    if (!(await this.checkUndoBackup(this.undoFiles))) return;
+    this.dispatch({ type: 'undo', patch: { tried: true, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
-    return Promise.resolve();
+  }
+
+  /** Keep settings, when Glassworks stayed active: switch to factory reset and move straight to recovery mode. */
+  async undoSwitchToFactory(): Promise<void> {
+    if (!this.undoFiles || !undoDepths(this.d.frame).includes('factory')) return;
+    if (!(await this.checkUndoBackup(this.undoFiles))) return;
+    this.dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: undefined } });
+    this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+  }
+
+  /** Back from Recovery to Remove Glassworks (only when Remove was skipped rather than completed). */
+  undoBackToRemove(): void {
+    this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
   }
 
   /**
@@ -283,60 +350,39 @@ export class Session extends StandardSession {
    * that can't be restored stops here, with nothing on the panel changed, at either depth.
    */
   private async giveBack(picked: Promise<PanelShell>, files: ReadonlyMap<string, Uint8Array>, depth: UndoDepth) {
-    const { giveBack: words, factory } = this.d.frame.undo;
+    const { giveBack: words } = this.d.frame.undo;
     const wipes = depth === 'factory' && !!this.d.frame.wayBack?.wipe;
-    // what comes next is on the screen (its two steps): the notes say only how this one went
     const busy = (sub: string) => this.dispatch({ type: 'undo', patch: { note: { kind: 'busy', title: words.giving, sub } } });
-    const pick = `Select ${this.d.frame.asks.connect.pick} in your browser's device list.`;
-    busy(depth === 'factory' ? `${pick} If your panel isn't listed or won't start, close the list to continue without it.` : pick);
-    /**
-     * Refused backup, or a broken plan in the frame's recipe: either way a backup or recipe problem, not USB, and
-     * nothing on the panel has changed. Undoing by hand is the way on. Returns false when it refused.
-     */
-    const restorable = async () => {
-      try {
-        await checkRestorable(this.d.recipe.backup, files);
-        return true;
-      } catch (e) {
-        const msg = String((e as Error)?.message ?? e);
-        this.dispatch({ type: 'undo', patch: { note: {
-          kind: 'err',
-          title: e instanceof BackupRefused ? 'This backup can\'t undo the install' : 'Couldn\'t verify this backup',
-          sub: `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`,
-          link: { href: this.d.frame.help.undo, text: 'Manual restore guide' },
-        } } });
-        return false;
-      }
-    };
+    busy(`Select ${this.d.frame.asks.connect.pick} in your browser's device list.`);
     let panel: PanelShell | undefined;
     let started = false;
     try {
       panel = await picked;
-      if (!(await restorable())) return;
+      if (!(await this.checkUndoBackup(files))) return;
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
       const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
-      // Still on: the apps are back against this backup (locked), but the give-back isn't done. "factory" goes on.
+      // Still on: the apps are back against this backup (locked), but the give-back isn't done. "factory" can go on.
       if (r.app === 'running') {
         if (depth === 'factory') {
           const after = wipes ? ' The factory reset will remove it.' : '';
           this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub: `${r.note}${after}` } } });
           return;
         }
-        const or = undoDepths(this.d.frame).includes('factory') ? `, or switch to "${factory.title}"` : '';
+        const or = undoDepths(this.d.frame).includes('factory') ? ', or switch to a factory reset' : '';
         this.dispatch({ type: 'undo', patch: { tried: true, locked: true, note: { kind: 'err', title: words.stillOn, sub: `${r.note} Try again${or}.` } } });
         return;
       }
       this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
+      this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
       const msg = notPicked(e) ? 'No panel was selected.' : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
       if (depth === 'factory') {
-        // the restore needs no Android: go on without the clean-up, for a backup it can restore (the same check the
-        // give-back runs, so a refused backup never sends the panel to recovery mode for nothing)
-        if (!started && !(await restorable())) return;
+        // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
+        if (!started && !(await this.checkUndoBackup(files))) return;
         const without = wipes ? `The factory reset will remove ${this.d.frame.app} instead.` : 'Kiln can still restore the original software.';
-        this.dispatch({ type: 'undo', patch: { tried: true, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Kiln couldn\'t reach the panel over USB', sub: `${sent} ${without}` } } });
+        this.dispatch({ type: 'undo', patch: { tried: true, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `${sent} ${without}` } } });
         return;
       }
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Couldn\'t connect to the panel', sub: `${sent} Make sure the panel is powered on and plugged into this computer, then try again.${started ? '' : ' Nothing was changed.'}` } } });

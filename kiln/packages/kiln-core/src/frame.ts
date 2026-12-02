@@ -29,14 +29,14 @@ export interface FrameWords {
   drivers: { win: string; linux: string };
   help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string };
   /**
-   * Undo's two depths (UndoDepth), and `giveBack`, its first step at either depth: the device back on its own apps over
-   * adb. `step`: that step as Undo lists it; `giving`: while it runs; `back`: when it's done; `stillOn`: when the apps
-   * are back but the app is still on.
+   * Undo's two depths (UndoDepth), and `giveBack`, the step before recovery mode that puts the device back on its own
+   * apps over adb. `lede`: what the Remove screen tells the person; `giving`: while it runs; `back`: when it's done;
+   * `stillOn`: when the maker's apps are back on but our app is still active.
    */
   undo: {
     factory: { title: string; detail: string; restored: string };
     keep: { title: string; detail: string; restored: string };
-    giveBack: { step: string; giving: string; back: string; stillOn: string };
+    giveBack: { lede: string; giving: string; back: string; stillOn: string };
   };
   /** Done's Silent updates block, by the state `updates` reads. */
   silent: Record<string, SilentWords>;
@@ -181,7 +181,7 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   need(o.help, 'help.', ['recovery', 'undo', 'undoCli', 'drivers', 'learn']);
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
-  need(o.undo?.giveBack, 'undo.giveBack.', ['step', 'giving', 'back', 'stillOn']);
+  need(o.undo?.giveBack, 'undo.giveBack.', ['lede', 'giving', 'back', 'stillOn']);
   for (const k of silent) if (!o.silent?.[k]) throw new Error(`installer.json words.silent.${k}: missing`);
   for (const [k, s] of Object.entries(o.silent ?? {})) {
     need(s, `silent.${k}.`, ['word', 'line']);

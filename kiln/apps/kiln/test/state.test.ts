@@ -49,8 +49,10 @@ describe('wizard state', () => {
     const failed = reduce(s, { type: 'fail', failure: { title: '', body: '', wrote: false, tips: [], raw: '', at: 2 } });
     expect(marks(failed)).toBe('done done bad todo todo');
     expect(marks(reduce(s, { type: 'done', done: { title: '', body: '' } }))).toBe('done done done done done');
-    expect(rail(initial('undo')).map((r) => r.name)).toEqual(['Backup', 'Connect', 'Restore', 'Done']);
-    expect(marks(initial('undo'))).toBe('now todo todo todo');
+    expect(rail(initial('undo')).map((r) => r.name)).toEqual(['Backup', 'Remove Glassworks', 'Recovery', 'Restore', 'Done']);
+    expect(marks(initial('undo'))).toBe('now todo todo todo todo');
+    expect(marks(reduce(initial('undo'), { type: 'go', screen: 'undo-remove', flow: 'undo' }))).toBe('done now todo todo todo');
+    expect(marks(reduce(initial('undo'), { type: 'go', screen: 'connect', flow: 'undo' }))).toBe('done done now todo todo');
   });
 
   it('sets the stack layer by layer', () => {

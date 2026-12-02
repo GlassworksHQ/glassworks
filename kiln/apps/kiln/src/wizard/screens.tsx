@@ -38,14 +38,25 @@ export function Connect({ s, session, frame }: P) {
   const os = useMemo(() => hostOs(), []);
   const driver = os === 'other' ? undefined : frame.drivers[os];
   const steps = frame.recoverySteps;
+  const undo = s.flow === 'undo';
+  const depth = undo ? undoDepth(s.undo, frame) : undefined;
+  const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">Put the panel in recovery mode</h2>
-      <p className="lede">{s.flow === 'undo'
-        ? 'Put the panel in recovery mode so Kiln can restore your backup.'
+      <p className="lede">{undo
+        ? (wipes
+          ? 'Once it connects, Kiln will restore your backup and erase the panel.'
+          : 'Once it connects, Kiln will restore your original software from your backup.')
         : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
+      {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
+      {undo && !s.undo.appsBack && s.undo.tried && (
+        <Note tone="info" title={`Skipped removing ${frame.app}`}>
+          {wipes ? `The factory reset will remove ${frame.app} after your backup is restored.` : 'Kiln will still restore the original software.'}
+        </Note>
+      )}
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
-      {s.flow !== 'undo' && <Usually time={frame.time?.total} />}
+      {!undo && <Usually time={frame.time?.total} />}
       {frame.recoveryNote && <Note tone="info" title={frame.recoveryNote.title}>{frame.recoveryNote.body}</Note>}
       <DriverNote os={os} line={driver} guide={frame.help.drivers} />
       {steps?.length
@@ -54,13 +65,13 @@ export function Connect({ s, session, frame }: P) {
             <Instructions steps={steps.map((x) => rich(x))} label="Recovery mode, by hand" />
           </div>
         : <Recovery data={frame.recovery} />}
-      {s.flow !== 'undo' && s.changed && <Note tone="info">{s.changed === 'unknown' ? 'Kiln can’t tell whether an earlier attempt in this tab changed the panel.' : 'An earlier attempt already changed the panel.'}</Note>}
+      {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? 'Kiln can’t tell whether an earlier attempt in this tab changed the panel.' : 'An earlier attempt already changed the panel.'}</Note>}
       <BrowserAsk listed={frame.felPick} short={frame.short} the={frame.the ?? `the ${frame.short}`}>
         It shows a list of devices. Pick <code>{frame.felPick}</code>, which is your panel in recovery mode, then click Connect.
       </BrowserAsk>
       <LastRun />
-      <BuiltOn credits={stepCredits(frame.id, frame.credits, s.flow === 'undo' ? ['boot'] : undefined)} />
-      <Foot busy={!!s.busy}>
+      <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
+      <Foot back={undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy}>
         <span className="links">
           <Dialog.Root>
             <Dialog.Trigger className="btn ghost">Show me a photo</Dialog.Trigger>
@@ -75,7 +86,7 @@ export function Connect({ s, session, frame }: P) {
             </Dialog.Portal>
           </Dialog.Root>
           {/* an earlier attempt changed the panel (a reload mid-write): going back is as near as installing again */}
-          {s.flow === 'install' && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo', () => session.openUndo())}>Undo with your backup</button>}
+          {!undo && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo', () => session.openUndo())}>Undo with your backup</button>}
         </span>
         <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('connect', () => session.connectFel())}>Connect</button>
       </Foot>
@@ -358,73 +369,124 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
 }
 
 /**
- * 8 · Undo, in two steps it lists: the device back on its own apps over adb (`undo.giveBack`), then the restore in
- * recovery mode. First the frame's choices (installer.json `wayBack.depths`, its first picked) and the backup; once the
- * first step is behind it, a checkpoint: the choice made, the backup it was checked against, and what Continue does.
- * It asks for a file only if this browser has no backup.
+ * 8a · Undo step 1 (Backup): choose how to restore and confirm which backup to use. Nothing touches the panel yet;
+ * Continue checks the backup and moves to Remove Glassworks (or straight to Recovery if that step is already done).
  */
 export function Undo({ s, session, frame }: P) {
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
-  const [changing, setChanging] = useState(false);
   const depth = undoDepth(u, frame);
-  const words = frame.undo.giveBack;
-  const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
-  const past = undoGivenBack(u, frame); // the first step is behind it: Continue restores
-  const giving = u.note?.kind === 'busy';
-  // the first step ran and stopped short (the app still on): its row says so, with what to do
-  const stopped = !past && !giving && !!u.tried && u.note?.kind === 'err';
-  const restore = wipes ? 'Restore the original software and erase the panel' : 'Restore the original software';
-  const first = past
-    ? (u.appsBack ? words.back : u.note?.title ?? words.step)
-    : stopped ? u.note!.title : giving ? words.giving : words.step;
-  const rows: ProgressRow[] = [
-    { id: 'give', label: first, state: past ? (u.appsBack ? 'done' : 'skip') : stopped ? 'bad' : giving ? 'now' : 'next', ...((giving || stopped || (past && !u.appsBack)) && u.note ? { note: u.note.sub } : {}) },
-    { id: 'restore', label: restore, state: 'next' },
-  ];
-  // after the first step the note is only worth showing when it says something the list doesn't
-  const note = u.note && !past && !giving && !stopped ? u.note : undefined;
-  const choices = (
-    <RadioGroup.Root className="list" value={depth} onValueChange={(v) => { setChanging(false); session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth, note: undefined } }); }} aria-label="Restore option">
-      {undoDepths(frame).map((d) => (
-        <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
-      ))}
-    </RadioGroup.Root>
-  );
+  const refused = u.note?.kind === 'err';
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{!past ? 'Restore original software' : u.appsBack ? `${frame.app} is removed` : 'Ready to restore'}</h2>
-      <p className="lede">{!past
-        ? 'Choose how to restore the panel. Kiln does it in two steps and verifies every part.'
-        : `Next, the panel restarts in recovery mode and Kiln puts the original software back from your backup${wipes ? ', then the panel erases itself' : ''}.`}</p>
-      {!past || changing ? choices : (
+      <h2 id="h">Restore original software</h2>
+      <p className="lede">Choose how to restore the panel and which backup to use. Nothing changes on the panel yet.</p>
+      <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } })} aria-label="Restore option">
+        {undoDepths(frame).map((d) => (
+          <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
+        ))}
+      </RadioGroup.Root>
+      {u.source === 'browser' && u.inBrowser ? (
         <div className="well">
-          <span className="grow"><span>{frame.undo[depth].title}</span><span className="small">{frame.undo[depth].detail}</span></span>
-          {undoDepths(frame).length > 1 && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => setChanging(true)}>Change</button>}
-        </div>
-      )}
-      <Progress rows={rows} label="Undo" live={false} />
-      {note && <p className={`status ${note.kind === 'err' ? 'err' : note.kind === 'ok' ? 'ok' : 'work'}`} role="status"><b style={{ fontWeight: 500 }}>{note.title}</b> {note.sub}{note.link && <> <a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}</p>}
-      {giving && <p className="visually-hidden" role="status">{words.giving}. {u.note?.sub}</p>}
-      {u.source === 'browser' && u.inBrowser && (
-        <div className="well">
-          <span className="grow"><span>{u.locked ? 'Kiln will restore this backup' : 'Backup saved in this browser'}</span><span className="small">{u.inBrowser}</span></span>
+          <span className="grow"><span>{u.locked ? 'Backup for this restore' : 'Backup saved in this browser'}</span><span className="small">{u.inBrowser}</span></span>
           <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>Download backup</button>
         </div>
+      ) : u.source === 'file' && u.ready && u.file ? (
+        <div className="well">
+          <span className="grow"><span>{u.locked ? 'Backup for this restore' : 'Backup file'}</span><span className="small">{u.file}</span></span>
+        </div>
+      ) : u.checking ? (
+        <Note tone="info" title="Checking backup file">{u.file}</Note>
+      ) : u.source === 'file' && u.file ? (
+        <Note tone="bad" title="Couldn’t open that backup file">{u.file}</Note>
+      ) : !u.note ? (
+        <Note tone="info" title="No backup saved in this browser">Choose a backup .zip file from your computer to continue.</Note>
+      ) : null}
+      {u.note && (
+        <Note tone={refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={u.note.title}>
+          {u.note.sub}
+          {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{u.note.link.text}</a></>}
+        </Note>
       )}
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
-      {u.source !== 'browser' && <p className="small">{u.file ? (u.locked ? `Kiln will restore this backup: ${u.file}` : u.file) : 'No backup is saved in this browser yet. Choose a backup .zip file to continue.'}</p>}
       <Foot back={{ href: '/' }} busy={!!s.busy}>
         {/* the panel was changed against this backup: no other may be picked now */}
         {u.locked ? <span /> : <span className="links">
           {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => void session.undoFromBrowser()}>Use browser backup</button>}
           <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? 'Choose another file' : 'Choose a backup file'}</button>
         </span>}
-        <button type="button" className="btn ember" disabled={!u.ready || !!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>
-          {stopped ? 'Try again' : !past ? `Remove ${frame.app}` : wipes ? 'Restore and erase' : 'Restore original software'}
+        <button type="button" className="btn ember" disabled={!u.ready || u.checking || !!s.busy || refused} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>
+          Continue
         </button>
       </Foot>
       <p className="small">Prefer the command line? <code>{frame.help.undoCli}</code></p>
+    </section>
+  );
+}
+
+/**
+ * 8b · Undo step 2 (Remove Glassworks): connect to the running panel over adb to remove Glassworks and turn the
+ * maker's apps back on, before recovery mode. The browser's adb picker opens synchronously inside the click handler.
+ */
+export function UndoRemove({ s, session, frame }: P) {
+  const u = s.undo;
+  const depth = undoDepth(u, frame);
+  const words = frame.undo.giveBack;
+  const the = frame.the ?? `the ${frame.short}`;
+  const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
+  const giving = u.note?.kind === 'busy';
+  const canGoOn = undoGivenBack(u, frame);
+  const stopped = !giving && !canGoOn && u.note?.kind === 'err';
+  if (giving) {
+    return (
+      <section className="card" aria-labelledby="h">
+        <h2 id="h">{words.giving}</h2>
+        <Wait what={u.note?.sub || words.giving} note={`Keep ${the} plugged in and this tab open.`} />
+      </section>
+    );
+  }
+  return (
+    <section className="card" aria-labelledby="h">
+      <h2 id="h">{`Remove ${frame.app}`}</h2>
+      <p className="lede">{canGoOn
+        ? 'You can try again, or go on to recovery mode without this step.'
+        : words.lede}</p>
+      {u.note && (
+        <Note tone={canGoOn ? 'turn' : u.note.kind === 'err' ? 'bad' : 'info'} title={u.note.title}>
+          {u.note.sub}
+          {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{u.note.link.text}</a></>}
+        </Note>
+      )}
+      {!canGoOn && !(stopped && u.tried) && (
+        <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
+          It shows a list of devices. Pick <code>{frame.asks.connect.pick}</code>, which is {the}, then click Connect.
+        </BrowserAsk>
+      )}
+      {!canGoOn && depth === 'factory' && (
+        <p className="small">{`If ${the} won’t start or isn’t listed, you can skip this step.${wipes ? ` The factory reset will remove ${frame.app} anyway.` : ''}`}</p>
+      )}
+      <Foot busy={!!s.busy}>
+        {canGoOn ? (
+          <>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>Try again</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>Continue to recovery mode</button>
+          </>
+        ) : stopped && u.tried && undoDepths(frame).includes('factory') ? (
+          <>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-factory', () => session.undoSwitchToFactory())}>Switch to factory reset</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>Try again</button>
+          </>
+        ) : (
+          <>
+            {depth === 'factory'
+              ? <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-skip', () => session.undoSkipRemove())}>Panel won’t start? Skip</button>
+              : <span />}
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>
+              {stopped ? 'Try again' : `Remove ${frame.app}`}
+            </button>
+          </>
+        )}
+      </Foot>
     </section>
   );
 }
@@ -435,7 +497,7 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
   const f = s.failure!;
   const [open, setOpen] = useState(false);
   const retry = () => {
-    if (f.at >= 3) void session.click('resume', () => session.route('resume'));
+    if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.store.dispatch({ type: 'go', screen: 'connect' });
   };
   return (

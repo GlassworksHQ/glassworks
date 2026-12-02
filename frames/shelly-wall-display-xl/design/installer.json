@@ -84,7 +84,7 @@
         "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
       },
       "giveBack": {
-        "step": "Remove Glassworks and turn Shelly's launcher back on",
+        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and turns Shelly's launcher back on before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Shelly's launcher is back on",
         "stillOn": "Shelly's launcher is back on, but Glassworks is still active"

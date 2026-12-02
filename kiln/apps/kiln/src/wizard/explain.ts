@@ -102,7 +102,8 @@ const CLEAN_TIPS: [string, string][] = [
  */
 export type Written = 'none' | 'maybe' | 'verified';
 
-export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed): Failure {
+/** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
+export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed, pickAt = 1): Failure {
   const raw = e instanceof Error ? e.message : String(e);
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const rule = installed && named('NotFoundError')(e)
@@ -124,7 +125,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   // A closed device list: nothing runs, so the way back starts with recovery mode.
   const fix = (before && e instanceof BackupRefused) || e instanceof WipeRefused || e instanceof WipeFailed
     ? rule!.fix
-    : before && named('NotFoundError')(e) && at === 1
+    : before && named('NotFoundError')(e) && at === pickAt
     ? `${rule!.fix} Then use Undo with your backup.`
     : changed
       ? 'Put the panel back into recovery mode and use Undo with your saved backup (in this browser or your backup ZIP file).'

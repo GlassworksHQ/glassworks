@@ -21,6 +21,7 @@ describe('installer.json words', () => {
     const w = words(id);
     const { felPick: _, ...noPick } = w;
     expect(() => frameWords(noPick, states)).toThrow('words.felPick: missing');
+    expect(() => frameWords({ ...w, undo: { ...w.undo, giveBack: { ...w.undo.giveBack, lede: '' } } }, states)).toThrow('words.undo.giveBack.lede: missing');
     expect(() => frameWords({ ...w, undo: { ...w.undo, giveBack: { ...w.undo.giveBack, back: '' } } }, states)).toThrow('words.undo.giveBack.back: missing');
     const { missing: __, ...noMissing } = w.silent;
     expect(() => frameWords({ ...w, silent: noMissing }, states)).toThrow('words.silent.missing: missing');

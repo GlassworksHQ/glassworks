@@ -16,7 +16,7 @@ export type Flow = 'install' | 'undo';
  */
 export type Changed = 'written' | 'apps' | 'unknown';
 const OUTRANKS: Record<Changed, number> = { unknown: 0, apps: 1, written: 2 };
-export type Screen = 'connect' | 'firing' | 'setup' | 'done' | 'undo' | 'error';
+export type Screen = 'connect' | 'firing' | 'setup' | 'done' | 'undo' | 'undo-remove' | 'error';
 
 export interface Network { ssid: string; rssi: number; secure: boolean }
 
@@ -263,7 +263,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
 
 export const STEPS: Record<Flow, readonly string[]> = {
   install: ['Panel', 'Connect', 'Install', 'Set up', 'Done'],
-  undo: ['Backup', 'Connect', 'Restore', 'Done'],
+  undo: ['Backup', 'Remove Glassworks', 'Recovery', 'Restore', 'Done'],
 };
 
 export type RailMark = 'done' | 'now' | 'turn' | 'bad' | 'todo';
@@ -273,7 +273,7 @@ export function railIndex(s: WizardState): number {
   if (s.screen === 'error') return s.failure?.at ?? 1;
   const at: Record<Flow, Partial<Record<Screen, number>>> = {
     install: { connect: 1, firing: 2, setup: 3, done: 4 },
-    undo: { undo: 0, connect: 1, firing: 2, done: 3 },
+    undo: { undo: 0, 'undo-remove': 1, connect: 2, firing: 3, done: 4 },
   };
   return at[s.flow][s.screen] ?? 0;
 }

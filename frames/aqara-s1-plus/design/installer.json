@@ -83,7 +83,7 @@
         "restored": "Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings."
       },
       "giveBack": {
-        "step": "Remove Glassworks and turn Aqara's apps back on",
+        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and turns Aqara's apps back on before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Aqara's apps are back on",
         "stillOn": "Aqara's apps are back on, but Glassworks is still active"
