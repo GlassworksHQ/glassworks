@@ -960,6 +960,49 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
   stay.
 
+## Near-closed families: eight causes behind 15 cards (2026-12-02)
+
+### Question
+
+Nine Vitro parity issues were one to four failing cases from closing in exp/vitro's full run 46804049500 (68b4b516f):
+#1173/#1341 (Markdown table), #1177/#1192 and #1309 (weather), #1344, #1197, #1405, #1347, #1310 and #1314. What was
+left in each?
+
+### How we got here
+
+The run's twelve shards (`gh run download 46804049500 -p "vitro-parity-[0-9]*"`) hold, per screen, both engines'
+screenshots and dumps (`web.json`, `vitro.json`: every card's box and every text's box and visible characters). For each
+case the dump says what differs (a text's visible characters or box), and cropping both screenshots at the card's slot
+(HA's at 1.5x its CSS box, Vitro's in device px) shows where. Fixes were checked on an API 29 emulator with
+`tools/vitro-parity/device.sh --cases ...`, and 1,206 of the cases a change could reach against the run's statuses.
+
+| Case | What the dumps and strips showed | Cause | Status |
+|---|---|---|---|
+| `w150/m-entity-sensor-unknown` | HA cuts "Unkno…", Vitro shows "Unknown" | `.value` is `.first-part { margin-right: 4px }` with or without a unit; Vitro put the 4 px on the unit | fixed, **verified** |
+| `w150/s-date-date_size-large`, `-medium` | HA "Thur… / Nov…", Vitro "Thurs / day," | `.date-text` is `pre-line` + `ellipsis`: a word wider than the box overflows and is cut with its own "…", never broken; Android broke it | fixed, **verified** |
+| `w150/date-large-title` | the date's lines a px high | a flex column shrinks in fractions of a px and GeckoView splits leading over rounded-up ascent and descent | fixed, **verified** |
+| `w150/s-clock-clock_size-large` | HA's digits show past the card's edges, Vitro's stop at the border | `contentSpills` turned `clipChildren` off but a ViewGroup with padding (the border inset) still clips to its padding box (`clipToPadding`) | fixed, **verified** |
+| `w150/weather-current` | the "y" of "Partly cloudy" cut | the same | fixed, **verified** |
+| `w150/markdown-table` | HA "21.", Vitro "21": Vitro's column 3 px late | `AbsoluteSizeSpan` takes whole px: 15 CSS px at 1.5x (22.5) drew at 23, 2.2% wide, "Living Room" 133 px for HA's 130 | fixed, **verified** |
+| `w672/m-glance-cover` | four of five icons 1 px left | LinearLayout's whole-px columns; GeckoView rounds each icon's left edge from its exact position | fixed, **verified** |
+| `w498/m-button-binary-sensor-door-open` | glyph 0.5 px off | same, for the button card's `ha-state-icon` | fixed, **verified** |
+
+### What's left
+
+A run of the four shards that hold these cases (8, 10, 11 and 1 of 12, 2,416 card-widths, emulator API 29) matched 15 more
+cards than the baseline and made none worse but `w498/history-graph-two` (shape SSIM 0.31 on a chart card these changes
+don't reach, matched at the other three widths).
+
+- `w150/tile-state-content-weather` (#1309): HA cuts "Partly cloudy…" and keeps a "·" beside it as a text of its own,
+  Vitro draws one text. **Read** only: it needs the tile's state parts as separate flex items.
+- `w150/m-glance-cover`, `w324/m-glance-cover`: GeckoView shows "Of" where Vitro's "Off" fits by a px, a text-cut case
+  of the family in #1070.
+- `w150/clock`, `s-clock-border-true`, `s-clock-clock_size-medium` (#1347): the digits now spill as HA's do, and what
+  is left is glyph rasterization, 1 to 2 px: the "1" of "10" is 11 device px wide in GeckoView and 10 in Vitro, and
+  every glyph after it sits that far off (ink 21 to 43%, no layout difference in the dumps).
+- The thermostat cards (#1314) differ in ink only (16%, the gate 15%): the target's digits sit a px apart, not a
+  layout cause found.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
