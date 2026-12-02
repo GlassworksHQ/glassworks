@@ -5838,3 +5838,155 @@ python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <dir>   # HA's 
   GeckoView's canvas picks up a font set's new faces on the next draw (**read**).
 - The `device-known.json` entries for these cases (`w150/media-control`, `w324/media-control`,
   `w498/history-graph-two`) stay until a run prunes them.
+
+## The clock's digits weren't wider: their width checks weighed a date and a neighbour's "1" (#1128, #1110, #1347, 2026-12-02)
+
+### Question
+
+`device-known.json` held three families of width checks on the large clock's digits: `clock-date` at w324, w498 and
+w672 ("10" +8.2%, #1128), `locale-fr-clock` ("08" +5 to 6%, #1110 and #1128) and `w150/clock` ("08" +6.0%, #1347). The
+reading so far was that Vitro draws the 64 px digits wider than GeckoView. Candidates: tabular against proportional
+figures (`font-variant-numeric`, or something in HA's clock CSS), the font size or weight `clock_size: large` resolves
+to, letter-spacing, GeckoView's per-glyph advance rounding at a large size, or the box the dump weighs each side's run in
+(the dump now has `weighBox`, `RunBox`, and clock-2 made the digits a `DigitalBlock` with `ClockParts`). Which is it?
+
+### How we got here
+
+**The run.** `exp/vitro`'s green run 46952727794 (at 6af92720d, batch 6's merge, all 12 shards downloaded) has every one
+of these checks: `clock-date` +8.2% on "10" at w324, w498 and w672, `locale-fr-clock` +6.0%, +5.0% and +6.0% on "08" at
+w324, w498 and w672 (and the w150 marquee unsettled), and `w150/clock` +6.0% on "08". That commit has neither clock-2
+(the dated clock centered with its date, `DigitalBlock`) nor the dump's `weighBox`, so the boxes in its dumps are the
+glyph boxes: 114 device px tall for Vitro's digits, the 76.8 px line box (77) for the web's.
+
+**First, the digits themselves.** `tools/vitro-parity/debug/section_ink.py` ports `ParityGates.inkProfile` and prints each
+run's ink extent inside its dump box. In the plain clock (no date, w324 to w672, the cases that pass), the gate read:
+
+| Run | HA (web) | Vitro |
+|---|---|---|
+| "10" | 97 device px (cols 432–528) | 98 (430–527) |
+| "08" | 100 to 101 | 101 |
+
+Within one column, inside the gate's 2.25 px of slack. The digits' ink rows match too (71 rows on both sides). So the
+glyphs are the same width; whatever widened the failing checks had to be something else inside the box.
+
+**HA's side in desktop Firefox.** `tools/vitro-parity/clock-digits-probe.mjs` (new, on the fake HA with the page's clock
+held, as the device run's extension holds it) reads each `.time-part`'s computed style and the advance of each character
+by `Range`. For `clock` (span 1), `clock-date` (span 2) and `locale-fr-clock` (span 2), every digit part is Roboto 500 at
+64 px with `font-variant-numeric: normal`, `font-feature-settings: normal`, `letter-spacing: normal` and
+`font-kerning: auto`. Every digit's advance is 36.383 CSS px ("1", "0", "6", "8" alike: Roboto's figures are tabular by
+default), so a two-digit part is 72.767 CSS px, the run's web box (72.77) to the hundredth. Vitro lays the same parts out
+at GeckoView's advances (`DigitsRow`, `GeckoTextCut.advances`, since few-cases). Nothing in the font, the size, the weight,
+the figures or the spacing differs (**verified**, Firefox 2026-12-02, and the run's dumps).
+
+**Then what the box held.** The failing checks:
+
+| Case | HA's ink | Vitro's ink | What else is in Vitro's box |
+|---|---|---|---|
+| `clock-date` w672, "10" | 97 × 71 | **105 × 94** | the date's top rows: Vitro's box ran to 1187, the date's ink started at 1183 |
+| `clock-date` w498, "08" | 100 × 71 | 105 × 94 | the same |
+| `locale-fr-clock` w324, "08" | 100 × 71 | **106 × 94** | "jeudi 12 novembre 2026"'s ascenders |
+| `w150/clock`, "08" | 100 × 71 | **106 × 71** | the "1" of the card to its right (`w150/clock-date`), in its last 6 columns |
+
+94 rows of ink in a 71-row glyph: the date. The date line spans the card's width, so its ascenders fill every column of
+the box, and the ink's width becomes the box's (105 to 106 of 110). 105 / 97 − 1 = +8.2% and 106 / 100 − 1 = +6.0%, the
+reported numbers exactly. The date was there because of the drop clock-2 fixed: batch 6's `FlexColumn.layoutInFractions`
+centered the digits' line alone and hung the date 24 px under HA's ([The clock's date and AM/PM rows](#the-clocks-date-and-ampm-rows-a-column-that-left-out-its-date-and-rows-in-whole-px-1347-2026-12-02)).
+
+`w150/clock` has no date, so its own column was right. Its neighbour wasn't. At 150 px both clocks' digits overflow their
+cells (`.clock-container` centers them, `ha-card` doesn't clip), and the dated clock at 378 CSS px starts its "10" 31 CSS
+px left of its card, under the plain clock's "08". HA centers that dated clock with its date, so its digits sit 25
+device px higher than the plain clock's (line boxes at 6549 and 6574): the "1"'s flag ends above the plain "08"'s line box, and its stem (columns
+545–557) is right of the "08" box (434–542). Vitro's dated clock had the digits on the plain clock's row, so the flag
+crossed the "08" box at columns 539–543, and the stem began at 544, inside Vitro's 110-column box (435–544). Ink to 544:
+106 columns. The same drop, one card over (**verified**, the run's screenshots, columns read per row).
+
+So the three families are one cause, #1347's dated clock, and none is the digits' width.
+
+**What this branch does about it.** Two of the branch's changes reach these checks, and both are needed:
+
+- `weighBox` (`RunBox.cut`, the views-seconds lane): Vitro's digits are weighed in their 77-row line box, as the web's
+  are, and no longer in the 114-row glyph box. The glyph box reaches 23 rows under the digits' line, and HA's own date
+  starts there: on this branch's draw (below) Vitro's glyph box still holds 94 rows of ink and reads "08" at 105, with
+  the date exactly where HA has it. The cut alone also kept the dropped date out (in run 46952727794 the line box ended
+  at 1169, 14 rows above the date's ink), but not the neighbour's "1" at w150, which crossed the line box's own rows.
+- clock-2 (`DigitalBlock`, `FlexColumn.layoutInFractions`): the dated clock's time and date are centered together, as
+  GeckoView centers them. At w150 the neighbour's "1" moves up to HA's row, above the plain clock's line box.
+
+### Result
+
+Emulator `gw_devparity_api29` (API 29), this branch at 11fdd0639 with nothing changed in the app, every `clock*`, `s-clock-*`
+and `locale-*-clock` case at all four widths (31 cases drawn, 122 cards; 9 analog and island cases aren't run on the
+device), two draws (a1 and a2, 2026-12-02, identical numbers):
+
+| Case | Run 46952727794 | a1 and a2 |
+|---|---|---|
+| `clock` w150 | region Δ0.18, width +6.0% ("08") | **match**: width 0, region 0.004 |
+| `clock-date` w324, w498, w672 | region Δ0.44 to 0.47, width +8.2% ("10") | **match**: width 0, region 0.004 to 0.011 |
+| `locale-fr-clock` w324, w672 | ink 100%, region Δ0.45, width +6.0% ("08") | open on **ink 100%** alone: width 0, region 0.004, SSIM 1.00 |
+| `locale-fr-clock` w498 | region Δ0.44, width +5.0% | **match** |
+| `clock-date`, `locale-fr-clock` w150 | unsettled (the marquee) | unsettled (the marquee) |
+| `s-clock-border-true`, `s-clock-clock_size-medium` w150 | ink 17.5%, 27.7% | **match** |
+| `s-clock-show_seconds-true` w150, w498 | weight −12.6%, −12.2% | **match** (weight −0.2%, +4.2%) |
+| `clock-weather-card` w150 | shape SSIM −0.12 (the dated clock's date beside it) | **match**, SSIM 0.99 |
+
+The digits' boxes on this branch's draw, as the gate reads them (`section_ink.py`):
+
+| | HA | Vitro, glyph box (114 rows) | Vitro, `weighBox` (77 rows) |
+|---|---|---|---|
+| `clock-date` w672, "08" | 101 × 71 | 105 × 94 | **101 × 71** |
+| `clock-date` w498, "10" | 97 × 71 | 98 × 94 | **98 × 71** |
+| `locale-fr-clock` w324, "10" / "08" | 97 / 100 | 102 / 106 (× 94) | **97 / 100** |
+| `clock` w150, "08" | 100 × 71 | 105 × 89 (the neighbour's "1" at rows 5700–5716) | **100 × 71** |
+
+Glyph for glyph the same as HA's, with the date and the neighbour where HA has them, and both outside the line box.
+
+`device.sh --compare-only --prune-known` on a2 dropped (a1 passes every one of them by the same margin):
+
+- every check of `w150/clock` (region, width), `w324/clock-date`, `w498/clock-date`, `w672/clock-date` (region, width) and
+  `w498/locale-fr-clock` (region, width);
+- `region` and `width` of `w324/locale-fr-clock` and `w672/locale-fr-clock`, which keep `ink` (#1347);
+- `w150/s-clock-border-true`, `w150/s-clock-clock_size-large`, `w150/s-clock-clock_size-medium`,
+  `w150/s-clock-show_seconds-true` and `w498/s-clock-show_seconds-true` (#1347), and `w150/clock-weather-card` (#1296).
+
+`locale-fr-clock`'s ink at w324 and w672 is 100% of a handful of ink cells outside every text box (pixel difference
+0.004%, SSIM 1.00, both draws): not the digits, and left to #1347.
+
+### What it rules out
+
+- **Tabular figures, `font-variant-numeric`, `font-feature-settings`, letter-spacing, size and weight.** HA's computed
+  styles are all `normal`, every digit advances 36.383 CSS px, and Vitro's digits draw at those advances.
+- **GeckoView's advance rounding at 64 px.** The two sides' glyphs are 97/98 and 100/101 device px wide in the cases that
+  pass. A per-glyph rounding difference would show there too.
+- **The digits' box as a width.** Vitro's box is a column wider than the web's (110 against 109), but no digit's ink
+  reaches its last column; the extra columns only counted when another glyph stood in them.
+
+### Still open
+
+- The dump's box is outward-rounded on Vitro's side (`lineLeft.toInt()` to `ceil(lineRight)`: 110 columns for a 109.15 px
+  run), where the report rounds the web box's x and width each to the nearest px (109). A run with another card's glyph
+  within a column of its right edge would still read one column more on Vitro's side. Nothing in the corpus shows it once
+  the neighbour is where HA puts it, so the box is left as it is.
+
+### Tests
+
+`ClockDigitsWidthTest` (Robolectric, native graphics, 1.5x) draws the cases on HA's dark page and reads each run's ink
+with `ParityGates.inkProfile` in the box VitroDump weighs it in (glyph box cut by `RunBox.cut`), against the widths the
+gate read on HA's page in run 46952727794:
+
+| Test | What it checks | `ClockCard.kt` at 6335496c3 (the run's) | at ee169fac7 (few-cases, before clock-2) | this branch |
+|---|---|---|---|---|
+| `aDatedClocksDigitsWeighOnlyTheirOwnInk` | `clock-date` at w324, w498, w672: "10" within the gate of 97, "08" of 101 | passes (the cut alone keeps the dropped date out) | passes | passes |
+| `aPlainClockAtW150LeavesItsNeighboursDigitsOutOfItsOwn` | `clock` at w150 with `clock-date` 174 CSS px to its right, as b001 places them: "08" within the gate of 100 | **fails**: 106, as on the device | **fails**: 105 | passes |
+
+`ClockGeckoLayoutTest`, `NearClosedDeviceParityTest` and `RunBoxTest` pass on this branch.
+
+### How to reproduce
+
+```sh
+gh run download 46952727794 -R GlassworksHQ/glassworks -n vitro-parity-1 -D <dir>/vitro-parity-1   # and -5 for locale-fr-clock
+python3 -I tools/vitro-parity/debug/section_ink.py <dir>/vitro-parity-1/build/vitro-parity-device/b001 35 4 24 --cols
+python3 -I tools/vitro-parity/debug/section_ink.py <dir>/vitro-parity-5/build/vitro-parity-device/b017 0 1 2
+TZ=UTC node tools/vitro-parity/clock-digits-probe.mjs clock-date --span 2      # HA's computed styles and advances, Firefox
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ClockDigitsWidthTest*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'clock*,s-clock-*,locale-*-clock'
+```
