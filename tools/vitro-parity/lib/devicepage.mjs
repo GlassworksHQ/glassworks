@@ -349,6 +349,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     } else if (cutLine >= 0) {
       ellipsized = true;
     }
+    // Under a negative letter-spacing each character's box is its advance less the spacing, so the last one ends short
+    // of the glyph it holds: Gecko's range for the "4" of "21.4" at -0.02em stops 1.1 px before the digit's own edge, and
+    // the run's ink, measured inside this box, lost its last column or two (markdown-cardmod's text width +3.9%, the
+    // ink of a run the box cut). The box takes the spacing back, so it holds what the run draws.
+    const overhang = Math.max(0, -(parseFloat(st.letterSpacing) || 0));
     let out = '';
     let bx = null;
     let lastLine = -1;
@@ -362,7 +367,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         out += c.ch;
         if (!/\s/.test(c.ch)) {
           const r = c.r;
-          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
         }
         if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
           // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character

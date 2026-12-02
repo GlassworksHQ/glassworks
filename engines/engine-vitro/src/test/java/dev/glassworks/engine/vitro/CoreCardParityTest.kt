@@ -8,6 +8,9 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
+import android.text.Layout
+import android.text.Spanned
+import android.text.style.AlignmentSpan
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -31,6 +34,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -462,6 +466,69 @@ class CoreCardParityTest {
         assertTrue("the text wraps", text.lineCount >= 2)
         assertEquals(column.paddingTop, text.top)
         assertEquals(column.height - column.paddingTop - column.paddingBottom, text.height)
+    }
+
+    private fun dateIn(json: String, widthDp: Int, heightDp: Int): Pair<DateCardView, List<GeckoWrapText>> {
+        val card = show(DateCardView(ctx(), LovelaceParser.parseCard(JSONObject(json))), widthDp, heightDp)
+        return card to all(card).filterIsInstance<GeckoWrapText>()
+    }
+
+    private fun alignments(text: TextView): List<Layout.Alignment> =
+        (text.text as Spanned).let { t -> t.getSpans(0, t.length, AlignmentSpan.Standard::class.java).sortedBy { t.getSpanStart(it) }.map { it.alignment } }
+
+    @Test
+    fun aDateWordWiderThanItsCardIsCutByItsEllipsisNotBroken() {
+        // Parity cases s-date-date_size-large and -medium (#1405) at 150 px: HA's `.date-text` is `white-space: pre-line;
+        // overflow: hidden; text-overflow: ellipsis`, so "Thursday," and "November" (wider than the 116.67 px box at 40 px)
+        // stay whole on their lines, each cut with its own "…" ("Thur…", "Nov…" on the device), and start at the box's
+        // start; "12" fits, so it's centered. Android broke the words ("Thurs" / "day,").
+        val (_, texts) = dateIn("""{"type": "date", "date_size": "large"}""", 150, 120)
+        val date = texts.single()
+        val shown = date.text.toString().split('\n')
+        val words = date.wholeText.toString().split(' ')
+        assertEquals(words.size, shown.size)
+        for (line in shown.dropLast(1)) {
+            assertTrue("$line is a word's start and an ellipsis", line.endsWith("…") && words.any { it.startsWith(line.dropLast(1)) })
+            assertTrue("no letter is left of the cut word's first: $line", line.length > 1)
+        }
+        assertEquals(words.last(), shown.last())
+        assertEquals(listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_CENTER), alignments(date))
+        // What the user reads, whole, is the whole date.
+        assertEquals(date.wholeText.toString(), date.contentDescription.toString())
+    }
+
+    @Test
+    fun aDateThatFitsItsCardDrawsWholeAndCentered() {
+        val (_, texts) = dateIn("""{"type": "date", "date_size": "large"}""", 900, 120)
+        val date = texts.single()
+        assertEquals(date.wholeText.map { it.code }, date.text.map { it.code })
+        assertEquals(listOf(Layout.Alignment.ALIGN_CENTER), alignments(date))
+    }
+
+    @Test
+    fun theDateColumnFlexesItsItemsOnTheirExactHeightsAndSnapsEachEdge() {
+        // Parity case date-large-title (#1405) at 150 px: the card is 180 device px tall, its column 178 inside the
+        // border, 130 inside the padding. The title (one 43.2 px line) and the date (three 72 px lines) and the 18 px gap
+        // between them overflow it by 147.2 px, and both shrink by their share: 43.2 to 18.67 and 216 to 93.33. The
+        // title spans 24 to 42.67 (43) and the date 60.67 to 154 (61 to 154), where an integer split (41, 71) put the date 1 px up.
+        val (_, texts) = dateIn("""{"type": "date", "date_size": "large", "title": "Today"}""", 150, 120)
+        val title = texts.first { it.wholeText.toString() == "Today" }
+        val date = texts.first { it.wholeText.toString().contains("November") }
+        val column = date.parent as ViewGroup
+        assertEquals(3, date.lineCount)
+        assertEquals((16 * dp).roundToInt(), column.paddingTop)
+        assertEquals(24, title.top)
+        assertEquals(43, title.bottom)
+        assertEquals(61, date.top)
+        assertEquals(154, date.bottom)
+    }
+
+    @Test
+    fun aDateTitleTooLongForItsCardIsCutOnOneLine() {
+        val (_, texts) = dateIn("""{"type": "date", "title": "Living Room Temperature Upstairs", "date_format": ["day-numeric"]}""", 100, 56)
+        val title = texts.first { it.wholeText.toString().startsWith("Living") }
+        assertEquals(1, title.lineCount)
+        assertTrue(title.text.toString(), title.text.toString().let { it.endsWith("…") && it.length > 2 })
     }
 
     // ------------------------------------------------------------------ logbook (#1044)

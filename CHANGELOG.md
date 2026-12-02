@@ -297,6 +297,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   card's when its entity comes back, is cut to fit exactly as a freshly opened card cuts it, not a letter off. A
   glance card's warning beside another item has Home Assistant's width and height, and a logbook in a narrow column
   shows its time all the way to the card's edge.
+- **Vitro's date card and Bubble Card names wrap in a narrow card as Home Assistant's do.** With Vitro on, a date card
+  too narrow for its words keeps each word whole and ends it with "…" ("Thur…", "Nov…"), instead of breaking
+  "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that
+  wraps ends its second line with "…" right after that line's own words ("Guest…"), not after as many letters of the
+  next word as fit.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or

@@ -120,7 +120,22 @@ internal object GeckoTextCut {
         var total = 0L
         for (a in adv) total += a
         if (total <= box) return WHOLE
-        val limit = box - marker
+        return keepBefore(text, adv, box - marker)
+    }
+
+    /**
+     * The chars a `-webkit-line-clamp` ellipsis keeps on its line: those that end before [box] less the [marker], even
+     * when the whole line fits the box, since the clamp puts its "…" after the line's last character whatever its
+     * width (TextOverflow.cpp's block ellipsis, `mBlockEllipsisLine`). It never answers [CLIP] or [WHOLE]: a line with
+     * no room for a character is the "…" alone (0).
+     */
+    fun keepForClamp(text: CharSequence, adv: IntArray, box: Long, marker: Int): Int {
+        val kept = keepBefore(text, adv, box - marker)
+        return if (kept == CLIP) 0 else kept
+    }
+
+    /** The chars of [text] whose clusters end at or before [limit] app units, or [CLIP] when none shows ink. */
+    private fun keepBefore(text: CharSequence, adv: IntArray, limit: Long): Int {
         var end = 0
         var x = 0L
         var visible = false

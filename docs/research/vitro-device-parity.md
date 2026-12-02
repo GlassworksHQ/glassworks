@@ -1149,6 +1149,134 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - 99 `s-row-*` entries left `device-known.json`: their cases matched at all four widths in both runs. The two above
   stay.
 
+## The date card's lines, a Bubble name's ellipsis, and a run's box (#1405, #1341, #1311, 2026-12-02)
+
+### Question
+
+Run 46832386994 (the full device run of PR #1416, twelve shards) still lists the date card's four cases
+(`s-date-date_size-large`, `-medium`, `s-date-title-living-room`, `date-large-title`), the markdown card's
+`markdown-table` and `markdown-cardmod`, and Bubble Card's `m-bubble-state-cover-closed-position` and
+`m-bubble-state-wrap-sensor-long-name`. All of them fail at 150 CSS px only. What differs in each, and what can a host
+test pin of it?
+
+### How we got here
+
+The shards' dumps (`web.json`, `vitro.json`, the two screenshots of every screen) have everything a card's strip shows,
+so each case was read from them: its slot and its text runs with their boxes (`tools/vitro-parity/debug/device-dump-read.py
+slot`), and the screenshots' ink rows (a throwaway script over the PNGs: the rows of pixels that differ from the
+background, one run per line of text). HA's side was read from its source at the frontend release the harness
+pins (20261125.1, `hui-date-card.ts`) and Bubble Card's at v3.4.3 (`text-scrolling.js`, MIT).
+
+**The date card, two causes.**
+
+1. *Lines.* The strips differ in the words ("Thur… Nov…" against "Thurs day,", and "Thursd… Novem… 12" against
+   "Thursda y, Nov ember"). `.date-text` is `white-space: pre-line; overflow: hidden; text-overflow: ellipsis;
+   max-width: 100%` (hui-date-card.ts, **read**). In Gecko a line breaks at a space only, so a word wider than its
+   box (at 40 px "Thursday," is wider than the card's 116.67 px) stays whole, overflows its line and takes its own "…"
+   from the block's `text-overflow`; an overflowing line is start-aligned, and only a line that fits is centered (CSS
+   Text 3, 7.1). Android's StaticLayout breaks inside the word. **Verified** against the web dump (`lines: 2`, `visible:
+   "Thur… Nov…"`) and the strips.
+2. *One pixel.* `date-large-title` fails ink (18.3%) and `s-date-title-living-room` weight (+11.2%) at 150 px with the
+   text the same on both sides, and both pass at the wider widths. The ink gate leaves the text runs' boxes out, so a
+   glyph shifted by a pixel shows only where ink sits outside the boxes: here the clipped halves of the title ("Today",
+   cut at the bottom) and of "12", which the dumps don't list as texts. Rows of ink in the two screenshots, in device px
+   from the card's top (`date-large-title`, w150):
+
+   | | Title | "Thu" | "12" |
+   |---|---|---|---|
+   | GeckoView | 32–43 | 73–118 | 146–154 |
+   | Vitro | 31–42 | 72–117 | 145–154 |
+
+   Both sat a pixel higher in Vitro, the clip at the bottom at the same row; at w324 the title was 1 px higher and the
+   date 2 px. Two causes, both **verified** by predicting the web's rows:
+
+   - The baseline. `CssLineText` put it where Blink does (the font's ascent and descent rounded to whole CSS px, the
+     half-leading floored): 33 px under the title line's top at 36 px, where GeckoView's 34.1 (FreeType rounds 33.4 and
+     8.8 out to 34 and 9, the 43.2 px line's spare 0.2 split evenly) lands on 34. `CssLineBoxSpan.geckoAbove` has done
+     this for the other cards since #1300; the date card still used the Blink split.
+   - The heights. `DateColumn` shrank its items with integer heights (the title 43, the date 216, the room 112:
+     41 and 71). Flex works on exact ones: the title (43.2) and date (216) and the 18 px gap overflow the 130 px inside
+     the padding by 147.2, so the title shrinks to 18.67 and the date to 93.33, which puts the date's top at
+     24 + 18.67 + 18 = 60.67 inside the column (61 + 1 for the border), its bottom at 154 (the web's last row
+     of "12"), and its first baseline on the pixel nearest 60.67 + 56.5. At w324 the same arithmetic gives the date's top
+     at 85 (the web's range starts at 85.5 with its half-leading).
+
+**The Bubble name.** With `scrolling_effect: false` Bubble sets `display: -webkit-box; -webkit-line-clamp: 2;
+text-overflow: ellipsis` on the name (`applyNonScrollingLayout`, **read**). The web at 150 px shows "Upstairs / Guest…",
+Vitro "Upstairs / Guest Bed…". Gecko lays the lines out first and puts the "…" after the last kept line's own text, and
+"Bedroom" didn't fit line 2, so it isn't on it. Android's END ellipsis fills the last line from the text that follows. At
+324 px the web reads "…Window By Th…", the same rule: line 2 is "Next To The Window By The", and "The…" doesn't fit, so one
+letter goes. **Verified** (both strips, and the web probe's own model of the clamp, which already worked this way).
+
+**The cover case's neighbor.** `m-bubble-state-cover-closed-position` at 150 px fails ink (68.8%), shape (SSIM -0.12) and
+region color (Δ0.45) with the card itself drawn the same on both sides (name, state and icon at the same boxes). The
+web crop holds something else: a light grey pill ("…able") at the bottom left. Batch b015's section 30, the card
+before it, is `m-alarm-panel-alarm-control-panel-unavailable`, and HA doesn't clip its state chip: the chip's text runs
+from x = 496.4 to 559.2 CSS px, past its card's right edge at 528, into the Bubble's crop, which starts 8 px before its
+slot at 552. Vitro's alarm panel clips the chip at the card's edge ("Un" in the strip). So the difference is the alarm
+panel's, seen from its neighbor: **verified** from the dumps' boxes and both strips.
+
+**The markdown card.** Six of the issue's seven cases already match: `markdown-basic` (four widths) and
+`markdown-cardmod-has` (w324, w672) are listed as stale, as are five of `markdown-table`'s six checks, and
+`s-markdown-text_only-true` matches at all four widths. Two cases remain at 150 px.
+
+- `markdown-cardmod` width +3.9% (“21.4 °”). Both sides' ink runs from device px 1124 to 1257 (133 px), the same. The
+  gate measures the ink inside the run's box, and the web box (the union of Gecko's per-character ranges) ends at
+  (748 + 88.13) × 1.5 = 1254.2: under `h1 { letter-spacing: -0.02em }` each character's range is its advance less the
+  spacing, so the last glyph overhangs its range by up to the spacing, and the web side measured 3 px less ink than it drew.
+  Vitro's box (137 px) holds it all. A probe artifact, not a rendering difference: **verified** by the two ink extents.
+- `markdown-table` text characters ("21." and "3." on the web, "21" and "3" in Vitro). The table is `nowrap` and wider than
+  the 150 px card, so every column takes its min-content and the third starts where the second's text ends. The web's
+  starts at 1028.67 CSS px (942 + 86.67, Gecko's advance of "Living Room", which is also HarfBuzz's at wght 400 and opsz 15 on
+  core's `inter.ttf`: 86.66), Vitro's at 1031.33 (942 + 89.33, the Android measure rounded up to 134 device px). So the "."
+  of "21.4°" falls just past the card's edge in Vitro and just inside it on the web. The cause is one step further: Vitro's
+  text is wider than Gecko's.
+
+**Where the width comes from (partly).** Pairing every single-line run of an Inter page (family `Google Sans, Product
+Sans, Inter…`; `device-dump-read.py widths`) in the twelve shards by slot and text, 315 pairs, Vitro's box less the web's, in device px (three
+more sizes, 9.4, 9.6 and 12.25 px, are within 0.08 a character):
+
+| Size, weight | Runs | Mean difference | Per character |
+|---|---|---|---|
+| 12, 400 | 124 | +0.55 | 0.22 |
+| 12, 600 | 8 | +0.63 | 0.10 |
+| 14, 400 / 500 | 22 / 115 | +0.35 / +0.56 | 0.04 / 0.05 |
+| **15, 400** | **18** | **+2.36** | **0.31** |
+| 17, 400 | 6 | +0.41 | 0.10 |
+| 24, 400 | 4 | +0.40 | 0.10 |
+| 56, 300 | 3 | +0.83 | 0.17 |
+
+Only 15 px at weight 400 is wide (all 18 runs are the markdown card's table cells and `h4`): "Living Room" 133 device px
+against Gecko's 130, "Fridge" 69 against 67.15, "Humidity 47%" 154 against 149.85. The Robolectric host measures all
+three as Gecko does (86.67, 45.33 and 100.0 CSS px, an exact multiple of one device px at 1.5), so the difference is
+the API 29 emulator's. What it isn't: hinting's whole-pixel advances (the rounded sum for "Living Room" is 129, the
+ceilinged 136, the observed 133); letter spacing (17 px text in the same table is within 0.1); weight in the glyphs
+(the widths match Inter at wght 600 to 0.15 px for all three strings, 88.53 / 45.91 / 102.63 CSS px against 88.67 /
+46.0 / 102.67, but the ink's weight gate is +3.0%, nowhere near what 600 would give). **Untested** beyond that: an
+androidTest that prints `Paint.measureText` and `getRunAdvance` of "Living Room" at 22.5 px for opsz 14 to 17 would
+say whether Skia's FreeType on API 29 mishandles an in-between optical size, and it needs a device. Not fixed here.
+
+### Result
+
+- The date card's `.date-text` and `.date-title` are `GeckoWrapText` (`GeckoWrap`): lines break at spaces, each
+  overflowing line takes its own ellipsis and starts at the box's start, a line that fits is centered, a title is one
+  cut line. `DateColumn` flexes exact heights and snaps each edge to the nearest device px; `FlowLineSpan` puts each
+  baseline on the px nearest its exact place with GeckoView's split (`SmallCoreCards.kt`).
+- Bubble's wrapped name is a clamped `GeckoWrapText` (`BubbleTextLine`): the "…" goes after the last kept line's own words
+  (`GeckoTextCut.keepForClamp`).
+- The web probe's run box takes a negative `letter-spacing` back (`devicepage.mjs`); a Chromium test pins it.
+- `device-known.json` lost the eight entries these changes fix (the four date cases, the Bubble name case, `markdown-cardmod`)
+  and the stale ones the run listed (`markdown-basic` ×4, `markdown-cardmod-has` ×2, five of `markdown-table`'s six
+  checks). **Untested on a device**: the host tests below pin the layout's numbers and the algorithm, and the next device
+  run is what confirms the cases pass; if one doesn't, its entry goes back with the numbers it measures.
+- Still open: `m-bubble-state-cover-closed-position` (the alarm panel's chip, above) and `markdown-table`'s text characters
+  (the 15 px Inter width).
+
+Tests (host): `GeckoWrapTest` (the break and cut rules on stand-in advances, `FlowLineSpan`'s rounding for the date's three
+sizes), `CoreCardParityTest` (a 150 px date's words cut and aligned, the column's boxes 24–43 and 61–154 at 1.5x, a title
+cut on one line), `BubbleWrapTest` ("Upstairs\nGuest…" at 150 px, the full second line at 324), `devicepage.e2e.test.mjs`
+(the letter-spacing box, with `GW_VITRO_DEVICEPAGE_E2E=1`).
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat
@@ -1163,3 +1291,8 @@ needs a measurement inside GeckoView on the emulator. It's the family of the ell
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
 - Why GeckoView on the API 29 emulator measures "R…" and "Bins go out tonight" 1-2 px wider than desktop Gecko
   with the same Roboto files ([Special rows](#special-rows-a-button-1-px-short-and-text-that-fits-by-a-pixel-2026-12-01)).
+- Why Inter at 15 px, weight 400, measures 0.3 px a character wider in Vitro on the API 29 emulator than in Gecko, and
+  the other sizes don't ([The date card's lines](#the-date-cards-lines-a-bubble-names-ellipsis-and-a-runs-box-1405-1341-1311-2026-12-02)):
+  `markdown-table`'s text characters wait on it.
+- Whether Vitro's alarm panel should draw its state chip past the card's edge, as HA does at 150 px: its neighbor's
+  crop (`m-bubble-state-cover-closed-position`) holds the chip's end until it does.

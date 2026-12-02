@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -712,15 +713,23 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val title = raw.optString("title")
             col.addView(if (title.isEmpty()) View(ctx.context) else cssLineText(titleSize).smallStyle(ctx, titleSize, ctx.theme.primaryTextColor).apply {
                 gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+                // `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center`.
+                nowrap = true
+                centerLines = true
                 setLineBox(title)
             })
         }
         dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
             // `max-width: 100%; text-align: center`, from the top of its box when the card squeezes it.
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
-            // `white-space: pre-line`: a `separator-new-line` part starts a line.
+            // `white-space: pre-line`: a `separator-new-line` part starts a line, and a line breaks at a space only. A word
+            // wider than the box stays whole, overflows it and gets the block's own `text-overflow: ellipsis`, starting at the
+            // box's start: "Thur…" and "Nov…" in a 150 px card, where Android broke "Thurs" and "day," (parity cases
+            // s-date-date_size-large and -medium, #1405).
             maxLines = Int.MAX_VALUE
             ellipsize = null
+            preLine = true
+            centerLines = true
         }
         col.addView(dateView)
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -761,25 +770,42 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     /**
-     * A text on CSS line boxes of `line-height: var(--ha-line-height-condensed)` (1.2): each line [cssPx] × 1.2 tall,
-     * its glyphs placed by half-leading as Blink places them ([CssLineBoxSpan]), and as tall as its lines even where
-     * the card is shorter: HA's `.date-wrapper` centers its column and lets it overflow both ways (`justify-content:
-     * center`), where a LinearLayout would squeeze its last child (parity cases s-date-*, #1043).
+     * A text on CSS line boxes of `line-height: var(--ha-line-height-condensed)` (1.2): each line [lineHeightPx] tall,
+     * its baseline where GeckoView puts it ([FlowLineSpan]), and as tall as its lines even where the card is shorter:
+     * HA's `.date-wrapper` centers its column and lets it overflow both ways (`justify-content: center`), where a
+     * LinearLayout would squeeze its last child (parity cases s-date-*, #1043). It wraps and cuts as GeckoView does
+     * ([GeckoWrapText]).
      */
-    private class CssLineText(context: android.content.Context, private val lineHeightPx: Float) : TextView(context) {
+    private class CssLineText(context: android.content.Context, private val lineHeightPx: Float) : GeckoWrapText(context) {
+        private var line = ""
+        private var fraction = 0f
+
         fun setLineBox(value: String) {
-            // Blink in device pixels: the font's ascent and descent rounded, the half-leading floored over them.
+            line = value
+            applyLineBox()
+        }
+
+        /**
+         * Where the first line box's top sits against the whole device px this view is laid out at, in [-0.5, 0.5): the
+         * column's items land on fractions of a device px, and GeckoView snaps each baseline to the px nearest its
+         * exact place, not to the line's own top.
+         */
+        fun setFraction(value: Float) {
+            if (value == fraction) return
+            fraction = value
+            if (line.isNotEmpty()) applyLineBox()
+        }
+
+        private fun applyLineBox() {
             val fm = paint.fontMetrics
-            val ascent = Math.round(-fm.ascent)
-            val descent = Math.round(fm.descent)
-            val above = (kotlin.math.floor((lineHeightPx - ascent - descent) / 2f) + ascent)
-            text = android.text.SpannableString(value).apply {
-                if (value.isNotEmpty()) {
-                    setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, value.length, above, lineHeightPx - above)), 0, value.length,
-                        android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-                }
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, lineHeightPx)
+            text = android.text.SpannableString(line).apply {
+                if (line.isNotEmpty()) setSpan(FlowLineSpan(lineHeightPx, above, fraction), 0, line.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             }
         }
+
+        /** The text's height on its exact CSS line boxes (`flex-basis: auto`), not the layout's whole px: after a measure. */
+        val naturalHeight: Float get() = if (line.isEmpty()) 0f else (layout?.lineCount ?: 1) * lineHeightPx
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val fixed = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
@@ -788,43 +814,78 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     /**
+     * One line box per line, laid where GeckoView lays it ([CssLineBoxSpan.geckoAbove]): each line [lineHeight] px tall
+     * from the exact top of the first ([fraction] under the whole px it's drawn at), its baseline at the device px
+     * nearest the line's exact top plus [above]. Lines are told apart by the newline before them (the wrap puts one
+     * line to a paragraph), and each is as tall as the gap to the next line's snapped top, so 1.2 × 28 px lines
+     * (50.4 device px) fall 50, 51, 50 apart as the exact tops do, and not 50 each.
+     */
+    internal class FlowLineSpan(private val lineHeight: Float, private val above: Float, private val fraction: Float) : android.text.style.LineHeightSpan {
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: android.graphics.Paint.FontMetricsInt) {
+            var k = 0
+            for (i in 0 until start) if (text[i] == '\n') k++
+            val top = fraction + k * this.lineHeight
+            val t0 = Math.round(top)
+            val t1 = Math.round(fraction + (k + 1) * this.lineHeight)
+            val baseline = Math.round(top + above)
+            fm.ascent = -(baseline - t0)
+            fm.descent = t1 - baseline
+            fm.top = fm.ascent
+            fm.bottom = fm.descent
+        }
+    }
+
+    /**
      * `.date-wrapper`: a flex column (`justify-content: center`, [gap] between items) as tall as the card. While its
      * items fit, they're centered as they are. Past that, both shrink (`flex-shrink: 1`, each by its share of their
-     * heights; `overflow: hidden` lets them go to nothing) and start at the top, each clipped at its own bottom: a
-     * large date that doesn't fit shows its first lines (parity cases s-date-date_size-*, #1043).
+     * exact heights; `overflow: hidden` lets them go to nothing) and start at the top, each clipped at its own bottom: a
+     * large date that doesn't fit shows its first lines (parity cases s-date-date_size-*, #1043). Heights are exact
+     * (a 1.2 line at 1.5x is 43.2 px, not 43), and each item's box lands on the device px nearest its exact edges, as
+     * GeckoView snaps them: at 150 px wide the title ends at 24 + 18.67 = 42.67, and the date starts at 60.67 and ends at
+     * 154, where an integer split gave 41 + 18 and 59 (parity cases date-large-title, s-date-title-living-room, #1405).
      */
     private class DateColumn(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
-        private var heights = IntArray(0)
+        private var tops = IntArray(0)
+        private var bottoms = IntArray(0)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val inner = (w - paddingLeft - paddingRight).coerceAtLeast(0)
-            val natural = IntArray(childCount) { i ->
-                getChildAt(i).apply { measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }.measuredHeight
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            val natural = FloatArray(childCount) { i ->
+                val c = getChildAt(i)
+                c.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), unspecified)
+                (c as? CssLineText)?.naturalHeight ?: c.measuredHeight.toFloat()
             }
-            val gaps = gap * (childCount - 1).coerceAtLeast(0)
-            val total = natural.sum() + gaps
-            val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else total + paddingTop + paddingBottom
+            val gaps = (gap * (childCount - 1).coerceAtLeast(0)).toFloat()
+            val sum = natural.sum()
+            val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec)
+                else kotlin.math.ceil(sum + gaps).toInt() + paddingTop + paddingBottom
             val space = h - paddingTop - paddingBottom - gaps
-            heights = if (natural.sum() <= space || natural.sum() == 0) natural else {
-                // Shrunk by their share; the rounding remainder goes to the last.
-                val sum = natural.sum().toFloat()
-                val room = space.coerceAtLeast(0)
-                IntArray(natural.size) { i -> (natural[i] * room / sum).toInt() }.also { it[it.lastIndex] += room - it.sum() }
+            val fits = sum <= space || sum == 0f
+            val heights = if (fits) natural else {
+                // Each shrinks by its share of the overflow, as flex does (the scaled shrink factor is the basis).
+                val room = space.coerceAtLeast(0f)
+                FloatArray(natural.size) { natural[it] - (sum - room) * natural[it] / sum }
             }
+            var y = paddingTop + if (fits) (space - sum) / 2f else 0f
+            tops = IntArray(childCount)
+            bottoms = IntArray(childCount)
             for (i in 0 until childCount) {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY))
+                val c = getChildAt(i)
+                tops[i] = Math.round(y)
+                bottoms[i] = Math.round(y + heights[i])
+                (c as? CssLineText)?.setFraction(y - tops[i])
+                c.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(bottoms[i] - tops[i], MeasureSpec.EXACTLY))
+                y += heights[i] + gap
             }
             setMeasuredDimension(w, h)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val total = heights.sum() + gap * (childCount - 1).coerceAtLeast(0)
-            var y = paddingTop + ((b - t - paddingTop - paddingBottom - total) / 2).coerceAtLeast(0)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                c.layout(paddingLeft, y, paddingLeft + c.measuredWidth, y + heights[i])
-                y += heights[i] + gap
+                c.layout(paddingLeft, tops[i], paddingLeft + c.measuredWidth, bottoms[i])
             }
         }
     }
