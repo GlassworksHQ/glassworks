@@ -1,5 +1,5 @@
 // The device parity run's emulator setup (device.mjs's `prepare`): adbd as root, the app heap, the time zone,
-// animations and automatic time off, Android's full-screen notice confirmed, the screen's size and density. Run at the start and again after Android
+// animations and automatic time off, Android's full-screen notice confirmed, its error dialogs hidden, the screen's size and density. Run at the start and again after Android
 // restarts its system.
 //
 // Touches: only what the `adb` and `shell` it's given touch. device.mjs gives it the one emulator ANDROID_SERIAL names
@@ -86,6 +86,12 @@ export async function prepareEmulator(env, state) {
     // "Viewing full screen" notice over the top of the first screens, on both sides (ImmersiveModeConfirmation, which
     // reads this setting and shows nothing once it's `confirmed`). Before the first screen, so no capture shows it.
     'settings put secure immersive_mode_confirmations confirmed',
+    // No ANR or crash dialog over the screens. A slow boot can leave System UI past its BOOT_COMPLETED broadcast's time
+    // (CI shard 2 of run 46908809976: "ANR in com.android.systemui", 68% kernel CPU), and Android then draws "System UI
+    // isn't responding" over the whole display: every capture of the screen it sits on is black with that box on it, and
+    // the 14 cards of that screen (about 100 card widths) read as drawn by neither side. With the dialogs hidden, Android
+    // doesn't draw one (the wm commands below change the configuration, which is when it reads this setting again).
+    'settings put global hide_error_dialogs 1',
     'settings put global window_animation_scale 0', 'settings put global transition_animation_scale 0',
     'settings put global animator_duration_scale 0', 'settings put global auto_time 0', 'settings put global auto_time_zone 0',
     'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',

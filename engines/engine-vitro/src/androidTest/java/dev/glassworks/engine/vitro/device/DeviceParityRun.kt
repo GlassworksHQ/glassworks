@@ -354,8 +354,12 @@ class DeviceParityRun {
             // screen: a surface not composited yet, as CI caught once) while the page holds cards is no capture: taken
             // again for up to 10 s, and said so if it stays blank. One flat fill of HA's own background is a drawn page
             // whose cards draw nothing (a Mushroom card with no entity), on both sides alike.
-            fun blankOf(b: Bitmap) = slotRects.isNotEmpty() && b.getPixel(0, 0).let { it == Color.BLACK || it == Color.WHITE } &&
-                flat(b, 0, 0, b.width, b.height)
+            // "One flat fill" is each card's own area, not the whole screenshot: Android can draw a box of its own over the
+            // display ("System UI isn't responding", run 46908809976's shard 2 for one screen, all 14 of its cards at
+            // every width), and the rest of the capture is still the black of a surface that was never composited.
+            fun blankOf(b: Bitmap) = slotRects.isNotEmpty() && b.getPixel(0, 0).let { c ->
+                (c == Color.BLACK || c == Color.WHITE) && slotRects.all { r -> flat(b, r[0], r[1], r[2], r[3], c) }
+            }
             var blank = blankOf(cap)
             val tb = SystemClock.elapsedRealtime()
             while (blank && SystemClock.elapsedRealtime() - tb < 10_000) {
@@ -589,11 +593,11 @@ class DeviceParityRun {
     }
 
     /** Whether a rect of [b] is one flat fill: every sample within a few levels of the first (a page not drawn yet). */
-    private fun flat(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Boolean {
+    private fun flat(b: Bitmap, x: Int, y: Int, w: Int, h: Int, color: Int? = null): Boolean {
         if (w <= 0 || h <= 0) return true
         val x0 = x.coerceIn(0, b.width - 1); val y0 = y.coerceIn(0, b.height - 1)
         val x1 = (x + w).coerceIn(x0 + 1, b.width); val y1 = (y + h).coerceIn(y0 + 1, b.height)
-        val first = b.getPixel(x0, y0)
+        val first = color ?: b.getPixel(x0, y0)
         for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) {
             val p = b.getPixel(xx, yy)
             if (Math.abs(Color.red(p) - Color.red(first)) + Math.abs(Color.green(p) - Color.green(first)) + Math.abs(Color.blue(p) - Color.blue(first)) > 24) return false

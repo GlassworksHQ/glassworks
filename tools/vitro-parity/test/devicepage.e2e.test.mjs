@@ -88,10 +88,13 @@ test("visible text: a text whose line-height is well under its font's height rea
     // A large clock's digits (`line-height: 0.8`) over the date: the characters' rects are the font's content area, which
     // reaches into the date's line, so the digits' ink in that box held the date's tops (the device run's "08" read 105
     // device px wide against Vitro's 101, the digits alone). Normal and 1.2 lines keep the content area as before.
-    await page.setContent(`<style>body{margin:0;font:64px/0.8 sans-serif}.d{font:24px/1.1 sans-serif}.n{font:16px/1.2 sans-serif}.o{font:16px/1 sans-serif}</style>
-      <masonry-layout><hui-card><div><div id="digits">08</div><div class="d">Thursday</div><div class="n">Normal</div><div class="o">One</div></div></hui-card></masonry-layout>`);
+    await page.setContent(`<style>body{margin:0;font:64px/0.8 sans-serif}.d{font:24px/1.1 sans-serif}.n{font:16px/1.2 sans-serif}.o{font:16px/1 sans-serif}.s{font:16px/0.85 sans-serif}
+      /* A face with Roboto's 1.2 em content area, whatever the host's own font is (the emulator's Gecko: 19.33 px at 16 px). */
+      @font-face{font-family:T;src:local(Arial),local("Liberation Sans"),local("DejaVu Sans");ascent-override:98%;descent-override:22%;line-gap-override:0%}
+      .t{font:16px/1 T,sans-serif}</style>
+      <masonry-layout><hui-card><div><div id="digits">08</div><div class="d">Thursday</div><div class="n">Normal</div><div id="one" class="o">One</div><div class="s">Short</div><div id="tall" class="t">Tall</div></div></hui-card></masonry-layout>`);
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
-    const [digits, , normal, one] = r.texts;
+    const [digits, , normal, one, short, tall] = r.texts;
     assert.ok(Math.abs(digits.box.h - 51.2) < 0.01, `the digits' box is their ${digits.box.h} px tall, the line box is 51.2`);
     const content = await page.evaluate(() => {
       const n = document.getElementById('digits').firstChild;
@@ -103,6 +106,25 @@ test("visible text: a text whose line-height is well under its font's height rea
     assert.ok(Math.abs((digits.box.y + digits.box.h / 2) - (content.top + content.height / 2)) < 0.01, 'about the same center');
     assert.ok(normal.box.h > 16.5, `a 1.2 line keeps its content area (${normal.box.h})`);
     assert.ok(one.box.h > 16.5, `a line-height of 1 at 16 px is within a tenth of the content area and keeps it (${one.box.h})`);
+    // Whatever the font's content area is (Roboto's on the emulator's Gecko is 1.2 em, 19.33 px at 16 px): a line-height of
+    // 1 is not "well under the font's size", so the box is the characters' own rect, never cut to the 16 px line. A card's
+    // "+1", "Accent" and "Away" read 1 to 3 px shorter than the green run's, and Vitro's dump doesn't cut them.
+    const oneRect = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('one').firstChild);
+      return r.getBoundingClientRect().height;
+    });
+    assert.ok(Math.abs(one.box.h - oneRect) < 0.01, `a line-height of 1 keeps the characters' ${oneRect} px (${one.box.h})`);
+    // The same at a content area of 1.2 em, where "a tenth taller than the line" held: still the characters' own rect.
+    const tallRect = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('tall').firstChild);
+      return r.getBoundingClientRect().height;
+    });
+    assert.ok(tallRect > 19, `the test face's content area is ${tallRect} px at 16 px`);
+    assert.ok(Math.abs(tall.box.h - tallRect) < 0.01, `a line-height of 1 over a 1.2 em content area keeps the ${tallRect} px (${tall.box.h})`);
+    // A line shorter than the font's size (0.85 em) is the clock digits' case, and is cut to its line box.
+    assert.ok(Math.abs(short.box.h - 13.6) < 0.01, `a 0.85 line is cut to its 13.6 px line box (${short.box.h})`);
   } finally {
     await browser.close();
   }
