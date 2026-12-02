@@ -25,7 +25,9 @@ check (the one that fails worst) and one band of how far over its threshold it i
 far beyond). Each family is filed once. A family is linked to an issue when one of its cases is in open.json (a host case) or
 device-known.json (a device case) with an `issue`, when an open issue carries the reporter's marker for its key, or when an open "Vitro parity" issue filed by
 hand names one of its cases; it then gets a comment only when the run shows a case that issue doesn't know yet, or a
-case worse than what was recorded for it. Otherwise it's left alone. Only regressions and open bugs are looked at:
+case worse than what was recorded for it. A device case device-known.json links to a hand-filed issue labeled
+parity-keep-open (one that holds cases on purpose, such as the cases where the reference draws wrong) goes to that
+issue ahead of its family's marker, and no longer holds its old family's issue open. Otherwise it's left alone. Only regressions and open bugs are looked at:
 known drift (baseline.json), errors and cases without a reference aren't filed. Cases from a local corpus are never
 filed. A device case an issue recorded before the device run dropped its panel frames (`s1/<case>`) counts as known
 at every width.
@@ -582,12 +584,30 @@ def key_check(key):
     return parts[3] if len(parts) == 5 else ""
 
 
+def holds(issues, n):
+    """Whether issue [n] holds device cases on purpose: an open, hand-filed issue labeled parity-keep-open, such as
+    "Vitro parity: cases where the reference draws wrong". A case device-known.json links to one belongs there, not to
+    the family its card type or transition puts it in."""
+    i = issues.get(n)
+    return i is not None and i.is_open and i.keep_open and not i.filed_by_reporter
+
+
+def held_part(f, open_entries, issues):
+    """The holding issue ([holds]) device-known.json links a device finding to, which keeps it apart from its family, or
+    None."""
+    n = issue_number((open_entries.get(f.key) or {}).get("issue"))
+    return n if f.source == "device" and holds(issues, n) else None
+
+
 def link(fam, open_entries, issues, split):
     """The issue a family belongs to, and how it was found (marker, open.json or mention), or (None, None).
 
-    The reporter's own issue for the family's key comes first; otherwise the issue most of its cases link to in
-    open.json; otherwise the hand-filed parity issue that names most of them. A closed issue (one the reporter filed:
-    the only closed ones [issues] holds) links by its marker or recorded cases alone, after every open one."""
+    A family kept apart for a holding issue ([held_part]) is that issue's. Otherwise the reporter's own issue for the
+    family's key comes first; otherwise the issue most of its cases link to in open.json; otherwise the hand-filed
+    parity issue that names most of them. A closed issue (one the reporter filed: the only closed ones [issues] holds)
+    links by its marker or recorded cases alone, after every open one."""
+    if fam.part is not None and fam.part not in split and holds(issues, fam.part):
+        return fam.part, "open.json"
     for i in sorted(issues.values(), key=lambda i: (not i.is_open, i.number)):
         if fam.key in i.keys and i.number not in split:
             return i.number, "marker"
@@ -944,7 +964,8 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
     """The issues this run shows fixed, and notes on what kept others open: (closes, notes, capped).
 
     A device family's issue (filed by the reporter, every family on it a device one) closes when the run is complete
-    for each frame its recorded cases are on and every one of them draws as a match there. A host issue closes when
+    for each frame its recorded cases are on and every one of them draws as a match there, leaving out the ones
+    device-known.json has since moved to a holding issue ([holds]). A host issue closes when
     open.json pointed at it once (its git history) and no entry, and no drift in baseline.json, does any more. Neither
     closes an issue a family of this run still links to, or open.json points at, or one the reporter wrote on from a
     newer run than this one ([this_run]: a device issue needs it), or one labeled parity-keep-open (KEEP_OPEN). More than
@@ -964,7 +985,9 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
         if pointed is None:
             held["open.json can't be read"] = held.get("open.json can't be read", 0) + 1
             continue
-        cases = i.recorded_cases()
+        # A recorded case device-known.json now links to a holding issue ([holds]) is that issue's, not this one's.
+        cases = [c for c in i.recorded_cases()
+                 if not holds(issues, issue_number((open_entries.get(c) or {}).get("issue")))]
         if not cases or i.number in pointed:
             continue
         # A case recorded at a panel frame the run no longer draws (`s1/<case>`) is that case at every width it ran at.
@@ -1751,8 +1774,6 @@ def main(argv=None):
     open_entries = dict(open_read or {})
     device_known = read_open_json(os.path.join(a.corpus, "device-known.json"))
     open_entries.update(device_entries(device_known, findings))
-    fams = families(findings, a.corpus, lambda f: (lambda n: n if n in split else None)(
-        issue_number((open_entries.get(f.key) or {}).get("issue"))))
     gh = Gh(a.gh, a.repo)
     issues, note = {}, ""
     if not a.no_issues:
@@ -1763,6 +1784,9 @@ def main(argv=None):
                 log(f"report_issues.py: can't read the open issues, so nothing is filed: {e}")
                 return 1
             note = f"\n> The open issues couldn't be read ({str(e)[:160]}), so markers and mentions weren't checked.\n"
+    # A catch-all being split keeps its cases apart, and so does a holding issue (held_part): read the issues first.
+    fams = families(findings, a.corpus, lambda f: (lambda n: n if n in split else held_part(f, open_entries, issues))(
+        issue_number((open_entries.get(f.key) or {}).get("issue"))))
     this_run = run_id_of(a.run_id, a.run_url)
     actions = plan(fams, open_entries, issues, split, a.max_new if not split else max(a.max_new, len(fams)), this_run)
     closing = None

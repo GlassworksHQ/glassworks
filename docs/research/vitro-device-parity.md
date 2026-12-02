@@ -3909,3 +3909,116 @@ After the island clock fix (6335496c3), `w498/x-sections-island-cardmod-light` a
 ### What is unconfirmed
 - The next device run is the check.
 - An animation a card starts again can move for up to 100 ms before it's stilled. The two-screenshot wait covers that.
+
+## Transitions the reference draws wrong (#1401–#1403, #1425, 2026-12-02)
+
+### Question
+
+Three reporter issues hold the device run's transition cases: #1401 (an entity appears, 20 cases), #1402 (it goes
+unavailable, 16) and #1403 (it comes back, 13), all filed from exp/vitro's run 46804049500. Two of their causes were
+already put down to the reference, not Vitro: the thermostat and humidifier dial after `removed-to-added`, and the
+to-do and shopping list checkboxes after an availability change. Which of the 49 card-widths are Vitro's to fix, which
+are the reference drawing wrong, and can the second kind be proven rather than assumed?
+
+### How we got here
+
+- **Most of the issues' cases were already fixed** (verified on exp/vitro's push run 46952727794 at 6af92720d, the
+  newest complete device run, all 12 shards downloaded one artifact at a time and every `report.json` read). Of the
+  1,188 transition card-widths it drew, 1,166 match. Every case the three issues list matches, apart from 22: the
+  logbook (the whole-view rebuild and the inline row's padding clip, batch 5), the button row (the rebuild), the
+  layout card and the alert (the probe's viewport and the alert's line box), the calendar and media control (the "+N"
+  placement and the artwork sampling), the narrow alarm panel (#1336), the light at 150 (its neighbour, the alarm
+  panel), the sensor row (a probe reading) and the lists' 150 px and `removed-to-added` cases (the to-do lane's due
+  line). Each fix is in the sections above; the run is what shows they hold.
+- **What's left is exactly the two suspected causes.** The 22 open card-widths are `t-thermostat-removed-to-added` and
+  `t-humidifier-removed-to-added` at 324, 498 and 672 (ink 93.0–97.6%, SSIM −0.37 to −0.63, region Δ0.71–0.78), and
+  `t-todo-list-*` and `t-shopping-list-*` going unavailable or coming back at every width (ink 58.5–64.2%, region
+  Δ0.19–0.23). The strips show the dial on the web side as wide as the card, cut off below with its −/+ buttons, and
+  the web's checkboxes at the opacity they had before the change, where Vitro's are at the end state's. The rest of
+  the list's ink is its row texts a device pixel apart, which the matching `removed-to-added` cases have too.
+- **Is Vitro's end state the right one?** For the dial, a fresh GeckoView render says so: every static thermostat and
+  humidifier case (`s-thermostat-*`, `s-humidifier-*`, `m-thermostat-climate-heat`, …) matches at 324–672. For the
+  checkboxes there's no static unavailable list in the corpus, so the answer comes from the repro below: Gecko's
+  *first* style of a disabled checkbox is 0.5, as Chromium's is and as Vitro draws.
+
+### The dial: HA's bug, in every engine
+
+**Read** (`hui-thermostat-card.ts` at frontend 20261125.1, lines 29–36 and 137–139; `hui-humidifier-card.ts` 28–35 and
+138–139). The dial's `max-width` comes from a `ResizeController` that observes the card's host, and its callback reads
+`shadowRoot.querySelector(".container")?.clientHeight`. With the entity missing, `render()` returns `hui-warning`,
+with no `.container`, so the value is `undefined`. The device run lays its cards out in a Sections view, where a
+thermostat's host takes 5 grid rows: its web dump has every `t-thermostat-*` host 312 CSS px tall, the same before and
+after the change. A host that keeps its size doesn't fire the observer again, so the value stays `undefined` and the
+control has no `max-width`. In a masonry view the host's height changes with the content and the dial recovers.
+
+**Verified, without HA** (2026-12-02, `tools/vitro-parity/debug/engine-repro.mjs` on `resize-host.html`, a stand-in
+card that renders a warning, then a container with a square dial, its observer on the host or on the container):
+
+| Layout, observer | Entity from the start | Entity appears after load |
+|---|---|---|
+| Sections cell, on the host (20261125.1) | value 272, dial 272 × 272 | **value `undefined`, dial 500 × 500** |
+| Sections cell, on `.container` (the upstream fix) | value 272, dial 272 × 272 | value 272, dial 272 × 272 |
+| Masonry, either | value 500, dial 500 × 500 | value 500, dial 500 × 500 |
+
+Chromium 141 and Gecko 159 (Playwright's headless builds) print the same table. The host harness's committed
+reference for `t-thermostat-removed-to-added`, which headless Chromium captured from HA itself, has the same
+oversized dial; the host harness compares structure only, so it never failed there.
+
+**The fix upstream.** `home-assistant/frontend#56260` (merge commit `c196356d0`, 2026-11-30) observes `.container`
+itself (`target: null`, `${this._resizeController.target()}` on the element, the element through `@query`). Its
+description measures the same numbers in headless Chrome. It's on `dev` and in none of 20261125.1–20261125.4 (read
+through GitHub's contents API, 2026-12-02), so the harness's pin can't carry it yet. These six entries should start
+matching when `frontend_pin.py` moves to the first frontend release cut from `dev` after it, and `--prune-known` can
+drop them then.
+
+### The checkboxes: GeckoView's bug
+
+**Read** (`hui-todo-list-card.ts` at 20261125.1, lines 473, 723 and 753–763; the shopping list card extends it):
+`unavailable` is the entity's state, and a keyed `repeat` binds each item's `<ha-checkbox .disabled=${unavailable ||
+…}>`, so the same checkboxes have `disabled` flipped in place. `ha-checkbox` extends Web Awesome's checkbox, whose
+shadow stylesheet draws the disabled look as `:host [part~=base]:has(input:disabled){opacity:.5}` (the pinned build's
+`frontend_latest/12622.651bcf31b8e247e9.js`).
+
+**Verified** (2026-12-02, `engine-repro.mjs` on `has-disabled.html`, which this note's 2026-12-01 section wrote for
+desktop Firefox): as the input's `disabled` toggles, Chromium 141 reads 1 → 0.5 → 1 → 0.5 in every variant. Gecko 159
+reads 1 → 1 → 1 → 1 for the `:host` selector, whether the attribute or the property changes, and 0.5 throughout when
+the input starts disabled. The light-DOM selector and the same one without `:host` update in both engines. So Gecko
+doesn't invalidate a `:has()` whose subject follows `:host` in a shadow tree, and only its first style is right.
+
+### What changed
+
+- **A new tracking issue, #1425** ("Vitro parity: cases where the reference draws wrong", labeled `parity-keep-open`,
+  open by design): one write-up per cause, with the upstream fix that will resolve the dial. The 22 card-widths'
+  entries in `device-known.json` now name #1425, with the same checks as before (no gate moved).
+- **The reporter follows those links** (`report_issues.py`, `holds`, `held_part`). A device family links to the
+  reporter's own issue by its marker before it reads `device-known.json`, and a transition's marker is the whole
+  direction (`device · native · transition:removed-to-added`). So moving the entries alone would have kept the dial on
+  #1401, and once #1401 was closed by hand the next run would have reopened it. Now a device case that
+  `device-known.json` links to an open, hand-filed `parity-keep-open` issue forms its own part of the family and goes
+  to that issue first; a case moved that way no longer holds its old issue open. On run 46952727794 the dry run puts
+  the three parts on #1425 and finds #1401, #1402 and #1403 closable: every case they recorded matches, or is #1425's.
+  `test_report_issues.py`: a moved case goes to #1425 and its old issue closes; it doesn't reopen a closed one; a
+  link to an issue without the label stays with the family's marker. The first two fail without the change (they
+  read `#1300 (marker)` and a reopen of #1300).
+- **No Vitro change.** No case under the three issues is Vitro's to fix on this run.
+
+### What's left
+
+- The four `w672/t-calendar-*` entries keep `shape` under #1400–#1403. They're the static calendar's difference
+  (`s-calendar-base` and `calendar-month` hold the same check under #1308), SSIM 0.573 against the 0.50 gate in this
+  run, so they stay as known. Once those issues close, the entries name closed issues, as `t-calendar-added-to-removed`
+  already does with #1400; moving them to #1308 is a call for whoever prunes them.
+- Why CI's GeckoView shows the checkbox quirk and this Mac's emulator didn't on 2026-12-02 is still **untested** (see
+  the to-do list section above).
+
+Confidence: the case sorting is **verified** on run 46952727794's reports and strips; the causes are **read** (HA's
+source at 20261125.1, the pinned build's bundle, `home-assistant/frontend#56260`) and **verified** by the two repros in
+Chromium 141 and Gecko 159; the reporter change is **verified** by its unit tests and a dry run against that run.
+
+### How to reproduce
+
+```sh
+(cd tools/vitro-parity && npm ci) && node tools/vitro-parity/debug/engine-repro.mjs   # [--firefox <Playwright's Gecko>]
+python3 -I tools/vitro-parity/report_issues.py <run 46952727794's vitro-parity-N folders> --run-url <its URL>   # dry run
+python3 -m unittest discover -s tools/vitro-parity/test -p 'test_report_issues.py'
+```
