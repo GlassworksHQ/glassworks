@@ -3864,3 +3864,75 @@ The Firefox probe is a scratch script, not kept in the repo: the island page fro
 `"dark": false` needs a one-line local change there), served by a small Node server with a bridge socket, loaded in
 `firefox -headless --remote-debugging-port` with the extension's `holdClock` and `freeze` sources as a BiDi preload
 script. The request order is in every shard's `logcat-*.txt` (`island: [id] GET …`).
+
+## The text families on batch 6: what still holds #1109, #1110, #1121, #1128 and #1173 (2026-12-02)
+
+### Question
+
+Five cross-card text issues stay open: #1109 (slightly bolder or lighter), #1110 (clearly wider or narrower), #1121 (far
+bolder or lighter), #1128 (slightly wider or narrower) and #1173 (far wider or narrower). The reporter closes one only when
+every case it recorded draws as a match in a complete device run, a case it recorded at `s1/<case>` counting at every
+width. Which cases hold each one on batch 6 (PR #1419), and which of them is a text cause no other lane owns?
+
+### How we got here
+
+The plan was to start from the reporter's own verdict rather than from `device-known.json`: the issues' recorded cases (the
+state blocks in their bodies and comments) are what a closing run must see match, and `device-known.json` names only the
+checks still listed. The dry run (`report_issues.py <run dir>`) gives a verdict only for an issue no family of the run links
+to, so a short script read `Issue.recorded_cases()` from the open issues and `device_run()`'s statuses for two runs, both
+downloaded into a fresh folder and read as data:
+
+- exp/vitro's last green push run, [46891349949](https://github.com/GlassworksHQ/glassworks/actions/runs/46891349949)
+  (`9c2a30787`);
+- batch 6's own full run, [46917921912](https://github.com/GlassworksHQ/glassworks/actions/runs/46917921912) (`1e915199b`,
+  every shard, four of them red on regressions the next batch-6 commits answer).
+
+| Issue | Not a match on exp/vitro (46891349949) | Not a match on batch 6 (46917921912) |
+|---|---|---|
+| #1109 | 27 Bubble cases unsettled at w150, `w672/sensor-graph-quiet` (ink) | none |
+| #1110 | `s-alarm-panel-name-reading-lamp`, `t-alarm-panel-available-to-unavailable` (w150), `w150/t-grid-available-to-unavailable` (borderline) | none |
+| #1121 | the two above, `alarm-panel-armed-away` and its `m-` twin (cut), `heading-badges-options` at w324, and four below | `w150/entities-timestamp`, `locale-de-entities`, `m-entities-alarm`, `x-layout-card-tile-plain-dark` |
+| #1128 | `entities` at every width (shape), `w150/heading-badges` and `w498/t-mushroom-alarm-control-panel-removed-to-added` (unsettled), `w150/weather-current` | `entities` at every width (shape SSIM 0.43 to 0.44) |
+| #1173 | `w150/markdown-table`, `heading-badges-options` at w150 and w324 | `w150/markdown-table` |
+
+Batch 6's lanes (the alarm panel, the frozen clocks, the unsettled cards, the near-closed and text-width passes) closed
+everything in #1109 and #1110 and most of the rest. Seven cases are left, and only one of them is a text cause outside
+another lane's cards:
+
+| Case | What the dumps and crops show | Cause | Whose |
+|---|---|---|---|
+| `w150/markdown-table` | Both screenshots cut the row at "21." and "3." at the card's edge (crops identical, ink 0.0%). The web dump reads "21." and "3."; Vitro's reads "21.4°", "3.4°" and a "47%" laid out at 1,611 device px, past the card's right edge at 1,575 | Vitro's dump. `MarkdownCardView.syncSideClip` cuts a table that spills sideways with `clipBounds` (HA's `ha-card { overflow-y: auto }`, which makes `overflow-x` auto), which `getGlobalVisibleRect` honors. `SlotClip` replaced that walk on 2026-12-02 (`b0a055430`, so a text past the window's edge reads whole) and copied `getChildVisibleRect` without its `mClipBounds` step | fixed here |
+| `w150/entities-timestamp`, `locale-de-entities`, `m-entities-alarm` (#1121) | Boxes and cuts agree; the state that wraps to two lines ("3 days", "Armed away", "Nicht verfügbar") is 39.7 CSS px tall on the web and 33.3 in Vitro. The crops show HA's second line about 22 px under the first and Vitro's about 16 | `EntityRowView` sets a wrapped state's lines closer than HA's line height | the entities lane (#1305) |
+| `entities`, every width (#1128) | shape only | not a text cause | the entities lane |
+| `w150/x-layout-card-tile-plain-dark` (#1121) | "Patio Heater" and "On" at the same place on both sides (619.6 CSS px, 930 device px); in HA the next section's transparent island draws "Front Door / Locked" over the spilled tile, in Vitro the tile covers it | paint order of a spill over an island | the islands lane (`edu/vitro-last-1343-1405`: "a replayed card leaves its fill off so an island's own text shows over a spill") |
+
+### The fix
+
+`SlotClip.visibleRect` now intersects each group's `clipBounds`, the card's own included, after its bounds and padding, as
+`ViewGroup.getChildVisibleRect` does. Only `MarkdownCardView` sets `clipBounds` in the engine, so no other card's reading
+changes. With it, the dump keeps a character whose middle is inside the card's 225 device px: "2", "1" and "." of "21.4°"
+(the "." ends at 1,578, its middle at 1,575), "3." of "3.4°", and no "47%", which is what the web reads.
+
+### What it rules out and what's left
+
+- **Read**, not run on a device: no emulator ran for this pass. The host tests use the real `MarkdownCardView` and the
+  framework's own `getChildVisibleRect` under Robolectric, and the same `SlotClip` runs in the device dump.
+- The ligature, kerning and line-box causes in the sections above don't turn up in the seven cases.
+- `device-known.json` keeps every entry: only an emulator run's `--prune-known` may drop one. Batch 6's run matched the
+  #1109 and #1110 checks it still lists (`t-picture-elements-*`, `layout-card-horizontal`, `-vertical`, `m-glance-switch`,
+  `locale-fr-clock`), so they are the next prune's.
+- When the entities lane and the islands lane land, #1109 and #1110 can close on batch 6's next full run, #1173 with this
+  fix, and #1121 and #1128 with those two lanes.
+
+### Tests
+
+- `SlotClipTest`: a card's own `clipBounds` cut what it draws, `clipBounds` below the card cut and can hide a text, and
+  AOSP's `getChildVisibleRect` (the framework's code under Robolectric) cuts at `clipBounds` as the walk does. All three
+  fail without the fix (the walk reads 0 to 200 px for 0 to 100).
+- `MarkdownEngineTest.theDeviceRunReadsTheTableAsTheCardsSideClipCutsIt`: the corpus's own `markdown-table` card (its
+  card_mod, `text_only`, its templates as the fake renders them) at 150 px in a section that lets cards spill: every cell
+  is read up to the card's edge and no further. Without the fix "47%" reads to 181 px of a 150 px card.
+
+```sh
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*SlotClipTest' --tests '*MarkdownEngineTest'   # 51 pass (2026-12-02)
+```

@@ -404,6 +404,47 @@ class MarkdownEngineTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun theDeviceRunReadsTheTableAsTheCardsSideClipCutsIt() {
+        // w150/markdown-table on PR #1419's device run (46917921912): both screenshots cut the row at "21." and "3.", and
+        // Vitro's dump read "21.4°", "3.4°" and "47%" past the card's edge, its walk (SlotClip) having no clipBounds step.
+        // The corpus's card is text_only (no surface, its own clips off) in a section that lets cards spill, so its
+        // clipBounds are the only clip there is. Its templates as the fake HA renders them.
+        val dp = activity.resources.displayMetrics.density
+        val case = JSONObject(java.io.File("src/test/parity/corpus/markdown-table.json").readText())
+        val config = (case.optJSONObject("card") ?: case)
+        val content = config.getString("content")
+            .replace(Regex("""\{\{[^}]*living_room_temperature[^}]*\}\}"""), "21.4")
+            .replace(Regex("""\{\{[^}]*living_room_humidity[^}]*\}\}"""), "47")
+            .replace(Regex("""\{\{[^}]*fridge_temperature[^}]*\}\}"""), "3.4")
+            .replace(Regex("""\{\{[^}]*fridge_power[^}]*\}\}"""), "49")
+        assertFalse(content, content.contains("{{"))
+        val card = MarkdownCardView(context(), card(JSONObject(config.toString()).put("content", content).toString()))
+        val section = android.widget.FrameLayout(activity).apply { clipChildren = false }
+        section.addView(card, android.widget.FrameLayout.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        measure(section, (150 * dp).toInt())
+        assertNotNull("the table spills, so the card clips its sides", card.clipBounds)
+        // In card px (a detached tree has no screen: SlotClip puts the card at 0, as this does).
+        fun leftInCard(v: View): Int {
+            var x = 0
+            var c: View = v
+            while (c !== card) { x += c.left - (c.parent as View).scrollX; c = c.parent as View }
+            return x
+        }
+        val texts = card.all().filterIsInstance<TextView>().filter { it.text.isNotBlank() }
+        val past = texts.filter { leftInCard(it) + it.width > card.width }
+        assertTrue("some cell runs past the card: ${texts.map { "${it.text}@${leftInCard(it)}+${it.width}" }}", past.isNotEmpty())
+        for (t in texts) {
+            val r = dev.glassworks.engine.vitro.device.SlotClip.visibleRect(t, card)
+            if (leftInCard(t) >= card.width) {
+                assertNull("\"${t.text}\" lies wholly past the card, so the dump doesn't read it", r)
+            } else {
+                assertTrue("\"${t.text}\" is read up to the card's edge (${r?.right} <= ${card.width})", r != null && r.right <= card.width)
+            }
+        }
+    }
+
+    @Test
     fun haIconsOwnLogosStandInForMdis() {
         // ha-icon.ts's CUSTOM_ICONS: HA's logo for mdi:home-assistant, and four names MDI doesn't have.
         val ha = dev.glassworks.engine.vitro.ui.MdiIcons.pathDataFor("mdi:home-assistant")
