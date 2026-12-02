@@ -523,8 +523,11 @@ class Issue:
         self.keep_open = KEEP_OPEN in self.labels
         self.state_reason = (state_reason or "").upper()
         # Filed by the reporter: a bot (the job's token or the reports app) wrote it, and its body opens with the
-        # marker. A hand-filed issue the reporter commented on carries the marker in a comment only.
-        self.filed_by_reporter = bool(bot) and bool(re.match(r"\s*<!--\s*" + MARKER + r":", body or ""))
+        # marker. A hand-filed issue the reporter commented on carries the marker in a comment only. One whose body
+        # opens with the marker but that a person's account filed (the reporter run by hand with --apply) is the
+        # reporter's text, never closed by it: plan_closes says so (by_hand).
+        self.reporter_body = bool(re.match(r"\s*<!--\s*" + MARKER + r":", body or ""))
+        self.filed_by_reporter = bool(bot) and self.reporter_body
         self.comments = list(comments)
         texts = [body] + [c.get("body", "") for c in self.comments]
         self.keys = {m for t in texts for m in MARKER_RE.findall(t)}
@@ -940,6 +943,23 @@ def blocked_notes(blocked):
     return out
 
 
+def by_hand_notes(by_hand):
+    """One note per device issue whose body is the reporter's but that a person's account filed: the reporter never
+    closes it, so the note says whether its recorded cases all match in this complete run (it can be closed by hand)
+    or which don't. [by_hand]: issue -> [(case key, status)]."""
+    out = []
+    for n in sorted(by_hand):
+        cases = by_hand[n]
+        why = f"#{n} isn't closed by the reporter: a person's account filed it, and the reporter closes only what it filed itself"
+        if all(st == "match" for _, st in cases):
+            shown = ", ".join(f"`{c}`" for c, _ in cases[:3]) + (f" and {len(cases) - 3} more" if len(cases) > 3 else "")
+            out.append(f"{why}. Every case it records matches ({shown}): close it by hand.")
+        else:
+            held = blocked_notes({n: [(c, st) for c, st in cases if st != "match"]})[0].split(": ", 1)[1]
+            out.append(f"{why}. It would stay open anyway: {held}")
+    return out
+
+
 def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_close=30, this_run=None):
     """The issues this run shows fixed, and notes on what kept others open: (closes, notes, capped).
 
@@ -956,9 +976,18 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
         touched.update(n for _, n in a.worse if n is not None)
         touched.update(a.elsewhere)
     pointed = None if open_entries is None else {issue_number(e.get("issue")) for e in open_entries.values()} - {None}
-    closes, notes, held, kept, blocked = [], [], {}, [], {}
-    device_issue = lambda i: i.filed_by_reporter and i.keys and all(k.startswith("device · ") for k in i.keys)
+    closes, notes, held, kept, blocked, by_hand = [], [], {}, [], {}, {}
+    device_keys = lambda i: i.keys and all(k.startswith("device · ") for k in i.keys)
+    device_issue = lambda i: i.filed_by_reporter and device_keys(i)
     for i in sorted(issues.values(), key=lambda i: i.number):
+        # The reporter's text under a person's account: never closed here (test_others_issues_are_never_closed), but
+        # said, with what its cases show, so it doesn't read as an issue nobody checked (#1412, #1413).
+        if i.is_open and i.number not in touched and i.reporter_body and not i.filed_by_reporter and device_keys(i):
+            cases = [k for c in i.recorded_cases() for k in run.keys_of(c)]
+            frames = sorted({run_of(c.split("/", 1)[0]) for c in cases})
+            if cases and not any(run.complete.get(f, NO_DEVICE_RUN) for f in frames):
+                by_hand[i.number] = [(c, run.status.get(c, "not in the run")) for c in cases]
+            continue
         if not (i.is_open and device_issue(i)) or i.number in touched:
             continue
         if pointed is None:
@@ -1012,6 +1041,7 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
                     continue
                 closes.append(Close(n, "host"))
     notes += blocked_notes(blocked)
+    notes += by_hand_notes(by_hand)
     if kept:
         notes.append(f"{len(kept)} issue(s) left open: labeled {KEEP_OPEN}: " + ", ".join(f"#{n}" for n in sorted(kept)) + ".")
     capped = len(closes) > max_close

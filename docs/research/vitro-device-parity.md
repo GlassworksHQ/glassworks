@@ -5364,3 +5364,157 @@ The Firefox probe served that page at `/page`, `/__vitro/font/inter.ttf` from co
 bridge sending `conn`, a `snapshot`, then a `spill` with a generated PNG. It measured the name's box with
 `getBoundingClientRect` after `document.fonts.ready`, ran once without the `@font-face` line, and took
 `browsingContext.captureScreenshot`.
+
+## An island's card past its edge, and two issues nothing closes (#1296, #1412, #1413, 2026-12-02)
+
+### Question
+
+Three issues were open with no failing case of their own to point at. #1296 (`w150/clock-weather-card`): HA draws the
+card's forecast column past the card's right edge, and Vitro cut it at the island's edge (the section "What this lane
+leaves" above). #1412 (`w150/x-sections-tile-plain-glass`) and #1413 (`view/d-masonry-home`) had no failing finding on
+`exp/vitro`'s last green run (46891349949, head `9c2a30787`). What clips #1296's column, and what keeps the other two
+open?
+
+### How we got here
+
+#### #1296: three things clipped the column, in layers
+
+HA's side is in the device run's own web dump (`b001/web.json`, shard 1 of 46891349949, read 2026-12-02). The card
+sits at x 552 CSS px and is 150 wide, so it ends at 702. Its forecast's last column ("15°C", "13°C", "11°C", "14°C",
+"15°C") runs from 688.35 to 718.72, which is 16.7 CSS px past the card and into the 24 px gap before the next section
+at 726. HA's `ha-card` has no `overflow: hidden`, and nothing in clock-weather-card clips it. Zoomed 4× on PR #1419's
+run (46932897871, head `6335496c3`, slot 37 of `b001`), HA shows "13°C" whole across the card's border, and Vitro
+shows "13" cut at it.
+
+The three candidates were the island view's bounds, the browser, and the page's `overflow`. **Read**: all three clip,
+one inside the other, so lifting any one of them alone shows nothing.
+
+| What | Where | What it does |
+|---|---|---|
+| The page | `buildIslandHtml`: `html, body { …; overflow: hidden }`, `#mount { width: 100% }` | The card is the viewport's width, and a page paints nothing outside its viewport. `overflow: hidden` on `body` also makes it a box that clips at the viewport's width |
+| The browser | `addView(page.view, LayoutParams(MATCH_PARENT, h))` | The GeckoView, and its SurfaceView's surface, is exactly the island's size: the viewport is the card |
+| The island view | `CardSurface` (a `FrameLayout`) | `clipChildren` is true, and its padding box clips whatever `clipChildren` says |
+
+Above the island nothing clips. A Sections view's cards sit in nested `HaGridLayout`s (`clipChildren = false`), which
+the native cards that spill past their edges already rely on (`CardSurface.spillContent`).
+
+So the island needs a bigger surface, and only when its card runs past it, since an island must not grow a bigger
+texture than it needs. The options weighed:
+
+| Option | Verdict |
+|---|---|
+| A fixed margin round every island's page | Every island's surface grows, for the few cards that run past their edges. Rejected for the cost |
+| The page's whole document overflow (`document.documentElement.scrollWidth`) | Measures nothing: `body` clips at the viewport, so it reads the viewport's width (150 in the Firefox probe below) |
+| The card's own overflow, `#mount.scrollWidth − clientWidth`, with the view widened by just that | Done. An element's `scrollWidth` is its scrollable overflow, through its shadow roots, short of anything that clips on the way. That is exactly the part of HA's card that shows past it |
+
+**Verified** in desktop Gecko (Firefox 161 headless, 2026-12-02) on a synthetic page shaped like the island's:
+`html, body { overflow: hidden }`, `#mount` at `width: 100%`, a custom element whose shadow root holds a bordered card
+and a five-column grid 53 px wider than the card, a 400 px child inside an `overflow: hidden` box, and a 900 px
+`position: fixed` box. In a 150 px window:
+
+| Read | Value |
+|---|---|
+| `#mount.clientWidth`, `scrollWidth` | 150, 203: the grid's 53 px past the card, and neither the clipped child nor the fixed box |
+| `document.documentElement.scrollWidth` | 150 |
+| With `#mount` at `calc(100% - 17px)` | 133, 203: the content stays where it is, so the measure stays the card's own |
+
+The width the card is laid out at must not follow the wider view, or it would lay out wider and measure again. Three
+orderings were weighed: the page shrinking its card before the view widens (one frame of a card 17 px too narrow),
+the panel sending the card's width (a message behind every relayout of every island), and the one done. The page pins
+`#mount` at its current width in px as it reports a new overflow, and the panel answers with how far the view reaches.
+The page then sets `#mount` to `calc(100% − end)`, which follows the island's width with no further message. The view
+widens through a negative end margin on a `MATCH_PARENT` child, so it follows the island's width too.
+
+#### #1412 and #1413: the reporter never looks at them
+
+`report_issues.py`'s dry run on 46891349949's artifacts, with that run's corpus (`git archive 9c2a30787
+engines/engine-vitro/src/test/parity`), listed 26 tracked families and "Nothing to close". It had notes for #1109,
+#1161, #1296 and others, and **no line at all** for #1412 or #1413. On that run (**verified**, `report.json` of shards
+10 and 5):
+
+| Case | Status | Ink | SSIM |
+|---|---|---:|---:|
+| `w150/x-sections-tile-plain-glass` (324, 498, 672) | match | 1.6% (0.0%) | 0.76 (0.88) |
+| `view/d-masonry-home` | match | 13.2% | 0.60 |
+
+`plan_closes` skips any issue that isn't `filed_by_reporter`, and that needs `author.is_bot`. Both issues carry the
+reporter's marker, state and sign-off, but `gh issue list` gives a person's account as their author (`is_bot: false`):
+the reporter was run by hand with `--apply`, from a person's token. They are the only two issues shaped like the
+reporter's that a person's account filed. The rule is deliberate: `test_others_issues_are_never_closed` checks that an
+issue a person wrote with the reporter's body is never closed, so it stays. The fix is that the dry run now says so,
+instead of leaving them out.
+
+#1413 also has a `device-known.json` entry, `view/d-masonry-home: {ink, shape}`. It doesn't hold the issue open:
+`device_entries` links only failing cases, and
+`test_an_issue_closes_on_matching_cases_whether_or_not_device_known_still_lists_them` checks that. On the green run
+neither check was stale. Ink 13.2% and SSIM 0.60 pass their gates (15%, 0.50), but not by the clear margin a stale
+check needs (11.5%, 0.65). On PR #1419's run (46932897871, head `6335496c3`, an ancestor of this branch), the masonry
+view measured ink 1.3% and SSIM 0.60, and its report lists `stale: ["ink"]`. Cropped per card from `b005`, the
+thermostat's title and "19.5 °C" rows now sit where HA's do (they were a row lower), which is batch 6's thermostat
+work, not noise. So `ink` goes, as `device.sh --prune-known` would drop it from that report, and `shape` stays.
+
+What's left in the masonry view is a device px or two per card (the weather forecast's rows, the glance icons; every
+card's slot is within 1 px of HA's). The original finding, SSIM 0.19 from cards dealt into other columns (#1046's
+family), is gone.
+
+### The fixes
+
+| Fix | Where | What it does |
+|---|---|---|
+| The page reports its card's overflow | `WebIslandCardView.ISLAND_OVERFLOW_JS` (`vitroOverflowEnd`, `vitroPinMount`, `vitroOverflowGiven`); `reportSize` in the page's script | Each size report carries `overflowEnd`: `#mount.scrollWidth − clientWidth`, rounded up, left to right only. When it changes, the page pins `#mount` at its width and says so (`overflowPinned`). A new state reports again, since a longer temperature can run further without resizing `#mount` |
+| The island's view reaches that far | `WebIslandCardView.applyOverflow`, `pageParams`, `roomPastEnd`; the `resize` handler; `layoutWatch` | `overflowEnd` × density, no further than the dashboard's right edge, as a negative end margin on the page's view. While it's above 0, the island stops clipping (`spillContent`, as a native card that spills). At 0 the view is the island's size and it clips again. A new height keeps the reach |
+| The page hears it | `overflowMessage`; the page's `overflow` message | `calc(100% − end)` on `#mount`. Answered on every change and every pinned report. A page that connects to an island that ran past gets it before anything else |
+| A new build keeps it | `Island.overflowEndCss` | A theme change's new build of the card adopts the page with its reach, since the page reports only changes |
+| The dry run says why #1412 and #1413 stay open | `report_issues.py`: `Issue.reporter_body`, `by_hand_notes`, `plan_closes` | "#1412 isn't closed by the reporter: a person's account filed it, … Every case it records matches (…): close it by hand." Nothing closes that didn't before |
+| A stale check pruned | `device-known.json`: `view/d-masonry-home` keeps `shape` (#1413) and drops `ink` | Run 46932897871 reports it stale |
+
+On 46891349949's artifacts, the dry run now ends with:
+
+```
+> #1412 isn't closed by the reporter: a person's account filed it, and the reporter closes only what it filed itself. Every case it records matches (`w150/x-sections-tile-plain-glass`): close it by hand.
+> #1413 isn't closed by the reporter: a person's account filed it, and the reporter closes only what it filed itself. Every case it records matches (`view/d-masonry-home`): close it by hand.
+```
+
+### Tests
+
+Run in WSL Ubuntu 24.04 (`./gradlew :engine-vitro:testDebugUnitTest --tests … --max-workers=2`; the reporter's with
+`python3 -m unittest`), first on the base `6e175ffb9` with only the test files (**verified**), then with the fix:
+
+| Test | Checks | Base | With the fix |
+|---|---|---|---|
+| `island-hass.test.mjs` (3 new, run by `IslandHassContractTest`) | a card 16.4 px past its end reports 17 and pins `#mount` at `150px`; the panel's 17 sets `calc(100% - 17px)`; a new state with the same overflow reports nothing; back to 0, it pins again, and the panel's 0 clears it; a card that fits never reports or pins; a right-to-left page reports none | 3 fail | 43 of 43 pass |
+| `IslandOverflowTest` (7) | the message's CSS px; a 150 px island whose page reports 16.4 widens its view to 167 from its start, stops clipping, holds no layer and tells the page 17; a new height keeps it; 0 brings back 150 and the clip; a card that fits keeps the island's size; 10 px from the window's edge it reaches 10, then 17 once moved, then 0 against the edge, answered anyway; a pinned report is always answered; a page that connects hears the reach first; the next build keeps it | doesn't compile (`overflowMessage`, `overflowEndPx`) | pass |
+| `VitroEngineTest` (2 updated) | the page's resize report carries `overflowEnd` and compares it | 2 fail | 83 pass |
+| `test_report_issues.py` (1 new) | the reporter's text a person filed isn't closed; a note for all-matching cases, and one for an unsettled case; nothing from an incomplete run | fails | 79 pass |
+
+### What a device would confirm
+
+- That `w150/clock-weather-card`'s forecast column shows past the island's right edge as far as HA's (17 CSS px, into
+  the gap), on GeckoView for Android with a SurfaceView. The read is that the view's surface follows its size, and that
+  the hole its window leaves follows its parent's clip, which the island no longer applies. That hasn't run on a device.
+- That nothing flashes as an island widens. The page pins its card first, so the order of the view's resize and the
+  page's answer shouldn't matter, but the device run captures two equal screenshots and would show a card laid out wide.
+- **#1296 may still stay open.** Its worst square on both runs is at the card's left edge, not the right. The "AM" of
+  `clock-date`'s big clock (the native card in the section to the left) runs into the gap, and Vitro draws it about 16
+  CSS px lower than HA does (its box 71.7 device px below the card's top in HA's dump, 90 in Vitro's; the glyph 24 px
+  lower, zoomed 6×). That belongs to the native clock (#1347's family; `w150/clock-date` is unsettled on 46932897871),
+  and this branch doesn't touch it.
+- That an island near the dashboard's right edge draws nothing past it, and that an island whose overflow changes often
+  (a state a second) costs nothing visible. Each change resizes the view, which a forecast's temperatures rarely do.
+
+Left out: a right-to-left page's overflow (it runs past the start, where the view would have to move left, and its
+backdrop and spill with it), overflow below the card (the island's height is the card's), and a card sized in `vw`
+units, which the wider viewport would widen. None is in the corpus.
+
+### How to reproduce
+
+```sh
+gh run download 46891349949 -p 'vitro-parity-*' -D <new empty dir>
+git archive 9c2a30787 engines/engine-vitro/src/test/parity | tar -x -C <corpus dir>
+python3 tools/vitro-parity/report_issues.py <dir> --corpus <corpus dir>/engines/engine-vitro/src/test/parity   # dry run
+gh issue list --search '"Vitro parity" in:title' --state all --json number,author --jq '.[] | select(.author.is_bot|not)'
+# HA's forecast column: in shard 1's b001/web.json, the slot of section 37 and every text whose slot is 37
+```
+
+The Firefox probe was a static page opened with `firefox -headless --window-size=150,400 --screenshot`, with its
+numbers written into the page and no server.

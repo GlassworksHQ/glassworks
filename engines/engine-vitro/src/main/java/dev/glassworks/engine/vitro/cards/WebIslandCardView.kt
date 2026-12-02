@@ -111,6 +111,11 @@ class WebIslandCardView(
          * when it changes, so the next card starts from it ([CssMinContent]).
          */
         internal val minContentCss: Float = 0f,
+        /**
+         * How far the card's content ran past its end in the page, CSS px, as the page last reported it (0: none): the
+         * page reports it again only when it changes, so the next card reaches as far ([overflowEndCss]).
+         */
+        internal val overflowEndCss: Float = 0f,
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -186,6 +191,22 @@ class WebIslandCardView(
 
     /** The card's min-content width in its page, in CSS px (0 until the page reports it). Main thread. */
     private var minContentCss = 0f
+
+    /**
+     * How far the card's content runs past the card's end in its page, CSS px, as the page last reported it (0: none).
+     * HA's `ha-card` has no `overflow: hidden`, so content wider than the card shows past its edge on HA's page:
+     * clock-weather-card's forecast column at 150 px ends 17 CSS px past the card (#1296). A page can't paint outside
+     * its viewport, so the island's page view reaches that far past the island ([applyOverflow]). Main thread.
+     */
+    private var overflowEndCss = 0f
+
+    /**
+     * How far the page's view reaches past the island's end now, device px: [overflowEndCss], no further than the
+     * dashboard's edge, which HA's page shows nothing past either. 0: the view is the island's size, as before #1296.
+     * Read by the bridge's thread ([onConnected][VitroIslandServer.SlotHandler.onConnected]).
+     */
+    @Volatile internal var overflowEndPx = 0
+        private set
 
     override fun minContentWidthPx(): Int =
         if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
@@ -281,7 +302,11 @@ class WebIslandCardView(
     internal val spill = IslandSpill(this)
 
     /** A layout pass ran: the cards that spill onto the island are measured again before the next frame ([IslandSpill]). */
-    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener { spill.onLayout() }
+    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        spill.onLayout()
+        // Where the dashboard's edge is from the island now: how far its page's view may reach past it (#1296).
+        if (overflowEndCss > 0f) applyOverflow()
+    }
 
     // An inline island sits in Vitro's vertical scroller: a vertical drag belongs to the scroller, while taps and
     // horizontal drags (sliders, carousels, charts) stay inside the island.
@@ -310,6 +335,10 @@ class WebIslandCardView(
                     // handed over was drawn in that build's.
                     documentRan = true
                     synchronized(seedLock) {
+                        // How far the page's view reaches past the card, before the card is made: a page that loads
+                        // again in a view still wider than the island keeps its card at the island's width. Only for an
+                        // island whose card ran past it: any other page's card is the viewport's width already.
+                        if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
                         send(themeMessage())
                         send(authMessage(currentToken(), currentUser()))
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
@@ -378,6 +407,9 @@ class WebIslandCardView(
                     pageActive = kept.active
                     // What the page measured for the card before this one: it reports again only on a change.
                     minContentCss = kept.minContentCss
+                    // Its overflow too: the page keeps its card the view's width less it ([applyOverflow]).
+                    overflowEndCss = kept.overflowEndCss
+                    applyOverflow()
                     // The page asked for these once, from the card before this one.
                     if (kept.walksAllStates) {
                         walksAllStates = true
@@ -612,6 +644,10 @@ class WebIslandCardView(
                 val pxH = islandHeightPx(msg.optDouble("height", 160.0).takeIf { it.isFinite() } ?: 160.0)
                 // The card's min-content width, when a container asked for it ([wantMinContent]).
                 val minW = msg.optDouble("minWidth", Double.NaN).takeIf { it.isFinite() && it >= 0 }?.toFloat()
+                // How far the card's content runs past its end (#1296); a page that doesn't say has none.
+                val end = msg.optDouble("overflowEnd", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
+                // The page holds its card at the width it has until it hears how far its view reaches ([overflowMessage]).
+                val pinned = msg.optBoolean("overflowPinned", false)
                 ctx.main.post {
                     if (minW != null && minW != minContentCss) {
                         minContentCss = minW
@@ -619,7 +655,14 @@ class WebIslandCardView(
                     }
                     val v = islandPage?.view ?: return@post
                     if (v.layoutParams?.height != pxH) {
-                        v.layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, pxH)
+                        // The new height only: the view keeps reaching past the card as far as it did.
+                        v.layoutParams = pageParams(pxH, overflowEndPx)
+                    }
+                    if (end != overflowEndCss || pinned) {
+                        overflowEndCss = end
+                        // Answered even when the view stays as it is (the dashboard's edge, or a page that loaded again
+                        // and measured what this card already had): the page lets its card follow the view again.
+                        applyOverflow(answer = true)
                     }
                 }
             }
@@ -755,7 +798,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss,
+            islandUrl, documentRan, minContentCss, overflowEndCss,
         )
     }
 
@@ -1084,6 +1127,51 @@ class WebIslandCardView(
     }
 
     /**
+     * The page view's layout in the island: [heightPx] tall, the island's width and [endPx] more past its end. A
+     * negative end margin, so the view follows the island's width as it lays out, with nothing to tell the page.
+     */
+    private fun pageParams(heightPx: Int, endPx: Int) = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, heightPx).apply {
+        if (endPx > 0) rightMargin = -endPx
+    }
+
+    /**
+     * How far past the island's end the dashboard reaches, device px: as far as the page's view may go
+     * ([overflowEndPx]), since HA's page shows nothing past the screen. 0 before the island is laid out in a window.
+     */
+    private fun roomPastEnd(): Int {
+        if (!isAttachedToWindow || width <= 0) return 0
+        val root = generateSequence(parent) { it.parent }.firstOrNull { it is dev.glassworks.engine.vitro.ui.VitroView } as? android.view.View
+            ?: rootView ?: return 0
+        val mine = IntArray(2)
+        val its = IntArray(2)
+        getLocationInWindow(mine)
+        root.getLocationInWindow(its)
+        return (its[0] + root.width - (mine[0] + width)).coerceAtLeast(0)
+    }
+
+    /**
+     * Lets the page's view reach [overflowEndCss] past the island's end, no further than the dashboard's edge
+     * ([roomPastEnd]), and no further at all when it has none: the view, and its browser's surface, is only as big as
+     * what the page shows (#1296). While it reaches past, the island doesn't clip its children and holds no hardware
+     * layer ([spillContent]), as a native card whose content spills. The page hears of a change ([overflowMessage]), and
+     * of an unchanged one when [answer]. Main thread: as the page reports, and on every layout (the island moved).
+     */
+    private fun applyOverflow(answer: Boolean = false) {
+        if (fillViewport) return
+        val v = islandPage?.view ?: return
+        val want = if (overflowEndCss > 0f) minOf(kotlin.math.ceil(overflowEndCss * ctx.dp - 0.01f).toInt(), roomPastEnd()) else 0
+        if (want != overflowEndPx) {
+            overflowEndPx = want
+            v.layoutParams = pageParams(v.layoutParams?.height ?: LayoutParams.MATCH_PARENT, want)
+            if (want > 0) spillContent(v) else unspillContent(v)
+        } else if (!answer) {
+            return
+        }
+        val msg = overflowMessage(want, ctx.dp)
+        synchronized(seedLock) { senders.forEach { it(msg) } }
+    }
+
+    /**
      * Tells the page where the island sits on the view's background, when the page paints that background itself (it
      * isn't one color): its offset from the view's top left corner and the view's size, in CSS px. Only when it moved,
      * unless [force]. Main thread.
@@ -1251,6 +1339,49 @@ class WebIslandCardView(
          * hui-grid-section's `--row-size` and `--column-size` on it (null: unset).
          */
         internal fun minContentMessage(): JSONObject = JSONObject().put("type", "minContent")
+
+        /**
+         * The most a page's card may run past its end that the island shows, CSS px: a bound on a page's word, a
+         * screen's width. The dashboard's edge ([roomPastEnd]) bounds it on a panel long before.
+         */
+        internal const val MAX_OVERFLOW_CSS = 2048.0
+
+        /**
+         * The bridge message that tells the page how far its view reaches past the card's end ([endPx] device px, as CSS
+         * px): the page keeps its card the viewport's width less it ([ISLAND_OVERFLOW_JS]).
+         */
+        internal fun overflowMessage(endPx: Int, dp: Float): JSONObject =
+            JSONObject().put("type", "overflow").put("end", if (endPx > 0) Math.round(endPx / dp * 100.0) / 100.0 else 0.0)
+
+        /**
+         * How the page lets its card's content show past the card's end (#1296). HA's `ha-card` doesn't clip, so on HA's
+         * page a forecast column wider than a 150 px card shows past it; an island's page is a viewport the card's size,
+         * and a page paints nothing outside its viewport.
+         *
+         * - `vitroOverflowEnd(mount, direction)`: how far the content runs past `#mount`'s end, CSS px rounded up. An
+         *   element's `scrollWidth` is its scrollable overflow, through its shadow roots, short of whatever clips on the
+         *   way (a box whose `overflow` isn't visible), as the parts of HA's card that show past it. Left to right only:
+         *   a page laid out right to left reports none (its overflow is on the left, past where the view starts).
+         * - `vitroPinMount(mount)`: before the page reports a new overflow, its card keeps the width it has, whichever
+         *   comes first of the panel's answer and the view's new size.
+         * - `vitroOverflowGiven(mount, end)`: the panel's answer, the view reaching `end` CSS px past the card: the card
+         *   is the viewport's width less it, and follows it from then on.
+         */
+        internal const val ISLAND_OVERFLOW_JS = """
+function vitroOverflowEnd(mount, direction) {
+  if (!mount || direction === 'rtl') return 0;
+  const over = (Number(mount.scrollWidth) || 0) - (Number(mount.clientWidth) || 0);
+  return over > 0 ? Math.ceil(over) : 0;
+}
+function vitroPinMount(mount) {
+  const w = mount.getBoundingClientRect().width || 0;
+  if (w > 0) mount.style.width = w + 'px';
+}
+function vitroOverflowGiven(mount, end) {
+  const e = Number(end);
+  mount.style.width = Number.isFinite(e) && e > 0 ? 'calc(100% - ' + e + 'px)' : '';
+}
+"""
 
         internal fun gridMessage(slot: IslandGrid): JSONObject =
             // To a hundredth of a CSS px: a Float's 43.2 is 43.20000076… as a Double.
@@ -3912,6 +4043,11 @@ function connectBridge() {
           el.style.width = ok ? w + 'px' : '0';
           el.style.height = ok ? h + 'px' : '0';
         }
+      } else if (m.type === 'overflow') {
+        // How far the panel's view of this page reaches past the card's end (vitroOverflowGiven): the card is the
+        // viewport's width less it.
+        const mount = document.getElementById('mount');
+        if (mount) vitroOverflowGiven(mount, m.end);
       } else if (m.type === 'viewport') {
         // The dashboard's window changed size (a rotation, a multi-window resize): the media queries answer for it again.
         if (typeof window.__vitroViewportResize === 'function') window.__vitroViewportResize(Number(m.width), Number(m.height));
@@ -4042,8 +4178,9 @@ function feedCard() {
   threwThisUpdate = false;
   cardEl.hass = makeHass();
   vitroStackRefresh();
-  // A new state can change the card's min-content (a longer state line) without resizing #mount.
-  if (wantMinContent && resizeNow) resizeNow();
+  // A new state can change the card's min-content (a longer state line), or how far it runs past its end (a longer
+  // forecast temperature), without resizing #mount.
+  if (resizeNow) resizeNow();
   // HA's grid section asks the card again each time it draws (a new hass included): its answer may follow the state.
   if (cardSettled) vitroReportGrid(cardEl);
 }
@@ -4236,6 +4373,8 @@ function wireEvents() {
   });
 }
 
+// How far the card runs past its end, which the island's view then reaches (#1296: HA's ha-card doesn't clip).
+$ISLAND_OVERFLOW_JS
 let resizeWired = false;
 // Whether the panel sizes a grid column by the card's min-content ('minContent': a layout-card grid's `1fr`).
 let wantMinContent = false;
@@ -4256,6 +4395,7 @@ function wireResize() {
   let timer = null;
   let lastH = -1;
   let lastMin = -1;
+  let lastEnd = 0;
   const reportSize = () => {
     timer = null;
     // To a hundredth of a CSS px: the panel rounds it to its own pixels, as the browser places what comes under it.
@@ -4264,10 +4404,21 @@ function wireResize() {
     // and flash. After it, 0 px is a card that draws nothing (a wrapper with no match), which HA gives no height.
     if (h === 0 && !cardSettled) return;
     const minW = wantMinContent ? vitroMinContentWidth(mount) : -1;
-    if (h === lastH && minW === lastMin) return;
+    // Read after the height: the layout is clean by then, so it costs no second one. The page's direction is its
+    // language's (`<html dir>`).
+    const end = vitroOverflowEnd(mount, document.dir);
+    if (h === lastH && minW === lastMin && end === lastEnd) return;
+    const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };
+    if (end !== lastEnd) {
+      // The panel resizes the view for it: the card keeps its width until the panel's answer ('overflow').
+      vitroPinMount(mount);
+      msg.overflowPinned = true;
+    }
     lastH = h;
     lastMin = minW;
-    sendBridge(minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h });
+    lastEnd = end;
+    msg.overflowEnd = end;
+    sendBridge(msg);
   };
   const scheduleResize = () => {
     if (timer) clearTimeout(timer);

@@ -40,7 +40,7 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false } = {}) {
   const listeners = {};
   const sockets = [];
   let defined = !defineLater;
@@ -59,6 +59,9 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
         width: this.style.width === 'min-content' ? minContent : 150,
       };
     },
+    // 150 px of box, its content reaching [overflow()] px past its end (a forecast column wider than the card).
+    clientWidth: 150,
+    get scrollWidth() { return 150 + overflow(); },
   };
   class FakeSocket {
     static OPEN = 1;
@@ -97,6 +100,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
       whenDefined: (t) => (t === TAG ? definedPromise : new Promise(() => {})),
     },
     document: {
+      dir,
       getElementById: (id) => (id === 'mount' ? mount : mount.children.find((c) => c.id === id) || null),
       createElement: (t) => {
         const el = {
@@ -861,6 +865,52 @@ test('a card that draws nothing collapses once it rendered, and not before', asy
   assert.deepEqual(page.sent('resize'), [], 'not drawn yet: no 0 that would flash');
   await tick(300);
   assert.deepEqual(page.sent('resize').map((m) => m.height), [0], 'drawn and empty: no height, as HA gives it');
+});
+
+test('a card that runs past its end says how far, and keeps its width until the panel answers (#1296)', async () => {
+  // clock-weather-card at 150 px: HA's ha-card doesn't clip, so its forecast column shows 17 CSS px past the card.
+  let over = 16.4;
+  const page = await openPage({ card: plainCard, overflow: () => over });
+  await tick(100);
+  const mount = page.sandbox.document.getElementById('mount');
+  const first = page.sent('resize').at(-1);
+  assert.equal(first.overflowEnd, 17, 'rounded up to a whole CSS px');
+  assert.equal(first.overflowPinned, true);
+  assert.equal(mount.style.width, '150px', 'the card holds its width while the view may widen first');
+  // The panel's answer: the view reaches 17 px past the card, so the card is the viewport less it.
+  page.ws().push({ type: 'overflow', end: 17 });
+  assert.equal(mount.style.width, 'calc(100% - 17px)');
+  // A new state that leaves the overflow as it is reports nothing new, and pins nothing.
+  const update = (state) => page.ws().push({ type: 'patch', states: { 'light.lounge': { entity_id: 'light.lounge', state, attributes: {} } } });
+  const before = page.sent('resize').length;
+  update('off');
+  await tick(100);
+  assert.equal(page.sent('resize').length, before);
+  assert.equal(mount.style.width, 'calc(100% - 17px)');
+  // A shorter forecast fits again: reported and pinned again, and the panel's 0 gives the card the whole viewport.
+  over = 0;
+  update('on');
+  await tick(100);
+  const last = page.sent('resize').at(-1);
+  assert.equal(last.overflowEnd, 0);
+  assert.equal(last.overflowPinned, true);
+  page.ws().push({ type: 'overflow', end: 0 });
+  assert.equal(mount.style.width, '');
+});
+
+test('a card that fits reports no overflow and never pins its width', async () => {
+  const page = await openPage({ card: plainCard });
+  await tick(100);
+  assert.ok(page.sent('resize').length > 0);
+  assert.ok(page.sent('resize').every((m) => m.overflowEnd === 0 && !m.overflowPinned));
+  assert.equal(page.sandbox.document.getElementById('mount').style.width, undefined);
+});
+
+test('a right-to-left page reports no overflow: it would be on the left, before the view starts', async () => {
+  const page = await openPage({ card: plainCard, overflow: () => 30, dir: 'rtl' });
+  await tick(100);
+  assert.ok(page.sent('resize').length > 0);
+  assert.ok(page.sent('resize').every((m) => m.overflowEnd === 0));
 });
 
 test('the card\'s min-content goes with its height once a container asks, and #mount keeps its width', async () => {
