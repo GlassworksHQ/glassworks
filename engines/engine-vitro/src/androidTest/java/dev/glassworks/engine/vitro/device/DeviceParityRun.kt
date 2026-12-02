@@ -151,8 +151,13 @@ class DeviceParityRun {
         // position), which a moving clock never gave two captures. Set (or cleared) for each
         // Vitro screen, so no screen inherits the one before; the emulator's own clock is untouched and still pinned to
         // the instant every 20 s (device.mjs).
+        // Vitro's clock stands 1 ms past the instant. HA's held Date moves 1 ms per read (so a chart's window start and
+        // its axis minimum differ, as on a live clock), so by the time HA's timer asks, its clock is a few ms past the
+        // instant too. A time HA floors at a whole second from the instant then floors the same on both sides:
+        // tile-timer's `finishes_at` of instant + 12:34 reads "12:33" in HA, and read "12:34" in Vitro at the instant
+        // itself (PR #1419's run on 6335496c3).
         val frozenAt = batch.optLong("now", 0L)
-        if (engine == "vitro") if (frozenAt > 0) VitroClock.freeze(frozenAt) else VitroClock.reset()
+        if (engine == "vitro") if (frozenAt > 0) VitroClock.freeze(frozenAt + HELD_PAST_MS) else VitroClock.reset()
         val host = Host()
         val page: Page = onMain {
             activity.root.removeAllViews()
@@ -628,6 +633,9 @@ class DeviceParityRun {
 
     private companion object {
         const val TAG = "VitroDeviceParity"
+
+        /** How far past the screen's held instant Vitro's clock stands: HA's held clock is past it too once it's read. */
+        const val HELD_PAST_MS = 1L
 
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L

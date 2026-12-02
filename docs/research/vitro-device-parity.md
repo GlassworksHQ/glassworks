@@ -3864,3 +3864,20 @@ The Firefox probe is a scratch script, not kept in the repo: the island page fro
 `"dark": false` needs a one-line local change there), served by a small Node server with a bridge socket, loaded in
 `firefox -headless --remote-debugging-port` with the extension's `holdClock` and `freeze` sources as a BiDi preload
 script. The request order is in every shard's `logcat-*.txt` (`island: [id] GET …`).
+
+## Batch 6's tile timer: a held clock that moves reads past the instant on both sides (2026-12-02)
+
+### Question
+PR #1419's run on 6335496c3 failed `tile-timer` at all four widths on text alone: HA showed "12:33" and Vitro "12:34". The fixture's timer finishes at the held instant + 12 min 34 s. The case matched on exp/vitro's green run 46891349949.
+
+### How we got here
+- The batch's history-graph fix makes HA's held `Date` move 1 ms per read, up to 999 ms past the instant. Without it, a chart's window start and its axis minimum were the same millisecond.
+- By the time HA's timer reads the clock, it stands a few ms past the instant. `timerTimeRemaining` gives 753.99 s, and `secondsToDuration` floors it to 12:33.
+- Vitro's clock stood exactly at the instant, giving 754 s, or 12:34. On a live clock both sides would read a few ms past any whole second, and both would show 12:33.
+- **Verified:** from the shard's report (`not in Vitro: "12:33"`, `extra in Vitro: "12:34"`, ink 0 %, SSIM 1.00). **Read:** HA's `timerTimeRemaining` and `secondsToDuration`.
+
+### The fix
+`DeviceParityRun` freezes `VitroClock` 1 ms past the screen's instant (`HELD_PAST_MS`). Both sides then read just after the instant, and a time HA floors at a whole second from it floors the same way in Vitro. Island pages start their held clock at `VitroClock.now()`, so they also start 1 ms past the instant. No time that a card prints at minute or second precision moves.
+
+### What is unconfirmed
+The next device run is the first check. A fixture that rounds, rather than floors, at a whole second from the instant would still agree, because both sides stay within the same millisecond window.
