@@ -32,7 +32,11 @@ import dev.glassworks.engine.vitro.ui.VitroView
  * island's [WebIslandCardView.dispatchDraw] runs [replay], which draws the earlier spilling cards clipped to the
  * island, as much of them as the island's card lets through. Anything drawn after a SurfaceView in the window's own
  * canvas lies over it. What stays different from HA is the order inside the island's box: the island's own ink lies over
- * the spill there, and here the spill lies over the page.
+ * the spill there, and here the spill lies over the page. So a replayed card paints its content and its border but not its
+ * fill ([dev.glassworks.engine.vitro.ui.HaCardDrawable]): an opaque tile fill over the page hid the island's own text
+ * ("Front Door", under the "Patio Heater" tile that spilled onto it), where HA draws it over the tile. The fill's place
+ * shows the island's own backdrop instead, which is what lies under the island's card; a dark card (#1c1c1c) and the
+ * page behind it (#111) are 0.06 apart in the region gate's scale (limit 0.10) and under pixelmatch's threshold.
  *
  * What it costs, and what it leaves out:
  *

@@ -593,6 +593,36 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aCutDateLinesDotsStartWhereTheLettersEndNotKernedAgainstTheLastOne() {
+        // Parity case w150/s-date-date_size-large (#1405), the last difference after the lines broke the same way: the
+        // two strips' "…" sat 5 device px apart on both cut lines ("Thur…" 5.5 px, "Nov…" 5 px; the dumps' text boxes
+        // for "Thur…": 162 device px wide in Vitro, 166.6 in GeckoView). Roboto kerns "r" and "v" against a following dot (here at
+        // the date's 40 CSS px), Minikin shapes the kept letters and Android's "…" as one run, Gecko's marker is a run
+        // of its own that starts at the last letter's advance. So the dots begin at the sum of the letters' advances.
+        val (_, texts) = dateIn("""{"type": "date", "date_size": "large"}""", 150, 120)
+        val date = texts.single()
+        val layout = date.layout
+        val cut = date.text.toString().split('\n').filter { it.endsWith("…") }
+        assertEquals("both words are cut: ${date.text}", 2, cut.size)
+        for (line in cut) {
+            val i = date.text.toString().split('\n').indexOf(line)
+            val kept = line.dropLast(1)
+            val letters = date.paint.measureText(kept)
+            val dots = date.paint.measureText("…")
+            val kerned = date.paint.measureText(line)
+            assertTrue("Roboto kerns ${kept.last()} against the dots at the date's size (parts ${letters + dots}, whole $kerned)", letters + dots - kerned >= 2f)
+            // Layout and measureText round a run's advances a little differently (under 1 px), the kerning here is 2 or more.
+            val at = layout.getPrimaryHorizontal(layout.getLineStart(i) + kept.length) - layout.getLineLeft(i)
+            assertEquals("'$line' starts its dots at the letters' end (kerned: ${letters + dots - kerned} px early)", letters, at, 1f)
+            // Where the dots end is the line's width (getLineWidth also counts the line's newline here).
+            val end = layout.getPrimaryHorizontal(layout.getLineStart(i) + line.length) - layout.getLineLeft(i)
+            assertEquals("'$line' ends with its parts, not its kerned whole ($kerned)", letters + dots, end, 2f)
+            assertTrue("'$line' ends $end, at least 3 px past the kerned $kerned", end - kerned >= 3f)
+            if (line == "Thur…") assertEquals("the web's box for the line: 111.05 CSS px at 1.5", 111.05f * 1.5f, end, 1f)
+        }
+    }
+
+    @Test
     fun aDateThatFitsItsCardDrawsWholeAndCentered() {
         val (_, texts) = dateIn("""{"type": "date", "date_size": "large"}""", 900, 120)
         val date = texts.single()

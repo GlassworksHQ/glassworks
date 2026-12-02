@@ -2970,3 +2970,86 @@ the rows of the page as it loaded (0.00 px apart); the next probe did nothing.
 - The 498 px case rests on the section being 497.8 px wide, read in desktop Gecko; the strip's 747 px card is that rounded, and a
   498.0 px card is 747 too. At exactly 498.0 the settled top would be 30.6, which rounds to 31, a px under Vitro's 30. The run's
   `graphs` record has the footer's width to check it.
+
+## The last two cases of #1405 and #1343: dots that kerned, and a tile's fill over an island's text (2026-12-02)
+
+### Question
+
+Run 46891349949 (exp/vitro `9c2a30787`, twelve shards, green) left one case each open for two issues:
+`w150/s-date-date_size-large` (#1405), *borderline* at width −3.1% against ±3%, and `w150/x-layout-card-tile-plain-dark`
+(#1343), weight −30.2% of "Patio Heater" and width −12.5% of "On". Batch 6 carries the near-close lane's "…" shaped apart
+in `GeckoWrapText`. Does that change the date case, and why does the dark layout-card tile differ when its light and
+glass twins match?
+
+### How we got here
+
+Shard 0 holds the date case (batch b048, section 103) and shard 2 the dark tile (b110, section 42); the light and glass
+twins are in shards 8 and 10 (b008, b010). Each batch has both sides' dumps and screenshots, so the cases were read
+the same way as before (`tools/vitro-parity/debug/device-dump-read.py slot`, then crops of the two PNGs at 3x).
+
+**The date card.** Both sides break the lines the same way now ("Thur… Nov… 12"), so the gate's −3.1% is the width of
+the ink inside the run's box, and the box is Vitro's 162 device px against the web's 111.05 CSS px = 166.6. The crops
+say where the 4.6 px come from: on both cut lines GeckoView's three dots start 5 px right of Vitro's (about 153 against
+148 px from the card's left on line 1, 135 against 130 on line 2, read off the 3x crops), the letters themselves in the same places. Roboto kerns "r" and "v"
+against a following dot, and Minikin shapes the kept text and Android's "…" as one run, where Gecko's marker is a run of
+its own after the last letter's advance (the same cause as `m-glance-switch`'s "P…" in "Text widths that weren't the
+font"). The host's Roboto gives the same numbers (**verified** on the host, native graphics, 40 CSS px at 1.5x):
+`measureText("Thur…")` is 162.0 (the dump's Vitro box, to the pixel) and "Thur" plus "…" is 168.0; the card's own layout,
+with the marker run, ends the line at 166.55 (the web's 166.6) and starts the dots at 124.2.
+The marker run is what batch 6 added to `GeckoWrapText` (`GeckoWrap.kt:337`); exp/vitro, where this run was taken,
+didn't have it. So the date case is expected to match on the next run, with no change to the code here, but the host
+test that pinned only that the span exists now pins where the dots end (`CoreCardParityTest`).
+**Untested on a device**: the emulator's own Minikin has to give the same advance for the marker as the host's does.
+
+**The dark tile.** Neither the text color, the dark card's background nor an island's opaque backdrop *as such*: the
+cases are the same card at the same width, and the three themes only differ in what their batch puts next to it.
+
+| Case at 150 px | Slot x of the layout-card (CSS px) | What lies under the second tile's spill |
+|---|---|---|
+| `x-layout-card-tile-plain-dark` | 378 | slot 552: `x-sections-island-cardmod-dark`, an island whose card is `background: none` |
+| `x-layout-card-tile-plain-light` | 552 | slot 726: `x-sections-tile-cardmod-light`, a native tile |
+| `x-layout-card-tile-plain-glass` | 552 | slot 726: `x-sections-tile-cardmod-glass`, a native tile |
+
+The dark case's neighbor is the lock island (the corpus lays its cases out in batches, and a case's column depends on
+the batch it falls in, so the same card lands in another place in b110 than in b008 and b010). Native neighbors are painted in HA's order, so
+light and glass match. The island is the case of "Spills over islands": HA draws the tile's fill, its ink, and then the
+island's page (its card transparent) over both, and Vitro draws the page, and the replay of the tile over the page.
+The crops show the result: HA's strip has the lock's green icon disc and "Front Door / Locked" over the tile's "Patio
+Heater / On", Vitro's shows the tile alone, its opaque fill hiding the whole island. **Verified** by the ink inside the
+"Patio Heater" box (the sum of each pixel's distance from the box's background, grey 28 on both sides): 201,277 on
+the web, 138,856 in Vitro, a ratio of 0.69, the report's weight −30.2%. The extra 45% on the web side is the lock's text, which
+the web draws over "Patio Heater" and Vitro has covered. "On" is cut across by "Locked" in the same way (width −12.5%).
+
+### The change
+
+`HaCardDrawable.draw` leaves its fill out while `IslandSpill.replaying`, and draws its border: a replayed card puts
+its content and its border over the island's page, and the page's own ink stays visible where the fill was. What it
+trades: the fill's place shows the island's backdrop (what lies under the island's card) instead of the tile's fill,
+and where the two texts overlap the tile's ink lies over the island's, not under it. The fills are the page's
+`#111111` and the card's `#1c1c1c` in the dark theme, 0.06 apart in the region gate's scale (limit 0.10) and under
+pixelmatch's threshold (squared 0.004 against 0.01), so the gates shouldn't see the fill; the border's lines they do see,
+which is why it stays. A gradient card, and a fill with no border, draws nothing while replayed.
+
+Only the cases whose island lets a spill through replay anything (an opaque card replays nothing), and those are the
+six that still fail at 150 px for this reason (`x-layout-card-tile-plain-dark`, `x-layout-card-island-plain-glass`,
+`x-sections-island-cardmod-{dark,glass,light}` and `x-sections-island-plain-glass`), so no case that matches now draws
+differently. Their known entries stay in `device-known.json`: nothing here was run on a device, and a check that passes
+is dropped by a run's own `--prune-known`.
+
+### What a device would confirm
+
+- That the island's ink and the tile's now both show, and the four cases' gates pass: the weight of "Patio Heater" and
+  the width of "On" for `x-layout-card-tile-plain-dark`, ink, shape and region for the island cases. The fill's
+  absence is argued from the gates' thresholds and the strips' colors, not measured on Vitro's pixels.
+- That the overlap where tile and lock icons (translucent discs: yellow, green) lie over each other, drawn in the
+  other order, stays under the ink gate.
+- That the Glass island (the tile at 0.955) and a tile with a strongly colored `card_mod` fill under an island
+  (its color is lost now) don't turn a case that matches into one that doesn't; none of the run's cases has the latter.
+
+### Tests (host)
+
+- `CoreCardParityTest.aCutDateLinesDotsStartWhereTheLettersEndNotKernedAgainstTheLastOne`: at 150 px, each cut line's dots
+  start at the letters' advance, the line ends 3 px or more past the kerned whole, and "Thur…" is the web's 166.6 px.
+- `IslandSpillTest.aReplayedCardPaintsItsContentAndBorderButNotItsFillSoTheIslandsInkStaysVisible`: a tile with an
+  `HaCardDrawable` fill and border, spilled onto a transparent island: its fill isn't over the page (blue), its
+  content and its border are.

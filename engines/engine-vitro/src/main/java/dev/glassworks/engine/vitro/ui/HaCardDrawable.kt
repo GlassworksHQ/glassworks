@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import dev.glassworks.engine.vitro.cards.IslandSpill
 
 /**
  * A card's surface painted as GeckoView paints HA's `ha-card` (frontend 20261125.1, `src/components/ha-card.ts`, its
@@ -34,6 +35,10 @@ import android.graphics.drawable.GradientDrawable
  * The border's width comes in whole device px ([CardSurface.borderPx], GeckoView's snapping) and the bounds are whole
  * px, so the straight edges stay crisp. Anything else (a gradient, a dashed or stateful border, an oval) draws as a
  * [GradientDrawable] draws it.
+ *
+ * Drawn again over an island's page ([IslandSpill.replay]), a card paints its border and not its fill: the island's own
+ * ink lies over the spilled card in HA, and here the spill lies over the page, so an opaque fill would hide the ink HA
+ * shows (a lock's name, over the tile that spilled under it).
  */
 class HaCardDrawable : GradientDrawable() {
     private var fill = Color.TRANSPARENT
@@ -140,8 +145,10 @@ class HaCardDrawable : GradientDrawable() {
     }
 
     override fun draw(canvas: Canvas) {
+        val replayed = IslandSpill.replaying
         if (!css) {
-            super.draw(canvas)
+            // A fill with no border of its own, or a gradient or an oval, has nothing but its fill to leave out.
+            if (!replayed) super.draw(canvas)
             return
         }
         val b = bounds
@@ -149,7 +156,7 @@ class HaCardDrawable : GradientDrawable() {
         if (pathsDirty || b != pathBounds) buildPaths(b)
         val a = alpha
         val filter = colorFilter
-        if (Color.alpha(fill) > 0) {
+        if (Color.alpha(fill) > 0 && !replayed) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
