@@ -277,7 +277,7 @@ class WebIslandCardView(
     /** Tells the page where the island sits on a view background it paints itself, on every frame it moved. */
     private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); spill.check(); true }
 
-    /** The cards before this island that spill onto it, drawn over its page again ([IslandSpill]). */
+    /** The cards before this island that spill onto it, which its page paints under its card ([IslandSpill]). */
     internal val spill = IslandSpill(this)
 
     /** A layout pass ran: the cards that spill onto the island are measured again before the next frame ([IslandSpill]). */
@@ -333,6 +333,9 @@ class WebIslandCardView(
                         // thread was still seeding, reach only an older socket of the slot, and leave this page without
                         // it until the island moved.
                         ctx.main.post { sendPlace(force = true) }
+                        // What earlier cards spill onto the island, drawn now for this page, under its card
+                        // ([IslandSpill]): rendered on the main thread, sent to every page of the slot.
+                        ctx.main.post { spill.pageConnected() }
                     }
                 }
 
@@ -1066,38 +1069,18 @@ class WebIslandCardView(
     }
 
     /**
-     * How much of what lies under the island its card lets through, 0..1 (1: an empty card, `card_mod: background:
-     * none`). HA paints cards in DOM order, so an earlier card's spill shows through this card's `ha-card` by that much
-     * ([IslandSpill]). The island's page paints an opaque backdrop under its card ([themeCss]), so what the card lets
-     * through is drawn again over the island ([dispatchDraw]). 0 when it can't be told: a gradient or layered fill, a
-     * view-sized island, a card inside a stack that took its card away ([onMadeSeamless]), or a card round it with a fill
-     * that isn't one color. The fills of the cards round the island lie over what is under them too, so they count.
+     * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
+     * page is connected. A view-sized island is the view, and nothing lies under it. Main thread.
      */
-    internal fun letsThrough(): Float {
-        if (fillViewport || stackKeep != null) return 0f
-        val mod = activeCardMod
-        if (mod.backgroundGradient != null || mod.backgroundLayers != null) return 0f
-        val own = android.graphics.Color.alpha(mod.backgroundColor ?: ctx.theme.cardBackgroundColor) / 255f * (mod.opacity ?: 1f).coerceIn(0f, 1f)
-        var through = 1f - own
-        var p = parent
-        while (p is android.view.View && through >= 0.004f) {
-            if (p is CardSurface) {
-                val fill = p.surfaceFill() ?: return 0f
-                through *= 1f - android.graphics.Color.alpha(fill) / 255f * (p.activeCardMod.opacity ?: 1f).coerceIn(0f, 1f)
-            }
-            p = p.parent
-        }
-        return through
-    }
+    internal fun spillWanted(): Boolean = !fillViewport && islandPage != null && senders.isNotEmpty()
 
     /**
-     * The island's page, then the cards before it that spill onto it, over it, as much as the card lets through: the
-     * page's SurfaceView cuts a hole in the window, which what an earlier card painted there doesn't survive
-     * ([IslandSpill]).
+     * Gives the page what earlier cards spill onto the island, [bitmap] the island's size (null: none), to paint under its
+     * card ([spillMessage]). Main thread ([IslandSpill.render]).
      */
-    override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        super.dispatchDraw(canvas)
-        if (!fillViewport && islandPage != null) spill.replay(canvas)
+    internal fun sendSpill(bitmap: android.graphics.Bitmap?) {
+        val msg = spillMessage(bitmap, ctx.dp)
+        senders.forEach { it(msg) }
     }
 
     /**
@@ -1425,6 +1408,20 @@ class WebIslandCardView(
             java.util.Locale.ROOT, "rgba(%d, %d, %d, %.3f)",
             android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c), android.graphics.Color.alpha(c) / 255f,
         )
+
+        /**
+         * The bridge message that gives the page what earlier cards spill onto the island ([IslandSpill]): [bitmap], the
+         * island's size in device px, as a PNG, and its size in CSS px, or no `url` for none. The page paints it over its
+         * backdrop and under its card (`#vitro-spill`), as HA paints an earlier card's spill under a later card.
+         */
+        internal fun spillMessage(bitmap: android.graphics.Bitmap?, dp: Float): JSONObject {
+            val msg = JSONObject().put("type", "spill")
+            if (bitmap == null) return msg.put("url", JSONObject.NULL)
+            val png = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            fun css(v: Int) = Math.round(v / dp * 100.0) / 100.0
+            return msg.put("url", "data:image/png;base64," + android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP))
+                .put("w", css(bitmap.width)).put("h", css(bitmap.height))
+        }
 
         /**
          * The bridge message that places the island on a view background its page paints ([themeCss]): the island's
@@ -1877,6 +1874,19 @@ function vitroHoldClock(win, at) {
         }
 
         /**
+         * The island page's Inter: the variable Inter 4.001 Vitro bundles (core's `res/font/inter.ttf`), from the island
+         * server ([VitroIslandServer.FONT_PREFIX]). Vitro draws its own cards in it when a theme names it (the Vitro Glass
+         * theme's body font is "Google Sans", "Product Sans", Inter), and Android has no Inter of its own, so an island
+         * page without it took the next family of the list, Android's Roboto: a Mushroom lock card's "Front Door Lock"
+         * was 100.7 CSS px wide in the island and 108.3 in HA's page (which the parity run gives the same file), and a
+         * layout-card's tile next to it sat 7 px left (#1349, #1406, #1404, #1409). Declared as the run's extension
+         * declares it on HA's page (`new FontFace('Inter', url, { weight: '100 900' })`): every weight, normal style, and
+         * Gecko's automatic optical size. A page whose font list doesn't name Inter never loads it.
+         */
+        internal const val INTER_FONT_FACE =
+            "@font-face { font-family: \"Inter\"; src: url(\"/__vitro/font/inter.ttf\") format(\"truetype\"); font-weight: 100 900; font-style: normal; }"
+
+        /**
          * The config an island hands its card: [raw], except for what the card reads from HA's page that an island
          * has no part of. Bubble Card 3.4.3 (`setLayout`) takes `card_layout`, else `large` when HA's page shows a view
          * other than masonry (it looks for `hui-sections-view` and the other views under `hui-root`), else `normal`; and
@@ -2007,7 +2017,12 @@ html {
 body { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-normal, 1.6); }
 /* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
    smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
+$INTER_FONT_FACE
 html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
+/* What earlier cards spill onto the island (IslandSpill, the bridge's `spill`): over the page's backdrop (the root's
+   background, and the view's own under html::before, which comes first in the tree), under every other box of the
+   page, as HA paints an earlier card's spill under a later card's ha-card and its content. */
+#vitro-spill { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: -1; pointer-events: none; background: none no-repeat 0 0 / 100% 100%; }
 #mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""}${grid?.let { gridSlotCss(it) } ?: ""} }
 ha-card.vitro-fallback { padding: 12px 16px; }
 .vitro-title { font-size: 1.15em; font-weight: 500; padding-bottom: 8px; }
@@ -2914,6 +2929,7 @@ ${FORMAT_DURATION_JS.replace(SCRIPT_END, "<\\\\/$1")}
 $resourceScripts
 </head>
 <body>
+<div id="vitro-spill" aria-hidden="true"></div>
 <div id="mount"></div>
 <script type="module">
 // The island server's capability: the proxy and the bridge answer only under it (or a request this page's address is
@@ -3786,6 +3802,10 @@ function connectBridge() {
     // Every subscription the page holds, on this bridge (a new one, or the one after a hand-over), once the bridge
     // says where HA's connection is (its first `conn`).
     replayOnConn = true;
+    // What earlier cards spill onto the island is the bridge's to say (IslandSpill): a page handed over from an earlier
+    // build drops the one that build gave it, and the new one sends its own when there is one.
+    const spill = document.getElementById('vitro-spill');
+    if (spill) { spill.style.backgroundImage = 'none'; spill.style.width = '0'; spill.style.height = '0'; }
   };
   sock.onmessage = (ev) => {
     const lines = String(ev.data || '').split('\n').filter(Boolean);
@@ -3880,6 +3900,17 @@ function connectBridge() {
         for (const k of ['x', 'y', 'w', 'h']) {
           const v = Number(m[k]);
           if (Number.isFinite(v)) root.setProperty('--vitro-backdrop-' + k, v + 'px');
+        }
+      } else if (m.type === 'spill') {
+        // What the cards before this island spill onto it (IslandSpill), the island's size: under the card, over the
+        // backdrop. No url: none.
+        const el = document.getElementById('vitro-spill');
+        const w = Number(m.w), h = Number(m.h);
+        const ok = typeof m.url === 'string' && m.url.startsWith('data:image/png;base64,') && w > 0 && h > 0;
+        if (el) {
+          el.style.backgroundImage = ok ? 'url("' + m.url + '")' : 'none';
+          el.style.width = ok ? w + 'px' : '0';
+          el.style.height = ok ? h + 'px' : '0';
         }
       } else if (m.type === 'viewport') {
         // The dashboard's window changed size (a rotation, a multi-window resize): the media queries answer for it again.
