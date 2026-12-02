@@ -488,11 +488,11 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** The tile's primary sits in HA's 32 px fixed-info-height box ([buildTile]). */
     private var fixedInfoTitle = false
 
-    /**
-     * HA's tile's `ha-tile-container` (its info row and features), or the host of a Mushroom card drawn here
-     * (`mushroom-card`), placed against the card's edge in [measureCard].
-     */
+    /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     private var tileContainer: View? = null
+
+    /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
+    private var mushroomColumn: View? = null
 
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
     private var inlineFeatures: View? = null
@@ -508,9 +508,7 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         tileContainer?.let { container ->
             // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the
-            // variable (and so does mushroom-card's host, `:host { margin: calc(-1 * var(--ha-card-border-width,
-            // 1px)) }`, Mushroom 5.3.0 src/shared/card.ts:36, for a Mushroom card drawn here), while GeckoView draws
-            // the border floored to whole device px (1.5 -> 1 at density 1.5). The
+            // variable, while GeckoView draws the border floored to whole device px (1.5 -> 1 at density 1.5). The
             // container then runs half a px past each edge of the card, and GeckoView snaps its boxes' edges to the
             // nearest px (half up): from 0 to one px past the far edge. A tile with features is a px taller inside
             // than the card, so its info and features sit a px lower than they would from the card's edge, and the
@@ -551,7 +549,8 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private fun exactInfoBoxes(widthMeasureSpec: Int): Boolean {
         if (!config.type.startsWith("custom:mushroom-") || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) return false
         val m = mushroom
-        val container = m?.row ?: tileContainer ?: return false
+        // The template card's `.container`, else the column a Mushroom card's content fills (its host's place).
+        val container = m?.row ?: mushroomColumn ?: return false
         val texts = if (m != null) listOf(m.primary, m.secondary) else if (verticalInfo) return false else listOf(titleView, stateView)
         if (container.measuredWidth <= 0) return false
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -713,10 +712,10 @@ class TileCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         val rootCol = features.rootCol
         addView(rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // ha-tile-container, or mushroom-card's host for a Mushroom card drawn here: both run past the card's border
-        // ([measureCard]), Mushroom's info a px wider than the card leaves ("Upstairs Gu…" in GeckoView's 127 px, not
-        // "Upstairs G…" in 126, device parity run `w150/m-mushroom-entity-sensor-long-name`).
-        tileContainer = rootCol
+        // Mushroom's cards drawn here keep their own container: mushroom-card's host runs past the card's border as
+        // ha-tile-container does, but laid out so, a stack of them ends a px shorter than HA's (host harness,
+        // `s1/d-mushroom-dense`). Their info lines take the box it gives instead ([exactInfoBoxes]).
+        if (isTile) tileContainer = rootCol else mushroomColumn = rootCol
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
         val tapAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")

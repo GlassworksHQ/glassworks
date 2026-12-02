@@ -81,8 +81,10 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
         }
+        // state-info's `.time-ago`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (state-info.ts:121-128).
         private val time = cssText(ctx, 14f, theme.secondaryTextColor).apply {
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
         }
 

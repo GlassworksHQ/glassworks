@@ -85,12 +85,12 @@ class MushroomInfoBoxTest {
     @Test
     fun anEntityCardsInfoRunsPastTheCardsBorder() {
         // w150/m-mushroom-entity-sensor-long-name: GeckoView's info is 127 px (225 - 2 + 3, less 15 + 54 + 15 + 15).
+        // Vitro lays it out in the card's own 126 px and cuts it at GeckoView's.
         val card = card(context(), """{"type": "custom:mushroom-entity-card", "entity": "sensor.long_name"}""").laidOut(150)
         val name = card.text("Upstairs Guest Bedroom Reading Nook Temperature Next To The Window")
-        assertEquals(127, name.width)
+        assertEquals(126, name.width)
         assertEquals(127f, name.box(), 0f)
-        // A whole px already: no fraction to add.
-        assertNull((name as GeckoCutText).exactBox)
+        assertEquals(127f, card.text("21.4 °C").box(), 0f)
     }
 
     @Test
