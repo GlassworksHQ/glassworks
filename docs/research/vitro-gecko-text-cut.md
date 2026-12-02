@@ -7,7 +7,7 @@ evidence: verified
 
 **Status (2026-12-01): working.** Vitro's one-line texts now keep the characters GeckoView keeps before the "…"
 (`GeckoTextCut`, `GeckoCutText`, `EntityRowView`'s name). On the 64 cases where the device run's web side kept more
-characters than Vitro, 23 of the 29 one-character differences now match. The 6 left are Vitro boxes narrower than
+characters than Vitro, 24 of the 30 one-character differences now match. The 6 left are Vitro boxes narrower than
 GeckoView's (5, Mushroom) and a title Vitro draws without HA's letter spacing (1).
 
 Device: Android emulator, API 29 `default` x86_64 (the CI image), the device run's canvas at density 1.5, GeckoView
@@ -65,7 +65,7 @@ the port made that one worse ("Router…" in 76 px) until `GlanceGrid` handed ea
 
    | Class | Card widths | Cards | Why |
    |---|---|---|---|
-   | (a) the "…" | 23 | `history-graph-*` legends' "Livin…" (15), the glass tiles' "Kitchen Pe…" (3), the glance's "Pat…", "Living …" and `d-sections-home`'s "Living Room Tempera…" (3), `m-entities-light` and `m-entities-sensor` at w324 (2) | Android reserves `measureText("…")`, rounded up to a px (13, 15, 20, 25 px), where Gecko reserves the shaped "…" (12.05, 14.05, 19.125, 24.075 px). The box is the same to within 0.55 px, and Android's float sum with Gecko's marker already gives the web's cut |
+   | (a) the "…" | 24 | `history-graph-*` legends' "Livin…" and "Heat …" (16), the glass tiles' "Kitchen Pe…" (3), the glance's "Pat…", "Living …" and `d-sections-home`'s "Living Room Tempera…" (3), `m-entities-light` and `m-entities-sensor` at w324 (2) | Android reserves `measureText("…")`, rounded up to a px (13, 15, 20, 25 px), where Gecko reserves the shaped "…" (12.05, 14.05, 19.125, 24.075 px). The box is the same to within 0.55 px, and Android's float sum with Gecko's marker already gives the web's cut |
    | (b) the box | 5 | Mushroom's "Upstairs Gu…", "Bedroom St…", "Entity not fou…" (GeckoView 127 px, Vitro 126), "Living …" (77.5, 77), "Bedroo…" (83.5, 82) | Gecko's rule on Vitro's box keeps what Vitro keeps; on GeckoView's box, what HA keeps. Whole px apart, so a layout difference, not rounding |
    | (c) the advances | 1 | `w150/s-entities-title-living-room`: "Living…" against "Livin…" | GeckoView's glyphs carry HA's title letter spacing (-0.288 px a glyph at 24 px); Vitro draws the title without it, 2.5 px wider over "Living" |
 
@@ -79,9 +79,9 @@ the port made that one worse ("Router…" in 76 px) until `GlanceGrid` handed ea
    |---|---|---|---|
    | Baseline | 30 | 186 | 164 |
    | Port, Android's widths, cut width | 23 left, the legend clipped to "Living" | 166 | — |
-   | Port, 32x widths, whole-text width, glance boxes | 7 left (the 6 above and `d-sections-home`'s pairing) | 131 | 173 |
+   | Port, 32x widths, whole-text width, glance boxes | 6 left, the (b) and (c) cases above | 131 | 173 |
 
-   25 card widths stop failing a check (23 `text-cut`, `s-glance-columns-3`'s `text-extra` and `text-missing`,
+   25 card widths stop failing a check (22 `text-cut` and `d-sections-home`'s, `s-glance-columns-3`'s `text-extra` and `text-missing`,
    `mushroom-template-cut-in-stack`'s `text-missing`: GeckoView clips "A" and "R" with no "…" in an 8 px box, where
    Android drew a lone "…"). 9 match outright. One new difference: `w150/entities-special-rows`' "Bed time" button row
    reads "B…" where GeckoView clips "Be", because Vitro's name box is 28 px and GeckoView's 26.75 (#1375's 1 px
