@@ -4345,12 +4345,15 @@ internal class GlanceGrid(
 
 /**
  * One of hui-glance-card's `.entity div` lines: 14 px, centered on one line, `overflow: hidden; text-overflow:
- * ellipsis`. Where not even its first character fits before the "…" ([EntityRowView.squeezes]), GeckoView drops the
- * marker: the line is start-aligned, as CSS aligns a line that overflows, and clipped at the div's box, so its first
- * letters show cut ("Liv" and "21" in a 150 px card's five columns).
+ * ellipsis`. A line that doesn't fit is start-aligned, as CSS aligns a line that overflows (CSS Text 3, `text-align`),
+ * and its "…" comes after that: the cut text starts at the div's left edge, not centered in it
+ * (t-glance-added-to-removed: the warning's entity id). Where not even its first character fits before the "…"
+ * ([EntityRowView.squeezes]), GeckoView drops the marker: the line is clipped at the div's box, so its first letters
+ * show cut ("Liv" and "21" in a 150 px card's five columns).
  */
 internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     private var squeezed = false
+    private var overflows = false
 
     init {
         val scaled = ctx.scaledSp(14f)
@@ -4366,14 +4369,23 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         squeezed = on
         ellipsize = if (on) null else TextUtils.TruncateAt.END
         setHorizontallyScrolling(on)
-        gravity = if (on) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
+        align()
+    }
+
+    private fun align() {
+        gravity = if (squeezed || overflows) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
     }
 
     private fun check(width: Int) {
         // The box GlanceGrid gives it to a fraction of a px, else its own.
         val box = exactBox ?: (width - compoundPaddingLeft - compoundPaddingRight).toFloat()
-        val on = text.isNotEmpty() && (box <= 0f ||
-            layoutDirection != LAYOUT_DIRECTION_RTL && GeckoTextCut.keep(text, paint, box, resources.displayMetrics.density) == GeckoTextCut.CLIP)
+        val keep = if (text.isEmpty() || box <= 0f) GeckoTextCut.WHOLE else GeckoTextCut.keep(text, paint, box, resources.displayMetrics.density)
+        val on = text.isNotEmpty() && (box <= 0f || layoutDirection != LAYOUT_DIRECTION_RTL && keep == GeckoTextCut.CLIP)
+        val over = text.isNotEmpty() && box > 0f && keep != GeckoTextCut.WHOLE
+        if (over != overflows) {
+            overflows = over
+            if (on == squeezed) align()
+        }
         if (on != squeezed) squeeze(on)
     }
 
@@ -5647,10 +5659,22 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         return if (first.isEmpty()) first else ThemeResolver.parseCardMod(mod, outer + first).customProperties
     }
 
-    /** Shows [chip] unless its entity is missing or its conditions fail. */
+    /**
+     * Shows [chip] unless its entity is missing or its conditions fail. A conditional chip that fails is hidden
+     * (`display: none`) and leaves the row. A chip whose entity doesn't exist renders `nothing` but its element stays
+     * a flex item, as wide and tall as nothing, so the row's `gap` still falls on both sides of it: the next chip
+     * starts 8 px in (t-mushroom-chips-added-to-removed, in GeckoView and Chromium alike). It's laid out at 0 x 0.
+     */
     private fun syncChipVisibility(chip: View) {
-        val v = if (chip in missingChips || chip in conditionHiddenChips) GONE else VISIBLE
-        if (chip.visibility != v) chip.visibility = v
+        val v = when (chip) {
+            in conditionHiddenChips -> GONE
+            in missingChips -> INVISIBLE
+            else -> VISIBLE
+        }
+        if (chip.visibility != v) {
+            chip.visibility = v
+            requestLayout()
+        }
     }
 
     private fun addChip(c: JSONObject) {
@@ -5686,7 +5710,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     /** A child's flex main size in fractional device px: a chip's exact width ([ChipView.exactWidth]), a spacer's 0. */
     private fun widthOf(v: View): Float = when {
-        v in spacers -> 0f
+        v in spacers || v in missingChips -> 0f
         v is ChipView -> v.exactWidth
         else -> v.measuredWidth.toFloat()
     }
@@ -5723,6 +5747,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             if (v.visibility == GONE) continue
             if (v in spacers) {
                 v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1, MeasureSpec.EXACTLY))
+                continue
+            }
+            if (v in missingChips) {
+                v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
                 continue
             }
             if (v !is ChipView) {
@@ -5773,7 +5801,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 // Both edges snapped to the device pixel they fall on, as GeckoView snaps a box laid out at fractions.
                 val start = if (rtl) paddingLeft + inner - x - w else paddingLeft + x
                 // align-items: flex-start: chips sit at the top of the line.
-                v.layout(Math.round(start), top, Math.round(start + w), top + if (v in spacers) 1 else v.measuredHeight)
+                v.layout(Math.round(start), top, Math.round(start + w), top + when (v) { in spacers -> 1; in missingChips -> 0; else -> v.measuredHeight })
                 x += w + spacingF + between
             }
             y += lineH + spacingF

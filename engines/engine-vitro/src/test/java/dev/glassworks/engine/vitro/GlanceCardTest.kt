@@ -114,4 +114,19 @@ class GlanceCardTest {
         assertTrue(line.getEllipsisCount(0) > 0 || line.text.endsWith("…"))
         assertFalse(wide.paint.measureText("L…") > wide.width)
     }
+
+    @Test
+    fun aLineCutWithItsEllipsisStartsAtItsBoxLeftEdgeAsCssAlignsAnOverflowingLine() {
+        val five = """["sensor.living_temp", "sensor.living_temp", "sensor.living_temp", "sensor.living_temp", "sensor.living_temp"]"""
+        val cut = texts(glance(entities = five, cssWidth = 498)).first { it.text.toString() == "Living Room Temperature" }
+        val line = cut.layout
+        // Cut with its "…" (Android's or Gecko's), not squeezed to a clip.
+        assertTrue(line.getEllipsisCount(0) > 0 || line.text.endsWith("…"))
+        // CSS start-aligns a line too wide for its box before the ellipsis cuts it: its first glyph at the box's left
+        // edge, not centered in the room the "…" leaves (t-glance-added-to-removed).
+        assertEquals(android.view.Gravity.START, cut.gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+        // A line that fits stays centered.
+        val whole = texts(glance(cssWidth = 498)).first { it.text.toString() == "Patio Heater" }
+        assertEquals(android.view.Gravity.CENTER_HORIZONTAL, whole.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+    }
 }

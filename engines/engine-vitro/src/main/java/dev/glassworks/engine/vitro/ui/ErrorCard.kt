@@ -90,6 +90,10 @@ internal fun errorCardContent(
     gravity = Gravity.CENTER_VERTICAL
     val pad = ctx.px(16f)
     setPadding(pad, pad, pad, pad)
+    // `.header` sets no `overflow`: in a box narrower than its padding and the icon (a 150 px grid's tile cell, 44 px
+    // wide), the 24 px icon (`min-width: auto`, so it doesn't shrink) runs into the right padding, drawn whole. A
+    // LinearLayout clips its children at its padding by default, which cut the icon in half (t-grid-added-to-removed).
+    clipToPadding = false
     minimumHeight = ctx.px(CardSurface.ERROR_CARD_MIN_DP)
     val vars = ctx.theme.vars
     val color = vars[severity.colorVar]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }

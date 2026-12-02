@@ -92,6 +92,34 @@ class TransitionUpdatesTest {
     private fun light(state: String = "on") =
         EntityState("light.kitchen", state, mapOf("friendly_name" to "Kitchen", "brightness" to 166))
 
+    @Test fun aChipWhoseEntityGoesRendersNothingButKeepsItsGapInTheRow() {
+        store.putLocal(light())
+        store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio")))
+        answered("light.kitchen", "switch.patio")
+        val chips = dev.glassworks.engine.vitro.cards.MushroomChipsCardView(ctx, card(
+            """{"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": "light.kitchen"}, {"type": "entity", "entity": "switch.patio"}]}""",
+        ))
+        fun lay() {
+            chips.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            chips.layout(0, 0, chips.measuredWidth, chips.measuredHeight)
+        }
+        lay()
+        val (first, second) = (0 until chips.childCount).map { chips.getChildAt(it) }
+        assertEquals(0, first.left)
+        remove("light.kitchen")
+        lay()
+        // Mushroom's chip renders `nothing`, its element stays a flex item: 0 x 0, the row's 8 px gap after it.
+        assertEquals(View.INVISIBLE, first.visibility)
+        assertEquals(0, first.width)
+        assertEquals(Math.round(8 * activity.resources.displayMetrics.density), second.left)
+        // Back: the chip draws again where it was.
+        store.putLocal(light())
+        idle()
+        lay()
+        assertEquals(View.VISIBLE, first.visibility)
+        assertEquals(0, first.left)
+    }
+
     @Test fun aButtonBuiltWithItsEntityWarnsOnceHaRemovesItAndComesBackWithIt() {
         answered("light.kitchen")
         store.putLocal(light())
