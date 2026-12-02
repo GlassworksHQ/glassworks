@@ -788,6 +788,17 @@ internal class ThermostatDialView(
     }
 
     /**
+     * [lineBaseline] as GeckoView puts it in a line of [lineH] px at [top]: the face's ascent and descent rounded up and
+     * the leading split over them ([CssLineBoxSpan.geckoAbove]), so 16 px Roboto on its 38.4 px line is 27.7 px down,
+     * where Blink's split gives 27.4 and the glyphs land a device px higher in a text drawn at whole px (the label and
+     * the current temperature, #1314). The big number and the state keep [lineBaseline]: they matched.
+     */
+    private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
+        p.getFontMetrics(fmBuf)
+        return top + CssLineBoxSpan.geckoAbove(-fmBuf.ascent, fmBuf.descent, p.textSize, lineH)
+    }
+
+    /**
      * HA's `.info`: the label, the target (or the two ends of a range) and the current temperature, each a block, the
      * size class's gap between them, centered on the dial (`.container.md .info { margin-top: 12px }` and the slider's
      * `margin-bottom: -16px` below the large size). The label and the current-temperature line keep their
@@ -817,7 +828,7 @@ internal class ThermostatDialView(
             if (label.isNotEmpty()) {
                 val lw = labelPaint.measureText(label)
                 labelPaint.textAlign = Paint.Align.LEFT
-                inLabelBox(canvas, lw, y, infoLine) { left -> canvas.drawText(label, left, lineBaseline(y, infoLine, labelPaint), labelPaint) }
+                inLabelBox(canvas, lw, y, infoLine) { left -> canvas.drawText(label, left, geckoLineBaseline(y, infoLine, labelPaint), labelPaint) }
                 labelPaint.textAlign = Paint.Align.CENTER
             }
             y += labelH + gap
@@ -876,11 +887,12 @@ internal class ThermostatDialView(
         val iconSize = if (waterHeater) 0f else if (sizeClass == DialSize.SM) 14f * dp else 16f * dp
         val space = if (waterHeater) 0f else curPaint.measureText(" ")
         val textW = curPaint.measureText(curText)
-        val baseline = lineBaseline(top, lineH, curPaint)
+        val baseline = geckoLineBaseline(top, lineH, curPaint)
         inLabelBox(canvas, iconSize + space + textW, top, lineH) { left ->
             // ha-svg-icon sits on the line's middle, raised 5 % (`bottom: 5%`).
             if (iconSize > 0f) {
-                val iconTop = top + (lineH - iconSize) / 2f - 0.05f * iconSize
+                // The icon rides the line's text (`vertical-align: middle` on its baseline): it moves with GeckoView's.
+                val iconTop = top + (lineH - iconSize) / 2f - 0.05f * iconSize + (baseline - lineBaseline(top, lineH, curPaint))
                 iconPath.set(thermometer)
                 iconMatrix.setScale(iconSize / 24f, iconSize / 24f)
                 iconMatrix.postTranslate(left, iconTop)

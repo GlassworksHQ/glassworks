@@ -80,6 +80,47 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test('visible text: a line of several text nodes is cut as one line (a tile\'s state parts, #1309)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:12px/14px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="cut"></div><div class="c" id="whole"></div><div class="c" id="inner"></div></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      // As state-display draws a tile's state: one text node per part, joined by " · " nodes of their own.
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '12px sans-serif';
+      const ell = c.measureText('…').width;
+      const cut = document.getElementById('cut');
+      cut.append('Partly cloudy', ' · ', '12.2 °C', ' · ', '76 %');
+      // Room for the first part and the "…", not for the " · " after it.
+      cut.style.width = `${Math.ceil(c.measureText('Partly cloudy').width + ell) + 1}px`;
+      const whole = document.getElementById('whole');
+      whole.append('On', ' · ', '65 %');
+      whole.style.width = '300px';
+      // The cut falls inside the first node: one node, as before.
+      const inner = document.getElementById('inner');
+      inner.append('Partly cloudy and windy', ' · ', '12.2 °C');
+      inner.style.width = '90px';
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const cut = r.texts.filter((t) => t.text.startsWith('Partly cloudy · '));
+    assert.equal(cut.length, 1, JSON.stringify(r.texts.map((t) => t.visible)));
+    assert.equal(cut[0].visible, 'Partly cloudy…');
+    assert.equal(cut[0].ellipsized, true);
+    // The only " · " read is the one in the line that fits: the cut line's is under its "…".
+    assert.equal(r.texts.filter((t) => t.visible === '·').length, 1, JSON.stringify(r.texts.map((t) => t.visible)));
+    // A line that fits reads node by node, the " · " as a text of its own.
+    assert.deepEqual(r.texts.filter((t) => ['On', '·', '65 %'].includes(t.visible)).map((t) => t.visible), ['On', '·', '65 %']);
+    const inner = r.texts.filter((t) => t.text.startsWith('Partly cloudy and windy'));
+    assert.equal(inner.length, 1);
+    assert.match(inner[0].visible, /^Partly cloudy.*…$/);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('visible text: cut on any overflow, only on its own block\'s lines, and read once where drawn twice', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

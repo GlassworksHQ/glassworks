@@ -1003,6 +1003,101 @@ don't reach, matched at the other three widths).
 - The thermostat cards (#1314) differ in ink only (16%, the gate 15%): the target's digits sit a px apart, not a
   layout cause found.
 
+## Near-closed families, second pass: the weather tile, glance, clock and thermostat (2026-12-02)
+
+### Question
+
+Four cases were left after the first pass: `w150/tile-state-content-weather` (#1309), `m-glance-cover` at w150 and w324
+(#1310), the clock cards (#1347) and the thermostat's ink at w324 and w672 (#1314). What did the full run's own dumps and
+screenshots say about each?
+
+### How we got here
+
+No emulator ran for this pass (the build host had 0.5 GB free beside someone else's emulator), so the evidence is the
+device run of PR #1416, [46820072777](https://github.com/GlassworksHQ/glassworks/actions/runs/46820072777) (10929c5a2),
+downloaded for the shards that hold these cases (1, 3, 4, 5 and 11 of 12) into an empty folder and read as data. That run
+predates the first pass's fixes (it has 68b4b516f but not 5997c8bfb), so a clock's spill is still clipped in its Vitro
+screenshots. Every measurement below is a card-relative offset or a width, which the earlier fixes don't touch. HA's
+frontend (20261125.1) was read from the wheel in `~/.cache/glassworks-perf`, and Roboto's advances from HA's own
+`Roboto-Regular.woff2` (2.137) with fontTools.
+
+| Case | What the dumps and crops showed | Cause | Status |
+|---|---|---|---|
+| `w150/tile-state-content-weather` | HA and Vitro crops identical (ink 0.0%, SSIM 1.00); the dumps differ: HA reads "Partly cloudy" and "·" as two texts, Vitro "Partly cloudy…" | `state-display` renders each state part as a text node, joined by `" · "` nodes of their own, and the cutting block (`.secondary`, ellipsis) cuts the **line**. The probe read each node alone, so it kept the `" · "` node's "·" and drew no "…". HA's pixels show the "…" and no "·" | probe fixed, **verified** in Chrome; GeckoView's own cut is **read** (TextOverflow clips the line) |
+| `w150`, `w324/m-glance-cover` | HA "Of" and "Office…", Vitro "Off" and "Office …" | GeckoView sets glance names without Roboto's `ff` ligature though the card gives them no letter spacing: HA's "Office Blind" is 72.13 CSS px (letters apart 72.08, ligature 70.92), Vitro's Minikin draws 71.3 | fixed, **read** (widths from the dumps) |
+| `thermostat`, `m-thermostat-climate-off` (w324, w672) | dial arcs identical (diff 0.03 to 0.08 of 255), the title and the current-temperature row 1 px high at every width | Android centers a line using its own ascent (22.27 px at 24 px); GeckoView rounds ascent and descent up and splits the rest of the line over them | fixed, **read**; the ink gain is **untested** on a device |
+| `clock`, `s-clock-border-true`, `s-clock-clock_size-medium` | Vitro's digits a px high at all four widths (HA's "0" spans rows 54 to 123 of the card, Vitro's 53 to 122) | the free space of the flex column was halved in whole px (a 77 px line, 51 down, 71 under it: 122), where GeckoView keeps 76.8 and 51.6 + 71.4 = 123 | fixed, **read** |
+
+### The weather tile: the probe, not Vitro
+
+The crops at 6x are the same picture, "Partly cloudy…" with the "…" right after the "y". HA's dump nevertheless lists a
+text "·" with a box at x 337.3 (the `" · "` node's middle character) and no text carries a "…". `lib/devicepage.mjs`
+decides a cut per text node: the `" · "` node runs past the block's edge, none of its characters ends before the edge
+less the "…" (8.03 px at 12 px Roboto), and the probe's rule for "no character fits" (GeckoView draws the text clipped,
+no "…") keeps its "·". That rule is right for a block with one text node. Gecko's `TextOverflow` clips the line as a
+whole, over every frame on it, so the node that holds the cut loses its characters and the "…" follows the last
+character kept, in the node before.
+
+`onText` now reads the text nodes of one cutting block's line together (`mates`) and, only when that line is cut, emits one
+run for the line (the line's first node speaks for the rest). A line that fits still reads node by node. Chrome run on a
+made-up page (`devicepage.e2e.test.mjs`): five nodes `"Partly cloudy"`, `" · "`, `"12.2 °C"`, `" · "`, `"76 %"` in a box
+with room for the first and the "…" read as one text, "Partly cloudy…". "On", " · " and "65 %" in a wide box stay three
+texts, and a cut inside the first node stays one. It applies to every state-content tile that overflows too
+(`tile-state-content` at w150, whose Vitro text is already one cut string); that case was **not** re-read.
+
+```sh
+cd tools/vitro-parity && npm install --no-save playwright-core@1.56.1
+CHROME="<path to chrome>" GW_VITRO_DEVICEPAGE_E2E=1 node --test test/devicepage.e2e.test.mjs   # 10 pass (2026-12-02)
+```
+
+### Glance: the ligature
+
+`m-glance-cover` at w150 has five 23.3 CSS px columns and 15.3 px of text box. HA reads "Of", Vitro "Off". Roboto's
+advances at 14 px: O 9.625, f 4.860, the `ff` ligature 8.661. "Of" in HA's dump is 14.5 px wide, O and one f, so GeckoView
+set the f's apart. Vitro's "Off" box was 27 device px (18.0 CSS), the ligature's. At w672 the same text is 72.13 px in HA
+and 107 device px (71.3 CSS) in Vitro. At w324 the 50.1 px box fits "Office " and the 8.0 px "…" only with the
+ligature: the space ends at 40.96 px without it and 40.0 with it, against a 40.74 limit, so HA reads "Office…" and Vitro
+"Office ". `GlanceLine` now sets `fontFeatureSettings = NO_OPTIONAL_LIGATURES`.
+
+The same pattern is in the run's other cards: texts with "ff" in `EntityRowView` ("Offline Meter", +1.75 device px in
+HA) and `GeckoCutText` ("Office Printer…", +1.5 to +1.7) read narrower in Vitro by about a ligature. **Untested:**
+whether GeckoView drops the ligature everywhere, not only under letter spacing as the first typesetting note concluded.
+If it does, the ligature setting becomes a default for every text.
+
+### Thermostat: text a px high, not the dial
+
+Shifting regions of Vitro's crop to find the best match: the arcs match at 0 (diff 0.05 of 255), "Off" at 0, the title and
+the current-temperature row at one px up for every width and both cases. The title is 16 px on `p.title`'s
+`line-height: var(--ha-line-height-expanded)` (32 px) under 8 px of padding: GeckoView puts its baseline at
+12 + 23 + (48 - 29) / 2 = 44.5, the 45th device px, where a `TextView` centering the line has it at 44. The dial's
+`.label.secondary` is 16 px on 1.6: 27.7 under its top in GeckoView, 27.4 in Android. `ThermostatCardView.titleLine`
+and `ThermostatDialView.geckoLineBaseline` use `CssLineBoxSpan.geckoAbove`. The big number and the state keep Blink's
+split: they matched. Moving the title and the row down 1 px in a copy of Vitro's crop cut the differing share of the
+ink union by about a quarter (0.49 to 0.37, by a stand-in for `ParityGates.inkShare`; the gate's own number was not
+computed), against an overrun of 1 to 1.4 points of the 15% gate (16.3%, 16.2%, 15.3%, 15.4%). The thermometer icon
+moves with the text.
+
+### Clock: the digits a px high
+
+At every width Vitro's digits start a row early. `.time-parts` is `line-height: 0.8` on 64 px, a 76.8 px line at 1.5x.
+`FlexColumn` made it 77, centered it with an integer half of the free space, and drew its baseline `round(70.5)` = 71
+under its top: 51 + 71 = 122. GeckoView, in the large clock's wrapper (24 px of padding, 132 px of height): 24 + (132 - 76.8) / 2 = 51.6, plus `geckoAbove` 71.4 = 123.0.
+`FlexColumn.layoutInFractions` does that for the digits line.
+
+**Not found, not fixed:** the first pass's "the 1 is 11 px wide in HA and 10 in Vitro" (after the spill fix) did not show
+in this run's data. Both engines' "1" stems are 12 px wide (one partial and 11 full columns) and the digits' pixels match
+up to a whole-px offset. The horizontal offsets are at most 1 px per group: "10" starts 0.6 px right in HA, "08" 0.8 px
+left, from the ceil of each text's width (110, 26 and 110 device px where HA's are 109.2, 31.4 less the margins and 109.2),
+which makes the row 2.25 px wider. That is the next thing to try.
+
+### Host tests
+
+`NearClosedDeviceParityTest` (Robolectric, native graphics, 1.5x) pins the values above. Without the fixes it reads what
+the device run drew: the clock digits' baseline at 122 and the thermostat title's at 44 px, the glance name with no
+feature settings. With them it reads HA's 123, 45 and `'liga' 0`. The existing glance, thermostat, climate, clock
+(GeckoLayoutParityTest), accessibility and parity-harness tests for these cards pass; `StateControlCardsTest` compared a
+title's `text == "…"` and now takes `toString()`, since the title is a `Spanned`.
+
 ## Open questions
 
 - Whether a panel ever drops its window's surface. The S1's buffer queue would have to stall for 500 ms. Its logcat

@@ -868,12 +868,29 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private val header = FrameLayout(ctx.context)
 
     /**
+     * [name] on `p.title`'s 32 px line (`--ha-line-height-expanded` on 16 px), under the row's 8 px of padding, with its
+     * baseline where GeckoView puts it: the face's ascent and descent rounded up and the leading split over them
+     * ([CssLineBoxSpan.geckoAbove]), so 8 + 23 + (48 - 29) / 2 = 40.5 px under the row's top at 1.5x, the 41 px nearest.
+     * A TextView centering its line puts the baseline at 40 (Android's own ascent, 22.3), a px above HA's
+     * (w324/thermostat, #1314).
+     */
+    private fun titleLine(name: String): CharSequence {
+        if (name.isEmpty()) return name
+        val fm = titleView.paint.fontMetrics
+        val above = 8f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, titleView.textSize, 32f * ctx.dp)
+        val row = 48f * ctx.dp
+        val text = android.text.SpannableString(name)
+        text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, row - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return text
+    }
+
+    /**
      * Shows [name] in the title row. HA's `p.title` with an empty name (`name: ""`) has no line box, only its 8 + 8 px
      * of padding, so the dial's container below takes the 32 px back.
      */
     private fun setTitle(name: String) {
         val renamed = titleView.text.toString() != name
-        titleView.text = name
+        titleView.text = titleLine(name)
         val rowPx = if (name.isEmpty()) ctx.px(16f) else ctx.px(48f)
         val lp = header.layoutParams as? LinearLayout.LayoutParams ?: return
         if (lp.height != rowPx) {

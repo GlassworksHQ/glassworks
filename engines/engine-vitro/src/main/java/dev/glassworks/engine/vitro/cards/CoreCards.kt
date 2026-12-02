@@ -74,6 +74,7 @@ import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -4395,6 +4396,11 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
         includeFontPadding = false
+        // GeckoView sets these lines without Roboto's "ff" and "ffi" ligatures though the card gives them no letter
+        // spacing: HA's "Office Blind" is 72.13 CSS px (its letters apart: 72.08; the ligature: 70.92), so a 50 px
+        // column shows "Office…" where Vitro's narrower "Office " fit its space, and a 15 px one "Of" where Vitro's
+        // "Off" fit (w324 and w150 m-glance-cover, #1310).
+        fontFeatureSettings = NO_OPTIONAL_LIGATURES
         maxLines = 1
         squeeze(false)
     }

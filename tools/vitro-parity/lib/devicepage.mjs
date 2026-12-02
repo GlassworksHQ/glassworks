@@ -269,100 +269,153 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       if (e.localName === 'ha-card') break;
     }
-    // Character by character, with the line each sits on.
-    const chars = [];
-    const range = document.createRange();
-    for (let i = 0; i < raw.length; i++) {
-      range.setStart(n, i);
-      range.setEnd(n, i + 1);
-      const rs = range.getClientRects();
-      const r = rs.length ? rs[0] : null;
-      chars.push({ ch: raw[i], r: r && r.width + r.height > 0 ? r : null });
-    }
-    const lineTops = [];
-    const lineOf = (r) => {
-      let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
-      if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
-      return k;
-    };
-    for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
-    const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-    const rank = new Map(order.map((k, i) => [k, i]));
-    for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
-    // A character is shown when its middle is inside the clip: a glyph's box can overhang its advance (the "T" of
-    // "Thursday" pokes left of the edge it starts on) without being cut.
-    const shown = (r) => (r.left + r.right) / 2 >= clip.l && (r.left + r.right) / 2 <= clip.r && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
-    let ellipsized = false;
-    const keep = chars.map((c) => !!(c.r && shown(c.r)));
-    // Whitespace between kept characters reads as a space.
-    for (let i = 0; i < chars.length; i++) if (!chars[i].r && /\s/.test(chars[i].ch)) keep[i] = null;
-    const linesShown = [...new Set(chars.filter((c, i) => keep[i] && c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
-    let cutLine = -1;
-    // Clamped: the lines past the clamp are cut whether or not the box's height already hides them.
-    const linesAll = [...new Set(chars.filter((c) => c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
-    if (clamp && linesAll.length > clamp) {
-      cutLine = linesAll[clamp - 1];
-      chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
-    }
-    // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
-    if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
-    if (ell) {
-      // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
-      // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
-      // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
-      // shows an ellipsis even when every character it keeps already fit.
-      const edge = au(ell.right);
-      const limit = edge - au(ell.width);
-      for (const line of linesShown) {
-        const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-        const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
-        if (!over) continue;
-        // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
-        // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
-        // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-        if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-        for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+    // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
+    // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
+    // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
+    const read = (nodes) => {
+      // Character by character, with the line each sits on.
+      const chars = [];
+      const range = document.createRange();
+      for (const nd of nodes) {
+        const rawNd = nd.textContent;
+        for (let i = 0; i < rawNd.length; i++) {
+          range.setStart(nd, i);
+          range.setEnd(nd, i + 1);
+          const rs = range.getClientRects();
+          const r = rs.length ? rs[0] : null;
+          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+        }
+      }
+      const lineTops = [];
+      const lineOf = (r) => {
+        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
+        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
+        return k;
+      };
+      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
+      const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const rank = new Map(order.map((k, i) => [k, i]));
+      for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
+      // A character is shown when its middle is inside the clip: a glyph's box can overhang its advance (the "T" of
+      // "Thursday" pokes left of the edge it starts on) without being cut.
+      const shown = (r) => (r.left + r.right) / 2 >= clip.l && (r.left + r.right) / 2 <= clip.r && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
+      let ellipsized = false;
+      const keep = chars.map((c) => !!(c.r && shown(c.r)));
+      // Whitespace between kept characters reads as a space.
+      for (let i = 0; i < chars.length; i++) if (!chars[i].r && /\s/.test(chars[i].ch)) keep[i] = null;
+      const linesShown = [...new Set(chars.filter((c, i) => keep[i] && c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+      let cutLine = -1;
+      // Clamped: the lines past the clamp are cut whether or not the box's height already hides them.
+      const linesAll = [...new Set(chars.filter((c) => c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+      if (clamp && linesAll.length > clamp) {
+        cutLine = linesAll[clamp - 1];
+        chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
+      }
+      // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
+      if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
+      if (ell) {
+        // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
+        // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
+        // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
+        // shows an ellipsis even when every character it keeps already fit.
+        const edge = au(ell.right);
+        const limit = edge - au(ell.width);
+        for (const line of linesShown) {
+          const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
+          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          if (!over) continue;
+          // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
+          // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
+          // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
+          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+          for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+          ellipsized = true;
+          chars[on[on.length - 1][1]].ellipsisAfter = true;
+        }
+      } else if (cutLine >= 0) {
         ellipsized = true;
-        chars[on[on.length - 1][1]].ellipsisAfter = true;
       }
-    } else if (cutLine >= 0) {
-      ellipsized = true;
+      let out = '';
+      let bx = null;
+      let lastLine = -1;
+      let lines = 0;
+      const lastKeptOnLine = new Map();
+      chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
+      chars.forEach((c, i) => {
+        if (keep[i] === true) {
+          if (c.line !== lastLine && lastLine >= 0) out += ' ';
+          if (c.line !== lastLine) { lines++; lastLine = c.line; }
+          out += c.ch;
+          if (!/\s/.test(c.ch)) {
+            const r = c.r;
+            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+          }
+          if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
+            // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character
+            // that ends before the ellipsis's place, so "Front Door Lock" cut after its space reads "Front Door …" (and
+            // Android's ellipsis does the same where the space fits, VitroDump). A collapsed space has no box to keep.
+            out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
+            // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
+            // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
+            const r = c.r;
+            const right = r.right + (ell ? ell.width : ellipsisWidth(st));
+            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+          }
+        } else if (keep[i] === null && lastLine >= 0) {
+          out += ' ';
+        }
+      });
+      if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+      return { out, ellipsized, lines, bx };
+    };
+    // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
+    // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
+    // one by one, the node holding the cut would show its "·" and no "…" where GeckoView draws the "…" and no "·"
+    // (the same pixels as Vitro's one text, #1309). A line that isn't cut reads node by node, as before.
+    let group = [n];
+    if (ell && block && !clamp) {
+      const ownBlock = (m) => {
+        for (let e = m.assignedSlot || m.parentElement || (m.parentNode && m.parentNode.host); e && e.nodeType === 1; e = up(e)) {
+          const d = getComputedStyle(e).display;
+          if (d !== 'inline' && d !== 'contents') return e;
+        }
+        return null;
+      };
+      const firstRect = (m) => {
+        const r = document.createRange();
+        r.selectNodeContents(m);
+        return [...r.getClientRects()].find((x) => x.width > 0 && x.height > 0) || null;
+      };
+      const mine = firstRect(n);
+      const found = [];
+      const collect = (root) => {
+        for (const c of root.childNodes) {
+          if (c.nodeType === 3) { if (c.textContent.trim()) found.push(c); }
+          else if (c.nodeType === 1) {
+            if (c.localName === 'style' || c.localName === 'script' || c === meter) continue;
+            if (c.shadowRoot) collect(c.shadowRoot);
+            collect(c);
+          }
+        }
+      };
+      collect(block);
+      const mates = found.filter((m) => {
+        if (m === n) return true;
+        const r = firstRect(m);
+        return !!(r && mine && Math.abs(r.top - mine.top) < mine.height / 2 && ownBlock(m) === block);
+      });
+      if (mates.length > 1) group = mates;
     }
-    let out = '';
-    let bx = null;
-    let lastLine = -1;
-    let lines = 0;
-    const lastKeptOnLine = new Map();
-    chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
-    chars.forEach((c, i) => {
-      if (keep[i] === true) {
-        if (c.line !== lastLine && lastLine >= 0) out += ' ';
-        if (c.line !== lastLine) { lines++; lastLine = c.line; }
-        out += c.ch;
-        if (!/\s/.test(c.ch)) {
-          const r = c.r;
-          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
-        }
-        if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
-          // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character
-          // that ends before the ellipsis's place, so "Front Door Lock" cut after its space reads "Front Door …" (and
-          // Android's ellipsis does the same where the space fits, VitroDump). A collapsed space has no box to keep.
-          out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
-          // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
-          // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
-          const r = c.r;
-          const right = r.right + (ell ? ell.width : ellipsisWidth(st));
-          bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
-        }
-      } else if (keep[i] === null && lastLine >= 0) {
-        out += ' ';
-      }
-    });
-    if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+    let res = read(group);
+    if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
+    // The line's first node speaks for all of them once the line is cut.
+    if (group[0] !== n) return;
+    const { out, ellipsized, lines, bx } = res;
+    const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const vis = transform(out.replace(/\s+/g, ' ').trim(), st.textTransform);
     if (!vis) return;
     texts.push({
-      slot, text: transform(text, st.textTransform), visible: vis, lines, ellipsized,
+      slot, text: transform(runText, st.textTransform), visible: vis, lines, ellipsized,
       box: bx ? { x: bx.l, y: bx.t, w: bx.r - bx.l, h: bx.b - bx.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
     });
