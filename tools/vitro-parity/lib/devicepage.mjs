@@ -611,13 +611,87 @@ export async function masonrySettle(opts) {
 }
 
 /**
+ * HA's graph footers (`hui-graph-base`, the line under a sensor card or an entity card's graph footer), measured as HA
+ * measures them on a page that is done loading, not as the page's timing left them.
+ *
+ * `hui-graph-base` has no ResizeObserver. It reads its own size in `_setCoordinates` (`_size`: `clientWidth`, and
+ * `clientHeight || clientWidth / 5`), each time its coordinates change (the history arriving, and every minute), and
+ * draws its svg in a viewBox of that size. The svg is as wide as the footer and as tall as that viewBox's ratio makes
+ * it, and the footer is pinned to the card's bottom (a sections grid's `.with-fixed-footer`), so the line's rows follow
+ * the ratio of the *last* measure. A mounted footer measures first on an empty base (`clientHeight` 0: a viewBox of
+ * `w x w/5`, so an svg a fifth as tall as it is wide) and again once it has drawn (`clientHeight`: that svg's height,
+ * rounded to a whole CSS px), and ends at `round(w) x round(w / 5)`. A measure taken at any other moment (a card that was
+ * wider, or a base that was already drawn) keeps its own whole px of height, and every later measure keeps that too
+ * (`round(w * h / w)` is `h` again), so a page the emulator drew slowly could keep a footer a device px or two taller
+ * than the settled one and never correct it (the device run's `sensor-graph-quiet` at 498 and 672 px: the web's line
+ * 1 and 2 px above the same line on a page that measured once, desktop Gecko at the same size and density).
+ *
+ * A footer whose viewBox isn't that settled one is measured again from the start, by HA's own `_setCoordinates` and
+ * the page's own render: the svg hidden (the empty base's `clientHeight` 0), measured, shown and drawn, measured
+ * again. Coordinates are never recomputed (the line's points are HA's, and the same). Never on a capture's probe
+ * (`freeze`), which only reads. A footer that is loading, hidden or not drawn yet is left alone and counted in
+ * `pending`.
+ *
+ * Returns `pending` (footers not drawn yet), `reset` (footers measured again now) and each footer's `width`, the
+ * viewBox `was` and `now`. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export async function graphSettle(opts) {
+  const bases = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'hui-graph-base') bases.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const out = { pending: 0, reset: 0, graphs: [] };
+  const frame = () => new Promise((ok) => requestAnimationFrame(() => ok()));
+  const size = (b) => (b._size ? [b._size.width, b._size.height] : null);
+  for (const b of bases) {
+    const info = { width: b.clientWidth, was: size(b), now: null, reset: false };
+    out.graphs.push(info);
+    const svg = b.shadowRoot && b.shadowRoot.querySelector('svg');
+    // Not drawn yet: HA has no size for it, or the history hasn't come (the shimmering line), or it isn't on the page.
+    if (!b.isConnected || b.loading || !svg || !b._size || !b.coordinates || !b.clientWidth || typeof b._setCoordinates !== 'function') {
+      if (b.isConnected && b.clientWidth) out.pending++;
+      continue;
+    }
+    info.now = info.was;
+    const w = b.clientWidth;
+    if (b._size.width === w && b._size.height === Math.round(w / 5)) continue;
+    if (opts && opts.freeze) continue;
+    // The first measure, on an empty base: hidden, the svg leaves the host no height. HA's own method, then its own
+    // render at that size.
+    if (b._cancelAnimation) b._cancelAnimation();
+    b._size = undefined;
+    svg.style.display = 'none';
+    b._setCoordinates(b.coordinates);
+    if (b._cancelAnimation) b._cancelAnimation();
+    b.requestUpdate();
+    await b.updateComplete;
+    (b.shadowRoot.querySelector('svg') || svg).style.removeProperty('display');
+    svg.style.removeProperty('display');
+    await frame();
+    // The second, of the svg that drew: its height, in whole px.
+    b._setCoordinates(b.coordinates);
+    if (b._cancelAnimation) b._cancelAnimation();
+    // HA glides the line from where it was to its new points; the points are the same, so it stays.
+    b._displayCoordinates = b.coordinates;
+    b.requestUpdate();
+    await b.updateComplete;
+    await frame();
+    info.now = size(b);
+    info.reset = true;
+    out.reset++;
+  }
+  return out;
+}
+
+/**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
- * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`.
+ * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
+ * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`.
  */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
     const m = await (${masonrySettle})(opts);
+    const g = await (${graphSettle})(opts);
     const r = await (${pageProbe})(opts, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
@@ -628,6 +702,9 @@ export function probeSource(topLevelViewCards) {
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;
     r.masonry = m.views;
+    r.graphsPending = g.pending + g.reset;
+    r.graphsReset = g.reset;
+    r.graphs = g.graphs;
     return r;
   }`;
 }

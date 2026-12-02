@@ -1928,3 +1928,122 @@ between the two sides (**verified**: the web's line is 1 px higher at 498, 2 px 
 follows how many times the page measured it. That would be the web page's state, which a fixed Vitro can't follow; the only web-side change between the two runs is
 the parity extension's early Roboto faces (6fbc2c08a), which would change when the page measures. **Read** from HA's
 bundle (`hui-graph-base`, frontend 20261125.1) and the shards' pixels, **not reproduced**: it needs a web page run. Left as #1408's.
+
+## The sensor graph's footer: HA never measures it again, and a slow page keeps a stale size (#1408, 2026-12-02)
+
+### Question
+
+`w672/sensor-graph-quiet` and `w672/sensor-graph-no-state-class` fail on ink (37.6% and 26.5%) in the batch's device
+run (46863748797), and the web's line sits 0, 0, 1 and 2 device px above Vitro's at 150, 324, 498 and 672 px. The
+section above says that is HA measuring the footer a different number of times, which a fixed Vitro can't follow. What
+state does HA end in once it has settled, is it deterministic, and who is off, Vitro or the capture?
+
+### How we got here
+
+**HA's code, read** (frontend 20261125.1: `hui-sensor-card` is `hui-entity-card` with a graph footer,
+`hui-graph-header-footer` and `hui-graph-base`). Two things in the section above were off. `hui-graph-base` has **no
+ResizeObserver**, in this build or in 2026.11's (the two bundles hold the same class). And its size isn't read whenever the
+page measures: it is read in `_setCoordinates`, which runs when its `coordinates` change (the loading line, the history
+arriving, and `_redrawGraph` each minute), and nowhere else:
+
+```js
+_measureSize() { const t = this.clientWidth || 500; return { width: t, height: this.clientHeight || t / 5 }; }
+_setCoordinates(t) { this._size = this._measureSize(); … }   // render: viewBox="0 0 ${width} ${height}", preserveAspectRatio="none"
+```
+
+`:host { width: 100%; height: 100%; display: flex }` holds an svg with `width="100%" height="100%"`, so the base is as tall as
+its svg, and the svg is as wide as the footer and as tall as its viewBox's ratio makes it. `hui-graph-header-footer` computes
+the line's points in `clientWidth` x `clientWidth / 5`. In a sections grid `.with-fixed-footer` pins the footer to the bottom
+of the card (`position: absolute; bottom: 0; left: 0; right: 0`), so its top is the padding box's bottom less the svg's
+height, and **every row of the line follows the viewBox of the last measure**.
+
+**What a fresh mount ends at.** The first measure finds an empty base (`clientHeight` 0): a viewBox `w x w/5`, so an svg a fifth
+as tall as it is wide. The second, when the history arrives, reads the svg that drew: its `clientHeight`, rounded to a whole CSS
+px. That gives `round(w) x round(w/5)`, and it is a fixed point, which is the catch: measuring again returns
+`round(w * h / w) = h`, so *any* whole px of height a measure once took is kept for good. Nothing in HA brings a footer back to
+the fresh mount's height, so the settled state isn't one the page converges to; it is the one a fresh mount reaches.
+
+**Measured, in real Gecko** (**verified**, 2026-12-02). The device run needs an emulator, which this lane didn't have, and desktop
+Firefox 161 is the same Gecko. `tools/vitro-parity/graph-footer-probe.mjs` serves the harness's fake HA with the corpus case as the
+device run's sections view (`batchView`, the grid theme, one section of the span asked for, density 1.5) and reads HA's real page:
+
+| Card (CSS px) | footer width | viewBox | svg height | svg top (device px, card border box) |
+|---|---|---|---|---|
+| 150 | 148.667 | 149 x 30 | 29.933 | 134.1 |
+| 324 | 322.667 | 323 x 65 | 64.933 | 81.6 |
+| 497.8 | 496.467 | 496 x 99 | 99.100 | 30.35 |
+| 672 | 670.667 | 671 x 134 | 133.933 | -21.9 |
+
+The same at the first poll after the page loaded and 35 s later, for all three sensor-graph cases. A three-column section is 497.8
+px wide in Gecko, not 498 (its 36 sub-columns add up to it), and the device run's card, 747 device px wide, is that rounded. The
+footer's width is the card's less two device px of border (Gecko rounds a 1 CSS px border down to 1 device px at 1.5x). Gecko
+draws the svg (it has masks, so it paints into a surface snapped to a device px) at its top *rounded*: -21.9 is -22, 81.6 is 82,
+30.35 is 30.
+
+**Against the shards** (**verified**, shard 2 of run 46863748797; `tools/vitro-parity/shard-line-rows.py` takes, per column, the
+centroid of the accent-colored pixels on each side of the strip, card-relative, and prints the web's minus Vitro's):
+
+| Card | web (GeckoView, the run) minus Vitro, device px | desktop Gecko minus Vitro | rows of the quiet case's flat stretch: web / Vitro / desktop |
+|---|---|---|---|
+| 150 | 0.00 | 0.00 | 155-157 / 155-157 / 155-157 |
+| 324 | 0.00 | 0.00 | 130-131 / 130-131 / 130-131 |
+| 498 | -0.99 | 0.00 | 103-105 / 104-106 / 104-106 |
+| 672 | -2.00 | 0.00 | 77-78 / 79-80 / 79-80 |
+
+The three cases (`sensor-graph-quiet`, `sensor-graph-no-state-class`, `sensor-graph`) come out the same, every column's shift
+within 0.02 px of those, and the fit of one side's rows to the other's has a slope of 1.000 (a translation, not a scale).
+**Vitro is at HA's settled rows at every width**: its footer is 45, 97, 149 and 201 device px tall from 134, 82, 30 and -22,
+which is where Gecko's rounding puts HA's (134.1, 81.6, 30.35, -21.9). The run's web side isn't settled: its footer is 1 px
+taller at 498 and 2 at 672.
+
+**Why it isn't settled.** A viewBox of height 135 at width 671 gives a footer 134.93 tall and a line 1.00 px above the settled
+one (**verified**: set on the real page in desktop Gecko, 2026-12-02: `_size = {671, 135}` moved every column of the line by
+-1.00 px, and measuring it again put it back). The run saw -1 at 498 and 672 before and -2 at 672 now, so its viewBox heights
+differed from run to run. What made them differ **isn't reproduced**: a desktop page that loads in under a second measures the
+fresh mount's way every time, with the same sequence at every poll. It takes a measure at a moment when the base was taller than
+a fifth of its final width (a section wider for a moment, or a base already drawn), the kind of thing a slow emulator does and a
+fast desktop doesn't. Commit 6fbc2c08a (HA's Roboto faces at document start) changes when the card's text settles, which is one
+way to move that moment; it was not tested.
+
+**Ruled out.** Vitro's footer (the same at the batch's head and the run before, and equal to desktop Gecko's). A ResizeObserver
+(there is none). HA's animation (the line glides between its coordinates over `--ha-animation-duration-slow` and ends on the
+same points; the shift is a pure translation). Fonts alone: the footer's size doesn't depend on any text.
+
+### The fix
+
+HA's settled state is the fresh mount's, and it is deterministic given the card's width. The maintainer decided (2026-12-02) that
+Vitro matches HA's settled layout, and it already does at all four widths, so **nothing changes in Vitro**. The harness was
+drawing the web side in whatever viewBox its page happened to measure, so the fix is there. `graphSettle`
+(`tools/vitro-parity/lib/devicepage.mjs`) runs in the device probe before the page is read, as `masonrySettle` does for the
+masonry view. For each `hui-graph-base` that isn't loading or hidden and whose viewBox isn't `round(w) x round(w/5)`, it measures
+the footer again from the start with HA's own code: the svg hidden (an empty base, `clientHeight` 0), `_setCoordinates`, the svg
+shown and drawn, `_setCoordinates` again, and the glide ended on the same points. It never recomputes a coordinate. It does
+nothing on a capture's probe (`freeze`), which only reads. It counts the footers it measured again and the ones not drawn yet
+in `graphsPending`, which the screen waits on like its other flags (`DeviceParityRun`'s `flags`), and the probe's result carries
+`graphs` (each footer's width and its viewBox before and after). There is no "wait for the last resize" to add: nothing
+resizes, and waiting doesn't bring a footer back.
+
+**Real HA, real Gecko** (**verified**, 2026-12-02, desktop Firefox 161): with a stale viewBox (671 x 135) a `freeze` probe left
+the footer alone (134.93 tall, the line 1 px high); the settle probe measured it again to 671 x 134 (133.93), the line back on
+the rows of the page as it loaded (0.00 px apart); the next probe did nothing.
+
+### Tests
+
+- `tools/vitro-parity/test/graphsettle.e2e.test.mjs` (Chromium, `GW_VITRO_DEVICEPAGE_E2E=1`; ran on Chrome here): a stand-in
+  `hui-graph-base` with HA's `_measureSize` and render in a card with a pinned footer. A fresh mount is left alone; a stale
+  viewBox (136 at 670) is left by a `freeze` probe and measured again by the settle probe to 134, with the points as they were
+  and the svg shown, then nothing more; a footer still loading or hidden isn't touched, and the loading one counts as pending.
+- `GraphFooterRowsTest` (`:engine-vitro`, host): the sensor card in a 120 px sections cell at 1.5x and the four widths. Its
+  footer's height and top against HA's settled rule (the viewBox rule above and Gecko's rounding), pinned as numbers as well: 45,
+  97, 149 and 201 px from 134, 82, 30 and -22. And a flat line's centre against the same rule (`top + 0.1 * footer width * dp`)
+  within 0.6 px at all four widths, so a change to Vitro's footer height, the card's border or the path's rows fails there.
+
+### What is not confirmed
+
+- That `graphSettle` brings the emulator's web side to Vitro's rows. It brings real HA in desktop Gecko there from a stale
+  viewBox, and the run's state (a footer 1-2 px taller than the fresh mount's) is the same kind of state, but the device run was
+  not repeated: **untested on the device run**. Its next web dump says (`graphs`: `was`, `now`).
+- What put the run's footers in that state (above): a theory that fits the numbers, not shown.
+- The 498 px case rests on the section being 497.8 px wide, read in desktop Gecko; the strip's 747 px card is that rounded, and a
+  498.0 px card is 747 too. At exactly 498.0 the settled top would be 30.6, which rounds to 31, a px under Vitro's 30. The run's
+  `graphs` record has the footer's width to check it.
