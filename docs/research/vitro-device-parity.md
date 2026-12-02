@@ -2529,12 +2529,13 @@ padding (66.9 px), so "Cancel 2" wraps to "Cancel" over "2", centered on 14 px l
   and passes the same way).
 - The alarm header measures its chip no wider than its content box (`AlarmHeader.onMeasure`), and the chip's label
   cuts as Gecko does there (`GeckoCutText`).
-- A row's plain buttons are `RowButtonText`s, and `EntityRowLayout` shares the row between them and the name the way
-  CSS flexbox shrinks items (`RowButtonText.shrink`, css-flexbox-1 9.7): the name's `.info` from 30% of the row down
-  to nothing, each button from its one-line width down to its longest word, in proportion to their sizes. A button
-  narrower than its label wraps between words onto HA's 14 px line boxes. With room, nothing changes. The case's
-  script is queued with a `max`, so HA shows Run after "Cancel 2" too, out of the card at w150. A first version that
-  handled only a lone button left that row on one line on the device.
+- A row's plain buttons shrink and wrap with the name, as CSS flexbox does (css-flexbox-1 9.7). This lane first wrote
+  it as `RowButtonText` and a shrink in `EntityRowLayout`: the name's `.info` from 30% of the row down to nothing,
+  each button from its one-line width down to its longest word. `edu/vitro-entities` had already done the same in
+  `EntityRowControls.ButtonStrip` (`flexShrink`), so the merge into batch 6 kept `ButtonStrip`, which has the more
+  tests and had been through batch 5's CI, and dropped `RowButtonText` with its one shrink test. This lane's
+  `aSqueezedRowButtonWrapsDownToItsLongestWordAsHas` (a queued script's "Cancel 2" and Run at w150) stays and runs
+  against `ButtonStrip`. A first version that handled only a lone button left that row on one line on the device.
 - The alarm title has ha-card's header letter spacing (`::slotted(.card-header) { letter-spacing: -0.012em }`, which
   reaches the h1 because it's slotted into ha-card). The chip's label is in a `<button>`, which resets it. Without it
   "House" measured 104 device px in Vitro against 101.6 in GeckoView, and the chip after it sat 2.4 px further along,

@@ -4300,8 +4300,7 @@ private class TwoLineLabels(
 
 /**
  * An entities-card row as hui-generic-entity-row lays it out. Its `.info` (`flex: 1 1 30%`) shrinks down to its
- * padding when the controls need the room, shrinking with the plain buttons at the end, which wrap their labels down
- * to their longest word ([RowButtonText]), and the controls run on past the row: nothing is clipped to the row's
+ * padding when the controls need the room, and the controls run on past the row: nothing is clipped to the row's
  * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
  * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
@@ -4351,72 +4350,6 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
         contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        // The name's `.info` (`flex: 1 1 30%`) and the plain buttons at the end shrink together when the row is too
-        // narrow, as hui-generic-entity-row's flex row does ([RowButtonText.shrink]). LinearLayout offers each button
-        // the whole row (a weighted name comes before it), so the row resolves their widths and measures again when one
-        // changed.
-        val buttons = endButtons() ?: return
-        val sizes = resolveButtons(buttons)
-        var changed = false
-        buttons.forEachIndexed { i, b ->
-            if (b.room != sizes[i]) {
-                b.room = sizes[i]
-                changed = true
-            }
-        }
-        if (changed) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    /** The row's last shown view when it is a plain button, or a box whose shown views all are (a script's), else null. */
-    private fun endButtons(): List<RowButtonText>? {
-        // Most rows end in something else (a slider, a dropdown, a toggle): out before anything is allocated.
-        var end: View? = null
-        for (i in childCount - 1 downTo 0) {
-            val c = getChildAt(i)
-            if (c.visibility != GONE) { end = c; break }
-        }
-        if (end == null || ((end.layoutParams as? LayoutParams)?.weight ?: 0f) > 0f) return null
-        if (end is RowButtonText) return listOf(end)
-        val box = end as? android.view.ViewGroup ?: return null
-        var shown: ArrayList<RowButtonText>? = null
-        for (i in 0 until box.childCount) {
-            val c = box.getChildAt(i)
-            if (c.visibility == GONE) continue
-            if (c !is RowButtonText) return null
-            (shown ?: ArrayList<RowButtonText>(2).also { shown = it }).add(c)
-        }
-        return shown
-    }
-
-    /**
-     * Each button's width, px ([Int.MAX_VALUE]: its label on one line): what's left of the row's content once every
-     * other view and margin is taken out is shared by the name's `.info` (its base 30% of the row, down to nothing) and
-     * the buttons (their one-line width, down to their longest word).
-     */
-    private fun resolveButtons(buttons: List<RowButtonText>): IntArray {
-        fun margins(v: View) = (v.layoutParams as? MarginLayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
-        val end = buttons.first().parent
-        var used = 0
-        var named = false
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            // A button's own margins are counted below, with the box's buttons.
-            if (c.visibility == GONE || c is RowButtonText) continue
-            val weighted = ((c.layoutParams as? LayoutParams)?.weight ?: 0f) > 0f
-            named = named || weighted
-            used += margins(c) + if (weighted || c === end) 0 else c.measuredWidth
-        }
-        for (b in buttons) used += margins(b)
-        val space = (contentWidth - used).toFloat()
-        val bases = FloatArray(buttons.size + 1)
-        val mins = FloatArray(buttons.size + 1)
-        bases[0] = if (named) 0.3f * contentWidth else 0f
-        buttons.forEachIndexed { i, b ->
-            bases[i + 1] = b.maxContentWidth().toFloat()
-            mins[i + 1] = b.minContentWidth().toFloat()
-        }
-        val shrunk = RowButtonText.shrink(bases, mins, space) ?: return IntArray(buttons.size) { Int.MAX_VALUE }
-        return IntArray(buttons.size) { kotlin.math.ceil(shrunk[it + 1] - 0.001f).toInt() }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
