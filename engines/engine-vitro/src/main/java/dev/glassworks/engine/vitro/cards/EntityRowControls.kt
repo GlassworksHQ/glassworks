@@ -143,8 +143,15 @@ internal object EntityRowControls {
             ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
 
     /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
-    private fun text(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-        (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+    private fun text(
+        ctx: VitroCardContext,
+        cssPx: Float,
+        color: Int,
+        weight: Int = Inter.REGULAR,
+        cut: Boolean = false,
+        view: TextView? = null,
+    ): TextView =
+        (view ?: if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
             val sp = ctx.scaledSp(cssPx)
             textSize = sp
             setTextColor(color)
@@ -163,7 +170,7 @@ internal object EntityRowControls {
      */
     // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
     // nowrap` button.
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, cut = true).apply {
+    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, view = RowButtonLabel(ctx.context)).apply {
         gravity = Gravity.CENTER
         // 12 px in (`size="s"`) inside a transparent 1 px border that GeckoView lays out in whole device px, as the
         // button row's pill does ([SpecialRows.buttonRow]): 19 device px a side at 1.5, not the 20 that 13 px round to
@@ -643,7 +650,8 @@ internal object EntityRowControls {
     ): Control {
         val slider = SliderRow(ctx, row.entity, name, rowContentWidth, stateCardFlex)
         val box = NumberBox(ctx, row.entity, name, if (stateCardFlex == null) rowContentWidth else null)
-        val holder = object : android.widget.FrameLayout(ctx.context) {}
+        // A number's field can run out of its box's start ([NumberBox]); the row clips at its end only.
+        val holder = object : android.widget.FrameLayout(ctx.context) {}.apply { clipChildren = false }
         holder.addView(slider, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
         holder.addView(box, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
         val control = Control(holder, clipsRowEnd = true, update = { s ->
@@ -964,12 +972,26 @@ internal object EntityRowControls {
         private var chars = 20
         private var shown = ""
 
+        /**
+         * A `number` entity's field (`hui-number-entity-row`) keeps its width when its box shrinks: unlike the
+         * `input_number` row, which sets `ha-input { width: 100% }`, its `ha-input` is a flex item of `.box` at its
+         * content's width, and `.box`'s `justify-content: flex-end` lets it run out of the box's start edge, over the
+         * row's name and icon (the device run's `entities-number` at 150 px: "15min" and "-1.25°C" fields 90 and 107
+         * px wide in 45 px boxes, the names under them cut to "Bo" and "Se").
+         */
+        private var keepsField = false
+
+        /** Where the field starts, in px from the box's start: before it (negative) when it runs out of it. */
+        private var fieldLeft = 0
+
         /** The user typed in the field since it last showed [shown]: only then does leaving it send a value. */
         private var edited = false
         private var settingText = false
 
         init {
             setWillNotDraw(false)
+            // A number's field draws past the box's start ([keepsField]).
+            clipChildren = false
             addView(input)
             addView(unit)
             val r = 4f * ctx.dp
@@ -1011,6 +1033,7 @@ internal object EntityRowControls {
         }
 
         fun bind(s: EntityState?) {
+            keepsField = rowContentWidth != null && s?.domain == "number"
             chars = inputChars(s)
             unit.text = s?.unit.orEmpty()
             val disabled = s == null || s.state == "unavailable"
@@ -1033,16 +1056,19 @@ internal object EntityRowControls {
             unit.measure(unspecified, unspecified)
             val h = ctx.px(56f)
             val natural = (16f * ctx.dp + inputWidthPx() + unit.measuredWidth + 16f * ctx.dp).roundToInt()
-            val w = rowContentWidth?.let { numberBoxWidthPx(ctx.dp, it(), natural, unit.measuredWidth) } ?: natural
-            // The field takes what the padding and the unit leave, nothing when that's none (the value is then clipped away).
-            val inputW = (w - 2 * ctx.px(16f) - unit.measuredWidth).coerceIn(0, inputWidthPx())
+            // A number's field keeps its width whatever the box's: only the box's own 45 px holds it.
+            val w = rowContentWidth?.let { numberBoxWidthPx(ctx.dp, it(), natural, if (keepsField) 0 else unit.measuredWidth) } ?: natural
+            fieldLeft = if (keepsField) min(0, w - natural) else 0
+            // The field takes what the padding and the unit leave, nothing when that's none (the value is then clipped
+            // away); a number's keeps its own.
+            val inputW = if (keepsField) inputWidthPx() else (w - 2 * ctx.px(16f) - unit.measuredWidth).coerceIn(0, inputWidthPx())
             input.measure(MeasureSpec.makeMeasureSpec(inputW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             setMeasuredDimension(w, ctx.px(64f))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val h = ctx.px(56f)
-            val start = ctx.px(16f)
+            val start = fieldLeft + ctx.px(16f)
             input.layout(start, 0, start + input.measuredWidth, h)
             val uEnd = (r - l) - ctx.px(16f)
             val uTop = (h - unit.measuredHeight) / 2
@@ -1051,9 +1077,9 @@ internal object EntityRowControls {
 
         override fun onDraw(canvas: Canvas) {
             val h = ctx.px(56f)
-            fill.setBounds(0, 0, width, h)
+            fill.setBounds(fieldLeft, 0, width, h)
             fill.draw(canvas)
-            canvas.drawRect(0f, h - max(1f, ctx.dp), width.toFloat(), h.toFloat(), linePaint)
+            canvas.drawRect(fieldLeft.toFloat(), h - max(1f, ctx.dp), width.toFloat(), h.toFloat(), linePaint)
             super.onDraw(canvas)
         }
     }
@@ -1167,3 +1193,10 @@ internal object EntityRowControls {
         "none", "last-changed", "last-updated", "last-triggered", "entity-id", "brightness", "position", "tilt-position", "area",
     )
 }
+
+/**
+ * An `ha-button`'s label in an entity row ([EntityRowControls]'s plain buttons): its line is centered in the row, as
+ * the name's is, and the row puts its baseline where GeckoView snaps it from the row's unrounded top (`EntityRowLayout`,
+ * [GeckoSnap]): a script's "Run" in a two-line row (`entities-secondary-info`) was a px high.
+ */
+internal class RowButtonLabel(context: android.content.Context) : GeckoCutText(context)

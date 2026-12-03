@@ -631,6 +631,31 @@ class VitroEngineTest {
      * WebSocket, no external auth, integrations' paths refused). They load from Home Assistant itself now, as with Vitro
      * off; the loopback origin is only the islands' ([VitroEngine.islandOrigin]).
      */
+    /**
+     * The island page's Inter is the copy Vitro's own cards' typefaces read ([dev.glassworks.ui.Inter.fileBytes]): the
+     * font file (about 800 KB) is read once, not again for the island server (batch 7 review).
+     */
+    @Test
+    fun theIslandsInterIsTheCopyTheCardsTypefacesRead() {
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val bytes = byteArrayOf(0, 1, 0, 0, 9, 9, 9)
+        val load = dev.glassworks.ui.Inter.load
+        dev.glassworks.ui.Inter.load = { reads.incrementAndGet(); bytes }
+        val engine = vitro()
+        try {
+            // What a card's typeface reads (Robolectric has no Font.Builder to build one with).
+            assertTrue(dev.glassworks.ui.Inter.fileBytes(activity).contentEquals(bytes))
+            val origin = engine.islandOrigin(activity)
+            val conn = java.net.URL("$origin/__vitro/font/inter.ttf").openConnection() as java.net.HttpURLConnection
+            val body = try { conn.inputStream.use { it.readBytes() } } finally { conn.disconnect() }
+            assertTrue(body.contentEquals(bytes))
+            assertEquals("the file read once", 1, reads.get())
+        } finally {
+            engine.islandServer.stop()
+            dev.glassworks.ui.Inter.load = load
+        }
+    }
+
     @Test
     fun aLockedDownFallbackLoadsHomeAssistantsPagesFromHomeAssistant() {
         val legacy = RecordingEngine(name = "Legacy Gecko 1.0", lockedDown = true)
@@ -1170,7 +1195,9 @@ class VitroEngineTest {
         assertTrue(html.contains("m.type === 'wsReply'"))
         assertTrue(html.contains("sendBridge({ type: 'moreInfo', entity_id: id })"))
         // With the card's min-content once a container asks for it (a layout-card grid's `1fr` column).
-        assertTrue(html.contains("sendBridge(minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h })"))
+        assertTrue(html.contains("const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };"))
+        // And how far the card runs past its end (#1296), which the island's view reaches.
+        assertTrue(html.contains("msg.overflowEnd = end;"))
         // The card element, its config, hass.config and the token.
         assertTrue(html.contains("const tag = \"acme-floorplan-card\";"))
         assertTrue(html.contains("const cfg = {"))
@@ -1381,7 +1408,7 @@ class VitroEngineTest {
         // Resizes are debounced, and a 0 px measurement is sent only once the card rendered (island-hass.test.mjs).
         assertTrue(html.contains("timer = setTimeout(reportSize, 50);"))
         assertTrue(html.contains("if (h === 0 && !cardSettled) return;"))
-        assertTrue(html.contains("if (h === lastH && minW === lastMin) return;"))
+        assertTrue(html.contains("if (h === lastH && minW === lastMin && end === lastEnd) return;"))
     }
 
     @Test

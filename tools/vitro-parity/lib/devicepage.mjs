@@ -553,8 +553,50 @@ export async function pageProbe(opts, topLevelViewCards) {
       charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height });
     }
   }
+  // Each calendar card's month grid (HA's FullCalendar, whose own class names are hashed: HA names its parts with
+  // `dayRowClass`, `dayCellTopClass` and `moreLinkClass`), so where its weeks and "+N" links land can be read next to
+  // Vitro's: each week row's box and the bottom of its tallest day top (CSS px in the viewport), each day's events box,
+  // each event's and each "+N" link's box, with their week, and every scrolling box in the calendar with its scroll
+  // (`scrollTop`, `scrollHeight`, `clientHeight`).
+  // FullCalendar sizes the weeks of a fixed-height grid itself, unevenly by fractions of a px, and starts a grid that
+  // scrolls at a week of its choosing: neither follows from the card's config alone.
+  const calendars = [];
+  for (const e of all) {
+    if (e.localName !== 'ha-full-calendar' || !e.shadowRoot) continue;
+    let si = -1;
+    for (let p = e; p; p = up(p)) {
+      if (p.localName === 'hui-grid-section') { si = sections.indexOf(p); break; }
+    }
+    const inside = [];
+    const walk = (r) => r.querySelectorAll('*').forEach((x) => { inside.push(x); if (x.shadowRoot) walk(x.shadowRoot); });
+    walk(e.shadowRoot);
+    const box = (x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+    const rowEls = inside.filter((x) => x.classList && x.classList.contains('ha-fc-day-row'));
+    const rows = rowEls.map((row) => {
+      let dayTop = null;
+      for (const t of row.querySelectorAll('.ha-fc-day-top')) {
+        const b = t.getBoundingClientRect();
+        if (b.height > 0) dayTop = Math.max(dayTop ?? -Infinity, b.bottom);
+      }
+      return { ...box(row), dayTop };
+    });
+    const links = inside.filter((x) => x.classList && x.classList.contains('ha-fc-more-link')).map((l) => ({
+      ...box(l), row: rowEls.findIndex((row) => row.contains(l)), text: (l.textContent || '').replace(/\s+/g, ' ').trim(),
+    }));
+    // Each day's events box (`dayCellInnerClass`), and each event in it (`eventClass`): FullCalendar places the "+N" link
+    // under the events it measures, so a link's place is read against theirs.
+    const days = inside.filter((x) => x.classList && x.classList.contains('ha-fc-day-events')).map((x) => ({
+      ...box(x), row: rowEls.findIndex((row) => row.contains(x)),
+    }));
+    const events = inside.filter((x) => x.classList && x.classList.contains('ha-fc-event')).map((x) => ({
+      ...box(x), row: rowEls.findIndex((row) => row.contains(x)), dot: x.classList.contains('ha-fc-dot-event'),
+    })).filter((x) => x.w > 0 && x.h > 0);
+    const scrollers = inside.filter((x) => x.scrollHeight > x.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(x).overflowY))
+      .map((x) => ({ ...box(x), top: x.scrollTop, height: x.scrollHeight, client: x.clientHeight }));
+    calendars.push({ section: si, ...box(e), rows, days, events, links, scrollers });
+  }
   return {
-    loaded, slots, texts, charts, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, charts, calendars, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

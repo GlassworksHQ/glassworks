@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.device.ShownChars
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -37,6 +38,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -56,11 +58,15 @@ class EntityRowViewTest {
 
     @After fun reset() {
         EntityRowView.enabled = true
+        fontFamily = null
         activity.applicationInfo.flags = activity.applicationInfo.flags and ApplicationInfo.FLAG_SUPPORTS_RTL.inv()
     }
 
+    /** The font list the cards are built with: null for the theme's (Roboto here), else a card's own. */
+    private var fontFamily: String? = null
+
     private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
+        context = fontFamily?.let { dev.glassworks.engine.vitro.ui.VitroFontContext(activity, it) } ?: activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += Triple(d, s, data) },
@@ -223,6 +229,55 @@ class EntityRowViewTest {
         val state = rows[1].drawnTexts().last()
         assertTrue("the long state runs past the row's padding", state.left + state.layout.width > rows[1].width - rows[1].paddingRight)
         assertEquals("…and is drawn whole", "UnavailableForNow", state.text.toString())
+    }
+
+    /** The letters the device run's dump reads of a row's [t], as VitroDump reads them ([ShownChars]), in row px. */
+    private fun shownLetters(t: EntityRowView.DrawnText): String {
+        val clipRight = t.left + t.clipWidth
+        val edge = ShownChars.rightEdge(clipRight, t.exact?.clipRightPx)
+        val l = t.layout
+        return (l.getLineStart(0) until l.getLineEnd(0)).filter { o ->
+            val (a, b) = ShownChars.span(l, 0, o, t.left.toFloat(), 0f, t.exact)
+            ShownChars.shows(a, b, t.left, edge)
+        }.map { l.text[it] }.joinToString("").trim()
+    }
+
+    @Test
+    fun aNameCutBareAtItsBoxIsReadAtGeckosAdvances() {
+        // The device run's `entities-nested-conditional` at 150 px (#1305): both engines clip a toggle row's name at
+        // 143.0 device px from the card's left, 34 px after it starts, and draw the same pixels there. "Hal" is 31.5 px
+        // in Gecko (599 + 457 + 204 app units at 40 a px) and 31.51 in Android, so the last "l" of "Hall" has its
+        // middle 0.05 px past the edge: the web probe read "Hal", and the dump, which gave a whole-px clip half a px of
+        // slack, "Hall". Read at Gecko's advances to the exact edge, the dump reads what the probe reads, kerning
+        // included ("Pati": the P-a pair pulls the "i" to 142.975, inside).
+        val names = linkedMapOf("light.hall" to "Hall Lamp", "light.stair" to "Stair Lamp", "light.porch" to "Porch Lamp",
+            "switch.patio" to "Patio Heater", "light.kitchen" to "Kitchen Pendant")
+        for ((id, name) in names) put(id, "on", "friendly_name" to name)
+        val ids = names.keys.joinToString(", ") { "\"$it\"" }
+        val width = (150 * activity.resources.displayMetrics.density).roundToInt()
+        val (card, _) = render("""{"type": "entities", "entities": [$ids]}""", widthPx = width)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        val read = rows.map { row ->
+            val t = row.drawnTexts().first()
+            assertTrue("${t.text} is cut bare", row.nameSqueezed)
+            // The clip's edge on the card, as the device run measured it on both sides.
+            val inCard = IntArray(2).also { row.getLocationInWindow(it) }[0] - IntArray(2).also { card.getLocationInWindow(it) }[0]
+            assertEquals("${t.text}'s start on the card", 109, inCard + t.left)
+            assertEquals("${t.text}'s clip on the card", 143, inCard + t.left + t.clipWidth)
+            shownLetters(t)
+        }
+        assertEquals(listOf("Hal", "Stai", "Por", "Pati", "Kitc"), read)
+    }
+
+    @Test
+    fun aNameThatFitsKeepsAndroidsReading() {
+        // Only a name cut bare is read at Gecko's advances: one that fits its box has no exact clip and shows every
+        // character.
+        put("light.kitchen", "on", "friendly_name" to "Kitchen Pendant")
+        val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = 464)
+        val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
+        assertEquals(null, t.exact)
+        assertEquals("Kitchen Pendant", shownLetters(t))
     }
 
     @Test
@@ -409,6 +464,27 @@ class EntityRowViewTest {
             val fresh = HaSwitchView(ctx()).apply { setOn(i % 2 == 0) }
             idle()
             assertTrue("frame $i draws as a switch drawn there afresh", pixels.contentEquals(drawn(fresh)))
+        }
+    }
+
+    @Test
+    fun interRowsAtUnroundedTopsDrawAsTheirViewsDidOnGeckosBaselines() {
+        // The glass theme's Inter: a titled card's rows start at 97.2 device px, then every 72 (a 40 px row and the 8 px
+        // gap), so each is laid out 0.2 px above its unrounded top. GeckoView centers the 22.4 px line in the 40 px row
+        // and snaps the baseline: 1500 app units (37.5 px) into it, at 134.7, 206.7, ..., drawn 38 px under each whole
+        // top, where centering in the whole row drew it at 37. Both forms of the row put it there.
+        fontFamily = "Inter, sans-serif"
+        plainHome()
+        val json = """{"type": "entities", "title": "Home", "entities": ["light.desk", "switch.fan", "sensor.temp", "binary_sensor.door", "sensor.unknown"]}"""
+        assertSamePixels(json)
+        val (card, _) = render(json)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        assertEquals(5, rows.size)
+        // Inter is drawn where Android has the font builder (`Platform.hasFontBuilder`, API 29 up); Android 8 draws the
+        // card in Roboto, whose 40 px rows have their baseline 37.0 px in, on a whole px.
+        val inter = abs(-rows[0].drawnTexts()[0].paint.fontMetrics.ascent / rows[0].drawnTexts()[0].paint.textSize - 1984f / 2048f) < 0.003f
+        for (r in rows) {
+            for (t in r.drawnTexts()) assertEquals("${t.text} in its row", if (inter) 38 else 37, t.top + t.layout.getLineBaseline(0))
         }
     }
 

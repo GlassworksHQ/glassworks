@@ -66,6 +66,25 @@ class MediaControlCardTest {
     }
 
     @Test
+    fun aCenteredBoxIsCenteredWithItsMarginsAndAGoneOneIsLeftAlone() {
+        // 50 px between 0 and 50, a 36 px box: 7 px in, the half going down (geckoCenter's rounding), as before.
+        assertEquals(7, dev.glassworks.engine.vitro.cards.geckoCenter(0, 50, 36))
+        // With 4 px above and 0 under it, its margin box (40 px) is centered, and the box sits 4 px into that.
+        assertEquals(9, dev.glassworks.engine.vitro.cards.geckoCenter(0, 50, 36, 4, 0))
+        val frame = dev.glassworks.engine.vitro.cards.GeckoCenterFrame(activity)
+        val margined = View(activity)
+        val gone = View(activity).apply { visibility = View.GONE }
+        frame.addView(margined, android.widget.FrameLayout.LayoutParams(36, 36, android.view.Gravity.CENTER).apply { topMargin = 4; leftMargin = 6 })
+        frame.addView(gone, android.widget.FrameLayout.LayoutParams(10, 10, android.view.Gravity.CENTER))
+        frame.measure(View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(50, View.MeasureSpec.EXACTLY))
+        frame.layout(0, 0, 100, 50)
+        // Across: 6 px of margin and 36 of box in 100 px, centered as a 42 px box (29 in), the box 6 px into it.
+        assertEquals(35, margined.left)
+        assertEquals(9, margined.top)
+        assertEquals("a gone child is not placed", 0, gone.top)
+    }
+
+    @Test
     fun theTitleAndDescriptionFollowHa() {
         val music = player("playing", 0, mapOf("media_content_type" to "music", "media_title" to "Song", "media_artist" to "Band"))
         assertEquals("Band", MediaControlCardView.mediaDescription(music))
@@ -291,6 +310,61 @@ class MediaControlCardTest {
         assertEquals((12 * dp).toInt(), leftIn(name.parent as View) - leftIn(play))
     }
 
+    /**
+     * A 150 px card's name on two 22.4 px lines (33.6 device px at 1.5x), as GeckoView sets them: each line's top
+     * unrounded and its baseline snapped, 23.8 px under it (14 px Roboto's 20 + 6 rounded out, the rest split). The
+     * device run (2026-12-02, `media-control` at w150) has HA's baselines on canvas rows 1971 and 2004 from a first line
+     * at 1947: 24 and 57 px down, the block 67 px tall. Rounding the second line's top (34) before adding the split (24)
+     * put its text a row under HA's, and the card a px taller.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun aWrappedNamesSecondLineSitsWhereGeckoViewSnapsIt() {
+        val c = card(player("idle", 8321599, mapOf("friendly_name" to "Living Room Speaker", "media_content_type" to "music")))
+        measureAt(c, 150)
+        assertEquals(1.5f, activity.resources.displayMetrics.density)
+        val name = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Living Room Speaker" }
+        assertEquals(2, name.lineCount)
+        assertEquals(24, name.layout.getLineBaseline(0))
+        assertEquals(57, name.layout.getLineBaseline(1))
+        assertEquals(67, name.height)
+        // A 1 px border, 24 px of padding, the name, 24 px over the controls' 84 px row, no padding under it, the border:
+        // HA's 201.2 px card, which GeckoView ends on the canvas's whole px (2123 from 1922).
+        assertEquals(1 + 24 + 67 + 24 + 84 + 1, c.measuredHeight)
+    }
+
+    /**
+     * A narrow card (300 to 350 px) at 1.5x, as the device run drew HA's (2026-12-02, `media-control` at w324): the 36 px
+     * play icon 10.5 px into its 50 px button, and the 40 px end buttons 7.5 px down the 50 px row, each on the device
+     * px GeckoView snaps the half to (11 and 8, where Android's centering gave 10 and 7); and the join icon 28 px, as
+     * `.narrow ha-icon-button` sizes it (42 device px tall in HA's screenshot), browse's 24.
+     */
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aNarrowCardsIconsSitWhereGeckoViewSnapsThem() {
+        val c = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+        measureAt(c, 324)
+        val play = all(c).single { it.contentDescription == "Play" } as ViewGroup
+        assertEquals(75, play.height)
+        val icon = play.getChildAt(0)
+        assertEquals(54, icon.width)
+        assertEquals(11, icon.left)
+        assertEquals(11, icon.top)
+        val browse = all(c).single { it.contentDescription == "Browse media" } as ViewGroup
+        fun topIn(v: View, root: View): Int { var y = 0; var p: View = v; while (p !== root) { y += p.top; p = p.parent as View }; return y }
+        assertEquals(60, browse.height)
+        assertEquals(8, topIn(browse, play.parent.parent as View) - topIn(play, play.parent.parent as View))
+        assertEquals(36, browse.getChildAt(0).width)
+        val join = all(c).single { it.contentDescription == "Join" } as ViewGroup
+        assertEquals(42, join.getChildAt(0).width)
+        assertEquals(9, join.getChildAt(0).top)
+        // A 150 px card isn't `.narrow`: its join icon keeps 24 px.
+        val tiny = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+        measureAt(tiny, 150)
+        assertEquals(36, (all(tiny).single { it.contentDescription == "Join" } as ViewGroup).getChildAt(0).width)
+    }
+
     private fun measureAt(c: View, cssWidth: Int) {
         val dp = activity.resources.displayMetrics.density
         c.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -356,6 +430,10 @@ class MediaControlCardTest {
             assertFalse("${p.javaClass.simpleName} clips its children", (p as ViewGroup).clipChildren)
             p = p.parent as View
         }
+        // The player itself, which holds the row inside its 16 px padding: HA's `.player` doesn't clip, and the device
+        // run's w150 idle card (2026-12-02) drew the join icon cut in half at the padding's edge while it did.
+        assertFalse("the player clips at its padding", (p as ViewGroup).clipToPadding)
+        assertFalse("the player clips the rows to their bounds, which end at its padding", p.clipChildren)
         // With room to spare the end buttons sit at the row's right edge, as `.start { flex-grow: 1 }` puts them.
         val wide = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
         measureAt(wide, 498)
@@ -363,6 +441,78 @@ class MediaControlCardTest {
         val wideJoin = all(wide).single { it.contentDescription == "Join" }
         // Inside the card's 1 px border and the player's 16 px padding.
         assertEquals((wide.measuredWidth - px(16f) - 1).toLong(), (wideLeft(wideJoin) + wideJoin.width).toLong())
+    }
+
+    /**
+     * The player itself clips nothing either: HA's `.player` has no `overflow` rule, only `ha-card` hides what spills.
+     * The device run's w150 `media-control` (run 46932897871) had Vitro's join icon cut 3 device px short at the
+     * player's 16 px padding, which a LinearLayout clips its children to by default.
+     */
+    @Test
+    fun thePlayerLetsTheEndButtonsDrawIntoItsPadding() {
+        val dp = activity.resources.displayMetrics.density
+        fun px(css: Float) = Math.round(css * dp)
+        val c = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+        measureAt(c, 150)
+        val join = all(c).single { it.contentDescription == "Join" }
+        var p: View = join.parent as View
+        while (p.parent !== c) p = p.parent as View
+        val player = p as ViewGroup
+        fun leftIn(v: View): Int { var x = 0; var q: View = v; while (q !== c) { x += q.left; q = q.parent as View }; return x }
+        // The join button reaches into the player's right padding...
+        assertTrue(leftIn(join) + join.width > player.width - player.paddingRight)
+        // ...and the player draws it there.
+        assertFalse("the player clips to its padding", player.clipToPadding)
+        assertFalse("the player clips its children", player.clipChildren)
+        // Still inside the card, which clips at its own edge as `ha-card { overflow: hidden }` does.
+        assertTrue(leftIn(join) + join.width <= c.measuredWidth)
+        assertEquals(px(44f), join.width)
+    }
+
+    /**
+     * hui-media-control-card's styles: `ha-icon-button.browse-media, ha-icon-button.join-media { --mdc-icon-size: 24px }`,
+     * then `.narrow ha-icon-button { --mdc-icon-size: 28px }` (as specific, and later), and only
+     * `.narrow ha-icon-button.browse-media { --mdc-icon-size: 24px }` takes browse back. A narrow player's join icon is
+     * 28 px: the device run's HA drew it 42 device px tall at w324 (Vitro 36), 36 at w150 and w672 (run 46932897871).
+     */
+    @Test
+    fun theJoinIconIs28PxOnlyInANarrowPlayer() {
+        val dp = activity.resources.displayMetrics.density
+        fun px(css: Float) = Math.round(css * dp)
+        for ((width, joinIcon, button) in listOf(Triple(324, 28f, 40f), Triple(349, 28f, 40f), Triple(150, 24f, 44f), Triple(299, 24f, 44f), Triple(498, 24f, 44f))) {
+            val c = card(player("idle", 8321599, mapOf("media_content_type" to "music")))
+            measureAt(c, width)
+            val join = all(c).single { it.contentDescription == "Join" } as ViewGroup
+            val browse = all(c).single { it.contentDescription == "Browse media" } as ViewGroup
+            assertEquals("join's icon at $width", px(joinIcon), join.getChildAt(0).layoutParams.width)
+            assertEquals("join's icon at $width", px(joinIcon), join.getChildAt(0).layoutParams.height)
+            assertEquals("browse's icon at $width", px(24f), browse.getChildAt(0).layoutParams.width)
+            assertEquals("join at $width", px(button), join.layoutParams.width)
+        }
+    }
+
+    /**
+     * A name that wraps stacks its 22.4 px lines as GeckoView does: unrounded, each baseline on the device px nearest
+     * its exact place. At 1.5x, 33.6 px lines are 34 + 33 px tall (HA's 150 px card: "Speaker" 33 px under "Living
+     * Room", the controls and the card's bottom a px higher than 34 + 34 put them, run 46932897871).
+     */
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aWrappedNameStacksItsLinesAsGeckoViewDoes() {
+        assertEquals(1.5f, activity.resources.displayMetrics.density, 0f)
+        val c = card(player("idle", 8321599, mapOf("friendly_name" to "Living Room Speaker", "media_content_type" to "music")))
+        measureAt(c, 150)
+        val name = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Living Room Speaker" }
+        assertEquals(2, name.lineCount)
+        // Two lines of 33.6 px: 67 px, not 68.
+        assertEquals(67, name.layout.height)
+        assertEquals(67, name.height)
+        // Each baseline where GeckoView snaps it: the line's exact top plus GeckoView's split, rounded.
+        val fm = name.paint.fontMetrics
+        val above = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, name.textSize, 33.6f)
+        assertEquals(Math.round(above), name.layout.getLineBaseline(0))
+        assertEquals(Math.round(33.6f + above), name.layout.getLineBaseline(1))
     }
 
     @Test

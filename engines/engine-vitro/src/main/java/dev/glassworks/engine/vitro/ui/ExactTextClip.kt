@@ -23,7 +23,9 @@ internal interface ExactTextClip {
     /**
      * Where the char at [offset] of the view's text starts as the view draws it (an [offset] of the text's length:
      * where it ends), device px from the view's left, or null where the layout's own place for it holds (plus
-     * [textShiftPx]). A view that places its glyphs as Gecko does, at Gecko's advances rather than Android's, says so.
+     * [textShiftPx]). A view that places its glyphs as Gecko does, at Gecko's advances rather than Android's, says so. A
+     * text cut bare at its box says where Gecko lays each char out (`GeckoBareCut`, an entities row's squeezed name): the
+     * web probe decides a letter on the edge by that, while the glyphs both engines draw there cover the same pixels.
      */
     fun drawnX(offset: Int): Float? = null
 

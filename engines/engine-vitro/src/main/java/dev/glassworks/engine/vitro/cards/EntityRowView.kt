@@ -24,9 +24,11 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
@@ -53,7 +55,7 @@ internal class EntityRowView(
     paint: TextPaint,
     /** The toggle at the row's end, or null for a row that shows its state. */
     val switch: HaSwitchView?,
-) : ViewGroup(ctx.context), IconHost {
+) : ViewGroup(ctx.context), IconHost, FractionalHeight {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, ctx.dp)
     private val state: RowText? = if (switch == null) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false, ctx.dp) else null
 
@@ -131,14 +133,30 @@ internal class EntityRowView(
     internal class DrawnText(
         val text: CharSequence, val layout: Layout, val left: Int, val top: Int, val paint: TextPaint,
         val clipWidth: Int, val clipHeight: Int,
+        /**
+         * How far below its place in [layout] each line is drawn, px: a state that wraps is drawn a line every
+         * 22.4 CSS px ([RowText.drawLines]), where its layout stacks them at the font's own height.
+         */
+        val lineShift: (Int) -> Float = { 0f },
+        /**
+         * For a name cut bare at its box ([squeezes]): where GeckoView lays its chars out and where its clip ends, for
+         * reading which letters show ([GeckoBareCut]). Null for a text read where Android lays it out.
+         */
+        val exact: ExactTextClip? = null,
     )
 
     /** The name and the state as drawn, once laid out. */
     internal fun drawnTexts(): List<DrawnText> {
         if (placedFor != width) place(width)
         return listOfNotNull(
-            name.laidOut()?.let { DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight) },
-            state?.laidOut()?.let { DrawnText(state.text, it, endLeft, endTop, it.paint, endWidth, endHeight) },
+            name.laidOut()?.let {
+                DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight,
+                    exact = if (squeezed) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null)
+            },
+            state?.laidOut()?.let { l ->
+                val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
+                DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, endHeight, shift)
+            },
         )
     }
 
@@ -246,6 +264,39 @@ internal class EntityRowView(
     private fun stateLinePx(): Float = STATE_LINE_CSS * ctx.dp * ctx.theme.fontScale
 
     /**
+     * The row's height in the card's column ([FractionalColumn]): a wrapped state's lines unrounded when they make the
+     * row (67.2 device px for two at 1.5, 100.8 for three: the device run's `entities-timestamp` at 150), else its px.
+     */
+    override fun fractionalHeight(): Float {
+        val st = state
+        if (st == null || !stateWraps) return measuredHeight.toFloat()
+        val exact = st.lineCount * stateLinePx()
+        return if (abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
+    }
+
+    /**
+     * How far the row's unrounded top lies below the whole px it was laid out at, app units, in a card's column
+     * ([placeAt]); null elsewhere.
+     */
+    private var exactAu: Int? = null
+
+    /**
+     * The row is a flex row whose `.info` and state are centered on their 1.6 lines: GeckoView snaps each baseline to
+     * the device px nearest its place from the row's unrounded top ([GeckoSnap.centeredBaseline]), 37.5 px into a
+     * 40 px row in Inter, 37.0 in Roboto. Centered in the rounded row, an Inter row whose top rounds down drew its
+     * text a px high (the device run's `entities-special-rows-theme-primary`: the conditional row's "Porch Lamp", its
+     * row 388.5 px down, its baseline at 426.0 where Vitro drew 425).
+     */
+    override fun placeAt(exactTop: Float, top: Int) {
+        val e = GeckoSnap.au(exactTop, ctx.dp) - top * GeckoSnap.perPx(ctx.dp)
+        if (e == exactAu) return
+        exactAu = e
+        placedFor = -1
+        place(width)
+        invalidate()
+    }
+
+    /**
      * Where the state box ends up and how its text wraps, for a row [w] px wide: `hui-generic-entity-row`'s flex row of
      * the 40 px badge, `.info` (`flex: 1 1 30%` with 24 px of padding, no minimum: it clips its text) and the
      * state's `div` (its text's width to start with, `min-width: auto`: it shrinks, wrapping at its blanks, down to
@@ -337,6 +388,19 @@ internal class EntityRowView(
         nameTop = (h - nameHeight) / 2
         endHeight = switch?.measuredHeight ?: minOf(endHeight(), textCap)
         endTop = (h - endHeight) / 2
+        exactAu?.let { e ->
+            // In a card's column: the name and a one-line state on the baseline Gecko snaps from the row's unrounded
+            // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
+            val box = GeckoSnap.au(fractionalHeight(), ctx.dp)
+            fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, ctx.dp)
+            // The state badge's icon and the toggle, centered in the row, at the px nearest their unrounded tops: in
+            // a two-line row (67.2 px) whole-px centering put them a px high in rows whose top's fraction is .4 or more.
+            iconTop = GeckoSnap.centeredTop(e, box, iconSize, ctx.dp)
+            if (switch != null) endTop = GeckoSnap.centeredTop(e, box, switch.measuredHeight, ctx.dp)
+            if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
+            // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
+            if (state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
+        }
         if (!rtl) {
             iconLeft = paddingLeft + iconMarginStart
             nameLeft = iconLeft + iconSize + iconMarginEnd
@@ -577,17 +641,27 @@ internal class EntityRowView(
          */
         fun drawLines(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, pitch: Float) {
             val l = layout ?: return
-            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
+            val shift = lineShift(pitch)
             canvas.save()
             canvas.clipRect(left, top, left + width, top + height)
             for (i in 0 until l.lineCount) {
                 canvas.save()
-                canvas.translate(left.toFloat(), top + (i + 0.5f) * extra)
+                canvas.translate(left.toFloat(), top + shift(i))
                 canvas.clipRect(0f, l.getLineTop(i).toFloat(), width.toFloat(), l.getLineBottom(i).toFloat())
                 l.draw(canvas)
                 canvas.restore()
             }
             canvas.restore()
+        }
+
+        /**
+         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: each line's
+         * box grows to the pitch, half the growth above it.
+         */
+        fun lineShift(pitch: Float): (Int) -> Float {
+            val l = layout ?: return { 0f }
+            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
+            return { i -> (i + 0.5f) * extra }
         }
 
         /** Draws the line at ([left], [top]), clipped to [width] x [height], as a TextView clips to itself. */
@@ -643,4 +717,45 @@ internal class EntityRowView(
             color = ctx.theme.primaryTextColor
         }
     }
+}
+
+/**
+ * A name an entities row cuts bare at its box, read as GeckoView lays it out ([ExactTextClip]): each char at GeckoView's
+ * advances ([GeckoTextCut.advances], app units, kerning included) from where the name starts, and the clip at the box's
+ * edge with no slack. The device run's web probe reads HA's cut name by Gecko's range rects, a char shown when its
+ * advance's middle is inside `.info`'s padding box (lib/devicepage.mjs); the dump reads Vitro's the same way with this.
+ *
+ * At 150 px both engines clip a toggle row's name at 143.0 device px from the card's left, and the fourth letter of
+ * "Hall Lamp" has its middle 0.05 px past it: 143.05 at Gecko's advances, 143.06 at Android's. The dump gave the row's
+ * whole-px clip half a px of slack and read "Hall" against HA's "Hal" (#1305). Here the clip is the edge itself, with
+ * no slack, and the advances are Gecko's, not Android's float sums, which can drift from Gecko's rounded ones by a
+ * third of a px over a line (#1379) where a letter's middle may sit a hundredth of a px from the edge ("Pati"'s "i" is
+ * 0.025 inside). Both screens draw the same pixels there, the letter's stem half cut, so only the reading moves; the
+ * glyphs stay where Android draws them (vitro-device-parity.md, "A name cut bare at its box").
+ *
+ * [left] and [clipRight] are the name's start and its clip's right edge in the row's px; left to right only, as
+ * [EntityRowView.squeezes] cuts a name bare only then.
+ */
+internal class GeckoBareCut(
+    text: CharSequence, paint: android.graphics.Paint, private val left: Int, clipRight: Int, density: Float,
+) : ExactTextClip {
+    /** Where each char starts, device px from the name's start, and (last) where the text ends. */
+    private val starts: FloatArray = run {
+        val au = GeckoTextCut.appUnitsPerDevPx(density)
+        val adv = GeckoTextCut.advances(text, paint, au)
+        val out = FloatArray(adv.size + 1)
+        var x = 0L
+        for (i in adv.indices) {
+            out[i] = x.toFloat() / au
+            x += adv[i]
+        }
+        out[adv.size] = x.toFloat() / au
+        out
+    }
+
+    override val textShiftPx: Float get() = 0f
+
+    override val clipRightPx: Float = clipRight.toFloat()
+
+    override fun drawnX(offset: Int): Float? = starts.getOrNull(offset)?.let { left + it }
 }

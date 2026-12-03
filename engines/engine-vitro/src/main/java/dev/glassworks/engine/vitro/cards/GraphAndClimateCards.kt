@@ -939,7 +939,12 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 val m = ctx.px(10f) + (containerH - dialPx) / 2
                 if (lp.bottomMargin != m) lp.bottomMargin = m
             }
-            dialSize = DialSize.of(dialPx / ctx.dp)
+            // HA's dial: its size (the container's rounded clientHeight caps it) and its box, which GeckoView draws
+            // the ring from rounded to a device px ([GeckoDialBox]).
+            val svg = GeckoDialBox.size(w, containerH, fixed, ctx.dp)
+            // The container spans the card's content box, as dialFrame does.
+            dial.setGeckoBox(svg, GeckoDialBox.left(svg, w), GeckoDialBox.top(svg, containerH, ctx.dp))
+            dialSize = DialSize.of(svg / ctx.dp)
             // Below the large size the slider has `margin-bottom: -16px`, so the control HA centers in the container is
             // 16 px shorter than the dial and the dial sits 8 px below the container's middle (FrameLayout's centering
             // adds the top margin as it is).
@@ -947,8 +952,6 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 val m = if (dialSize == DialSize.LG) 0 else ctx.px(8f)
                 if (lp.topMargin != m) lp.topMargin = m
             }
-            // FrameLayout floors an odd leftover's half pixel; GeckoView keeps it.
-            dial.centerShiftY = if ((containerH - dialPx) % 2 != 0) 0.5f else 0f
             showSteppers()
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)

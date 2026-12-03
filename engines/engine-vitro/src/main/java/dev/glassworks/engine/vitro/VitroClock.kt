@@ -18,23 +18,55 @@ package dev.glassworks.engine.vitro
  * Nothing in the app sets it: [freeze] and [reset] are `internal`, for the engine's own tests and its androidTest.
  */
 internal object VitroClock {
+    /**
+     * How far past a held screen's instant a page's timer reads the clock, and Vitro's own cards with it ([hold]): the
+     * end of the instant's second. A page's held clock (the parity extension's `holdClock`, an island's
+     * `vitroHoldClock`) creeps 1 ms a read from the instant, so two reads of "now" never fall on one millisecond, and
+     * stops 999 ms on. A `setInterval` tick reads it 999 ms on every time: a playing media player redraws its position
+     * on one every second, and HA's page, read about ten times a second, had crept on through a capture while Vitro's
+     * clock stood still (mini-media-player's bar at 498 px moved a device pixel every half minute, #1297).
+     */
+    const val HELD_TICK_MS = 999L
+
     /** The frozen instant (epoch milliseconds), or [UNSET] while the clock is the system's. */
     @Volatile
     private var frozenAt: Long = UNSET
+
+    /** The instant a held screen's pages start their clocks at ([hold]), or [UNSET]. */
+    @Volatile
+    private var heldInstant: Long = UNSET
 
     /** Epoch milliseconds: the frozen instant, else [System.currentTimeMillis]. */
     @JvmStatic
     fun now(): Long = frozenAt.let { if (it == UNSET) System.currentTimeMillis() else it }
 
-    /** The clock stands at [epochMs] until [reset]. */
+    /**
+     * Where a web page's held clock starts (an island page's, `WebIslandCardView.heldClockScript`): the screen's instant
+     * after [hold], the frozen instant after [freeze], else [now].
+     */
+    fun instant(): Long = heldInstant.let { if (it == UNSET) now() else it }
+
+    /** The clock stands at [epochMs] until [reset]; a page's clock starts there too. */
     fun freeze(epochMs: Long) {
         require(epochMs != UNSET) { "not an instant" }
         frozenAt = epochMs
+        heldInstant = epochMs
+    }
+
+    /**
+     * A parity screen's clock held at [instant] (a whole second): pages start their clocks there, and Vitro's own reads
+     * stand at [instant] + [HELD_TICK_MS], where a page's timers read it. Its second, minute and every text printed from
+     * them are the instant's; a media player's position is where every side's tick draws it.
+     */
+    fun hold(instant: Long) {
+        freeze(instant + HELD_TICK_MS)
+        heldInstant = instant
     }
 
     /** The system's clock again. */
     fun reset() {
         frozenAt = UNSET
+        heldInstant = UNSET
     }
 
     /** Whether [freeze] holds the clock now. */

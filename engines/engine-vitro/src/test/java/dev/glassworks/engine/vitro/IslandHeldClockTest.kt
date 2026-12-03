@@ -71,6 +71,22 @@ class IslandHeldClockTest {
     }
 
     @Test
+    fun aHeldScreenStartsItsPagesAtTheInstantAndVitroWhereTheirTimersReadIt() {
+        // DeviceParityRun holds each screen with VitroClock.hold: the island page's clock starts at the instant, as HA's
+        // page's does, and Vitro's own cards read the end of its second, where every page's setInterval tick reads it
+        // (#1297: a media player's position on its timer, the same on every side).
+        VitroClock.hold(AT)
+        assertEquals(AT + VitroClock.HELD_TICK_MS, VitroClock.now())
+        assertEquals(AT, VitroClock.instant())
+        assertEquals(999L, VitroClock.HELD_TICK_MS)
+        assertTrue(WebIslandCardView.buildIslandHtml(ctx(), card).contains("vitroHoldClock(window, $AT);"))
+        // reset() lets both go.
+        VitroClock.reset()
+        assertFalse(VitroClock.isFrozen)
+        assertTrue(kotlin.math.abs(VitroClock.instant() - System.currentTimeMillis()) < 60_000)
+    }
+
+    @Test
     fun aClockThatRunsWritesNothing() {
         val html = WebIslandCardView.buildIslandHtml(ctx(), card)
         assertFalse(html.contains("vitroHoldClock"))
@@ -133,6 +149,48 @@ test('only the wall clock: dates with arguments, parse, UTC and subclasses are t
   const s = new Sub();
   assert.equal(s.tag(), 'd');
   assert.ok(inInstant(s.getTime()));
+});
+
+// A playing media player's timer (mini-media-player's trackProgress): its position, on a setInterval tick.
+const ticking = (at = AT) => {
+  const ticks = [];
+  const win = { Date, setInterval: (fn, ms) => { ticks.push(fn); return ticks.length; } };
+  vitroHoldClock(win, at);
+  return { D: win.Date, win, ticks };
+};
+
+test("a timer's tick reads the end of the instant's second, and counts no read", () => {
+  // HA's page reads its clock about ten times a second, this page far less: on a creeping clock mini-media-player's bar
+  // at 498 px stood a few device px apart on the two sides, and moved on HA's (#1297). Every tick reads AT + 999.
+  const { D, win, ticks } = ticking();
+  const positions = [];
+  win.setInterval(() => positions.push(92 + (D.now() - (AT - 60000)) / 1000), 1000);
+  const before = D.now();
+  for (let i = 0; i < 4; i++) {
+    for (let r = 0; r < 300; r++) D.now();
+    ticks.forEach((t) => t());
+  }
+  assert.deepEqual(positions, [152.999, 152.999, 152.999, 152.999]);
+  // The reads outside a tick went on from where they were: 1200 of them, to 999 ms on.
+  assert.equal(D.now(), AT + 999);
+  assert.ok(before < AT + 999);
+  // A tick alone counts nothing.
+  const fresh = ticking();
+  const a = fresh.D.now();
+  fresh.win.setInterval(() => fresh.D.now(), 1000);
+  for (let i = 0; i < 50; i++) fresh.ticks.forEach((t) => t());
+  assert.equal(fresh.D.now(), a + 1);
+});
+
+test("a timer's own this and arguments, its id and a string timer are the page's", () => {
+  const { win, ticks } = ticking();
+  const id = win.setInterval(function (x, y) { this.seen = [x, y]; }, 1000, 'x', 'y');
+  assert.equal(id, 1);
+  const self = {};
+  ticks[0].call(self, 'x', 'y');
+  assert.deepEqual(self.seen, ['x', 'y']);
+  assert.equal(win.setInterval('0', 1000), 2);
+  assert.equal(ticks[1], '0');
 });
 
 test('no instant, or a bad one: the page keeps its own clock', () => {

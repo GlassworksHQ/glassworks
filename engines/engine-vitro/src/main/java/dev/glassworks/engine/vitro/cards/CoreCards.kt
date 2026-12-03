@@ -3739,9 +3739,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
 
     private fun build(config: CardConfig) {
         // hui-entities-card: a 20 / 16 / 24 header (24 px title) whose content is pulled up 8 px, then 40 px rows
-        // 8 px apart in a `0 16px 16px` box (16 px all round without a header).
-        val col = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
+        // 8 px apart in a `0 16px 16px` box (16 px all round without a header). `#states` stacks them at their
+        // unrounded heights ([FractionalColumn]): the header's 64.8 px, a divider's 1 px, a two-line row's 44.8 and an
+        // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
+        val col = FractionalColumn(ctx.context).apply {
             setPadding(0, 0, 0, ctx.px(16f))
         }
         val title = config.title
@@ -3817,6 +3818,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 header.addView(masterSwitch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
             col.addView(header)
+            // With a title the header is 20 px, the title's 28.8 px line and 16 px: 97.2 device px at 1.5, which put
+            // every row a fifth of a px lower than the whole 97 (the device run's `entities` at every width).
+            if (title != null) col.exactHeight(header) { (20f + 28.8f + 16f) * ctx.dp }
             headerView = header
         } else {
             col.setPadding(0, ctx.px(16f), 0, ctx.px(16f))
@@ -4043,6 +4047,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 // The labels take `.info`'s 8 px end padding into their box: a squeezed name is drawn across it.
                 val labels = TwoLineLabels(ctx, nameView, secondaryView, ctx.px(8f))
                 row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                row.labels = labels
             } else {
                 row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.name = nameView
@@ -4075,7 +4080,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                         if (i == COVER_BUTTONS.lastIndex) marginEnd = -ctx.px(8f)
                     })
                 }
-                else -> row.addView(valueView!!, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                else -> {
+                    row.addView(valueView!!, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    row.value = valueView
+                }
             }
 
             // HA's entity rows: the row opens more-info; only the switch itself toggles.
@@ -4162,7 +4170,17 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // hui-conditional-row: HA's visibility conditions, checked again as their entities change. A hidden inner
             // conditional leaves its outer one's holder shown at zero height, taking the gap, as HA's wrapper div does
             // (the card hides `row.parentElement`, the outer row): parity case entities-nested-conditional.
-            val holder = FrameLayout(ctx.context).apply { addView(built, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            // In the card's column it is as tall as its row, unrounded when that is ([FractionalColumn]).
+            val holder = object : FrameLayout(ctx.context), FractionalHeight {
+                override fun fractionalHeight(): Float {
+                    val inner = built as? FractionalHeight
+                    return if (inner != null && built.visibility != GONE) inner.fractionalHeight() else measuredHeight.toFloat()
+                }
+
+                override fun placeAt(exactTop: Float, top: Int) {
+                    if (built.visibility != GONE) (built as? FractionalHeight)?.placeAt(exactTop, top + built.top)
+                }
+            }.apply { addView(built, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
             val widthDp = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt()
             val update = {
                 val userId = ctx.haUser().optString("id", "").ifEmpty { null }
@@ -4196,11 +4214,14 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 // hui-divider-row is a 1 px line and nothing else: what keeps it from its neighbours is the card's
                 // 8 px row gap, so it takes the gap as a row does, and none at the card's top or bottom (parity case
                 // s-row-divider-base, #1056).
+                // Its 1 px is 1.5 device px at 1.5: Gecko draws it over the 2 px its edges snap to, and the rows under
+                // it start half a px lower (the device run's `entities`, a px high at every width as a whole 1 px line).
                 val line = dividerLine(ctx)
                 col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                     marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
                     if (col.childCount > (if (headerView != null) 1 else 0)) topMargin = ctx.px(8f)
                 })
+                col.exactHeight(line) { ctx.dp }
                 gapRows += line
                 dividerRows += line
                 prevWasDivider = true
@@ -4209,10 +4230,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
             if (rowCfg.rowType == "section") {
                 if (!prevWasDivider) {
-                    col.addView(dividerLine(ctx), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
+                    val line = dividerLine(ctx)
+                    col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                         marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
                         topMargin = ctx.px(8f)
                     })
+                    col.exactHeight(line) { ctx.dp }
                 }
                 // After a divider, its line stands in for the section's own, the card's 8 px gap between them.
                 val gapAfterDivider = prevWasDivider
@@ -4341,6 +4364,30 @@ private class TwoLineLabels(
         setMeasuredDimension(w, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
     }
 
+    /**
+     * The box's height as GeckoView stacks it, unrounded, in px: the two lines and 12.8 px, 44.8 at the default text
+     * size (67.2 device px at 1.5: the device run's `entities-secondary-info` has its rows' names exactly 79.2 px apart,
+     * the row and the 8 px gap, where a whole 67 put the seventh row's name 1.4 px high). Chromium makes it 44.78.
+     */
+    val exactHeight: Float get() = (line + line + 12.8f) * ctx.dp
+
+    /**
+     * Puts the two lines on the baselines GeckoView draws them at, from the row's unrounded top [exactAu] (app units
+     * from this box's top) in a row [boxAu] tall: `.info` is two lines of half its height each (22.4 px at the default
+     * text size), centered in the row, and each baseline is snapped to the nearest device px ([GeckoSnap]). In
+     * `entities-secondary-info` the rows are 79.2 px apart, so their tops' fractions run .0 .2 .4 .6 .8: the web's
+     * secondary lines sit 57.4 px under each top and its names 23.8, and three secondaries ("Off" twice,
+     * "switch.coffee_maker") and a name ("Desk lamp") snapped to the other px than this box's centering in whole px.
+     */
+    fun snap(exactAu: Int, boxAu: Int) {
+        val dp = ctx.dp
+        val info = GeckoSnap.au(exactHeight, dp)
+        val lineAu = info / 2
+        val lineTop = exactAu + (boxAu - info) / 2
+        if (first.layout != null) first.baselineAt(GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(first.paint, lineAu, dp), dp))
+        if (second.layout != null) second.baselineAt(GeckoSnap.snap(lineTop + lineAu + GeckoSnap.baselineInLine(second.paint, lineAu, dp), dp))
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         fun place(v: View, centerCss: Float) {
             val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
@@ -4359,14 +4406,76 @@ private class TwoLineLabels(
  * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
  * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
-private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context) {
+private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
+
+    /** The state at the row's end, for a row that shows it as text. */
+    var value: TextView? = null
+
+    /**
+     * How far the row's unrounded top lies below the whole px it was laid out at, app units, in a card's column
+     * ([placeAt]); null elsewhere. Kept for a row that lays itself out again alone ([updateContent]).
+     */
+    private var exactAu: Int? = null
+
+    /**
+     * The row is a flex row whose `.info`, state and buttons are centered on their 1.6 lines: GeckoView snaps each
+     * baseline to the device px nearest its place from the row's unrounded top, as [EntityRowView] puts its own
+     * ([GeckoSnap.centeredBaseline]); two lines with a secondary one are stacked from it ([TwoLineLabels.snap]).
+     */
+    override fun placeAt(exactTop: Float, top: Int) {
+        val dp = resources.displayMetrics.density
+        exactAu = GeckoSnap.au(exactTop, dp) - top * GeckoSnap.perPx(dp)
+        snapTexts()
+    }
+
+    private fun snapTexts() {
+        val e = exactAu ?: return
+        val dp = resources.displayMetrics.density
+        val box = GeckoSnap.au(fractionalHeight(), dp)
+        fun centered(t: TextView) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, dp), t.paint, dp)
+        for (t in listOfNotNull(name, value)) if (t.visibility == VISIBLE && t.layout != null) t.baselineAt(centered(t))
+        // The state badge's icon and the toggle at the px nearest their unrounded tops, as [EntityRowView] puts its own.
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if ((c is MdiIconView || c is HaSwitchView) && c.visibility != GONE && c.height > 0) {
+                c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
+            }
+        }
+        labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
+        fun walk(v: View) {
+            if (v is RowButtonLabel) {
+                if (v.visibility == VISIBLE && v.layout != null) v.baselineAt(centered(v) - GeckoSnap.topIn(v.parent as View, this))
+                return
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        for (i in 0 until childCount) walk(getChildAt(i))
+    }
+
+    /** The name and its secondary line, when the row has one: the row is then as tall as they are, unrounded. */
+    var labels: TwoLineLabels? = null
+
+    /**
+     * The row's height in the card's column ([FractionalColumn]): its two lines' unrounded box when they make it (a row
+     * no control makes taller), else its own whole px.
+     */
+    override fun fractionalHeight(): Float {
+        val exact = labels?.exactHeight ?: return measuredHeight.toFloat()
+        return if (kotlin.math.abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
+    }
 
     /**
      * Whether what's inside is clipped at the row's end edge (inside its padding), as HA clips a block host with
      * `overflow: clip visible`: only sideways, so a thumb or a box may still reach past the row above and below.
      */
     var clipsEnd = false
+        set(v) {
+            field = v
+            // Only that edge: a number's field runs out of its box's start over the name, and a slider's thumb past
+            // the row above and below, inside the column.
+            clipChildren = !v
+        }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (!clipsEnd) return super.dispatchDraw(canvas)
@@ -4409,6 +4518,12 @@ private class EntityRowLayout(context: android.content.Context, private val endP
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        squeezeName()
+        // Laid out alone or by the column: the texts go back on Gecko's baselines from the last exact top.
+        snapTexts()
+    }
+
+    private fun squeezeName() {
         val n = name ?: return
         val boxWidth = n.width
         val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL, resources.displayMetrics.density)

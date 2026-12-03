@@ -73,13 +73,17 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private val titleView = label(16.8f, Inter.REGULAR, cut = true)
     private val descriptionView = label(14f, Inter.REGULAR, cut = true)
     private val mediaInfo = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val start = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val end = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL }
+    private val start = GeckoCenterRow(ctx.context)
+    private val end = GeckoCenterRow(ctx.context)
+    private val controls = GeckoCenterRow(ctx.context).apply { clipChildren = false; clipToPadding = false }
     private val titleControls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private val progress = MediaProgressBar()
     private val lower = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-    private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    // `.player` doesn't clip: in a row too narrow for the controls (a 150 px idle player: 56 + 44 + 44 px in 128.67)
+    // the end buttons overflow it into the player's 16 px padding (`.end` never shrinks under its buttons), and HA draws
+    // the join button whole there. A LinearLayout clips each child at its own bounds and at its padding: the rows below
+    // the name end at the padding, which cut that icon in half (device run, 2026-12-02).
+    private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
 
     private var last: EntityState? = null
     private var narrow = false
@@ -193,8 +197,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    /** An `ha-icon-button`: a [sizeDp] circle with its ripple, the icon [iconDp] in the middle. */
-    private fun button(icon: MdiIconView, sizeDp: Float, iconDp: Float): FrameLayout = FrameLayout(ctx.context).apply {
+    /** An `ha-icon-button`: a [sizeDp] circle with its ripple, the icon [iconDp] in the middle, as GeckoView snaps it. */
+    private fun button(icon: MdiIconView, sizeDp: Float, iconDp: Float): FrameLayout = GeckoCenterFrame(ctx.context).apply {
         isClickable = true
         addView(icon, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
         applyHaRipple(this, sizeDp / 2f * ctx.dp, ctx.theme.dark)
@@ -226,7 +230,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         val name = config.name(s) ?: s?.displayName ?: eid.orEmpty()
         if (nameView.text.toString() != name) {
             nameView.text = name
-            lineBox(ctx, nameView, 14f, 1.6f)
+            // A name that wraps (a 150 px card's "Living Room" over "Speaker") stacks its 22.4 px lines unrounded, each
+            // baseline where GeckoView snaps it: the second 1 device px higher than the rounded 34 px first line puts it.
+            lineBox(ctx, nameView, 14f, 1.6f, gecko = true)
         }
         moreIcon.setIcon("mdi:dots-vertical", fg)
         sizeMoreInfo(narrow && !veryNarrow)
@@ -276,7 +282,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 }, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
             if (features and GROUPING != 0) {
-                val join = button(MdiIconView(ctx.context).apply { setIcon("mdi:speaker-multiple", fg) }, endSize, 24f).apply {
+                // `ha-icon-button.join-media { --mdc-icon-size: 24px }` loses to `.narrow ha-icon-button { …: 28px }`, as
+                // specific and later in the sheet; only browse has a `.narrow` rule of its own (24 px). The device run's
+                // w324 card (2026-12-02) drew HA's join icon 42 device px tall.
+                val joinIcon = if (narrow && !veryNarrow) 28f else 24f
+                val join = button(MdiIconView(ctx.context).apply { setIcon("mdi:speaker-multiple", fg) }, endSize, joinIcon).apply {
                     contentDescription = HaText.ui("ui.card.media_player.join")
                     setOnClickListener { eid?.let(ctx.openMoreInfo) }
                 }
@@ -1037,3 +1047,55 @@ object ArtworkColors {
         }
     }
 }
+
+/**
+ * A FrameLayout whose centered children land where GeckoView draws a centered box: on the device px nearest its exact
+ * place, a half px going down and right. Android's FrameLayout drops the half: a narrow card's 36 px play icon in its
+ * 50 px button sits 10.5 px in at 1.5x, and the device run (2026-12-02, `media-control` at w324) had HA's a px further
+ * right and down than Vitro's.
+ */
+internal class GeckoCenterFrame(context: android.content.Context) : FrameLayout(context) {
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as LayoutParams
+            if (lp.gravity != Gravity.CENTER) continue
+            val dx = geckoCenter(paddingLeft, width - paddingRight, c.measuredWidth, lp.leftMargin, lp.rightMargin) - c.left
+            val dy = geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight, lp.topMargin, lp.bottomMargin) - c.top
+            if (dx != 0) c.offsetLeftAndRight(dx)
+            if (dy != 0) c.offsetTopAndBottom(dy)
+        }
+    }
+}
+
+/**
+ * A horizontal LinearLayout whose children are centered on its height as GeckoView centers flex items
+ * (`align-items: center`): a 40 px button in a narrow card's 50 px row is 7.5 px down at 1.5x, drawn at 8, where
+ * `Gravity.CENTER_VERTICAL` puts it at 7.
+ */
+internal class GeckoCenterRow(context: android.content.Context) : LinearLayout(context) {
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            val dy = geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight, lp.topMargin, lp.bottomMargin) - c.top
+            if (dy != 0) c.offsetTopAndBottom(dy)
+        }
+    }
+}
+
+/**
+ * Where a box [size] px long goes centered between [from] and [to], rounded as GeckoView snaps it (half up). A box with
+ * margins is centered with them, its margin box ([before] and [after]), and sits [before] in from that.
+ */
+internal fun geckoCenter(from: Int, to: Int, size: Int, before: Int = 0, after: Int = 0): Int =
+    from + before + Math.round((to - from - size - before - after) / 2f)

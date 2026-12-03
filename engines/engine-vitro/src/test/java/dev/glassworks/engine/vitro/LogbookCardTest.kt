@@ -49,7 +49,7 @@ class LogbookCardTest {
     private val nowSec = now / 1000.0
     private val calls = ArrayList<JSONObject>()
 
-    private fun card(rows: JSONArray, admin: Boolean = true, title: String? = null): LogbookCardView {
+    private fun card(rows: JSONArray, admin: Boolean = true, title: String? = null, stream: ((JSONObject) -> Unit) -> Unit = {}): LogbookCardView {
         val store = EntityStore()
         store.putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
         val ctx = VitroCardContext(
@@ -62,7 +62,7 @@ class LogbookCardTest {
                 calls += msg
                 done(true, JSONArray().put(JSONObject().put("id", "user-alex").put("name", "Alex Doe").put("system_generated", false)), null)
             },
-            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", rows)); {} },
+            subscribeWs = { _, onEvent, _ -> stream(onEvent); onEvent(JSONObject().put("events", rows)); {} },
             now = { now },
         )
         val titled = title?.let { """, "title": "$it"""" } ?: ""
@@ -244,6 +244,31 @@ class LogbookCardTest {
     }
 
     /**
+     * The list is emptied with removeAllViews on every render (every minute, and on every event), which never calls
+     * removeView: what the column kept for the rows it set a height for must go with them, or each render's rows pile up.
+     */
+    @Test @Config(qualifiers = "hdpi")
+    fun renderingAgainAndAgainKeepsNothingForRowsThatAreGone() {
+        var push: ((JSONObject) -> Unit)? = null
+        val c = card(JSONArray().put(row("off", 600.0)), stream = { push = it })
+        show(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val dp = activity.resources.displayMetrics.density
+        // Laid out again in place: show() would attach the card again, and a new stream starts from the first row.
+        fun pass(widthCss: Int) = repeat(2) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        }
+        for (i in 1..20) {
+            push!!(JSONObject().put("events", JSONArray().put(row(if (i % 2 == 0) "on" else "off", 600.0 + 60 * i))))
+            shadowOf(Looper.getMainLooper()).idle()
+            pass(if (i % 2 == 0) 150 else 324)
+            assertTrue("render $i: the column keeps ${list.tracked} entries for ${list.childCount} children", list.tracked <= list.childCount)
+        }
+        assertTrue("every render's rows were laid out by the column (${list.childCount})", list.childCount > 20)
+    }
+
+    /**
      * The device run's w150 logbook (46863748797, `s-logbook-base` and nine more, shape SSIM 0.26): two days, rows of three,
      * two, three and two letter-lines. Gecko puts each row's cause badge (a 30 px box centered in `.body`'s content box) and
      * time chip (a 22 px line, its baseline snapped down) at the unrounded row top plus half the free space, then snaps
@@ -301,6 +326,33 @@ class LogbookCardTest {
         val plain = card(rows)
         showAt(plain, 150)
         assertEquals(0f, all(plain).filterIsInstance<LogbookList>().single().originOffset(), 0f)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aWidthTheListWasMeasuredAtBeforeMeasuresItsRowsAgainNotFromTheMeasureCache() {
+        // View.measure answers a spec it has seen from its cache without measuring the row's value again, so the list
+        // read the line counts of the width before: back at 150 after 324, the rows were laid out by 324's lines.
+        val rows = JSONArray().put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 72_000.0))
+        val c = card(rows)
+        show(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val lines = all(c).filterIsInstance<LogbookInlineLine>()
+        val values = lines.map { l -> all(l).filterIsInstance<TextView>().first() }
+        fun tops() = (0 until list.childCount).map { list.getChildAt(it).top }
+        fun pass(widthCss: Int) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        }
+        val narrow = tops()
+        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        pass(324)
+        assertEquals(listOf(1, 1, 1), values.map { it.lineCount })
+        val wide = tops()
+        assertTrue("the rows are shorter at 324 ($wide against $narrow)", wide.last() < narrow.last())
+        pass(150)
+        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        assertEquals("150 again lays the rows out as 150 did", narrow, tops())
     }
 
     @Test @Config(qualifiers = "hdpi")

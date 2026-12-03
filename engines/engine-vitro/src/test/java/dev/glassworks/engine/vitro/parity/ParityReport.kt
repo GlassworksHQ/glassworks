@@ -121,6 +121,21 @@ object ParityCompare {
      */
     fun standalone(needle: String): Boolean = needle.length <= 2 && needle.all { it.isLetterOrDigit() }
 
+    /**
+     * Where [needle] first occurs in [vt] at or after [from] where [slot] shows it ([VitroRender.showsIn]), or -1.
+     * capture.mjs keeps only the runs that show in their slot, so a text Vitro lays out past the slot's edge (the weather
+     * forecast's fifth high, "15.3°", whose "°" the forecast's scroller cuts off at the card's edge) is no match for
+     * the text HA shows next to it (that day's low, "7" and "°").
+     */
+    fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?): Int {
+        var at = from
+        while (true) {
+            val idx = indexOfFolded(vt.normalized, needle, at, whole = standalone(needle))
+            if (idx < 0 || slot == null || render.showsIn(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot)) return idx
+            at = idx + 1
+        }
+    }
+
     fun measure(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<ParityMeasure, Bitmap> {
         val d = frame.density
         val refBmp = BitmapFactory.decodeFile(ref.png.path) ?: error("can't decode ${ref.png}")
@@ -170,8 +185,9 @@ object ParityCompare {
             // even when its layout cuts it, and a cut HA doesn't make is a missing text).
             var hit: Pair<VitroText, Int>? = null
             var elidedHit: Pair<VitroText, Int>? = null
+            val slotV = render.slots.getOrNull(t.slot)
             for (vt in candidates) {
-                val idx = indexOfFolded(vt.normalized, needle, used[vt] ?: 0, whole = standalone(needle))
+                val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV)
                 if (idx < 0) continue
                 val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut
                 if (!cut) { hit = vt to idx; break }
@@ -191,8 +207,8 @@ object ParityCompare {
             used[vt] = idx + needle.length
             val start = vt.offsets[idx]
             val (x, center, size) = render.textMetrics(vt, start)
-            val slotV = render.slots[t.slot]
-            texts += TextCheck(t.text, t.size, size, (x - slotV.x) - t.box.x, (center - slotV.y) - (t.box.y + t.box.h / 2))
+            val slotAt = render.slots[t.slot]
+            texts += TextCheck(t.text, t.size, size, (x - slotAt.x) - t.box.x, (center - slotAt.y) - (t.box.y + t.box.h / 2))
         }
         val side = ParityDiff.sideBySide(refBmp, vitroCrop, pixel.image, "${pct(pixel.tolerant)} differ", d)
         return ParityMeasure(pixel, bounds, haSlots, render.slots, texts) to side

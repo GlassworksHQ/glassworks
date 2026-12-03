@@ -111,6 +111,11 @@ class WebIslandCardView(
          * when it changes, so the next card starts from it ([CssMinContent]).
          */
         internal val minContentCss: Float = 0f,
+        /**
+         * How far the card's content ran past its end in the page, CSS px, as the page last reported it (0: none): the
+         * page reports it again only when it changes, so the next card reaches as far ([overflowEndCss]).
+         */
+        internal val overflowEndCss: Float = 0f,
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -186,6 +191,22 @@ class WebIslandCardView(
 
     /** The card's min-content width in its page, in CSS px (0 until the page reports it). Main thread. */
     private var minContentCss = 0f
+
+    /**
+     * How far the card's content runs past the card's end in its page, CSS px, as the page last reported it (0: none).
+     * HA's `ha-card` has no `overflow: hidden`, so content wider than the card shows past its edge on HA's page:
+     * clock-weather-card's forecast column at 150 px ends 17 CSS px past the card (#1296). A page can't paint outside
+     * its viewport, so the island's page view reaches that far past the island ([applyOverflow]). Main thread.
+     */
+    private var overflowEndCss = 0f
+
+    /**
+     * How far the page's view reaches past the island's end now, device px: [overflowEndCss], no further than the
+     * dashboard's edge, which HA's page shows nothing past either. 0: the view is the island's size, as before #1296.
+     * Read by the bridge's thread ([onConnected][VitroIslandServer.SlotHandler.onConnected]).
+     */
+    @Volatile internal var overflowEndPx = 0
+        private set
 
     override fun minContentWidthPx(): Int =
         if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
@@ -277,11 +298,15 @@ class WebIslandCardView(
     /** Tells the page where the island sits on a view background it paints itself, on every frame it moved. */
     private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); spill.check(); true }
 
-    /** The cards before this island that spill onto it, drawn over its page again ([IslandSpill]). */
+    /** The cards before this island that spill onto it, which its page paints under its card ([IslandSpill]). */
     internal val spill = IslandSpill(this)
 
     /** A layout pass ran: the cards that spill onto the island are measured again before the next frame ([IslandSpill]). */
-    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener { spill.onLayout() }
+    private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        spill.onLayout()
+        // Where the dashboard's edge is from the island now: how far its page's view may reach past it (#1296).
+        if (overflowEndCss > 0f) applyOverflow()
+    }
 
     // An inline island sits in Vitro's vertical scroller: a vertical drag belongs to the scroller, while taps and
     // horizontal drags (sliders, carousels, charts) stay inside the island.
@@ -310,6 +335,10 @@ class WebIslandCardView(
                     // handed over was drawn in that build's.
                     documentRan = true
                     synchronized(seedLock) {
+                        // How far the page's view reaches past the card, before the card is made: a page that loads
+                        // again in a view still wider than the island keeps its card at the island's width. Only for an
+                        // island whose card ran past it: any other page's card is the viewport's width already.
+                        if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
                         send(themeMessage())
                         send(authMessage(currentToken(), currentUser()))
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
@@ -333,6 +362,9 @@ class WebIslandCardView(
                         // thread was still seeding, reach only an older socket of the slot, and leave this page without
                         // it until the island moved.
                         ctx.main.post { sendPlace(force = true) }
+                        // What earlier cards spill onto the island, drawn now for this page, under its card
+                        // ([IslandSpill]): rendered on the main thread, sent to every page of the slot.
+                        ctx.main.post { spill.pageConnected() }
                     }
                 }
 
@@ -375,6 +407,9 @@ class WebIslandCardView(
                     pageActive = kept.active
                     // What the page measured for the card before this one: it reports again only on a change.
                     minContentCss = kept.minContentCss
+                    // Its overflow too: the page keeps its card the view's width less it ([applyOverflow]).
+                    overflowEndCss = kept.overflowEndCss
+                    applyOverflow()
                     // The page asked for these once, from the card before this one.
                     if (kept.walksAllStates) {
                         walksAllStates = true
@@ -605,19 +640,53 @@ class WebIslandCardView(
                 ctx.main.post { ctx.needsFrontend(config, tags, owners) }
             }
             "resize" -> {
-                if (fillViewport) return
+                // The page holds its card at the width it has until it hears how far its view reaches ([overflowMessage]):
+                // every pin is answered, by a full-screen island too (its view reaches nowhere past the card), or the
+                // page's card would keep a pixel width for good.
+                val pinned = msg.optBoolean("overflowPinned", false)
+                if (fillViewport) {
+                    if (pinned) send(overflowMessage(0, ctx.dp))
+                    return
+                }
                 val pxH = islandHeightPx(msg.optDouble("height", 160.0).takeIf { it.isFinite() } ?: 160.0)
                 // The card's min-content width, when a container asked for it ([wantMinContent]).
                 val minW = msg.optDouble("minWidth", Double.NaN).takeIf { it.isFinite() && it >= 0 }?.toFloat()
+                // How far the card's content runs past its end (#1296); a page that doesn't say has none.
+                val end = msg.optDouble("overflowEnd", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
                 ctx.main.post {
                     if (minW != null && minW != minContentCss) {
                         minContentCss = minW
                         requestLayout()
                     }
-                    val v = islandPage?.view ?: return@post
-                    if (v.layoutParams?.height != pxH) {
-                        v.layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, pxH)
+                    val v = islandPage?.view
+                    if (v == null) {
+                        // No view to reach past the card with (a page shown nowhere, or let go): kept for when there is
+                        // one ([layoutWatch]), and a pin answered with the reach the page has now.
+                        overflowEndCss = end
+                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp))
+                        return@post
                     }
+                    if (v.layoutParams?.height != pxH) {
+                        // The new height only: the view keeps reaching past the card as far as it did.
+                        v.layoutParams = pageParams(pxH, overflowEndPx)
+                    }
+                    if (end != overflowEndCss || pinned) {
+                        overflowEndCss = end
+                        // Answered even when the view stays as it is (the dashboard's edge, or a page that loaded again
+                        // and measured what this card already had): the page lets its card follow the view again.
+                        applyOverflow(answer = true)
+                    }
+                }
+            }
+            // Where the page's own card is opaque ([IslandSpill.setCover]): the spill shows only round it, and at its
+            // rounded corners. No box: the card lets the spill through, or the page can't tell.
+            "cover" -> {
+                val box = coverOf(msg)
+                ctx.main.post {
+                    if (box == null) spill.setCover(0f, 0f, 0f, 0f, null, ctx.dp)
+                    else spill.setCover(box[0], box[1], box[2], box[3], box.copyOfRange(4, 8), ctx.dp)
+                    // What the spill draws changed with it: rendered again now, not on the island's next frame.
+                    spill.check()
                 }
             }
             "cardSize" -> {
@@ -752,7 +821,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss,
+            islandUrl, documentRan, minContentCss, overflowEndCss,
         )
     }
 
@@ -1066,38 +1135,67 @@ class WebIslandCardView(
     }
 
     /**
-     * How much of what lies under the island its card lets through, 0..1 (1: an empty card, `card_mod: background:
-     * none`). HA paints cards in DOM order, so an earlier card's spill shows through this card's `ha-card` by that much
-     * ([IslandSpill]). The island's page paints an opaque backdrop under its card ([themeCss]), so what the card lets
-     * through is drawn again over the island ([dispatchDraw]). 0 when it can't be told: a gradient or layered fill, a
-     * view-sized island, a card inside a stack that took its card away ([onMadeSeamless]), or a card round it with a fill
-     * that isn't one color. The fills of the cards round the island lie over what is under them too, so they count.
+     * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
+     * page is connected. A view-sized island is the view, and nothing lies under it. Main thread.
      */
-    internal fun letsThrough(): Float {
-        if (fillViewport || stackKeep != null) return 0f
-        val mod = activeCardMod
-        if (mod.backgroundGradient != null || mod.backgroundLayers != null) return 0f
-        val own = android.graphics.Color.alpha(mod.backgroundColor ?: ctx.theme.cardBackgroundColor) / 255f * (mod.opacity ?: 1f).coerceIn(0f, 1f)
-        var through = 1f - own
-        var p = parent
-        while (p is android.view.View && through >= 0.004f) {
-            if (p is CardSurface) {
-                val fill = p.surfaceFill() ?: return 0f
-                through *= 1f - android.graphics.Color.alpha(fill) / 255f * (p.activeCardMod.opacity ?: 1f).coerceIn(0f, 1f)
-            }
-            p = p.parent
-        }
-        return through
+    internal fun spillWanted(): Boolean = !fillViewport && islandPage != null && senders.isNotEmpty()
+
+    /**
+     * Gives the page what earlier cards spill onto the island, [line] as [spillLine] made it (null: none), to paint under
+     * its card. Each bridge keeps only the newest spill it hasn't written yet ([VitroIslandServer.Line.coalesce]). Main
+     * thread ([IslandSpill]).
+     */
+    internal fun sendSpill(line: VitroIslandServer.Line?) {
+        val msg = line ?: NO_SPILL
+        senders.forEach { it(msg) }
+    }
+
+    /** CSS px to device px on this panel ([IslandSpill] reads it to place the spill). */
+    internal val pageDp: Float get() = ctx.dp
+
+    /**
+     * The page view's layout in the island: [heightPx] tall, the island's width and [endPx] more past its end. A
+     * negative end margin, so the view follows the island's width as it lays out, with nothing to tell the page.
+     */
+    private fun pageParams(heightPx: Int, endPx: Int) = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, heightPx).apply {
+        if (endPx > 0) rightMargin = -endPx
     }
 
     /**
-     * The island's page, then the cards before it that spill onto it, over it, as much as the card lets through: the
-     * page's SurfaceView cuts a hole in the window, which what an earlier card painted there doesn't survive
-     * ([IslandSpill]).
+     * How far past the island's end the dashboard reaches, device px: as far as the page's view may go
+     * ([overflowEndPx]), since HA's page shows nothing past the screen. 0 before the island is laid out in a window.
      */
-    override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        super.dispatchDraw(canvas)
-        if (!fillViewport && islandPage != null) spill.replay(canvas)
+    private fun roomPastEnd(): Int {
+        if (!isAttachedToWindow || width <= 0) return 0
+        val root = generateSequence(parent) { it.parent }.firstOrNull { it is dev.glassworks.engine.vitro.ui.VitroView } as? android.view.View
+            ?: rootView ?: return 0
+        val mine = IntArray(2)
+        val its = IntArray(2)
+        getLocationInWindow(mine)
+        root.getLocationInWindow(its)
+        return (its[0] + root.width - (mine[0] + width)).coerceAtLeast(0)
+    }
+
+    /**
+     * Lets the page's view reach [overflowEndCss] past the island's end, no further than the dashboard's edge
+     * ([roomPastEnd]), and no further at all when it has none: the view, and its browser's surface, is only as big as
+     * what the page shows (#1296). While it reaches past, the island doesn't clip its children and holds no hardware
+     * layer ([spillContent]), as a native card whose content spills. The page hears of a change ([overflowMessage]), and
+     * of an unchanged one when [answer]. Main thread: as the page reports, and on every layout (the island moved).
+     */
+    private fun applyOverflow(answer: Boolean = false) {
+        if (fillViewport) return
+        val v = islandPage?.view ?: return
+        val want = if (overflowEndCss > 0f) minOf(kotlin.math.ceil(overflowEndCss * ctx.dp - 0.01f).toInt(), roomPastEnd()) else 0
+        if (want != overflowEndPx) {
+            overflowEndPx = want
+            v.layoutParams = pageParams(v.layoutParams?.height ?: LayoutParams.MATCH_PARENT, want)
+            if (want > 0) spillContent(v) else unspillContent(v)
+        } else if (!answer) {
+            return
+        }
+        val msg = overflowMessage(want, ctx.dp)
+        synchronized(seedLock) { senders.forEach { it(msg) } }
     }
 
     /**
@@ -1269,6 +1367,49 @@ class WebIslandCardView(
          */
         internal fun minContentMessage(): JSONObject = JSONObject().put("type", "minContent")
 
+        /**
+         * The most a page's card may run past its end that the island shows, CSS px: a bound on a page's word, a
+         * screen's width. The dashboard's edge ([roomPastEnd]) bounds it on a panel long before.
+         */
+        internal const val MAX_OVERFLOW_CSS = 2048.0
+
+        /**
+         * The bridge message that tells the page how far its view reaches past the card's end ([endPx] device px, as CSS
+         * px): the page keeps its card the viewport's width less it ([ISLAND_OVERFLOW_JS]).
+         */
+        internal fun overflowMessage(endPx: Int, dp: Float): JSONObject =
+            JSONObject().put("type", "overflow").put("end", if (endPx > 0) Math.round(endPx / dp * 100.0) / 100.0 else 0.0)
+
+        /**
+         * How the page lets its card's content show past the card's end (#1296). HA's `ha-card` doesn't clip, so on HA's
+         * page a forecast column wider than a 150 px card shows past it; an island's page is a viewport the card's size,
+         * and a page paints nothing outside its viewport.
+         *
+         * - `vitroOverflowEnd(mount, direction)`: how far the content runs past `#mount`'s end, CSS px rounded up. An
+         *   element's `scrollWidth` is its scrollable overflow, through its shadow roots, short of whatever clips on the
+         *   way (a box whose `overflow` isn't visible), as the parts of HA's card that show past it. Left to right only:
+         *   a page laid out right to left reports none (its overflow is on the left, past where the view starts).
+         * - `vitroPinMount(mount)`: before the page reports a new overflow, its card keeps the width it has, whichever
+         *   comes first of the panel's answer and the view's new size.
+         * - `vitroOverflowGiven(mount, end)`: the panel's answer, the view reaching `end` CSS px past the card: the card
+         *   is the viewport's width less it, and follows it from then on.
+         */
+        internal const val ISLAND_OVERFLOW_JS = """
+function vitroOverflowEnd(mount, direction) {
+  if (!mount || direction === 'rtl') return 0;
+  const over = (Number(mount.scrollWidth) || 0) - (Number(mount.clientWidth) || 0);
+  return over > 0 ? Math.ceil(over) : 0;
+}
+function vitroPinMount(mount) {
+  const w = mount.getBoundingClientRect().width || 0;
+  if (w > 0) mount.style.width = w + 'px';
+}
+function vitroOverflowGiven(mount, end) {
+  const e = Number(end);
+  mount.style.width = Number.isFinite(e) && e > 0 ? 'calc(100% - ' + e + 'px)' : '';
+}
+"""
+
         internal fun gridMessage(slot: IslandGrid): JSONObject =
             // To a hundredth of a CSS px: a Float's 43.2 is 43.20000076… as a Double.
             JSONObject().put("type", "grid").put("height", slot.heightCss?.let { Math.round(it * 100.0) / 100.0 } ?: JSONObject.NULL)
@@ -1425,6 +1566,56 @@ class WebIslandCardView(
             java.util.Locale.ROOT, "rgba(%d, %d, %d, %.3f)",
             android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c), android.graphics.Color.alpha(c) / 255f,
         )
+
+        /**
+         * A page's `cover` message as x, y, width, height and the four corners' radii (top left first, clockwise), CSS
+         * px; null when it has no box, or any number isn't a finite one within a screen's reach.
+         */
+        internal fun coverOf(msg: JSONObject): FloatArray? {
+            val r = msg.optJSONArray("r") ?: return null
+            if (r.length() != 4) return null
+            val out = FloatArray(8)
+            val keys = arrayOf("x", "y", "w", "h")
+            for (k in 0 until 8) {
+                val v = if (k < 4) msg.optDouble(keys[k], Double.NaN) else r.optDouble(k - 4, Double.NaN)
+                if (!v.isFinite() || v < -MAX_COVER_CSS || v > MAX_COVER_CSS || (k >= 2 && v < 0)) return null
+                out[k] = v.toFloat()
+            }
+            return out
+        }
+
+        /** The farthest a page's card box may be said to reach, CSS px: past any screen. */
+        private const val MAX_COVER_CSS = 100_000.0
+
+        /**
+         * The bridge line that gives the page what earlier cards spill onto the island ([IslandSpill]): [bitmap], the
+         * part of the island at ([x], [y]) device px from its top left corner, as a PNG, its place and size in CSS px. The
+         * page paints it over its backdrop and under its card (`#vitro-spill`), as HA paints an earlier card's spill under
+         * a later card. Built as bytes, not as a [JSONObject]: base64 needs no JSON escape, so the PNG's text is written
+         * once, not copied through a string, its escaped form and its UTF-8. Any thread (the spill's encoder).
+         */
+        internal fun spillLine(bitmap: android.graphics.Bitmap, x: Int, y: Int, dp: Float): VitroIslandServer.Line {
+            val png = Bytes(bitmap.width * bitmap.height / 4 + 1024)
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png)) { "PNG encode failed" }
+            val b64 = android.util.Base64.encode(png.buffer, 0, png.size(), android.util.Base64.NO_WRAP)
+            fun css(v: Int) = Math.round(v / dp * 1000.0) / 1000.0
+            val head = ("{\"type\":\"spill\",\"x\":${css(x)},\"y\":${css(y)},\"w\":${css(bitmap.width)},\"h\":${css(bitmap.height)}," +
+                "\"url\":\"data:image/png;base64,").toByteArray(Charsets.US_ASCII)
+            val tail = "\"}\n".toByteArray(Charsets.US_ASCII)
+            val line = ByteArray(head.size + b64.size + tail.size)
+            System.arraycopy(head, 0, line, 0, head.size)
+            System.arraycopy(b64, 0, line, head.size, b64.size)
+            System.arraycopy(tail, 0, line, head.size + b64.size, tail.size)
+            return VitroIslandServer.Line("spill", line, coalesce = true)
+        }
+
+        /** The page has no spill: it clears its layer. It takes a spill's place in the bridge's queue ([spillLine]). */
+        internal val NO_SPILL = VitroIslandServer.Line("spill", "{\"type\":\"spill\",\"url\":null}\n".toByteArray(Charsets.US_ASCII), coalesce = true)
+
+        /** A byte stream whose buffer is read in place (the PNG goes into base64 without a copy). */
+        private class Bytes(size: Int) : java.io.ByteArrayOutputStream(size) {
+            val buffer: ByteArray get() = buf
+        }
 
         /**
          * The bridge message that places the island on a view background its page paints ([themeCss]): the island's
@@ -1847,15 +2038,31 @@ function vitroHostViewport(win, width, height) {
          *
          * As the extension's clock: each read 1 ms after the one before, up to 999 ms past the instant, so two reads of
          * "now" never fall on the same millisecond (a chart's window start and its axis) and the second never changes.
-         * Only the wall clock: `new Date(x)`, `Date.parse`, `Date.UTC`, `performance.now()`, timers and animations are
-         * the real ones.
+         * A timer's tick (a `setInterval` callback) reads the instant plus [VitroClock.HELD_TICK_MS] and counts no read,
+         * as on HA's page and in Vitro's own cards: a playing media player redraws its position every second on one. HA's
+         * page, which reads the clock about ten times a second, had crept on where this page hadn't (mini-media-player's
+         * bar 1 to 2 device px further at 498 px, and a pixel more every half minute, #1297); now every side draws the
+         * same position on every tick. Only the wall clock: `new Date(x)`, `Date.parse`, `Date.UTC`,
+         * `performance.now()`, timers and animations are the real ones.
          */
         internal const val ISLAND_HELD_CLOCK_JS = """
 function vitroHoldClock(win, at) {
   if (!(typeof at === 'number' && at > 0 && isFinite(at))) return;
   const RealDate = win.Date;
   let reads = 0;
-  const read = () => at + (reads < 999 ? reads++ : 999);
+  // A timer's tick reads the end of the instant's second and counts no read.
+  let ticking = 0;
+  const read = () => (ticking ? at + 999 : at + (reads < 999 ? reads++ : 999));
+  const RealSetInterval = win.setInterval;
+  if (typeof RealSetInterval === 'function') {
+    win.setInterval = function setInterval(fn, ...rest) {
+      if (typeof fn !== 'function') return RealSetInterval.call(this, fn, ...rest);
+      return RealSetInterval.call(this, function (...a) {
+        ticking++;
+        try { return fn.apply(this, a); } finally { ticking--; }
+      }, ...rest);
+    };
+  }
   // Date() without new returns a string of the time now, as the real one does.
   function HeldDate(...args) {
     if (!new.target) return new RealDate(read()).toString();
@@ -1870,11 +2077,27 @@ function vitroHoldClock(win, at) {
 }
 """
 
-        /** [ISLAND_HELD_CLOCK_JS] at [VitroClock]'s instant, the page's first script; nothing while the clock runs. */
+        /**
+         * [ISLAND_HELD_CLOCK_JS] at [VitroClock]'s held instant ([VitroClock.instant]: where HA's page starts its clock,
+         * not where Vitro's own cards read it), the page's first script; nothing while the clock runs.
+         */
         internal fun heldClockScript(): String {
             if (!VitroClock.isFrozen) return ""
-            return "<script>\n$ISLAND_HELD_CLOCK_JS\ntry { vitroHoldClock(window, ${VitroClock.now()}); } catch (e) {}\n</script>"
+            return "<script>\n$ISLAND_HELD_CLOCK_JS\ntry { vitroHoldClock(window, ${VitroClock.instant()}); } catch (e) {}\n</script>"
         }
+
+        /**
+         * The island page's Inter: the variable Inter 4.001 Vitro bundles (core's `res/font/inter.ttf`), from the island
+         * server ([VitroIslandServer.FONT_PREFIX]). Vitro draws its own cards in it when a theme names it (the Vitro Glass
+         * theme's body font is "Google Sans", "Product Sans", Inter), and Android has no Inter of its own, so an island
+         * page without it took the next family of the list, Android's Roboto: a Mushroom lock card's "Front Door Lock"
+         * was 100.7 CSS px wide in the island and 108.3 in HA's page (which the parity run gives the same file), and a
+         * layout-card's tile next to it sat 7 px left (#1349, #1406, #1404, #1409). Declared as the run's extension
+         * declares it on HA's page (`new FontFace('Inter', url, { weight: '100 900' })`): every weight, normal style, and
+         * Gecko's automatic optical size. A page whose font list doesn't name Inter never loads it.
+         */
+        internal const val INTER_FONT_FACE =
+            "@font-face { font-family: \"Inter\"; src: url(\"/__vitro/font/inter.ttf\") format(\"truetype\"); font-weight: 100 900; font-style: normal; }"
 
         /**
          * The config an island hands its card: [raw], except for what the card reads from HA's page that an island
@@ -2007,7 +2230,12 @@ html {
 body { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-normal, 1.6); }
 /* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
    smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
+$INTER_FONT_FACE
 html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
+/* What earlier cards spill onto the island (IslandSpill, the bridge's `spill`): over the page's backdrop (the root's
+   background, and the view's own under html::before, which comes first in the tree), under every other box of the
+   page, as HA paints an earlier card's spill under a later card's ha-card and its content. */
+#vitro-spill { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: -1; pointer-events: none; background: none no-repeat 0 0 / 100% 100%; }
 #mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""}${grid?.let { gridSlotCss(it) } ?: ""} }
 ha-card.vitro-fallback { padding: 12px 16px; }
 .vitro-title { font-size: 1.15em; font-weight: 500; padding-bottom: 8px; }
@@ -2914,6 +3142,7 @@ ${FORMAT_DURATION_JS.replace(SCRIPT_END, "<\\\\/$1")}
 $resourceScripts
 </head>
 <body>
+<div id="vitro-spill" aria-hidden="true"></div>
 <div id="mount"></div>
 <script type="module">
 // The island server's capability: the proxy and the bridge answer only under it (or a request this page's address is
@@ -3772,6 +4001,8 @@ const cfg = $cfgJson;
 // hui-card's layout, which it sets on the card it makes: "grid" in a sections view's grid (IslandGrid), where a card
 // such as Mushroom's fills its slot (:host([layout="grid"]) ha-card { height: 100% }).
 const VITRO_LAYOUT = ${if (grid != null) "'grid'" else "null"};
+// A full-screen island: the view is the page, so its card neither runs past an end nor lies over a spill.
+const VITRO_FILL = $fillViewport;
 // The card's plain card_mod style when this page loads no card-mod to apply it (cardModFallback), else null.
 const VITRO_CARD_MOD_STYLE = ${cardModFallback(ctx, config)?.let { JSONObject.quote(it) } ?: "null"};
 let cardEl = null;
@@ -3786,6 +4017,13 @@ function connectBridge() {
     // Every subscription the page holds, on this bridge (a new one, or the one after a hand-over), once the bridge
     // says where HA's connection is (its first `conn`).
     replayOnConn = true;
+    // What earlier cards spill onto the island is the bridge's to say (IslandSpill): a page handed over from an earlier
+    // build drops the one that build gave it, and the new one sends its own when there is one.
+    const spill = document.getElementById('vitro-spill');
+    if (spill) { spill.style.backgroundImage = 'none'; spill.style.width = '0'; spill.style.height = '0'; }
+    // The panel forgets how this page's card is drawn when a bridge opens: it hears it again.
+    vitroCoverKey = null;
+    vitroReportCover();
   };
   sock.onmessage = (ev) => {
     const lines = String(ev.data || '').split('\n').filter(Boolean);
@@ -3881,6 +4119,26 @@ function connectBridge() {
           const v = Number(m[k]);
           if (Number.isFinite(v)) root.setProperty('--vitro-backdrop-' + k, v + 'px');
         }
+      } else if (m.type === 'spill') {
+        // What the cards before this island spill onto it (IslandSpill), the island's size: under the card, over the
+        // backdrop. No url: none.
+        // It covers the part of the island at x, y (CSS px from its corner) that the spill can show in.
+        const el = document.getElementById('vitro-spill');
+        const w = Number(m.w), h = Number(m.h);
+        const x = Number(m.x) || 0, y = Number(m.y) || 0;
+        const ok = typeof m.url === 'string' && m.url.startsWith('data:image/png;base64,') && w > 0 && h > 0;
+        if (el) {
+          el.style.backgroundImage = ok ? 'url("' + m.url + '")' : 'none';
+          el.style.left = ok ? x + 'px' : '0';
+          el.style.top = ok ? y + 'px' : '0';
+          el.style.width = ok ? w + 'px' : '0';
+          el.style.height = ok ? h + 'px' : '0';
+        }
+      } else if (m.type === 'overflow') {
+        // How far the panel's view of this page reaches past the card's end (vitroOverflowGiven): the card is the
+        // viewport's width less it.
+        const mount = document.getElementById('mount');
+        if (mount) vitroOverflowGiven(mount, m.end);
       } else if (m.type === 'viewport') {
         // The dashboard's window changed size (a rotation, a multi-window resize): the media queries answer for it again.
         if (typeof window.__vitroViewportResize === 'function') window.__vitroViewportResize(Number(m.width), Number(m.height));
@@ -4011,8 +4269,9 @@ function feedCard() {
   threwThisUpdate = false;
   cardEl.hass = makeHass();
   vitroStackRefresh();
-  // A new state can change the card's min-content (a longer state line) without resizing #mount.
-  if (wantMinContent && resizeNow) resizeNow();
+  // A new state can change the card's min-content (a longer state line), how far it runs past its end (a longer
+  // forecast temperature) or its card's fill, without resizing #mount: read once the card has drawn it.
+  vitroAfterUpdate();
   // HA's grid section asks the card again each time it draws (a new hass included): its answer may follow the state.
   if (cardSettled) vitroReportGrid(cardEl);
 }
@@ -4205,6 +4464,8 @@ function wireEvents() {
   });
 }
 
+// How far the card runs past its end, which the island's view then reaches (#1296: HA's ha-card doesn't clip).
+$ISLAND_OVERFLOW_JS
 let resizeWired = false;
 // Whether the panel sizes a grid column by the card's min-content ('minContent': a layout-card grid's `1fr`).
 let wantMinContent = false;
@@ -4219,12 +4480,86 @@ function vitroMinContentWidth(mount) {
   mount.style.width = prev;
   return Math.max(0, Math.ceil(w * 100) / 100);
 }
+// After the card drew an update (its updateComplete, then the next frame, when its DOM is the new one's and the layout
+// is the frame's own): its sizes when the panel wants them (a min-content, or an inline card that may run past its
+// end), and how its card is drawn (vitroReportCover). One per frame, however many updates came; one that came after
+// the read is read again.
+let afterUpdatePending = false;
+function vitroAfterUpdate() {
+  if (afterUpdatePending || !cardEl) return;
+  afterUpdatePending = true;
+  const el = cardEl;
+  const seen = cardUpdate;
+  const done = el.updateComplete && typeof el.updateComplete.then === 'function' ? el.updateComplete : null;
+  Promise.resolve(done).catch(() => {}).then(() => vitroNextFrame(() => {
+    afterUpdatePending = false;
+    if (el !== cardEl) return;
+    if (resizeMeasure && (wantMinContent || !VITRO_FILL)) resizeMeasure();
+    vitroReportCover();
+    if (cardUpdate !== seen) vitroAfterUpdate();
+  }));
+}
+function vitroNextFrame(fn) {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());
+  else setTimeout(fn, 16);
+}
+// Where the page's own card is opaque, which the panel draws the spill only round (IslandSpill): HA paints the card's
+// ha-card over what an earlier card spilled, so under an opaque one the spill shows only at its rounded corners and
+// outside its box. Only a box the page is sure of: one solid opaque color clipped to its border box, no image, no
+// transform, clip or mask, and nothing translucent on its way up. Anything else says none, and the panel draws the
+// whole spill. Sent when it changes, once the card has drawn.
+const VITRO_COVER_RECHECK_MS = [500, 1500, 4000];
+let vitroCoverKey = null;
+function vitroOpaqueColor(c) {
+  const m = /^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*([\d.]+)\s*)?\)${'$'}/.exec(String(c || ''));
+  return !!m && (m[1] === undefined || Number(m[1]) >= 1);
+}
+function vitroRadius(v) {
+  let r = 0;
+  for (const part of String(v || '0px').trim().split(/\s+/)) {
+    if (part === '0') continue;
+    if (!/^[\d.]+px${'$'}/.test(part)) return -1;
+    r = Math.max(r, parseFloat(part));
+  }
+  return r;
+}
+function vitroCoverOf(el) {
+  if (!el || typeof getComputedStyle !== 'function') return null;
+  const card = el.shadowRoot ? el.shadowRoot.querySelector('ha-card') : null;
+  if (!card || typeof card.getBoundingClientRect !== 'function') return null;
+  for (let n = card; n && n !== document.documentElement; n = n.parentNode || n.host) {
+    if (n.nodeType !== 1) continue;
+    const s = getComputedStyle(n);
+    if (!s || Number(s.opacity) < 1 || s.visibility !== 'visible') return null;
+    if ((s.filter && s.filter !== 'none') || (s.mixBlendMode && s.mixBlendMode !== 'normal')) return null;
+  }
+  const s = getComputedStyle(card);
+  if (!vitroOpaqueColor(s.backgroundColor) || s.backgroundImage !== 'none') return null;
+  if ((s.backgroundClip && s.backgroundClip !== 'border-box') || (s.transform && s.transform !== 'none')) return null;
+  if ((s.clipPath && s.clipPath !== 'none') || (s.maskImage && s.maskImage !== 'none')) return null;
+  const radii = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].map(vitroRadius);
+  if (radii.some((r) => r < 0)) return null;
+  const b = card.getBoundingClientRect();
+  if (!(b.width > 0 && b.height > 0)) return null;
+  const k = (v) => Math.round(v * 1000) / 1000;
+  return { x: k(b.left), y: k(b.top), w: k(b.width), h: k(b.height), r: radii.map(k) };
+}
+function vitroReportCover() {
+  if (VITRO_FILL || !cardEl || !cardSettled) return;
+  let c = null;
+  try { c = vitroCoverOf(cardEl); } catch (e) { c = null; }
+  const key = c ? [c.x, c.y, c.w, c.h].concat(c.r).join(',') : '';
+  if (key === vitroCoverKey) return;
+  vitroCoverKey = key;
+  sendBridge(c ? Object.assign({ type: 'cover' }, c) : { type: 'cover' });
+}
 function wireResize() {
   resizeWired = true;
   const mount = document.getElementById('mount');
   let timer = null;
   let lastH = -1;
   let lastMin = -1;
+  let lastEnd = 0;
   const reportSize = () => {
     timer = null;
     // To a hundredth of a CSS px: the panel rounds it to its own pixels, as the browser places what comes under it.
@@ -4233,10 +4568,21 @@ function wireResize() {
     // and flash. After it, 0 px is a card that draws nothing (a wrapper with no match), which HA gives no height.
     if (h === 0 && !cardSettled) return;
     const minW = wantMinContent ? vitroMinContentWidth(mount) : -1;
-    if (h === lastH && minW === lastMin) return;
+    // Read after the height: the layout is clean by then, so it costs no second one. The page's direction is its
+    // language's (`<html dir>`).
+    const end = VITRO_FILL ? 0 : vitroOverflowEnd(mount, document.dir);
+    if (h === lastH && minW === lastMin && end === lastEnd) return;
+    const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };
+    if (end !== lastEnd) {
+      // The panel resizes the view for it: the card keeps its width until the panel's answer ('overflow').
+      vitroPinMount(mount);
+      msg.overflowPinned = true;
+    }
     lastH = h;
     lastMin = minW;
-    sendBridge(minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h });
+    lastEnd = end;
+    msg.overflowEnd = end;
+    sendBridge(msg);
   };
   const scheduleResize = () => {
     if (timer) clearTimeout(timer);
@@ -4247,6 +4593,11 @@ function wireResize() {
   resizeNow = (force) => {
     if (force === true) lastMin = -2;
     scheduleResize();
+  };
+  // Now, in place of a scheduled report: the card has drawn its update (vitroAfterUpdate).
+  resizeMeasure = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    reportSize();
   };
   scheduleResize();
   // A web font that arrives after the first report (Inter, which a Glass theme names) changes the widths of the card's
@@ -4347,6 +4698,8 @@ function vitroStackStyleCard(el) {
     if (!vitroStackKeep || cardEl !== el || vitroStackAppliedKey !== key) return;
     vitroStackBg = true;
     vitroStackWait(el, true, 0);
+    // Its card's fill is transparent now: the panel hears it (vitroReportCover) once it is drawn.
+    vitroAfterUpdate();
   }, 500);
 }
 // The style again after each update the card gets (a card may draw a new ha-card), once per update, after it renders.
@@ -4372,7 +4725,7 @@ function vitroCardModHook(el) {
     const apply = CardMod && CardMod.applyToElement;
     if (typeof apply !== 'function') return;
     const cls = 'type-' + String(cfg.type || '').replace(':', '-');
-    try { Promise.resolve(apply(el, 'card', cfg.card_mod, { config: cfg }, true, cls)).catch(() => {}); } catch (e) {}
+    try { Promise.resolve(apply(el, 'card', cfg.card_mod, { config: cfg }, true, cls)).catch(() => {}).then(() => vitroAfterUpdate()); } catch (e) {}
   }, 0));
 }
 // The card's plain card_mod style without card-mod in the page (VITRO_CARD_MOD_STYLE): a <style> in the card's shadow
@@ -4387,6 +4740,7 @@ function vitroCardModFallback(el) {
     style.textContent = VITRO_CARD_MOD_STYLE;
     root.appendChild(style);
     el.__vitroCardModStyle = style;
+    vitroAfterUpdate();
   };
   if (el.shadowRoot) put();
   Promise.resolve(el.updateComplete).then(put, put);
@@ -4400,6 +4754,7 @@ let cardSettled = false;
 // card yet), or the frontend watch reported. Read only.
 const vitroIslandState = window.__vitroIsland = { settled: false, settledAt: 0, error: false, waiting: false, needsFrontend: false };
 let resizeNow = null;
+let resizeMeasure = null;
 const CARD_SETTLE_MS = 1000;
 function settleCard(el) {
   const first = el && el.updateComplete && typeof el.updateComplete.then === 'function' ? el.updateComplete : sleep(CARD_SETTLE_MS);
@@ -4410,6 +4765,9 @@ function settleCard(el) {
     vitroIslandState.settledAt = typeof performance !== 'undefined' ? performance.now() : 0;
     vitroReportGrid(el);
     if (resizeNow) resizeNow();
+    // How its card is drawn, now and as card-mod's late styles land (it applies them as its element connects).
+    vitroReportCover();
+    for (const ms of VITRO_COVER_RECHECK_MS) setTimeout(() => { if (cardEl === el) vitroReportCover(); }, ms);
     vitroCardSize(el).then((size) => {
       const n = Number(size);
       sendBridge({ type: 'cardSize', size: Number.isFinite(n) && n >= 0 ? n : 1 });

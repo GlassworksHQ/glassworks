@@ -87,6 +87,8 @@
   // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
   const lang = keep("gw_lang");
   const origin = location.origin;
+  // How many 50 ms looks for HA's Roboto faces before the page stops looking: 30 s.
+  const ROBOTO_TICKS = 600;
   const HUI_CSS = ":host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }";
 
   // In the page's own world, so HA's code sees it as its own state.
@@ -198,19 +200,45 @@
         ha.dispatchEvent(new CustomEvent('settheme', { detail: { theme: 'default', dark: ${dark} }, bubbles: true, composed: true }));
       }
     }, 100);
-    // HA's Roboto, loaded before HA's code can draw a chart. HA's \`@font-face\` rules (src/resources/roboto.ts) ask for
-    // \`local()\` Roboto and then their woff2, and a face loads when something first uses it, so a canvas drawn in the
-    // meantime takes the next family of "Roboto, Noto, sans-serif": the system Roboto by name, which GeckoView puts a
-    // label's middle baseline 0.2 of a device pixel higher than the web font does (the same chart on one page drew its
-    // y labels by one rule or the other, run 46832386994). Faces added here come after the page's own, with the same
-    // sources, so they're the ones every Roboto text and canvas takes, and they load now.
+    // HA's own Roboto loaded as soon as HA defines it, and HA's charts drawn again once it is in. HA's \`@font-face\`
+    // rules (src/resources/roboto.ts) load a face when something first uses it, and ECharts never draws its labels again
+    // when one arrives, so a chart drawn in the meantime keeps the next family of "Roboto, Noto, sans-serif": the system
+    // Roboto by name, whose \`middle\` baseline GeckoView's canvas puts 0.2 of a device row higher than HA's own face's
+    // (run 46832386994: 6 of 145 labels). The page's own faces, never faces of the run's own: copies of them added here
+    // (the same sources, after the page's, so the ones every Roboto text and canvas took) had GeckoView draw every
+    // chart's labels by the system Roboto's rule (runs 46891349949 and 46932897871: 142 charts, where HA's own faces drew
+    // 139 of 145 labels by the other), a page no panel shows (docs/research/vitro-device-parity.md, "The media control's
+    // join button and the charts' Roboto"). So the faces are HA's, loaded early, and every chart drawn before they were
+    // in is drawn again (ha-chart-base's \`chart\`, ECharts' own \`resize()\`, which renders the whole chart again).
     try {
-      const faces = [[100, 'Thin'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [700, 'Bold'], [900, 'Black']];
-      for (const [weight, name] of faces) {
-        const face = new FontFace('Roboto', 'local("Roboto ' + name + '"), local("Roboto-' + name + '"), url(' + origin + '/static/fonts/roboto/Roboto-' + name + '.woff2) format("woff2")', { weight: String(weight), style: 'normal' });
-        document.fonts.add(face);
-        face.load().catch(() => {});
-      }
+      let asked = false;
+      const roboto = () => {
+        const out = [];
+        document.fonts.forEach((f) => { if (String(f.family).replace(/["']/g, '') === 'Roboto') out.push(f); });
+        return out;
+      };
+      const redraw = () => {
+        const roots = [document];
+        for (let i = 0; i < roots.length; i++) {
+          for (const el of roots[i].querySelectorAll('*')) {
+            if (el.shadowRoot) roots.push(el.shadowRoot);
+            if (el.localName === 'ha-chart-base' && el.chart && typeof el.chart.resize === 'function') {
+              try { el.chart.resize(); } catch (err) { /* a chart being torn down */ }
+            }
+          }
+        }
+      };
+      // A page that never defines HA's Roboto (an island page, a card's own page, a page that failed to load) stops
+      // looking after 30 s of 50 ms ticks, where it kept a 50 ms timer for as long as it lived.
+      let ticks = 0;
+      const timer = setInterval(() => {
+        const faces = roboto();
+        if (!faces.length && ++ticks >= ${ROBOTO_TICKS}) { clearInterval(timer); return; }
+        if (!faces.length || asked) return;
+        asked = true;
+        clearInterval(timer);
+        Promise.all(faces.map((f) => (f.status === 'unloaded' ? f.load() : f.loaded).catch(() => null))).then(redraw);
+      }, 50);
     } catch (e) {}
     const control = ${JSON.stringify(control)};
     if (!control) return;
@@ -263,6 +291,18 @@
    * still both were the same millisecond, and that step stood on the plot's left edge, a vertical stub that is HA's
    * only because the clock never moved (`s-history-graph-hours_to_show-6` at 672 px, CI run 46917921912).
    *
+   * A timer's tick reads the end of that second, 999 ms on, every time, and adds no read. A playing media player redraws
+   * its position from the clock every second on a `setInterval` (HA's media control, mini-media-player's
+   * `trackProgress`), and on a screen of two dozen cards the page read the clock about ten times a second (desktop
+   * Firefox, `debug/firefox-held-clock.mjs`, b033's cases, 2026-12-02): it crept 951 ms in 90 s, so mini-media-player's
+   * bar at 498 px grew 2.85 device px, a pixel every half minute, and its card moved between the run's screenshots
+   * (#1297). Vitro's island page, one card that reads the clock far less often, stood a few ms past the instant, and
+   * Vitro's own cards at 1 ms. Now every tick, here, in the island page (WebIslandCardView's `vitroHoldClock`) and in
+   * Vitro (VitroClock, DeviceParityRun), reads the instant plus 999 ms: the bar stands at one place on every side, on
+   * every draw. Reads outside a tick still creep as above, so a chart's request and its axis still differ, and a chart
+   * redrawn by its timer (the history graph's, every 10 s to 5 min) draws its axis later than its request, as on a live
+   * clock.
+   *
    * Only the wall clock is held: `new Date(x)` with an argument, `Date.parse`, `Date.UTC`, `performance.now()`, timers,
    * `requestAnimationFrame` and every CSS animation still run, so the page keeps settling and redraws on its own timers
    * (to the same text). `Intl` formatters called without a date read the engine's own clock (HA always hands them one).
@@ -278,9 +318,21 @@
     } catch (e) { /* not the run's fake */ }
     if (!(at > 0)) return;
     const RealDate = Date;
-    // The instant, and then each later read 1 ms on from the one before, to 999 ms: the second never changes.
+    // The instant, and then each later read 1 ms on from the one before, to 999 ms: the second never changes. A timer's
+    // tick reads 999 ms on and counts no read.
     let reads = 0;
-    const read = () => at + (reads < 999 ? reads++ : 999);
+    let ticking = 0;
+    const read = () => (ticking ? at + 999 : at + (reads < 999 ? reads++ : 999));
+    const RealSetInterval = globalThis.setInterval;
+    if (typeof RealSetInterval === 'function') {
+      globalThis.setInterval = function setInterval(fn, ...rest) {
+        if (typeof fn !== 'function') return RealSetInterval.call(this, fn, ...rest);
+        return RealSetInterval.call(this, function (...a) {
+          ticking++;
+          try { return fn.apply(this, a); } finally { ticking--; }
+        }, ...rest);
+      };
+    }
     // Date() without new returns a string of the time now, as the real one does.
     function HeldDate(...args) {
       if (!new.target) return new RealDate(read()).toString();

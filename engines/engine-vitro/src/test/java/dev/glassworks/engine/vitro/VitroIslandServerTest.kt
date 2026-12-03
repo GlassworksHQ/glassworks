@@ -359,6 +359,67 @@ class VitroIslandServerTest {
         assertEquals(200, get(island.ensureStarted() + "/__vitro/icon/mdi:lightbulb", capability = false).code)
     }
 
+    /**
+     * The Inter Vitro bundles, for the island page's `@font-face` ([WebIslandCardView.INTER_FONT_FACE]): a Glass theme
+     * names it, Android has none, and an island without it drew Roboto, 7 CSS px narrower in a lock card's name than
+     * HA's page (#1349). Read once, served as a font, never proxied; any other name is a 404, and so is Inter on a
+     * server that has no fonts (the page then falls to the next family, as before).
+     */
+    @Test
+    fun interIsServedFromTheBundleForTheIslandsFontFace() {
+        island.stop()
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val bytes = byteArrayOf(0, 1, 0, 0, 7, 7, 7)
+        island = VitroIslandServer(session = { haBase to token }, fonts = { name -> reads.incrementAndGet(); if (name == "inter.ttf") bytes else null })
+        val base = island.ensureStarted()
+        val font = get("$base/__vitro/font/inter.ttf", capability = false)
+        assertEquals(200, font.code)
+        assertEquals("font/ttf", font.contentType)
+        assertTrue(font.body.contentEquals(bytes))
+        assertEquals(200, get("$base/__vitro/font/inter.ttf").code) // under the capability too: the same file
+        assertEquals("read once", 1, reads.get())
+        assertEquals(404, get("$base/__vitro/font/roboto.ttf", capability = false).code)
+        assertTrue(get("$base/__vitro/font/../island/x", capability = false).code >= 400)
+        assertTrue("never proxied", haSeen.isEmpty())
+        // The default server (tests, a build with no context yet) has none to give.
+        island.stop()
+        island = VitroIslandServer(haBase = { haBase }, accessToken = { token })
+        assertEquals(404, get(island.ensureStarted() + "/__vitro/font/inter.ttf", capability = false).code)
+    }
+
+    /**
+     * A page that reads slowly never has megabytes of spills queued for it (batch 7 review): each spill line takes the
+     * place of the one still waiting, so the queue holds the newest, written where the first was queued, among the other
+     * messages, which keep their order. The count cap still drops a page that reads nothing at all.
+     */
+    @Test
+    fun aBridgeKeepsOnlyTheNewestSpillItHasntWritten() {
+        val box = VitroIslandServer.Outbox(8)
+        fun spill(n: Int) = VitroIslandServer.Line("spill", "{\"type\":\"spill\",\"n\":$n,\"url\":\"data:image/png;base64,${"A".repeat(1000)}\"}\n".toByteArray(), coalesce = true)
+        assertTrue(box.offer(JSONObject().put("type", "conn")))
+        for (n in 1..100) assertTrue(box.offer(spill(n)))
+        assertTrue(box.offer(JSONObject().put("type", "patch")))
+        assertEquals("three messages queued, one of them the spill", 3, box.size())
+        fun next() = box.poll(0)?.let { JSONObject(String(it).trimEnd('\n')) }
+        assertEquals("conn", next()!!.getString("type"))
+        val written = next()!!
+        assertEquals("spill", written.getString("type"))
+        assertEquals("the newest", 100, written.getInt("n"))
+        assertEquals("patch", next()!!.getString("type"))
+        assertNull(next())
+        // One more after it was written: queued again, and a "no spill" takes its place too.
+        assertTrue(box.offer(spill(101)))
+        assertTrue(box.offer(dev.glassworks.engine.vitro.cards.WebIslandCardView.NO_SPILL))
+        assertTrue(next()!!.isNull("url"))
+        assertNull(next())
+        // A page that reads nothing still fills it and is dropped.
+        val full = VitroIslandServer.Outbox(2)
+        assertTrue(full.offer(JSONObject().put("type", "a")))
+        assertTrue(full.offer(spill(1)))
+        assertTrue(full.offer(spill(2)))
+        assertFalse(full.offer(JSONObject().put("type", "b")))
+    }
+
     // ---- Reverse proxy ----
 
     @Test

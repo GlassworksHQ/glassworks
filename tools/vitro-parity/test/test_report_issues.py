@@ -954,6 +954,25 @@ class CloseTest(unittest.TestCase):
         self.run_(rd, "--apply")
         self.assertEqual(self.closed(), [])
 
+    def test_the_reporters_text_a_person_filed_stays_open_and_the_run_says_why(self):
+        # #1412 and #1413: the reporter's own text, filed under a person's account (run by hand with --apply). The run
+        # never closes it, but says so, and what its cases show, instead of leaving it out of the notes altogether.
+        GLANCE = "device · native · glance · shape · clear"
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], bot=False),
+                      reporter_issue(1301, GLANCE, ["w320/glance-a"], bot=False)])
+        rd = self.shards({0: {"tile-a": "match"}, 1: {"glance-a": device_card("glance-a", status="unsettled")}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertIn("#1300 isn't closed by the reporter: a person's account filed it, and the reporter closes only what "
+                      "it filed itself. Every case it records matches (`w320/tile-a`): close it by hand.", md)
+        self.assertIn("#1301 isn't closed by the reporter: a person's account filed it, and the reporter closes only what "
+                      "it filed itself. It would stay open anyway: 1 unsettled, not judged (`w320/glance-a`).", md)
+        # An incomplete run says nothing of it.
+        self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory()
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], bot=False)])
+        _, md = self.run_(self.shards({0: {"tile-a": "match"}}, n=2), "--apply")
+        self.assertNotIn("#1300", md)
+
     def test_an_older_run_neither_closes_nor_reopens_what_a_newer_one_wrote(self):
         self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a"], run=300)])
         rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}})

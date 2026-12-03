@@ -21,12 +21,15 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -189,10 +192,12 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         // .clock-container is a full-width flex row; its justify-content places the digits.
         val cs = container.style!!
+        // Kept here: LinearLayout.getGravity is API 24, and the legacy build runs on Android 6 (api23 check).
+        val justify = flexGravity(cs.justifyContent ?: "normal", horizontal = true)
         val row = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            gravity = flexGravity(cs.justifyContent ?: "normal", horizontal = true)
+            gravity = justify
         }
         horizontalGravity = when {
             cross == Gravity.START && (cs.justifyContent == null || cs.justifyContent in START_KEYWORDS) -> Gravity.START
@@ -203,29 +208,19 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val ps = parts.style!!
         digitsPx = ps.fontSize
         digitsWeight = ps.fontWeight
-        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center")
+        // The relative mask keeps START and END as they are: the plain one made them LEFT and RIGHT.
+        val partsView = ClockParts(ctx.context, ps.alignItems ?: "center", justify and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
         hourView = MarkdownRenderer.cssLine(ctx.context, dp, "", hour.style!!)
         val colon = MarkdownRenderer.cssLine(ctx.context, dp, ":", hour.style!!)
-        // The digits line's exact box and baseline, for [FlexColumn.layoutInFractions]: a numeric `line-height` only.
+        // The digits' line box as GeckoView lays it out: with a numeric `line-height` the column is laid out in fractions
+        // of a px, and each part's baseline drawn on the px GeckoView draws it on ([FlexColumn.layoutInFractions]).
         val digitsStyle = hour.style!!
-        wrapper.digitsLine = if (digitsStyle.lineHeight < 0f) null else {
-            val fm = hourView.paint.fontMetrics
-            val lh = digitsStyle.lineHeightPx(dp, 0f)
-            FlexColumn.DigitsLine(
-                lh, CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, hourView.textSize, lh),
-                CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp).roundToInt(),
-            )
-        }
+        partsView.digitsLine = GeckoLine.of(hourView, digitsStyle, dp)
         minuteView = MarkdownRenderer.cssLine(ctx.context, dp, "", minute.style!!)
-        val digits = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            // `line-height: 0.8`: the digits paint above and below their line boxes, so nothing up the tree clips.
-            clipChildren = false
+        // `.hour:after { content: ":"; margin: 0 2px }`, between the hour and the minute.
+        val digits = DigitsRow(ctx.context, 2f * dp).apply {
             addView(hourView)
-            // `.hour:after { content: ":"; margin: 0 2px }`
-            addView(colon, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = (2 * dp).roundToInt(); rightMargin = (2 * dp).roundToInt()
-            })
+            addView(colon)
             addView(minuteView)
         }
         partsView.addView(digits)
@@ -233,22 +228,20 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         ampmView = ampm?.let { n -> MarkdownRenderer.cssLine(ctx.context, dp, "", n.style!!).also { partsView.addSide(it, n.style!!, top = false) } }
         row.addView(partsView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         dateLines.clear()
-        val column = if (date == null) row else LinearLayout(ctx.context).apply {
-            // hui-clock-card-digital: the clock container, then the date container under it.
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        // hui-clock-card-digital: the clock container, then the date container under it.
+        val block = DigitalBlock(ctx.context, row, partsView)
+        if (date != null) {
             val ds = date.style!!
             val top = (date.parent!!.style!!.margin[0].takeIf { !it.isNaN() } ?: 0f) * dp
-            repeat(dateFormat!!.lineCount) { i ->
-                val line = DateLine(ctx.context, MarkdownRenderer.cssLine(ctx.context, dp, "", ds))
+            repeat(dateFormat!!.lineCount) {
+                val text = MarkdownRenderer.cssLine(ctx.context, dp, "", ds)
+                val line = DateLine(ctx.context, text, GeckoLine.of(text, ds, dp))
                 dateLines += line
-                addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    if (i == 0) topMargin = top.roundToInt()
-                })
+                block.addDate(line, top)
             }
         }
-        wrapper.addView(column)
+        wrapper.block = if (digitsStyle.lineHeight < 0f) null else block
+        wrapper.addView(block)
         appliedZone = null
         render(Date(VitroClock.now()))
     }
@@ -313,10 +306,32 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * `ha-marquee-text` (`speed="10" pause-duration="1500"`). A line that fits is centered. A longer one starts at the
      * box's start (an inline box too long for its line is start-aligned) and scrolls as the marquee does: left at
      * 10 CSS px a second until its end meets the box's end, a 1.5 s pause, back to the start, a pause, and again.
-     * The box is the font's normal line height, the line box (`line-height: 1.1`) at its bottom.
+     * In whole px (a `normal` digits line) the box is the font's normal line height, the line box at its bottom.
+     *
+     * Laid out in fractions ([fraction]), the line is GeckoView's. `.marquee-text` is an inline-block with
+     * `vertical-align: middle` (frontend 20261125.1, `ha-marquee-text`'s styles) in a `line-height: 1.1` line: the block is
+     * one [line] tall, its middle half the rounded x-height over the line's baseline, and the line box spans it and the
+     * line's strut. For 24 px Roboto at 1.5x that is max(32.3, 9.5 + 19.8) over the baseline and max(7.3, 19.8 - 9.5)
+     * under it: 42.6 px, with the text's baseline 35.3 px under its top. HA's dump says the same (clock-date: the column
+     * centered at 27.30, the date's text box at 111.40, #1347).
      */
-    private class DateLine(context: Context, val text: TextView) : ViewGroup(context) {
+    private class DateLine(context: Context, val text: TextView, line: GeckoLine) : ViewGroup(context) {
         private val dp = context.resources.displayMetrics.density
+
+        /** The line box's height as GeckoView lays it out, device px, unrounded. */
+        val geckoHeight: Float
+
+        /** How far under the line box's top GeckoView puts the text's baseline, device px, unrounded. */
+        private val geckoBaseline: Float
+
+        /**
+         * Where GeckoView's line box starts under this view's top (0 to 1 px), set by [DigitalBlock] before it lays this
+         * out; null lays the line out in whole px.
+         */
+        var fraction: Float? = null
+
+        /** What the text's whole-px x leaves of where GeckoView centers it: a translation the marquee's scroll adds to. */
+        private var baseX = 0f
 
         /** How far the text has moved left, in device px (the marquee's `-_position`), and where it's heading. */
         private var offset = 0f
@@ -329,6 +344,13 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         init {
             addView(text)
+            // The date's own font's x-height (Inter's in the glass theme, not Roboto's), rounded as GeckoView rounds it.
+            val xHeight = Math.round(GeckoMiddleIcon.xHeight(text.paint)).toFloat()
+            val blockAbove = xHeight / 2f + line.height / 2f
+            val above = max(line.above, blockAbove)
+            val below = max(line.height - line.above, line.height / 2f - xHeight / 2f)
+            geckoHeight = above + below
+            geckoBaseline = above - blockAbove + line.above
         }
 
         /** HA's `_animate`: one frame of the scroll, at the marquee's 10 px a second, pausing at either end. */
@@ -352,7 +374,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 offset -= px
                 if (offset <= 0f) { offset = 0f; leftward = true; reachedEnd = true }
             }
-            text.translationX = -offset
+            text.translationX = baseX - offset
             if (reachedEnd) pausedUntil = now + PAUSE_MS
             postOnAnimationDelayed(frame, FRAME_DELAY_MS)
         }
@@ -364,7 +386,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             leftward = true
             lastFrame = 0L
             pausedUntil = 0L
-            text.translationX = 0f
+            text.translationX = baseX
             if (isAttachedToWindow && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
         }
 
@@ -385,10 +407,12 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             if (isAttachedToWindow && isShown && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
         }
 
-        // `overflow: hidden`: the line is cut at the box (clipChildren only cuts a child at its own bounds).
+        // `overflow: hidden`: the line is cut at the box (clipChildren only cuts a child at its own bounds); in fractions,
+        // at GeckoView's line box, its edges on the nearest device px.
         override fun dispatchDraw(canvas: android.graphics.Canvas) {
             canvas.save()
-            canvas.clipRect(0, 0, width, height)
+            val f = fraction
+            if (f == null) canvas.clipRect(0, 0, width, height) else canvas.clipRect(0, Math.round(f), width, Math.round(f + geckoHeight))
             super.dispatchDraw(canvas)
             canvas.restore()
         }
@@ -402,17 +426,38 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = r - l
-            val tw = text.measuredWidth
-            val x = if (tw <= w) (w - tw) / 2 else 0
-            val y = (b - t) - text.measuredHeight
-            text.layout(x, y, x + tw, y + text.measuredHeight)
+            val max = placeText()
             // The marquee measures again when its text changes (once a minute at most, the date's own pace).
-            val max = (tw - w).coerceAtLeast(0)
             if (max != maxOffset || changed) {
                 maxOffset = max
                 restart()
             }
+        }
+
+        /**
+         * Lays the text out in this line: in whole px, centered by a floored half and at the box's bottom; in fractions,
+         * centered at GeckoView's width ([geckoWidthOf]) and on the device px GeckoView draws its baseline on. A line
+         * too long for the box starts at its start. Returns how far the marquee scrolls it.
+         */
+        fun placeText(): Int {
+            val w = width
+            val tw = text.measuredWidth
+            val f = fraction
+            val gw = if (f != null) geckoWidthOf(text) else tw.toFloat()
+            val fits = gw <= w
+            val x: Int
+            if (f != null && fits) {
+                val xf = (w - gw) / 2f
+                x = floor(xf).toInt()
+                baseX = xf - x
+            } else {
+                x = if (fits) (w - tw) / 2 else 0
+                baseX = 0f
+            }
+            val y = if (f != null) geckoSnap(f + geckoBaseline, dp) - text.baseline else height - text.measuredHeight
+            text.layout(x, y, x + tw, y + text.measuredHeight)
+            text.translationX = baseX - offset
+            return if (fits) 0 else (tw - w).coerceAtLeast(0)
         }
 
         private companion object {
@@ -492,18 +537,15 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         }
 
         /**
-         * The last child's digits line as GeckoView lays it out ([CssLineBoxSpan.geckoAbove]): its line box's height,
-         * how far its baseline sits under the box's top, both unrounded, and the whole px the view's own line spans
-         * ([CssLineBoxSpan] rounds it) put there. Null when the line is `normal` or the card has no digits yet.
+         * The digital clock, the last child, when it is laid out as GeckoView lays it out ([DigitalBlock.geckoHeight]):
+         * null when the digits' line is `normal`.
          */
-        var digitsLine: DigitsLine? = null
-
-        class DigitsLine(val height: Float, val above: Float, val shownAbove: Int)
+        var block: DigitalBlock? = null
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val line = digitsLine
-            if (line != null && childCount > 0) {
-                layoutInFractions(line, b - t)
+            val blk = block
+            if (blk != null && childCount > 0 && getChildAt(childCount - 1) === blk) {
+                layoutInFractions(blk, b - t)
                 return
             }
             var total = 0
@@ -524,14 +566,16 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         /**
          * GeckoView lays the column out in fractions of a px (a 0.8 line on 64 px Roboto at 1.5x is 76.8 device px, not
          * 77) and draws each text's baseline on the nearest device px, once: the free space is shared unrounded, and
-         * the digits line, the last item, sits where its baseline lands on the px nearest the box's top plus
-         * [DigitsLine.above]. Android's whole-px half of the free space put the digits a px high (w150/clock, 1.5x:
-         * 51 + 71 = 122 against HA's 51.6 + 71.4 = 123, #1347).
+         * the digital clock, the last item, is as tall as GeckoView makes it ([DigitalBlock.geckoHeight]: the digits'
+         * line, and under it the date's margin and lines) and starts where the shares put it, its fraction of a px handed
+         * to it ([DigitalBlock.fraction]) to place its baselines with. Android's whole-px half of the free space put the
+         * digits a px high (w150/clock, 1.5x: 51 + 71 = 122 against HA's 51.6 + 71.4 = 123), and a column that took the
+         * digits' line alone for the clock left out its date: `clock-date` drew its time and date 24 px under HA's (#1347).
          */
-        private fun layoutInFractions(line: DigitsLine, height: Int) {
+        private fun layoutInFractions(block: DigitalBlock, height: Int) {
             val last = childCount - 1
             var total = 0f
-            for (i in 0..last) total += (if (i == last) line.height else getChildAt(i).measuredHeight.toFloat()) + if (i > 0) gap else 0
+            for (i in 0..last) total += (if (i == last) block.geckoHeight else getChildAt(i).measuredHeight.toFloat()) + if (i > 0) gap else 0
             val space = height - heightInset - total
             var y = paddingTop + when (justify) {
                 Gravity.TOP -> 0f
@@ -540,9 +584,159 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             }
             for (i in 0..last) {
                 val c = getChildAt(i)
-                val top = if (i == last) Math.round(y + line.above) - line.shownAbove else Math.round(y)
-                c.layout(paddingLeft, top, paddingLeft + c.measuredWidth, top + c.measuredHeight)
-                y += (if (i == last) line.height else c.measuredHeight.toFloat()) + gap
+                if (i == last) {
+                    val top = floor(y).toInt()
+                    block.fraction = y - top
+                    c.layout(paddingLeft, top, paddingLeft + c.measuredWidth, top + c.measuredHeight)
+                    // Again when only the fraction moved: a layout that keeps a view's bounds doesn't reach its onLayout.
+                    block.place()
+                } else {
+                    val top = Math.round(y)
+                    c.layout(paddingLeft, top, paddingLeft + c.measuredWidth, top + c.measuredHeight)
+                }
+                y += (if (i == last) block.geckoHeight else c.measuredHeight.toFloat()) + gap
+            }
+        }
+    }
+
+    /**
+     * `hui-clock-card-digital`: `.clock-container` ([row], with the grid of [parts] in it) and, when the card shows a
+     * date, `.date-container` (its `margin-top`) with a [DateLine] per line. In whole px ([fraction] null) they stack
+     * as a vertical LinearLayout would; with a [fraction] from [FlexColumn.layoutInFractions] they stack as GeckoView
+     * stacks them, unrounded, and each text is drawn on the device px GeckoView draws its baseline on.
+     */
+    private class DigitalBlock(context: Context, private val row: View, private val parts: ClockParts) : ViewGroup(context) {
+        private val lines = ArrayList<DateLine>()
+        private var dateTop = 0f
+
+        /** Where GeckoView's block starts under this view's top (0 to 1 px); null lays it out in whole px. */
+        var fraction: Float? = null
+
+        /** The block's height as GeckoView lays it out, device px, unrounded. */
+        val geckoHeight: Float
+            get() {
+                var h = parts.geckoHeight
+                if (lines.isNotEmpty()) h += dateTop
+                for (l in lines) h += l.geckoHeight
+                return h
+            }
+
+        init {
+            clipChildren = false
+            addView(row)
+        }
+
+        /** A date line, under the clock container and the lines before it; [marginTop] is `.date-container`'s, device px. */
+        fun addDate(line: DateLine, marginTop: Float) {
+            dateTop = marginTop
+            lines += line
+            addView(line)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val exact = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            row.measure(exact, unspecified)
+            var h = row.measuredHeight
+            if (lines.isNotEmpty()) h += dateTop.roundToInt()
+            for (l in lines) {
+                l.measure(exact, unspecified)
+                h += l.measuredHeight
+            }
+            setMeasuredDimension(w, h)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+
+        /** Lays the clock container and the date lines out (also when only [fraction] changed). */
+        fun place() {
+            val w = width
+            val f = fraction
+            parts.fraction = f
+            row.layout(0, 0, w, row.measuredHeight)
+            parts.place()
+            if (f == null) {
+                var y = row.measuredHeight + if (lines.isNotEmpty()) dateTop.roundToInt() else 0
+                for (line in lines) {
+                    line.fraction = null
+                    line.layout(0, y, w, y + line.measuredHeight)
+                    line.placeText()
+                    y += line.measuredHeight
+                }
+            } else {
+                var y = f + parts.geckoHeight + dateTop
+                for (line in lines) {
+                    val top = floor(y).toInt()
+                    line.fraction = y - top
+                    line.layout(0, top, w, top + line.measuredHeight)
+                    line.placeText()
+                    y += line.geckoHeight
+                }
+            }
+        }
+    }
+
+    /** A one-line text's CSS line box as GeckoView lays it out, device px: its [height], and its baseline [above] under its top. */
+    private class GeckoLine(val height: Float, val above: Float) {
+        companion object {
+            /**
+             * [tv]'s line in style [s]: a numeric `line-height` with the face's ascent and descent rounded out and the
+             * leading split unrounded ([CssLineBoxSpan.geckoAbove]), or GeckoView's `normal` ([CssLineBoxSpan.normalLine]).
+             */
+            fun of(tv: TextView, s: MdStyle, dp: Float): GeckoLine {
+                val fm = tv.paint.fontMetrics
+                if (s.lineHeight < 0f) {
+                    val n = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+                    return GeckoLine(n[0], n[1])
+                }
+                val lh = s.lineHeightPx(dp, 0f)
+                return GeckoLine(lh, CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, lh))
+            }
+        }
+    }
+
+    /**
+     * `.hour` with its `:` (`::after`, `margin: 0 2px`) and `.minute`, side by side where GeckoView puts them: each at
+     * its text's width in app units ([GeckoTextCut.advances]), the colon's margins unrounded, each part drawn at its
+     * fractional x (a whole-px layout and the fraction as a translation). Android's whole-px TextViews made `10`, `:`
+     * and `AM` 41, 10 and 24 device px at 1.5x where GeckoView has 40.9, 9.55 and 23.1: a medium clock's minutes sat a
+     * px right of HA's at w150, and a small clock's group came out 1.5 px wider, centered 1.3 px left (#1347).
+     */
+    private class DigitsRow(context: Context, private val colonMargin: Float) : ViewGroup(context) {
+        /** The row's width as GeckoView lays it out, device px: what [ClockParts] puts the side parts after. */
+        var geckoWidth = 0f
+            private set
+        private var widths = FloatArray(0)
+
+        // `line-height: 0.8`: the digits paint above and below their line boxes, so nothing up the tree clips.
+        init { clipChildren = false }
+
+        // The parts all start at the row's top: the hour's baseline is the row's.
+        override fun getBaseline(): Int = getChildAt(0)?.baseline ?: -1
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            if (widths.size != childCount) widths = FloatArray(childCount)
+            var h = 0
+            var w = 0f
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                c.measure(unspecified, unspecified)
+                h = max(h, c.measuredHeight)
+                widths[i] = geckoWidthOf(c)
+                w += widths[i] + if (i == 1) 2f * colonMargin else 0f
+            }
+            geckoWidth = w
+            setMeasuredDimension(ceil(w).toInt(), h)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            var x = 0f
+            for (i in 0 until childCount) {
+                if (i == 1) x += colonMargin
+                placeAt(getChildAt(i), x, 0f)
+                x += widths[i] + if (i == 1) colonMargin else 0f
             }
         }
     }
@@ -550,19 +744,39 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     /**
      * `.time-parts`: a grid of "hour minute second" over "hour minute am-pm". The digits span both rows; the
      * second sits in the top row and AM/PM in the bottom one, each aligned in its row by `align-self` (else the
-     * grid's `align-items`), with its `margin-left`.
+     * grid's `align-items`), with its `margin-left`. Its columns are GeckoView's ([DigitsRow]), and the grid sits in
+     * `.clock-container` where its `justify-content` ([justify]) puts it, unrounded: a centered grid wider than the card
+     * overflows both edges by the same fraction of a px.
+     *
+     * Down, given a [fraction] ([DigitalBlock]), the rows are GeckoView's too: each part's line box ([GeckoLine]) placed
+     * in its area unrounded, and its baseline drawn on the device px GeckoView draws it on ([geckoSnap]). Whole-px rows
+     * and Blink's rounded line spans put AM/PM a px under its digits' baseline in a small clock, where GeckoView has
+     * both on one row, and a px over HA's in a medium or large one (#1347).
      */
-    private class ClockParts(context: Context, private val alignItems: String) : ViewGroup(context) {
-        private class Side(val view: View, val marginLeft: Int, val align: String, val top: Boolean)
+    private class ClockParts(context: Context, private val alignItems: String, private val justify: Int) : ViewGroup(context) {
+        private class Side(val view: View, val marginLeft: Float, val align: String, val top: Boolean, val line: GeckoLine)
         private val sides = ArrayList<Side>()
 
         fun addSide(view: TextView, s: MdStyle, top: Boolean) {
-            sides += Side(view, (s.margin[3].takeIf { !it.isNaN() } ?: 0f).let { (it * resources.displayMetrics.density).roundToInt() }, s.alignSelf ?: alignItems, top)
+            val dp = resources.displayMetrics.density
+            sides += Side(view, (s.margin[3].takeIf { !it.isNaN() } ?: 0f) * dp, s.alignSelf ?: alignItems, top, GeckoLine.of(view, s, dp))
             addView(view)
         }
 
+        /** The digits' line box ([GeckoLine]), for the rows in fractions. */
+        var digitsLine: GeckoLine? = null
+
+        /** Where GeckoView's grid starts under this view's top (0 to 1 px), set by [DigitalBlock]; null: whole px. */
+        var fraction: Float? = null
+
+        /** The grid's height as GeckoView lays it out, device px, unrounded. */
+        var geckoHeight = 0f
+            private set
+
         private var rowTop = 0
         private var rowBottom = 0
+        private var rowTopF = 0f
+        private var geckoWidth = 0f
 
         init { clipChildren = false }
 
@@ -570,12 +784,12 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val digits = getChildAt(0)
             digits.measure(unspecified, unspecified)
-            var sideW = 0
+            var sideW = 0f
             var topH = 0
             var bottomH = 0
             for (s in sides) {
                 s.view.measure(unspecified, unspecified)
-                sideW = max(sideW, s.view.measuredWidth + s.marginLeft)
+                sideW = max(sideW, geckoWidthOf(s.view) + s.marginLeft)
                 if (s.top) topH = max(topH, s.view.measuredHeight) else bottomH = max(bottomH, s.view.measuredHeight)
             }
             val h = max(digits.measuredHeight, topH + bottomH)
@@ -591,20 +805,63 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 else -> extra / 2
             }
             rowBottom = h - rowTop
-            setMeasuredDimension(digits.measuredWidth + sideW, h)
+            // The same rows in GeckoView's line boxes, unrounded.
+            var topF = 0f
+            var bottomF = 0f
+            for (s in sides) if (s.top) topF = max(topF, s.line.height) else bottomF = max(bottomF, s.line.height)
+            val hF = max(digitsLine?.height ?: digits.measuredHeight.toFloat(), topF + bottomF)
+            val extraF = (hF - topF - bottomF).coerceAtLeast(0f)
+            rowTopF = topF + when {
+                hasBottom && !hasTop -> extraF
+                hasTop && !hasBottom -> 0f
+                else -> extraF / 2f
+            }
+            geckoHeight = hF
+            geckoWidth = digitsWidth(digits) + sideW
+            setMeasuredDimension(ceil(geckoWidth).toInt(), h)
         }
 
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val digits = getChildAt(0)
-            val h = b - t
+        private fun digitsWidth(digits: View): Float = (digits as? DigitsRow)?.geckoWidth ?: digits.measuredWidth.toFloat()
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+
+        /** Lays the parts out (also when only [fraction] changed, which doesn't reach [onLayout]). */
+        fun place() {
+            val digits = getChildAt(0) ?: return
+            val h = height
+            // Where the container's `justify-content` puts the grid, unrounded, less where Android's whole px put it.
+            // START and END follow the container's direction, as its LinearLayout places the grid: in a right-to-left
+            // dashboard START is the right edge.
+            val shift = (parent as? View)?.let { p ->
+                val inner = p.width - p.paddingLeft - p.paddingRight
+                p.paddingLeft + when (Gravity.getAbsoluteGravity(justify, p.layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK) {
+                    Gravity.CENTER_HORIZONTAL -> (inner - geckoWidth) / 2f
+                    Gravity.RIGHT -> inner - geckoWidth
+                    else -> 0f
+                } - left
+            } ?: 0f
+            val digitsW = digitsWidth(digits)
+            val f = fraction
+            val dl = digitsLine
+            if (f != null && dl != null) {
+                val density = resources.displayMetrics.density
+                val dy = alignedOffset(alignItems, geckoHeight, dl.height)
+                placeAt(digits, shift, (geckoSnap(f + dy + dl.above, density) - digits.baseline).toFloat())
+                for (s in sides) {
+                    val areaTop = if (s.top) 0f else rowTopF
+                    val areaH = if (s.top) rowTopF else geckoHeight - rowTopF
+                    val y = areaTop + alignedOffset(s.align, areaH, s.line.height)
+                    placeAt(s.view, shift + digitsW + s.marginLeft, (geckoSnap(f + y + s.line.above, density) - s.view.baseline).toFloat())
+                }
+                return
+            }
             val dy = alignedOffset(alignItems, h, digits.measuredHeight)
-            digits.layout(0, dy, digits.measuredWidth, dy + digits.measuredHeight)
+            placeAt(digits, shift, dy.toFloat())
             for (s in sides) {
                 val areaTop = if (s.top) 0 else rowTop
                 val areaH = if (s.top) rowTop else rowBottom
                 val y = areaTop + alignedOffset(s.align, areaH, s.view.measuredHeight)
-                val x = digits.measuredWidth + s.marginLeft
-                s.view.layout(x, y, x + s.view.measuredWidth, y + s.view.measuredHeight)
+                placeAt(s.view, shift + digitsW + s.marginLeft, y.toFloat())
             }
         }
 
@@ -614,9 +871,44 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             "stretch", "normal" -> 0
             else -> (area - size) / 2
         }
+
+        private fun alignedOffset(align: String, area: Float, size: Float): Float = when (align) {
+            in START_KEYWORDS -> 0f
+            in END_KEYWORDS -> area - size
+            "stretch", "normal" -> 0f
+            else -> (area - size) / 2f
+        }
     }
 
     private companion object {
+        /** A one-line text view's width as GeckoView lays its text out, device px ([GeckoTextCut.advances]). */
+        fun geckoWidthOf(v: View): Float {
+            val tv = v as? TextView ?: return v.measuredWidth.toFloat()
+            val text = tv.text
+            if (text.isNullOrEmpty()) return 0f
+            val au = GeckoTextCut.appUnitsPerDevPx(tv.resources.displayMetrics.density)
+            return GeckoTextCut.advances(text, tv.paint, au).sum() / au.toFloat()
+        }
+
+        /**
+         * The device px GeckoView draws a baseline [v] device px down on: the nearest, a half up (gfxRect::Round in
+         * nsLayoutUtils::GetSnappedBaselineY). Taken in app units first, as GeckoView lays out in them, so a float's
+         * 114.49999 is the 114.5 it stands for (HA's medium clock's digits, drawn on 115).
+         */
+        fun geckoSnap(v: Float, density: Float): Int {
+            val au = GeckoTextCut.appUnitsPerDevPx(density)
+            return Math.floorDiv(Math.round(v * au) + au / 2, au)
+        }
+
+        /** Lays [c] out at its measured size from the whole px at or left of ([x], [y]), moved right the fraction left. */
+        fun placeAt(c: View, x: Float, y: Float) {
+            val ix = floor(x).toInt()
+            val iy = y.toInt()
+            c.layout(ix, iy, ix + c.measuredWidth, iy + c.measuredHeight)
+            val fx = x - ix
+            if (c.translationX != fx) c.translationX = fx
+        }
+
         val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
         val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
 

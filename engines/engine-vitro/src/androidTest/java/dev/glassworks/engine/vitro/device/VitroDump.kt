@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
@@ -106,7 +107,12 @@ object VitroDump {
      * clips it when it draws: a TextView to its content box across (TextView.onDraw's clipRect: its padding is never
      * drawn on, so a line laid out wider, a horizontally scrolling one, is cut there), a row's text to its own box.
      */
-    private class Drawn(val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect, val exactRight: Float? = null, val exact: ExactTextClip? = null)
+    private class Drawn(
+        val view: View, val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint, val clip: Rect,
+        val exactRight: Float? = null, val exact: ExactTextClip? = null,
+        /** How far below its place in [layout] each line is drawn (a wrapped entities state's 22.4 px lines). */
+        val lineShift: (Int) -> Float = { 0f },
+    )
 
     // A text field's value (an input_number box, an input_text row) isn't read: HA's is an `<input>`'s value, which holds
     // no text node for the web probe to measure, so reading Vitro's alone would report it as text the web doesn't show.
@@ -121,7 +127,9 @@ object VitroDump {
                         (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
-                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight)) }
+                    // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
+                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight),
+                        it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
                 else -> emptyList()
             }
         }.toList()
@@ -142,8 +150,9 @@ object VitroDump {
      * ancestors' clips included, and the clip the view draws the text in), with the ellipsis Android draws in place of
      * the characters it cut. A character is shown when its middle is, as the web probe reads GeckoView's
      * (lib/devicepage.mjs): a line cut at its box with no ellipsis (a name too narrow for one letter and the "…",
-     * EntityRowView.squeezes) shows its first letters, the last of them clipped. Whitespace collapses as HTML's does,
-     * so both sides' strings compare as they read.
+     * EntityRowView.squeezes) shows its first letters, the last of them clipped, read at Gecko's advances to its exact
+     * edge as the probe reads HA's (ShownChars, GeckoBareCut). Whitespace collapses as HTML's does, so both sides'
+     * strings compare as they read.
      */
     private fun run(d: Drawn, slot: View, slotIndex: Int, density: Float): JSONObject? {
         val layout = d.layout ?: return null
@@ -153,18 +162,21 @@ object VitroDump {
         val at = screen(d.view)
         if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
-        // A fractional edge is where the text is cut, with no slack: the half px allowed below stands for the fraction a
-        // whole-px clip can't hold (Gecko's box ends between pixels), which this one holds.
-        val rightEdge = d.exactRight?.let { min(clip.right + 0.5f, at[0] + it) } ?: (clip.right + 0.5f)
+        // A fractional edge is where the text is cut, with no slack: the half px allowed for a whole-px clip stands for
+        // the fraction it can't hold (Gecko's box ends between pixels), which this one holds (ShownChars).
+        val rightEdge = ShownChars.rightEdge(clip.right, d.exactRight?.let { at[0] + it })
         val oy = at[1] + d.originY
         val visible = StringBuilder()
         var lines = 0
         var ellipsized = false
         var box: Rect? = null
+        var lineHeight = 0f
         val fm = d.paint.fontMetrics
         for (line in 0 until layout.lineCount) {
-            val top = oy + layout.getLineTop(line)
-            val bottom = oy + layout.getLineBottom(line)
+            // Where the line is drawn: a wrapped state's lines sit 22.4 px apart, not at the layout's own height.
+            val shift = d.lineShift(line)
+            val top = oy + shift + layout.getLineTop(line)
+            val bottom = oy + shift + layout.getLineBottom(line)
             // A line the view's clip hides by more than half isn't shown.
             val shownTop = max(top, clip.top.toFloat())
             val shownBottom = min(bottom, clip.bottom.toFloat())
@@ -188,14 +200,8 @@ object VitroDump {
                 }
                 val ch = text[o]
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
-                val gx0 = d.exact?.drawnX(o)
-                val gx1 = d.exact?.drawnX(o + 1)
-                val x0 = if (gx0 != null) at[0] + gx0 else ox + layout.getPrimaryHorizontal(o)
-                val x1 = if (gx0 != null && gx1 != null) at[0] + gx1
-                    else if (o + 1 < end) ox + layout.getPrimaryHorizontal(o + 1) else ox + layout.getLineRight(line)
-                val l = min(x0, x1); val r = max(x0, x1)
-                val mid = (l + r) / 2f
-                if (mid >= clip.left - 0.5f && mid <= rightEdge) {
+                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact)
+                if (ShownChars.shows(l, r, clip.left, rightEdge)) {
                     sb.append(ch)
                     if (!ch.isWhitespace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
@@ -211,13 +217,23 @@ object VitroDump {
                 // and descent each rounded up to a device pixel, around the baseline. Not the line's own height, which
                 // holds the leading too (a 22.4 px line of 14 px text is 33.6 device px; its glyph box is 26): a box
                 // that tall takes in whatever sits under the text, and the weight gate counts that as ink (#1116).
-                val baseline = oy + layout.getLineBaseline(line)
+                val baseline = oy + shift + layout.getLineBaseline(line)
                 val r = Rect(
                     lineLeft.toInt(), kotlin.math.floor(baseline - kotlin.math.ceil(-fm.ascent)).toInt(),
                     kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(baseline + kotlin.math.ceil(fm.descent)).toInt(),
                 )
                 box = box?.apply { union(r) } ?: r
+                lineHeight = bottom - top
             }
+        }
+        // A one-line run on a line well under its glyph box (a clock's digits, seconds and AM/PM) is weighed in its line
+        // box, as the web probe weighs it (RunBox): `weighBox`. `box` keeps the glyphs whole, which the ink and shape
+        // gates leave out. A view placed by its baseline on a CSS line it doesn't lay out says how tall that line is
+        // (CssLineHeight).
+        val cssLine = (d.view as? CssLineHeight)?.cssLineHeightPx?.takeIf { it > 0f }
+        val weighBox = box?.takeIf { lines == 1 }?.let { b ->
+            RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, d.paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
+                ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
         // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
         val shown = visible.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim()
@@ -229,6 +245,7 @@ object VitroDump {
             .put("lines", lines)
             .put("ellipsized", ellipsized)
             .put("box", box?.let(::rect) ?: JSONObject.NULL)
+            .apply { weighBox?.let { put("weighBox", rect(it)) } }
             .put("size", (d.paint.textSize / density).toDouble())
             .put("weight", weightOf(d.paint))
             .put("color", String.format("#%08x", d.paint.color))

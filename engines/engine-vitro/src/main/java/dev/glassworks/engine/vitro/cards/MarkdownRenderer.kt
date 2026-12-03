@@ -352,7 +352,17 @@ class MdSpacerSpan(private val widthPx: Int) : ReplacementSpan() {
  * contributing its own `line-height` split evenly above and below its glyphs (half-leading), plus the block's
  * strut. Android's own line spacing can't express that, so this span sets each line's ascent and descent.
  */
-class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run, private val cumulative: Boolean = false) : LineHeightSpan {
+class CssLineBoxSpan(
+    private val runs: List<Run>,
+    private val strut: Run,
+    private val cumulative: Boolean = false,
+    /**
+     * With [cumulative]: how far each line's baseline sits under its exact top ([geckoAbove]), so the baseline lands on
+     * the device px nearest that exact place, as GeckoView snaps it, and not the rounded top plus the rounded split. NaN
+     * keeps the rounded split.
+     */
+    private val baselineAbove: Float = Float.NaN,
+) : LineHeightSpan {
     /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
     /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
     class Run(val start: Int, val end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
@@ -383,11 +393,15 @@ class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run, privat
             // running total to a px adds.
             if (start <= lastStart) { laidOut = 0f; laidOutPx = 0 }
             lastStart = start
+            // A second 22.4 px line's top is 33.6 device px down: its baseline at 33.6 + 23.8 = 57.4 is 57, one px over
+            // the rounded top (34) plus the rounded split (24).
+            val ascent = if (baselineAbove.isNaN()) top else (laidOut + baselineAbove).roundToInt() - laidOutPx
             laidOut += above + below
             val end2 = laidOut.roundToInt()
             val height = (end2 - laidOutPx).coerceAtLeast(1)
             laidOutPx = end2
-            fm.descent = height - top
+            fm.ascent = -ascent
+            fm.descent = height - ascent
             fm.top = fm.ascent
             fm.bottom = fm.descent
             return
@@ -451,11 +465,20 @@ class CssLineBoxSpan(private val runs: List<Run>, private val strut: Run, privat
          * 1.5x: 23 + (38.4 - 29) / 2 = 27.7, so 28 px down, where Blink's whole-CSS-px split ([above]) gives 27.
          */
         fun geckoAbove(ascent: Float, descent: Float, sizePx: Float, lineHeight: Float): Float {
+            val (a, d) = geckoAscentDescent(ascent, descent, sizePx)
+            return a + (lineHeight - a - d) / 2f
+        }
+
+        /**
+         * The font's ascent and descent as GeckoView lays a line out with them, whole device px: FreeType's, rounded
+         * out, or the OS/2 typo ones rounded, for a face that sets USE_TYPO_METRICS ([geckoAbove], [normalLine]).
+         */
+        fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float): IntArray {
             val face = GECKO_FACES.firstOrNull { sizePx > 0f && kotlin.math.abs(ascent / sizePx - it.hheaAscent) < 0.003f }
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
             val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
             val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
-            return a + (lineHeight - a - d) / 2f
+            return intArrayOf(a, d)
         }
 
         /** A face's metrics in em (units over unitsPerEm), as GeckoView reads them from its tables. */

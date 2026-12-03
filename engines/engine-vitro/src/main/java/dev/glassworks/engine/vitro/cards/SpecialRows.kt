@@ -91,11 +91,158 @@ internal object SpecialRows {
      * A row as the entities card holds it, 16 px in from the card: 40 px tall with an icon (its 8 px padding round 24),
      * else as tall as the rest of it ([showIcon]).
      */
-    private fun rowLayout(ctx: VitroCardContext): LinearLayout = LinearLayout(ctx.context).apply {
+    private fun rowLayout(ctx: VitroCardContext): IconRowLayout = IconRowLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = ctx.px(40f)
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+    }
+
+    /**
+     * A special row whose `ha-icon` (or `ha-state-icon`) makes it as tall as it is: the icon's 8 px padding round its
+     * line box ([haIconLinePx]), unrounded. Gecko stacks these rows at 40.17 px (60.25 device px at 1.5, in Roboto) or
+     * 40.39 (60.58, in the glass theme's Inter), where a whole 40 put each one under the first a quarter of a px higher:
+     * the device run's `entities-special-rows` had its fifth row 1.2 px high and its buttons 1.7, at every width.
+     */
+    internal class IconRowLayout(private val ctx: VitroCardContext) : LinearLayout(ctx.context), FractionalHeight {
+        /** Whether the icon shows ([showIcon]): without one the row is as tall as the rest of it, in whole px. */
+        var iconShown = true
+
+        /** A text of the row in its font, whose metrics the icon's line box takes (`ha-icon` inherits the row's font). */
+        var strut: TextView? = null
+
+        /** The row's icon ([addIcon]), placed in its line box where Gecko puts it ([placeAt]). */
+        var icon: View? = null
+
+        /**
+         * Texts that share what's left of the row equally (`hui-text-row`'s two `div { flex: 1 }`): each is cut at its
+         * exact share ([GeckoCutText.exactBox]), where LinearLayout's whole px gave one of them half a px more (at 150 px
+         * in the glass theme, a 46 px box kept "Ga…" where Gecko's 45.5 keeps "G…").
+         */
+        var halves: List<GeckoCutText> = emptyList()
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (halves.isNotEmpty() && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                var rest = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()
+                for (i in 0 until childCount) {
+                    val c = getChildAt(i)
+                    if (c.visibility == GONE || c in halves) continue
+                    val lp = c.layoutParams as LayoutParams
+                    rest -= lp.leftMargin + lp.rightMargin + kotlin.math.max(0, lp.width)
+                }
+                val share = (rest / halves.size).coerceAtLeast(0f)
+                for (h in halves) h.exactBox = (share - h.compoundPaddingLeft - h.compoundPaddingRight).coerceAtLeast(0f)
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        override fun fractionalHeight(): Float {
+            val exact = exactHeight() ?: return measuredHeight.toFloat()
+            return if (kotlin.math.abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
+        }
+
+        private fun exactHeight(): Float? = exactHeightAu()?.let { it.toFloat() / GeckoSnap.perPx(ctx.dp) }
+
+        /** The row's height in app units: the icon's 8 px padding round its line box ([haIconLineAu]). */
+        private fun exactHeightAu(): Int? {
+            val paint = strut?.paint
+            if (!iconShown || paint == null) return null
+            return GeckoSnap.au(16f * ctx.dp, ctx.dp) + lineAuOf(parts(paint))
+        }
+
+        /** [haIconParts] for the strut's font as it was last read: the column reads it several times a pass. */
+        private var partsKey: Triple<android.graphics.Typeface?, Float, Float>? = null
+        private var partsCache: IntArray? = null
+
+        /** How many times the row worked out [haIconParts] (tests): once for each font, size and density it met. */
+        internal var partsComputed = 0
+            private set
+
+        private fun parts(paint: android.graphics.Paint): IntArray {
+            val key = Triple(paint.typeface, paint.textSize, ctx.dp)
+            partsCache?.let { if (key == partsKey) return it }
+            partsComputed++
+            return haIconParts(paint, ctx.dp).also { partsKey = key; partsCache = it }
+        }
+
+        /**
+         * What's in the row, where Gecko puts it from the row's unrounded top ([exactTop], in the column's px; [top] is
+         * where the row was laid out), in app units ([GeckoSnap]). The row is a flex row whose items are centered: a text
+         * on the card's 1.6 line, centered, its baseline snapped to the nearest device px (37.775 px into an Inter row,
+         * 37.0 into a Roboto one); a button box and the icon's 8 px padding box snap to the nearest px, and a button's
+         * label lies on the name's baseline (the device run's `entities-special-rows-theme-primary`: "Run" and "Hall
+         * Lamp" both 115.975 px down, their baselines on one px, where the label Android centers in its pill was a px
+         * higher). Centering in the rounded row put the text of the second row and the next a px high (the device run's
+         * `entities-special-rows`, its glyphs' ink 192 against 193 px; the glass theme's in four rows of five).
+         */
+        override fun placeAt(exactTop: Float, top: Int) {
+            val h = exactHeightAu() ?: return
+            if (fractionalHeight() != exactHeight()) return
+            val dp = ctx.dp
+            val rowAu = GeckoSnap.au(exactTop, dp)
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c.visibility == GONE || c.height == 0) continue
+                if (c is TextView) {
+                    val baseline = GeckoSnap.centeredBaseline(rowAu, h, GeckoSnap.lineAu(c.paint, dp), c.paint, dp) - top
+                    if (c.background != null) {
+                        c.offsetTopAndBottom(GeckoSnap.snap(rowAu + (h - GeckoSnap.au(c.height.toFloat(), dp)) / 2, dp) - top - c.top)
+                    }
+                    c.baselineAt(baseline)
+                    continue
+                }
+                val want = if (c === icon) {
+                    val paint = strut?.paint ?: continue
+                    GeckoSnap.snap(rowAu + GeckoSnap.au(8f * dp, dp) + offsetAuOf(parts(paint)), dp) - top
+                } else {
+                    GeckoSnap.snap(rowAu + (h - GeckoSnap.au(c.height.toFloat(), dp)) / 2, dp) - top
+                }
+                c.offsetTopAndBottom(want - c.top)
+            }
+        }
+    }
+
+    /**
+     * Gecko's strut and icon, as [haIconLineAu] lays them out: how far each reaches above and below the baseline, app
+     * units. `vertical-align: middle` puts the icon's top `(xHeight + height) / 2` over the baseline (`nsLineLayout`,
+     * integer division), the x-height rounded to app units as `nsFontMetrics` rounds it.
+     */
+    private fun haIconParts(paint: android.graphics.Paint, dp: Float): IntArray {
+        val line = GeckoSnap.lineAu(paint, dp)
+        val strutAbove = GeckoSnap.baselineInLine(paint, line, dp)
+        val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+        val bounds = android.graphics.RectF().also { x.computeBounds(it, true) }
+        val xHeight = GeckoSnap.au(bounds.height(), dp)
+        val icon = GeckoSnap.au(24f * dp, dp)
+        val iconAbove = (xHeight + icon) / 2
+        return intArrayOf(strutAbove, line - strutAbove, iconAbove, icon - iconAbove)
+    }
+
+    /**
+     * The height of `ha-icon`'s line box in app units, as GeckoView lays it out: `ha-icon` is a block (a flex item of
+     * the row) whose one line holds `ha-svg-icon`, a 24 px `inline-flex` box with `vertical-align: middle`, on the strut
+     * of the row's font at HA's 1.6 line height. Middle puts the icon's center half the font's x-height above the
+     * baseline; the strut reaches its ascent and half its leading above it, with the ascent and descent in whole device
+     * px as Gecko rounds a font's metrics ([GeckoSnap.baselineInLine]). The line box is what reaches furthest each way:
+     * in Roboto 14 px at 1.5 the strut's top (952 app units, 23.8 px, above the baseline) and the icon's bottom (498,
+     * 12.45 px, below), 36.25 px; in Inter 972 and 491, 36.575 px. Both are what the device run measured (rows 40.17 and
+     * 40.3833 CSS px apart).
+     */
+    internal fun haIconLineAu(paint: android.graphics.Paint, dp: Float): Int = lineAuOf(haIconParts(paint, dp))
+
+    /** [haIconLineAu] from [haIconParts]' answer. */
+    private fun lineAuOf(parts: IntArray): Int {
+        val (strutAbove, strutBelow, iconAbove, iconBelow) = parts
+        return kotlin.math.max(strutAbove, iconAbove) + kotlin.math.max(strutBelow, iconBelow)
+    }
+
+    /** [haIconLineAu] in device px. */
+    internal fun haIconLinePx(paint: android.graphics.Paint, dp: Float): Float = haIconLineAu(paint, dp).toFloat() / GeckoSnap.perPx(dp)
+
+    /** How far below the top of `ha-icon`'s line box ([haIconLineAu]) the icon starts, app units. */
+    private fun offsetAuOf(parts: IntArray): Int {
+        val (strutAbove, _, iconAbove, _) = parts
+        return kotlin.math.max(strutAbove, iconAbove) - iconAbove
     }
 
     /** `ha-icon { padding: 8px; color: var(--state-icon-color) }` and the 16 px margin of what follows it. */
@@ -104,6 +251,7 @@ internal object SpecialRows {
         parent.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
             marginStart = ctx.px(8f); marginEnd = ctx.px(8f + 16f)
         })
+        (parent as? IconRowLayout)?.icon = icon
         return icon
     }
 
@@ -123,6 +271,7 @@ internal object SpecialRows {
         }
         icon.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         row.minimumHeight = if (shown) ctx.px(40f) else bareHeight
+        (row as? IconRowLayout)?.iconShown = shown
     }
 
     /**
@@ -139,6 +288,7 @@ internal object SpecialRows {
         // runs to the button's edge.
         val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context))
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
         val label = row.raw?.optString("action_name", "")?.ifEmpty { null } ?: haUi("ui.card.service.run", "Run")
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
@@ -202,11 +352,20 @@ internal object SpecialRows {
         row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
         // Without an icon the row is the text's line box: 14 px on HA's 1.6 line height.
         showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
-        layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply { text = row.name }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        layout.addView(text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        // Both are `div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`, cut where
+        // GeckoView cuts them ([GeckoCutText]): Gecko's advances for "Bins go out tonight" overrun the text's 176 px
+        // box at 324 px by a fraction where Android's fit it (s-row-text-icon-mdi-lamp, "Bins go out tonig…").
+        val name = GeckoCutText(ctx.context)
+        text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
+        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
+        val value = GeckoCutText(ctx.context)
+        text(ctx, 14f, ctx.theme.primaryTextColor, view = value).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }
+        layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.halves = listOf(name, value)
         return layout
     }
 
@@ -227,6 +386,7 @@ internal object SpecialRows {
             text = row.name
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
         val url = row.raw?.optString("url", "").orEmpty()
         layout.setOnClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
         // An empty name (`name: ""`) draws no text; the link is still named, by its address.
@@ -258,10 +418,38 @@ internal object SpecialRows {
         } else {
             WrapRow(ctx.context, gap).apply { chips.forEach { addView(it, ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(32f))) } }
         }
-        return FrameLayout(ctx.context).apply {
+        return ChipsRow(ctx).apply {
             // 16 px of the card's content padding, then the chip set's 12 px; 8 px above and below.
             setPadding(ctx.px(16f + 12f), ctx.px(8f), ctx.px(16f + 12f), ctx.px(8f))
             addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            labels = chips.mapNotNull { c -> (c as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<TextView>().firstOrNull() } }
+        }
+    }
+
+    /**
+     * The buttons row in the card's column ([FractionalColumn]): whole px tall, but its top is where the rows above it
+     * leave it, unrounded. Each chip's label is centered on its 1.25rem line in the 32 px chip, its baseline snapped from
+     * there ([GeckoSnap]): the device run's `entities-special-rows-theme-primary` has the row 460.5 px down, its labels'
+     * baselines at 503.5, drawn at 504, where Android's centering in the chip put them on 503.
+     */
+    private class ChipsRow(private val ctx: VitroCardContext) : FrameLayout(ctx.context), FractionalHeight {
+        /** Each chip's label, in a chip that is its parent. */
+        var labels: List<TextView> = emptyList()
+
+        override fun fractionalHeight(): Float = measuredHeight.toFloat()
+
+        override fun placeAt(exactTop: Float, top: Int) {
+            val dp = ctx.dp
+            val rowAu = GeckoSnap.au(exactTop, dp)
+            for (label in labels) {
+                val chip = label.parent as? View ?: continue
+                if (label.visibility != VISIBLE || chip.height == 0) continue
+                val chipTop = GeckoSnap.topIn(chip, this)
+                // `.label`'s line: 1.25rem for its 0.875rem text.
+                val line = Math.round(label.paint.textSize * (17.5f / 12.25f) * GeckoSnap.perPx(dp))
+                val baseline = GeckoSnap.centeredBaseline(rowAu + GeckoSnap.au(chipTop.toFloat(), dp), GeckoSnap.au(chip.height.toFloat(), dp), line, label.paint, dp)
+                label.baselineAt(baseline - top - chipTop)
+            }
         }
     }
 

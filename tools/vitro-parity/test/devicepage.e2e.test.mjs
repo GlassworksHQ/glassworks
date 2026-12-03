@@ -642,3 +642,48 @@ test('freeze: endless animations cancelled, the rest finished, and the clock lef
     await browser.close();
   }
 });
+
+test("calendars: a month grid's weeks, its \"+N\" links and its scroll, by HA's class names", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<hui-grid-section></hui-grid-section><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // The second section holds the card, as HA nests it: the card's shadow root, ha-full-calendar's own, then
+      // FullCalendar's hashed classes beside the ones HA names (`dayRowClass`, `dayCellTopClass`, `moreLinkClass`).
+      const root = document.querySelectorAll('hui-grid-section')[1].attachShadow({ mode: 'open' });
+      root.innerHTML = '<div class="container"><div class="card"><hui-card><hui-calendar-card></hui-calendar-card></hui-card></div></div>';
+      const card = root.querySelector('hui-calendar-card');
+      card.attachShadow({ mode: 'open' }).innerHTML = '<ha-card style="display:block;width:200px"><ha-full-calendar></ha-full-calendar></ha-card>';
+      const cal = card.shadowRoot.querySelector('ha-full-calendar');
+      cal.style.display = 'block';
+      const week = (n, link) => `<div class="fc-classic-C1x ha-fc-day-row" style="height:60.4px;overflow:hidden">
+          <div class="ha-fc-day-top" style="height:${n}px"></div><div class="ha-fc-day-top" style="height:${n + 1.5}px"></div>
+          <div class="ha-fc-day-events"><div class="ha-fc-event ha-fc-dot-event" style="height:3px"></div></div>
+          ${link ? '<a class="fc-classic-wsy ha-fc-more-link" style="display:block;margin-top:7px;height:12px"> +1 </a>' : ''}</div>`;
+      cal.attachShadow({ mode: 'open' }).innerHTML = `<div class="fc-classic-9yp" style="height:100px;overflow-y:auto">
+        ${week(25.19, true)}${week(30.19, false)}${week(30.19, true)}</div>`;
+      cal.shadowRoot.querySelector('.fc-classic-9yp').scrollTop = 61;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.calendars.length, 1);
+    const [c] = r.calendars;
+    assert.equal(c.section, 1);
+    assert.equal(c.rows.length, 3);
+    // Each week's box (unrounded) and the bottom of its tallest day top, both in the viewport, as the run reads them.
+    assert.ok(Math.abs(c.rows[1].y - c.rows[0].y - 60.4) < 0.02, `${c.rows[1].y - c.rows[0].y}`);
+    assert.ok(Math.abs(c.rows[0].dayTop - c.rows[0].y - 25.19 - 26.69) < 0.02, `${c.rows[0].dayTop - c.rows[0].y}`);
+    assert.deepEqual(c.links.map((l) => [l.row, l.text]), [[0, '+1'], [2, '+1']]);
+    assert.ok(Math.abs(c.links[1].y - c.rows[2].dayTop - 3 - 7) < 0.02, `${c.links[1].y - c.rows[2].dayTop}`);
+    assert.deepEqual(c.days.map((d) => d.row), [0, 1, 2]);
+    assert.deepEqual(c.events.map((v) => [v.row, v.dot, Math.round(v.h)]), [[0, true, 3], [1, true, 3], [2, true, 3]]);
+    assert.ok(Math.abs(c.events[2].y - c.rows[2].dayTop) < 0.02, `${c.events[2].y - c.rows[2].dayTop}`);
+    assert.equal(c.scrollers.length, 1);
+    assert.equal(c.scrollers[0].top, 61);
+    assert.equal(c.scrollers[0].client, 100);
+    assert.ok(Math.abs(c.scrollers[0].height - 181.2) < 1, `${c.scrollers[0].height}`);
+  } finally {
+    await browser.close();
+  }
+});

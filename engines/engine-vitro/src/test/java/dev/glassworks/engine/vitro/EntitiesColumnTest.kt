@@ -1,0 +1,357 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.FractionalColumn
+import dev.glassworks.engine.vitro.cards.SpecialRows
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The entities card's rows stacked as GeckoView stacks them (vitro-device-parity.md, "The entities card's rows at their
+ * unrounded heights", 2026-12-02): every number is the device run's (46863748797, the canvas at 1.5), each row's top
+ * in px under the card's column, which starts under the card's 1 px border.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EntitiesColumnTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+
+    @After fun forget() = HaDisplay.reset()
+
+    private fun ctx(fontFamily: String? = null) = VitroCardContext(
+        context = fontFamily?.let { dev.glassworks.engine.vitro.ui.VitroFontContext(activity, it) } ?: activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        now = { NOW },
+    )
+
+    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
+        store.putLocal(EntityState(id, state, mapOf(*attrs), lastChanged = (NOW - 5 * 60_000) / 1000.0))
+
+    private fun card(json: String, fontFamily: String? = null) = EntitiesCardView(ctx(fontFamily), LovelaceParser.parseCard(JSONObject(json)))
+
+    /** Where [t]'s baseline is drawn, px under the card's column. */
+    private fun baselineIn(col: View, t: TextView): Int {
+        var y = t.top + t.baseline
+        var p = t.parent as View
+        while (p !== col) { y += p.top; p = p.parent as View }
+        return y
+    }
+
+    /** Where the one-view row's text [label] has its baseline drawn, px under the card's column. */
+    private fun flatBaselineIn(col: View, c: View, label: String): Int {
+        val row = all(c).filterIsInstance<EntityRowView>().first { r -> r.drawnTexts().any { it.text.toString() == label } }
+        val d = row.drawnTexts().first { it.text.toString() == label }
+        var y = row.top + d.top + d.layout.getLineBaseline(0)
+        var p = row.parent as View
+        while (p !== col) { y += p.top; p = p.parent as View }
+        return y
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun layout(v: View, widthCss: Int) {
+        val dp = activity.resources.displayMetrics.density
+        repeat(2) {
+            v.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        }
+    }
+
+    private fun column(c: View) = all(c).filterIsInstance<FractionalColumn>().first()
+
+    /** Each shown child of the card's column: its top and height, in px. */
+    private fun stack(c: View): List<Pair<Int, Int>> {
+        val col = column(c)
+        return (0 until col.childCount).map { col.getChildAt(it) }.filter { it.visibility != View.GONE }.map { it.top to it.height }
+    }
+
+    @Test fun aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem() {
+        // `entities`: the 64.8 px header (97.2 device px), three 40 px rows 8 px apart, the 1 px divider, two more rows.
+        // Gecko's rows start 97.2, 169.2, 241.2, the divider 313.2 to 314.7 (drawn over 313 to 315), the last two rows
+        // 326.7 and 398.7: the web side's texts 17 px into them, at 344.7 and 416.7 under the border (+1).
+        put("sensor.fridge_temperature", "3.4", "unit_of_measurement" to "°C", "friendly_name" to "Fridge Temperature")
+        put("sensor.fridge_power", "49", "unit_of_measurement" to "W", "friendly_name" to "Fridge Power")
+        put("binary_sensor.fridge_door", "off", "device_class" to "door", "friendly_name" to "Fridge Door")
+        put("input_boolean.vacation_mode", "off", "friendly_name" to "Vacation mode")
+        put("light.bedroom_accent", "off", "friendly_name" to "Bedroom Accent")
+        val c = card("""{"type": "entities", "title": "Kitchen", "entities": ["sensor.fridge_temperature", "sensor.fridge_power",
+            "binary_sensor.fridge_door", {"type": "divider"}, "input_boolean.vacation_mode", {"entity": "light.bedroom_accent", "name": "Accent"}]}""")
+        layout(c, 324)
+        val rows = stack(c)
+        assertEquals(listOf(0, 97, 169, 241, 313, 327, 399), rows.map { it.first })
+        assertEquals("the divider over the 2 px its edges snap to", 2, rows[4].second)
+        // The card ends where Gecko's 484.7 px does, snapped: the column's rows end at 458.7 (459) and its 16 px of padding
+        // follow, 483 px between the card's two 1 px borders.
+        assertEquals(483, column(c).height)
+    }
+
+    @Test fun twoLineRowsAre44Point8CssPxSoTheSeventhStartsWhereGeckoPutsIt() {
+        // `entities-secondary-info`: no header, so the 16 px padding (24 device px), then rows of a name and its
+        // secondary line 79.2 device px apart (67.2 and the 12 px gap); Gecko's names at 28.8, 108, ... 504 under the border.
+        val ids = (1..7).map { "switch.plug_$it" }
+        ids.forEachIndexed { i, id -> put(id, "off", "friendly_name" to "Plug ${i + 1}") }
+        val c = card("""{"type": "entities", "entities": [${ids.joinToString(",") { """{"entity": "$it", "secondary_info": "entity-id"}""" }}]}""")
+        layout(c, 324)
+        val rows = stack(c)
+        assertEquals((0 until 7).map { Math.round(24 + it * 79.2f) }, rows.map { it.first })
+        assertEquals(listOf(24, 103, 182, 262, 341, 420, 499), rows.map { it.first })
+    }
+
+    @Test fun iconRowsAreTheIconsLineBoxAndItsPaddingAsGeckoStacksThem() {
+        // `entities-special-rows`: the button, call-service, text and weblink rows are 60.25 device px each (their
+        // `ha-icon`'s 36.25 px line box and 8 px padding), the conditional entity row 60 and the buttons row 72. The web
+        // side's texts are 17.125 px into the first four: 115.32, 187.57, 259.83 and 332.07 under the border.
+        put("light.hall_lamp", "on", "friendly_name" to "Hall Lamp")
+        put("light.porch_lamp", "off", "friendly_name" to "Porch Lamp")
+        val c = card("""{"type": "entities", "title": "Rows", "entities": [{"type": "button", "entity": "light.hall_lamp"},
+            {"type": "call-service", "name": "Bed time", "icon": "mdi:bed", "action": "script.bed_time", "action_name": "Go"},
+            {"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"},
+            {"type": "weblink", "name": "Help", "url": "/config/integrations"},
+            {"type": "conditional", "conditions": [{"condition": "state", "entity": "light.hall_lamp", "state": "on"}], "row": {"entity": "light.porch_lamp"}}]}""")
+        layout(c, 324)
+        val rows = stack(c)
+        // 97.2, then 60.25 + 12 a row: 169.45, 241.7, 313.95, and the conditional row at 386.2.
+        assertEquals(listOf(0, 97, 169, 242, 314, 386), rows.map { it.first })
+        // Each row's text on the card's 33.6 px line, centered at the row's unrounded top, its baseline at the nearest px:
+        // round(top + 13.325 + 23.8). Centering in the rounded row put the second row's a px high (ink 191 against 192).
+        val col = column(c)
+        fun baseline(label: String): Int {
+            val t = all(c).filterIsInstance<TextView>().first { it.text.toString() == label }
+            var y = t.top + t.baseline
+            var p = t.parent as View
+            while (p !== col) { y += p.top; p = p.parent as View }
+            return y
+        }
+        assertEquals(listOf(134, 207, 279, 351), listOf("Hall Lamp", "Bed time", "Guest Wi-Fi", "Help").map(::baseline))
+    }
+
+    @Test fun aColumnEmptiedWithRemoveAllViewsKeepsNothingForTheChildrenItHad() {
+        // removeAllViews (the logbook's render) never calls removeView: what the column kept for a child, its given
+        // height and the height it set, went only there, and each emptying left the children behind in its maps.
+        val col = FractionalColumn(activity)
+        class Exact(h: Float) : View(activity), dev.glassworks.engine.vitro.cards.FractionalHeight {
+            private val px = h
+            override fun fractionalHeight() = px
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(View.MeasureSpec.getSize(w), Math.round(px))
+        }
+        repeat(10) { round ->
+            col.removeAllViews()
+            repeat(3) {
+                col.addView(Exact(10.5f + round), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                val plain = View(activity)
+                col.addView(plain, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 20))
+                col.exactHeight(plain) { 20.4f }
+            }
+            col.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            col.layout(0, 0, col.measuredWidth, col.measuredHeight)
+            assertTrue("round $round: ${col.tracked} entries for ${col.childCount} children", col.tracked <= col.childCount)
+        }
+        col.removeViewAt(0)
+        col.removeViewInLayout(col.getChildAt(0))
+        assertTrue("${col.tracked} entries for ${col.childCount} children", col.tracked <= col.childCount)
+    }
+
+    @Test fun anIconRowWorksOutItsIconsLineBoxOnceForItsFont() {
+        // The column reads a row's exact height several times a pass (its two measures and its layout), and the line box
+        // takes the font's "x" as a path: it is worked out once for the row's font, size and density, then kept.
+        put("light.hall_lamp", "on", "friendly_name" to "Hall Lamp")
+        val c = card("""{"type": "entities", "entities": [{"type": "button", "entity": "light.hall_lamp"},
+            {"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"},
+            {"type": "weblink", "name": "Help", "url": "/config/integrations"}]}""")
+        repeat(3) { layout(c, 324); layout(c, 150) }
+        val rows = all(c).filterIsInstance<SpecialRows.IconRowLayout>()
+        assertEquals(3, rows.size)
+        assertEquals(listOf(1, 1, 1), rows.map { it.partsComputed })
+    }
+
+    @Test fun anUntitledCardsRowsArePlacedUnderTheColumnsTopPadding() {
+        // Without a header the column has 16 px (24 device px) of padding above its first row: a row's exact top counts
+        // from under it. Counting from the column's own top put the row's contents 24 px high (s-row-weblink-base).
+        val c = card("""{"type": "entities", "entities": [{"type": "weblink", "name": "Help", "url": "/config/integrations"}]}""")
+        layout(c, 324)
+        val col = column(c)
+        val row = col.getChildAt(0)
+        assertEquals(24, row.top)
+        val link = all(row).filterIsInstance<TextView>().first { it.text.toString() == "Help" }
+        assertEquals("24 + 13.325 + 23.8, rounded", 61, row.top + link.top + link.baseline)
+    }
+
+    @Test fun aTextRowsTwoHalvesAreCutAtTheirExactShare() {
+        // At 150 px the text row's two halves are 45.5 px each (the row's 175 less the icon's 84, halved), where
+        // LinearLayout makes them 45 and 46: each is cut at 45.5, as Gecko cuts it.
+        val c = card("""{"type": "entities", "entities": [{"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"}]}""")
+        layout(c, 150)
+        val halves = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>()
+        assertEquals(listOf(45.5f, 45.5f), halves.map { it.exactBox })
+    }
+
+    @Test fun anIconsLineBoxIsTheStrutAboveAndTheIconBelowInRobotoAndInInter() {
+        // The device run's rows: 60.25 device px in Roboto (`entities-special-rows`), 60.58 in the glass theme's Inter
+        // (`entities-special-rows-theme-primary`), each the 16 px of padding (24 device px) and the line box.
+        val dp = 1.5f
+        val roboto = Paint().apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL); textSize = 14f * dp }
+        assertEquals(36.25f, SpecialRows.haIconLinePx(roboto, dp), 0.001f)
+        val inter = Paint().apply { typeface = Inter.typeface(activity, Inter.REGULAR, 14f); textSize = 14f * dp }
+        assertEquals(36.575f, SpecialRows.haIconLinePx(inter, dp), 0.001f)
+    }
+
+    @Test fun aNumbersFieldKeepsItsWidthAndRunsOutOfItsBoxsStartOverTheName() {
+        // `entities-number` at 150 px: the `number` row's field ("15min") is 90 px wide in its 45 px box, from the box's
+        // end back over the name, which keeps the 9 px a 45 px box leaves it ("Bo"); the `input_number` row's field
+        // shrinks with its box, its value clipped away.
+        put("number.boiler_offset", "15", "min" to 0, "max" to 120, "step" to 5, "mode" to "box", "unit_of_measurement" to "min", "friendly_name" to "Boiler Offset")
+        put("input_number.away_target", "16.5", "min" to 10, "max" to 25, "step" to 0.5, "mode" to "box", "unit_of_measurement" to "°C", "friendly_name" to "Away target")
+        val c = card("""{"type": "entities", "entities": ["number.boiler_offset", "input_number.away_target"]}""")
+        layout(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        val (number, inputNumber) = all(c).filterIsInstance<EditText>()
+        val numberBox = number.parent as View
+        assertEquals("the number's box is its 45 px", Math.round(45 * dp).toFloat(), numberBox.width.toFloat(), 1f)
+        assertTrue("its field starts before its box (${number.left})", number.left < 0)
+        assertTrue("its field keeps the value's width (${number.width})", number.width > 20 * dp)
+        val unit = all(numberBox).filterIsInstance<TextView>().first { it !is EditText }
+        val fieldWidth = unit.right + 16 * dp - (number.left - 16 * dp)
+        assertTrue("the field is about 90 px wide ($fieldWidth)", fieldWidth / dp in 85f..95f)
+        assertEquals("the input_number's field shrinks to nothing", 0, inputNumber.width)
+    }
+
+    @Test fun aTextRowsTextIsCutWhereGeckoCutsIt() {
+        // `s-row-text-icon-mdi-lamp` at 324: the text's half of the row is 117.33 px (176 device px); Gecko's advances
+        // for the sentence overrun it, Android's fit with a px to spare.
+        val c = card("""{"type": "entities", "entities": [{"type": "text", "name": "Note", "text": "Bins go out tonight", "icon": "mdi:lamp"}]}""")
+        layout(c, 324)
+        val text = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Bins go out tonight" }
+        assertEquals(176, text.width)
+        val shown = text.layout.text.toString().replace("﻿", "")
+        assertEquals("Bins go out tonig…", shown)
+    }
+
+    @Test fun aWrappedStatesLinesAre22Point4PxApartAsDrawnAndAsReportedAndTheRowIsTheirUnroundedHeight() {
+        // `m-entities-alarm` at 150: "Armed away" over two 22.4 px lines (33.6 device px apart). The row draws them there;
+        // what it reports for the parity dump (its lines' shift) puts the second line there too, where the layout alone
+        // stacked it at the font's own height, and the dump's box missed half of it (a text weight of -32%).
+        put("sensor.house_alarm", "Armed away", "friendly_name" to "House Alarm")
+        val c = card("""{"type": "entities", "entities": ["sensor.house_alarm"]}""")
+        layout(c, 150)
+        val row = all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>().single()
+        val state = row.drawnTexts().first { it.text.toString() == "Armed away" }
+        assertEquals(2, state.layout.lineCount)
+        fun baseline(i: Int) = state.layout.getLineBaseline(i) + state.lineShift(i)
+        assertEquals(33.6f, baseline(1) - baseline(0), 0.01f)
+        // Two lines of 33.6: the row is 67.2 px, laid out at 67, and its column counts the 0.2.
+        assertEquals(67.2f, row.fractionalHeight(), 0.01f)
+        assertEquals(67, row.height)
+    }
+
+    @Test fun inInterAButtonsLabelAConditionalRowsNameAndTheChipsLieOnTheBaselinesGeckoSnaps() {
+        // `entities-special-rows-theme-primary` (the glass theme's Inter), every width: the web side's texts' boxes are
+        // 25 px (Inter's 20 + 5) from their unrounded baselines, under the card's 1 px border. The icon rows are 2423 app
+        // units (60.575 px), their texts' baselines 1511 units (37.775 px) into them: "Hall Lamp" and its "Run" pill's
+        // label both at 134.975, drawn at 135; "Bed time" and "Go" at 207.55. The conditional entity row is 388.5 - 1 px
+        // down, its name at 425.0; the buttons row 459.5, its chips' labels (18 + 4 px) at 502.5, drawn at 503. Android
+        // centered the pills' labels, the row's name and the chips' labels a px higher (134, 207, 424, 502).
+        put("light.hall_lamp", "on", "friendly_name" to "Hall Lamp")
+        put("light.porch_lamp", "off", "friendly_name" to "Porch Lamp")
+        put("light.stair_lamp", "off", "friendly_name" to "Stair Lamp")
+        val c = card("""{"type": "entities", "title": "Rows", "entities": [{"type": "button", "entity": "light.hall_lamp"},
+            {"type": "call-service", "name": "Bed time", "icon": "mdi:bed", "action": "script.bed_time", "action_name": "Go"},
+            {"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"},
+            {"type": "weblink", "name": "Help", "url": "/config/integrations"},
+            {"type": "conditional", "conditions": [{"condition": "state", "entity": "light.hall_lamp", "state": "on"}], "row": {"entity": "light.porch_lamp"}},
+            {"type": "conditional", "conditions": [{"condition": "state", "entity": "light.hall_lamp", "state": "off"}], "row": {"entity": "light.stair_lamp"}},
+            {"type": "buttons", "entities": ["light.hall_lamp", {"entity": "light.porch_lamp", "name": "Porch"}, {"entity": "light.stair_lamp", "show_name": true}]}]}""",
+            fontFamily = "Inter, sans-serif")
+        layout(c, 498)
+        val col = column(c)
+        fun baseline(label: String) = baselineIn(col, all(c).filterIsInstance<TextView>().first { it.text.toString() == label })
+        assertEquals(
+            listOf(135, 135, 208, 208, 280, 280, 353),
+            listOf("Hall Lamp", "Run", "Bed time", "Go", "Guest Wi-Fi", "Garden", "Help").map(::baseline),
+        )
+        assertEquals("the conditional row's name", 425, flatBaselineIn(col, c, "Porch Lamp"))
+        assertEquals("the chips' labels", listOf(503, 503), listOf("Porch", "Stair Lamp").map(::baseline))
+        // The pill keeps the box Gecko snaps for it, 2423 / 2 - 960 units into the row: 6.275 px, at 103.
+        val run = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Run" }
+        assertEquals(103, baselineIn(col, run) - run.baseline)
+    }
+
+    @Test fun twoLineRowsPutTheirNamesSecondaryLinesAndEndsOnTheBaselinesGeckoSnaps() {
+        // `entities-secondary-info`: rows 79.2 px apart from 24 px (under the border), so their tops' fractions run
+        // .0 .2 .4 .6 .8 .0 .2. `.info` is two 33.6 px lines from the row's top, Roboto's baseline 23.8 px into each;
+        // the end (the script's Run, the sensor's state) is centered in the 67.2 px row, 40.6 px down. The web side's
+        // boxes (26 px, 20 above the baseline) put the names at 47.8 + 79.2 n, the secondary lines at 81.4 + 79.2 n,
+        // each drawn at the nearest px. Centering in the whole-px row drew "Desk lamp" a px low and the second, third
+        // and seventh secondary lines, "Run" and "12.4 °C" a px high.
+        put("automation.porch_at_dusk", "on", "friendly_name" to "Porch at dusk", "last_triggered" to "2026-11-12T13:03:00+00:00")
+        put("script.goodnight", "off", "friendly_name" to "Goodnight", "mode" to "single", "current" to 0)
+        put("switch.coffee_maker", "off", "friendly_name" to "Coffee maker")
+        put("light.desk_lamp", "on", "friendly_name" to "Desk lamp", "brightness" to 166)
+        put("light.porch", "off", "friendly_name" to "Porch")
+        put("sensor.outdoor_temperature", "12.4", "friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C", "device_class" to "temperature", "state_class" to "measurement")
+        put("input_boolean.guest_mode", "off", "friendly_name" to "Guest mode")
+        val c = card("""{"type": "entities", "entities": [{"entity": "automation.porch_at_dusk", "secondary_info": "last-triggered"},
+            {"entity": "script.goodnight", "secondary_info": "last-triggered"}, {"entity": "switch.coffee_maker", "secondary_info": "entity-id"},
+            {"entity": "light.desk_lamp", "secondary_info": "brightness"}, {"entity": "light.porch", "secondary_info": "brightness"},
+            {"entity": "sensor.outdoor_temperature", "secondary_info": "position"}, {"entity": "input_boolean.guest_mode", "secondary_info": "tilt-position"}]}""")
+        layout(c, 498)
+        val col = column(c)
+        val labels = all(c).filter { it.javaClass.simpleName == "TwoLineLabels" }.map { it as ViewGroup }
+        assertEquals(7, labels.size)
+        assertEquals(listOf(48, 127, 206, 285, 365, 444, 523), labels.map { baselineIn(col, it.getChildAt(0) as TextView) })
+        assertEquals(listOf(81, 161, 240, 319, 398, 477, 557), labels.map { baselineIn(col, it.getChildAt(1) as TextView) })
+        val run = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Run" && it.visibility == View.VISIBLE }
+        assertEquals("the script's Run", 144, baselineIn(col, run))
+        val state = all(c).filterIsInstance<TextView>().first { it.text.toString().startsWith("12.4") && it.parent !in labels }
+        assertEquals("the sensor's state", 461, baselineIn(col, state))
+        // The state badge's 24 px icon and the 20 px toggle, centered in the 67.2 px row at the px nearest their
+        // unrounded tops (15.6 and 18.6 px in): centering in the whole-px row put the icon a px high in the first,
+        // second, sixth and seventh rows and the first toggle a px high.
+        fun topIn(v: View): Int {
+            var y = v.top
+            var p = v.parent as View
+            while (p !== col) { y += p.top; p = p.parent as View }
+            return y
+        }
+        val icons = all(c).filter { it.javaClass.simpleName == "EntityRowLayout" }.map { r -> (r as ViewGroup).getChildAt(0) }
+        assertEquals(listOf(40, 119, 198, 277, 356, 436, 515), icons.map(::topIn))
+        assertEquals(listOf(43, 201, 280, 359, 518), all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.HaSwitchView>().map(::topIn))
+    }
+
+    private companion object {
+        /** 2026-11-12 10:08 in Chicago, as the parity harness's fixed instant. */
+        const val NOW = 1_794_499_680_000L
+    }
+}

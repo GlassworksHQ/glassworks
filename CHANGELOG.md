@@ -117,6 +117,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
   the same buttons as Home Assistant. A Bubble Card name too long for its card also scrolls from the same place as in
   Home Assistant, so it's cut at the same letter.
+- **Vitro's thermostat and clock line up with Home Assistant's to the pixel.** With Vitro on, the thermometer next
+  to a thermostat's current temperature sits where Home Assistant draws it instead of a pixel up and to the left, and
+  the dot for the current temperature on the ring sits in the same spot. The ring is Home Assistant's size and sits
+  where Home Assistant draws it, and a small thermostat in a narrow column no longer sits a hair higher than Home
+  Assistant's. A clock's hours, minutes and AM/PM keep Home
+  Assistant's spacing, so a clock in a narrow column is centered exactly as it is there.
+- **A clock with a date sits in the middle of its card in Vitro.** With Vitro on, a clock card that shows the date drew
+  its time and date about a line lower than Home Assistant does, with the date close to the card's bottom edge. The time
+  and date are now centered together, as Home Assistant centers them, and AM/PM sits on the same line as Home
+  Assistant's instead of a pixel above or below it.
 - **Vitro text lines up with Home Assistant's in a few more places.** With Vitro on, a long weather condition in a
   narrow card ("Partly cloudy") runs past the card's edge instead of being cut a pixel inside it. A cut name's "…" no
   longer tucks under its last letter ("P…" in a glance card), a heading's badges fade out at their end
@@ -333,6 +343,15 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   status line is cut at the same letter as Home Assistant's, so "Unavailable · …" keeps its space before the dots. A
   tile in a narrow grid column shows its icon and its warning badge running past the card's edge, as Home Assistant
   does, instead of cutting them off.
+- **Custom cards in Vitro use your theme's Inter font, and sit over a neighbor that runs onto them.** With Vitro on and
+  a theme that names Inter (such as Vitro Glass), a custom card draws its text in Inter like the rest of the dashboard,
+  instead of Android's own font, so it is as wide as Home Assistant's and the cards beside it line up. When a card next
+  to a custom card runs onto it, Home Assistant's order is kept: the custom card's text, icons and buttons stay on top,
+  and the card underneath shows through only where the custom card is see-through.
+- **A custom card in Vitro shows what runs past its right edge, as Home Assistant does.** Home Assistant doesn't cut a
+  card's content at the card's edge, so in a narrow column clock-weather-card's forecast temperatures show past it. In
+  Vitro they were cut off at the edge. The card now draws as far as Home Assistant shows it, up to the edge of the
+  screen, and a card that fits takes no more room than before.
 - **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
   microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Home Assistant on standard HTTP (port 80) or HTTPS (port 443) now signs in and loads cleanly.** Discovering or
