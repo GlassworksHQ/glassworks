@@ -1,8 +1,9 @@
 #!/system/bin/sh
 # glassworks_loader: the shared Glassworks frame loader (frame-agent/README.md,
 # frames/aqara-s1-plus/research/frame-loader.md). It ships in the boot image (overlay.d/sbin, ${MAGISKTMP})
-# alongside the frame's config (glassworks_frame.sh), glassworks_verify (Ed25519) and glassworks_bundle.pub
-# (the project's public key), and is the part of the boot image meant never to change. Everything else the
+# alongside the frame's config (glassworks_frame.sh), glassworks_verify, and the project's keys: glassworks_bundle.keys
+# (the hybrid keyring, #1430) or, on boot images without one, glassworks_bundle.pub (Ed25519 alone). It is the part of
+# the boot image meant never to change. Everything else the
 # frame runs comes from a signed frame bundle in $BDIR/current, or from the boot image's own copies
 # (glassworks_<slot>.sh next to this script) when there is none or it is bad.
 #
@@ -29,7 +30,9 @@
 #                                        [A-Za-z0-9._+-], none starting with "." ("manifest*" reserved)
 #   firmware <id> <path> <app> <label>   a radio firmware image among the files (glassworks_agent.sh)
 #   end
-# plus manifest.sig: the Ed25519 signature of manifest, 128 hex digits. Known paths: services/<slot>.sh,
+# plus manifest.sig: the Ed25519 signature of manifest, 128 hex digits, and, where the boot image has a keyring,
+# manifest.pqsig: its SLH-DSA-SHA2-128s signature. A keyring makes both required, from one of its key pairs
+# (glassworks_verify --hybrid), so an Ed25519-only bundle can't load there. Known paths: services/<slot>.sh,
 # services/frame.sh, services/agent_lib.sh, bootanimation.zip, and frame assets (radio binaries, overlays).
 #
 # Install (app side: stage files/frame/bundle-in/, setprop sys.glassworks.bundle.status requested,
@@ -45,7 +48,7 @@
 # Threat model: SELinux is permissive on supported rooted frames, so any app may be able to start these
 # services and set properties. So the install takes no input but the kiosk's one staging dir, and:
 #   1. finds the kiosk's uid (PackageManager, and the owner of its data dir; they must agree);
-#   2. copies manifest + signature into a fresh root-only dir and checks the signature against the key
+#   2. copies manifest + signature(s) into a fresh root-only dir and checks them against the key(s)
 #      in the boot image before reading anything else;
 #   3. refuses another frame's bundle, and a version below the highest one ever loaded ($BDIR/version);
 #   4. copies only the files the signed manifest names with `glassworks_verify --copy` (openat with
@@ -82,6 +85,7 @@ BDIR=$ROOT/bundle
 RUN=${GW_RUN:-/dev/glassworks}
 PUB_DIR=${GW_PUB:-/data/glassworks-pub}
 PUBKEY=${GW_PUBKEY:-$HERE/glassworks_bundle.pub}
+KEYS=${GW_KEYS:-$HERE/glassworks_bundle.keys}
 VERIFY=${GW_VERIFY:-$HERE/glassworks_verify}
 ANIM=${GW_ANIM:-$ANIM_DEFAULT}
 SH_BIN=${GW_SH:-/system/bin/sh}
@@ -119,7 +123,7 @@ semver() {
 # Bundle-relative path rules (also enforced by make-bundle.py).
 good_path() {
   case "$1" in
-    ""|/*|*/|*//*|.*|*/.*|*[!A-Za-z0-9._+/-]*|manifest|manifest.sig) return 1 ;;
+    ""|/*|*/|*//*|.*|*/.*|*[!A-Za-z0-9._+/-]*|manifest|manifest.sig|manifest.pqsig) return 1 ;;
   esac
   [ ${#1} -le 160 ] || return 1
   s_=$(echo "$1" | tr -cd / | wc -c); [ "$s_" -le 4 ]
@@ -216,11 +220,18 @@ floor() { # flr_/flc_: names no other function uses (shell functions share varia
   echo "$flr_"
 }
 
-sig_ok() { # dir: manifest + manifest.sig are regular files and the signature checks out
-  for f_ in manifest manifest.sig; do
+sig_ok() { # dir: manifest + its signature(s) are regular files and check out (both, with a keyring)
+  sigs_="manifest.sig"; [ -e "$KEYS" ] && sigs_="manifest.sig manifest.pqsig"
+  for f_ in manifest $sigs_; do
     { [ -f "$1/$f_" ] && [ ! -L "$1/$f_" ]; } || { WHY="$f_ missing"; return 1; }
   done
   [ "$(size "$1/manifest")" -le $MAX_MANIFEST ] || { WHY="manifest too big"; return 1; }
+  if [ -e "$KEYS" ]; then
+    [ -x "$VERIFY" ] || { WHY="no verifier in the boot image"; return 1; }
+    "$VERIFY" --hybrid "$KEYS" "$1/manifest" "$1/manifest.sig" "$1/manifest.pqsig" 2>/dev/null ||
+      { WHY="bad signature (not signed with both of the project's keys)"; return 1; }
+    return 0
+  fi
   { [ -x "$VERIFY" ] && [ -s "$PUBKEY" ]; } || { WHY="no verifier or public key in the boot image"; return 1; }
   "$VERIFY" "$PUBKEY" "$1/manifest" "$1/manifest.sig" 2>/dev/null || { WHY="bad signature (not signed with the project's key)"; return 1; }
 }
@@ -442,6 +453,9 @@ install)
 
   take bundle-in/manifest "max:$MAX_MANIFEST" "$STAGE/manifest" || fail "$WHY"
   take bundle-in/manifest.sig max:256 "$STAGE/manifest.sig" || fail "$WHY"
+  if [ -e "$KEYS" ]; then
+    take bundle-in/manifest.pqsig max:16384 "$STAGE/manifest.pqsig" || fail "$WHY (this panel takes only bundles signed with both keys)"
+  fi
   sig_ok "$STAGE" || fail "$WHY"
   # Signed by us from here on. The frame and the version first, before copying megabytes.
   [ "$(head -1 "$STAGE/manifest")" = "GLASSWORKS-BUNDLE 1" ] || fail "refused: not a frame bundle"

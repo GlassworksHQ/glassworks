@@ -588,6 +588,36 @@ check "...which never copies manifest.pqsig" test -d /data/glassworks/bundle/nex
 L boot
 check "...and loads at boot" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
 
+# #1430: a boot image with a keyring takes only bundles signed with both keys of one of its lines. The bundles
+# come from run.sh (/pqfix): OpenSSL 3.5 signs SLH-DSA, this container's 3.0 can't.
+echo "--- glassworks_loader.sh with a keyring (hybrid signatures)"
+reset_frame
+cp /pqfix/keys "$TBL/glassworks_bundle.keys"
+L boot
+stage_frame /pqfix/edonly/frame-bundle; s=$(install_frame)
+check "an Ed25519-only bundle is refused" has "$s" "manifest.pqsig does not exist (this panel takes only bundles signed with both keys)"
+check "...nothing staged" test ! -e /data/glassworks/bundle/next
+stage_frame /pqfix/edonly/frame-bundle; cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/bundle-in/"; chown 10050:10050 "$APP/files/frame/bundle-in/manifest.pqsig"
+s=$(install_frame); check "...also with another bundle's manifest.pqsig" has "$s" "bad signature (not signed with both of the project's keys)"
+stage_frame /pqfix/mixed/frame-bundle; s=$(install_frame)
+check "a bundle whose SLH-DSA key isn't on the keyring is refused" has "$s" "bad signature (not signed with both of the project's keys)"
+stage_frame /pqfix/hybrid/frame-bundle; s=$(install_frame)
+check "a bundle signed with both keys stages" has "$s" "ok: frame bundle 1.0.1 staged"
+check "...with its manifest.pqsig, root-only" test "$(stat -c %u /data/glassworks/bundle/next/manifest.pqsig)" = 0
+L boot
+check "...and loads at boot" test "$(prop ro.glassworks.frame.version)/$(prop sys.glassworks.bundle.state)" = "1.0.1/ok 1.0.1"
+GW_LOADER_ONCE=1 L run agent
+check "...its agent script runs" test "$(prop test.agent)" = "bundle-script|bundle 1.0.1|/data/glassworks/bundle/current"
+# A bundle loaded before the keyring came (an Ed25519-only loader never copied manifest.pqsig) isn't trusted any more.
+rm /data/glassworks/bundle/current/manifest.pqsig
+L boot
+check "a loaded bundle without manifest.pqsig falls back to the boot copies" has "$(prop sys.glassworks.bundle.state)" "bad: manifest.pqsig missing"
+stage_frame /pqfix/hybrid/frame-bundle; s=$(install_frame)
+check "...staging it again with its manifest.pqsig puts it back" has "$s" "ok: frame bundle 1.0.1 staged"
+L boot
+check "...and it loads" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
+rm -f "$TBL/glassworks_bundle.keys"
+
 reset_frame
 
 # ----------------------------------------------------------------------- frame agent v5 (frame loader)
@@ -2380,26 +2410,27 @@ check "checked once: a later start writes nothing" test ! -e /data/glassworks-pu
 # ---------------------------------------------------------------- boot writer, keys mode (#1430, step 4)
 # A loader panel's frame bundle carries bootwriter/ with the hybrid verifier and the keyring; the frame agent starts the
 # writer in keys mode. It checks the loaded bundle's SLH-DSA signature (kept by the app) with the new verifier, adds the
-# three files to the image's ramdisk, puts the signature into the loaded bundle, writes, and restarts once. /pqv holds
-# two frame bundles hybrid-signed with throwaway keys (run.sh makes them with OpenSSL 3.5) and their keyring.
+# three files to the image's ramdisk, puts the signature into the loaded bundle, writes, and restarts once. /pqfix holds
+# frame bundles hybrid-signed with throwaway keys (run.sh makes them with OpenSSL 3.5) and their keyring.
 echo "--- glassworks_bootwriter.sh: keys mode"
-PQV=$R/frame-agent/verify/out/glassworks_verify-pq-armhf
+PQV=$TB/s1kiosk_verify   # build-verify.sh's build: the hybrid one
+printf '#!/bin/sh\nexit 2\n' > "$T/ed-only-verify"; chmod 755 "$T/ed-only-verify"   # stands for a verifier without --hybrid
 BU=/tbu; rm -rf "$BU"; mkdir -p "$BU"
 bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$BU/files" "$PQV" >/dev/null
 check "bootwriter-files.sh stages the hybrid verifier and the project's keyring together" \
   test "$(sha256sum < "$BU/files/glassworks_verify")/$(cat "$BU/files/glassworks_bundle.keys")" = "$(sha256sum < "$PQV")/$(cat "$R/frame-agent/glassworks_bundle.keys")"
 bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$T/bwf-plain" >/dev/null
 check "...and neither without a verifier" test ! -e "$T/bwf-plain/glassworks_verify" -a ! -e "$T/bwf-plain/glassworks_bundle.keys"
-bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$T/bwf-ed" "$TB/s1kiosk_verify" >/dev/null 2>&1; rc=$?
+bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$T/bwf-ed" "$T/ed-only-verify" >/dev/null 2>&1; rc=$?
 check "...and refuses a verifier without the --hybrid mode" test "$rc" != 0
-cp /pqv/ring "$BU/files/glassworks_bundle.keys"   # the test bundles' keyring, in place of the project's
+cp /pqfix/keys "$BU/files/glassworks_bundle.keys"   # the test bundles' keyring, in place of the project's
 BUD=/data/s1kiosk/radio/boot-upgrade; CURB=/data/glassworks/bundle/current
 bu_reset() { # a loader panel on frame 1.0.1: this image in boot, the bundle loaded, the app kept its signature and Magisk
   rm -rf "$BUD" /data/glassworks-pub /data/glassworks/bundle /t/reboots /t/dd-read-flip /t/dd-write-flip /t/repack-extra
   mkimg "$BDEV" "${1:-loader}"; cp "$BDEV" "$T/boot-before.img"
-  mkdir -p "$CURB"; cp /pqv/b1.0.1/frame-bundle/manifest /pqv/b1.0.1/frame-bundle/manifest.sig "$CURB/"; chmod 700 "$CURB"
+  mkdir -p "$CURB"; cp -r /pqfix/hybrid/frame-bundle/. "$CURB/"; rm -f "$CURB/manifest.pqsig"; chmod 700 "$CURB"   # today's loader drops it
   mkdir -p "$APP/files/boot-writer" "$APP/files/frame"; cp "$BW/magisk.apk" "$APP/files/boot-writer/magisk.apk"
-  cp /pqv/b1.0.1/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"
+  cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"
   chown -R 10050:10050 "$APP/files/boot-writer" "$APP/files/frame"
   echo aqara-s1-plus > "$T/props/ro.glassworks.frame.id"; echo thread_router > "$T/props/persist.glassworks.radio_mode"
 }
@@ -2426,12 +2457,21 @@ check "...the hybrid verifier in, as patch-boot-magisk.sh adds it (0700)" \
   test "$(entmode "$BDEV" overlay.d/sbin/glassworks_verify)/$(entsha "$BDEV" overlay.d/sbin/glassworks_verify)" = "0700/$(sha256sum < "$PQV" | cut -d' ' -f1)"
 check "...the loader the bundle carries (0700)" \
   test "$(entmode "$BDEV" overlay.d/sbin/glassworks_loader.sh)/$(entsha "$BDEV" overlay.d/sbin/glassworks_loader.sh)" = "0700/$(sha256sum < "$R/frame-agent/glassworks_loader.sh" | cut -d' ' -f1)"
-check "...the keyring (0644)" test "$(ent "$BDEV" overlay.d/sbin/glassworks_bundle.keys)" = "0644 $(cat /pqv/ring)"
+check "...the keyring (0644)" test "$(ent "$BDEV" overlay.d/sbin/glassworks_bundle.keys)" = "0644 $(cat /pqfix/keys)"
 check "...and every other entry, the kernel and the header exactly as they were" test "$(others "$BDEV")" = "$(others "$T/boot-before.img")"
 check "...the loaded bundle's SLH-DSA signature carried into it, root 0600" \
-  test "$(cmp -s "$CURB/manifest.pqsig" /pqv/b1.0.1/frame-bundle/manifest.pqsig && echo same)/$(stat -c %a:%u "$CURB/manifest.pqsig")" = same/600:0
+  test "$(cmp -s "$CURB/manifest.pqsig" /pqfix/hybrid/frame-bundle/manifest.pqsig && echo same)/$(stat -c %a:%u "$CURB/manifest.pqsig")" = same/600:0
 check "...so the new verifier passes the loaded bundle with the keyring, as the new loader will" \
-  "$PQV" --hybrid /pqv/ring "$CURB/manifest" "$CURB/manifest.sig" "$CURB/manifest.pqsig"
+  "$PQV" --hybrid /pqfix/keys "$CURB/manifest" "$CURB/manifest.sig" "$CURB/manifest.pqsig"
+# The restart, as far as the loader goes: the upgraded image's loader (with the keyring) loads the carried bundle
+rm -f "$TBL/glassworks_bundle.keys.off"; [ -e "$TBL/glassworks_bundle.keys" ] && mv "$TBL/glassworks_bundle.keys" "$TBL/glassworks_bundle.keys.off"
+cp /pqfix/keys "$TBL/glassworks_bundle.keys"; rm -rf /data/glassworks-pub "${T:?}/run"; L boot
+check "...and the hybrid loader loads it at boot, not the boot copies" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
+mv "$CURB/manifest.pqsig" "$T/carried.pqsig"; rm -rf /data/glassworks-pub "${T:?}/run"; L boot
+check "...where without the carried signature it would have refused it" has "$(prop sys.glassworks.bundle.state)" "bad"
+mv "$T/carried.pqsig" "$CURB/manifest.pqsig"; rm -f "$TBL/glassworks_bundle.keys" "$T"/props/ro.glassworks.* "$T"/props/sys.glassworks.bundle.*
+[ -e "$TBL/glassworks_bundle.keys.off" ] && mv "$TBL/glassworks_bundle.keys.off" "$TBL/glassworks_bundle.keys"
+echo aqara-s1-plus > "$T/props/ro.glassworks.frame.id"
 check "...the backup is the loader image as it was" cmp -s "$BUD/backup.img" "$T/boot-before.img"
 check "...the state says restarting, with the frame's radio mode" test "$(cut -d' ' -f1,4,5 "$BUD/state")" = "restarting 1000001 thread_router"
 check "...and the record says what it wrote" has "$(reason)" "hybrid verifier and keyring are written"
@@ -2456,18 +2496,18 @@ check "the app kept no signature: refused before Magisk or boot, nothing written
 check "...saying the next frame update tries again" has "$(reason)" "next frame update tries again"
 burun
 check "...not tried again with the same bundle" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/
-cp /pqv/b1.0.1/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; chown 10050:10050 "$APP/files/frame/manifest.pqsig"
+cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; chown 10050:10050 "$APP/files/frame/manifest.pqsig"
 burun GWB_BUNDLE_VERSION=1000002
 check "...a newer bundle tries again" test "$(bwpub)" = restarting
-bu_reset; cp /pqv/b1.0.2/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; burun
+bu_reset; cp /pqfix/hybrid2/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; burun
 check "a signature of another bundle (1.0.2's): refused, nothing written, none carried" \
   test "$(bwpub)/$(ls /t/reboots "$CURB/manifest.pqsig" 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
 check "...saying the loaded bundle doesn't pass" has "$(reason)" "doesn't pass the new verifier"
-bu_reset; cp /pqv/ring.other "$BU/files/glassworks_bundle.keys"; burun; cp /pqv/ring "$BU/files/glassworks_bundle.keys"
+bu_reset; cp "$R/frame-agent/glassworks_bundle.keys" "$BU/files/glassworks_bundle.keys"; burun; cp /pqfix/keys "$BU/files/glassworks_bundle.keys"
 check "a keyring the signature isn't from: refused, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
-bu_reset; cp "$TB/s1kiosk_verify" "$BU/files/glassworks_verify"; burun; cp "$PQV" "$BU/files/glassworks_verify"
+bu_reset; cp "$T/ed-only-verify" "$BU/files/glassworks_verify"; burun; cp "$PQV" "$BU/files/glassworks_verify"
 check "a verifier without the hybrid mode in the bundle: refused, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
-bu_reset; rm -f "$APP/files/frame/manifest.pqsig"; ln -s /pqv/b1.0.1/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; burun
+bu_reset; rm -f "$APP/files/frame/manifest.pqsig"; ln -s /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; burun
 check "a signature the app's dir holds as a symlink: refused (taken only with verify --copy)" \
   test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
 check "...saying it can't be taken safely" has "$(reason)" "can't be taken safely"
@@ -2480,7 +2520,7 @@ check "a frame update staged for the next restart: waits, nothing written" \
   test "$(bwpub)/$(ls /t/reboots "$BUD/backup.img" 2>/dev/null)" = waiting/ -a -n "$(same_boot && echo y)"
 rm -rf /data/glassworks/bundle/next; burun
 check "...and goes ahead once it has loaded" test "$(bwpub)" = restarting
-bu_reset; rm -f "$BU/files/glassworks_bundle.keys"; burun; cp /pqv/ring "$BU/files/glassworks_bundle.keys"
+bu_reset; rm -f "$BU/files/glassworks_bundle.keys"; burun; cp /pqfix/keys "$BU/files/glassworks_bundle.keys"
 check "a bundle without the keyring: an error, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = error/ -a -n "$(same_boot && echo y)"
 
 bu_reset; touch /t/repack-extra; burun
@@ -2498,7 +2538,7 @@ check "a readback that differs after the write: the backup goes back, checked, n
 bu_reset; mkdir -p "$BUD"; touch "$BUD/force-readback-mismatch"; burun
 check "the root-made test switch forces the mismatch: the real restore runs, the switch is used up" \
   test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = restored/ -a ! -e "$BUD/force-readback-mismatch" -a -n "$(same_boot && echo y)"
-check "...the carried signature stays: today's loader never reads it" cmp -s "$CURB/manifest.pqsig" /pqv/b1.0.1/frame-bundle/manifest.pqsig
+check "...the carried signature stays: today's loader never reads it" cmp -s "$CURB/manifest.pqsig" /pqfix/hybrid/frame-bundle/manifest.pqsig
 bu_reset; burun GWB_REBOOT=true; set -- $(cat "$BUD/state"); echo "written $2 $3 $4 $5" > "$BUD/state"
 burun
 check "cut after the write, before the restart: only the restart" test "$(bwpub)/$(wc -l < /t/reboots)" = restarting/1
@@ -2537,7 +2577,7 @@ check "...in words" has "$(cat /data/glassworks-pub/boot-writer)" "boot checks b
 rm -f "$TB/glassworks_bundle.keys"
 buagent "restarting aaa $NS 1000001 thread_router"
 check "a boot image without the keyring after the restart: an error that says so" has "$(cat /data/glassworks-pub/boot-writer)" "no keyring"
-rm -rf "$BU" "$BUD" /data/glassworks/bundle "$APP/files/frame" "$T/bwf-plain" "$T/bwf-ed"
+rm -rf "$BU" "$BUD" /data/glassworks/bundle "$APP/files/frame" "$T/bwf-plain" "$T/bwf-ed" "$T/ed-only-verify"
 rm -f "$T/props/init.svc.glassworks_agent" "$T/props/init.svc.glassworks_netwatch"
 rm -f "$T/bin/dd" "$T/props/ro.glassworks.frame.id" "$T/props/init.svc.glassworks_agent" "$T/props/init.svc.glassworks_netwatch"
 rm -rf "$BW" "$BWD" /data/glassworks-pub "$APP/files/boot-writer"
