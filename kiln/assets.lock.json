@@ -44,6 +44,20 @@
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frame-agent/verify (glassworks_verify.c --pq + Monocypher 4.0.3 + slhdsa-c + musl; reproducible with frame-agent/verify/build.sh --pq --arch aarch64)"
     },
     {
+      "name": "xl-rro-hotspot-name",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/xl-overlays/v1.0.0/hotspot-name.apk",
+      "sha256": "fca1acddb72c68ecc0871b1a0909b904c30a6eff1b85d015622134a5ef413ab0",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/hotspot-name (built with frames/shelly-wall-display-xl/tools/root/overlays/build.sh)"
+    },
+    {
+      "name": "xl-rro-boot-strings",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/xl-overlays/v1.0.0/boot-strings.apk",
+      "sha256": "1e9354231c5d6c505b2740613e014cbb6f7f9eedefdd657690a5b9cf07f9ac8a",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/boot-strings (built with frames/shelly-wall-display-xl/tools/root/overlays/build.sh)"
+    },
+    {
       "name": "magisk",
       "url": "https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk",
       "sha256": "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7",
