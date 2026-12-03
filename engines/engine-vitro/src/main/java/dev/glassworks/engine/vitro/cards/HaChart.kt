@@ -525,6 +525,24 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     private var labelsSx = 0f
     private var labelsSy = 0f
 
+    /**
+     * [labelsFor]'s labels by what they're made of ([LabelKey]), null for one that draws nothing: a new scene (new
+     * data, the same axes) takes the labels it shares with the last one as they are, and rasterizes only the others.
+     */
+    private var labelsByValue = HashMap<LabelKey, StretchedLabel?>()
+
+    /** What a stretched label's pixels follow from: the label as the scene gives it, and the stretch. */
+    private data class LabelKey(
+        val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
+        val size: Float, val maxWidth: Float, val sx: Float, val sy: Float,
+    ) {
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.text, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
+    }
+
+    /** How many labels [rasterize] drew (tests). */
+    internal var labelsRasterized = 0
+        private set
+
     /** Filtered: a label lands on whole device px at the identity, but a matrix a float off it shouldn't snap it sharp. */
     private val labelPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -561,25 +579,40 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         builtWidth = w
         builtHeight = hCss
         contentDescription = sc.texts.joinToString(", ") { it.text }.takeIf { it.isNotEmpty() }
-        // The stretched labels with the scene, rather than one by one in the draw that first shows each.
-        prepareLabels(sc, ECharts.canvasStretch(w, density), ECharts.canvasStretch(ECharts.clientSize(hCss), density))
+        // The stretched labels wait for the scene's first draw ([onDraw]): a chart in a card the viewport leaves out
+        // ([dev.glassworks.engine.vitro.ui.ViewportCull]) is laid out with the page but not drawn, and rasterizes its
+        // labels only once it comes into the band.
     }
 
     /**
      * Rasterizes every label of [s] for the stretch [sx] by [sy] ([rasterize]), once: again only for another scene or
-     * stretch. Nothing on a canvas that isn't stretched, whose labels are drawn straight. The source pixels and the
-     * stretched ones go through scratch arrays the labels share.
+     * stretch, and then only the labels the last scene didn't have ([labelsByValue]), since a label's pixels follow
+     * from its text, place, font and color and the stretch alone. Nothing on a canvas that isn't stretched, whose
+     * labels are drawn straight. The source pixels and the stretched ones go through scratch arrays the labels share.
      */
     private fun prepareLabels(s: ChartScene, sx: Float, sy: Float) {
         if (labelsFor === s && labelsSx == sx && labelsSy == sy) return
+        val previous = labelsByValue.takeIf { labelsSx == sx && labelsSy == sy }
         clearLabels()
         if (sx == 1f && sy == 1f) return
         labelsFor = s
         labelsSx = sx
         labelsSy = sy
-        val scratch = LabelScratch()
-        for (item in s.order) if (item is ChartScene.Text) rasterize(item, sx, sy, scratch)?.let { labels[item] = it }
-        scratch.source?.recycle()
+        var scratch: LabelScratch? = null
+        val next = HashMap<LabelKey, StretchedLabel?>()
+        for (item in s.order) {
+            if (item !is ChartScene.Text) continue
+            val key = LabelKey(item, sx, sy)
+            val label = when {
+                key in next -> next[key]
+                previous != null && key in previous -> previous[key]
+                else -> rasterize(item, sx, sy, scratch ?: LabelScratch().also { scratch = it })
+            }
+            next[key] = label
+            if (label != null) labels[item] = label
+        }
+        labelsByValue = next
+        scratch?.source?.recycle()
     }
 
     /** What [rasterize] draws a label into and reads it back from, grown to the largest label of a scene. */
@@ -587,6 +620,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         var source: android.graphics.Bitmap? = null
         var src = IntArray(0)
         var out = IntArray(0)
+
+        /** Each stretched column's sample: the bitmap column at or left of it, and how far past that ([rasterize]). */
+        var columns = IntArray(0)
+        var columnFractions = FloatArray(0)
 
         fun source(w: Int, h: Int): android.graphics.Bitmap {
             val b = source
@@ -655,7 +692,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val sy = ECharts.canvasStretch(h, density)
         canvas.scale(density * sx, density * sy)
         val stretched = sx != 1f || sy != 1f
-        // Built with the scene ([ensureScene]); again here only after a detach dropped them.
+        // Once a scene and stretch, at the scene's first draw ([prepareLabels]); again after a detach dropped them.
         if (stretched) prepareLabels(s, sx, sy)
         for (item in s.order) when (item) {
             is ChartScene.Fill -> {
@@ -689,6 +726,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** Dropped, not recycled: a display list drawn before may still hold a label's pixels. */
     private fun clearLabels() {
         labels.clear()
+        labelsByValue = HashMap()
         labelsFor = null
         labelsSx = 0f
         labelsSy = 0f
@@ -706,8 +744,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
      * So the label is drawn as zrender draws it, into a bitmap of its own on the chart bitmap's grid (the canvas' scale is
      * the density alone there, and the origin a whole bitmap px), and that bitmap is stretched with bilinear filtering
      * ([rasterize]), as the canvas' whole bitmap is, and drawn on whole device px. Glyphs, rows and filtering are then the
-     * ones GeckoView's composite gives: a whole bitmap row is the row [baselineY] picks. Built once per scene
-     * ([prepareLabels]).
+     * ones GeckoView's composite gives: a whole bitmap row is the row [baselineY] picks. Built once per scene, at its
+     * first draw, keeping the last scene's labels it shares ([prepareLabels]).
      */
     private fun drawStretchedText(canvas: Canvas, t: ChartScene.Text, sx: Float, sy: Float) {
         val label = labels[t] ?: return
@@ -764,14 +802,27 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val out = scratch.out
         val rgb = t.color and 0xFFFFFF
         fun alpha(x: Int, y: Int): Float = if (x < 0 || y < 0 || x >= sw || y >= sh) 0f else (px[y * sw + x] ushr 24).toFloat()
+        // A column's sample is the same on every row: worked out once a column, by the same arithmetic.
+        if (scratch.columns.size < dw) {
+            scratch.columns = IntArray(dw)
+            scratch.columnFractions = FloatArray(dw)
+        }
+        val cols = scratch.columns
+        val colFractions = scratch.columnFractions
+        for (i in 0 until dw) {
+            val u = (dx0 + i + 0.5f) / sx - 0.5f - x0
+            val iu = floor(u).toInt()
+            cols[i] = iu
+            colFractions[i] = u - iu
+        }
+        labelsRasterized++
         for (j in 0 until dh) {
             val v = (dy0 + j + 0.5f) / sy - 0.5f - y0
             val iv = floor(v).toInt()
             val fv = v - iv
             for (i in 0 until dw) {
-                val u = (dx0 + i + 0.5f) / sx - 0.5f - x0
-                val iu = floor(u).toInt()
-                val fu = u - iu
+                val iu = cols[i]
+                val fu = colFractions[i]
                 val a = (alpha(iu, iv) * (1 - fu) + alpha(iu + 1, iv) * fu) * (1 - fv) +
                     (alpha(iu, iv + 1) * (1 - fu) + alpha(iu + 1, iv + 1) * fu) * fv
                 val ai = Math.round(a).coerceIn(0, 255)

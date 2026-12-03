@@ -1,6 +1,8 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Paint
+import android.graphics.Typeface
+import android.os.Build
 import android.text.TextPaint
 import kotlin.math.floor
 import kotlin.math.max
@@ -97,13 +99,71 @@ internal object GeckoTextCut {
      */
     fun letterSpacing(paint: Paint, au: Int): Int = floor(paint.letterSpacing.toDouble() * paint.textSize * au + 0.5).toInt()
 
-    /** The "…" in app units: shaped in [paint]'s font at the 26.6 size, with no letter spacing. */
+    /**
+     * The "…" in app units: shaped in [paint]'s font at the 26.6 size, with no letter spacing. Shaped once per font,
+     * size, features and density ([MeasureKey]): every row of a card asks for the same one at every layout.
+     */
     fun markerWidth(paint: Paint, au: Int): Int {
+        val key = MeasureKey.of(paint, au, ELLIPSIS)
+        synchronized(markers) { markers[key] }?.let { return it }
         val p = measuring(paint).apply { letterSpacing = 0f }
         val w = FloatArray(1)
         p.getTextWidths(ELLIPSIS, 0, 1, w)
-        return floor(au * w[0].toDouble() / MEASURE_SCALE + 0.5).toInt()
+        val width = floor(au * w[0].toDouble() / MEASURE_SCALE + 0.5).toInt()
+        synchronized(markers) { markers[key] = width }
+        return width
     }
+
+    /** [markerWidth]'s answers, by what decides them. A dashboard has a handful of fonts and sizes. */
+    private val markers = lru<MeasureKey, Int>(64)
+
+    /**
+     * [advances], kept for the last few hundred texts and paints asked: for a text that comes back again and again in
+     * the same font, as a clock's digits do at every tick (00 to 59, the hours, "AM"). The same answer as [advances],
+     * as an array of its own (the caller may change it).
+     */
+    fun cachedAdvances(text: CharSequence, paint: Paint, au: Int): IntArray {
+        val key = MeasureKey.of(paint, au, text.toString())
+        synchronized(advanceCache) { advanceCache[key] }?.let { return it.copyOf() }
+        val adv = advances(text, paint, au)
+        synchronized(advanceCache) { advanceCache[key] = adv.copyOf() }
+        return adv
+    }
+
+    private val advanceCache = lru<MeasureKey, IntArray>(256)
+
+    private fun <K, V> lru(max: Int): LinkedHashMap<K, V> = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > max
+    }
+
+    /**
+     * Whether [keep] answers [WHOLE] for a text Android measures [width] device px wide ([chars] chars, drawn with
+     * [paint] at [density]) in a [box] px wide box, known without measuring the text as Gecko does: true only where
+     * Gecko's sum can't reach past the box. False says nothing; [keep] then decides.
+     *
+     * Gecko's line is `Σ round(au · gᵢ)` app units ([advances]), each gᵢ a glyph's unhinted advance at the 26.6 size.
+     * [paint] is linear and unhinted ([CSS_TEXT_FLAGS]; else no answer), so Android's own advance aᵢ is the same
+     * outline's at its size, give or take the fixed point it comes in: gᵢ ≤ r · (aᵢ + [SLACK_PX_PER_CHAR]), r the
+     * larger of 1 and the 26.6 size over the size (whichever of the two sizes Android measured at). Each rounding adds
+     * at most half an app unit, and the box, held to its nearest app unit, loses at most half of one. With no letter
+     * spacing (else no answer) nothing else is added. So the line fits when
+     * `au · r · (width + n · slack) + n / 2 + 1 ≤ au · box − 1/2`, an app unit spared for float error. [width] may be
+     * rounded up (a BoringLayout's width is): that only spares more.
+     */
+    fun surelyFits(width: Float, chars: Int, paint: Paint, box: Float, density: Float): Boolean {
+        if (chars <= 0 || paint.letterSpacing != 0f || paint.textSize <= 0f) return false
+        if (paint.flags and Paint.LINEAR_TEXT_FLAG == 0 || paint.hinting != Paint.HINTING_OFF) return false
+        val au = appUnitsPerDevPx(density).toDouble()
+        val r = max(1.0, freetypeSize(paint.textSize).toDouble() / paint.textSize)
+        val most = au * r * (width + chars * SLACK_PX_PER_CHAR) + chars * 0.5 + 1.0
+        return most <= au * box - 0.5
+    }
+
+    /**
+     * What a glyph's advance as Android reports it may fall short of its outline's, px: FreeType's advances come in
+     * 26.6 fixed point (1/64 px) and Android's are truncated to 1/256 px (#1379); twice the coarser, for margin.
+     */
+    private const val SLACK_PX_PER_CHAR = 1.0 / 32
 
     /**
      * How much of [text] GeckoView shows on one line [box] device px wide, drawn with [paint] at [density]: [WHOLE]
@@ -159,7 +219,10 @@ internal object GeckoTextCut {
      * advance across half an app unit now and then (#1379: 222 of 280 strings exact on Android's widths), and an
      * unhinted advance scales with the size, so measuring larger and dividing gives the font's own advance.
      */
-    private fun measuring(paint: Paint): TextPaint = TextPaint(paint).apply {
+    private fun measuring(paint: Paint): TextPaint = scratch.get()!!.apply {
+        // A copy of [paint] in a paint this thread keeps for it: a TextPaint copied for every text and every "…" made
+        // and freed a native paint each time.
+        set(paint)
         textSize = freetypeSize(paint.textSize) * MEASURE_SCALE
         // The ligatures stay as the text draws them: off under any letter spacing ([cssFontFeatures]), with or
         // without the spacing on this copy. With none, the text's own settings as they are.
@@ -167,4 +230,45 @@ internal object GeckoTextCut {
     }
 
     private const val MEASURE_SCALE = 32f
+
+    /** [measuring]'s paint, one a thread (the main thread, in practice). */
+    private val scratch = object : ThreadLocal<TextPaint>() {
+        override fun initialValue() = TextPaint()
+    }
+
+    /**
+     * Everything about a paint that moves its glyphs' advances, with the density's app units and the text: what
+     * [markerWidth] and [cachedAdvances] keep their answers by. Colors, shaders and the like don't count.
+     */
+    private data class MeasureKey(
+        val text: String, val typeface: Typeface?, val textSize: Float, val letterSpacing: Float, val features: String?,
+        val scaleX: Float, val flags: Int, val hinting: Int, val locales: String, val variations: String?,
+        val wordSpacing: Float, val au: Int,
+    ) {
+        companion object {
+            fun of(p: Paint, au: Int, text: String) = MeasureKey(
+                text, p.typeface, p.textSize, p.letterSpacing, p.fontFeatureSettings, p.textScaleX, p.flags, p.hinting,
+                if (Build.VERSION.SDK_INT >= 24) Api24.locales(p) else p.textLocale.toString(),
+                if (Build.VERSION.SDK_INT >= 26) Api26.variations(p) else null,
+                if (Build.VERSION.SDK_INT >= 29) Api29.wordSpacing(p) else 0f,
+                au,
+            )
+        }
+    }
+
+    // Newer calls in objects of their own: Android 6's verifier never meets them in this class.
+    private object Api24 {
+        @android.annotation.TargetApi(24)
+        fun locales(p: Paint): String = p.textLocales.toLanguageTags()
+    }
+
+    private object Api26 {
+        @android.annotation.TargetApi(26)
+        fun variations(p: Paint): String? = p.fontVariationSettings
+    }
+
+    private object Api29 {
+        @android.annotation.TargetApi(29)
+        fun wordSpacing(p: Paint): Float = p.wordSpacing
+    }
 }
