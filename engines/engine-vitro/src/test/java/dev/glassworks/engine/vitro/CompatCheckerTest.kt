@@ -896,13 +896,30 @@ class CompatCheckerTest {
         // Without the resource list (the offline check), every script is assumed there.
         assertEquals(1, CompatChecker.check(view).islands.size)
 
-        // A card_mod-only fallback also needs card-mod.
+        // A card_mod-only fallback whose card_mod card-mod alone can apply (a shadow-root path) also needs card-mod.
         val pathOnly = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}""")
         assertTrue(pathOnly.compat.cardModOnly)
+        assertFalse(pathOnly.compat.cardModPlain)
         assertTrue(pathOnly.compat.inIsland(res(mushroom, cardMod)))
         assertFalse(pathOnly.compat.inIsland(res(mushroom)))
         assertTrue(CompatChecker.check(LovelaceParser.parseView(0, JSONObject("""{"cards": [${pathOnly.raw}]}""")), res(mushroom))
             .notes.any { "can't load card-mod" in it.second })
+        // A plain style doesn't: the island page applies it itself, as on a panel that loads card-mod through
+        // extra_module_url (the census's Mushroom title card restyled inside, x-census-mushroom-title-cardmod).
+        assertTrue(styled.compat.cardModPlain)
+        assertTrue(styled.compat.inIsland(res(mushroom)))
+        val title = card("""{"type": "custom:mushroom-title-card", "title": "Today", "card_mod": {"style": ${style(".header { padding: 0 !important; } .title { font-size: clamp(30px, 6vw, 44px) !important; }")}}}""")
+        assertTrue(title.compat.cardModOnly)
+        assertTrue(title.compat.inIsland(res(mushroom)))
+        val dotOnly = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {".": "ha-card .shape { color: red }"}, "debug": true}}""")
+        assertTrue(dotOnly.compat.inIsland(res(mushroom)))
+        // A template, or a class, needs card-mod to apply it.
+        val templated = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card .shape { color: {{ 'red' }} }")}}}""")
+        assertTrue(templated.compat.cardModOnly)
+        assertFalse(templated.compat.inIsland(res(mushroom)))
+        val classed = card("""{"type": "custom:mushroom-template-card", "card_mod": {"class": "x", "style": ${style("ha-card .shape { color: red }")}}}""")
+        assertTrue(classed.compat.cardModOnly)
+        assertFalse(classed.compat.inIsland(res(mushroom)))
 
         // A custom card with no native renderer goes there regardless, with a note when nothing seems to provide it.
         val acme = card("""{"type": "custom:acme-card"}""")
