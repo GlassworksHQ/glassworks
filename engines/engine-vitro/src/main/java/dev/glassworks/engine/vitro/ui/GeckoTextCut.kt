@@ -144,7 +144,7 @@ internal object GeckoTextCut {
      * Gecko's line is `Σ round(au · gᵢ)` app units ([advances]), each gᵢ a glyph's unhinted advance at the 26.6 size.
      * [paint] is linear and unhinted ([CSS_TEXT_FLAGS]; else no answer), so Android's own advance aᵢ is the same
      * outline's at its size, give or take the fixed point it comes in: gᵢ ≤ r · (aᵢ + [SLACK_PX_PER_CHAR]), r the
-     * larger of 1 and the 26.6 size over the size (whichever of the two sizes Android measured at). Each rounding adds
+     * larger of 1 and the 26.6 size over the smallest size Android may have measured at (exact, or truncated to 1/64). Each rounding adds
      * at most half an app unit, and the box, held to its nearest app unit, loses at most half of one. With no letter
      * spacing (else no answer) nothing else is added. So the line fits when
      * `au · r · (width + n · slack) + n / 2 + 1 ≤ au · box − 1/2`, an app unit spared for float error. [width] may be
@@ -154,7 +154,10 @@ internal object GeckoTextCut {
         if (chars <= 0 || paint.letterSpacing != 0f || paint.textSize <= 0f) return false
         if (paint.flags and Paint.LINEAR_TEXT_FLAG == 0 || paint.hinting != Paint.HINTING_OFF) return false
         val au = appUnitsPerDevPx(density).toDouble()
-        val r = max(1.0, freetypeSize(paint.textSize).toDouble() / paint.textSize)
+        // Android may measure at the exact size, the 26.6 size or the size truncated to 1/64: the smallest of these sets r.
+        val truncated = floor(paint.textSize * 64.0) / 64.0
+        if (truncated <= 0.0) return false
+        val r = max(1.0, freetypeSize(paint.textSize).toDouble() / minOf(paint.textSize.toDouble(), truncated))
         val most = au * r * (width + chars * SLACK_PX_PER_CHAR) + chars * 0.5 + 1.0
         return most <= au * box - 0.5
     }
