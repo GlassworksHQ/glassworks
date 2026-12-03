@@ -7161,6 +7161,8 @@ No device run: this lane was barred from the emulator, so CI's next run on batch
   by a clear margin).
 - `device-known.json` still holds `w498/s-calendar-add_event_style-below: weight` (#1308), which the merged lane's prune
   kept. It needs a run that passes it by a clear margin (`--prune-known`) before it comes off; nothing here adds an entry.
+
+```sh
 (cd tools/vitro-parity && npm ci) && node tools/vitro-parity/debug/engine-repro.mjs   # [--firefox <Playwright's Gecko>]
 python3 -I tools/vitro-parity/report_issues.py <run 46952727794's vitro-parity-N folders> --run-url <its URL>   # dry run
 python3 -m unittest discover -s tools/vitro-parity/test -p 'test_report_issues.py'
@@ -8038,6 +8040,8 @@ timeline bar's "Off" text near a segment's edge, not a y label. Left as it is.
   for a label near a step. The software canvas is the one rule that holds on every chart.
 - Why the accelerated canvas moves a label: not read in Gecko's source.
 - The prune came from one local run of the graph cases; the next CI run of them is the check.
+
+```sh
 python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
 git worktree add --detach /tmp/census-scratch HEAD
 python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch
@@ -8276,6 +8280,8 @@ ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh \
 | A disabled button is half opaque; the spinner's resting arc; the highlight's OKLCH color | `MoreInfoUpdateTest` |
 | A face's metrics read from its tables (TTF, WOFF); a USE_TYPO_METRICS web face rounds as GeckoView; an unknown one is rounded out | `WebFontLineBoxTest` |
 | Pacifico's line centered on its line box (baseline 19 px down, not 23); Inter's left where Android puts it | `WebFontLineBoxTest` (native graphics) |
+
+```sh
 export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
 emulator -avd <avd> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
 ls engines/engine-vitro/src/test/parity/corpus | sed 's/\.json$//' | grep -E '^(s-|t-)?(history-graph|statistics-graph)' > graphs.txt
@@ -8295,3 +8301,115 @@ python3 tools/vitro-parity/sweep.py unchanged
 GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
     --tests '*VitroParityHarnessTest*' --tests '*ParityHarnessSelfTest*' "-PvitroParityCases=$CASES"
 ```
+
+## Batch 8's three census islands: viewport units, a card_mod rule, and what the harness gave islands (2026-12-02)
+
+### Question
+
+Batch 8's census cases left three island shapes failing on the host harness (`vitro-parity-generated`'s task with
+`GW_VITRO_ISLAND_E2E=1`): `x-census-mushroom-title-cardmod` 32 px off, `x-census-mushroom-title-cardmod-subtitle`
+20.8 px off with its title 20 px too small, and `x-census-bubble-separator-large-sub-buttons` without the "21.4 °C"
+its temperature sub-button shows in HA. The subtitle card sizes its title by card_mod with `clamp(30px, 6vw, 44px)`,
+and a `vw` in an island's page is a share of the island's width, not of the screen's.
+
+### How we got here
+
+The `vw` case looked like the whole story for the subtitle card, so the first change was in the island page:
+`ISLAND_VIEWPORT_JS` already rewrites every width and height media query to answer for the dashboard's window (the
+Bubble media player at w150), and a viewport length is the same problem one level down. In a 498 px island, `6vw` is
+29.9 px, so the clamp gives 30; on the S1's 960 px window HA's page gives 57.6, clamped to 44 (the reference's 44 px
+title). HA defines no `--vw`-like variable a card could use instead (its `:root` table, `theme/ha-root-vars.json`,
+has none), so the page has to resolve the unit itself. It now rewrites every `vw`, `vh`, `vi`, `vb`, `vmin` and
+`vmax` (and the `s`, `l` and `d` forms) in a style rule's declarations to CSS px of the window, on the same passes as
+the media lists (a sheet as it's made, a rule as it goes in, a `<style>` as it lands in any shadow root), from the
+rule's text as the page gave it, so a rotation rewrites it again. Quoted text, `url()` and names that only end in a
+unit (`--x6vw`) are left alone, a rule with none is read once and never again, and a media query's own `vw` length
+is read the same way. Headless Chromium with the script in a 498 px page and a 960 px window: the title's computed
+size is 44 px and `1vw` padding 9.6 px; after `__vitroViewportResize(400, 300)` they're 30 and 4 (**verified**,
+2026-12-02). Gecko has the same CSSOM and lookbehind regexes, but this Mac's Playwright Firefox build doesn't match
+its playwright-core, so it wasn't run there (**untested** on Gecko). Inline styles (an element's `style` attribute)
+aren't rewritten.
+
+The baseline report then showed the title cards weren't islands at all. Vitro's text sizes were Mushroom's own
+defaults (24 px title, 16 px subtitle) at Mushroom's `--title-padding` (24 12 8 px): the card_mod hadn't applied.
+`island-probe.mjs` on the same card with every pinned script loaded drew it at 32 px with `padding: 0`, exactly as HA
+does, so the island page was fine. The harness was drawing `MushroomTitleCardView`, Vitro's native port.
+`CardVerdict.inIsland` keeps a ported card native when its only fallback reason is its card_mod and `card-mod.js`
+isn't a Lovelace resource, and `ParityIslands.resources` leaves card-mod out, as a panel that loads it through
+`frontend: extra_module_url` does. `ParityRoute` checks routes with `IslandScripts.ANY` (card-mod assumed), so the
+case said `island` while the render was native. The rule predates `cardModFallback` (#1042), which since 2026-11-29
+has the island page apply a card's plain card_mod style itself when no card-mod loads in it. With that, the rule's
+condition is too strict: a card whose card_mod is one plain style (a string, or `{".": …}`, no template, no
+shadow-root path, no `class`) goes to its island without card-mod (`CardVerdict.cardModPlain`). A path-keyed style, a
+`class` or a template still needs card-mod. That's a change on panels too, the ones that load card-mod through
+`extra_module_url`. There, such a card used to draw natively without its card_mod style.
+
+With the title cards in islands, the subtitle case failed differently: the island's Mushroom asked for its subtitle
+through its own `render_template` subscription, and the harness only answered history and statistics calls HA's page
+had recorded. The reference already held HA's rendering of that exact template, so the harness now answers an island
+card's `render_template` from the reference's `templates` (asked for in a collect run like Vitro's own), unless the
+template reads one of the card's variables (`config`, `user`, `entity`), which HA's bare rendering wouldn't have.
+
+The Bubble separator's island printed "21.42 °C" (`island-probe.mjs`). Bubble formats a sub-button's state with
+`hass.formatEntityState`, which in the island page reads the registry's `display_precision`, and the island had no
+registry: on a panel `VitroEngine` feeds islands `hass.entities`, `devices`, `areas` and `floors`
+(`watchIslandRegistries`), but the harness's `VitroCardContext` had no `watchRegistries`. It now gets them built from
+the reference's `display` block with `HassRegistries.build`, as `HaDashboardClient` builds them from HA. With a
+registry the card drew "21.4 °C" and then failed on something else: the new `hass` makes Bubble's render gate compare
+every key of it, including `hass.services`, so the page opened HA's two `hass.services` listeners
+(`subscribe_events` for `service_registered` and `service_removed`). The harness had counted those as graph calls
+HA's page never made, which batch 8 had also hit on seven button-card islands. HA's frontend holds the same two
+listeners on every page, and the capture doesn't record them as a card's call, so the harness now holds them with no
+event (`ParityWs.isServiceListener`).
+
+### Result
+
+Host harness, `GW_VITRO_ISLAND_E2E=1 -PvitroParityCases='x-census-*,x-*island*'` (153 cases on the S1), before
+(batch 8's head 152e83266) and after (**verified**, 2026-12-02):
+
+| | Before | After |
+|---|---|---|
+| Match | 114 | 123 |
+| Known drift | 1 | 1 |
+| Regression | 14 | 12 |
+| Error | 24 | 17 |
+
+| Case | Before | After |
+|---|---|---|
+| `x-census-mushroom-title-cardmod` | bounds 32 px | match, 0 px |
+| `x-census-mushroom-title-cardmod-subtitle` | bounds 20.8 px, font 20 px | match, 0.1 px |
+| `x-census-bubble-separator-large-sub-buttons` | "21.4 °C" missing | match |
+| `x-census-horizontal-stack-cardmod-mushroom-nav`, `x-census-vertical-stack-markdown-mushroom-cardmod` | match, 1.7 px | match, 0 px |
+| Six button-card islands (`js-card-styles`, `js-custom-field-html`, `js-state-cardmod`, the three `picture-background`) | error (service listeners) | match |
+| `x-census-button-card-js-icon-styles-tooltip` | error (service listeners) | regression, bounds 22.1 px: a real difference the error hid, not traced here |
+
+No `x-*island*` case changed. The 17 errors left are the 17 history-reading islands (10 apexcharts-card,
+7 mini-graph-card) that ask the fixture server for REST history it doesn't serve, as before. The other 11
+regressions are batch 8's button-card ones, unchanged: ten native cases and the navigation island at 190.7 px.
+
+The registries and the card_mod rule reach every case drawn with islands, so the other 153 (`"islands": true` outside
+`x-census-*` and `x-*island*`: the Bubble Card, Mushroom and chip sweeps, `island-cardmod-translucent-gradient`) ran
+too, before and after: 153 match both times, none with another bound, font size or text (**verified**, 2026-12-02).
+The device run is unchanged by the harness's part: there card-mod is a Lovelace resource on the fake, and Vitro gets
+HA's registries from its own client. The island page's viewport lengths and the card_mod rule do reach it, and it
+hasn't run (**untested** on the emulator).
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+    --tests '*VitroParityHarnessTest*' '-PvitroParityCases=x-census-*,x-*island*'
+# One island page as Vitro serves it, and what its card draws (a case file with the card, its resources and fixture):
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*IslandPageDumpTest*' -PvitroIslandCase=<case.json>
+node tools/vitro-parity/island-probe.mjs <case.json> --frame s1 \
+    --eval 'c => getComputedStyle(c.shadowRoot.querySelector("ha-card")).padding'
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| `clamp(30px, 6vw, 44px)` at 1440 px is 86.4 px; every viewport unit, calc, custom properties, shorthands; quotes, `url()` and names untouched; nested and shadow-root rules; a rule with none read once; a resize rewrites from the page's text; `(max-width: 50vw)` answers for the window | `IslandViewportTest` (node) |
+| A plain card_mod style islands a ported card without card-mod; a path, a `class` or a template doesn't | `CompatCheckerTest.aCardGoesToTheIslandOnlyWhenTheIslandCanDrawIt` |
+| The reference's display block as the island's registries; HA's `hass.services` listeners held, nothing else; an island's `render_template` answered unless it reads the card's variables | `ParityIslandInputsTest` |
