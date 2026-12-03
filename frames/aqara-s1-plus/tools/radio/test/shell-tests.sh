@@ -2412,7 +2412,7 @@ check "checked once: a later start writes nothing" test ! -e /data/glassworks-pu
 # ---------------------------------------------------------------- boot writer, keys mode (#1430, step 4)
 # A loader panel's frame bundle carries bootwriter/ with the hybrid verifier and the keyring; the frame agent starts the
 # writer in keys mode. It checks the loaded bundle's SLH-DSA signature (kept by the app) with the new verifier, adds the
-# three files to the image's ramdisk, puts the signature into the loaded bundle, writes, and restarts once. /pqfix holds
+# four files to the image's ramdisk, puts the signature into the loaded bundle, writes, and restarts once. /pqfix holds
 # frame bundles hybrid-signed with throwaway keys (run.sh makes them with OpenSSL 3.5) and their keyring.
 echo "--- glassworks_bootwriter.sh: keys mode"
 PQV=$TB/s1kiosk_verify   # build-verify.sh's build: the hybrid one
@@ -2449,7 +2449,8 @@ for l in b.split("\n"):
         print(hashlib.sha256(bytes.fromhex(l.split(" ")[3])).hexdigest())' "$1" "$2"; }
 others() { python3 -c 'import sys
 b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
-skip = ("overlay.d/sbin/glassworks_verify", "overlay.d/sbin/glassworks_loader.sh", "overlay.d/sbin/glassworks_bundle.keys")
+skip = ("overlay.d/sbin/glassworks_verify", "overlay.d/sbin/glassworks_loader.sh", "overlay.d/sbin/glassworks_frame.sh",
+        "overlay.d/sbin/glassworks_bundle.keys")
 print("\n".join(l for l in b.split("\n") if not (l.startswith("entry ") and l.split(" ")[1] in skip)))' "$1"; }
 reason() { cut -d' ' -f3- /data/glassworks-pub/boot-writer 2>/dev/null; }
 
@@ -2460,6 +2461,10 @@ check "...the hybrid verifier in, as patch-boot-magisk.sh adds it (0700)" \
 check "...the loader the bundle carries (0700)" \
   test "$(entmode "$BDEV" overlay.d/sbin/glassworks_loader.sh)/$(entsha "$BDEV" overlay.d/sbin/glassworks_loader.sh)" = "0700/$(sha256sum < "$R/frame-agent/glassworks_loader.sh" | cut -d' ' -f1)"
 check "...the keyring (0644)" test "$(ent "$BDEV" overlay.d/sbin/glassworks_bundle.keys)" = "0644 $(cat /pqfix/keys)"
+# The dev S1 run (2026-12-03): an image from before the shared loader has no glassworks_frame.sh, and the shared loader
+# exits without it ("missing frame config"), so no frame service started. The fixture's loader image has none either.
+check "...the frame config the shared loader reads (0644), which an image from before it lacks" \
+  test "$(ent "$T/boot-before.img" overlay.d/sbin/glassworks_frame.sh)/$(ent "$BDEV" overlay.d/sbin/glassworks_frame.sh)" = "/0644 $(cat "$R/frames/aqara-s1-plus/tools/root/glassworks_frame.sh")"
 check "...and every other entry, the kernel and the header exactly as they were" test "$(others "$BDEV")" = "$(others "$T/boot-before.img")"
 check "...the loaded bundle's SLH-DSA signature carried into it, root 0600" \
   test "$(cmp -s "$CURB/manifest.pqsig" /pqfix/hybrid/frame-bundle/manifest.pqsig && echo same)/$(stat -c %a:%u "$CURB/manifest.pqsig")" = same/600:0
@@ -2526,9 +2531,9 @@ bu_reset; rm -f "$BU/files/glassworks_bundle.keys"; burun; cp /pqfix/keys "$BU/f
 check "a bundle without the keyring: an error, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = error/ -a -n "$(same_boot && echo y)"
 
 bu_reset; touch /t/repack-extra; burun
-check "a repack whose ramdisk holds more than the three files: refused, nothing written, none carried" \
+check "a repack whose ramdisk holds more than the four files: refused, nothing written, none carried" \
   test "$(bwpub)/$(ls /t/reboots "$CURB/manifest.pqsig" 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
-check "...saying so" has "$(reason)" "isn't the old one plus the three files"
+check "...saying so" has "$(reason)" "isn't the old one plus the four files"
 bu_reset; echo 1 > /t/dd-read-flip; burun
 check "two exports that differ: refused, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
 bu_reset; rm -f "$APP/files/boot-writer/magisk.apk"; burun

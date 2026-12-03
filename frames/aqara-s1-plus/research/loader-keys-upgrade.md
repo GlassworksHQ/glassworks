@@ -1,6 +1,6 @@
 ---
 topic: boot
-evidence: untested
+evidence: verified
 ---
 
 # S1 loader keys upgrade: moving a loader panel's boot image to hybrid signatures over the air
@@ -18,8 +18,9 @@ arm64 on the host, armeabi-v7a on the panel), `frame-agent/verify/build.sh --pq`
 ## Question
 
 #1430 step 4: every S1 that runs the frame loader trusts one Ed25519 key, baked into its boot image. For the
-post-quantum signature to protect a panel, its boot image needs three new files: the hybrid verifier, the keyring
-(`frame-agent/glassworks_bundle.keys`) and a loader that calls `glassworks_verify --hybrid`. Can a signed frame bundle
+post-quantum signature to protect a panel, its boot image needs new files: the hybrid verifier, the keyring
+(`frame-agent/glassworks_bundle.keys`) and a loader that calls `glassworks_verify --hybrid`, plus the frame config that
+loader reads (see 3 below). Can a signed frame bundle
 put them there over the air, as the boot writer put the loader into 0.4.3 images (`docs/research/s1-boot-writer.md`),
 without disturbing anything else in the image? And what does the panel need so that the bundle it already runs keeps
 loading after the switch?
@@ -58,6 +59,15 @@ So the question was what changes between "0.4.3 image to loader image" and "load
    writer in keys mode in the background, with its own state dir (`/data/s1kiosk/radio/boot-upgrade`), so the 0.4.3
    route's backup and state stay apart. The boot copy of the agent and a developer override never start it.
 
+3. **The frame config (found on the panel).** The shared loader (`frame-agent/glassworks_loader.sh`) reads the
+   frame's settings from `glassworks_frame.sh` next to it in the boot image and exits if it is missing. Images made
+   before the shared loader, which means every S1 in the field, carry those settings inside their old loader instead
+   and have no `glassworks_frame.sh`. The first panel run swapped three files, and the new loader then logged
+   `missing frame config /sbin/glassworks_frame.sh` on every start, so no frame service ran (3 under What we tried).
+   The off-device tests had missed it because their loader runs from a dir that already held the config. The upgrade
+   now adds four files, the S1's `glassworks_frame.sh` among them (0644, as a fresh patch adds it), and a test checks
+   that the fixture image, which lacks it like a real one, gets it.
+
 ## What we tried
 
 1. **The swap against a fresh patch** (2026-12-03, untested: the run hung pulling `arm64v8/ubuntu:22.04` when the
@@ -88,7 +98,25 @@ So the question was what changes between "0.4.3 image to loader image" and "load
    files, exports that differ), a staged update it waits for, the readback mismatch and the forced one, a cut after
    the write, the agent's trigger and its check after the restart. Not yet run (the Docker engine hung on
    2026-12-03); CI's `root` job is their first run. The app's half (`FrameInstallerTest`, keeping the signature and
-   dropping a stale one) passed, 27 of 27.
+   dropping a stale one) passed, 27 of 27. CI's `root` job then ran them (2026-12-03): after four fixes to the test
+   harness (none in the writer), the S1 suite passed 718 of 718.
+
+3. **The dev S1, run 1** (2026-12-03, verified; Aqara S1 Plus, app 0.9.4, frame 1.0.0 loaded, a dev image with adb
+   root, radio mode `thread_router`). The writer ran by hand as root with the environment the frame agent passes it
+   (`GWB_MODE=keys`, `GWB_FILES` with the writer, the loader and the published hybrid verifier, `GWB_BOOTFILES=/sbin`,
+   `GWB_CURRENT=/data/glassworks/bundle/current`). Production keys sign only in CI, so the keyring was a test one:
+   the production Ed25519 public key (which signed the loaded 1.0.0 bundle) with a throwaway SLH-DSA key that signed
+   the loaded manifest, its signature put where the app keeps it. The official Magisk v31.1 APK went where the app
+   downloads it.
+   - `boot` was backed up first: two reads and the copy on the Mac all hashed `d88098ec…5742`.
+   - Forced mismatch (switch made by root): written, read back "wrong", the backup written back and read back
+     `d88098ec…`, state `restored`, no restart, the switch used up. 21 s.
+   - The real write: `restarting`, the new image `8d126ce9…` read back, one restart, booted in about 35 s. In `/sbin`:
+     the hybrid verifier (`3f94b6aa…`, 0700), the loader (0700) and the keyring (0644). Dev su still worked, radio mode
+     kept. But dmesg showed `glassworks_loader: missing frame config /sbin/glassworks_frame.sh` and no frame service
+     ran: `sys.glassworks.bundle.state` and `ro.glassworks.frame.version` were empty (3 under How we got here).
+   - The undo: the backup written back with `dd conv=fsync`, read back `d88098ec…`, the carried signature removed, a
+     restart. The panel came back as before: frame 1.0.0 `ok`, agent v5, `thread_router`, dev su.
 
 ## Result
 
@@ -97,7 +125,7 @@ So the question was what changes between "0.4.3 image to loader image" and "load
 | Trigger | The frame agent of a loaded bundle that carries `bootwriter/`, while the boot image has no keyring. Never the boot copy or a developer override | shell tests |
 | Signature | Takes `files/frame/manifest.pqsig` with `verify --copy` and checks it with the new verifier and keyring against the loaded manifest, before Magisk or boot. Refuses a missing, symlinked, foreign or mismatched one | shell tests, `FrameInstallerTest` |
 | Image | Magisk-patched, with the loader, its verifier and `glassworks.rc`, and no keyring. One that has it already is left alone | shell tests |
-| Patch | `magiskboot cpio add` of the three files (0700, 0700, 0644, as `patch-boot-magisk.sh`), repacked. Refused unless the ramdisk read back is the old one plus exactly those three, and kernel, dtb and header are the panel's | shell tests; the byte-for-byte comparison above (not yet run) |
+| Patch | `magiskboot cpio add` of the four files (verifier and loader 0700, frame config and keyring 0644, as `patch-boot-magisk.sh`), repacked. Refused unless the ramdisk read back is the old one plus exactly those four, and kernel, dtb and header are the panel's | shell tests; the three-file swap verified on the dev S1; the byte-for-byte comparison above (not yet run) |
 | Carry | `manifest.pqsig` into the loaded bundle (root 0600) just before the write. Today's loader ignores it, so a restored backup still loads the bundle | shell tests |
 | Write | The writer's own: backup, readback, restore on a mismatch, forced-mismatch switch, one restart | shell tests |
 | After | The agent checks the loader ran, the services are up, boot holds the image written, the radio mode kept, and the keyring is in the boot image. Its record goes to Manage's *Frame loader* row | shell tests |
@@ -123,7 +151,8 @@ directly (the keyring line follows the `.pub` line, as in `patch-boot-magisk.sh`
 
 ## Open questions
 
-- The panel run (above). Until it passes, nothing here is verified on hardware.
+- The panel run with the four-file upgrade (run 2): the loader must start, load the carried bundle (`ok 1.0.0`) and
+  run the agent. Run 1 verified everything up to that point on hardware.
 - The byte-for-byte comparison (attempt 1) and a local run of the shell cases, once Docker works on the Mac.
 - A panel that installed the first dual-signed release with an app from before this change has no kept signature:
   the writer refuses, and the next frame update (installed by the new app) brings the upgrade again.
