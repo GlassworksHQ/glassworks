@@ -102,7 +102,7 @@ async function Post({ params }: { params: PageProps<"/blog/[slug]">["params"] })
   );
 }
 
-const VITRO_GAME_ANCHOR = /<h2\b[^>]*id="no-more-choosing-between-fast-and-yours[^"]*"/;
+const VITRO_GAME_ANCHOR = /<h2\b[^>]*id="your-dashboard-minus-the-browser[^"]*"/;
 
 function PostBody({ slug, html }: { slug: string; html: string }) {
   if (slug !== "vitro") {
