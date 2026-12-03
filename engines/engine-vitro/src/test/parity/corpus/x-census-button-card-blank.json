@@ -1,12 +1,25 @@
 {
- "title": "Census shape: a blank button-card, a spacer (13 cards in 3 dashboards of the community sample)",
+ "title": "Census shape: a blank button-card, a spacer, beside a button-card in a horizontal stack (13 cards in 3 dashboards of the community sample)",
  "generated": "tools/vitro-parity/combos.py",
  "frames": [
   "s1"
  ],
  "card": {
-  "type": "custom:button-card",
-  "color_type": "blank-card"
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "color_type": "blank-card"
+   },
+   {
+    "type": "custom:button-card",
+    "icon": "mdi:television",
+    "name": "TV",
+    "tap_action": {
+     "action": "none"
+    }
+   }
+  ]
  },
  "fixture": {
   "states": {}

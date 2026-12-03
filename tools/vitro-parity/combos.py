@@ -760,7 +760,10 @@ def census_button_cards():
          tpl("census_name_state_row")),
         ("button-card-template-header", 21, 1, "a button-card from a template that makes a bold header bar of a name",
          _bc(template="census_header_bar", name="Garden"), {"states": {}}, False, tpl("census_header_bar")),
-        ("button-card-blank", 13, 3, "a blank button-card, a spacer", _bc(color_type="blank-card"), {"states": {}}, False, None),
+        # A lone blank card is 0x0 on HA's page (no card to compare), so the spacer sits where it spaces: in a stack.
+        ("button-card-blank", 13, 3, "a blank button-card, a spacer, beside a button-card in a horizontal stack",
+         {"type": "horizontal-stack", "cards": [_bc(color_type="blank-card"), _bc(icon="mdi:television", name="TV", tap_action={"action": "none"})]},
+         {"states": {}}, False, None),
         ("horizontal-stack-button-card-template-name-state", 11, 1, "a horizontal stack of two template button-cards that show a sensor's name and state",
          {"type": "horizontal-stack", "cards": [_bc(template="census_name_state_row", entity=TEMP, name="Attic"),
                                                 _bc(template="census_name_state_row", entity=POWER, name="Load")]},
