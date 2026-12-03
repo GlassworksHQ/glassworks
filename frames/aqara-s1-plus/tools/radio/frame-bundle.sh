@@ -10,6 +10,8 @@
 #   sisdk dir  the Silicon Labs Zigbee runtime (build-sisdk-runtime.sh), never zigbeed itself
 #   pubkey     check the signature with it afterwards (the release: frames/aqara-s1-plus/tools/root/glassworks_bundle.pub)
 #   SOURCE_DATE_EPOCH  (environment) the time written as the manifest's "created"; else "unknown"
+#   PQ_KEY, KEYRING    (environment, #1430) also sign with this SLH-DSA-SHA2-128s key (manifest.pqsig, needs
+#                      OpenSSL 3.5+), and check both signatures against this keyring (make-bundle.py --keyring)
 #
 # Writes <out dir>/frame-bundle/ (the signed dir) and <out dir>/frame-bundle-aqara-s1-plus-<version>.zip
 # (what the release publishes and the app downloads: the same files, deterministic for the same inputs; build.sh
@@ -38,6 +40,7 @@ W=$(mktemp -d "$OUT/.frame-bundle.XXXXXX"); trap 'rm -rf "$W"' EXIT
 # inputs give the same zip, byte for byte. Without it, "unknown".
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
 python3 "$FRAME_AGENT/make-bundle.py" --frame aqara-s1-plus --frame-version "$V" --key "$KEY" --out "$W" ${PUB:+--pubkey "$PUB"} --created "$CREATED" \
+  ${PQ_KEY:+--pq-key "$PQ_KEY"} ${KEYRING:+--keyring "$KEYRING"} \
   --file "services/frame.sh=$ROOT/glassworks_frame.sh:0644" \
   --file "services/agent_lib.sh=$FRAME_AGENT/glassworks_agent_lib.sh:0644" \
   --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
@@ -60,8 +63,9 @@ for l in open(os.path.join(src, "manifest")).read().splitlines():
     if l.startswith("file "):
         _, _, size, digest, path = l.split(" ")
         signed[path] = (int(size), digest)
-if set(names) != set(signed) | {"manifest", "manifest.sig"}:
-    sys.exit(f"frame-bundle: the files on disk are not the signed list: {sorted(set(names) ^ (set(signed) | {'manifest', 'manifest.sig'}))}")
+want = set(signed) | {"manifest", "manifest.sig"} | ({"manifest.pqsig"} & set(names))
+if set(names) != want:
+    sys.exit(f"frame-bundle: the files on disk are not the signed list: {sorted(set(names) ^ want)}")
 with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for n in names:
         info = zipfile.ZipInfo(n, date_time=(1980, 1, 1, 0, 0, 0))

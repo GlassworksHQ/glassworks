@@ -356,6 +356,16 @@ The Ed25519 checker for radio bundles. Release `installer-files-3`, sha256 `6aa0
   https://musl.libc.org
 - Reproducible build: [`frames/aqara-s1-plus/tools/root/build-verify.sh`](frames/aqara-s1-plus/tools/root/build-verify.sh).
 
+### `glassworks_verify` hybrid build
+
+The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds. No release ships it yet.
+
+- Everything listed for `s1kiosk_verify` above.
+- **slhdsa-c** (FIPS 205 SLH-DSA): Apache-2.0 OR ISC OR MIT, used under MIT. Copyright (c) The
+  slhdsa-c project authors. https://github.com/pq-code-package/slhdsa-c, commit
+  `dbfe42e6b0268ba31d568166550ee5bffa3be67d` (archive sha256
+  `94c4c971c3669ff931e14421c9841d1b6f753e77d492741ba94b1f59085d2115`).
+
 ### Magisk v31.1
 
 - Licence: GPL-3.0-only. Copyright John Wu (topjohnwu) and contributors.

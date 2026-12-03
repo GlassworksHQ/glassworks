@@ -577,6 +577,17 @@ check "...and every slot script of the release" test -s /data/glassworks/bundle/
   -a -s /data/glassworks/bundle/current/services/firstboot.sh -a -s /data/glassworks/bundle/current/services/update.sh \
   -a -s /data/glassworks/bundle/current/services/frame.sh -a -s /data/glassworks/bundle/current/services/agent_lib.sh
 
+# #1430: a hybrid-signed bundle carries manifest.pqsig too. This loader checks Ed25519 only and must still take it.
+reset_frame
+L boot
+mkframe "$T/fpq" 1.0.1 "$T/key.pem" --file "services/agent.sh=$T/svc-agent.sh:0700"
+head -c 7856 /dev/urandom | xxd -p -c 7856 > "$T/fpq/frame-bundle/manifest.pqsig"
+stage_frame "$T/fpq/frame-bundle"; s=$(install_frame)
+check "a bundle with manifest.pqsig stages on an Ed25519-only loader" has "$s" "ok: frame bundle 1.0.1 staged"
+check "...which never copies manifest.pqsig" test -d /data/glassworks/bundle/next -a ! -e /data/glassworks/bundle/next/manifest.pqsig
+L boot
+check "...and loads at boot" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
+
 reset_frame
 
 # ----------------------------------------------------------------------- frame agent v5 (frame loader)

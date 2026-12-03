@@ -25,8 +25,22 @@
  * the way) doesn't exist, 4 refused (stderr says why), 2 usage or I/O error. <dest> is removed on any
  * failure.
  *
- * Crypto: Monocypher (crypto_ed25519_check, constant-time where it matters, CC0/BSD-2-Clause),
- * fetched and hash-checked by tools/root/build-verify.sh. Nothing else is linked except libc (static).
+ * --hybrid (builds with -DGLASSWORKS_PQ only, frame-agent/verify/build.sh --pq):
+ *
+ *   glassworks_verify --hybrid <keyring-file> <message-file> <ed25519-sig-file> <slh-dsa-sig-file>
+ *
+ *   keyring-file      1 to 4 lines "<ed25519 key, 64 hex> <SLH-DSA-SHA2-128s key, 64 hex>": the release
+ *                     key pair and the offline backup pair(s)
+ *   slh-dsa-sig-file  15712 hex digits (7856 bytes, FIPS 205 pure SLH-DSA-SHA2-128s, empty context),
+ *                     optional trailing newline
+ *
+ * Valid only when one line's two keys check both signatures; same exit codes. Either signature alone,
+ * or the two from different lines, is refused, so a bundle signed only with Ed25519 can't pass.
+ *
+ * Crypto: Monocypher (crypto_ed25519_check, constant-time where it matters, CC0/BSD-2-Clause) and, in
+ * the --pq build, slhdsa-c (slh_verify, Apache-2.0 OR ISC OR MIT), both fetched and hash-checked by
+ * frame-agent/verify/build.sh. Nothing else is linked except libc (static). Without -DGLASSWORKS_PQ the
+ * binary is byte for byte the Ed25519-only one Kiln pins (kiln/assets.lock.json, "verify").
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -38,6 +52,9 @@
 #include <unistd.h>
 
 #include "monocypher-ed25519.h"
+#ifdef GLASSWORKS_PQ
+#include "slh_dsa.h"
+#endif
 
 #define MAX_MESSAGE (1024 * 1024)
 #define MAX_HEX_FILE 256
@@ -89,6 +106,65 @@ static int read_hex(const char *path, uint8_t *out, size_t len) {
     }
     return 0;
 }
+
+#ifdef GLASSWORKS_PQ
+/* --hybrid ------------------------------------------------------------------------------------ */
+#define PQ_SIG 7856
+#define MAX_PAIRS 4
+#define MAX_KEYRING (MAX_PAIRS * 130)
+#define MAX_PQ_FILE (2 * PQ_SIG + 2)
+
+static int unhex(const uint8_t *in, uint8_t *out, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        int h = hexval(in[2 * i]), l = hexval(in[2 * i + 1]);
+        if (h < 0 || l < 0) return -1;
+        out[i] = (uint8_t)(h << 4 | l);
+    }
+    return 0;
+}
+
+/* 1..MAX_PAIRS lines of "<64 hex> <64 hex>", every line ending in "\n" but the last, which may. */
+static int read_keyring(const char *path, uint8_t ed[][32], uint8_t pq[][32]) {
+    uint8_t buf[MAX_KEYRING + 1];
+    long n = read_file(path, buf, MAX_KEYRING);
+    if (n < 0) return -1;
+    if (n > 0 && buf[n - 1] == '\n') n--;
+    int pairs = 0;
+    for (long at = 0; at <= n; at += 130) {
+        if (pairs == MAX_PAIRS || n - at < 129 || buf[at + 64] != ' ') return -1;
+        if (n - at > 129 && buf[at + 129] != '\n') return -1;
+        if (unhex(buf + at, ed[pairs], 32) || unhex(buf + at + 65, pq[pairs], 32)) return -1;
+        pairs++;
+    }
+    return pairs;
+}
+
+static int hybrid(const char *keyring, const char *msg_path, const char *sig_path, const char *pq_path) {
+    uint8_t ed[MAX_PAIRS][32], pq[MAX_PAIRS][32], sig[64];
+    int pairs = read_keyring(keyring, ed, pq);
+    if (pairs < 1) return fail(2, "bad keyring file", keyring);
+    if (read_hex(sig_path, sig, sizeof sig) != 0) return fail(2, "bad signature file", sig_path);
+    uint8_t *pq_hex = malloc(MAX_PQ_FILE + 1), *pq_sig = malloc(PQ_SIG), *msg = malloc(MAX_MESSAGE + 1);
+    int r = 2;
+    long n = -1, m = -1;
+    if (!pq_hex || !pq_sig || !msg) { r = fail(2, "out of memory", NULL); goto out; }
+    n = read_file(pq_path, pq_hex, MAX_PQ_FILE);
+    if (n > 0 && pq_hex[n - 1] == '\n') n--;
+    if (n > 0 && pq_hex[n - 1] == '\r') n--;
+    if (n != 2 * PQ_SIG || unhex(pq_hex, pq_sig, PQ_SIG)) { r = fail(2, "bad SLH-DSA signature file", pq_path); goto out; }
+    m = read_file(msg_path, msg, MAX_MESSAGE);
+    if (m < 0) { r = fail(2, "bad message file (missing, not a regular file, or over 1 MiB)", msg_path); goto out; }
+    r = 1;
+    for (int i = 0; i < pairs && r; i++) {
+        if (crypto_ed25519_check(sig, ed[i], msg, (size_t)m) == 0 &&
+            slh_verify(msg, (size_t)m, pq_sig, PQ_SIG, NULL, 0, pq[i], &slh_dsa_sha2_128s) == 1) r = 0;
+    }
+    if (r) fail(1, "signatures do not match one key pair", msg_path);
+out:
+    free(pq_hex); free(pq_sig); free(msg);
+    return r;
+}
+#endif
 
 /* --copy/--move ------------------------------------------------------------------------------ */
 static int refuse(const char *why, const char *what) { return fail(4, why, what); }
@@ -164,6 +240,9 @@ static int take(int move, const char *base, const char *rel, const char *uid_s, 
 }
 
 int main(int argc, char **argv) {
+#ifdef GLASSWORKS_PQ
+    if (argc == 6 && !strcmp(argv[1], "--hybrid")) return hybrid(argv[2], argv[3], argv[4], argv[5]);
+#endif
     if (argc == 7 && (!strcmp(argv[1], "--copy") || !strcmp(argv[1], "--move")))
         return take(!strcmp(argv[1], "--move"), argv[2], argv[3], argv[4], argv[5], argv[6]);
     if (argc != 4) {

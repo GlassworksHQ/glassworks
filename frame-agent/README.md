@@ -53,8 +53,8 @@ This folder holds the shared POSIX and Android `mksh` implementation of those se
 | [`glassworks_agent_lib.sh`](glassworks_agent_lib.sh) | Shared shell library sourced by each frame's `glassworks_agent.sh`. Provides contract property helpers, verified app file hand-off (`take_app_file`), time zone enforcement, captive portal `iptables` rules (with automatic IPv6 NAT detection), Magisk RRO module management, Bluetooth MAC publishing, and USB ADB computer management. |
 | [`glassworks_update.sh`](glassworks_update.sh) | Silent APK updater (`app-updates`). Validates package ownership, copies the staged APK into a root-only directory, installs it via `pm install -r -S`, verifies that only the frame's configured package bumped its `versionCode`, and survives mid-install framework restarts. |
 | [`glassworks_firstboot.sh`](glassworks_firstboot.sh) | First-boot provisioning (`glassworks_firstboot` slot). Authorizes the installer's baked ADB public key, enables USB ADB and Wi-Fi on a fresh panel, and optionally invokes a frame hook before enabling ADB. |
-| [`make-bundle.py`](make-bundle.py) | Signed frame-bundle packer and Ed25519 signer (OpenSSL 3). Writes `manifest` and `manifest.sig` in the format `glassworks_loader.sh` verifies. |
-| [`verify/`](verify/build.sh) | Static musl C verifier (`glassworks_verify.c`, Monocypher 4.0.3 Ed25519 + TOCTOU-safe `openat(O_NOFOLLOW)` `--copy`/`--move`) and reproducible multi-arch Docker builder (`armhf` and `aarch64`). |
+| [`make-bundle.py`](make-bundle.py) | Signed frame-bundle packer and Ed25519 signer (OpenSSL 3). Writes `manifest` and `manifest.sig` in the format `glassworks_loader.sh` verifies. With `--pq-key`, it also writes `manifest.pqsig` (see [Hybrid signatures](#hybrid-signatures)). |
+| [`verify/`](verify/build.sh) | Static musl C verifier (`glassworks_verify.c`, Monocypher 4.0.3 Ed25519 + TOCTOU-safe `openat(O_NOFOLLOW)` `--copy`/`--move`) and reproducible multi-arch Docker builder (`armhf` and `aarch64`). `--pq` builds the hybrid verifier, which adds slhdsa-c and `--hybrid`. |
 | [`test/`](test/run.sh) | Shared off-device POSIX/mksh test suite covering the loader, updater, first-boot provisioning, `GW_DEV` override precedence, time zone, captive portal IPv6 NAT detection, RRO overlays, and `take_app_file`. Bluetooth MAC publishing (`bt_publish`) and USB ADB approval/removal flows are covered by the per-frame root test suites below. |
 
 ## Shared capabilities
@@ -103,6 +103,27 @@ See the two existing rooted frames for complete references:
 - [Aqara Panel Hub S1 Plus](../frames/aqara-s1-plus/tools/AGENTS.md) — full radio agent (Zigbee/Thread, firewall, radio firmware flashing, Aqara egress blocking, and `adbd` key check) built on `frame-agent/`.
 - [Shelly Wall Display XL](../frames/shelly-wall-display-xl/README.md) — minimal non-radio agent with `/product` overlays and stock ADB hardening.
 
+## Hybrid signatures
+
+Every boot image today trusts one Ed25519 key. The hybrid format adds a post-quantum signature next to it, so a later loader can require both. This is step 1 of the plan, and nothing in a boot image uses it yet.
+
+| File | What it holds | Who reads it |
+|---|---|---|
+| `manifest.sig` | The Ed25519 signature of `manifest`, 128 hex digits | Every loader |
+| `manifest.pqsig` | The SLH-DSA-SHA2-128s signature of `manifest` (FIPS 205, pure, empty context), 15712 hex digits | Only hybrid loaders. The current loader never copies it |
+| `glassworks_bundle.keys` | 1 to 4 lines of `<ed25519 key hex> <slh-dsa key hex>`: the release pair, then offline backup pairs | `glassworks_verify --hybrid` |
+
+`glassworks_verify --hybrid <keyring> <manifest> <manifest.sig> <manifest.pqsig>` passes only when one keyring line's two keys check both signatures. A bundle with only an Ed25519 signature fails, and so does one whose two signatures come from different lines. The SLH-DSA half is a separate file because current loaders read `manifest.sig` as exactly 128 hex digits. The hybrid binary still answers the Ed25519-only three-argument form, so a loader that ships it must call `--hybrid` everywhere it checks a signature.
+
+Signing needs OpenSSL 3.5 or later:
+
+```sh
+frame-agent/make-bundle.py --frame <id> --frame-version <v> --key ed25519.pem \
+  --pq-key slh-dsa.pem --keyring glassworks_bundle.keys --out OUT --file ...
+```
+
+Apps from before hybrid signing refuse a bundle zip that holds `manifest.pqsig`, because it isn't one of the files the manifest lists. Turn on hybrid signing in releases only after the app that accepts it has shipped.
+
 ## Running the tests
 
 All scripts target Android's `/system/bin/sh` (`mksh` with `toybox`) and avoid bash-only syntax. Run the shared off-device test suite under `mksh` or `dash`:
@@ -116,6 +137,7 @@ Run the per-frame root suites as well when changing shared code (the S1 verifier
 ```sh
 frames/shelly-wall-display-xl/tools/root/test/run.sh
 frames/aqara-s1-plus/tools/root/build-verify.sh && frames/aqara-s1-plus/tools/radio/test/run.sh
+frame-agent/verify/build.sh --pq --arch all && frame-agent/test/hybrid-run.sh   # hybrid signing
 ```
 
 Off-device tests mock Android's `init`, property service, `pm`, `settings`, `iptables`, and `cmd overlay`. Any change to `frame-agent/` or a frame's `tools/root/` still requires verification on real panels before merge.

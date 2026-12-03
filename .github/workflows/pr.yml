@@ -735,6 +735,12 @@ jobs:
           frames/aqara-s1-plus/tools/root/build-verify.sh
           frame-agent/verify/build.sh --arch aarch64
 
+      - name: Build and self-test the hybrid verifier (armhf + aarch64)
+        run: frame-agent/verify/build.sh --pq --arch all
+
+      - name: Hybrid bundle signing
+        run: frame-agent/test/hybrid-run.sh
+
       - name: Aqara S1 Plus root-side tests
         run: frames/aqara-s1-plus/tools/radio/test/run.sh
 
