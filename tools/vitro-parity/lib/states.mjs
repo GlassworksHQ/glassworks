@@ -24,6 +24,29 @@ export function applyEntityEvent(states, ev, first) {
 }
 
 /**
+ * True when a card in [config] picks its entities at run time from every state HA's page holds: auto-entities'
+ * filters walk all of `hass.states`. Vitro follows every entity for such a view (CardRouter.followsAllEntities), so a
+ * reference must keep every state the page held, not only the ones the config names (a `sensor.*` glob names none).
+ */
+export function followsAllEntities(config) {
+  const walk = (o) => {
+    if (Array.isArray(o)) return o.some(walk);
+    if (!o || typeof o !== 'object') return false;
+    return o.type === 'custom:auto-entities' || Object.values(o).some(walk);
+  };
+  return walk(config);
+}
+
+/**
+ * A deep copy of the states of [ids], as the page holds them right now: sorted by id, or, with [pageOrder], in the
+ * page's own `hass.states` order, which auto-entities lists its matches in (the order HA added the entities).
+ */
+export function snapshotStates(states, ids, pageOrder = false) {
+  const order = pageOrder ? Object.keys(states).filter((id) => ids.has(id)) : [...ids].sort();
+  return JSON.parse(JSON.stringify(Object.fromEntries(order.filter((id) => states[id]).map((id) => [id, states[id]]))));
+}
+
+/**
  * The entities whose state in [states] isn't the one a case's `expect` ({entity_id: state}) asks for, as
  * `id: wanted, got` strings: a refresh must not write an "on" case's reference while the light is off.
  */

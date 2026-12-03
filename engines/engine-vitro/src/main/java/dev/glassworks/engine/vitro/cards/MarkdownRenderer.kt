@@ -1049,18 +1049,24 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         }
     }
 
-    private fun styleBox(box: MdBox, s: MdStyle) {
+    /**
+     * [box]'s padding, size, background and borders from [s]. A cell of a `border-collapse: collapse` table takes no
+     * borders of its own ([ownBorders] false): the table draws each shared border once, between the cells
+     * ([MdTableView]), as the browser's collapsed model gives every cell half of each border it shares.
+     */
+    private fun styleBox(box: MdBox, s: MdStyle, ownBorders: Boolean = true) {
+        val border = if (ownBorders) s.borderWidth else FloatArray(4)
         box.setPadding(
-            ((s.padding[3] + s.borderWidth[3]) * dp).roundToInt(),
-            ((s.padding[0] + s.borderWidth[0]) * dp).roundToInt(),
-            ((s.padding[1] + s.borderWidth[1]) * dp).roundToInt(),
-            ((s.padding[2] + s.borderWidth[2]) * dp).roundToInt(),
+            ((s.padding[3] + border[3]) * dp).roundToInt(),
+            ((s.padding[0] + border[0]) * dp).roundToInt(),
+            ((s.padding[1] + border[1]) * dp).roundToInt(),
+            ((s.padding[2] + border[2]) * dp).roundToInt(),
         )
         box.cssWidth = s.width
         box.cssHeight = s.height
         box.cssMaxWidth = s.maxWidth
-        if (!s.hidden && (s.background != null || s.borderWidth.any { it > 0f })) {
-            box.background = MdBoxDrawable(s.background, s.borderRadius * dp, FloatArray(4) { s.borderWidth[it] * dp }, s.borderColor)
+        if (!s.hidden && (s.background != null || border.any { it > 0f })) {
+            box.background = MdBoxDrawable(s.background, s.borderRadius * dp, FloatArray(4) { border[it] * dp }, s.borderColor)
         }
         if (s.overflowHidden && s.borderRadius > 0f) {
             val r = s.borderRadius * dp
@@ -1115,7 +1121,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             tr.children.filter { (it.tag == "td" || it.tag == "th") && it.style?.display != "none" }.map { td ->
                 val cs = td.style!!
                 val box = MdBox(ctx.context, dp)
-                styleBox(box, cs)
+                // Collapsed: the table's lines are the cells' borders (HA's pipe tables, `border-collapse: collapse`).
+                styleBox(box, cs, ownBorders = !s.borderCollapse)
                 box.cssWidth = null
                 box.cssHeight = null
                 box.gravity = when (cs.verticalAlign) {

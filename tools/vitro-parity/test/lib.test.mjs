@@ -374,6 +374,23 @@ test('a denylisted word matches whole, at any edge and with non-ASCII letters', 
   assert.ok(!denyPattern('José').test('Joséka'));
 });
 
+test('a card that filters every state keeps them all, in the page order', async () => {
+  const { followsAllEntities, snapshotStates } = await import('../lib/states.mjs');
+  const glob = { type: 'custom:auto-entities', card: { type: 'entities' }, filter: { include: [{ entity_id: 'sensor.*' }] } };
+  assert.equal(followsAllEntities(glob), true);
+  assert.equal(followsAllEntities({ type: 'vertical-stack', cards: [{ type: 'markdown' }, glob] }), true);
+  assert.equal(followsAllEntities({ type: 'entities', entities: ['sensor.a'] }), false);
+  // The page's own order: the order HA added the entities, which auto-entities lists its matches in.
+  const states = { 'sensor.t': { s: '1', a: {} }, 'sensor.p': { s: '2', a: {} }, 'sensor.b': { s: '3', a: {} } };
+  const ids = new Set(['sensor.b', 'sensor.t', 'sensor.p', 'sensor.none']);
+  assert.deepEqual(Object.keys(snapshotStates(states, ids, true)), ['sensor.t', 'sensor.p', 'sensor.b']);
+  assert.deepEqual(Object.keys(snapshotStates(states, ids)), ['sensor.b', 'sensor.p', 'sensor.t']);
+  // A copy: the page moving on doesn't change it.
+  const snap = snapshotStates(states, ids, true);
+  states['sensor.t'].s = '9';
+  assert.equal(snap['sensor.t'].s, '1');
+});
+
 test('unmetExpectations names the entities not in the state a case expects', async () => {
   const { unmetExpectations } = await import('../lib/states.mjs');
   const states = { 'light.a': { s: 'on', a: {} }, 'light.b': { s: 'off', a: {} } };

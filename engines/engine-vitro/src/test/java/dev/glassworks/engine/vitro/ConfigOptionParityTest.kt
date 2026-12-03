@@ -274,6 +274,25 @@ class ConfigOptionParityTest {
     }
 
     @Test
+    fun aPictureEntityWithNoFooterIsNamedAsHuiImagesAltNamesIt() {
+        // hui-picture-entity-card sets no label of its own: with show_name and show_state off, the only name is
+        // hui-image's `<img>`, whose `alt` is the entity id (x-census-picture-entity-camera-bare).
+        fun picture(extra: String) = PictureCardView(ctx(), card("""{"type": "picture-entity", "entity": "switch.kettle",
+            "image": "/static/x.png"$extra}"""))
+        val bare = picture(""", "show_name": false, "show_state": false""")
+        assertEquals("switch.kettle", bare.contentDescription)
+        assertTrue(shownTexts(bare).toString(), shownTexts(bare).isEmpty())
+        // With a footer, its text names the card, as in HA.
+        assertNull(picture(""", "show_name": false""").contentDescription)
+        assertNull(picture("").contentDescription)
+        // HA's warning replaces the picture of an entity it doesn't have, and names itself.
+        store.markSnapshot(emptySet())
+        val gone = PictureCardView(ctx(), card("""{"type": "picture-entity", "entity": "switch.gone", "image": "/static/x.png",
+            "show_name": false, "show_state": false}"""))
+        assertNull(gone.contentDescription)
+    }
+
+    @Test
     fun anEmptyNameHidesTheDrawnNameButTalkBackStillReadsTheEntity() {
         // HeyDeer on #1101: name "" empties what's drawn, never what TalkBack reads.
         val glance = PictureCardView(ctx(), card("""{"type": "picture-glance", "image": "/static/x.png",

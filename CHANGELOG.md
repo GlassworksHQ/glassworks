@@ -112,6 +112,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
+  auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
+  matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller
+  than Home Assistant draws them. A picture entity card with its name and state hidden now has a name for screen
+  readers, its entity, as in Home Assistant.
 - **Cards that Vitro runs in their own browser view now lay out for the whole screen, as in Home Assistant.** With
   Vitro on, a custom card that changes its layout for narrow screens used to see only its own width, so Bubble Card's
   media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
