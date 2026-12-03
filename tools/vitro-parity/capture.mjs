@@ -172,12 +172,24 @@ function loadCases() {
 
 /**
  * The harness dashboard: one sections view per card case, one section holding the one card; a view case
- * (`view_config`: a whole view, for the view layouts) is its own view as written.
+ * (`view_config`: a whole view, for the view layouts) is its own view as written. The cases' custom:button-card
+ * templates (`button_card_templates`) sit at the top of the dashboard, where button-card reads them; a template name two
+ * cases define differently fails, since one dashboard can hold only one.
  */
 function harnessConfig(cases) {
+  const templates = {};
+  for (const c of cases.filter((x) => (x.card || x.view_config) && x.button_card_templates)) {
+    for (const [name, t] of Object.entries(c.button_card_templates)) {
+      if (name in templates && JSON.stringify(templates[name]) !== JSON.stringify(t)) {
+        fail(`${c.id}: button-card template ${name} is defined differently by another case; give it a name of its own`);
+      }
+      templates[name] = t;
+    }
+  }
   return {
     title: HARNESS_META.title,
     [MARKER_KEY]: MARKER_VALUE,
+    ...(Object.keys(templates).length ? { button_card_templates: templates } : {}),
     views: cases.filter((c) => c.card || c.view_config).map((c) => {
       if (c.view_config) return { ...c.view_config, title: c.id, path: c.id };
       const span = c.span || 1;

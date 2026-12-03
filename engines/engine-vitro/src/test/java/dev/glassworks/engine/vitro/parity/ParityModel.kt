@@ -220,6 +220,14 @@ data class ParityCase(
      * came before it, so capture.mjs ignores the key.
      */
     val before: JSONObject? = null,
+    /**
+     * `button_card_templates`: the dashboard's custom:button-card templates, for a case whose button-card names them
+     * (`template:`). They sit at the top of the dashboard, as in a real one: Vitro merges them when it parses the
+     * dashboard ([dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard]), and HA's button-card reads
+     * them from the dashboard capture.mjs saves, where every case's templates are merged (a name two cases define
+     * differently fails the capture).
+     */
+    val buttonCardTemplates: JSONObject? = null,
 ) {
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
@@ -229,16 +237,18 @@ data class ParityCase(
     /** The Lovelace dashboard Vitro renders: the same one-card view capture.mjs saves to `vitro-harness`. */
     fun dashboardJson(root: File): JSONObject {
         if (dashboard != null) return JSONObject(File(root, "dashboards/$dashboard.json").readText())
+        val out = JSONObject().put("title", "Vitro harness")
+        buttonCardTemplates?.let { out.put("button_card_templates", JSONObject(it.toString())) }
         if (viewConfig != null) {
             val view = JSONObject(viewConfig.toString()).put("title", id).put("path", id)
-            return JSONObject().put("title", "Vitro harness").put("views", JSONArray().put(view))
+            return out.put("views", JSONArray().put(view))
         }
         val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(JSONObject(card!!.toString())))
         if (span > 1) section.put("column_span", span)
         val view = JSONObject().put("title", id).put("path", id).put("type", "sections").put("max_columns", span)
             .put("sections", JSONArray().put(section))
         theme?.let { view.put("theme", it) }
-        return JSONObject().put("title", "Vitro harness").put("views", JSONArray().put(view))
+        return out.put("views", JSONArray().put(view))
     }
 
     companion object {
@@ -277,6 +287,9 @@ data class ParityCase(
                     else -> throw IllegalArgumentException("$id: `compare` is render or route, not $c")
                 },
                 islands = o.optBoolean("islands", false),
+                buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
+                    require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
+                },
                 frames = frames,
                 dark = o.optBoolean("dark", true),
                 theme = o.optString("theme").ifBlank { null },

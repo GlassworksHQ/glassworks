@@ -54,6 +54,11 @@ CARDS = [
      "main": "clock-weather-card.js", "assets": [".js", ".svg"]},
     {"name": "modern-circular-gauge", "repo": "selvalt7/modern-circular-gauge", "tag": "v0.15.0", "license": "MIT",
      "main": "modern-circular-gauge.js", "assets": ["modern-circular-gauge.js"]},
+    # The census's most used community card (docs/research/vitro-device-parity.md). Its bundle's dependencies are MIT,
+    # BSD-3-Clause, ISC and Apache-2.0. apexcharts-card, the next one, isn't pinned: its releases since v2.2.0 bundle
+    # ApexCharts 5, whose licence isn't an open-source one (a community licence for small organizations).
+    {"name": "button-card", "repo": "custom-cards/button-card", "tag": "v7.1.1", "license": "MIT",
+     "main": "button-card.js", "assets": ["button-card.js"]},
     # The tablet's blank island (#885). AGPL-3.0: downloaded into the cache for the harness only, never committed or
     # shipped in an app. On demand: served at /hacsfiles/ but not a Lovelace resource of the fake, so the other cases'
     # pages don't load it (it bundles its own Mushroom elements and wraps customElements.define).
