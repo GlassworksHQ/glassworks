@@ -1,0 +1,52 @@
+{
+ "title": "card:heading: badges = [{\"type\": \"entity\", \"entity\": \"switch.switch_on\"}] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "badges",
+   "arm": "type-entity-entity-switch-switch-on"
+  }
+ ],
+ "expect": {
+  "switch.switch_on": "on"
+ },
+ "card": {
+  "type": "heading",
+  "heading": "Living Room",
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "switch.switch_on"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

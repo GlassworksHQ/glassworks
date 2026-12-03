@@ -208,10 +208,75 @@ SAMPLES = {
 }
 KIND_SAMPLES = {"string": "Lounge", "number": 2, "boolean": True, "array": None, "object": None, "any": None}
 
+# A value for one target's field that no single sample fits: an object or a list whose shape is the card's own, or a
+# flag read as "any" (`x ?? d`) whose type only the card's editor states. Each is the smallest config that takes the
+# arm's path in the source at its pin (the file and line are the field's `reads` in branches.json); the entities are
+# the base config's own or the sample entity, which joins the fixture. Ranked from the community sample of the island
+# census (docs/research/vitro-island-census.md): the fields real dashboards set most come first.
+F_SWITCH = SAMPLES["entity"]
+OFF_IMAGE = {"off": "/local/vitro-harness-fixtures/images/album.png"}
+FIELD_SAMPLES = {
+    # hui-gauge-card.ts: the old format's thresholds and the new format's segments (the base reads 74 %)
+    ("card:gauge", "severity"): {"green": 0, "yellow": 50, "red": 80},
+    # (hex with digits only: the case id carries the colors without their `#`, and "db4437" there reads as a MAC
+    # fragment to the capture's scrub; a named color would be handed to HA's frontend, not drawn by Vitro)
+    ("card:gauge", "segments"): [{"from": 0, "color": "#993333"}, {"from": 25, "color": "#996600"}, {"from": 50, "color": "#339933"}],
+    # Bubble Card's editor: switches (bubble-card-editor.js), read with `??` (state-content.js, base-card/changes.js);
+    # each the value that isn't the default, so the arm draws something the base doesn't
+    ("card:custom:bubble-card", "show_last_changed"): True,
+    ("card:custom:bubble-card", "show_last_updated"): True,
+    ("card:custom:bubble-card", "show_attribute"): True,
+    ("card:custom:bubble-card", "scrolling_effect"): False,
+    ("card:custom:bubble-card", "use_accent_color"): True,
+    ("card:custom:bubble-card", "force_icon"): True,
+    # hui-entity-filter-card.ts: the card the matching entities go to, over its `entities` base
+    ("card:entity-filter", "card"): {"type": "glance"},
+    # hui-image.ts: a picture per state and a CSS filter per state, keyed by the entity's state (the bases' are off)
+    ("card:picture-entity", "state_image"): OFF_IMAGE,
+    ("card:picture-entity", "state_filter"): {"off": "grayscale(100%)"},
+    ("card:picture-glance", "state_image"): OFF_IMAGE,
+    ("card:picture-glance", "state_filter"): {"off": "grayscale(100%)"},
+    ("card:picture-elements", "state_image"): OFF_IMAGE,
+    ("card:picture-elements", "state_filter"): {"off": "grayscale(100%)"},
+    # stack-in-card.ts: what the stack keeps of its children's look (each false unless kept)
+    ("card:custom:stack-in-card", "keep"): {"background": True, "margin": True},
+    # hui-entities-card.ts: a header and a footer element (createHeaderFooterElement)
+    ("card:entities", "header"): {"type": "picture", "image": "/local/vitro-harness-fixtures/images/album.png"},
+    ("card:entities", "footer"): {"type": "buttons", "entities": [E(*LIGHT), E(*SWITCH)]},
+    # hui-heading-card.ts: one entity badge
+    ("card:heading", "badges"): [{"type": "entity", "entity": F_SWITCH}],
+    # Mushroom: the controls each card shows for the modes and commands it's given
+    ("card:custom:mushroom-climate-card", "hvac_modes"): ["heat", "off"],
+    ("card:custom:mushroom-alarm-control-panel-card", "states"): ["armed_home", "armed_away"],
+    ("card:custom:mushroom-vacuum-card", "commands"): ["start_pause", "return_home"],
+    # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports
+    ("card:alarm-panel", "states"): ["arm_away", "arm_night"],
+    # hui-sensor-card.ts: the graph footer's limits (the base reads about 1017 hPa)
+    ("card:sensor", "limits"): {"min": 1000, "max": 1030},
+    # hui-divider-row.ts: a style map
+    ("row:divider", "style"): {"height": "2px", "margin": "8px 0"},
+}
 
-def sample(field, kind, base_value):
+# A value for one key of an object field, for an arm that sets it ({"keep": {"margin": "$set"}}). The key joins the
+# field's value in the base config, so the rest of it (auto-entities' `include`) still draws.
+SUB_SAMPLES = {
+    # stack-in-card.ts: each flag of `keep`
+    ("card:custom:stack-in-card", "keep", "background"): True,
+    ("card:custom:stack-in-card", "keep", "border_radius"): True,
+    ("card:custom:stack-in-card", "keep", "box_shadow"): True,
+    ("card:custom:stack-in-card", "keep", "margin"): True,
+    ("card:custom:stack-in-card", "keep", "outer_padding"): True,
+    # auto-entities main.ts: an exclude filter over the base's include, and a page of the sorted list
+    ("card:custom:auto-entities", "filter", "exclude"): [{"entity_id": "cover.patio"}],
+    ("card:custom:auto-entities", "sort", "count"): 2,
+}
+
+
+def sample(field, kind, base_value, target=None):
     if base_value is not None:
         return base_value
+    if (target, field) in FIELD_SAMPLES:
+        return copy.deepcopy(FIELD_SAMPLES[(target, field)])
     if field in SAMPLES:
         return SAMPLES[field]
     for k in kind.split("|"):
@@ -220,19 +285,27 @@ def sample(field, kind, base_value):
     return None
 
 
-def resolve(value, field, kind, base_value):
+def resolve(value, field, kind, base_value, target=None):
     """An arm's value as a config value, or (None, why) when there is none to write."""
     if value == "$unset":
         return "unset", None
     if value == "$set":
-        v = sample(field, kind, base_value)
+        v = sample(field, kind, base_value, target)
         return (v, None) if v is not None else (None, "no sample value for this kind of field")
     if isinstance(value, dict):
-        out = {}
+        out, merge = {}, False
         for k, v in value.items():
             if v == "$set":
-                return None, "no sample value for a sub-field"
+                if isinstance(base_value, dict) and k in base_value:
+                    v = base_value[k]
+                elif (target, field, k) in SUB_SAMPLES:
+                    v = copy.deepcopy(SUB_SAMPLES[(target, field, k)])
+                else:
+                    return None, "no sample value for a sub-field"
+                merge = True
             out[k] = v
+        if merge and isinstance(base_value, dict):
+            out = dict(copy.deepcopy(base_value), **out)
         return out, None
     return value, None
 
@@ -351,7 +424,7 @@ def plan():
                     rec["skip"] = "covered by the field's own values"
                     arms.append(rec)
                     continue
-                value, why = resolve(a["value"], f, spec["kind"], inner(target, card0).get(f))
+                value, why = resolve(a["value"], f, spec["kind"], inner(target, card0).get(f), target)
                 if why:
                     rec["skip"] = why
                     arms.append(rec)
@@ -367,19 +440,21 @@ def plan():
                     arms.append(rec)
                     continue
                 cfx, cexpect = fx, expect
-                if f == "entity" and value == SAMPLES["entity"] and value not in fx.get("states", {}):
-                    # the sample entity joins the fixture, as any entity a case names
+                if F_SWITCH in json.dumps(value) and F_SWITCH not in fx.get("states", {}):
+                    # the sample entity joins the fixture, as any entity a case names (`entity`, or a heading's badge)
                     _, sfx = matrix.fixture([("switch", "on")])
                     cfx = copy.deepcopy(fx)
                     for k in ("states",):
                         cfx.setdefault(k, {}).update(sfx[k])
                     for k in ("entities", "devices"):
                         cfx[k] = cfx.get(k, []) + [x for x in sfx.get(k, []) if x not in cfx.get(k, [])]
-                    cexpect = dict(expect or {}, **{value: "on"})
+                    cexpect = dict(expect or {}, **{F_SWITCH: "on"})
+                # an arm on one key of an object is named by that key, not by the base's keys it joined
+                label = {k: value[k] for k in a["value"]} if isinstance(a["value"], dict) and isinstance(value, dict) else value
                 cid = add(target, f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)} (branch sweep)",
-                          c, cfx, cexpect, [{"field": f, "arm": slug(value)}])
+                          c, cfx, cexpect, [{"field": f, "arm": slug(label)}])
                 if cid is None:
-                    rec["skip"] = "no case: " + UNCAPTURED[uncaptured_id(target, f, value)]
+                    rec["skip"] = "no case: " + UNCAPTURED[uncaptured_id(target, f, label)]
                 else:
                     rec["case"] = cid
                 arms.append(rec)
