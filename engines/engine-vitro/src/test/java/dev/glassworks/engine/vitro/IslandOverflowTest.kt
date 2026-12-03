@@ -388,6 +388,31 @@ class IslandOverflowTest {
 
     @Test
     @Config(qualifiers = "w720dp-h1600dp-hdpi")
+    fun aPageHandedOverFromATrimmedCellHearsItsNewCellHasNone() {
+        // #1443: a view rebuilt (a rotation, a config change) that takes the page of a card in a 497.8 px cell, where
+        // its own cell is whole: the page was told 0.2, and the new view's trim is 0 from its start, so [syncTrim] never
+        // tells it. Its next connect does.
+        val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12, 12, stretch = true)
+        val old = island()
+        grid.addView(old, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(36))
+        activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(747, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        idle()
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(listOf(0.2), trims(connect()))
+        val handed = old.handOff()!!
+        val next = island(adopted = handed)
+        show(next)
+        assertEquals(0f, next.trimCss, 0f)
+        // The page's socket ended with the hand-over; on its next one it hears the new cell's trim: none.
+        assertEquals(listOf(0.0), trims(connect()))
+        next.release()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1600dp-hdpi")
     fun anIslandOutsideAGridCellIsItsOwnWidth() {
         // A masonry column, a stack: no cell of whole app units to follow.
         val island = island()
@@ -516,6 +541,42 @@ class IslandOverflowTest {
         assertEquals(504, next.height)
         assertFalse(next.clipChildren)
         next.release()
+    }
+
+    @Test fun aReportFromAFixedSlotThatTurnedAutoDoesntGrowTheIsland() {
+        // #1443: the card's rows go from fixed to `auto` while a resize the page measured in its fixed slot is still on
+        // the way. An auto row is the card's height, which nothing runs past: the late report's overflow is ignored.
+        val island = gridIsland()
+        showInSlot(island)
+        connect()
+        island.setGridSlot(IslandGrid(null, rowSize = 8.0, columns = 12))
+        idle()
+        resizeBelow(island, 73.6)
+        assertEquals(0, island.overflowBottomPx)
+        assertEquals(504, pageView().height)
+        assertTrue(island.clipChildren)
+        // Back in a fixed slot, the page's next report reaches below again.
+        island.setGridSlot(slot)
+        idle()
+        resizeBelow(island, 73.6)
+        assertEquals(74, island.overflowBottomPx)
+        island.release()
+    }
+
+    @Test fun aReachBelowEndsWhenTheSlotTurnsAuto() {
+        // A slot that turns `auto` ends the reach below at once, not at the page's next report.
+        val island = gridIsland()
+        showInSlot(island)
+        connect()
+        resizeBelow(island, 73.6)
+        assertEquals(578, pageView().height)
+        island.setGridSlot(IslandGrid(null, rowSize = 8.0, columns = 12))
+        idle()
+        relayoutScroll()
+        assertEquals(0, island.overflowBottomPx)
+        assertEquals(504, pageView().height)
+        assertTrue(island.clipChildren)
+        island.release()
     }
 
     @Test fun aPageOutsideAFixedSlotThatSaysNothingOfTheBottomKeepsTheIslandsHeight() {

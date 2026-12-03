@@ -107,7 +107,7 @@ class EntityRowControlsTest {
         val c = entities("\"input_number.volume\"")
         layout(c, 500)
         assertEquals(listOf("Volume", "35"), texts(c))
-        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single()
+        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, c) }
         val inset = 8 * activity.resources.displayMetrics.density
         // 62 % of the track: 60 in steps of 5.
         val x = inset + (slider.width - 2 * inset) * 0.62f
@@ -141,7 +141,7 @@ class EntityRowControlsTest {
         put("input_number.half", "1.5", "min" to 0.5, "max" to 3.5, "step" to 1, "mode" to "slider", "friendly_name" to "Half")
         val c = entities("\"input_number.half\"")
         layout(c, 500)
-        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single()
+        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, c) }
         val inset = 8 * activity.resources.displayMetrics.density
         touch(slider, MotionEvent.ACTION_DOWN, inset)
         touch(slider, MotionEvent.ACTION_UP, inset)
@@ -161,6 +161,48 @@ class EntityRowControlsTest {
         assertEquals(listOf("Volume"), texts(c))
         layout(c, 360)
         assertEquals(listOf("Volume", "35"), texts(c))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aSliderAndABoxTooWideForANarrowRowKeepTheirFlexMinimumsAndRunPastItsEnd() {
+        // x-census-entities-named-rows-cardmod at w150 (#1435). In `hui-generic-entity-row`'s flex row the slider's
+        // `.flex` never shrinks under its min-content (`ha-slider`'s 100 px `min-width` and 8 px margins: 116 px) and
+        // `.box` under its `min-width: 45px`; `.info` gives up its 30 % first. So the slider starts right after the
+        // name's padding and runs past the row's end, and the box is 45 px with its field running on past it, both cut
+        // with the row. Vitro squeezed the slider into the row, and started the box 10 px early (at its field's width).
+        put("input_number.target", "45.0", "min" to 30.0, "max" to 70.0, "step" to 1.0, "mode" to "slider", "unit_of_measurement" to "%", "friendly_name" to "Target")
+        put("input_number.boost", "20.0", "min" to 0.0, "max" to 120.0, "step" to 5.0, "mode" to "box", "unit_of_measurement" to "min", "friendly_name" to "Boost")
+        val c = entities("""{"entity": "input_number.target", "name": "Target humidity"}""", """{"entity": "input_number.boost", "name": "Boost for"}""")
+        // The case's card_mod border (4 px on the left) leaves the rows 113 px: a 147 px card with the theme's 1 px border.
+        layout(c, 147)
+        val dp = activity.resources.displayMetrics.density
+        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, c) }
+        val sliderSlot = slider.parent.parent as ViewGroup
+        val sliderRow = sliderSlot.parent as ViewGroup
+        val content = sliderRow.width - sliderRow.paddingLeft - sliderRow.paddingRight
+        assertEquals("the row is 113 px inside its padding", 113f * dp, content.toFloat(), 1f)
+        assertEquals("the slot keeps its 116 px", 116f * dp, sliderSlot.width.toFloat(), 1f)
+        assertEquals("the slider view: 100 px of track and 8 px each side", 116f * dp, slider.width.toFloat(), 1f)
+        // The badge (40) and `.info`'s padding (16 + 8): the name has no room left.
+        assertEquals(64f * dp, (sliderSlot.left - sliderRow.paddingLeft).toFloat(), 1f)
+        assertTrue("past the row's end", sliderSlot.right > sliderRow.width - sliderRow.paddingRight)
+
+        val field = all(c).filterIsInstance<EditText>().single { shown(it, c) }
+        val box = field.parent as ViewGroup
+        val boxSlot = box.parent as ViewGroup
+        val boxRow = boxSlot.parent as ViewGroup
+        assertEquals("`.box` shrinks to its min-width", 45f * dp, boxSlot.width.toFloat(), 1f)
+        assertEquals("from the slot's start", 0, box.left)
+        val unit = all(box).filterIsInstance<TextView>().single { it !is EditText }
+        assertEquals("the field: its 16 px sides and the unit", 32f * dp + unit.width, box.width.toFloat(), 1f)
+        // The name keeps what's left of the row: 113 - 40 - 24 - 45 = 4 px.
+        assertEquals(68f * dp, (boxSlot.left - boxRow.paddingLeft).toFloat(), 1f)
+
+        // A wide row has room for both: the slot is the control, inside the row.
+        layout(c, 500)
+        assertTrue(sliderSlot.right <= sliderRow.width - sliderRow.paddingRight)
+        assertEquals(box.width, boxSlot.width)
+        assertTrue(boxSlot.right <= boxRow.width - boxRow.paddingRight)
     }
 
     @Test fun aBoxSendsTheTypedValueOnDone() {

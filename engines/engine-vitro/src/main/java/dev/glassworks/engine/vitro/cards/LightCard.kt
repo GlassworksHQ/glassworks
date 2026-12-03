@@ -102,7 +102,11 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         col.addView(labels, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(56f) })
-        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // `.content`: `height: 100%; display: flex; flex-direction: column; justify-content: center`, in an `ha-card` of
+        // `height: 100%` (hui-light-card.ts, frontend 20261125.1). A card made taller than its content, as a horizontal
+        // stack stretches it to the tallest of its row (a "Sofa" beside a two-line "Dining table"), has the dial and the
+        // name centered in it, half the difference lower, where Vitro had them at the top.
+        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         val eid = config.entity
         // The more-info button: a 48 px ⋮ in the secondary text color, top right.
         addView(FrameLayout(ctx.context).apply {
