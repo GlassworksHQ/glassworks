@@ -70,6 +70,8 @@ const assets = [
   { name: 'xl-frame-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'xl-agent-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
   { name: 'xl-verify', file: repo('frame-agent/verify/out/glassworks_verify-pq-aarch64'), license: 'MIT AND BSD-2-Clause', source: `${SRC}/tree/main/frame-agent/verify (glassworks_verify.c --pq: Monocypher 4.0.3 + slhdsa-c + musl, frame-agent/verify/build.sh --pq --arch aarch64)` },
+  { name: 'xl-rro-hotspot-name', file: repo('frames/shelly-wall-display-xl/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/hotspot-name` },
+  { name: 'xl-rro-boot-strings', file: repo('frames/shelly-wall-display-xl/tools/root/overlays/out/boot-strings.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/boot-strings` },
   { name: 'xl-bootanimation', file: repo('branding/shelly-wall-display-xl/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
   { name: 'xl-splash', file: repo('branding/shelly-wall-display-xl/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },

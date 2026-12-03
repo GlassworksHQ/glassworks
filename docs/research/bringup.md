@@ -179,10 +179,21 @@ how likely the device is to work with Glassworks and which entry points to test 
      to verify the `<overlayable>` name (e.g. `WifiCustomization`) containing
      `string/wifi_localhotspot_configure_ssid_default`, and build a static RRO setting it to `"Glassworks"`
      (`Glassworks_NNNN` instead of `AndroidShare_NNNN`).
-   - Have the frame agent stage overlays from the signed frame bundle with a fallback to `${MAGISKTMP}`
-     (`$BOOT`) so fresh Kiln installs get both overlays immediately. Note that Magisk module overlays take
-     effect on the **second boot** after staging — verify both overlays report `STATE_ENABLED` in
-     `cmd overlay dump`.
+   - **Signing and delivery (Kiln + OTA):** static RROs bind-mounted under `/product/overlay/` via Magisk are
+     never installed through `pm install`, so `overlays/build.sh` signs each APK with a fresh throwaway RSA
+     key per build (Android only checks internal APK integrity on preinstalled `/product/overlay/` overlays).
+     Real trust comes from the two delivery paths built from the same XML sources:
+     - **Fresh Kiln installs:** build the RROs with `tools/root/overlays/build.sh`, publish them as a
+       `blobs/<frame>-overlays/v*` pre-release, pin their SHA-256s in `kiln/assets.lock.json`, and stage them
+       in `kiln/scripts/stage-assets.mjs` (keeping git free of compiled APKs; frames whose offline unit tests
+       parse the compiled APK bytes directly, like Mirror, may commit tiny prebuilt APKs instead). Have
+       `glassworks_agent.sh` fall back to `${MAGISKTMP}` (`$BOOT`) when no frame bundle is installed yet, so
+       Kiln installs stage the Magisk overlay module on first boot and activate both overlays on the **next
+       restart (second boot)** without waiting for an OTA frame bundle.
+     - **OTA frame updates:** `frame-bundle.sh` rebuilds the RROs from source inside `release.yml`'s
+       `sign-bundle` job and ships them inside the hybrid-signed frame bundle (Ed25519 + SLH-DSA-SHA2-128s),
+       where the bundle's signature is the trust anchor. Verify both overlays report `STATE_ENABLED` in
+       `cmd overlay dump` after the second boot.
 
 ### Phase 4 — Frame definition, app, frame agent, sensors, and panes
 

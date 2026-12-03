@@ -28,6 +28,8 @@ interface RecipeProbe {
   brandedPatchBootAssets?: string[];
   /** Assets declared in recipe.fel.installAssets, if the recipe prefetches them before writing. */
   installAssets?: string[];
+  /** Assets declared in recipe.fel.optionalInstallAssets, if the recipe prefetches staged optional assets. */
+  optionalInstallAssets?: string[];
   /** Assets declared in recipe.fel.brandingAssets, if the recipe prefetches them for branded installs. */
   brandingAssets?: string[];
   /** Assets declared in recipe.fel.loader, installAssets, and brandingAssets; excludes optionalInstallAssets. */
@@ -142,6 +144,9 @@ const STUB_MAGISK_APK = zipStored({
   'lib/armeabi-v7a/libbusybox.so': elfStub(EM_ARM, 'busybox'),
   'lib/arm64-v8a/libbusybox.so': elfStub(EM_AARCH64, 'busybox'),
 });
+const STUB_RRO_APK = zipStored({
+  'AndroidManifest.xml': enc.encode('stub-manifest'),
+});
 const STUB_HYBRID_VERIFY_ARM = elfStub(EM_ARM, '--hybrid');
 const STUB_HYBRID_VERIFY_ARM64 = elfStub(EM_AARCH64, '--hybrid');
 /** The only expected stops AFTER overlay assembly has succeeded and patchBoot() begins reading Magisk/boot payloads. */
@@ -177,9 +182,10 @@ async function probeWizardRecipe(
           if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) {
             return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
           }
+          if (lock && /\.apk$/i.test(lock.url)) return STUB_RRO_APK;
           return elfStub(EM_ARM, `stub:${name}`);
         },
-        hasAsset: async (name: string) => branding && stagedNames.has(name),
+        hasAsset: async (name: string) => stagedNames.has(name),
         adbPublicKey: 'QAAAAtestkey test@kiln',
         branding,
         log: () => {},
@@ -201,6 +207,7 @@ async function probeWizardRecipe(
     patchBootAssets: unbranded,
     brandedPatchBootAssets: branded.filter((a) => !unbrandedSet.has(a)),
     installAssets: fel.installAssets ? [...fel.installAssets] : undefined,
+    optionalInstallAssets: fel.optionalInstallAssets ? [...fel.optionalInstallAssets] : undefined,
     brandingAssets: fel.brandingAssets ? [...fel.brandingAssets] : undefined,
     declaredAssets: [...new Set(declaredAssets)],
     overlayError,
@@ -228,11 +235,14 @@ export function frameUpdateProblems(input: FrameCheckInput): string[] {
       if (!stagedNames.has(asset)) out.push(`${id}: Kiln recipe uses '${asset}', which kiln/scripts/stage-assets.mjs does not stage`);
     }
     if (recipe.installAssets) {
-      const prefetched = new Set(recipe.installAssets);
+      const prefetched = new Set([...recipe.installAssets, ...(recipe.optionalInstallAssets ?? [])]);
       for (const asset of recipe.patchBootAssets) {
         if (!prefetched.has(asset)) out.push(`${id}: recipe.patchBoot() requests '${asset}', which is missing from recipe.fel.installAssets`);
       }
-      const prefetchedBranded = new Set([...recipe.installAssets, ...(recipe.brandingAssets ?? [])]);
+      const prefetchedBranded = new Set([
+        ...prefetched,
+        ...(recipe.brandingAssets ?? []),
+      ]);
       for (const asset of recipe.brandedPatchBootAssets ?? []) {
         if (!prefetchedBranded.has(asset)) out.push(`${id}: recipe.patchBoot(branding=true) requests '${asset}', which is missing from recipe.fel.brandingAssets`);
       }
