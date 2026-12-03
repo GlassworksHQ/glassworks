@@ -1392,6 +1392,7 @@ Does Vitro drop it as HA does, and what moves when it doesn't?
 - **Untested on the device** here: no emulator run. Expected to change: the 44 shifted slots of `b091` and the
   `t-conditional-*` cases' neighbors in any screen with a hidden-only section; none of them was in
   `device-known.json`, so there is nothing to prune yet.
+
 ## Logbook rows and the alert tile at 150 px (#1312, #1334, #1050, 2026-12-02)
 
 ### Question
@@ -1460,6 +1461,7 @@ request is what shows whether the eight logbook cases and the alert's seven card
 gh run download 46820072777 -p "vitro-parity-[0-9]*" -D <an empty folder>   # the shards the numbers above come from
 ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'logbook*,s-logbook-*,alert*,s-alert-*'
 ```
+
 ## Mushroom's unavailable look, and a vertical card a px low (#1345, #1242, #1340, 2026-12-02)
 
 ### Question
@@ -1517,6 +1519,7 @@ entries for `grid`, `grid-square` (w150), `mushroom-template-empty-parts` and `s
   doesn't fail anything (**read**, from the dump's boxes and the strip's rows; not fixed).
 - The `?` badge sits 1 px lower than HA's at 1.5x (`px(3f)` is 4, HA's -4.5 snaps to 5). Not measured as a failure
   (**read**).
+
 ## The date card's lines, a Bubble name's ellipsis, and a run's box (#1405, #1341, #1311, 2026-12-02)
 
 ### Question
@@ -1644,6 +1647,7 @@ Tests (host): `GeckoWrapTest` (the break and cut rules on stand-in advances, `Fl
 sizes), `CoreCardParityTest` (a 150 px date's words cut and aligned, the column's boxes 24–43 and 61–154 at 1.5x, a title
 cut on one line), `BubbleWrapTest` ("Upstairs\nGuest…" at 150 px, the full second line at 324), `devicepage.e2e.test.mjs`
 (the letter-spacing box, with `GW_VITRO_DEVICEPAGE_E2E=1`).
+
 ## Layout card and Sections cases: what the glass theme and a spill left (2026-12-02)
 
 ### Question
@@ -1779,6 +1783,7 @@ should follow; **untested** on a device.
 - That the switch's new pixels hold at the other widths and in the light theme (the test is dark, at 1.5).
 - That no case's text now reads as *more* than HA's because it lies off the canvas: the web probe has no viewport clip
   either, so the two should agree.
+
 ## The entities card at 150 px: a flex row that shrinks, and a probe that clipped too much (2026-12-01)
 
 ### Question
@@ -2818,6 +2823,7 @@ with the adapted alert test) pass in Chrome on Windows. **Untested on a device**
 `device-known.json` were each measured on a base that didn't have the other lane's change, and the ones that rest on the
 alarm lane's `RowButtonText` (`w150/entities-buttons`) are now carried by `ButtonStrip`, so the next full exp/vitro run
 is the one that says whether they hold together.
+
 ## Frozen clocks for the cases that read the clock (2026-12-02)
 
 ### Question
@@ -3369,74 +3375,6 @@ changing, so nothing scrolls again. What the probe read (CSS px):
 Vitro now scrolls to today's top plus one, cut to its range, on GeckoView's lines. That's HA's w498 and w672, where its
 weeks now sit where HA's do (the links at 288, 343, 397 and 451 against HA's 288.28, 343.28, 397.07 and 450.87). w324
 depends on when HA's card measured itself narrow, and w150 isn't deterministic, so neither is modeled (**not fixed**).
-## Calendar and media control transitions: a cover's colors and a "+N" a row low (#1308, #1332, #1400–#1403, 2026-12-02)
-
-### Question
-
-PR #1416's run 46832386994 left eight transition cases open: the four `t-calendar-*` (#1308, #1400–#1403) and four
-`t-media-control-*` (#1332). A transition draws the card, changes its entity and compares after the change, so the
-first suspect was something Vitro keeps from before the change. That run came before the calendar-2 and media control
-lanes. Then the PR's next run, 46863748797 (the media control lane in, calendar-2 not), turned media control into
-regressions at every width: ink 45%, SSIM 0.40, region Δ0.26 at w150 and 31%, 0.15, 0.26 at w498 and w672 on every
-case with album art, and the calendar's w324 "+1" weight to +20.8% against ±12%. Which of these are transitions, and
-which lane did what?
-
-### How we got here
-
-**None of the eight is a transition bug.** In run 46832386994 each `t-*` case failed exactly where its static twin
-did, with the same numbers: the calendar at w672 ("+1 more" extra in Vitro, SSIM 0.21, like `s-calendar-base`) and
-media control at w324 (SSIM 0.06, like `s-media-control-base`). `t-media-control-available-to-unavailable` at w324
-added its More info dots 4 CSS px left of HA's, the narrow 40 px button the media control lane ported. So the work was
-the two cards' static drawing.
-
-**A device run at this branch's head before any change** (verified 2026-12-02, `gw_devparity_api29`, `device.sh
---cases 't-calendar-*,t-media-control-*,calendar-month,s-calendar-base,media-control,media-control-playing,
-s-media-control-base'`):
-
-| Cases | Before | Why |
-|---|---|---|
-| `t-calendar-*` (4) | Match at every width | The calendar-2 lane's day cells and dot fit took the w672 "+1 more" away |
-| `t-media-control-added-to-removed` | Match at every width | |
-| `t-media-control-*` (the other 4), `s-media-control-base`, `media-control-playing` | ink 45%/27%/31%, SSIM 0.40/0.40/0.15, region Δ0.26 at w150/w324/w498 (CI's 46863748797 numbers to the decimal) | Below |
-| `t-media-control-available-to-unavailable` | region Δ0.22, SSIM 0.37–0.38 at every width | The same, greyed |
-
-The strips showed it at once: HA's card is dark purple (46, 31, 87) with gold text (246, 202, 117), and Vitro's
-mauve (143, 83, 90) with white text. The unavailable card is that mauve in grey. The colors come from the album cover
-through HA's `extractColors` (node-vibrant with HA's generator), which Vitro ports in `ArtworkColors`.
-
-**The media control regression is the media control lane's own change, not a mix of lanes.** Its commit (c47bbfb1d)
-decodes the artwork as ARGB_8888 instead of RGB_565, to stop the sky gradient banding. A port of `ArtworkColors` in
-Python (`quantize` and `pick` as the Kotlin has them, `tools/vitro-parity/debug/artwork_colors.py`) on the corpus's
-`album.png` (300 × 300, a fifth is 60 × 60):
-
-| Downscale to a fifth | On RGB_565 values | On 8-bit values |
-|---|---|---|
-| Vitro's, Chrome's mipmaps (2 × 2 box halvings to 75, then bilinear) | (44, 31, 87) behind (247, 203, 117) | **(143, 83, 90), no foreground with contrast: white** |
-| Bilinear, no mipmaps (each pixel the 2 × 2 around its center: at a whole fifth, source pixel 5x + 2) | (46, 31, 87) behind (246, 202, 117) | **(46, 31, 87) behind (246, 202, 117)**, HA's exactly |
-| PIL's box | (44, 31, 87) behind (247, 203, 117) | (211, 147, 99) behind (50, 36, 92) |
-| PIL's Lanczos | (212, 148, 99) behind (44, 31, 87) | (211, 148, 99) behind (46, 31, 88) |
-
-The cover's three biggest swatches are near-tied: 615 mauve, 593 purple and 394 orange pixels of 3,600 under the
-mipmaps. Which comes first depends on how the picture is scaled. The 5-bit values happened to tip Vitro's mipmaps the
-way HA goes, and the full-color ones didn't. The mipmaps were the bug all along: they model Chrome's canvas. HA's page
-on a panel, and in the device run, is GeckoView, and Gecko draws `drawImage` with
-`SkSamplingOptions(SkFilterMode::kLinear)` and no mipmaps (**read**: `DrawTargetSkia::DrawSurface`,
-`gfx/2d/DrawTargetSkia.cpp` in gecko-dev). That sampling gives HA's two colors exactly at either depth (**verified** by
-the port above and by the device run below).
-
-**The calendar's +20.8% is a mix of lanes.** Run 46863748797's head doesn't hold calendar-2, and between its base and
-run 46832386994's (+12.0%) the graphs-3 lane's 6fbc2c08a changed how VitroDump measures a text's box (Gecko's range
-rect, ceil(ascent) above the baseline and ceil(descent) below). With the old link placement that box takes in more of
-the day number under the "+1". With calendar-2's placement it read +10.4 to +11.1% on this branch, under the gate but
-not by a clear margin.
-
-Where the rest comes from: on the before run's screenshots (`tools/vitro-parity/debug/link_rows.py`), every narrow
-"+N" (w324 and w498) has its glyphs one device row under HA's, in every week row (the "+" glyph's first ink row 1156 against 1157, 1216 against 1217, …). HA's
-link line tops are 309.43, 369.35 and 430.45 device px into the card, with the text on rows 324, 384 and 445. GeckoView
-keeps a line's top unrounded, splits the leading evenly around the font's ascent and descent rounded out to device px
-(16 + 5 for 11 px Roboto at 1.5x, on an 18 px line: 14.5 above the baseline) and snaps only the baseline. Vitro
-rounded the link's top first and centered the text in it with Android's integer metrics. Its tops sit a fraction of a
-pixel under HA's, past the half pixel (they rounded to 310, 370 and 431), so the text landed a row low.
 
 ### The fix
 
@@ -3480,40 +3418,8 @@ three.
 - The grid's own top: HA's sits a fraction of a device px off a whole one (159.46 into the card at w324, 258.155 at
   w150), and Vitro's on a whole px. Carrying that fraction would need the header's exact height to reach the grid.
 - `s-calendar-title-living-room` at w150 and w324: HA's scroll depends on when its card measured itself narrow.
-| The artwork is scaled to a fifth with plain bilinear sampling, as Gecko's canvas does it | `ArtworkColors.downscale` (`MediaControlCard.kt`) | `ArtworkDecodeTest.theCorpusAlbumCoverGetsGeckoViewsColors` (the corpus cover, decoded as the card decodes it, gives (46, 31, 87) and (246, 202, 117)); `MediaControlCardTest.aWholeFifthReadsOneSourcePixelAsGeckoSamplesIt` |
-| A "+N" link is placed by its baseline: the line's top unrounded plus Gecko's split (`CssLineBoxSpan.geckoAbove`), rounded once | `CalendarCardView.moreLinkTop` (`CalendarCard.kt`) | `CalendarMoreLinkTest`: HA's measured line tops land on its rows (324, 384, 445), and a top past the half pixel (309.55) stays on HA's row where rounding it first gave 325 |
 
-### Result
-
-A device run after both fixes (verified 2026-12-02, at b0f44db62, every `calendar*`, `s-calendar-*`, `media-control*`,
-`s-media-control-*`, `m-media-control-*` and the eight `t-*` cases: 34 cases on the device, 136 cards): 112 match, 19
-unsettled, 5 open, and the gate passes.
-
-| Cases | Before | After |
-|---|---|---|
-| `t-calendar-added-to-removed` | match at all four | match at 150, 324 and 672; unsettled at 498 ("Vitro's render was still moving"; it matched in the run before) |
-| `t-calendar-available-to-unavailable`, `-removed-to-added`, `-unavailable-to-available` | match at all four | match at all four |
-| `t-media-control-added-to-removed` | match at all four | match at all four |
-| `t-media-control-available-to-unavailable` | region Δ0.22 at all four | match at all four (SSIM 0.99) |
-| `t-media-control-state-playing-to-paused` | ink 45/27/31/32% | match at all four |
-| `t-media-control-removed-to-added`, `-unavailable-to-available` | ink 45/27/31/32% | match at 150 and 324; unsettled at 498 and 672 (the playing progress bar, another lane's) |
-| `s-media-control-*`, `m-media-control-*`, `media-control-playing` | ink 45% at 150, 27% at 324 | match wherever settled |
-
-`device.sh --compare-only --prune-known` on that run dropped the checks it passes by a clear margin: every w324
-media control entry (#1332, #1401–#1403), the w150 `media-control-playing`, `s-media-control-name-reading-lamp` and
-`m-media-control-media-player-idle` entries, and the four `t-calendar-*` w672 entries down to `shape` (SSIM 0.573
-against the 0.50 gate, kept as the static `calendar-month` and `s-calendar-base` keep it).
-
-Still open in that run, none of them this change: `media-control` at w150 (SSIM 0.49 against 0.50, the card without
-artwork, the same in run 46863748797) and `s-calendar-title-living-room` (its scroll, a known check).
-
-**What's left.** The w324 "+1" weight reads +10.2 to +10.8% after the fix, still near its ±12% gate. Only the third week
-row's link moved up: in the first two rows Vitro's link tops sit more than half a pixel under HA's. HA's link tops don't
-keep one step from their row's day numbers either (48.0 device px in one row, 47.4 in the next), so placing them exactly
-needs HA's row frames (`.fc-daygrid-day-frame` rects), which the dump doesn't carry (**not fixed**).
-
-Both fixes ran on every production page or frame, on a slow panel, so the review looked at what they cost. **Read** and
-tested off the device (Robolectric and node); not run on the S1.
+### How to reproduce
 
 ```sh
 GW_VITRO_DEVICEPAGE_E2E=1 node --test --test-name-pattern=calendars tools/vitro-parity/test/devicepage.e2e.test.mjs
@@ -3525,112 +3431,6 @@ python3 -I tools/vitro-parity/debug/link_rows.py <device.sh --out>/b001 s-calend
 
 Each `web.json` now holds `dump.calendars`: for a card's section, `rows[k].y` less the slot's `y`, times 1.5, gives
 the device px tables above.
-## `s-sensor-graph-line`: a viewBox measured alone left HA's line in 149 px (run 46917921912, 2026-12-02)
-
-### Question
-
-In batch 6's device run (`edu/vitro-batch-6` at 1e915199b, run 46917921912, shard 3) `s-sensor-graph-line` fails at w324 (ink
-76.1%, shape SSIM -0.08, weight -10.8%) and w498 (84.3%, -0.08, -12.0%), where `exp/vitro`'s green run (46891349949) had it
-at ink 0.0%. Which side changed, HA's or Vitro's, and which batch-6 lane did it: `graphSettle`, the narrowed line-box cut, or
-the held clock?
-
-### How we got here
-
-**Which side.** Both runs' strips and dumps (shard 3, screen b075). Vitro's side is the same picture in both runs. The web's
-isn't: in the green run HA's line and fill span the card; in the failing run the fill ends partway across, and the line is a
-different shape (the wave seen over part of the card, at another scale). The dump's other fields (`ready`, `stable`, `moving`,
-`chartsPending`) are the same and the card's text matches, so the line-box cut isn't involved: the failures are the line's
-ink, and "hPa" weighs less only because the line crosses it.
-
-**Where the fill ends.** The rightmost fill-colored pixel on the card's bottom row of the web panel, per width (strip
-pixels; **verified** from the two artifacts, 2026-12-02):
-
-| Width | green run | failing run |
-|---|---|---|
-| w150 | 241 | 241 |
-| w324 | 502 | 247 |
-| w498 | 763 | 248 |
-| w672 | 1024 | 247 |
-
-In the failing run the fill's right edge sits at the same distance from the card's left at all three wider cards, 148-149
-CSS px: 46%, 30% and 22% of 324, 498 and 672 px, which is `149 / width`. 149 is the footer's width in the 150 px card. So
-HA's points in those three cards are laid out for a footer 149 px wide.
-
-**Why that is a state HA can be in.** `hui-graph-header-footer._computeCoordinates` (frontend 20261125.1, **read**) lays its
-points out in its own `clientWidth`: `x = (lu - minX) / (maxX - minX) * width`, and the last point is `[width, y]`. It runs
-when the history arrives and from a timer every minute (`_redrawGraph`). The base measures its size (`_measureSize`) when
-its points change. A footer that took its points while its card was 149 px wide (the screen draws a 150 px section and three
-wider ones, and a section may not be at its width yet) has points in 149 px *and* a viewBox of 149 x 30, and the svg
-stretches that viewBox over the card as it is (`preserveAspectRatio="none"`): the line still fills the card, at about a
-fifth of its width in height. That is what the green run drew, and it is the stale viewBox the section above chased as 1-2
-px of height.
-
-**What batch 6 changed.** `graphSettle` measured the base again whenever its viewBox wasn't `round(w) x round(w / 5)`. A
-149 x 30 viewBox in a 323 px footer isn't, so it was measured again at 323 x 65 while the points stayed in 149 px: the line
-now fills 46% of the card. The settle loop's last dump (`graphs`) shows `was` equal to `now` and `reset: false` for all four
-footers, because by then they had been measured again and a later probe finds nothing to do; it can't show the earlier step,
-and it had no field for the points' width. The rule was written for a footer whose *height* differs, on the assumption that
-HA's points are right as they stand, which fails whenever the width differs.
-
-**Ruled out.** The held clock: `minX`, `maxX` and the history request all read the held `Date`, and the fake's history is
-relative to the same instant, so the x axis is the same; the other graph cases of that run (the w672 `sensor-graph-quiet`
-the settle was made for among them) are fine under the same clock. The line-box cut (it changes a text's box, not a path).
-Vitro (the same picture in both runs).
-
-### Fix
-
-- `lib/devicepage.mjs` (`graphSettle`): a footer whose points were laid out for another width than it has (the largest x of
-  `b.coordinates` differs from its `clientWidth` by more than 1 px) has its `hui-graph-header-footer` lay them out again with
-  HA's own `_computeCoordinates`, as its next minute's redraw does, and then goes through the same fresh-measure steps as
-  before (hidden svg, measure, show, measure, the glide ended on the same points). The result carries the width the points
-  were laid out for (`graphs[].points`) and `recomputed`. A capture's probe (`freeze`) still only reads. A footer whose points
-  are in the card's width and only its height was stale (the w672 `sensor-graph-quiet` case) takes the old path, unchanged.
-
-### What is not confirmed
-
-- **Untested on the device run.** The cause fits the artifacts (the fill's edge at 149 px on every width, the viewBox right in
-  the dump, the green run drawing the stretched version), but nothing recorded the points' width, so that the footers' points
-  were 149 wide in the failing run is inferred from the picture. The next web dump says (`graphs[].points`, `recomputed`).
-- **Why the three footers took their points at 149 px** isn't known: a section laid out at the first screen's width, or a
-  card measured before the grid theme applied, are the guesses. The fix doesn't depend on it, since it settles whatever the
-  width was.
-- With the points laid out at the card's width, HA's line has Vitro's shape (the same history, `minX` and `maxX`;
-  `GraphFooterRowsTest` pins Vitro's rows). The green run's line came from a stretched 149 x 30 viewBox, so a px or so of
-  difference from the green run's rows at w324 and w498 is possible; Vitro's rows are the ones this is for.
-
-### Tests
-
-- `graphsettle.e2e.test.mjs` ("points laid out for another width"; `GW_VITRO_DEVICEPAGE_E2E=1`, Chrome; **verified**
-  2026-12-02): a footer with points for 149 px and a 149 x 30 viewBox, in a 670 px card. A `freeze` probe leaves it. The
-  settle probe has the footer lay the points out again (last x 670), the base measures 670 x 134 and shows, `graphs` carries
-  `points: 149` and `recomputed`, and the next probe does nothing. Against the old `graphSettle` the test fails (the points
-  stay at 149).
-- **The marquee drew a char at a time.** Its cluster loop grouped chars whose Gecko start equalled the first's, and a base
-  char has a non-zero advance, so every cluster was one char: an emoji's surrogates were drawn apart, a combining accent
-  came loose and Arabic lost its joining, on a name that overflows and scrolls, and a frame cost two `drawText` calls a
-  char. `BubbleTextLine.drawGecko` now draws runs: a run keeps Android's own advances and ends where they would drift
-  from Gecko's by more than an eighth of a device px (Skia places glyphs on quarter px), at a cluster's edge (a char and
-  the chars after it that advance 0), through `drawTextRun` on the whole text as the shaping context. "Kitchen Pendant"
-  is a few calls. A name with a char outside Latin, Greek and Cyrillic, or with a surrogate, a combining mark or a bidi
-  control (`isSimpleText`, by code point range because the engine runs down to API 23), is drawn by one `drawText` of
-  the whole string, as Android shapes it. The clip decision (`drawnX`) still follows Gecko's advances.
-- **The viewport script's cost.** It re-walked every style sheet on each DOM mutation, and the whole sheet after each
-  `insertRule`, which is quadratic for CSS-in-JS. It now scans only after a mutation that added a `<style>` or `<link>`
-  (or a node holding one), changed a `<style>`'s text or a `media` attribute, queued on one animation frame; skips the
-  sheets already done at the current size (a `<style>` whose text changes is a new sheet); and rewrites only the rule
-  `insertRule` inserted (`CSSGroupingRule.insertRule` too). `IslandViewportTest` counts the rules visited: 100 redraws
-  of other content visit none, and 100 `insertRule` calls visit 100 rules, not about 5,000.
-- **A rotation.** The window's size was baked into the page, so after a rotation or a multi-window resize an open
-  island answered for the old one. The island card tells its pages the new size (`viewport` message, from
-  `onSizeChanged` and `onConfigurationChanged`, and to every page that connects); the script rewrites its rules from the
-  text each list first had and fires `change` on the `matchMedia` lists the new size flips
-  (`__vitroViewportResize`; `IslandViewportSyncTest` and `IslandViewportTest`).
-- **Also.** `<link media>` and `<style media>` (the sheet's own list) and an `@import`'s media are rewritten, and
-  `matchMedia(q).media` is the text the page asked.
-- **Smaller.** A tile whose icon fits again restores `clipToPadding` and tells the view (the layer budget); a history
-  graph's header row leaves its card's spillers when it leaves the window; a wrapped line gets Gecko's marker run only
-  when it was cut (`GeckoWrap.Shown.cut`), not when its own text ends in "…"; the heading badges' fade gradient is
-  made once per width.
 
 ## `s-sensor-graph-line`: a viewBox measured alone left HA's line in 149 px (run 46917921912, 2026-12-02)
 
@@ -3712,6 +3512,7 @@ Vitro (the same picture in both runs).
   settle probe has the footer lay the points out again (last x 670), the base measures 670 x 134 and shows, `graphs` carries
   `points: 149` and `recomputed`, and the next probe does nothing. Against the old `graphSettle` the test fails (the points
   stay at 149).
+
 ## The whole views, the clock's seconds and media control under the held clock (#1254, #1293, #1347, #1332, 2026-12-02)
 
 ### Question
@@ -3846,6 +3647,7 @@ ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'calendar-*,s-
 python3 -I tools/vitro-parity/debug/view_slots.py <out>/b002                    # a whole view's slots, both sides
 python3 -I tools/vitro-parity/debug/run_weight.py <out>/b003 198,2408,17,14 197,2409,18,14   # one run's weight, any boxes
 ```
+
 ## Inter at 15 px and the calendar's scroll (#1341, #1308, 2026-12-02)
 
 ### Question
@@ -4778,6 +4580,7 @@ After the island clock fix (6335496c3), `w498/x-sections-island-cardmod-light` a
 ### What is unconfirmed
 - The next device run is the check.
 - An animation a card starts again can move for up to 100 ms before it's stilled. The two-screenshot wait covers that.
+
 ## The text families on batch 6: what still holds #1109, #1110, #1121, #1128 and #1173 (2026-12-02)
 
 ### Question
@@ -4997,6 +4800,7 @@ node tools/vitro-parity/debug/entities-rows.mjs engines/engine-vitro/src/test/pa
 python3 -I tools/vitro-parity/debug/text_ink.py <device.sh --out> entities-special-rows 498      # glyph rows, both sides
 ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'entities*,s-entities-*,m-entities-*,locale-*-entities,s-row-*'
 ```
+
 ## The last few cases of five issues: the thermostat's thermometer and dot, and the clock at 150 px (2026-12-02)
 
 ### Question
@@ -5115,6 +4919,41 @@ crop.
   widths, and `ClockParts` places the seconds and AM/PM after them and the whole grid where `.clock-container`'s
   `justify-content` puts it, unrounded. Each part keeps a whole-px layout and moves the fraction as a translation.
 
+### Tests
+
+| Test | What it checks | Before the fix |
+|---|---|---|
+| `ThermostatCurrentLineTest.theThermometerSitsOnTheDevicePxHaDrawsItOn` | w324: the icon's ink is HA's columns 195 to 204 and rows 333 to 352 | columns from 194, rows from 332 (the device's Vitro pixels) |
+| `ThermostatCurrentLineTest.theSmallDialsThermometerSitsInHasColumns` | w150: HA's columns 71 to 79 | 70 to 78 |
+| `ThermostatCurrentLineTest.theCurrentTemperaturesDotStartsHalfAUnitBeforeItsValueAsHasDashDoes` | the dot's center is 0.198° before 162° on the dial's own ring | x 73.20, 0.19 px off (the device's Vitro dot is at 73.22) |
+| `ThermostatCurrentLineTest.aGeckoMiddleIcon…` | the rule's arithmetic: 331.28 and 330.52, snapped to 331 | doesn't compile (no `GeckoMiddleIcon`) |
+| `ClockGeckoLayoutTest` (three tests) | each part's x at w150 (small and medium) and w324 against HA's dump, within 0.2 px | 48 for 49.28, 103 for 102.08, 179 for 179.78: the device's Vitro dump |
+
+Run with them, all passing: `NearClosedDeviceParityTest`, `NearClosedParityTest`, `ClimateRangeTest`,
+`StateControlCardsTest`, `GeckoLayoutParityTest`, `OutlineClipSdkTest`, `VitroClockTest`, and `VitroParityHarnessTest`
+for the clock, thermostat and humidifier cases.
+
+### What is unconfirmed
+
+- That the thermostat cases pass the ink gate at w324 and w672 on the device. On the strips, putting HA's icon pixels
+  in Vitro's place took a rough text-masked ink share from 5.0% to 1.9%, and the dot too to 0; the gate's own
+  measure scales from 16.4%. The device run is the judge.
+- w150 thermostat: the icon's columns now match, its rows stay one high. The whole small dial sits about half a px
+  above HA's (the ring's top edge too: 184.57 against 185.09), which this lane doesn't touch. Its known entries stay.
+- The dot's leftover 0.3 px and HA's half-px-wider ring.
+- The clock at w150: the x of each part is HA's in Robolectric. The AM's row is not touched: on the device it sat a
+  px low in `s-clock-border-true` and 0.8 px high in `s-clock-clock_size-medium`. Whether the ink passes with that left
+  is for the run.
+- `markdown-table`, above.
+
+### How to reproduce
+
+`gh run download 46917921912 -p 'vitro-parity-*'` into an empty directory. The strips are
+`vitro-parity-<n>/engines/engine-vitro/build/reports/vitro-parity-device/img/w<width>/<case>.png` (web, Vitro, diff,
+side by side, 522 px apart at w324). The dumps are `vitro-parity-<n>/build/vitro-parity-device/b<nnn>/{web,vitro}.json`,
+with `batch.json` mapping each section to its case and width. The centroids came from a scratch script that splits the
+current temperature's line into blobs by empty columns and weighs each pixel by its luma over the card's.
+
 ## The host harness's last open entries: a cut text filed under the card beside it (2026-12-02)
 
 ### Question
@@ -5190,36 +5029,17 @@ Every PNG and every other field is byte for byte the same (**verified**).
 
 | Test | What it checks | Before the fix |
 |---|---|---|
-| `ThermostatCurrentLineTest.theThermometerSitsOnTheDevicePxHaDrawsItOn` | w324: the icon's ink is HA's columns 195 to 204 and rows 333 to 352 | columns from 194, rows from 332 (the device's Vitro pixels) |
-| `ThermostatCurrentLineTest.theSmallDialsThermometerSitsInHasColumns` | w150: HA's columns 71 to 79 | 70 to 78 |
-| `ThermostatCurrentLineTest.theCurrentTemperaturesDotStartsHalfAUnitBeforeItsValueAsHasDashDoes` | the dot's center is 0.198° before 162° on the dial's own ring | x 73.20, 0.19 px off (the device's Vitro dot is at 73.22) |
-| `ThermostatCurrentLineTest.aGeckoMiddleIcon…` | the rule's arithmetic: 331.28 and 330.52, snapped to 331 | doesn't compile (no `GeckoMiddleIcon`) |
-| `ClockGeckoLayoutTest` (three tests) | each part's x at w150 (small and medium) and w324 against HA's dump, within 0.2 px | 48 for 49.28, 103 for 102.08, 179 for 179.78: the device's Vitro dump |
-
-Run with them, all passing: `NearClosedDeviceParityTest`, `NearClosedParityTest`, `ClimateRangeTest`,
-`StateControlCardsTest`, `GeckoLayoutParityTest`, `OutlineClipSdkTest`, `VitroClockTest`, and `VitroParityHarnessTest`
-for the clock, thermostat and humidifier cases.
-
-### What is unconfirmed
-
-- That the thermostat cases pass the ink gate at w324 and w672 on the device. On the strips, putting HA's icon pixels
-  in Vitro's place took a rough text-masked ink share from 5.0% to 1.9%, and the dot too to 0; the gate's own
-  measure scales from 16.4%. The device run is the judge.
-- w150 thermostat: the icon's columns now match, its rows stay one high. The whole small dial sits about half a px
-  above HA's (the ring's top edge too: 184.57 against 185.09), which this lane doesn't touch. Its known entries stay.
-- The dot's leftover 0.3 px and HA's half-px-wider ring.
-- The clock at w150: the x of each part is HA's in Robolectric. The AM's row is not touched: on the device it sat a
-  px low in `s-clock-border-true` and 0.8 px high in `s-clock-clock_size-medium`. Whether the ink passes with that left
-  is for the run.
-- `markdown-table`, above.
+| `texts.e2e.test.mjs` (Chromium, `GW_VITRO_TEXTS_E2E=1`) | a tile's cut name counts in its own slot only, though its range runs into the next; a name that overflows visibly is kept in both; a centered date its own card cuts on both sides stays its card | the first fails (the next tile has the name) |
+| `ParityHarnessSelfTest.aTextPastTheSlotsEdgeIsNoMatch` | the forecast's high "15.3°" laid out with its "°" past the slot: "15.3" matches, the "°" doesn't, the low's "°" does; down, the capture's 1 px edges; scrolled back into view, it matches | doesn't compile (no `shownOccurrence`) |
+| `VitroParityHarnessTest`, the whole corpus, all frames | 2417 match, 51 known drift, nothing open, no regression (**verified** 2026-12-02, 20m45s) | the three open entries |
 
 ### How to reproduce
 
-`gh run download 46917921912 -p 'vitro-parity-*'` into an empty directory. The strips are
-`vitro-parity-<n>/engines/engine-vitro/build/reports/vitro-parity-device/img/w<width>/<case>.png` (web, Vitro, diff,
-side by side, 522 px apart at w324). The dumps are `vitro-parity-<n>/build/vitro-parity-device/b<nnn>/{web,vitro}.json`,
-with `batch.json` mapping each section to its case and width. The centroids came from a scratch script that splits the
-current temperature's line into blobs by empty columns and weighs each pixel by its luma over the card's.
+```sh
+tools/vitro-parity/run.sh --refresh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
+tools/vitro-parity/run.sh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
+GW_VITRO_TEXTS_E2E=1 node --test tools/vitro-parity/test/texts.e2e.test.mjs
+```
 
 ## The clock's date and AM/PM rows: a column that left out its date, and rows in whole px (#1347, 2026-12-02)
 
@@ -5390,6 +5210,7 @@ follows. They stay far inside their gates.
 `b001/{web,vitro}.json` and the sweep cases' in shard 11's `b047` (each text's `box` with its `slot`; HA's in CSS px,
 times 1.5). The ink rows came from a scratch script that counts, per strip row, the pixels with luma over 120 in a column
 range of each panel (the strips are 3 panels side by side, 526 px apart at w324).
+
 ## Island cards: Inter in the page, and the spill under the card (#1349, #1404, #1406, #1409, #1161, #1221, 2026-12-02)
 
 ### Question
@@ -5547,9 +5368,6 @@ a scratch script, not kept (its parts are listed under "How to reproduce").
   left-edge worst square to a right-edge one. #1296 stays open on it.
 - `device-known.json` is unchanged. The entries for these cases are dropped by `device.sh --update-known` after a run
   that shows them matching, not before.
-| `texts.e2e.test.mjs` (Chromium, `GW_VITRO_TEXTS_E2E=1`) | a tile's cut name counts in its own slot only, though its range runs into the next; a name that overflows visibly is kept in both; a centered date its own card cuts on both sides stays its card | the first fails (the next tile has the name) |
-| `ParityHarnessSelfTest.aTextPastTheSlotsEdgeIsNoMatch` | the forecast's high "15.3°" laid out with its "°" past the slot: "15.3" matches, the "°" doesn't, the low's "°" does; down, the capture's 1 px edges; scrolled back into view, it matches | doesn't compile (no `shownOccurrence`) |
-| `VitroParityHarnessTest`, the whole corpus, all frames | 2417 match, 51 known drift, nothing open, no regression (**verified** 2026-12-02, 20m45s) | the three open entries |
 
 ### How to reproduce
 
@@ -5720,6 +5538,7 @@ gh issue list --search '"Vitro parity" in:title' --state all --json number,autho
 
 The Firefox probe was a static page opened with `firefox -headless --window-size=150,400 --screenshot`, with its
 numbers written into the page and no server.
+
 ## The thermostat's ring: a rounded clientHeight and an svg drawn from a rounded origin (#1314, 2026-12-02)
 
 ### Question
@@ -5874,14 +5693,6 @@ HA's text boxes are in `vitro-parity-3/build/vitro-parity-device/b087/web.json` 
 and `vitro-parity-5/build/vitro-parity-device/b029/web.json` (section 57: w150). The layout is HA's
 `hui-thermostat-card.ts`, `state-control-circular-slider-style.ts` and `ha-control-circular-slider.ts` at 20261125.1.
 
-For "The host harness's last open entries" (a merge split its reproduce block off to here):
-
-```sh
-tools/vitro-parity/run.sh --refresh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
-tools/vitro-parity/run.sh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
-GW_VITRO_TEXTS_E2E=1 node --test tools/vitro-parity/test/texts.e2e.test.mjs
-```
-
 ## The media control's join button and the charts' Roboto (#1332, #1306, 2026-12-02)
 
 ### Question
@@ -5997,6 +5808,7 @@ python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <dir>   # HA's 
   GeckoView's canvas picks up a font set's new faces on the next draw (**read**).
 - The `device-known.json` entries for these cases (`w150/media-control`, `w324/media-control`,
   `w498/history-graph-two`) stay until a run prunes them.
+
 ## Glance (#1310), the alert going unavailable (#1402) and the next prune, on batch 6 (2026-12-02)
 
 ### Question
@@ -6075,6 +5887,16 @@ width in both runs (SSIM 0.66 at w150 and w498, the same as on CI).
   vertical offset (#1347): Vitro's date line sits 16 CSS px lower than HA's in `clock-date` (web dump at 767.6 against
   Vitro's 784, card top 693.3). The plain `clock` card's "10" matches at every width. **Read**, from the dumps; the
   clock card's own lane owns both.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own> ANDROID_SERIAL=<the emulator>
+tools/vitro-parity/device.sh --cases 't-picture-elements-*,layout-card-horizontal,layout-card-vertical,m-glance-*,heading-badges,glance,glance-timestamp,s-glance-*,t-alert-*' --out <dir>
+tools/vitro-parity/device.sh --compare-only --prune-known --out <dir>
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceKnownTest*'   # 10 pass (2026-12-02)
+python3 -m unittest discover -s tools/vitro-parity/test -p 'test_backfill_known.py'   # and test_affected, test_summary, test_report_issues: OK
+```
 
 ## Text baselines from a row's unrounded top, in Gecko's app units (#1305, 2026-12-02)
 
@@ -6235,11 +6057,10 @@ on whole px); the shape gate doesn't see it.
 ### How to reproduce
 
 ```sh
-export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own> ANDROID_SERIAL=<the emulator>
-tools/vitro-parity/device.sh --cases 't-picture-elements-*,layout-card-horizontal,layout-card-vertical,m-glance-*,heading-badges,glance,glance-timestamp,s-glance-*,t-alert-*' --out <dir>
-tools/vitro-parity/device.sh --compare-only --prune-known --out <dir>
-./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceKnownTest*'   # 10 pass (2026-12-02)
-python3 -m unittest discover -s tools/vitro-parity/test -p 'test_backfill_known.py'   # and test_affected, test_summary, test_report_issues: OK
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntitiesColumnTest*' --tests '*EntityRowViewTest*' --tests '*CoreCardParityTest*'
+python3 -I tools/vitro-parity/debug/text_boxes.py <device.sh --out> entities-secondary-info 498   # exact baselines, both sides
+python3 -I tools/vitro-parity/debug/text_ink.py <device.sh --out> entities-special-rows-theme-primary 498
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'entities*,s-entities-*,m-entities-*,locale-*-entities,s-row-*,entity-filter*,logbook*'
 ```
 
 ## The island spill's cost: a crop, a reused bitmap, an encode off the main thread (batch 7 review, 2026-12-02)
@@ -6339,10 +6160,7 @@ The base wasn't run as a whole. The "before" column above is what the old code c
   only until the next update. `x-sections-island-cardmod-*` on a device run would show it as a missing tile under the
   lock.
 - That `Bitmap.reconfigure` reuses the scratch bitmap on Android 10's Skia as it does under Robolectric.
-./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntitiesColumnTest*' --tests '*EntityRowViewTest*' --tests '*CoreCardParityTest*'
-python3 -I tools/vitro-parity/debug/text_boxes.py <device.sh --out> entities-secondary-info 498   # exact baselines, both sides
-python3 -I tools/vitro-parity/debug/text_ink.py <device.sh --out> entities-special-rows-theme-primary 498
-ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'entities*,s-entities-*,m-entities-*,locale-*-entities,s-row-*,entity-filter*,logbook*'
+
 ## mini-media-player's bar and the held clock (#1297, 2026-12-02)
 
 ### Question
@@ -6484,6 +6302,17 @@ They fail before and pass after:
   timers, relative times and the history graph's redraw. All stay in the instant's second. A tick that stores the time
   and a later read outside a tick could see the clock go back by under a second (**read**, not seen).
 
+### How to reproduce
+
+```sh
+gh run download 46952727794 -R GlassworksHQ/glassworks -n vitro-parity-9 -D <dir>/vitro-parity-9
+# b033: web.json's "moving", the per-slot log line, and the bar's end in web.png and vitro.png (slot 39, bottom rows)
+grep "b033 web: slot" <dir>/vitro-parity-9/build/vitro-parity-device/logcat-9-of-12.txt
+node tools/vitro-parity/debug/firefox-held-clock.mjs --batch <dir>/vitro-parity-9/build/vitro-parity-device/b033/batch.json --seconds 90
+node --test tools/vitro-parity/test/parity-extension.test.mjs
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests 'dev.glassworks.engine.vitro.IslandHeldClockTest'
+```
+
 ## The clock's digits weren't wider: their width checks weighed a date and a neighbour's "1" (#1128, #1110, #1347, 2026-12-02)
 
 ### Question
@@ -6624,6 +6453,18 @@ gate read on HA's page in run 46952727794:
 | `aPlainClockAtW150LeavesItsNeighboursDigitsOutOfItsOwn` | `clock` at w150 with `clock-date` 174 CSS px to its right, as b001 places them: "08" within the gate of 100 | **fails**: 106, as on the device | **fails**: 105 | passes |
 
 `ClockGeckoLayoutTest`, `NearClosedDeviceParityTest` and `RunBoxTest` pass on this branch.
+
+### How to reproduce
+
+```sh
+gh run download 46952727794 -R GlassworksHQ/glassworks -n vitro-parity-1 -D <dir>/vitro-parity-1   # and -5 for locale-fr-clock
+python3 -I tools/vitro-parity/debug/section_ink.py <dir>/vitro-parity-1/build/vitro-parity-device/b001 35 4 24 --cols
+python3 -I tools/vitro-parity/debug/section_ink.py <dir>/vitro-parity-5/build/vitro-parity-device/b017 0 1 2
+TZ=UTC node tools/vitro-parity/clock-digits-probe.mjs clock-date --span 2      # HA's computed styles and advances, Firefox
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ClockDigitsWidthTest*'
+ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'clock*,s-clock-*,locale-*-clock'
+```
+
 ## A name cut bare at its box: the letter on the edge (#1305, 2026-12-02)
 
 ### Question
@@ -6744,17 +6585,10 @@ in the slack only the device run shows. The cases with such names:
 
 ```sh
 gh run download 46952727794 -R GlassworksHQ/glassworks -n vitro-parity-9 -D <dir>/vitro-parity-9
-# b033: web.json's "moving", the per-slot log line, and the bar's end in web.png and vitro.png (slot 39, bottom rows)
-grep "b033 web: slot" <dir>/vitro-parity-9/build/vitro-parity-device/logcat-9-of-12.txt
-node tools/vitro-parity/debug/firefox-held-clock.mjs --batch <dir>/vitro-parity-9/build/vitro-parity-device/b033/batch.json --seconds 90
-node --test tools/vitro-parity/test/parity-extension.test.mjs
-./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests 'dev.glassworks.engine.vitro.IslandHeldClockTest'
-gh run download 46952727794 -R GlassworksHQ/glassworks -n vitro-parity-1 -D <dir>/vitro-parity-1   # and -5 for locale-fr-clock
-python3 -I tools/vitro-parity/debug/section_ink.py <dir>/vitro-parity-1/build/vitro-parity-device/b001 35 4 24 --cols
-python3 -I tools/vitro-parity/debug/section_ink.py <dir>/vitro-parity-5/build/vitro-parity-device/b017 0 1 2
-TZ=UTC node tools/vitro-parity/clock-digits-probe.mjs clock-date --span 2      # HA's computed styles and advances, Firefox
-./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ClockDigitsWidthTest*'
-ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 'clock*,s-clock-*,locale-*-clock'
+python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> entities-nested-conditional 150   # "Hal" / "Hall"
+node tools/vitro-parity/debug/entities-name-clip.mjs engines/engine-vitro/src/test/parity/corpus/entities-nested-conditional.json --widths 150
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntityRowViewTest*' --tests '*ShownCharsTest*' \
+  --tests '*EntitiesColumnTest*' --tests '*SlotClipTest*' --tests '*GeckoTextCutTest*'
 ```
 
 ## The calendar lanes merged: a measure cache and the "+1"'s weigh box (#1308, 2026-12-02)
@@ -6812,8 +6646,3066 @@ ends on today's week can still show it. `--prune-known` dropped the checks this 
 - How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
   3 of 5 runs, "Inter at 15 px and the calendar's scroll").
 - One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
-python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> entities-nested-conditional 150   # "Hal" / "Hall"
-node tools/vitro-parity/debug/entities-name-clip.mjs engines/engine-vitro/src/test/parity/corpus/entities-nested-conditional.json --widths 150
-./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntityRowViewTest*' --tests '*ShownCharsTest*' \
-  --tests '*EntitiesColumnTest*' --tests '*SlotClipTest*' --tests '*GeckoTextCutTest*'
+
+## A live camera shows one still on both sides (#1275, 2026-12-02)
+
+### Question
+`picture-glance-camera-live` (#1275) could never close. The device run reported it *unsettled* by rule
+(`DeviceParityReportTest`: "it shows a live camera"), and an unsettled case is never judged, so the issue's family
+never matched. [Cards that never held still](#cards-that-never-held-still-2026-12-02) left it there and suggested
+masking the video on the device. How do we judge a live camera card without either engine's video moment in it?
+
+### How we got here
+- **Two streams never show the same frame.** The fake played Clarity's camera loop: `testsrc` with its burnt-in
+  counter (`tools/perf/camera.py`), 15 fps, over HLS and MJPEG. HA's page in GeckoView and Vitro's player each start
+  the stream at their own moment, so the two screenshots show different frames, and each side changes between its own
+  two last screenshots. That is why the rule existed.
+- **Options weighed.** Keep the rule (the issue never closes). Mask the video area on the device as the host does
+  (the card's largest part goes unchecked, and the device run has no masks today). Or make the video hold still. The
+  maintainer chose the last: the fake serves one fixed picture on every camera path, both engines draw that picture,
+  and the comparison checks the card's layout around it with every gate as it is.
+- **Which paths a live camera takes.** Read from `LiveCameraFeed.kt` and `tools/perf/fakeha.py`: the poster and
+  snapshot polling use `/api/camera_proxy/<entity>`, MJPEG uses `/api/camera_proxy_stream/<entity>`, and HLS asks
+  `camera/stream` over the WebSocket, then fetches `/api/hls/<token>/…`. WebRTC needs the fake's aiortc peer, which
+  the harness's home never starts (no `WEBRTC_CAMERAS`), so an offer fails on both sides and HLS plays. The corpus's
+  only live camera, `camera.clarity_hls_1`, offers HLS alone.
+- **The snapshot already matched.** `fakehome.py` served a camera's `entity_picture` from `fixtures/images/` as its
+  `/api/camera_proxy` picture, so HA's poster and Vitro's still were already one drawn picture
+  (`fixture_images.py`'s `camera.png`). MJPEG and HLS still played the counter.
+- **An HLS still that really holds still.** A video of one picture coded with P-frames isn't one picture: each P-frame
+  codes a little of what the IDR's quantizer lost, so the decoded picture creeps through each segment, and a bitrate
+  target can give each IDR another quantizer. So every frame is an IDR (`-g 1`) at one fixed quantizer (`-qp 18`),
+  bitexact and one thread. Each frame is then coded alone from the same picture, and each decodes to the same pixels.
+- **Dead end, avoided:** reusing Clarity's per-profile 120-segment loop with a shorter still loop under it. The
+  playlist's `EXT-X-DISCONTINUITY` is placed by the loop's length, so a 4-segment still under a 120-segment count would
+  jump its timestamps back with no discontinuity marked. `fakeha.py` now asks the home for its loop length too.
+- **Committed, not encoded on the runner (review follow-up, 2026-12-02).** The first version encoded the loop with
+  ffmpeg on first use into the perf cache. So all 12 device shards installed ffmpeg for one case on one shard, and two
+  fake HAs sharing the cache could delete a folder the other was serving. The corpus has one camera still (every
+  camera's `entity_picture` is `images/camera.png`), so its loop (136 KB) is committed under
+  `fixtures/videos/camera-still/`, made by `tools/vitro-parity/still_video.py`, and the fake finds it by the picture's
+  SHA-256 and never encodes. A still without a committed video answers its HLS segments with a 500 that names the tool,
+  and a corpus test (`test_every_camera_shows_a_drawn_still`) fails before that. The device job no longer installs
+  ffmpeg, and the cache race went with the cache.
+- **The check is byte for byte, not frame for frame.** The scripts job makes the loop again and compares bytes. x264
+  writes its build (`x264 - core 164 r3108 31e19f9`) and its options into the first frame, so the bytes hold only with
+  the x264 that made them. Comparing decoded frames instead wouldn't hold across x264 builds either, since another
+  build's mode decisions can move the decoded pixels. So the stricter check it is, on the packages it was made with:
+  CI's ubuntu-24.04 (ffmpeg 6.1.1-3ubuntu5, libx264 0.164.3108), the same as WSL's Ubuntu 24.04 here. With another
+  x264 the rebuild test skips; on CI it fails and says to run the tool again. A second test needs only ffmpeg's decoder:
+  the committed loop decodes to 60 frames of one picture (the SHA-256 in `source.json`; not an MD5, whose 32 hex
+  digits `ParityHarnessSelfTest` would read as an HA registry id), H.264 Main at level 3.1, tagged
+  BT.601 limited range. The scripts job now installs ffmpeg when `tools/vitro-parity` or the still and its video
+  change (`parity_ffmpeg` in `tools/ci/changes.py`), and for such a change both tests fail on CI without ffmpeg
+  rather than skip (the step passes the rule's answer as `GW_PARITY_FFMPEG`; on a change that can't reach them, they
+  skip). Before, a PR touching only the harness skipped both, and an encode regression would have shown up only as an
+  unsettled card on the device.
+- **Color tags.** The first encode tagged neither its matrix nor its range, which left each decoder to guess. It now
+  converts with BT.601's matrix to limited range (`out_color_matrix=bt601:out_range=tv`) and says so (`smpte170m`,
+  `tv`).
+- **The master playlist names the video's own size** (512x288, from `source.json`), not the camera profile's 640x360,
+  and the encode pins level 3.1 so the playlist's `avc1.4d401f` is true (512x288 is 576 macroblocks, 8,640 a second
+  at 15 fps; level 3.1 allows 3,600 and 108,000).
+- **A width that is a multiple of 64.** `camera.png` is 480x270, and the first committed loop was coded at that size.
+  The [emulator run below](#the-live-camera-on-the-emulator-autoplay-refused-and-a-480-px-video-drawn-too-wide-1275-2026-12-02)
+  found GeckoView on the API 29 emulator drawing a 480 px video about 7% too wide, and a 512 px one where it belongs.
+  So `still_video.py` scales the width up to a multiple of 64 and keeps the picture's shape
+  (`scale=ceil(iw/64)*64:-2`, in the same filter as the BT.601 conversion): the loop is 512x288. `size()` says what
+  the scale makes, `make()` checks it against `ffprobe`'s reading of the stream, and `source.json` records it. The
+  poster stays the 480 px PNG; both are the same picture, drawn into the same box. An MJPEG stream of a camera the case doesn't
+  have is a 404, as HA answers.
+
+### What changed
+| Change | Where |
+|---|---|
+| A camera's one still: its fixture `entity_picture`, else `fixtures/images/camera.png`, served as its snapshot | `fakehome.py` `camera_still`, `http_get` |
+| MJPEG: the snapshot's bytes again and again, twice a second, with their own type (`image/png`) | `fakehome.py` `camera_mjpeg`, `fakeha.py` `mjpeg` (a home's `camera_mjpeg` hook) |
+| HLS: a 4-segment loop of the still, all IDR at `-qp 18`, BT.601 limited range and tagged so, its width up to a multiple of 64 (512x288), committed with its `source.json` | `still_video.py`, `fixtures/videos/camera-still/`; served by `fakehome.py` `camera_video`, `still_video` and `fakeha.py` `hls` (a home's `camera_video` hook, which also gives the master playlist's size) |
+| An MJPEG stream of a camera the case doesn't have is a 404 | `fakehome.py` `camera_mjpeg` |
+| The device run judges a live camera's card like any other: the "it shows a live camera" rule is gone | `DeviceParityReportTest` |
+| The scripts job installs ffmpeg for `tools/vitro-parity` changes too, and the two ffmpeg tests fail on CI without it; the device job installs none | `.github/workflows/pr.yml`, `tools/ci/changes.py` (`parity_ffmpeg`), `test_fakehome.need_ffmpeg` |
+
+Clarity's own camera streams are unchanged: a home without the hooks plays `camera.py`'s loop as before. The host
+capture is unchanged too: headless Chromium still shows the poster, which is the same picture as before, and the
+video's area stays masked there.
+
+### Confidence
+- **Verified** (2026-12-02, WSL Ubuntu 24.04, ffmpeg 6.1.1-3ubuntu5 with libx264 0.164.3108, `test_fakehome.Cameras`):
+  over HTTP, the snapshot and three MJPEG parts are byte for byte `camera.png`, and an unknown camera's MJPEG is a
+  404. The master playlist says 512x288. The HLS playlist wraps at segment 4 with one discontinuity, and every segment
+  served is the committed file's bytes (segment 4 is segment 0's). The 60 frames of the loop decode to one
+  frame hash, `ffprobe` reads Main, level 31, 512x288 and the BT.601 tags, and `still_video.py --check` makes the same
+  bytes.
+- **Read:** the camera paths in `LiveCameraFeed.kt`, `MjpegStreamPlayer.kt` (decodes any picture `BitmapFactory`
+  reads, PNG included) and `fakeha.py`, and that GeckoView's `<img>` shows a `multipart/x-mixed-replace` stream of
+  PNG parts.
+- **Untested:** the device run itself. No emulator ran here; the next CI device run is the check. If HA's page or
+  Vitro shows the poster where the other shows the decoded video, the two differ by more than the H.264 quantizer's
+  loss at `-qp 18`: the video's color is 4:2:0, half the poster's resolution each way, which blurs color edges, and a
+  decoder that ignores the BT.601 tags would undo the wrong matrix. If either one's stream fails, it shows the poster,
+  which is the same picture.
+
+### What it leaves
+`s1/s-picture-glance-aspect_ratio-2-1`, the other case in #1275, has no camera: it shows `/static/icons/favicon-192x192.png`
+at 2:1. Its SSIM of 0.76 is about how the picture fills that box, not about a stream, so this change doesn't touch it.
+
+## The live camera on the emulator: autoplay refused, and a 480 px video drawn too wide (#1275, 2026-12-02)
+
+### Question
+The still above was untested on a device. Batch 8's head (5f0c2cc76), drawn on this Mac's API 29 emulator, failed
+`picture-glance-camera-live` at all four widths: it was no longer unsettled by rule, so the gates judged it. What made
+the two sides differ, when both should show one picture?
+
+### How we got here
+- **The first local run (b8 at 5f0c2cc76, `gw_devparity_api29`, SwiftShader).** All four widths regressed: shape SSIM
+  -0.11 to 0.01, region color Δ0.19 to 0.37, and at 150 px ink 19.8% and the name's weight -27%. The strip showed the
+  still on both sides, and on the web side Gecko's round click-to-play button over its middle. Batch 7's CI run
+  (46964534124) had shown a dark empty box on the web side where Vitro showed the picture, unsettled by rule then.
+- **A paused video, not a missing one.** On Android, Gecko draws click-to-play over a `<video>` without controls while
+  it is paused. HA's `ha-hls-player` sets `autoplay` and `muted` and never calls `play()` on the hls.js path, so
+  something kept the muted video from starting.
+- **The logcat said why.** A run of the one case with an unfiltered `adb logcat` beside it: HA's page logged
+  *"Autoplay is only allowed when approved by the user, the site is activated by the user, or media is muted."*, and
+  the run's own log *"Refusing content permission 4 … not Home Assistant or a secure host"*, and the same for 5. Those
+  are GeckoView's `PERMISSION_AUTOPLAY_INAUDIBLE` and `PERMISSION_AUTOPLAY_AUDIBLE`. `GeckoEngine` sets
+  `media.autoplay.default` to 0, but GeckoView still asks the page host, and `DeviceParityRun`'s host trusted nothing
+  ("a page host that grants nothing"). A panel's host trusts its signed-in Home Assistant (`TrustedPages`, #847), so
+  there the muted stream plays. Batch 7's CI logcat has the same refusals.
+- **With autoplay granted, the video drew too wide.** The run's host now trusts the run's Home Assistant: the fake's
+  exact origin, as a panel trusts its own, and not the island pages on other loopback ports. The log then read
+  "Granting content permission 4" and 5, and the web side played the HLS still. It still failed, on SSIM -0.21 to -0.25
+  and region color Δ0.25 to 0.43 at 324 to 672 px: GeckoView drew the video about 7% too wide, anchored at its left
+  edge. `camera.png` puts its building at 144-336 of 480 px, which is 189-442 px of a 631 px card. Vitro drew it at
+  190-442, and the web side at 201-472, with the right edge cut off. The vertical placement was the same.
+- **The emulator's decoder alignment.** 480 × 1.067 is 512, the next multiple of 64. A one-case run with the still
+  coded at 512 x 288 (the same 16:9 picture) matched at every width: ink 0.0%, SSIM 0.96 to 0.97, region color Δ0.010
+  to 0.012. So the stretch comes from how GeckoView on the emulator shows a frame whose width needs padding, not from
+  HA or Vitro. A panel's hardware decoder is not this one.
+
+### What changed
+| Change | Where |
+|---|---|
+| The run's page host trusts the run's Home Assistant (the plan's `origin`, exact origin only), so HA's page gets the permissions a panel gives it, autoplay among them | `RunTrust` (`src/deviceParity`), `DeviceParityRun.Host`, `RunTrustTest` |
+| The HLS still's width goes up to a multiple of 64, with the picture's shape (`scale=ceil(iw/64)*64:-2`): `camera.png` is coded at 512 x 288 | `still_video.py` `args` and `size`, the committed `fixtures/videos/camera-still/`, `test_fakehome.Cameras` |
+
+### Confidence
+- **Verified** (2026-12-02, `gw_devparity_api29`, API 29 `google_apis` arm64-v8a, `-gpu swiftshader_indirect`): the
+  refusals and the autoplay warning in the logcat before, and the grants after. `picture-glance-camera-live` matched at
+  all four widths with both changes. With the host change alone, every other case of a 140-case selection (every
+  calendar case, every picture case and batch 8's new sweep cases) drew as before: 348 cards matched, and the camera
+  was the only one that failed.
+- **Untested:** CI's emulator (`swangle_indirect` on Linux). Its run on these changes is the check. If its GeckoView
+  stretches a 512 px video too, the alignment it needs is another one.
+- **Untested on the emulator:** the committed loop as it is now. The local runs above used the first design, which
+  encoded the still with ffmpeg into the perf cache, untagged and with no pinned level. The committed loop
+  ([above](#a-live-camera-shows-one-still-on-both-sides-1275-2026-12-02)) has the same 512 x 288 size and the same
+  all-IDR `-qp 18` coding, plus the BT.601 limited-range conversion and tags and level 3.1, so its frames aren't
+  byte for byte the ones those runs drew.
+
+## The calendar's text weight in run 46964534124, and the weekday row's fill (#1109, #1116, #1121, 2026-12-02)
+
+### Question
+
+The device run on batch 7's earlier head (46964534124, at b4963c750) left 13 calendar cases open on the weight gate,
+filed under #1109, #1116 and #1121: `calendar-month`, `s-calendar-base`, the three `add_event_size` cases, the three
+`add_event_style` ones, `show_add_event-false`, `title-empty` and `title-living-room`. That head had neither the grid
+lane ("The calendar's grid on GeckoView's lines": 530333f89 to d23c9ed20) nor the merged lane's `RunBox.cut` (f7e974fae).
+It did have e9617d745, which first cut a run to its line box. Which of these failures do those two lanes already fix,
+and is anything left?
+
+### How we got here
+
+All twelve shards came down one at a time (`gh run download 46964534124 -n vitro-parity-<n>`). Every failure is one of
+three runs, and the same at each width in every untitled case, since those cards draw the same month:
+
+| Width | Run | Gate's reading | Vitro's `weighBox` | The web's box |
+|---|---|---|---|---|
+| w150 | "+1" (narrow link) | −13.0 to −13.1% (±12%) | 19 × 18 | 19 × 21 |
+| w324 | "+1" | −15.1 to −15.2% (±12%) | 19 × 18 | 19 × 21 |
+| w498 | "+1 more" (narrow: 11 px on a 12 px line) | −6.2% (±6%) | 61 × 18 | 61 × 21 |
+| w498, titled | "7" (first week) | −27.7% (±24%) | | |
+| w672, titled | "4" | −54.9% (±24%) | | |
+
+**The "+N" runs are the box.** The dump's `weighBox` for every link is 18 rows, 2 under its 21-row glyph box: e9617d745
+cut a run to its line box when its line was at most 0.9 of the glyph box (18 ≤ 18.9) and didn't ask the font size,
+which the web probe also asks (18 > 0.9 × 16.5). That is the bug f7e974fae fixed after the merged lane's emulator run.
+Replaying the gate on this run's screenshots (`text_weight.py`, then the same script reading Vitro's `weighBox`) splits
+it cleanly:
+
+| Width | Worst run, Vitro in its 18-row `weighBox` | Worst run, both in the 21-row glyph box |
+|---|---|---|
+| w150 | −13.0% | −11.0% (the last week's "+1") |
+| w324 | −14.7% | −5.3% |
+| w498 | −6.3% | −1.4% |
+
+The masses say the same thing: at w324 the cut box drops 2.5 to 17% of each link's ink mass, and in the glyph box
+the two sides are within 2.4%. At w150 the glyph box alone leaves −11.0%, which is the one-column gain the grid lane traced to text
+drawn at a whole x where GeckoView draws it at a fractional one. Its own device run read the narrow "+1" at most −8.4%
+(**read**, that lane's section above).
+
+**The titled month is the grid lane's geometry.** At w672 under a card title, HA's month scrolls the first week under
+the names. Vitro's dump still held November 1st to 7th at y 2678, so the text check paired them with HA's December
+numbers (the replay pairs "4" at x 544 with HA's at 824). That is the clip the grid lane moved into the weeks' own box
+(`aWeekScrolledUnderTheNamesIsOutsideTheWeeksBox`). At w498 the first week shows only slivers under the names. Each
+number's box takes in the bottom rows of the name above it and the top of its own glyph, and both sat a device row high
+in Vitro: the names' ink ends at row 5215 on Vitro's screenshot and 5216 on HA's. That lane put the names on HA's
+snapped baselines and the grid on its exact top, and its run matched both titled widths (**read**, its table).
+
+**What the screenshots showed beside the weight: the weekday row's fill.** Reading row profiles for the names turned
+up a difference the weight gate doesn't see. HA's weekday row is luma 39 to 40 (a dithered 39.6), against the card's 28,
+in every calendar case at every width. Vitro's row is 28. The row's bottom line reads 62 on HA's side, where a week's
+line is 52. At frontend 20261125.1, `fullcalendar-theme.ts` paints `.ha-fc-table-header` with
+`linear-gradient(var(--table-header-background-color), …) var(--fc-classic-background)`.
+`--table-header-background-color` is `--input-fill-color`: `#ffffff0d` in dark, so 28 + 13/255 × 227 = 39.6, and
+`#f5f5f5` in light. The 12% divider drawn over that fill gives 61.8, so the line sits on the fill. At the top corners
+HA's fill follows the box's inner radius (6 − 1 = 5 device px): its first row starts 2.8 px in. An older
+frontend (FullCalendar 6) filled `th.fc-col-header-cell` with the same color, so read the tag the run used
+(**read**: the frontend at 20261125.1, and the run's screenshots).
+
+The fill doesn't move the weight gate. Its contrast against the card is 0.047, which is 0.06 of a glyph's peak, under
+`INK_CUT`'s 0.15, so it counts as background on both sides. It does change the ink and shape gates' pixels
+over the whole row, though, and the names' boxes, whose background is now the fill's on both sides.
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| The "+N" runs weighed in their glyph box: the line-box cut also asks the font size (already in this branch, f7e974fae) | `RunBox.cut`, `VitroDump.run` | `RunBoxTest`: this run's own boxes, 663 + 18 and 2367 + 18 without the font size, 661 + 21 and 2365 + 21 with it |
+| The weekday row filled with `--table-header-background-color` over the card, inside the border, under the names and lines, its top corners on the inner radius | `CalendarCard.tableHeader`, `MonthGrid.onDraw` | `CalendarGeckoGeometryTest.theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs`: the row 39.6 ± 1 and 28 under it; its line and a day line hold one divider line's ink over the fill (22.6, so 62 on one row) and the day line 24 over the card (52). Robolectric's canvas spreads a line at a fractional y over two rows where the device draws one, so the test sums them. `theLightWeekdayRowIsOpaqueF5F5F5WithRoundedTopCorners`: the light row is `#f5f5f5` itself and white under it, and the corner's first pixel inside the border stays the card's white |
+
+### Result
+
+No device run: this lane was barred from the emulator, so CI's next run on batch 7 is the check.
+
+- The w150, w324 and w498 "+N" failures in all 12 untitled cases come from the box, which f7e974fae fixed (**verified**
+  by replaying the gate on this run's screenshots), plus, at w150, the whole-px x the grid lane fixed (**read** from its
+  run). The merged lane's emulator run matched all 18 calendar cases at the four widths.
+- `s-calendar-title-living-room` at w498 and w672: the grid lane's clip and baselines (**read** from its run). w150 and
+  w324 matched in this run, and they still depend on HA's scroll history.
+- The weekday row's fill: **untested on a device**. The Robolectric test pins the drawn pixels against HA's, in the
+  dark theme and the light one (`#f5f5f5`, opaque, its top corners rounded).
+- `device-known.json`'s `w498/s-calendar-title-living-room` and `w672/s-calendar-title-living-room` ink entries (#1308)
+  were filed against a row with no fill. The fill changes the ink gate's pixels over the whole weekday row, so those
+  two entries may go stale: they stay as they are, and the next device run decides (`--prune-known` if it passes them
+  by a clear margin).
+- `device-known.json` still holds `w498/s-calendar-add_event_style-below: weight` (#1308), which the merged lane's prune
+  kept. It needs a run that passes it by a clear margin (`--prune-known`) before it comes off; nothing here adds an entry.
+
+## Transitions the reference draws wrong (#1401–#1403, #1425, 2026-12-02)
+
+### Question
+
+Three reporter issues hold the device run's transition cases: #1401 (an entity appears, 20 cases), #1402 (it goes
+unavailable, 16) and #1403 (it comes back, 13), all filed from exp/vitro's run 46804049500. Two of their causes were
+already put down to the reference, not Vitro: the thermostat and humidifier dial after `removed-to-added`, and the
+to-do and shopping list checkboxes after an availability change. Which of the 49 card-widths are Vitro's to fix, which
+are the reference drawing wrong, and can the second kind be proven rather than assumed?
+
+### How we got here
+
+- **Most of the issues' cases were already fixed** (verified on exp/vitro's push run 46952727794 at 6af92720d, the
+  newest complete device run, all 12 shards downloaded one artifact at a time and every `report.json` read). Of the
+  1,188 transition card-widths it drew, 1,166 match. Every case the three issues list matches, apart from 22: the
+  logbook (the whole-view rebuild and the inline row's padding clip, batch 5), the button row (the rebuild), the
+  layout card and the alert (the probe's viewport and the alert's line box), the calendar and media control (the "+N"
+  placement and the artwork sampling), the narrow alarm panel (#1336), the light at 150 (its neighbour, the alarm
+  panel), the sensor row (a probe reading) and the lists' 150 px and `removed-to-added` cases (the to-do lane's due
+  line). Each fix is in the sections above; the run is what shows they hold.
+- **What's left is exactly the two suspected causes.** The 22 open card-widths are `t-thermostat-removed-to-added` and
+  `t-humidifier-removed-to-added` at 324, 498 and 672 (ink 93.0–97.6%, SSIM −0.37 to −0.63, region Δ0.71–0.78), and
+  `t-todo-list-*` and `t-shopping-list-*` going unavailable or coming back at every width (ink 58.5–64.2%, region
+  Δ0.19–0.23). The strips show the dial on the web side as wide as the card, cut off below with its −/+ buttons, and
+  the web's checkboxes at the opacity they had before the change, where Vitro's are at the end state's. The rest of
+  the list's ink is its row texts a device pixel apart, which the matching `removed-to-added` cases have too.
+- **Is Vitro's end state the right one?** For the dial, a fresh GeckoView render says so: every static thermostat and
+  humidifier case (`s-thermostat-*`, `s-humidifier-*`, `m-thermostat-climate-heat`, …) matches at 324–672. For the
+  checkboxes there's no static unavailable list in the corpus, so the answer comes from the repro below: Gecko's
+  *first* style of a disabled checkbox is 0.5, as Chromium's is and as Vitro draws.
+
+### The dial: HA's bug, in every engine
+
+**Read** (`hui-thermostat-card.ts` at frontend 20261125.1, lines 29–36 and 137–139; `hui-humidifier-card.ts` 28–35 and
+138–139). The dial's `max-width` comes from a `ResizeController` that observes the card's host, and its callback reads
+`shadowRoot.querySelector(".container")?.clientHeight`. With the entity missing, `render()` returns `hui-warning`,
+with no `.container`, so the value is `undefined`. The device run lays its cards out in a Sections view, where a
+thermostat's host takes 5 grid rows: its web dump has every `t-thermostat-*` host 312 CSS px tall, the same before and
+after the change. A host that keeps its size doesn't fire the observer again, so the value stays `undefined` and the
+control has no `max-width`. In a masonry view the host's height changes with the content and the dial recovers.
+
+**Verified, without HA** (2026-12-02, `tools/vitro-parity/debug/engine-repro.mjs` on `resize-host.html`, a stand-in
+card that renders a warning, then a container with a square dial, its observer on the host or on the container):
+
+| Layout, observer | Entity from the start | Entity appears after load |
+|---|---|---|
+| Sections cell, on the host (20261125.1) | value 272, dial 272 × 272 | **value `undefined`, dial 500 × 500** |
+| Sections cell, on `.container` (the upstream fix) | value 272, dial 272 × 272 | value 272, dial 272 × 272 |
+| Masonry, either | value 500, dial 500 × 500 | value 500, dial 500 × 500 |
+
+Chromium 141 and Gecko 159 (Playwright's headless builds) print the same table. The host harness's committed
+reference for `t-thermostat-removed-to-added`, which headless Chromium captured from HA itself, has the same
+oversized dial; the host harness compares structure only, so it never failed there.
+
+**The fix upstream.** `home-assistant/frontend#56260` (merge commit `c196356d0`, 2026-11-30) observes `.container`
+itself (`target: null`, `${this._resizeController.target()}` on the element, the element through `@query`). Its
+description measures the same numbers in headless Chrome. It's on `dev` and in none of 20261125.1–20261125.4 (read
+through GitHub's contents API, 2026-12-02), so the harness's pin can't carry it yet. These six entries should start
+matching when `frontend_pin.py` moves to the first frontend release cut from `dev` after it, and `--prune-known` can
+drop them then.
+
+### The checkboxes: GeckoView's bug
+
+**Read** (`hui-todo-list-card.ts` at 20261125.1, lines 473, 723 and 753–763; the shopping list card extends it):
+`unavailable` is the entity's state, and a keyed `repeat` binds each item's `<ha-checkbox .disabled=${unavailable ||
+…}>`, so the same checkboxes have `disabled` flipped in place. `ha-checkbox` extends Web Awesome's checkbox, whose
+shadow stylesheet draws the disabled look as `:host [part~=base]:has(input:disabled){opacity:.5}` (the pinned build's
+`frontend_latest/12622.651bcf31b8e247e9.js`).
+
+**Verified** (2026-12-02, `engine-repro.mjs` on `has-disabled.html`, which this note's 2026-12-01 section wrote for
+desktop Firefox): as the input's `disabled` toggles, Chromium 141 reads 1 → 0.5 → 1 → 0.5 in every variant. Gecko 159
+reads 1 → 1 → 1 → 1 for the `:host` selector, whether the attribute or the property changes, and 0.5 throughout when
+the input starts disabled. The light-DOM selector and the same one without `:host` update in both engines. So Gecko
+doesn't invalidate a `:has()` whose subject follows `:host` in a shadow tree, and only its first style is right.
+
+### What changed
+
+- **A new tracking issue, #1425** ("Vitro parity: cases where the reference draws wrong", labeled `parity-keep-open`,
+  open by design): one write-up per cause, with the upstream fix that will resolve the dial. The 22 card-widths'
+  entries in `device-known.json` now name #1425, with the same checks as before (no gate moved).
+- **The reporter follows those links** (`report_issues.py`, `holds`, `held_part`). A device family links to the
+  reporter's own issue by its marker before it reads `device-known.json`, and a transition's marker is the whole
+  direction (`device · native · transition:removed-to-added`). So moving the entries alone would have kept the dial on
+  #1401, and once #1401 was closed by hand the next run would have reopened it. Now a device case that
+  `device-known.json` links to an open, hand-filed `parity-keep-open` issue forms its own part of the family and goes
+  to that issue first; a case moved that way no longer holds its old issue open. On run 46952727794 the dry run puts
+  the three parts on #1425 and finds #1401, #1402 and #1403 closable: every case they recorded matches, or is #1425's.
+  `test_report_issues.py`: a moved case goes to #1425 and its old issue closes; it doesn't reopen a closed one; a
+  link to an issue without the label stays with the family's marker. The first two fail without the change (they
+  read `#1300 (marker)` and a reopen of #1300).
+- **No Vitro change.** No case under the three issues is Vitro's to fix on this run.
+
+### What's left
+
+- The four `w672/t-calendar-*` entries keep `shape` under #1400–#1403. They're the static calendar's difference
+  (`s-calendar-base` and `calendar-month` hold the same check under #1308), SSIM 0.573 against the 0.50 gate in this
+  run, so they stay as known. Once those issues close, the entries name closed issues, as `t-calendar-added-to-removed`
+  already does with #1400; moving them to #1308 is a call for whoever prunes them.
+- Why CI's GeckoView shows the checkbox quirk and this Mac's emulator didn't on 2026-12-02 is still **untested** (see
+  the to-do list section above).
+
+Confidence: the case sorting is **verified** on run 46952727794's reports and strips; the causes are **read** (HA's
+source at 20261125.1, the pinned build's bundle, `home-assistant/frontend#56260`) and **verified** by the two repros in
+Chromium 141 and Gecko 159; the reporter change is **verified** by its unit tests and a dry run against that run.
+
+### How to reproduce
+
+```sh
+(cd tools/vitro-parity && npm ci) && node tools/vitro-parity/debug/engine-repro.mjs   # [--firefox <Playwright's Gecko>]
+python3 -I tools/vitro-parity/report_issues.py <run 46952727794's vitro-parity-N folders> --run-url <its URL>   # dry run
+python3 -m unittest discover -s tools/vitro-parity/test -p 'test_report_issues.py'
 ```
+
+## The masonry layout-card's 2.7 px: four tiles at GeckoView's height (2026-12-02)
+
+### Question
+
+The coverage sweep's layout-card cases with `layout_type: masonry` (`s-layout-layout-card-margin-16px-4px`,
+`s-layout-layout-max-cols-1`, `-max-width-400`, `-min-height-2`, `-width-200`) fail the host harness on one reason:
+`bounds Δ2.7 px > 2.0`, Vitro's card 265.3 CSS px tall where HA's is 268. The texts, their sizes and x match. The
+same gap in five cases that each change a different option pointed at one shared rule. Which one: the column's
+padding, `card_margin` on the last card, the `min_height` rule, or the outer container's padding?
+
+### How we got here
+
+**The masonry rule is the same on both sides.** In layout-card v2.4.7 (`src/layouts/base-column-layout.ts`, the
+version `cards.json` pins), `#columns` has `padding: var(--layout-padding)` (`4px 0px 4px 0px` by default), each
+card in a column is `display: block` with `margin: var(--card-margin)` (`4px 4px 8px` by default), and `.column` is a
+grid item, so the first card's top margin and the last card's bottom margin stay inside it while two cards' margins
+collapse to 8. One column of four 56 px tiles comes to 4 + 4 + 4 × 56 + 3 × 8 + 8 + 4 = 268 px, the reference's
+height (**read**). `LayoutCardView.placeColumns` lays it out the same way: the layout's padding on the card, the first
+card's top margin, each card's bottom margin and `max(0, top − bottom)` between two, which is also 268 dp for 56 dp
+tiles (**read**). `min_height` only decides which column a card goes in, and with one column it changes nothing.
+
+**The gap is one device px per tile.** 2.67 CSS px is 4 device px at 1.5x. The report's text offsets step down a px
+at a time from the first tile to the fourth: the names' dy is −0.06, −0.73, −1.40 and −2.06 CSS px
+(`s-layout-layout-max-cols-1`, **verified**, host harness). A tile's one px is #1282: `TileCardView.measureCard`
+snaps the tile's container where GeckoView snaps it, so a 56 CSS px tile is 83 device px tall, as the device run
+measured it. The host's references are drawn by Chrome, which gives the tile 84.
+
+**Masonry has nothing to do with it.** `s-layout-base`, `s-layout-layout-margin-0px-4px-0px-4px` and
+`s-layout-layout-padding-4px-0px-4px-0px` stack the same four tiles in a one-column grid. They come out at the same
+2.67 px and pass only through their `baseline.json` entries ("up to 2.7 px shorter tiles", #1282). The two-column
+grids (`layout-card`, `s-layout-layout-grid-template-columns-1fr-1fr`) stack two tiles and stay at 1.33 px, under
+the gate. The base case passed through its baseline entry, not because the grid lays out differently.
+
+### Result
+
+There is no Vitro change. A 268 px card would put the tile back at Chrome's 84 px and undo #1282 on the device, which
+judges how a card looks. The five cases have the grid cases' known host drift. They get the grid cases'
+`baseline.json` entries, the same way (`bounds` 2.7, measured `pixel` and `region`, the #1282 reason): the five turn
+from `regression` to known drift, and no other result changes (verified 2026-12-02, host harness, 34 results).
+
+Host harness, `VitroParityHarnessTest` with `GW_VITRO_ISLAND_E2E=1`, every `s-layout-layout*` and
+`x-layout-card-*` case plus `layout-card`, `-masonry`, `-horizontal` and `-vertical` (46 results over the frames),
+on the WSL build host (2026-12-02, **verified**):
+
+| Status | Cases |
+|---|---|
+| match | 39 |
+| drift (in `baseline.json`) | `s-layout-layout-margin-0px-4px-0px-4px`, `s-layout-layout-padding-4px-0px-4px-0px`: bounds 2.67 |
+| regression | the five masonry cases above: bounds 2.67, `not in baseline.json` |
+
+### What is unconfirmed
+
+- The device run hasn't drawn the five masonry cases. That GeckoView draws them 265.3 px tall, as Vitro does, is
+  **untested**; it follows from #1282's tile height and four tiles in one column.
+
+## Cases from the census sample's common shapes (2026-12-02)
+
+### Question
+
+The branch sweep (`s-*`) sets one config field at a time. Real dashboards set several at once, nest cards and theme
+them, and that's where earlier misses hid: a Mushroom template card with no icon, an island in a stack-in-card that
+ignored card_mod. Which option combinations do real dashboards use most on the cards Vitro draws, and does the corpus
+have them?
+
+### How we got here
+
+The island census's community sample (`tools/vitro-census/sample-manifest.json`) is the only record of real configs
+the project keeps, so the shapes come from it. A shape is a card's type and the set of keys it sets, with a nested
+object's own keys (`severity{green,red,yellow}`), a row list's key sets (`entities=[{entity,name}]`), `card_mod` as
+one key, and for a container the set of its cards' shapes, so the nesting depth is part of it. Tap, hold and
+double-tap actions and `view_layout` are left out: they don't change the drawing, and the sweep skips them too.
+
+The first ranking took "native" from `CensusLocalTest`, the census's verdict, and drafted 40 cases. The routes dump
+then sent 12 of them to HA's frontend: a gauge's `unit`, a sensor card's `line_color`, `vertical-stack-in-card`,
+`input_datetime` and `input_text` rows, an auto-entities `area` rule, a camera tile. `CensusLocalTest` only asks
+whether a card goes to an island. It never sees the view-level fallback (`webFallbackReason`) that `ParityRoute`
+checks first, so it counts 2,334 configs as native where the strict rule draws 1,557. The ranking was redone with
+the strict rule itself: each config was written as a temporary case into a throwaway detached worktree, routed by
+`ParityRoutesDumpTest`, and the worktree was removed (**verified**, 2026-12-02).
+
+### What we did
+
+| Step | Configs | Shapes |
+|---|---|---|
+| The pinned sample as fetched (92 files; `Shah-Home/automation` is gone, as in [the census note](vitro-island-census.md)), census.py's walk, folders with 5 or more cards | 3,772 | |
+| Routed natively by the strict rule (1,431 go to an island, 784 to HA's frontend) | 1,557 | |
+| Drawable by the harness: core cards and the community cards `cards.json` pins (custom:button-card, the largest left out, isn't pinned) | 1,340 | |
+| Standalone: not the inner card of auto-entities or entity-filter | 1,290 | 340 |
+| Already in the corpus (any card at any depth of any case, before this change) | 466 | 57 |
+
+From the shapes left, the cases take every shape with 6 or more configs, the 5-config shapes seen in 2 or more
+dashboards, and the most common grid shape (4 configs) so a grid is among the nestings. Left out: `vertical-stack` with
+no cards (12 configs: an empty `cards` or an `!include`) and entities cards with no `entities` (11 and 4), which HA
+shows as config errors; `picture-entity` with `camera_view: live` (6 in 2 dashboards), whose video the harness can
+only mask by hand; and the five 5-config shapes from a single dashboard. No `vertical-stack-in-card` config in the
+sample routes natively ("Vitro keeps the inner cards' borders and gaps"), so none of the 38 has one.
+
+Each shape is rebuilt in `combos.py` (`x-census-<shape>`, on the S1) with the matrix's made-up entities, a few
+made-up helpers on a "House" device and a camera showing the fixture picture. Names, texts and card_mod sheets are
+new; nothing from the sample is in the repo but these counts.
+
+| Shape | Configs | Dashboards | Case (`x-census-…`) |
+|---|---|---|---|
+| tile: color, icon, name | 26 | 1 | `tile-color-icon-name` |
+| entities: entity rows, header toggle off | 21 | 3 | `entities-rows-no-header-toggle` |
+| entity-button: icon, name | 18 | 3 | `entity-button-icon-name` |
+| vertical-stack: card_mod markdown over a card_mod glance | 16 | 1 | `vertical-stack-markdown-glance-cardmod` |
+| picture-entity: camera, no name, no state | 15 | 1 | `picture-entity-camera-bare` |
+| tile: icon, name | 13 | 2 | `tile-icon-name` |
+| entities: entity ids, title, header toggle off | 13 | 6 | `entities-ids-titled-no-header-toggle` |
+| picture-entity: camera, no state | 13 | 1 | `picture-entity-camera-no-state` |
+| glance: rows with icon and name, title, no state | 13 | 2 | `glance-icons-titled-no-state` |
+| entities: named rows, title, `grid_options` full width | 12 | 1 | `entities-sections-full-width` |
+| button: no entity, icon, name, no state, `grid_options` 6×2 | 12 | 1 | `button-no-entity-grid` |
+| light: icon, name | 12 | 2 | `light-icon-name` |
+| glance: card_mod, columns, named rows, no icons | 11 | 1 | `glance-cardmod-columns-no-icons` |
+| markdown: title, `grid_options` full width | 11 | 1 | `markdown-titled-sections-full-width` |
+| entities: named rows, header toggle off | 10 | 5 | `entities-named-rows-no-header-toggle` |
+| entities: entity rows, title | 10 | 4 | `entities-rows-titled` |
+| glance: rows with icon and name, title | 10 | 1 | `glance-icons-titled` |
+| entities: rows with last-changed and state color | 9 | 1 | `entities-last-changed-state-color` |
+| picture-entity: camera, name, no state | 9 | 1 | `picture-entity-camera-named-no-state` |
+| picture-entity: entity alone | 9 | 3 | `picture-entity-camera` |
+| entities: entity rows, title, header toggle off | 8 | 3 | `entities-rows-titled-no-header-toggle` |
+| tile: visibility | 8 | 1 | `tile-visibility` |
+| entities: named rows, card_mod | 8 | 1 | `entities-named-rows-cardmod` |
+| Mushroom template: vertical, fill_container, icon color | 8 | 1 | `mushroom-template-vertical-fill` |
+| entities: named rows, title, header toggle off | 7 | 5 | `entities-named-rows-titled-no-header-toggle` |
+| history-graph: named, 48 h, title, `grid_options` full width | 6 | 1 | `history-graph-timeline-48h-sections-full-width` |
+| Bubble Card button: switch, state, attribute, empty `button_action` | 6 | 1 | `bubble-button-switch-attribute` |
+| horizontal-stack of vertical-stacks (card_mod markdown and glance) | 6 | 1 | `horizontal-stack-of-vertical-stacks` |
+| entities: rows with icon and name, title, header toggle off | 6 | 2 | `entities-icon-name-rows-titled-no-header-toggle` |
+| Mushroom template: card_mod and color templates, vertical, features_position | 6 | 1 | `mushroom-template-cardmod-color-vertical` |
+| history-graph: named, hours_to_show, title | 5 | 3 | `history-graph-named-titled-24h` |
+| sensor: graph, detail, hours_to_show, name | 5 | 2 | `sensor-graph-detail-24h` |
+| heading: heading_style, icon | 5 | 2 | `heading-title-icon` |
+| auto-entities: an `include` filter into a titled entities card | 5 | 2 | `auto-entities-glob-titled` |
+| horizontal-stack of light cards with icon and name | 5 | 2 | `horizontal-stack-lights-icon-name` |
+| horizontal-stack of light cards | 5 | 2 | `horizontal-stack-lights` |
+| conditional: a card_mod Mushroom template card | 5 | 2 | `conditional-mushroom-template-cardmod` |
+| grid: tiles with color, icon, name | 4 | 1 | `grid-tiles-color-icon-name` |
+
+### Result
+
+All 38 route natively (`ParityRoutesDumpTest`), and the capture drew every one on the fake HA. On the host
+(`vitro-parity-generated`'s task with `-PvitroParityCases` set to the 38, `GW_VITRO_ISLAND_E2E=1`, 2026-12-02,
+**verified**), 36 match HA and 3 checks fail:
+
+| Case | What fails |
+|---|---|
+| `x-census-auto-entities-glob-titled` | Vitro draws the title and no rows (82 px tall, HA 219): the `entity_id: "sensor.*"` pattern matches nothing in Vitro, though the strict rule claims the card |
+| `x-census-markdown-titled-sections-full-width` | Vitro's card is 14.5 px taller than HA's (headings, a list and a table under a title) |
+| `x-census-picture-entity-camera-bare` (a11y) | With `show_name: false` the picture card has no accessible name, on the card and in its More Info view |
+
+None is in `open.json`, `baseline.json` or `a11y-open.json` yet, and no gate was changed. They're for the batch that
+triages them. With the 38 cases the corpus has 97 of the 340 native shapes, covering 857 configs (466 before). The top
+of what's left is the shapes set aside above.
+
+### How to reproduce
+
+`tools/vitro-census/shapes.py` does the grouping and the scratch-worktree routing (it refuses to write into the
+checkout it runs from):
+
+```sh
+python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
+git worktree add --detach /tmp/census-scratch HEAD
+python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch
+(cd /tmp/census-scratch && ./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*'     '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=$HOME/census-sample/shape-routes.json)
+git worktree remove --force /tmp/census-scratch
+python3 tools/vitro-census/shapes.py rank ~/census-sample --skip x-census-   # the ranking before these cases
+python3 tools/vitro-parity/combos.py --list | grep x-census          # the 38 cases
+./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityCases='x-census-*' -PvitroParityRoutes=/tmp/routes.json
+tools/vitro-parity/run.sh --refresh --cases 'x-census-*'
+GW_VITRO_ISLAND_E2E=1 ./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*' -PvitroParityCases='x-census-*'
+```
+
+## The census cases' three failures, traced (2026-12-02)
+
+### Question
+
+The census cases above left three checks failing on the host: an auto-entities card with an `entity_id: "sensor.*"`
+include drew its title and no rows (82 px tall, HA 219), a titled Markdown card in a full-width sections slot was
+14.5 px taller than HA's, and a camera `picture-entity` with `show_name: false` and `show_state: false` had no
+accessible name, on the card and with its More Info open. Each looked like a Vitro bug. Which part of each was one?
+
+### How we got here
+
+**auto-entities.** The first guess was the glob: Vitro escaped everything but `*`, and the filter sorted its matches
+by entity id. Reading auto-entities 1.16.1 (the release `tools/vitro-parity/cards.json` pins; `src/match.ts`,
+`src/filter.ts`, `src/main.ts`, `src/sort.ts`) showed three real differences, but none of them explains *no* rows:
+`sensor.*` matches the same three sensors either way. The reference did: its `states` was `{}`. The capture keeps
+the states of the entities a config names (`referencedEntities`), and a glob names none, so Vitro's store was empty.
+On a panel that never happens, because Vitro subscribes a view with auto-entities to every entity
+(`CardRouter.followsAllEntities`), so most of the 136 px was a capture gap (**verified**, 2026-12-02: the old
+reference, then a recapture with 3 states, the PNG byte for byte the same). What auto-entities does, and Vitro
+didn't (**read**, auto-entities 1.16.1):
+
+| Rule | auto-entities 1.16.1 | Vitro before |
+|---|---|---|
+| Order of an include's matches | `Object.keys(hass.states)`: the order HA added them (an entity removed and added again goes last) | sorted by entity id |
+| A `*` glob | `*` becomes `.*`, anchored, nothing else escaped (`.replace(/\./g, ".")` is a no-op), so a dot is any character and `[ab]` is a class | every other character escaped |
+| `name` | `entity.attributes?.friendly_name`: an entity without one has no name to match | Vitro's display name, made up from the id |
+| Sort by `name` | `friendly_name \|\| entity_id.split(".")[1]`, compared with `localeCompare` (so `Power, sensor_battery_low, Temperature`) | the made-up name, by code point (capitals first) |
+| An entity with no state | never matches a rule (`get_filter` needs `hass.states[id]`) | the same, since Vitro filters its store |
+
+HA's reference drew the three sensors in the fixture's order (temperature, power, battery), not the id order Vitro
+used.
+
+**Markdown.** HA's `ha-markdown` sheet at the pinned frontend (20261125.1, the chunk with `--markdown-table-padding-block`)
+is the one `MdCascade.HA` copies, rule for rule, apart from parts Vitro doesn't draw (`ha-alert`, `svg`, checkbox
+items, `div:has(>table){overflow:auto}`), so no margin is wrong. The harness's per-text `dy` put the drift in every
+block: +1.8 px after the h2, +0.28 px per list line, +1.9 px around the h3, +2.94 px per table row, and a probe test
+of the card's views at 1.5x showed where the rows went. A pipe table is `border-collapse: collapse` with 1 px cell
+borders. Each cell box took its whole border on both sides as padding (`(3.5 + 1) × 1.5 = 7` device px) and drew it,
+and `MdTableView` put the 2 device px collapse width between rows as well, so every shared border counted three times:
+33.33 CSS px a row against HA's 30.39 (22.4 + 2 × 3.5 + 1). In the collapsed model Chromium and Gecko both give a
+cell half of each border it shares. A collapsed table's cells now take their padding alone and the table draws the
+shared lines once: 30.67 px a row, the 0.27 px over HA being the line box in whole device px (**verified**, 2026-12-02).
+
+That left 6.5 px. Swapping Blink's `line-height: normal` (Roboto's 1.17 em hhea line) into `CssLineBoxSpan.normalLine`
+for one throwaway run (reverted) made the case match at 1.1 px (**verified**, 2026-12-02). So the rest is the
+headings: HA sets `h1…h6 { line-height: initial }`, and Vitro lays `normal` out as GeckoView does on Android's Roboto,
+a 1.32 em OS/2 typo line: a 20 px h2 is 26.67 CSS px there and 23.44 in Chromium, a 16.38 px h3 21.33 and 19.19.
+That's the choice `markdown-basic` and `markdown-img-natural` record in `baseline.json` (7.7 and 3.2 px), not a bug.
+
+**picture-entity.** `hui-picture-entity-card` at the pinned frontend sets no `aria-label` or `title` (its clickable
+`.image-container` has `tabindex` and a `role` of `"0"`, nothing else). What a screen reader names is the footer
+when it shows and otherwise `hui-image`'s still, `<img alt=${this.entity}>`: the card's entity id (**read**, chunk
+`98046`, `hui-image` in chunk `83079`). The live player's `Preview of the … camera.` is only for `camera_view: live`.
+Vitro now names a picture-entity card with no footer after its entity id, and leaves the name off while the
+"Entity not found" warning, which names itself, is in its place. More Info's walk failed on the same card behind the
+dialog, so the one fix covers both.
+
+### What changed
+
+- The capture (`tools/vitro-parity/capture.mjs`, `lib/states.mjs`): a config with auto-entities keeps every state the
+  page held, in the page's `hass.states` order (`followsAllEntities`, `snapshotStates(…, pageOrder)`); every other
+  case keeps its sorted, referenced states. `x-census-auto-entities-glob-titled` was recaptured.
+- `EntityStore.ordered()`: the entities in the order they arrived. auto-entities, the matched-rows fallback check and
+  an island's first `hass.states` read it, and `AutoEntitiesFilter` keeps that order, builds globs and matches `name`
+  as auto-entities does.
+
+A review of the first version found that arrival alone isn't HA's order. Vitro subscribes one view at a time: a view
+without auto-entities follows the dashboard's entities (the current view's first), and a view with auto-entities
+follows every entity. An entity kept the number it got from the first subscription that brought it, so opening a view
+that shows `sensor.sensor_power` before the auto-entities view listed power, temperature, battery, where HA lists
+temperature, power, battery. HA's frontend has one subscription to every entity, and on a reconnect it takes its whole
+collection from the new subscription's first snapshot (the review's reading of the frontend; not re-read here). So the store now numbers every entity afresh, in the
+snapshot's key order, when an every-entity subscription's first event lands (after removing what it lacks); a
+narrower subscription's snapshot moves nothing (**verified** in `EntityStoreTest`, 2026-12-02). The same review
+tightened the rest: `ordered()` copies each entity's number under one lock with the state map and sorts the copy (a
+sort reading numbers the socket thread changes can throw "Comparison method violates its general contract"); a glob
+or `/regex/` compiles once per pattern, and one that throws while matching (a deep `(a|b)+`) matches nothing; the
+glob's end anchor is `\z`, since JS's `$` doesn't match before a final line break and Java's does; and text sort keys
+compare with a `java.text.Collator` for HA's language, as `localeCompare` does.
+- `MarkdownRenderer`: a collapsed table's cells take no borders of their own.
+- `PictureCardView`: the bare picture-entity card's name.
+
+### Result
+
+Host, the 38 `x-census-*` cases (`vitro-parity-generated`'s task, `GW_VITRO_ISLAND_E2E=1`, `--no-daemon
+--max-workers=2`, with `VitroA11yCorpusTest`, 2026-12-02, **verified**): 37 match HA and the a11y walk passes.
+`x-census-markdown-titled-sections-full-width` is down from 14.5 to 6.5 px and still fails: what's left is GeckoView's
+`line-height: normal` above. It isn't in `baseline.json`; whether to record it there, as for `markdown-basic`, is the
+maintainer's call. The device run, which judges GeckoView, hasn't seen any of these cases yet (**untested**).
+
+### How to reproduce
+
+```sh
+# auto-entities' source at the pinned release (MIT), read only
+gh api 'repos/thomasloven/lovelace-auto-entities/contents/src/match.ts?ref=v1.16.1' --jq .content | base64 -d
+# the recapture: collect, then capture, for the one case
+node tools/vitro-parity/capture.mjs prepare --cases x-census-auto-entities-glob-titled
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  -PvitroParityCases=x-census-auto-entities-glob-titled -PvitroParityCollect=true
+node tools/vitro-parity/capture.mjs capture --cases x-census-auto-entities-glob-titled
+# the 38 cases
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+  --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*' '-PvitroParityCases=x-census-*'
+```
+
+## "Hall" and "Hal": a half px the dump allowed at an edge GeckoView puts on a whole px (#1305, 2026-12-02)
+
+> **Superseded in batch 8 (2026-12-02):** a sibling lane (`edu/vitro-clip-advances`, in batch 7) fixed the same reading more generally: a name cut bare at its box is read at GeckoView's advances against its exact edge (`GeckoBareCut`, `ShownChars`), and its test `EntityRowViewTest.aNameCutBareAtItsBoxIsReadAtGeckosAdvances` pins "Hal" for this very row. The batch kept that fix, so `EntityRowView.nameClipEdge` below isn't in the code; the cause, the evidence and the emulator run stand, and this lane's known-entry prunes are kept.
+
+### Question
+
+The batch's device run 46964534124 still held three of #1305's cases: `entities-special-rows-theme-primary` (w150 and
+w498), `entities-secondary-info` (SSIM 0.45–0.49 at every width) and `entities-nested-conditional` at w150 (`extra in
+Vitro: "Hall"`, twice: HA reads "Hal"). The note above left the last one to the text-advances family (#1070). Is it
+that, and what is left of the other two?
+
+### How we got here
+
+**The run predates the lane that fixed two of them.** It ran on b4963c750, which holds none of the entities-3 commits
+(7ae7d4f9e, 5613c671b, 0ccb12f3e: the baselines, the icons and toggles from a row's unrounded top). Its SSIM failures in
+`entities-secondary-info` and `entities-special-rows-theme-primary` are the "Before" numbers of the section above, which
+that lane's runs took to 0.78–0.86. **Read** (`git merge-base --is-ancestor`), and **verified** again on the emulator
+below.
+
+**"Hall" isn't a difference in what is drawn.** In shard 9's b009 both screenshots, cropped at the name in the first row,
+have the same column sums to within one grey level, and both show the second "l" as one bright column at 142 px into the
+card. **Verified** (PIL on `web.png` and `vitro.png`). So it isn't the advances either: Android draws the glyphs where
+Gecko does. Roboto's own advances (2048 units to the em) at 21 device px are 14.97 ("H"), 11.42 ("a") and 5.10 ("l"),
+1260 app units for "Hal": 31.5 px, the web box's width (20.999985 CSS px). The earlier note's "Android's is 31.0" was
+the dump's whole-px box, not a width. **Read** (fontTools on the SDK's Roboto-Regular.ttf, and the web dump).
+
+**The reading differed.** The name is clipped at `.info`'s padding box, which ends where `ha-entity-toggle` (38 px)
+starts after the card's 16 px padding: on a card of whole device px, 9000 − 2 × 40 (the 1 device px border) − 960 −
+2280 = 5680 app units from the card's inner left edge, 142.0 device px, 143.0 from the card's outer one. That is a whole
+device px, and it is the px Vitro's `EntityRowView` clips the name at too. The second "l" starts at 109 + 31.5 = 140.5
+and its middle lies at 143.05. Both readers count a letter as shown when its middle is inside the clip. The web probe
+(`lib/devicepage.mjs`) compares with 143.0 exactly, so the "l" is out ("Hal"). `VitroDump` allows half a px past any
+whole-px clip, for the fraction a Gecko box can end on and a view's clip can't hold, so it took the "l" in at 143.5
+("Hall"). At a toggle there's no such fraction. **Read** from both readers and the dumps; the arithmetic matches the web
+boxes.
+
+**Why only this name.** Across every entities, `m-entities-*`, `locale-*-entities` and `s-*` entities case in that
+run's dumps, "Hall Lamp" is the one text whose shown letters differ between the two sides: no other cut letter's middle
+fell in the half px past its edge. The other cut names in the same card ("Stai", "Por") have their next letter well past
+it. **Verified** (each case's texts paired by text and shown letters, all twelve shards).
+
+**Rows ending in a state keep the half px.** There `.info` ends where the state's `div` starts, and that box is the
+text's width in app units, which falls between px. Vitro's state box is the text's width in whole px, rounded up. The
+dump can't know Gecko's fraction there.
+
+### The fix
+
+- `EntityRowView.nameClipEdge()`: a cut (squeezed) name in a row ending in a toggle reports its clip edge as exact,
+  when the toggle (38 px) and the row's padding (16 px) are whole device px at the screen's density (1.5, 2, 3) and the
+  edge is the row's end less both. Otherwise null: no cut, right to left, a state at the end, a fractional toggle.
+- `EntityRowView.DrawnText.exactRight` carries it, and `VitroDump` passes it as the drawn text's exact right edge, which
+  it already reads with no slack (`ExactTextClip`'s path: `min(clip.right + 0.5, exactRight)`).
+
+Nothing Vitro draws changes. Only the dump's reading of that one edge moves, to the web probe's rule, and no gate moves.
+
+Tests: `EntityRowViewTest.aNameCutAtItsToggleIsClippedOnGeckosOwnEdgeWithNoFractionLeft` (the toggle row of "Hall Lamp"
+at 150 px: the edge is the toggle's left and the row's clip, the reader's rule gives "Hal" and with the half px "Hall";
+a state row has no exact edge), on Android 8, 10 and 14. With `EntitiesColumnTest` and `DeviceKnownTest` (the pruned
+list's own rules): 95 tests, 0 failures, 2026-12-02.
+
+### Result
+
+`gw_devparity_api29` on this Mac (1.5x, `setprop ctl.restart zygote` in place of the framework restart, as before),
+`device.sh --cases 'entities*,m-entities-*,locale-*-entities,s-entities-*'`: 33 cases, 28 drawn (5 `s-entities-*` HA's
+frontend draws with Vitro on too), 9 screens in 280 s, **112 of 112 card-widths match**. **Verified**, 2026-12-02.
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `entities-nested-conditional` | match, 0.86 ("Hal" on both sides; was "Hal"/"Hall") | match, 0.90 | match, 0.79 | match, 0.90 |
+| `entities-secondary-info` | match, 0.86 (0.49 in 46964534124) | match, 0.85 (0.48) | match, 0.78 (0.45) | match, 0.85 (0.48) |
+| `entities-special-rows-theme-primary` | match, 0.86 (0.50) | match, 0.86 | match, 0.79 (0.41) | match, 0.86 |
+
+The run named seven `device-known.json` entries stale (listed, and passing by a clear margin): `w150/entities-buttons`,
+`entities-controls-light` at 324, 498 and 672, `w150/entities-nested-conditional`, and `entities-secondary-info` at 324
+and 672. They're out. Each also passed in 46964534124 or, for `entities-secondary-info`, in both of entities-3's runs.
+`w150/entities-special-rows-theme-primary`'s region entry stays: the run doesn't call it stale.
+
+### What's left
+
+- The same half px can still read one letter more in Vitro where a name is cut before a state, if a letter's middle
+  falls within it. None did in this run or in 46964534124.
+- One local run. The next full CI run of the batch is the one that can close #1305.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own> ANDROID_SERIAL=<the emulator>
+tools/vitro-parity/device.sh --cases 'entities*,m-entities-*,locale-*-entities,s-entities-*' --out <dir>
+python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> entities-nested-conditional 150   # "Hal" on both sides
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntityRowViewTest*' --tests '*EntitiesColumnTest*'
+```
+
+## More Info and stylesheet cases on the device (#1258, 2026-12-02)
+
+### Question
+
+The device run is Vitro's visual judge, and `lib/batches.mjs`'s `skipReason` left two groups out: the 24 More Info
+cases (`more_info`: `more-info-*` and `ha2611-more-info-update-notes`) and the 3 cases with their own stylesheets
+(`resources`: `font-cardmod`, `font-markdown`, `font-theme-web`). Nothing judged how they look; the host checks their
+structure only. Can the device run draw them, on both sides, the way the host capture does?
+
+### How we got here
+
+**More Info.** The run compared cards only: every crop is a card's rect, read from each side's dump. The host capture
+already compares a dialog (capture.mjs's `openMoreInfo` and `DIALOG_JS`, `ParityRender`'s `view.openMoreInfo`): it
+opens the dialog over the card's view once the card settled, and crops the dialog's surface as the one slot. Three
+ways to bring that to the device were weighed:
+
+- *A second capture on every More Info screen* (the cards first, then the dialog): the cards are drawn elsewhere
+  already (the same card types, in other cases), and a second capture doubles the screen's time and the code's paths.
+- *A dialog-only page* (HA's `more-info-entity-id` URL, no card): HA's frontend would open it, but Vitro has no such
+  URL, and the host opens it over the card's view. Rejected to stay like the host.
+- *The dialog as the screen's slot, once the cards are in* (chosen): a More Info case gets a screen of its own (its
+  batch key is the case), its card is drawn at the four widths as any card, and when the screen is ready the test
+  opens the entity's More Info on each side and waits again, now for the dialog. Each side's dump then holds one slot,
+  the dialog's surface, and only the texts inside it, so the rest of the run (stability, the held clock, blank
+  checks, moving slots, the report's crops and gates) works on it unchanged. It's keyed `dialog/<case>`.
+
+How each side opens it, as a tap on the card would: on the web side the probe (`moreInfoDialog`, `lib/devicepage.mjs`)
+sends HA's `hass-more-info` to `home-assistant` and reads the dialog the same way capture.mjs does (the `<dialog>` in
+the `wa-dialog` or `wa-drawer` that `ha-adaptive-dialog` picked, once `ha-more-info-info` is in); in Vitro the test
+calls `VitroView.openMoreInfo`, and `VitroDump` reads the sheet's surface (`MoreInfoSheet.surface`). A text under the
+scrim isn't the dialog's even where it lies inside the dialog's rect: on the web side only texts the dialog holds count
+(no geometric fallback), in Vitro only the sheet's views are read. The emulator's animations are off for the whole run
+(`lib/emulator.mjs`), as the host turns them off while its sheet draws.
+
+**The masks.** The first emulator run of the dialogs (12 cases) failed 11 of them, 7 with one same pair of numbers:
+shape SSIM 0.00 and region Δ0.39. The side-by-side showed why: HA's dialog has Settings (a gear) and its ⋮ menu in
+its header, which the fake's admin user sees and Vitro's sheet leaves out by design. The host masks exactly that
+(`masks` in 17 of the More Info cases, "HA's admin-only Settings and menu buttons"), but the device report never read
+a case's masks: until now every device unit was a card, and the one card case with masks (a live camera) is judged
+unsettled by rule. So a More Info case's dialog now takes its case's masks as the host reads them (CSS px from the
+slot's top-left, a negative x from HA's slot's right edge), out of the pixel diff, the ink and the shape on both
+crops; cards keep every pixel. Compared again with the masks (the same captures), 5 of those 12 matched, and the 7 that
+still fail show what the dialog draws differently (below).
+
+**Stylesheets.** The host capture adds a case's sheets to its page itself (a `<link>` per sheet, as HA's
+`loadLovelaceResources` does) and Vitro's host test gets them from `ParityRender`'s `lovelace/resources` answer. On the
+device neither side can be reached that way: HA's page is GeckoView's and Vitro asks the fake HA. So the fake lists the
+screen's sheets as Lovelace resources (`lovelace/resources`, after the community cards), from `POST /vitro-parity/case`'s
+new `resources`, until the next screen: HA's frontend loads them as on a panel, and Vitro's `WebFonts` loads the fonts
+they declare. The files were already served at `/local/vitro-harness-fixtures/` from the corpus's `fixtures/`. A
+sheet reaches every card on its page, so the sheets are in the batch key: only cases with the same ones share a screen.
+
+**`affected.py`.** It mirrors `skipReason` (`drawn`), and treated the More Info sheet's code as never on a device
+screen. Now a change to `cards/MoreInfo*.kt`, or to what `VitroView` names only where the sheet opens, picks the More
+Info cases (a pseudo card type, `(more info)`, as `(island)` stands for every island).
+
+`route: frontend` cases stay skipped: Vitro hands their view to HA's frontend, so both sides would be HA's.
+
+### Results
+
+`gw_devparity_api29` (API 29, SwiftShader), 1.5x on the 1080 × 5400 canvas, `tools/vitro-parity/device.sh --cases …`
+on this branch, two runs of 12 and 16 screens (2026-12-02, **verified**). Every case was drawn and compared on both
+sides: each More Info screen's dump held one slot on each side, the dialog (`b000 web: 1 slots, 22 texts`, `b000
+vitro: 1 slots, 19 texts`), and no screen failed, timed out or went unready. A More Info screen took about 30 s (12
+screens in 341 s). The first run's captures were compared again after the masks change (the same PNGs and dumps).
+
+| Group | Compared | Match | Fails, and on what |
+|---|---:|---:|---|
+| More Info dialogs | 24 | 12 | 12, in four families below |
+| Stylesheet cases, four widths each | 12 | 7 | `font-cardmod` at all 4 widths: weight −13.5% to −13.8% on "Off" (Vitro's lighter); `font-markdown` at w150: size Δ2.7 px |
+| Controls (`tile-light`, `entities`, `vertical-stack`) | 12 | 12 | none: the run is unchanged for cards |
+
+The dialogs that match: `more-info-alarm-disarmed`, `-activity-binary-sensor`, `-activity-sensor`, `-alert-idle`,
+`-alert-on`, `-input-select`, `-number-slider`, `-select`, `-sensor-history`, `-sensor-statistics`,
+`-vacuum-cleaning`, `-vacuum-docked`. The ones that fail, by what the side-by-sides show (**verified** by eye on the
+report's strips; the causes in Vitro's code are **untested**):
+
+| Family | Cases | What differs |
+|---|---|---|
+| A relative day's capital | `more-info-activity-binary-sensor-quiet`, `-activity-device-tracker-quiet`, `-activity-sensor-quiet`, `-input-button`, `-input-number-box` | HA's Activity reads "Yesterday", Vitro's "yesterday" |
+| A device tracker's state | `more-info-activity-device-tracker` | HA "Away", Vitro "Not home" (the state row and the Activity entries) |
+| An update entity's dialog | `ha2611-more-info-update-notes`, `more-info-update-notes`, `-update-installing`, `-update-skipped` | Vitro's state row reads "On" where HA's reads "Update available"; the header's device name weighs −19.7%; the versions block sits tighter (the dialog 6.7 to 8.7 px shorter); Vitro's footer has square bottom corners |
+| A timestamp entity's history colors | `more-info-button`, `more-info-event` | the timeline bars and the Activity dots take other colors than HA's (HA: blue, amber, red; Vitro: amber, red, teal, or purple, pink, brown) |
+
+Both sides drew each sheet's font (Pacifico, Comic Neue, the theme's web font) on the stylesheet screens: the web
+dump's `family` names it and the strips show it on both sides. Nothing was added to `device-known.json`; the root
+files these from CI's run.
+
+### What it rules out
+
+- That the dialog crops are off: the alert, select and sensor dialogs match within 0.5% ink, so the crop, the
+  readiness and the held clock hold for a dialog as for a card.
+- That a case's stylesheet needs a page of its own on the device: through `lovelace/resources` HA's page loads it on
+  the screen's first load, as a panel's does.
+
+### What is unconfirmed
+
+- CI's emulator (x86_64, `swangle_indirect`) hasn't drawn these yet; the root's CI run is the first.
+- An entity whose More Info Vitro hands to HA's frontend (`MoreInfoRoute`) would show no sheet; none of the 24 does.
+  The report then lists the case with the ones the device doesn't compare, which is untested on the emulator.
+- The first emulator start for these runs died right after the framework restart (`Failed to find ColorBuffer`, the
+  local QEMU crash in this note's earlier sections); the second start ran both runs cleanly. The local runs use
+  `setprop ctl.restart zygote` in place of `stop`/`start`, reverted after each run.
+- `picture-glance-camera-live` still isn't masked on the device: the masks apply to a dialog only, and that case stays
+  unsettled by its live-camera rule.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<your port>
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh \
+  --cases 'ha2611-more-info-update-notes,more-info-*,font-*,tile-light,entities,vertical-stack' --out build/vitro-parity-device-mi
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| A More Info case gets a screen of its own that names its entity; stylesheet cases share a screen only with the same sheets; every `more_info` and `resources` case is drawn now | `test/batches.test.mjs` |
+| The probe opens HA's More Info once, reads the dialog as the one slot and only its texts | `test/devicepage.e2e.test.mjs` (`GW_VITRO_DEVICEPAGE_E2E=1`) |
+| The fake lists a screen's sheets after the cards' and drops them with the next case; only `type: css` under the fixtures folder | `test/test_fakehome.py` |
+| More Info code reaches the More Info cases in `affected.py` | `test/test_affected.py` |
+| `dialog/<case>` keys in reports and `device-known.json` | `DeviceKnownTest` |
+
+## The More Info and stylesheet cases made to match (#1258, 2026-12-02)
+
+### Question
+
+The section above made the device run draw the 24 More Info dialogs and the 3 stylesheet cases, and left 17 of their
+units failing. They are real differences Vitro always had; the run had just never judged them. What draws differently in
+each, and is it Vitro, the probe, or the reference?
+
+### How we got here
+
+**The full list first.** Both of that section's capture sets (12 and 16 screens) were compared again with the current
+report code (`device.sh --compare-only`, no emulator), so every one of the 27 cases was judged with the masks in: 17
+units failed, 7 in the first set and 10 in the second.
+
+| Family | Units | What the report said |
+|---|---|---|
+| A relative day's capital | `more-info-activity-binary-sensor-quiet`, `-activity-device-tracker-quiet`, `-activity-sensor-quiet`, `-input-button`, `-input-number-box` | text: HA "Yesterday", Vitro "yesterday" |
+| Untranslated states | `more-info-activity-device-tracker`, `ha2611-more-info-update-notes`, `more-info-update-notes` | text: HA "Away" / "Update available", Vitro "Not home" / "On" |
+| The update dialog | `-update-installing`, `-update-notes`, `-update-skipped`, `ha2611-…` | weight −19.7 % on "Hallway Display", size Δ6.7–8.7 px, shape and region |
+| Timeline colors | `more-info-button`, `more-info-event` | ink 78–83 %: every bar and dot one palette step off |
+| A tall web font | `font-cardmod` w150/w324/w498/w672 | weight −13.5 % to −13.8 % on "Off" |
+| A web font's line | `font-markdown` w150 | size Δ2.7 px |
+
+Each was then traced to HA's source at the pinned frontend (`20261125.1`, its git tree in
+`~/.cache/glassworks-perf/src`), or to its built CSS where the rule lives in a library (webawesome).
+
+**"Yesterday".** state-info's time in a dialog is `<ha-relative-time capitalize>` (`src/components/entity/state-info.ts`),
+which runs `capitalizeFirstLetter`. Vitro's three dialog state rows (`MoreInfoSheet`, `MoreInfoStateCards`,
+`MoreInfoUpdate`) printed `relativeTime` as is. "2 hours ago" reads the same either way, which is why only the cases
+whose last change was a day back failed.
+
+**"On" and "Not home".** The words come from `component.<domain>.entity_component._.state.*`, which Vitro asks HA for
+only for the domains of the entities it follows (`HaDashboardClient.loadDisplayFor`). A run of just the two screens
+drew "Update available" and "Away": nothing was followed, so everything was, and every domain's words loaded. In a
+longer run, logging the follow (a temporary `Log.i`, removed) showed every screen following exactly one entity, a
+`button.*`. The fake serves the run's screens as one dashboard, so Vitro follows the union of the views' entities.
+An update or a device tracker that only a markdown card names is outside it, and its domain's words never load. This
+is a real gap and not the harness's: HA's frontend holds every state and loads `entity_component` for every component,
+so a More Info opened from a markdown's tap, a logbook entry, or a large dashboard's other view has its words, where
+Vitro's didn't. The sheet now follows the entity it opens (`ctx.watchEntity`, the path a card takes for an entity it
+reads at runtime). The new subscription's first event loads that domain's words and icons, and the sheet draws again.
+The run after that fixed the update dialogs and left the tracker's Activity rows on "Not home": the words now came, but
+after the logbook stream's first rows, and the rows were written only when the stream or the day changed. They are now
+written again when HA's words change (`HaDisplay.labelRevision`, checked on each change of the sheet's entity, which a
+display load sends to every subscriber).
+
+**The update dialog.** Three causes, each read from HA's source:
+
+- The breadcrumb ("Hallway Display" over "Firmware") is a `<button>` for an admin and a `<p>` for anyone else
+  (`ha-more-info-dialog.ts`, `isAdmin`). A button's UA font resets the weight to 400; the `<p>` inherits the header
+  title's 500 (`.header-title`, `ha-dialog-header.ts`). The update cases' fixture has `"admin": false`, and the other
+  More Info cases' user is an admin, which is why only the update cases failed. Vitro drew 400 always; now 500 for a
+  user who isn't an admin (`moreInfoBreadcrumbWeight`).
+- The h3, the version rows and the release link sit on `line-height: normal` lines: GeckoView's for Roboto, 28 device px
+  for 14 px at 1.5x (the typo line, 1.3188 em), where Vitro's text lines were 24. The web dump showed the rows 28.07 px
+  apart and the h3's text box 29 px tall on a 32 px line. Each row was 4 px short, and the dialog 13 px; with each view
+  at least `CssLineBoxSpan.normalLine` tall and centered, the rows land where HA's do.
+- The footer's bottom corners: the dialog's `GradientDrawable` took its radius as an array of 8, whose outline is a path,
+  and Android before 13 doesn't clip to a path outline. The footer's square fill covered the rounded corners. One
+  `cornerRadius` gives a round-rect outline, which clips.
+
+The installing dialog then still failed shape (SSIM 0.17) on three things that move or are disabled:
+
+- The progress bar's loading highlight (`.progress-bar::after` in `ha-progress-bar.ts`): half the bar wide, over the whole
+  track and not just the indicator, a gradient through `oklch(from var(--indicator-color) 85% c h)` at half opacity, swept
+  by an infinite animation. The web probe's freeze cancels infinite animations (`lib/devicepage.mjs`), which leaves it
+  at rest at the bar's start (translateX 0). Vitro drew nothing with animations off, and while animating clipped it to the
+  indicator in a lighter HSV color. It now draws HA's color over the track, and at rest without animations.
+- The Update button's spinner: webawesome's `.indicator` at rest is `stroke-dasharray: 0.597C 0.796C` from
+  `stroke-dashoffset: -0.04C` (from the built CSS, `frontend_latest/66352…js`): an arc from 14.4° to 229.3°, clockwise
+  from 3 o'clock. Vitro's still frame was 270° from 12 o'clock.
+- The disabled Skip: webawesome's button sets `:host([disabled]) { opacity: .5 }` (`app…js`), and ha-button resets only
+  `.button.disabled`'s own opacity. Measured on the captures: HA's "Skip" peaked at 61 on its 28 background and Vitro's at
+  94, both in `--ha-color-on-disabled-quiet` (#5e5e5e). `HaButton` now draws a disabled button at half opacity.
+
+**Timeline colors.** `computeTimelineColor`'s generic colors come from a module-level map in `timeline-color.ts`: one
+graph color per state value, in the order the page first meets them. HA's page is a fresh one on every screen; Vitro's
+`HaTimelineChart` map lives as long as the test process, across every screen, so a button's timestamps took the colors
+after those an earlier screen's timeline had used (the side-by-side: HA blue, amber, red; Vitro amber, red, teal). The
+host harness already resets it per case (`ParityRender`); `DeviceParityRun` now does it per Vitro screen. The probe was
+reading a state the reference never has, not a Vitro bug: a panel's page and Vitro both keep their maps for their
+lifetime.
+
+**A tall web font (`font-cardmod`).** Pacifico has a 1.756 em content area (hhea and typo 1303/−453, USE_TYPO_METRICS).
+On the tile's 12 px state line (`line-height: 1.2`: 21.6 device px at 1.5x) that's 31 px of content on a 22 px line.
+CSS centers a line's content area on its line box, half the leading above and half below, also when the leading is
+negative. The web dump's text box was 31 px tall and sat 4–5 px above Vitro's, and the strip showed HA's "Off" cut
+evenly by the span's `overflow: hidden` while Vitro's lost its ff descenders. Android's `CENTER_VERTICAL` centers only a
+text shorter than its box; a taller one starts at the top and overflows at the bottom, where the view clips it. So the
+weight gate saw a lighter "Off" because part of it was clipped away. `GeckoCutText.lineBoxShiftPx` puts a one-line,
+vertically centered line where GeckoView does, its baseline at `(box − A − D) / 2 + A` rounded (A and D as GeckoView
+rounds them), and `VitroDump` reads the text where it's drawn. It acts only past a px of rounding: Inter's 1.21 em on a
+1.2 line overflows by at most a px (21 on 22, 29 on 29), where Android's place stands, as the rest of the run measured it.
+
+**A web font's line (`font-markdown`).** GeckoView takes a USE_TYPO_METRICS face's ascent and descent from OS/2's typo
+values, rounded to a device px, and any other face's from FreeType's hhea values, rounded out
+(`CssLineBoxSpan.geckoAscentDescent`). It knew only Roboto and Inter, so Comic Neue (USE_TYPO_METRICS, 900/−250) was
+rounded out: 14 px at 1.5x was 19 + 6 px where GeckoView has 19 + 5 (the web dump's text box: 24), and the h3's
+`line-height: normal` was 30 px where GeckoView's is 28. The card stood 2.7 px taller at w150 (the widest wrap) and 1.9 to
+2.1 px elsewhere, under the 2 px gate. `WebFonts` now reads each face it loads (`Sfnt.metrics`: `head`, `hhea`, `OS/2`)
+and registers it (`CssLineBoxSpan.registerWebFace`), so its lines round as GeckoView rounds them.
+
+### Results
+
+`gw_devparity_api29` (API 29, SwiftShader, 1.5x on the 1080 × 5400 canvas), `tools/vitro-parity/device.sh --cases
+'ha2611-more-info-update-notes,more-info-*,font-*,tile-light,entities,vertical-stack'`, 2026-12-02 (**verified**):
+
+| Group | Units | Before (the earlier captures, compared again) | After | Runs to get there |
+|---|---:|---:|---:|---|
+| More Info dialogs | 24 | 12 match | 24 match | fix run 1: 20 of 24 (the three untranslated states left, and the installing dialog's shape); then 23 of 24 (the tracker's Activity rows); then 24 |
+| Stylesheet cases, four widths each | 12 | 7 match | 12 match | 12 from fix run 1 on |
+| Controls (`tile-light`, `entities`, `vertical-stack`) | 12 | 12 match | 12 match | unchanged in every run |
+
+The last run: 28 screens in 723 s on the first emulator start, 48 of 48 units matching, the report's gate passing with
+nothing added to `device-known.json` and nothing pointed at #1425. Per case:
+
+| Case | Cause | Fix | Result |
+|---|---|---|---|
+| `font-cardmod` (4 widths) | Pacifico's content area overflows the tile's 1.2 line; Android anchors it at the top and clips the bottom | `GeckoCutText.lineBoxShiftPx` centers the line on its CSS line box; `VitroDump` reads it there | match at w150, w324, w498, w672 |
+| `font-markdown` w150 | Comic Neue's ascent and descent rounded out, not as its OS/2 typo values; the h3's `normal` line 2 px tall | `Sfnt.metrics` + `CssLineBoxSpan.registerWebFace` | match at every width |
+| `font-theme-web` | (matched before) | Bitter is registered too; its tile line doesn't overflow | match at every width |
+| `-activity-*-quiet` (3), `-input-button`, `-input-number-box` | state-info's time is `capitalize`d | `HaFormat.capitalize` in the three dialog state rows | match |
+| `-activity-device-tracker` | its domain's words never loaded; then the Activity rows weren't written again | the sheet follows its entity; the rows rewrite on a label change | match |
+| `-update-notes`, `ha2611-…-update-notes` | the same unloaded words ("On"); breadcrumb weight; `normal` lines; square footer corners | follow; `moreInfoBreadcrumbWeight`; `normalLine` rows; one `cornerRadius` | match |
+| `-update-skipped` | breadcrumb weight, `normal` lines, footer corners | as above | match |
+| `-update-installing` | as above, plus the resting progress highlight, spinner arc and disabled Skip | `HaProgressBar`, `HaSpinner`, `HaButton` at rest as HA's | match |
+| `-button`, `-event` | Vitro's generic timeline colors carried across screens | `DeviceParityRun` resets them per Vitro screen | match |
+
+### What it rules out
+
+- That the 17 failures were the probe's crop or readiness: each traced to a rule in HA's source or built CSS, and the
+  same captures matched once Vitro drew that rule.
+- That the device tracker's and the update's words were the fake's: in a run where Vitro followed every entity it asked
+  for those domains, the fake answered (17 and 15 keys), and the dialogs drew HA's words. In the longer runs Vitro never
+  asked.
+- That any of these is a reference bug: nothing went to #1425, and nothing was added to `device-known.json`.
+
+### What is unconfirmed
+
+- CI's emulator (x86_64, `swangle_indirect`) hasn't drawn these yet.
+- A sheet's entity is followed through `VitroEngine.watchRuntimeEntity`, which waits `RUNTIME_RESUBSCRIBE_MS` and is
+  capped at `MAX_RUNTIME_ENTITIES`. Past the cap, a More Info for an unfollowed entity still shows the old words
+  (**untested**; no case reaches the cap).
+- `lineBoxShiftPx` acts on any vertically centered one-line `GeckoCutText`. Only the tile's lines were run with a font
+  tall enough to trigger it (**verified** for `font-cardmod`). Other cards' one-line texts in such a font are
+  **untested**.
+- The local emulator crashed once right after the framework restart ("Failed to find ColorBuffer"), even with
+  `setprop ctl.restart zygote`. The run was started again with a watchdog that restarts the emulator when QEMU dies;
+  the runs above then went through on the first start.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<your port>
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh \
+  --cases 'ha2611-more-info-update-notes,more-info-*,font-*,tile-light,entities,vertical-stack' --out build/vitro-parity-device-mi
+# The earlier captures, judged again by the current report: tools/vitro-parity/device.sh --compare-only --out <dir>
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| The version rows, h3 and link are at least GeckoView's `normal` line, centered; the state row's age is capitalized | `MoreInfoUpdateTest` |
+| A non-admin's breadcrumb is 500, an admin's 400 | `MoreInfoUpdateTest` |
+| The dialog's outline is a round rect that clips its footer | `MoreInfoUpdateTest` (`w1440dp-h720dp`) |
+| The sheet follows its entity | `MoreInfoUpdateTest`, `MoreInfoActivityTest` |
+| The Activity rows are written again once the domain's words arrive ("Away") | `MoreInfoActivityTest` |
+| A disabled button is half opaque; the spinner's resting arc; the highlight's OKLCH color | `MoreInfoUpdateTest` |
+| A face's metrics read from its tables (TTF, WOFF); a USE_TYPO_METRICS web face rounds as GeckoView; an unknown one is rounded out | `WebFontLineBoxTest` |
+| Pacifico's line centered on its line box (baseline 19 px down, not 23); Inter's left where Android puts it | `WebFontLineBoxTest` (native graphics) |
+
+## Chart labels on GeckoView's accelerated canvas, and this Mac's short screen (batch 7's borderlines, 2026-12-02)
+
+### Question
+
+An emulator regression check of batch 7 (#1423) on this Mac, at 667b38e63, reported cards that CI's exp/vitro run
+46952727794 had as match: `s-statistics-graph-*` and `t-statistics-graph-*` at SSIM 0.46 (w150, w324), and
+`t-calendar-*` on the weight of the "+1" link (−12.9 to −13.1% at w150, −15.2% at w324, −6.1% "+1 more" at w498).
+Borderline cards don't fail the gate, but they sit by a threshold and can't close an issue. Was each a real Vitro
+difference, or only this Mac's emulator, whose screen comes out 1620×7200 where CI's is 1620×8100 (50 screens of that
+full run drawn again in halves for running past it)?
+
+### How we got here
+
+**CI's run was the wrong baseline.** 46952727794 ran exp/vitro at 6af92720d, before batch 7's code. Batch 7's own CI
+run, 46964534124 at b4963c750 (`gh run download 46964534124 -n vitro-parity-N`, shards 0 and 4 to 10), reports the
+same borderlines with the same numbers: the four `t-calendar-*` cases at −13.1/−15.2/−6.2%, and six statistics cards
+at 0.46. So none of them were this Mac's alone (**verified**, its `report.json`s).
+
+**The calendar was fixed on the way.** Both runs above predate calendar-4 and calendar-5. At the branch head
+(223a66f91, with f7e974fae's weigh box), every calendar card matched on this Mac (runs A and B below, 72 of 72 each),
+and in head's own CI run 47012380112 all 206 calendar and statistics graph cards match (**verified**).
+
+**The statistics graphs: one label, one row.** Every failing chart is 200 CSS px tall, and in each the "20" y label
+(centered 148.2 CSS px down, device row 222.3) ends a device row higher on the web side than in Vitro (bottom ink row
+226 against 227). The grid, the split lines (31.7, 79.55, 150.59, 222.44, 270.3 device px) and every other label are
+the same on both sides and in both states, and the glyphs are the same bitmap moved by one row (ink centroid −2.08
+against −1.12 rows from the center; the other labels move under 0.03). A temporary probe field read each label's
+zrender element at capture (`labels`: text, transform, `style.y`, animators): "20" sat at exactly 148.2 with no
+animation in both states, in the same font string (`normal normal 12px Roboto, Noto, sans-serif`). So HA laid the label
+out the same way and GeckoView drew it a row apart (**verified**, run A).
+
+Ruled out on the way:
+
+| Suspect | Test | Result |
+|---|---|---|
+| The screen drawn in halves | Run B, `-skin 1620x8100` (CI's), 0 halved screens | Still 30 of 36 "20" labels on the high row |
+| The harness's chart redraw once HA's Roboto loads (1d886e5d6) | A temporary mark on each chart `redraw()` resized | None were redrawn in run B (the faces were in before any chart drew), still high |
+| A font race | Faces' status at capture | All six weights loaded |
+| One page state | Rows per chart | Both rows on one screen: run B's b002 has w324 high and w150 not; CI head's b088 is high, its b079 not |
+
+A row that changes per canvas, with the layout and the face fixed, pointed at how the canvas draws.
+GeckoView hands a 2D canvas to its accelerated (WebGL-backed) path a canvas at a time, under its own limits, and
+falls back to Skia otherwise. Run C set `gfx.canvas.accelerated: false` (a temporary edit to the Gecko prefs) and drew
+every "20" on row 228, Vitro's, on every page: 36 of 36 (**verified**). Which canvases GeckoView accelerates, and why
+that path rounds the baseline differently, isn't read; the pref is the whole test.
+
+**With the software canvas, one rule fits every chart.** On the software canvas HA's y labels all follow Android's
+Roboto rule (`debug/chart_labels.py`): the baseline 1591 / 5402 em under the label's center, rounded to the nearest
+row, so a label steps down a row from .1986 of a row past a whole row. Run D, all 70 history and statistics graph cases
+(228 cards on the device): 56 charts fit only that rule, 56 fit both rules, none fit only the woff2 rule (.0025) that
+`ChartView.MIDDLE_EM` had modelled since #1333 (**verified**). The labels the two rules split land by Android's rule
+every time: 146.1 device px (the w498 chart's "22") on 151 in 15 of 15 charts, 119.1 on 124. On the accelerated runs
+the same labels scatter (run B: 146.1 on 152 in 17 of 17, 222.3 on 227 in 30 of 36), which no rule of the center gives.
+The .0025 rule came from runs whose canvases GeckoView could accelerate (46832386994 and the probe of
+"Dead end: the statistics labels"); whether those canvases were accelerated isn't in their artifacts (**untested**).
+The earlier note's own fallback, "`ChartView.MIDDLE_EM` should follow (0.294521 em)" if a run showed Android's rule on
+most charts, now has its run.
+
+**The 7200 px screen.** The AVD on this Mac (`gw_devparity_api29`) is 1440×3600, the S1's size. `wm size 1620x8100`
+lays the page out at the canvas, but the app's window and its screenshots follow the display, scaled to its width:
+1620×7200 (`dumpsys display`: real 1440×3600). Booted with `-skin 1620x8100`, as CI does, the display is 1620×8100 and
+no screen is halved (run B, **verified**). The cards come out the same either way; their screens and neighbors don't,
+so a local run's list can't be set against CI's screen by screen.
+
+### The fixes
+
+| What | Where | Test |
+|---|---|---|
+| HA's page draws on GeckoView's software canvas in the device run (`gfx.canvas.accelerated: false`), the run's only Gecko pref of its own; the apps pass none | `GeckoEngine`'s `extraPrefs` and `geckoPrefs` (engine-gecko), `DeviceParityRun.GECKO_PREFS` | `GeckoPrefsTest`: a test's prefs go in last, over the app's and the guard's; the apps' prefs name no canvas pref. On the device, run C |
+| Vitro's chart labels by Android's Roboto rule, 1591 / 5402 em (was 0.305417, the .0025 step) | `ChartView.MIDDLE_EM` (`HaChart.kt`) | `ChartLabelBaselineTest`, with run D's rows: 79.4 CSS px (119.1 device) on 124 and 97.4 (146.1) on 151, which the old rule put a row lower, and the step between 270.19 and 270.21 |
+| The run warns when the emulator's display isn't the canvas, naming CI's `-skin` | `lib/emulator.mjs` (`physicalSizeOf`, `displayWarning`, after `wm size`) | `emulator.test.mjs`: the S1's 1440×3600 under the 1620×8100 canvas warns once, read after the override; the canvas's own display doesn't |
+| `--prune-known` on run E | `device-known.json` | 32 checks off: 23 `shape` of #1333 (statistics graphs at w150, w324, w672) and 9 of #1306 (history graphs at w498, and `max_y_axis-2` and `title-pressure` at w150 and w672) |
+
+### Result
+
+`gw_devparity_api29` (API 29 `google_apis` arm64, `-gpu swiftshader_indirect`, `ctl.restart zygote` in place of the
+framework restart, which this Mac's QEMU doesn't survive), 2026-12-02, **verified**:
+
+| Run | Code | Screen | Cases | Report | Statistics graph SSIM, min / median at w150, w324, w498, w672 |
+|---|---|---|---|---|---|
+| A | head | 1620×7200 (3 screens halved) | statistics and calendar, 65 | 16 open (#1333), 10 borderline, 178 match | .46/.58, .46/.72, .66/.82, .49/.81 |
+| B | head | 1620×8100 | the same | 25 open, 15 borderline, 164 match | .46/.46, .46/.46, .66/.83, .70/.80 |
+| C | head, canvas acceleration off | 1620×8100 | the same | 204 match | .59/.70, .71/.93, .66/.67, .70/.80 |
+| D | the harness fix | 1620×8100 | history and statistics graphs, 70 | 227 match, 1 borderline | .59/.70, .71/.93, .66/.67, .70/.80 |
+| E | both fixes | 1620×8100 | the same | 227 match, 1 borderline | .57/.68, .91/.93, .81/.84, .87/.90 |
+
+The calendar cases matched at every width in A, B and C. Across the 1010 y labels of run D's 162 charts,
+131 sat a row apart from Vitro's; in run E, 22, all on w672 charts, whose canvas is stretched (#1306's rule). History
+graph SSIM at w498 went from .66/.86 to .83/.96.
+
+| Case | Cause | Real or emulator |
+|---|---|---|
+| `t-calendar-*` "+1" at w150, w324 (and "+1 more" at w498) | Vitro's dump weighed the narrow "+1" in a cut box; fixed by calendar-5 (f7e974fae) before this lane | real, on CI too (46964534124); fixed at the head |
+| `s-statistics-graph-*`, `t-statistics-graph-*` at w150, w324 (SSIM 0.46) | HA's "20" label a row high on GeckoView's accelerated canvas, on some canvases | the harness's reference, on CI too, more often on this Mac; fixed in the harness |
+| The w498 history and statistics labels a row low (within the gate) | Vitro's label rule (.0025) against the software canvas's (.1986) | real; fixed in Vitro |
+| The screens drawn in halves (50 in the full local run) | This Mac's AVD display (1440×3600) | emulator only: start it with `-skin 1620x8100`; the run now warns |
+
+`w672/history-graph-timeline` stays borderline (SSIM 0.47) in every run here and on all three CI runs above: a
+timeline bar's "Off" text near a segment's edge, not a y label. Left as it is.
+
+### What is unconfirmed
+
+- CI with the software canvas: every run here is this Mac's arm64 image on SwiftShader, and CI's x86_64 image on
+  `swangle_indirect` is the next check. CI's head run drew most labels by Android's rule already (146.1 on 151 in 13
+  of 15, 222.3 on 228 in 31 of 33), so its canvases were mostly the software ones.
+- What a panel shows. GeckoView on a panel picks its canvas by its GPU, so HA's chart labels there can land either way
+  for a label near a step. The software canvas is the one rule that holds on every chart.
+- Why the accelerated canvas moves a label: not read in Gecko's source.
+- The prune came from one local run of the graph cases; the next CI run of them is the check.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+ls engines/engine-vitro/src/test/parity/corpus | sed 's/\.json$//' | grep -E '^(s-|t-)?(history-graph|statistics-graph)' > graphs.txt
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases-file graphs.txt --out <dir>
+mkdir -p <fit>/x/build && ln -s <dir> <fit>/x/build/vitro-parity-device
+python3 -I tools/vitro-parity/debug/chart_labels.py <fit> 0.1986          # every chart fits Vitro's rule
+python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <fit>    # HA's row at each statistics label's center
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ChartLabelBaselineTest*' :engine-gecko:testDebugUnitTest --tests '*GeckoPrefsTest*'
+node --test tools/vitro-parity/test/emulator.test.mjs
+```
+
+## The census sample's next tier and its island shapes (2026-12-02)
+
+### Question
+
+[The first census set](#cases-from-the-census-samples-common-shapes-2026-12-02) covered the native shapes with 6 or
+more configs. Two gaps were left: the native shapes just below that line, and every shape Vitro hands to its island web
+view. The corpus's island cases are one card at a time (the sweep's `s-*`) or Mushroom's lock card in each container
+(`x-*-island-*`), and none matches a shape from the sample. Island bugs come from integration: the island's size and
+slot, card_mod reaching into the card, and HA's variables and themes. Which island shapes do real dashboards use most,
+and can the harness draw them?
+
+### How we got here
+
+The sample is the same: `sample.py fetch` from the pinned manifest gives the 92 files the first set used, byte for byte
+(`Shah-Home/automation` is still gone). The strict rule was run again over all 3,772 configs in a throwaway worktree on
+this branch's base, which holds the first set's fixes. Its routes match the first run's for every config (0 of 3,772
+differ, **verified** 2026-12-02), so the counts below line up with the first set's.
+
+For the islands, `shapes.py rank` gained `--route island`. It ranks the configs the strict rule sends to an island (a
+card built in an island at any depth, as `ParityRoute` reads it), keeps the ones whose custom cards are all pinned in
+`cards.json`, and counts a shape as covered only by a case that draws its islands for real (`"islands": true`).
+Without that flag the committed corpus loads no card scripts, and the case compares Vitro's native fallback instead of
+the island. Most island configs can't be drawn: button-card (331 configs, plus 19 with card-modder), apexcharts-card
+(87) and a long tail of unpinned cards make up 776 of the 1,431. What's left is Mushroom with card_mod, mini-graph-card,
+mini-media-player, bar-card and Bubble Card.
+
+Island shapes come mostly from one dashboard each, so the 2-dashboard rule for natives would leave almost none. The
+island cut is every shape with 6 or more configs, plus the one shape with 3 or more configs from 2 or more dashboards.
+The routes dump gives the reason each sample config goes to an island. Each rebuilt card keeps that reason:
+
+| What sends the sample's card to an island | Shapes |
+|---|---|
+| A card_mod selector inside the card (`mushroom-shape-icon`, `.header`, `.container .primary`) | 6 |
+| `border-left` in a Mushroom card's card_mod (one is the vertical stack, whose first island child is a Mushroom entity card) | 3 |
+| The whole card: mini-graph-card 0.13.0 (7) and mini-media-player 1.16.12 (4), for their graph, bars and cover art | 11 |
+| The whole card: bar-card 3.2.0 | 1 |
+| Bubble Card's `sub_button` (1), Mushroom light's `fill_container` (2) | 3 |
+
+### What we did
+
+| Step | Native | Island |
+|---|---|---|
+| Configs the strict rule routes this way | 1,557 | 1,431 |
+| Drawable by the harness (core cards and the cards `cards.json` pins) | 1,340 | 655 |
+| Standalone (not the inner card of auto-entities or entity-filter) | 1,290 in 340 shapes | 655 in 299 shapes |
+| In the corpus before this change | 97 shapes, 857 configs | 0 |
+| Picked here | 10 shapes, 36 configs | 24 shapes, 234 configs |
+| In the corpus after | 107 shapes, 893 configs | 24 shapes, 234 configs |
+
+Native: every remaining shape with 3 to 5 configs seen in 2 or more dashboards. None with 5 configs was left; the
+5-config shapes from one dashboard, the empty `vertical-stack`, the entities card with no rows and the live camera stay
+out for the first set's reasons. The configs count only those the strict rule draws natively (the glance has a fifth
+config that goes to HA's frontend, and the auto-entities shape five more).
+
+Each shape is rebuilt in `combos.py` (`census_shapes_2`, `census_islands`) with the matrix's made-up entities and
+helpers on the made-up "House" device (two more scripts and a watering sensor were added). The graphs get made-up
+waves or steps of history, each state set where its series is at the home's `now`, as `fakehome.py sync` writes it
+(`_wave` reads the fake HA's own `Series`). The speaker group uses the matrix's three made-up media players. Names, texts, colors
+and card_mod sheets are new, and each sheet keeps only the selector or property that sends the card to an island. Hex
+colors are digits only, since the capture's scrub refuses hex that could be part of a MAC. A check script compared
+each rebuilt card with `shapes.shape()`: all 34 are exactly their sample shapes. Nothing from the sample is in the
+repo but these counts.
+
+Native (`x-census-…`, on the S1):
+
+| Shape | Configs | Dashboards | Case | Route |
+|---|---|---|---|---|
+| entities: rows with icon and name, title | 4 | 2 | `entities-icon-name-rows-titled` | native |
+| glance: rows with icon and name | 4 | 3 | `glance-icons-named` | native |
+| glance: entity rows, title | 4 | 2 | `glance-rows-titled` | native |
+| horizontal-stack of entity-buttons with icon and name | 4 | 2 | `horizontal-stack-entity-buttons-icon-name` | native |
+| picture-glance: camera still, entity ids, title | 4 | 2 | `picture-glance-camera-ids-titled` | native |
+| entity: icon, name | 4 | 2 | `entity-icon-name` | native |
+| markdown: `grid_options` full width | 3 | 2 | `markdown-sections-full-width` | native |
+| sensor: graph | 3 | 3 | `sensor-graph-line` | native |
+| auto-entities: `include` patterns, `sort` by name, into a titled entities card | 3 | 2 | `auto-entities-include-sorted-titled` | native |
+| Bubble Card separator: name | 3 | 2 | `bubble-separator-name` | native |
+
+Island (`x-census-…`, on the S1, `"islands": true`):
+
+| Shape | Configs | Dashboards | Case | Route |
+|---|---|---|---|---|
+| Mushroom template: card_mod (inside), icon, vertical, primary | 36 | 1 | `mushroom-template-cardmod-nav-vertical` | island |
+| Mushroom template: card_mod (inside), empty icon, primary, secondary | 16 | 1 | `mushroom-template-cardmod-stat` | island |
+| Mushroom template: card_mod (`border-left`), icon color, horizontal | 16 | 1 | `mushroom-template-cardmod-horizontal-stripe` | island |
+| Mushroom title: card_mod (inside), title | 14 | 1 | `mushroom-title-cardmod` | island |
+| mini-media-player: entity | 12 | 3 | `mini-media-player-bare` | island |
+| mini-media-player: artwork | 10 | 3 | `mini-media-player-cover` | island |
+| mini-graph-card: a week, points per hour, `show` graph and icon | 10 | 1 | `mini-graph-card-week-line-no-icon` | island |
+| mini-graph-card: color thresholds, `index`, 24 h, lower bound | 9 | 1 | `mini-graph-card-thresholds-24h` | island |
+| mini-media-player: full-cover art, border, icon, progress, source | 8 | 1 | `mini-media-player-full-cover-progress-source` | island |
+| bar-card: center-split, inside title, height, padding, severity | 8 | 1 | `bar-card-split-inside-severity` | island |
+| mini-graph-card: card_mod, font size, height, line color and width | 8 | 1 | `mini-graph-card-cardmod-big-state` | island |
+| mini-graph-card: animate, thresholds, extrema, legacy `style` | 8 | 1 | `mini-graph-card-thresholds-extrema-style` | island |
+| vertical-stack: card_mod markdown, Mushroom entity and templates with card_mod | 8 | 1 | `vertical-stack-markdown-mushroom-cardmod` | island |
+| Mushroom entity: card_mod (`border-left`), icon, horizontal, name | 8 | 1 | `mushroom-entity-cardmod-horizontal-stripe` | island |
+| mini-graph-card: two axes, labels on both, minimum ranges | 8 | 1 | `mini-graph-card-two-axes-labels` | island |
+| mini-graph-card: font size, height, line width, bounds | 7 | 1 | `mini-graph-card-bounds-small` | island |
+| Bubble Card separator: large, icon, modules, sub-buttons | 7 | 1 | `bubble-separator-large-sub-buttons` | island |
+| mini-media-player: artwork, `hide`, speaker group | 7 | 1 | `mini-media-player-speaker-group` | island |
+| Mushroom title: card_mod (inside, a `vw` font size), title, subtitle | 6 | 1 | `mushroom-title-cardmod-subtitle` | island |
+| horizontal-stack with card_mod on its host, of Mushroom navigation templates | 6 | 1 | `horizontal-stack-cardmod-mushroom-nav` | island |
+| mini-graph-card: daily maximum bars, a week, icon, color, unit | 6 | 1 | `mini-graph-card-weekly-bars` | island |
+| conditional: a Mushroom light card, `fill_container`, brightness | 6 | 1 | `conditional-mushroom-light-fill-brightness` | island |
+| Mushroom light: `fill_container`, horizontal, brightness | 6 | 1 | `mushroom-light-fill-brightness` | island |
+| Mushroom template: card_mod (inside), icon color, primary, secondary | 4 | 2 | `mushroom-template-cardmod-alert-inner` | island |
+
+Two shapes test something the island page has to get right beyond the card itself. The subtitle title card sizes its
+title with `clamp(…, 6vw, …)`, and a `vw` in an island page is the island's width, not the screen's. The navigation
+bar's horizontal stack styles its own `:host` with card_mod around four islands.
+
+### Result
+
+All 34 route as intended (`ParityRoutesDumpTest` over the whole corpus, then `combos.py --routes`, 2026-12-02,
+**verified**): the 10 native shapes natively, and the 24 island shapes to an island for the same reason as their sample
+configs. `sweep.py --routes` changed nothing. `combos.py --check` and `sweep.py --check` pass.
+
+The HA references weren't captured on the machine that wrote the cases. WSL's Chromium measures text differently from
+the corpus's capture host, so the 34 ids are in `tools/vitro-parity/RECAPTURE.txt` for a capture there. Until then,
+`test_combos`'s references check fails on exactly these 34 cases (68 files), and the harness hasn't compared any of
+them (**untested**).
+
+### How to reproduce
+
+```sh
+python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
+git worktree add --detach /tmp/census-scratch HEAD
+python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch
+(cd /tmp/census-scratch && ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' \
+    '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=$HOME/census-sample/shape-routes.json)
+git worktree remove --force /tmp/census-scratch
+python3 tools/vitro-census/shapes.py rank ~/census-sample --top 400                   # native, what the corpus lacks
+python3 tools/vitro-census/shapes.py rank ~/census-sample --top 400 --route island    # island
+python3 tools/vitro-parity/combos.py
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityRoutes=/tmp/routes.json
+python3 tools/vitro-parity/combos.py --routes /tmp/routes.json && python3 tools/vitro-parity/sweep.py --routes /tmp/routes.json
+python3 tools/vitro-parity/combos.py --check && python3 -m unittest tools/vitro-parity/test/test_combos.py
+# on the capture host
+GW_VITRO_ISLAND_E2E=1 tools/vitro-parity/run.sh --refresh --cases "$(grep -v '^#' tools/vitro-parity/RECAPTURE.txt | paste -sd, -)"
+```
+
+## Pinning button-card, and its census shapes (2026-12-02)
+
+### Question
+
+[The census's island shapes](#the-census-samples-next-tier-and-its-island-shapes-2026-12-02) left 776 of the sample's
+1,431 island configs undrawable, because their cards aren't pinned in `cards.json`. custom:button-card (331, plus 19 with
+card-modder) and apexcharts-card (87) are most of that. button-card is the most used community card in the sample, and
+Vitro draws it natively without JavaScript templates (`ButtonCardView`, routed by `ButtonCardCompat`), yet no corpus case
+had one. Can the harness load both cards, and which of their shapes should it compare first?
+
+### How we got here
+
+Pinning starts with the licences. button-card's repository and its v7.1.1 tag are MIT, and the bundle's dependencies
+(lit, @ctrl/tinycolor, fast-copy, memoize-one, parse-duration, yaml, home-assistant-js-websocket) are MIT,
+BSD-3-Clause, ISC and Apache-2.0 (**read**, `package.json` at the tag, 2026-12-02). apexcharts-card's own code is MIT
+too, but its releases since v2.2.0 bundle ApexCharts 5 (`"apexcharts": "^5.3.3"`, the lockfile resolves 5.3.3 in
+v2.2.3). ApexCharts 5's `LICENSE` is a dual licence: a community licence free only for organizations under 2 million
+USD of revenue, with no use in competing products, and a paid commercial one. ApexCharts 4.7.0 was MIT, and
+apexcharts-card v2.1.2 still bundled ApexCharts 3 (**read**, the repositories at those tags, 2026-12-02). The file the
+harness would download is therefore not MIT, so apexcharts-card isn't pinned. Pinning v2.1.2 would work, but HACS users
+run v2.2.3, so that's the maintainer's call.
+
+The first ranking with button-card counted as drawable turned up a flaw in the census's routing. Of the 214 button-card
+configs it sent to an island, 146 went there only because the template they named "isn't in the dashboard's
+`button_card_templates`". On a panel, Vitro merges those templates when it parses the dashboard, but `shapes.py scratch`
+wrote each config as a case on its own and dropped the dashboard's templates. A case now carries them
+(`button_card_templates`, next to its `card`): `ParityCase.dashboardJson` puts them at the top of the dashboard Vitro
+parses, and `capture.mjs` puts them at the top of the harness dashboard, where button-card reads them in HA's page.
+`scratch` writes each dashboard's templates into its configs' cases, and `rank` shapes a button-card with its templates
+merged as button-card merges them (a Python port of `ButtonCardTemplates.expand`), marking every option that holds a
+JavaScript template `~js`.
+
+The routing was then run again over all 3,772 configs in a throwaway worktree on this branch (**verified**,
+2026-12-02). Exactly 106 configs moved, all from island to native: the button-cards whose templates the dashboard
+holds, and the stacks around them. The 76 that name a template the sample doesn't have (it lives in an `!include` file
+the sample didn't fetch) still go to an island, and button-card shows an error for them in HA too. Those can't be
+rebuilt faithfully, so none of the cases comes from them.
+
+### What we did
+
+| Step | Native | Island | Frontend |
+|---|---|---|---|
+| Configs the strict rule routes this way, before (templates dropped) | 1,557 | 1,431 | 784 |
+| The same, with each dashboard's templates | 1,663 | 1,325 | 784 |
+| Configs with a button-card at any depth | 311 | 260 | 34 |
+| The button-card itself (17 dashboards) | 228 | 144 | |
+| Standalone, drawable by the harness, in shapes | 311 in 129 | 224 in 99 | 19 in 18 |
+| In the corpus after this change | 13 shapes, 135 configs | 6 shapes, 57 configs (7 cases) | 0 |
+
+apexcharts-card stays as the census found it: 87 configs, all to an island, 82 of them the card itself, from 7
+dashboards, in 62 shapes. The most common shape has 6 configs (`apex_config`, `graph_span`, `grid_options`, `header`,
+`series`, `yaxis`). None is drawable until it's pinned.
+
+On the maintainer's call later the same day, apexcharts-card v2.2.3 is pinned too (MIT; its ApexCharts 5.3.3 used under ApexCharts' free tier, for test references only, never redistributed), and `combos.py` rebuilt its 13 most common shapes (`x-census-apexcharts-card-*`, 33 of its 87 configs; with its 5 configs inside containers counted on their own, `rank` finds 67 shapes) on the fake's REST history, which now honors `skip_initial_state`, and its 5-minute statistics, with the capture dropping the card's IndexedDB cache before each load; all 13 route to an island (`ParityRoutesDumpTest`, **verified** 2026-12-02), and their references are **untested** until the corpus host captures them.
+
+From button-card's shapes, the cases take the 13 most common native ones (5 or more configs each) and the 7 most common
+island ones that don't name a missing template, including the JavaScript-template idioms of the sample. Those are
+`state` rules with `operator: template` and a JavaScript tap action, JavaScript card styles, a JavaScript icon and icon
+styles, and a custom field holding HTML from a JavaScript template. The three most common native shapes are template
+merges, so their cases name a template and carry it: a name-and-state row (`census_name_state_row`) and a header bar
+(`census_header_bar`). The cases are rebuilt in `combos.py` (`census_button_cards`) with the matrix's made-up entities,
+the made-up House helpers and the fixture album picture behind the picture cards. Names, colors (`rgb()` only), sheets
+and scripts are new. The custom field gets a name of its own, so it's the one case whose shape differs from its sample
+shape, and only by that field's name. Nothing from the sample is in the repo but these counts.
+
+Native (`x-census-…`, on the S1):
+
+| Shape | Configs | Dashboards | Case | Route |
+|---|---|---|---|---|
+| a template row: name and state on a tinted card, no icon (`layout: name_state`, card styles) | 29 | 1 | `button-card-template-name-state` | native |
+| a template header bar: a bold name, no icon or state (card styles) | 21 | 1 | `button-card-template-header` | native |
+| `color_type: blank-card`, a spacer | 13 | 3 | `button-card-blank` | native |
+| a horizontal stack of template name-and-state rows | 11 | 1 | `horizontal-stack-button-card-template-name-state` | native |
+| no entity: an icon on a card of its own color | 9 | 2 | `button-card-card-color-icon` | native |
+| entity, name and a legacy `style` sheet | 9 | 1 | `button-card-legacy-style` | native |
+| the template row with `state` colors | 7 | 1 | `button-card-template-name-state-states` | native |
+| a small door button whose icon and color follow `state` | 7 | 1 | `button-card-states-size` | native |
+| the old top-level `action` and `service`, and a `style` list | 6 | 1 | `button-card-legacy-action-style-list` | native |
+| a card colored by `state`, no name | 6 | 1 | `button-card-card-color-state-no-name` | native |
+| no entity: an icon of a set size and a name | 6 | 1 | `button-card-icon-name-size` | native |
+| a navigation icon, card, icon and icon cell styled with values that end in `;` | 6 | 1 | `button-card-nav-icon-styles` | native |
+| a select option lit by `state`, no state shown | 5 | 1 | `button-card-select-highlight` | native |
+
+Island (`x-census-…`, on the S1, `"islands": true`):
+
+| Shape | Configs | Dashboards | Case | Route, and why |
+|---|---|---|---|---|
+| entity, name, a picture as the card's `background` | 27 | 1 | `button-card-picture-background` | island: `styles.card` `background` |
+| a horizontal stack of those | 10 | 1 | `horizontal-stack-button-card-picture-background` | island: `styles.card` `background` |
+| card_mod, JavaScript `state` rules and tap action | 8 | 1 | `button-card-js-state-cardmod` | island: JavaScript in `tap_action`, `state` |
+| a picture background, no name | 6 | 1 | `button-card-picture-background-no-name` | island: `styles.card` `background` |
+| no icon, JavaScript card styles | 4 | 1 | `button-card-js-card-styles` | island: JavaScript in `styles` |
+| JavaScript icon, icon styles and tap action, a tooltip, a `style` sheet, keys button-card ignores | 2 | 1 | `button-card-js-icon-styles-tooltip` | island: JavaScript in `tap_action`, `icon`, `styles` |
+| a bare card of one custom field, HTML from JavaScript, laid out by grid styles | 1 (4 in the family) | 1 | `button-card-js-custom-field-html` | island: JavaScript in `custom_fields` |
+
+### Result
+
+All 20 route as intended (`ParityRoutesDumpTest` over the whole corpus, then over the 20 again after the last edit,
+with `combos.py --routes`, 2026-12-02, **verified**): the 13 native shapes natively, and the 7 island shapes to an
+island for the same reason as their sample configs. `sweep.py --routes` changed nothing. `combos.py --check`,
+`sweep.py --check` and `branches.mjs` (only `cards.json`'s hash moved) pass. The new self-test checks that a case's
+templates reach the dashboard and that its card routes natively with them and to an island without them.
+
+The HA references weren't captured on the machine that wrote the cases, for the same reason as the previous set, so
+the 20 ids are in `tools/vitro-parity/RECAPTURE.txt` after the earlier 34. Until a capture on the corpus host,
+`test_combos`'s references check fails on those 54 cases (108 files), and the harness hasn't compared any of the 20
+(**untested**). The capture also loads button-card on every page now, since a pinned card is a Lovelace resource of
+the fake HA. It defines its element and draws nothing else, so the committed references should come out the same
+(**untested**).
+
+Two failures predate this change, and both are on the branch it starts from: `test_fakehome`'s fixture check
+(`s-area-exclude_entities-…` and the auto-entities pattern case) and
+`ParityHarnessSelfTest.committedFixturesHoldNothingPrivate`, which flags `source_list` in
+`x-census-mini-media-player-full-cover-progress-source`.
+
+### How to reproduce
+
+```sh
+python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
+git worktree add --detach /tmp/census-scratch HEAD
+python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch     # with each dashboard's templates
+(cd /tmp/census-scratch && ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' \
+    '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=$HOME/census-sample/shape-routes.json)
+git worktree remove --force /tmp/census-scratch
+for r in native island frontend; do
+  python3 tools/vitro-census/shapes.py rank ~/census-sample --top 40 --route $r --card custom:button-card
+done
+python3 tools/vitro-parity/combos.py
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityRoutes=/tmp/routes.json
+python3 tools/vitro-parity/combos.py --routes /tmp/routes.json && python3 tools/vitro-parity/sweep.py --routes /tmp/routes.json
+# on the capture host
+GW_VITRO_ISLAND_E2E=1 tools/vitro-parity/run.sh --refresh --cases "$(grep -v '^#' tools/vitro-parity/RECAPTURE.txt | paste -sd, -)"
+```
+
+## Capturing batch 8 on the capture host (2026-12-02)
+
+### Question
+
+Batch 8's sweep (`s-*`) and census (`x-census-*`) lanes wrote their cases in WSL on a Windows machine. Those that
+captured references there measured text differently from the rest of the corpus: "Kitchen Pendant" at 13px/600 was
+93 px wide in the new references and 96.28 px in all 40 older ones, so the host harness compared Vitro with
+misplaced text boxes. The later lanes (coverage fixes, the next census tier, button-card, apexcharts-card) didn't
+capture at all and listed their ids in `RECAPTURE.txt`. Every one of those references had to be taken on the Mac
+the corpus is captured on, and the harness settled on them.
+
+### How we got here
+
+The first pass recaptured the 76 references batch 8 added since batch 7 (`capture.mjs prepare`, the collect run,
+`capture.mjs capture`, only those cases). Text widths then agreed with the older references: of the 77 strings
+shared at the same size and weight, 75 have a width in common, "Kitchen Pendant" 13px/600 included (96.28). The
+other two are different cards' text with their own spacing (Bubble Card's "35 minutes ago" against Mushroom's,
+which adds a secondary letter spacing; a button's "Energy" against a heading's) (**verified**).
+
+Pinning button-card and apexcharts-card put both scripts on every captured page, so 14 existing cases were captured
+again alongside: two tiles, two entities cards, Markdown, the sections dashboard on all three frames, an island case,
+Mushroom, a gauge, a history graph, clock-weather-card, glance, and two of the batch's own. Every reference came out
+byte for byte the same except clock-weather-card's, whose structure was identical and whose `stable` went from false
+to true: its animated weather icon was caught at another frame. That's the card's animation, not the new scripts, so
+the committed one stays (**verified**).
+
+The rest of the run turned up five things that weren't capture-host problems:
+
+- **A lone blank button-card has no box.** `{"color_type": "blank-card"}` alone in a section is 0×0 on HA's page
+  (`layout-probe.mjs`: `box=230,80,0,0`), so the capture found no card and refused the whole run. A spacer spaces
+  something, so the case now puts it beside a button-card in a horizontal stack.
+- **`width: 200` alone draws one masonry column.** The coverage lane gave layout-card's column keys a base of
+  `width: 200`, expecting two columns in the 500 px card. Layout-card's masonry fills a column until its cards weigh
+  `min_height` (5 by default) and drops empty columns, so the four tiles (1 each) stay in one column, and
+  `max_cols: 1` drew exactly what `width: 200` did. The WSL reference showed the same single column. The column keys
+  (`max_cols`, `rtl`, `column_widths`) now start from `width: 200, min_height: 2`, which `min_height`'s own case
+  shows draws two columns.
+- **The unchanged check couldn't see a wrap.** `sweep.py unchanged` leaves text boxes out of its pixel comparison,
+  since hosts measure text differently. Bubble Card's `scrolling_effect: false` wraps a long name to two lines where
+  the default cuts it on one, and that difference sits entirely inside the text box. Whether a text is cut now
+  counts too.
+- **An island's templates need islands in the collect run.** Four island cases with Mushroom templates came back
+  "capture input missing" because the collect run, without `GW_VITRO_ISLAND_E2E=1`, never draws the island that asks
+  for them. Collected again with it set, their references hold their templates.
+- **The fixture check read a glob as an id.** `test_fakehome` read auto-entities' `input_boolean.house_*` as the id
+  `input_boolean.house_`. A glob now has to match one of the case's states instead.
+
+### Result
+
+Every case in `RECAPTURE.txt` has its references, and the file is gone (**verified**, 2026-12-02). `sweep.py
+unchanged` flags nothing, and the tools' Python tests and `ParityHarnessSelfTest` pass. The host harness, with
+islands, over the 196 cases the lanes added or changed plus every `s-layout-layout-*` case: 151 match, 7 known
+drift, 14 regressions, 24 errors.
+
+- **Known drift:** `x-census-markdown-titled-sections-full-width` has a new baseline entry (6.5 px, GeckoView's
+  heading line height, as `markdown-basic`), and the masonry layout cases keep their #1282 entries at 2.7 px with
+  this capture's pixel and region. `s-layout-layout-min-height-2` now matches and lost its entry.
+- **Errors, a harness gap:** 17 island cases whose card reads history over REST (10 apexcharts-card, 7
+  mini-graph-card) fail because the island page asks the fixture server for `/api/history/period/…`, which serves
+  only captured files. Seven button-card islands with JavaScript templates subscribe to `service_registered` and
+  `service_removed` events, which the harness reads as a graph call HA's page never made.
+- **Regressions:** ten native button-card cases miss the card's name text (one each, two in the horizontal stack),
+  and the template header is 18 px off. Two Mushroom title islands with card_mod are 32 and 20.8 px off, a
+  button-card navigation island is 190.7 px off, and a Bubble separator misses its sub-button's "21.4 °C".
+- `HaLayoutAnswersTest`: with `layout.json` probed again, Vitro answers 3 where HA answers 1 for the horizontal stack
+  of two template button-cards.
+
+### How to reproduce
+
+```sh
+git diff --name-only --diff-filter=A origin/edu/vitro-batch-7-next...HEAD -- '*/refs/*'   # what batch 8 added
+node tools/vitro-parity/capture.mjs prepare --cases "$CASES"
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+    --tests '*VitroParityHarnessTest*' "-PvitroParityCases=$CASES" -PvitroParityCollect=true -q
+node tools/vitro-parity/capture.mjs capture --cases "$CASES"
+node tools/vitro-parity/layout-probe.mjs engines/engine-vitro/src/test/parity/corpus/x-census-button-card-blank.json --frame s1
+python3 tools/vitro-parity/sweep.py unchanged
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+    --tests '*VitroParityHarnessTest*' --tests '*ParityHarnessSelfTest*' "-PvitroParityCases=$CASES"
+```
+
+## Batch 8's island errors: REST history, HA's page subscriptions and the island's time zone (2026-12-02)
+
+### Question
+
+[Capturing batch 8](#capturing-batch-8-on-the-capture-host-2026-12-02) left 24 island cases erroring on the host
+harness: 17 whose card reads history over REST (10 apexcharts-card, 7 mini-graph-card), and 7 button-card islands that
+subscribe to `service_registered` and `service_removed`. Were these Vitro's calls differing from HA's, or gaps in the
+harness? And can the harness answer them without letting through a call HA's page never made?
+
+### How we got here
+
+**REST history.** The capture already records every `/api/history/period` request HA's page makes (apexcharts-card's
+too, not only mini-graph-card's) with its answer, in the reference's `ws` as `rest/history/period` (`lib/wsdata.mjs`
+`restHistoryRequest`, and `capture.mjs`'s `request` and `requestfinished` hooks). `x-census-apexcharts-card-line-title`'s
+reference holds one such call per series, with its start and end times (**verified**, the committed reference). Vitro's
+native cards get these answers through `fetchHistory`. An island's card calls `hass.callApi` itself, though: the island
+server passes `GET /api/history/period/…` on to the fixture server (`FixtureHttp`), which only served files and listed
+the path as a missing capture input. The data was there; only the island's route to it was missing.
+
+The fixture server now answers that path from `ParityWs.restHistoryHttp`. It reads the URL into the request the capture
+records (the path's start time and the query decoded as a browser's `URL` does, the flags as HA's history API reads
+them) and returns the recorded answer only when the request matches field for field, times included. A URL HA's page
+never fetched goes into `unmatched` and fails the case, as a WebSocket call that differs does. The capture's JavaScript
+and the harness's Kotlin are held to the same URLs (`tools/vitro-parity/test/rest-history-urls.json`), so "the same
+call" means the same thing on both sides.
+
+**Page subscriptions.** The button-card references hold no subscriptions at all. The recorder keeps only the graph and
+data commands (`RECORDED_TYPES`), and it records a case's calls from its navigation on, on a page the capture keeps
+across cases. So did HA's page make the island's subscriptions? On the fake HA with the pinned frontend, HA's page sends
+`{"type": "subscribe_events", "event_type": "service_registered"}` and `service_removed` right after it connects, then
+`get_services`, whatever card it shows (**verified**, a throwaway Playwright probe of the page's WebSocket frames,
+2026-12-02; **read**, `subscribeServices` in the 20261125.1 frontend's `core` bundle). An island's `hass.services` makes
+the same two subscriptions, as HA's `subscribeServices` does (`askServices` in `WebIslandCardView`).
+
+Recording them would mean recording page-level subscriptions in every reference, where only the first case on each
+page would see them, and then a full recapture. The harness names them instead: `page-subscriptions.json` in the corpus
+lists exactly these two, and `ParityWs.subscribe` accepts them, with no events, when no reference call matches. Nothing
+else passes: another event type, or the same one in another shape, still has to match the reference.
+`tools/vitro-parity/test/page-subscriptions.e2e.test.mjs` opens HA's page on the fake for every pinned release and fails
+if the frontend stops sending one of them, so the allowance can't outlive what HA's page does.
+
+**The island's time zone.** With both fixes, 2 of the 27 cases still erred. apexcharts-card's `span: {start: day}` asked
+for `2026-11-12T07:50:00Z` to `2026-11-13T08:00:00Z` where HA's page asked for `05:50Z` to `06:00Z`, and
+mini-graph-card's `group_by: date` week started 2 hours later in the same way. HA's page is captured in HA's zone
+(America/Chicago, `home.json`), and the harness sets the JVM's zone to it while Vitro draws, but `island-shot.mjs`
+started Chromium in the host's zone: America/Los_Angeles on this machine, UTC on CI. A panel's web view shares the
+panel's zone, so the island page now gets the zone the harness gives Vitro (`timeZone` in the job, Chromium's
+`timezoneId`). That also put apexcharts-card's time axes on HA's ticks, which cleared most of the missing tick labels the
+first run showed.
+
+### Result
+
+The 27 island cases of the three cards (the 24 that erred, plus the three other apexcharts-card islands) on the host
+harness with islands: no errors, 23 match, 4 regressions (**verified**, WSL Ubuntu 24.04, 2026-12-02). No case needed a
+new reference.
+
+| Case | Result |
+|---|---|
+| `x-census-apexcharts-card-`: `all-series-columns`, `day-power-annotated`, `donut-title`, `line-title`, `minimal-stacked-areas`, `pie-energy`, `power-kw-chrome`, `radialbar-voltage-colorized`, `stacked-colorized`, `statistics-mean-column` | match |
+| `x-census-apexcharts-card-color-threshold-header` | regression: 3 of HA's x-axis labels missing ("09:45:00 am", "09:55:00 am", "10:05:00 am"); the island draws every other tick |
+| `x-census-apexcharts-card-offset-states` | regression: 4 x-axis labels missing ("09:20:00 am", "09:30:00 am", "09:50:00 am", "10:00:00 am") |
+| `x-census-apexcharts-card-boolean-5min-delay` | regression: 5 x-axis labels missing ("10:03:50" to "10:07:10"); bounds within 0.3 px |
+| Every `x-census-mini-graph-card-*` island (7) | match |
+| `x-census-button-card-`: `js-card-styles`, `js-custom-field-html`, `js-state-cardmod`, `picture-background`, `picture-background-no-name`; `x-census-horizontal-stack-button-card-picture-background` | match |
+| `x-census-button-card-js-icon-styles-tooltip` | regression: the island is 22.1 px taller than HA's card (283.3 against 261.2) |
+
+The four regressions are in what the island draws, not in what it's fed: every call it makes matches HA's. ApexCharts
+thins its time axis when labels would overlap, and the island page drops alternate ticks that HA's page keeps; the
+tooltip card's extra height is the island's own. [The next section](#batch-8s-last-island-regressions-the-panels-sans-and-button-cards-tooltip-2026-12-02) finds both causes.
+
+The island's `get_services`, which follows its subscriptions, is still answered "unknown command" (the island branch of
+`callWs` for a command no reference holds), where HA's page got the fake's services. No case draws differently for it
+today.
+## The census button-cards made to match (batch 8, 2026-12-02)
+
+### Question
+
+[Capturing batch 8](#capturing-batch-8-on-the-capture-host-2026-12-02) left the native button-card cases failing on the
+host harness: ten missed their name text ("Washer: Washing", "Attic: 21.4 °C", "Load: 1,235 W", "Back door: Open",
+"House Movie Time", "All off", "TV", "Reading", "Side gate", "Eco"), the template header was 18 px off and missed
+"Garden", the navigation icon was 190.7 px off, and `HaLayoutAnswersTest` had Vitro answering 3 where HA answered 1 for
+a horizontal stack of two template button-cards. Which of these does Vitro draw wrong, and which does the harness
+measure wrong?
+
+### How we got here
+
+The strips answered the first question before any code did. Vitro drew every one of the ten "missing" names, in the
+right place and size: the harness didn't find what was plainly on screen. Ten cases with one card type and one cause
+pointed at something they share. Button-card's names are one-line `TextView`s that scroll horizontally
+(`setHorizontallyScrolling`, for `white-space: nowrap`) and are centered. Such a view lays its text out on a line about
+a million px wide (`TextView`'s `VERY_WIDE`), centers it there, and scrolls itself back by about half that line. The
+harness placed text by the view's top-left plus the layout's offset, without the view's own `scrollX`, so every name
+sat half a million px to the right of its slot and failed `showsIn` (**verified**: `ParityHarnessSelfTest`'s new case
+asserts `scrollX` > 1000 and that the top-left alone puts the text past the slot). The device run's `VitroDump` already
+subtracts `scrollX`, so only the host harness lacked it. Earlier native cards hadn't hit it, because their scrolling
+texts are left-aligned, where `scrollX` stays 0.
+
+The stack's `getCardSize` turned out to be the probe's error, not Vitro's. `layout-probe.mjs --all` builds one page
+whose dashboard had no `button_card_templates`. A button-card naming a template is an error card there, so the probe
+dropped the cards' own answers (`hui-error-card` entries are left out) and recorded the stack of two error cards as 1.
+button-card v7.1.1's `getCardSize` is `this._config?.card_size || 3` (`src/button-card.ts`, **read**), and the merged
+template sets no `card_size`, so the answer is 3, which Vitro already gave.
+
+The template header is a real Vitro difference. Its template sets `height: 24px` on the card, and HA's card is 42 px.
+`ha-card` is `box-sizing: border-box` with button-card's own `padding: 4% 0` (20 px each way at 500 px), and a
+border-box height can't go under its padding and border, so the card is 20 + 20 + 2. Its content box is 0 tall. The
+name still shows, centered at y 13–29. In v7.1.1's `styles.ts`, `#container` is a grid with `height: 100%` (0 here),
+the layout's only row is `1fr`, and `#name` has the class `ellipsis` (`overflow: hidden`). A grid item that hides its
+overflow has an automatic minimum of 0, so the row shrinks to 0, and the name, `align-self: center`, overflows it
+equally up and down into the card's padding. `#container` doesn't clip, and only `ha-card`'s `overflow: hidden`, at
+its padding box, would. Vitro forced the card to 24 px, which put the 40 px of padding over its whole height. Its
+`ButtonGridLayout` already centered the name on the 0 px row (y −8), but three things then cut it: the grid's own
+`clipChildren`, the surface's `clipToPadding`, and the surface's `clipChildren`. The last one makes Android skip a
+0 px tall child whole (`quickReject` in software, and the child RenderNode's clip on the device).
+
+The navigation icon's values all end in `;` (`width: 24px;`, `padding: 0;`). Vitro's `ButtonCardCss` dropped them as
+values the browser rejects, and the existing unit test said so too. HA's reference disagrees: the card is 50 px (a
+48 px cell and two 1 px borders, no padding) with a 24 px icon. In the pinned bundle's lit, `styleMap.update` returns
+`render()`'s text on an element's first render, `prop:value;` for each entry, which becomes the `style` attribute
+(**read**, `button-card.js` of v7.1.1 from `cards.json`'s pin, the directive with `_$` minified to `ft`). There,
+`width:24px;;` is a whole declaration followed by an empty one. Only later renders go through `setProperty`, which
+rejects `24px;` and leaves the first render's value in place. The old test's expectation came from the `setProperty`
+path, which a first render never takes.
+
+### What we did
+
+| Finding | Cause | Fix |
+|---|---|---|
+| Ten names "missing" | The host harness placed a scrolling `TextView`'s text without its `scrollX` | `ParityViews.contentOrigin` (`offsetIn` less the view's own scroll) for `textMetrics` and `showsIn` |
+| Stack answers 3, HA 1 | `layout-probe.mjs` had no `button_card_templates`, so HA drew error cards | `startFake(…, {templates})`, every case's templates in the probe's dashboard (the case's own in `island-check.mjs`); `layout.json` probed again |
+| Header 24 px, "Garden" missing | Vitro took `height` below the padding, and clipped the overflowing name three ways | The card is at least its padding and border; the grid and the surface don't clip children; the surface cuts at its padding box (`dispatchDraw`'s `clipRect`) |
+| Nav icon 190.7 px | Values ending in `;` were dropped | `ButtonCardCss` strips trailing `;` as the attribute text does; a value with more after its `;` (`red; font-size: 20px`) would set more properties there, so `ButtonCardCompat` sends it to an island |
+
+`HaLayoutAnswersTest` now merges each case's `button_card_templates` into the config before it asks Vitro, as Vitro
+parses a dashboard, so a template's `card_size` would count. No gate was widened, and no baseline, open or known entry
+was added.
+
+### Result
+
+The host harness over every `x-census-*button-card*` case (`GW_VITRO_ISLAND_E2E=1`, S1, 2026-12-02, **verified**):
+
+| | Match | Regression | Error |
+|---|---|---|---|
+| Before (batch 8's head) | 2 | 11 | 7 |
+| After | 13 | 0 | 7 |
+
+All 13 native cases match: the template header at 0.7 px bounds with "Garden" found, the navigation icon at 0.7 px,
+and the ten names found. The 7 errors are the island cases. Their pages subscribe to `service_registered` and
+`service_removed`, which the harness reads as a call HA's page never made. That's the harness gap the batch 8 capture
+already recorded, and it's unchanged here. The before run errored on them earlier, because this worktree hadn't
+installed playwright yet.
+
+`layout-probe.mjs --all` changed only the template cases: five new button-card answers (3 each) and the stack's
+answer from 1 to 3. Every other answer came out byte-identical. `HaLayoutAnswersTest` passes. The baseline cases that
+record missing text, with every Bubble Card and calendar case (the other cards with scrolling text), give 17 known
+drift and 22 matches, with no entry gone stale (**verified**).
+
+On the emulator at the four device widths: **untested**. The clipping change (the surface's `clipChildren` off, its
+`dispatchDraw` cutting at the padding box) is meant to keep the 0 px grid's RenderNode drawing on the device as it does
+under Robolectric, and the device run should confirm it.
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+CASES=$(cd engines/engine-vitro/src/test/parity/corpus && ls x-census-apexcharts-card-*.json x-census-mini-graph-card-*.json \
+  x-census-button-card-js-*.json x-census-button-card-picture-background*.json x-census-horizontal-stack-button-card-picture-background.json \
+  | sed 's/\.json$//' | paste -sd,)
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  "-PvitroParityCases=$CASES"
+GW_VITRO_ISLAND_E2E=1 node --test tools/vitro-parity/test/page-subscriptions.e2e.test.mjs
+npm ci --prefix tools/vitro-parity
+node tools/vitro-parity/layout-probe.mjs --all          # writes layout.json; only the template cases change
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+  --tests '*VitroParityHarnessTest*' --tests '*HaLayoutAnswersTest*' '-PvitroParityCases=x-census-*button-card*'
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| The harness reads each shared REST history URL as the capture does | `ParityHarnessSelfTest`, `lib.test.mjs` (`rest-history-urls.json`) |
+| The fixture server gives HA's recorded answer for the same URL, its error for an error, and fails a URL HA never fetched | `ParityHarnessSelfTest` |
+| Only HA's two page subscriptions pass without a recorded call, with no events | `ParityHarnessSelfTest` |
+| HA's page on the fake still sends each page subscription, for every pinned release | `page-subscriptions.e2e.test.mjs` |
+| A centered, horizontally scrolling text is placed where its view draws it | `ParityHarnessSelfTest.aCenteredScrollingTextIsWhereItsViewDrawsIt` |
+| A `height` under the padding keeps the padding and border (42 px), the name sits at y 13 and is drawn | `ButtonCardViewTest.aHeightUnderThePaddingKeepsThePaddingAndShowsTheName` |
+| Values that end in `;` apply (a 50 px card, a 24 px icon at x 238) | `ButtonCardViewTest.stylesThatEndInASemicolonApply` |
+| `;`-ended values are kept, one that goes on past its `;` is dropped and routes to an island | `ButtonCardModelTest` |
+| A case's templates are merged before Vitro answers | `HaLayoutAnswersTest` |
+
+## Batch 8's last island regressions: the panel's sans, and button-card's tooltip (2026-12-02)
+
+### Question
+
+With [the island's calls fixed](#batch-8s-island-errors-rest-history-has-page-subscriptions-and-the-islands-time-zone-2026-12-02),
+four island cases still drew differently from HA's page. Three apexcharts-card charts dropped every other time label
+(`color-threshold-header`, `offset-states`, `boolean-5min-delay`), and `x-census-button-card-js-icon-styles-tooltip`
+was 22.1 px taller than HA's card (283.3 px against 261.2 px). Was the cause in the island page, the island server or
+the harness, and what does a panel draw?
+
+### How we got here
+
+**The charts.** ApexCharts hides a time label that would overlap its neighbor, and it measures each label in the font
+it draws it in. So the island had to be drawing at another width, density or font than HA's page. The width (500 CSS px)
+and density (1.5) were HA's, but the font wasn't: in the report's crop, the island's axis labels, the y axis's too,
+were wider and in another face than HA's.
+
+ApexCharts draws its text in `chart.fontFamily`, which apexcharts-card leaves at ApexCharts' default,
+`"Helvetica, Arial, sans-serif"` (**read**, apexcharts-card v2.2.3's bundle, in the chart defaults beside
+`foreColor:"#373d3f"`). HA's page, captured on the Mac, drew it in Helvetica, and every label HA drew has exactly
+Helvetica's (and Arial's) advances. "09:40:00 am" at 12 px is 66.72 px wide in the reference: six digits at 0.556 em,
+two colons and a space at 0.278 em, an `a` at 0.556 em and an `m` at 0.833 em make 5.56 em, or 66.7 px. `10:03:10` is
+46.72 px, Arial's width too (**verified**, the committed references of the three cases).
+
+The island shot runs in headless Chromium on the harness host, which has neither family. In WSL, `fc-match Arial`,
+`fc-match Helvetica` and `fc-match sans-serif` all give DejaVu Sans, the host's only sans (**verified**, WSL Ubuntu
+24.04, 2026-12-02). DejaVu Sans is about 15 % wider. "09:40:00 am" comes to about 76.7 px, more than the 73.3 px
+between HA's ticks, so ApexCharts kept every other label.
+
+What does a panel draw? Islands run in GeckoView on Android, whose font config aliases Arial, Helvetica, Tahoma and
+Verdana to `sans-serif`, which is Roboto (`<alias name="arial" to="sans-serif" />` and the three after it; **read**,
+AOSP `frameworks/base/data/fonts/fonts.xml` on `android10-release`). Whether or not Gecko reads those aliases,
+ApexCharts' list ends at `sans-serif`, so a panel draws these labels in Roboto, whose advances are close to Arial's
+(about 66.3 px for "09:40:00 am") (**untested** on the panel). The island shot already added HA's Roboto as the page's
+own font. It now adds the same faces under each of Android's four aliases too (`tools/vitro-parity/lib/panel-fonts.mjs`,
+used by `island-shot.mjs`), so a card that names one of them measures its text as on a panel, not in the host's
+fallback. This fix is to the harness's model of the panel. The island page itself is unchanged: on a panel it already
+gets Roboto.
+
+Among the pinned cards, only apexcharts-card names one of these families in what it draws. Bubble Card names Verdana,
+but only in a console banner (**verified**, a grep of the card cache). Text set in the generic `sans-serif` alone still
+falls to the host's sans in the shot, because Chromium can't make a face added from bytes the generic family. No pinned
+card draws in it alone today.
+
+**The tooltip.** The report's island crop showed "Arm the h…" under the card: the card's `tooltip` text, drawn in the
+flow. button-card 7.1.1 draws a `tooltip` in `<wa-tooltip id="tooltip" for="card">` beside the card and doesn't define
+that element itself. It's Web Awesome's tooltip, which HA's frontend defines (**read**, button-card's bundle and the
+20261125.1 frontend). HA's host is `display: inline-block; position: absolute`, and its popup shows the text only while
+it's open (a pointer hovers its anchor, or focuses it), so it takes no room in HA's card. The island page had no
+`wa-tooltip`, and an undefined element draws its text inline. The frontend watch didn't report it either, because `wa-`
+isn't one of HA's prefixes. The page now defines a stand-in, as it does for HA's other elements: out of the flow, with
+a shadow root and no slot, so the text doesn't draw. It never opens, and a finger on a panel can't hover to open it
+anyway. HA's `ha-tooltip`, which scheduler-card draws, is still left to the frontend watch.
+
+### Result
+
+| Case | Before | After |
+|---|---|---|
+| `x-census-apexcharts-card-color-threshold-header` | regression: 14/17 texts, pixels 6.6 % | match: 17/17, 1.2 % |
+| `x-census-apexcharts-card-offset-states` | regression: 19/23, 6.6 % | match: 23/23, 1.2 % |
+| `x-census-apexcharts-card-boolean-5min-delay` | regression: 8/13, 2.8 % | match: 13/13, 0.9 % |
+| `x-census-button-card-js-icon-styles-tooltip` | regression: bounds Δ22.1 px | match: bounds Δ0.1 px |
+| The other 10 apexcharts-card islands | match, pixels 0.8 % to 8.8 %, region Δ up to 0.32 | match, pixels 0.2 % to 1.4 %, region Δ up to 0.07 |
+| The other button-card and mini-graph-card islands | match | match, with the same numbers |
+
+All 92 `x-*` cases with `"islands": true` ran on the host harness with islands: 89 match and 3 are regressions
+(**verified**, WSL Ubuntu 24.04, 2026-12-02). The three are `x-census-bubble-separator-large-sub-buttons` (one HA text
+missing), `x-census-mushroom-title-cardmod` (bounds Δ32.0 px) and `x-census-mushroom-title-cardmod-subtitle`
+(bounds Δ20.8 px, font Δ20.0 px). They fail with the same numbers on fbcaf6f94, before this change (**verified**, the
+same three cases run there), and none of them names a family this change aliases or draws a tooltip. No reference or
+baseline entry changed. The other 153 island cases weren't run, because none of the cards they draw names an aliased
+family or draws `wa-tooltip`.
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+CASES=$(cd engines/engine-vitro/src/test/parity/corpus && grep -l '"islands": true' x-*.json | sed 's/\.json$//' | paste -sd,)
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  "-PvitroParityCases=$CASES"
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*IslandPageDumpTest*' \
+  -PvitroIslandCase=$(ls $PWD/tools/vitro-parity/island-cases/test-*.json | paste -sd, -)
+GW_VITRO_ISLAND_E2E=1 node --test tools/vitro-parity/test/island-detect.e2e.test.mjs
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| The island shot gets each Roboto weight as Roboto and as Arial, Helvetica, Tahoma and Verdana | `lib.test.mjs` |
+| The island's `wa-tooltip` is out of the flow, draws no text and adds no height (without the stand-in, its text draws and the card is 22.4 px taller) | `island-detect.e2e.test.mjs`, `island-cases/test-tooltip.json` |
+| A card with a `wa-tooltip` doesn't hand off to HA's frontend | `island-detect.e2e.test.mjs` (every `test-*.json`) |
+
+## Batch 8's three census islands: viewport units, a card_mod rule, and what the harness gave islands (2026-12-02)
+
+### Question
+
+Batch 8's census cases left three island shapes failing on the host harness (`vitro-parity-generated`'s task with
+`GW_VITRO_ISLAND_E2E=1`): `x-census-mushroom-title-cardmod` 32 px off, `x-census-mushroom-title-cardmod-subtitle`
+20.8 px off with its title 20 px too small, and `x-census-bubble-separator-large-sub-buttons` without the "21.4 °C"
+its temperature sub-button shows in HA. The subtitle card sizes its title by card_mod with `clamp(30px, 6vw, 44px)`,
+and a `vw` in an island's page is a share of the island's width, not of the screen's.
+
+### How we got here
+
+The `vw` case looked like the whole story for the subtitle card, so the first change was in the island page:
+`ISLAND_VIEWPORT_JS` already rewrites every width and height media query to answer for the dashboard's window (the
+Bubble media player at w150), and a viewport length is the same problem one level down. In a 498 px island, `6vw` is
+29.9 px, so the clamp gives 30; on the S1's 960 px window HA's page gives 57.6, clamped to 44 (the reference's 44 px
+title). HA defines no `--vw`-like variable a card could use instead (its `:root` table, `theme/ha-root-vars.json`,
+has none), so the page has to resolve the unit itself. It now rewrites every `vw`, `vh`, `vi`, `vb`, `vmin` and
+`vmax` (and the `s`, `l` and `d` forms) in a style rule's declarations to CSS px of the window, on the same passes as
+the media lists (a sheet as it's made, a rule as it goes in, a `<style>` as it lands in any shadow root), from the
+rule's text as the page gave it, so a rotation rewrites it again. Quoted text, `url()` and names that only end in a
+unit (`--x6vw`) are left alone, a rule with none is read once and never again, and a media query's own `vw` length
+is read the same way. Headless Chromium with the script in a 498 px page and a 960 px window: the title's computed
+size is 44 px and `1vw` padding 9.6 px; after `__vitroViewportResize(400, 300)` they're 30 and 4 (**verified**,
+2026-12-02). Gecko has the same CSSOM and lookbehind regexes, but this Mac's Playwright Firefox build doesn't match
+its playwright-core, so it wasn't run there (**untested** on Gecko). Inline styles (an element's `style` attribute)
+aren't rewritten.
+
+The baseline report then showed the title cards weren't islands at all. Vitro's text sizes were Mushroom's own
+defaults (24 px title, 16 px subtitle) at Mushroom's `--title-padding` (24 12 8 px): the card_mod hadn't applied.
+`island-probe.mjs` on the same card with every pinned script loaded drew it at 32 px with `padding: 0`, exactly as HA
+does, so the island page was fine. The harness was drawing `MushroomTitleCardView`, Vitro's native port.
+`CardVerdict.inIsland` keeps a ported card native when its only fallback reason is its card_mod and `card-mod.js`
+isn't a Lovelace resource, and `ParityIslands.resources` leaves card-mod out, as a panel that loads it through
+`frontend: extra_module_url` does. `ParityRoute` checks routes with `IslandScripts.ANY` (card-mod assumed), so the
+case said `island` while the render was native. The rule predates `cardModFallback` (#1042), which since 2026-11-29
+has the island page apply a card's plain card_mod style itself when no card-mod loads in it. With that, the rule's
+condition is too strict: a card whose card_mod is one plain style (a string, or `{".": …}`, no template, no
+shadow-root path, no `class`) goes to its island without card-mod (`CardVerdict.cardModPlain`). A path-keyed style, a
+`class` or a template still needs card-mod. That's a change on panels too, the ones that load card-mod through
+`extra_module_url`. There, such a card used to draw natively without its card_mod style.
+
+With the title cards in islands, the subtitle case failed differently: the island's Mushroom asked for its subtitle
+through its own `render_template` subscription, and the harness only answered history and statistics calls HA's page
+had recorded. The reference already held HA's rendering of that exact template, so the harness now answers an island
+card's `render_template` from the reference's `templates` (asked for in a collect run like Vitro's own), unless the
+template reads one of the card's variables (`config`, `user`, `entity`), which HA's bare rendering wouldn't have.
+
+The Bubble separator's island printed "21.42 °C" (`island-probe.mjs`). Bubble formats a sub-button's state with
+`hass.formatEntityState`, which in the island page reads the registry's `display_precision`, and the island had no
+registry: on a panel `VitroEngine` feeds islands `hass.entities`, `devices`, `areas` and `floors`
+(`watchIslandRegistries`), but the harness's `VitroCardContext` had no `watchRegistries`. It now gets them built from
+the reference's `display` block with `HassRegistries.build`, as `HaDashboardClient` builds them from HA. With a
+registry the card drew "21.4 °C" and then failed on something else: the new `hass` makes Bubble's render gate compare
+every key of it, including `hass.services`, so the page opened HA's two `hass.services` listeners
+(`subscribe_events` for `service_registered` and `service_removed`). The harness had counted those as graph calls
+HA's page never made, which batch 8 had also hit on seven button-card islands. HA's frontend holds the same two
+listeners on every page, and the capture doesn't record them as a card's call, so the harness now holds them with no
+event (`ParityWs.isServiceListener`).
+
+### Result
+
+Host harness, `GW_VITRO_ISLAND_E2E=1 -PvitroParityCases='x-census-*,x-*island*'` (153 cases on the S1), before
+(batch 8's head 152e83266) and after (**verified**, 2026-12-02):
+
+| | Before | After |
+|---|---|---|
+| Match | 114 | 123 |
+| Known drift | 1 | 1 |
+| Regression | 14 | 12 |
+| Error | 24 | 17 |
+
+| Case | Before | After |
+|---|---|---|
+| `x-census-mushroom-title-cardmod` | bounds 32 px | match, 0 px |
+| `x-census-mushroom-title-cardmod-subtitle` | bounds 20.8 px, font 20 px | match, 0.1 px |
+| `x-census-bubble-separator-large-sub-buttons` | "21.4 °C" missing | match |
+| `x-census-horizontal-stack-cardmod-mushroom-nav`, `x-census-vertical-stack-markdown-mushroom-cardmod` | match, 1.7 px | match, 0 px |
+| Six button-card islands (`js-card-styles`, `js-custom-field-html`, `js-state-cardmod`, the three `picture-background`) | error (service listeners) | match |
+| `x-census-button-card-js-icon-styles-tooltip` | error (service listeners) | regression, bounds 22.1 px: a real difference the error hid, not traced here |
+
+No `x-*island*` case changed. The 17 errors left are the 17 history-reading islands (10 apexcharts-card,
+7 mini-graph-card) that ask the fixture server for REST history it doesn't serve, as before. The other 11
+regressions are batch 8's button-card ones, unchanged: ten native cases and the navigation island at 190.7 px.
+
+The registries and the card_mod rule reach every case drawn with islands, so the other 153 (`"islands": true` outside
+`x-census-*` and `x-*island*`: the Bubble Card, Mushroom and chip sweeps, `island-cardmod-translucent-gradient`) ran
+too, before and after: 153 match both times, none with another bound, font size or text (**verified**, 2026-12-02).
+The device run is unchanged by the harness's part: there card-mod is a Lovelace resource on the fake, and Vitro gets
+HA's registries from its own client. The island page's viewport lengths and the card_mod rule do reach it, and it
+hasn't run (**untested** on the emulator).
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+    --tests '*VitroParityHarnessTest*' '-PvitroParityCases=x-census-*,x-*island*'
+# One island page as Vitro serves it, and what its card draws (a case file with the card, its resources and fixture):
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*IslandPageDumpTest*' -PvitroIslandCase=<case.json>
+node tools/vitro-parity/island-probe.mjs <case.json> --frame s1 \
+    --eval 'c => getComputedStyle(c.shadowRoot.querySelector("ha-card")).padding'
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| `clamp(30px, 6vw, 44px)` at 1440 px is 86.4 px; every viewport unit, calc, custom properties, shorthands; quotes, `url()` and names untouched; nested and shadow-root rules; a rule with none read once; a resize rewrites from the page's text; `(max-width: 50vw)` answers for the window | `IslandViewportTest` (node) |
+| A ported card whose only fallback is its card_mod, a plain style included, stays native without card-mod as a resource and goes to its island with it (after the review below) | `CompatCheckerTest.aCardGoesToTheIslandOnlyWhenTheIslandCanDrawIt` |
+| The reference's display block as the island's registries; an island's `render_template` answered unless it reads the card's variables | `ParityIslandInputsTest` |
+| card_mod on an island's card, with card-mod's element in the card's shadow root beside its ha-card, as HA's page has it, alone and in a stack-in-card (after the review below) | `tools/vitro-parity/test/island-cardmod.e2e.test.mjs` |
+
+### Review follow-up: the rule back as it was, and the harness given card-mod (PR #1428's review, 2026-12-02)
+
+An independent review of batch 8 took issue with two of the choices above.
+
+**The card_mod rule.** `cardModPlain` changed what panels do, not just what the harness drew. On a panel whose HA
+has no card-mod at all, HA ignores `card_mod` and draws the card plain. With the new rule Vitro would have built a
+Mushroom card with a plain `card_mod.style` in an island anyway, applied a style HA doesn't show, and paid an island's
+browser page per card on the S1 for it. A panel that loads card-mod through `extra_module_url` can't be told apart from
+one with no card-mod at all from the dashboard's resources, so the rule can't favor the first without hurting the
+second. The rule is back as it was: a ported card whose only fallback reasons are its card_mod stays native unless
+`card-mod.js` is a Lovelace resource. `WebIslandCardView.cardModFallback` (#1042) stays as it is, for the islands
+that are built anyway (a card with another reason, or a custom card with no native renderer).
+
+The census cases still have to draw as on HA's page, so the fix moved to the harness, where the mismatch really was.
+HA's page in the capture had card-mod as a Lovelace resource: the fake lists every pinned card that isn't
+`on_demand` (`cards.py resources`), card-mod included, and `capture.mjs` finds `card-mod.js` among
+`lovelace/resources` and loads it first (**read**, `capture.mjs` around `cardModUrl`, `cards.json`). Vitro's side
+left it out (`ParityIslands.resources`: "card-mod isn't a card"). It now lists the same resources HA's page had,
+card-mod included, so the old rule routes the census's Mushroom title cards to their islands, as it would on a panel
+where card-mod is a resource, and the island page loads card-mod to apply their card_mod.
+
+`ParityRoute` checks routes with `IslandScripts.ANY`, which assumes card-mod, so the committed routes don't move with
+either change (the routes dump below). What does move is the host render of an `"islands": true` case: every island
+page in the harness now loads card-mod. 36 of those cases have a card_mod for it to apply, and no theme in the corpus
+has card-mod keys, but card-mod also changes a page without either (below).
+
+**The service listeners.** `ParityWs.isServiceListener` held an island's `service_registered` and
+`service_removed` subscriptions before `ParityWs.subscribe` saw them. `page-subscriptions.json` already allows exactly
+those two, with no events, for any page ("Batch 8's island errors" above), so there were two allowances for one fact, and
+the earlier one also swallowed the subscription when a reference had recorded it with events. The branch, the
+function and its test are gone, and the JSON list is the one allowance.
+
+**What card-mod in the island showed.** With card-mod among the harness's resources, the island set (`x-census-*`,
+`x-*island*`, `island-cardmod-*`: 154 cases on the S1) against batch 8's head 02e58b348 changed in one case:
+`x-census-mini-graph-card-thresholds-extrema-style` went from a match (bounds 0.05 px) to a regression, the island
+16 px taller than HA's 281.4 px card (**verified**, 2026-12-02). Its card has no `card_mod`, only a legacy top-level
+`style`, which card-mod 4.2.1 doesn't apply, so loading card-mod alone moved it. `island-probe.mjs` on the island
+page with and without card-mod: 297 px against 281, the graph 100 px in both, and mini-graph-card's last block
+(`.info`) with `padding-bottom: 16px` only with card-mod. mini-graph-card pads every block that isn't its ha-card's
+last child, and card-mod had put its `<card-mod>` element in the ha-card, after `.info`.
+
+Where card-mod puts that element depends on how it got to the card (**read**, the pinned `card-mod.js` 4.2.1). Its
+ha-card patch, from ha-card's `firstUpdated`, appends it to the ha-card itself, but returns early when the ha-card's
+host sits in a `hui-card`. Its hui-card patch, from `hui-card`'s `_loadElement`, applies the card's card_mod to the
+card element with the shadow root as the target, so the element goes in the card's shadow root, beside its ha-card.
+HA's dashboards wrap every card in a `hui-card`, so a dashboard's card gets the second way, and only cards nested in
+other cards get the first. The island page has no `hui-card`. Its ha-card shim called the patched `firstUpdated` for
+every ha-card, and `vitroCardModHook` (the hui-card way, through `CardMod.applyToElement`) ran only when that hadn't,
+so the island's own card always got the ha-card way. This was already the case on any panel whose HA has card-mod as a
+Lovelace resource; the harness just hadn't loaded card-mod in its islands before.
+
+The shim now leaves an ha-card that sits right in the island card's shadow root to `vitroCardModHook`, which runs for
+the island's card whenever card-mod is defined, as HA's hui-card patch does. Nested cards' ha-cards keep the ha-card
+way, as in HA. The page's module publishes its card as `window.__vitroCardEl` for the shim, which runs in the page's
+first, classic script. On the island page the card is 281 px with card-mod as without, and a real card_mod (`border-radius:
+3px`, `.info` in red) still applies, with card-mod's element in the card's shadow root (**verified**, `island-probe.mjs`,
+2026-12-02).
+
+### Result (review follow-up)
+
+Host harness, `GW_VITRO_ISLAND_E2E=1 -PvitroParityCases='x-census-*,x-*island*,island-cardmod-*'` (154 cases on the
+S1), batch 8's head 02e58b348 against this follow-up, case by case: 151 match, 1 known drift
+(`x-census-markdown-titled-sections-full-width`) and 2 regressions (`x-census-button-card-legacy-action-style-list`
+and `x-census-button-card-blank`, bounds 2.1 px) on both. No case's status, bounds, font size, texts or notes changed
+(**verified**, 2026-12-02). That covers all 36 `"islands": true` cases that have card_mod, among them
+`x-census-mushroom-title-cardmod` and `-subtitle`, which still match. The routes dump (`ParityRoutesDumpTest`, then `combos.py --routes` and `sweep.py --routes`) restamped
+no case, and both `--check`s pass. `island-cardmod.e2e.test.mjs`, `island-detect.e2e.test.mjs` and
+`page-subscriptions.e2e.test.mjs` pass. The first now checks card-mod's element beside the card's ha-card, where HA's
+page has it, rather than inside. The device run hasn't run on this follow-up (**untested** on the emulator). There
+card-mod was a resource all along, so the island page's change is the only part of it that reaches that run.
+
+## Batch 8's device run triaged: every failing case, and what was quick to fix (2026-12-02)
+
+### Question
+
+Batch 8's CI device run (PR #1428, run 47030787609, head 152e83266) failed 10 of its 12 shards. Every failure but one was a
+case batch 8 added; the exception, `weather-forecast` at w150, is an older case that may have regressed. Which of these
+cards does Vitro draw wrong, which does the harness measure wrong, and which of them can be fixed quickly?
+
+### How we got here
+
+The artifacts of every failing shard (`gh run download 47030787609 -n vitro-parity-N`, shards 0 and 2 to 10) hold each
+screen's dumps and screenshots, so most cases could be read without a device: the strip shows what differs, and the
+dumps say where each side put each box and text. The local emulator run came after, to see which cases the head
+(batch 8's button-card fixes and island harness gaps, after 152e83266) already fixed, and to check the fixes below.
+
+**`weather-forecast` at w150 isn't the weather card.** Its only failing check is `shape` (SSIM 0.09), and two
+apexcharts-card cases on the same screen (`b139b`) fail at w150 with exactly the same 0.09. The worst square sits at the
+card's top corner, outside the weather icon and text. The screenshot shows why: the w150 cards sit in the row under
+`x-census-apexcharts-card-day-power-annotated` at w498, whose card (`grid_options.rows: 8`, a 504 px cell) holds a
+430 px chart plus its header and legend. On HA's page the card runs past its cell: its legend ("Solar: 2,843.5 W …")
+and its card background reach into the next row, behind the three w150 cards under it (`weather-forecast`,
+`all-series-columns`, `boolean-5min-delay`). So their rounded corners show the apexcharts card's fill on the web side
+and the page on Vitro's (**verified**, `b139b/web.png` against `vitro.png`, rows 2200 to 2460). Neither of the suspects
+batch 8 introduced is involved: the software canvas (`gfx.canvas.accelerated`) and `ChartView.MIDDLE_EM` only move
+chart labels, and the weather card has none. It isn't a regression of the weather card, and it needs no known entry: it
+goes away when the island draws its overflow (below) or when the screen's packing changes.
+
+**The rest, by what the strips and dumps show:**
+
+- *Chips with no entity.* `{"type": "entity"}` and `{"type": "weather"}` with no `entity`: Mushroom 5.3.0's chips
+  return `nothing` before they read one (`entity-chip.ts` 68, `weather-chip.ts` 57, the light and alarm chips at 69,
+  **read**), so HA draws an empty flex item and the next chip one gap in. Vitro drew a `mdi:home` chip in the primary color.
+- *Picture-glance.* HA colors its icons with `stateActive()` (`state-on`, white): a sensor's value is active. Vitro used
+  its own `isActive`, which is only `on`/`open`/`home`, so the thermometer was grey (region Δ0.12 to 0.14). At 150 px the
+  title's box is 4 px wide: GeckoView draws the first letter clipped ("F"), and Android's ellipsis drew a lone "…".
+- *Bubble separator.* `h4.bubble-name` has `text-overflow: ellipsis`, but the base card's styles make it `display: flex`
+  (`components/base-card/styles.css` 241 to 246, **read**), and a flex container draws no "…": HA clips "Today and to"
+  at its box. The box was wrong too: LinearLayout measured the name before it counted the line's 14 px end margin, so
+  Vitro's name had 104 of the 150 px where CSS's flex shrink leaves 90.
+- *button-card's tooltip.* `x-census-button-card-js-icon-styles-tooltip`'s island was 22 px taller than HA's card, with
+  "Arm the house" drawn under it. button-card 7.1.1 puts its tooltip in Web Awesome's `<wa-tooltip>`, which HA's page
+  defines and an island page didn't, so its `<span>` drew as a line. The island's check for missing HA elements looks
+  only at `ha-`, `hui-`, `state-` and `more-info-` names, so it never saw it.
+- *Markdown line boxes.* `x-census-markdown-sections-full-width` was 0.8, 1.07, 1.46 and 2.4 px taller than HA's card at
+  its four widths, which is 0.27 CSS px per line (3, 4, 5 and 9 lines). HA's markdown line is 1.6 × 14 = 22.4 CSS px,
+  33.6 device px at 1.5x. Vitro's `inlineView` gave each line box 34. `CssLineBoxSpan` already has the cumulative mode
+  that stacks lines unrounded as GeckoView does, but only the history cards used it.
+
+### What we changed
+
+| Case | Cause | Fix | Test |
+|---|---|---|---|
+| `s-chip-entity-entity-unset`, `s-chip-weather-entity-unset` (all widths) | An entity, weather, light or alarm chip with no `entity` drew a default chip | It's an empty flex item, as for a missing entity (`MushroomChipsCardView`, `ENTITY_CHIPS`) | `CoreParityTest.entityChipsWithoutAnEntityDrawNothingButKeepTheirGap` |
+| `x-census-picture-glance-camera-ids-titled` (all widths) | Icons tinted by Vitro's `isActive`, the title cut by Android | Icons follow `HaStateActive`; the caption is a `GeckoCutText` | `CoreParityTest.aNarrowPictureGlanceShowsItsTitlesFirstLetterAndASensorIconIsOn` |
+| `x-census-bubble-separator-name` (w150) | Ellipsis on a flex `h4`, and the name's box 14 px too wide | The name clips (`GeckoCutText.clip`); the line's end margin is the row's end padding | `BubbleCardTest.aSeparatorsLongNameIsClippedWithNoEllipsisInWhatTheLineLeavesIt` |
+| `x-census-button-card-js-icon-styles-tooltip` (w150, w498) | `wa-tooltip` undefined in the island page | A stand-in with a shadow root and no slot (`WebIslandCardView`) | `VitroEngineTest.islandHtmlShimsTheHaElementsUpstreamCardsUse` |
+| `x-census-markdown-sections-full-width` (w150) | Markdown's line boxes rounded one by one | `inlineView`'s `CssLineBoxSpan` is cumulative | `MarkdownEngineTest`, `MarkdownInPlaceTest`, `MarkdownSvgDrawTest` pass unchanged |
+
+No gate was widened, and no known, open or baseline entry was added.
+
+### Result
+
+The 26 failing cases plus every case with a Markdown card (26 more, More Info update notes and two whole views among
+them: 48 cases, 148 cards), on this Mac's `gw_devparity_api29` booted with CI's `-skin 1620x8100`, at the head with the
+fixes above, 2026-12-02 (**verified**): 112 match, 2 borderline, 34 differ. Every Markdown case matches at every width,
+the dialogs and views included, so stacking the lines unrounded broke none.
+
+| Case | CI (152e83266) | Here | Bucket | Cause and fix |
+|---|---|---|---|---|
+| `weather-forecast` | w150 shape 0.09 | match | a | Not the weather card: the w498 apexcharts card above it spilled into its corners (see `day-power-annotated`) |
+| `s-chip-entity-entity-unset`, `s-chip-weather-entity-unset` | all 4 | match | b | Fixed: a chip with no entity is an empty flex item |
+| `x-census-picture-glance-camera-ids-titled` | all 4 | match | b | Fixed: `stateActive` tint, Gecko's cut of the title |
+| `x-census-bubble-separator-name` | w150 text-cut | w150 match; w498 ink 100% | b | Fixed at w150. The new w498 failure is the apexcharts card above it spilling into its crop (`day-power-annotated`) |
+| `x-census-markdown-sections-full-width` | w150 size 2.7 | match | b | Fixed: cumulative line boxes |
+| `x-census-button-card-js-icon-styles-tooltip` | w150, w498 | match | b | Fixed: the `wa-tooltip` stand-in |
+| `x-census-button-card-nav-icon-styles` | all 4 | match | a | Fixed at the head by the trailing `;` (08d2d0211) |
+| `x-census-apexcharts-card-all-series-columns` | w150 | match | a | The same neighbor spill as `weather-forecast` |
+| `x-census-apexcharts-card-boolean-5min-delay` | w150 | w150 match; w498 borderline (ink 15.6%) | a | The same neighbor spill |
+| `x-census-apexcharts-card-day-power-annotated` | w150, w498 | w150 SSIM 0.31; w498 SSIM −0.04, region Δ0.12 | c | The island doesn't spill past a fixed grid cell (below) |
+| `x-census-apexcharts-card-donut-title` | w498 ink 20.4% | the same | c | The island is 1.6 device px taller than HA's card at w498 |
+| `x-census-apexcharts-card-statistics-mean-column` | w150, w498 | w498 ink 15.1%, SSIM 0.08 | c | The island draws other statistics columns than HA's page |
+| `x-census-button-card-blank`, `-icon-name-size`, `-legacy-action-style-list`, `-legacy-style`, `-select-highlight`, `-states-size` | size 2.7 at w324 or w672; ink at w150, w498 | the same | c | Native button-card is 1.5 to 2.7 px shorter than HA's |
+| `x-census-entities-named-rows-cardmod`, `x-census-vertical-stack-markdown-glance-cardmod`, `x-census-horizontal-stack-of-vertical-stacks` | all 4 | the same | c | card_mod's `border-left` on a built-in card isn't drawn; and the weight of "Humidity" |
+| `x-census-horizontal-stack-lights-icon-name` | w150 | the same | c | The light card under its dial's 100 px minimum |
+| `x-census-markdown-titled-sections-full-width` | all 4 | the same | c | Markdown tables at a narrow width; list and table rows a px or two apart |
+| `x-census-mini-graph-card-thresholds-extrema-style` | w150, w498 | the same | c | The island is 16 px taller, its graph lower |
+| `x-census-mushroom-title-cardmod-subtitle` | w150, w498 | the same | c | `vw` in an island page is the island's width |
+
+No case was a reference bug (d).
+
+### What's left (c)
+
+- **An island's card that runs past a fixed grid cell** (`day-power-annotated` at w150 and w498; through its neighbors, the
+  CI failures of `weather-forecast`, `all-series-columns` and `boolean-5min-delay` at w150, and this run's
+  `bubble-separator-name` at w498). `grid_options.rows: 8` gives a 504 px cell. The card holds a 430 px ApexCharts chart
+  (`apex_config.chart.height`), its header and its legend, and HA's `ha-card` grows past the cell, legend and fill drawn
+  over the next row. Vitro's island is the cell's height, so the legend is cut and the next row shows the page. The
+  island reports how far its card runs past its end across (`overflowEnd`, #1296) but not down. Likely files:
+  `WebIslandCardView.kt` (`overflowEndCss`, `applyOverflow`, `pageParams`), the island page's overflow report, and
+  `IslandSpill.kt` for what such a spill paints onto the native cards under it.
+- **apexcharts-card's island at w498** (`donut-title`): HA's card is 450.93 px (676.4 device px) and the island 678
+  device px, so the legend sits a px lower (ink 20.4%, mostly legend text, which an island's text gates don't
+  exclude). Every apexcharts island at w498 is 1 to 1.6 device px taller than HA's card while the w150 ones round to
+  it. HA's section is 497.8 px wide and Vitro's 498. Cause not read.
+- **apexcharts-card's statistics** (`statistics-mean-column`, w498): HA's page draws one mean column at about 17:30, the
+  island two smaller ones at about 13:30 and 00:30. The 5-minute statistics come from the fake's history, so the
+  island's `recorder/statistics_during_period` request (its start, end or period) likely differs from HA's page on the
+  device. The host harness matched this case. Likely files: the island's WebSocket bridge (`WebIslandCardView`'s
+  `callWs`), the fake's statistics (`tools/perf/fakeha.py`), the held clock in the island page (`heldClockScript`).
+- **Native button-card's height** (six cases): HA's card is the padding (4% of the width each way), a 1 px border each
+  way and 71.97 px of content for a 50 px icon and a 16.8 px name. Vitro's is 1.5 to 2.7 px shorter at every width:
+  its name's text box is 20.67 px, its padding rounds down to whole device px, and its total holds one border's
+  worth (for example `icon-name-size` at w672: HA 127.07, Vitro 124.67). Fails the 2 px size gate at w324 or w672, and the
+  25 px icon of `states-size` lands a device px off (ink 17 to 21%). Read from the dumps only. Likely files:
+  `ButtonCardView.kt` (`onMeasure`, `cardPadding`), `ButtonCardGrid.kt`, and button-card 7.1.1's `styles.ts`
+  (`ha-card { line-height: normal }`, `#img-cell`, the vertical layout's grid rows).
+- **card_mod `border-left` on built-in cards** (three cases, all four widths): `ha-card { border-left: 4px solid … }`.
+  Built-in cards stay native for card_mod they can't draw (`CardCompat`: "the island can't draw built-in cards yet"),
+  and `border-left` isn't in `CARD_PROPERTIES`, so Vitro draws the theme's 1 px border on every side. HA's content
+  also moves 3 px right and is 3 px narrower, which reflows the 150 px stacks ("H u m i d it y"). The weight of
+  "Humidity" (−10.3%) is a second difference: `ha-card { font-weight: bold }` plus `**Humidity**` is `bolder`, 900,
+  which Vitro's cascade computes (`MarkdownCss`); which face each side draws at 900 isn't read. Likely files:
+  `CardSurface.kt` (one uniform border today), `CardCompat.kt`, `VitroSupport.CARD_PROPERTIES`.
+- **The light card in a 63 px slot** (`horizontal-stack-lights-icon-name`, w150): HA keeps the dial at its 100 px
+  minimum (`#slider { min-width: 100px }`) and lets it overflow the card, and the name's words stay whole ("Dining"
+  overflows). Vitro clips the dial at the card and breaks "Din / ing". Likely files: `ExtendedCoreCards.kt`
+  (`LightCardView`, `BrightnessDialView`), the card's clip, and `cssWrap` with a longest-word width as button card has
+  (d065d76e8).
+- **Markdown at narrow widths** (`markdown-titled-sections-full-width`): at 150 px HA keeps each word in a table cell
+  whole and clips the table at the card ("Targe"), where Vitro breaks inside words ("Targ et", "Bedroo m") and grows
+  42.7 px. At every width the table's columns are a few px wider in Vitro, and list and table rows sit a px or two from
+  HA's (ink 33%). Likely file: `MarkdownRenderer.kt` (table layout, min-content of cells).
+- **mini-graph-card's island on GeckoView** (`thresholds-extrema-style`): the island is 16 px taller than HA's card at
+  both widths, with the graph that much lower; the extrema block matches. The host harness matched it, so it's
+  GeckoView's island page. Cause not read.
+- **`vw` in an island** (`mushroom-title-cardmod-subtitle`): `font-size: clamp(30px, 6vw, 44px)` is 44 px on HA's page
+  (6% of the 1080 px canvas) and 30 px in the island, whose viewport is the card. The census note saw this coming.
+  Likely files: `WebIslandCardView.kt` (its page's viewport, or `vw` in card_mod sheets rewritten to the dashboard's
+  width).
+
+### How to reproduce
+
+```sh
+for n in 0 2 3 4 5 6 7 8 9 10; do gh run download 47030787609 -R GlassworksHQ/glassworks -n vitro-parity-$n -D <dir>/vitro-parity-$n; done
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+./gradlew --no-daemon --max-workers=2 :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=arm64-v8a
+node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \
+  --out <out> --cases-file <the cases above, one a line>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<out>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' \
+  '-PvitroParityCases=x-census-entities-named-rows-cardmod,x-census-mushroom-entity-cardmod-horizontal-stripe' -PvitroParityRoutes=<routes.json>
+```
+
+On this Mac, `device.mjs`'s framework restart was replaced by `setprop ctl.restart zygote` for the run (a local edit
+to `lib/emulator.mjs`, reverted after), as earlier runs here did.
+
+### Tests
+
+| What | Where |
+|---|---|
+| An entity, weather, light or alarm chip with no entity is 0 × 0 and the next chip starts one gap in | `CoreParityTest.entityChipsWithoutAnEntityDrawNothingButKeepTheirGap` |
+| Picture-glance tints a sensor white and an `off` door grey; its 4 px title shows its text clipped, with no "…" | `CoreParityTest.aNarrowPictureGlanceShowsItsTitlesFirstLetterAndASensorIconIsOn` (native graphics) |
+| A separator's long name clips in 90 of 150 px with no ellipsis; the line keeps 14 px from the end | `BubbleCardTest.aSeparatorsLongNameIsClippedWithNoEllipsisInWhatTheLineLeavesIt` (native graphics) |
+| The island page defines `wa-tooltip` with a shadow root and no slot | `VitroEngineTest.islandHtmlShimsTheHaElementsUpstreamCardsUse` |
+| Markdown's own tests with cumulative line boxes | `MarkdownEngineTest`, `MarkdownInPlaceTest`, `MarkdownSvgDrawTest` |
+
+## The last clock and history graph cases: HA's own marquee, a "j" cut by its opacity, and labels on a stretched canvas (#1347, #1306, 2026-12-02)
+
+### Question
+
+exp/vitro's device run [47020654673](https://github.com/GlassworksHQ/glassworks/actions/runs/47020654673) (head
+d96a25c42, after batch 7) closed 16 parity issues. Two stayed open on a handful of cases:
+
+| Issue | Case | Width | Status |
+|---|---|---|---|
+| #1347 (clock) | `locale-fr-clock` | w324, w672 | open: a known `ink` entry, "ink 100.0%" |
+| #1347 | `locale-fr-clock` | w150 | unsettled: web "udi 12 nov", Vitro "jeudi 12 novembre 2026" |
+| #1347 | `clock-date` | w150 | unsettled: web "hursday No", Vitro "Thursday November 12" |
+| #1306 (history graph) | `history-graph-two` | w498 | open: a known `shape` entry, SSIM 0.31 |
+| #1306 | `history-graph-timeline` | w672 | borderline: shape SSIM 0.47, on several CI runs |
+
+"Unsettled" was odd, because every screen's clock is held now (`VitroClock`, the page's held `Date`). What still moved,
+and what are the rest?
+
+### How we got here
+
+**The unsettled clocks: HA's marquee, not the clock.** The two w150 cases are the only clock cases whose date is wider
+than the card. The web dump flagged slot 3 as moving and Vitro's didn't, and the strips showed each side's date at another
+point of a scroll ("eudi 12 nove" against "vembre 202"). HA's digital clock puts each date line in `ha-marquee-text`
+(`hui-clock-card-digital.ts`, `speed="10" pause-duration="1500"`). In the pinned frontend (20261125.1, **read** in its
+`frontend_latest` chunk `16318.*.js`), the marquee is no CSS animation: `_animate` moves the text's `translateX` a step
+each `requestAnimationFrame` (`speed / 60` px a frame) and pauses with a `setTimeout` at either end. The probe's `freeze`
+cancels and finishes `document.getAnimations()`, which never sees it, so HA's date scrolled on between every screenshot.
+Held time can't stop it either: the loop counts frames, not time. Vitro's `DateLine` draws the same marquee from its
+own frame callbacks, which nothing held either (only Bubble Card's name line was a `HoldsStill`).
+
+A second fault hid behind it. Vitro's dump read the whole date ("jeudi 12 novembre 2026") where HA's shows "jeudi 12 nov".
+`DateLine` cut the line in its own `dispatchDraw` (`canvas.clipRect`), which the dump's `SlotClip` can't see, since it
+reads view clips (`clipChildren`, `clipBounds`, outlines). So a held date would still have failed `text-chars`.
+
+**The French clock's "ink 100%": one glyph's hook.** The caption said "0.0% differ, ink 100.0% (0.0% with text)": a
+difference too small to see, holding all of the ink left outside the text boxes. A temporary print in
+`DeviceParityReportTest` listed the unmasked ink samples of `b017` (shard 5): two at w672 and two at w324, each just left
+of the date's text box (x 322–324 device px of the crop where the box starts at 324), in the descender rows, web grey
+(#7c7c7c, #707070) where Vitro has the card's background (#1c1c1c). That is the hook of "jeudi"'s "j", which reaches
+left of the glyph's origin (Roboto's "j" at 24 px and 1.5x: 2 device px). The device pixels show it plainly (row 150 of
+the date, **verified**): HA's hook starts at column 310 (66, then 182), Vitro's at 312, already at full ink (186), cut.
+English dates have no glyph that reaches left of the text, which is why only the French case failed, and only at the two
+widths where the date is centered inside its box (at w498 it matched, at w150 the date starts at the box's edge).
+
+What cut it took three tries to find, with a host test drawing the French card (`ClockGeckoLayoutTest`):
+
+1. `DateLine` clipped its children (`clipChildren` true by default). Turned off: still cut.
+2. `CssLineText.onDraw` clips its text across at its own content box ("Horizontal clipping stays"). Turned off for the
+   date (`clipsInline`): still cut.
+3. Drawing each view alone settled it: the TextView alone drew the hook, `DateLine` alone didn't. `.date { opacity: 0.8 }`
+   was on the TextView (`MarkdownRenderer.cssLine` sets `alpha`), and Android draws a view with alpha through a layer
+   of its own bounds, HWUI's on the device and `saveLayerAlpha` in software, so whatever a glyph draws past the view's
+   bounds is dropped. In HA the opacity belongs to `.date`, the box `DateLine` stands for, whose bounds are the line's
+   `overflow: hidden` cut anyway.
+
+**`history-graph-two` at w498.** Its known entry was already gone on batch 8's snapshot: the borderlines lane's software
+canvas and Android Roboto label rule fixed the y labels a row off ("Chart labels on GeckoView's accelerated canvas")
+and pruned it. The emulator run below checks it on this branch.
+
+**`history-graph-timeline` at w672: a label on a stretched canvas.** `debug/slot_ssim.py` put the worst square (0.466)
+on the "PM" of the x axis's "8:00 PM", not on a bar's "Off". A w672 chart is 639 CSS px, a 958 px bitmap that GeckoView
+shows 959 px wide (#1306's `canvasStretch`). The x labels' ink centroids, web minus Vitro (`debug/chart_xlabels.py`,
+**verified** on b012b of shard 0):
+
+| Chart | Labels' centroid x, device px | Web − Vitro |
+|---|---|---|
+| w672 (958 → 959) | 195, 336, 478, 618, 765, 907 | −0.05, −0.12, **+0.33**, +0.10, −0.08, −0.01 |
+| w498 (696, whole) | 174, 272, 370, 466, 569, 667 | −0.02, −0.02, 0.00, +0.03, 0.00, 0.00 |
+
+A first idea, that GeckoView snaps each glyph to a whole bitmap px before the stretch, predicts ±0.5 px on nearly every
+label, which the table rules out. The columns tell the rest. HA's "8" is the same glyph spread over one more column, its
+peaks softer (about 205 where Vitro's reach 225). That is the bitmap stretched with bilinear filtering. A label's glyphs
+move `x · (959/958 − 1)` px, 0.5 at the bitmap's middle, x 479, exactly where "8:00 PM" stands, and the filter blurs most
+there. Near either edge they move by almost nothing, or by almost a whole px, and stay nearly sharp, so those labels
+matched. Vitro drew its labels straight under the stretch, sharp on a whole device px everywhere.
+
+Drawing each label into a bitmap of its own on the chart bitmap's grid and then drawing that stretched with a filtering
+paint was the first fix, and the host test caught it failing near the canvas' start. Skia draws a scaled bitmap whose
+mapped bounds round to its own size as a sprite, unfiltered (`SkTreatAsSprite`): an 80 px label moved 0.004 px qualifies,
+the 958 px canvas never does. So Vitro now resamples the label itself, bilinear at each device px's center
+(`(i + 0.5) / s − 0.5` bitmap px), its coverage only, since a label is one color. That doesn't depend on Skia's shortcuts,
+in software or on the GPU.
+
+### What changed
+
+| Cause | Fix | Where | Test |
+|---|---|---|---|
+| HA's `ha-marquee-text` scrolls by animation frames, which `freeze` can't cancel | Before each capture the probe cancels the marquee's next frame and pause and puts it back at 0, where HA's `_setupAnimation` starts it | `lib/devicepage.mjs` (`freeze`) | `devicepage.e2e.test.mjs`: a stand-in with HA's fields and loop stops at 0 and stays there (fails on the old probe) |
+| Vitro's date marquee had no hold | `DateLine` is a `HoldsStill`: back to the box's start, no more frames | `ClockCard.kt` | `ClockGeckoLayoutTest.aDateWiderThanItsCardScrolls…`: scrolls, held at 0, stays after 5 s (fails on the old code: no `HoldsStill`) |
+| The date's cut was invisible to the dump | `DateLine` cuts with `clipBounds` (the same rect the old `dispatchDraw` clipped) | `ClockCard.kt` | the same test: the clip spans the box, on the line box |
+| The "j"'s hook cut at the text's own box | `DateLine` carries the date's opacity and doesn't clip its child; the date's `CssLineText` doesn't clip itself across (`clipsInline`) | `ClockCard.kt`, `MarkdownRenderer.kt` | `ClockGeckoLayoutTest.aGlyphThatReachesLeftOfTheDatesStartIsDrawnWhole`: ink left of the text at 1.5x, opacity still 0.8 (fails on the old code) |
+| Sharp labels on a stretched chart canvas | On a stretched canvas, each label is drawn on the bitmap's grid and resampled bilinearly, cached per scene; an unstretched one is drawn as before | `HaChart.kt` (`ChartView.drawStretchedText`, `rasterize`) | `ChartStretchedLabelTest`: the middle label's centroid moves 0.5 px and it is filtered; one near the start moves as little as its bitmap does; an unstretched canvas draws as before (the first two fail on the old code) |
+
+The README's "What the capture holds still" lists HA's marquee next to the endless animations.
+
+One test fix on the way: `ClockGeckoLayoutTest` and `ClockDigitsWidthTest` set the default zone to UTC but not
+`HaLocale`'s kept device zone, so run after `CalendarCardTest` in one JVM, their clocks read 2:08 for 10:08 (Los Angeles,
+read after that class's own reset; **verified** 2026-12-02, nine failures that ran clean alone). Both now clear it with the
+default, as `CalendarCardTest` does.
+
+### Results
+
+`gw_devparity_api29` (API 29 `google_apis` arm64, `-skin 1620x8100`, `-gpu swiftshader_indirect`, `ctl.restart zygote`
+in place of the framework restart), 2026-12-02, **verified**. Even the zygote restart took this Mac's QEMU down
+("Failed to find ColorBuffer") on four of six boots this time. The control run below skipped the restart, which a screen of
+12 cards survives on the image's 48 MB growth limit. The branch is batch 8's snapshot (`edu/vitro-batch-8-next`)
+with these changes.
+
+| Run | Cases | Report |
+|---|---|---|
+| A | the clock cases (`clock`, `clock-date`, `locale-fr-clock`, the `s-clock-*` sweep) and `history-graph-two`, `-timeline`: 41, of which HA's frontend draws 9 with Vitro on | 128 match |
+| B | every history and statistics graph case: 70, of which 13 HA's frontend draws | 228 match |
+
+The cases that held the issues open, against CI's run 47020654673:
+
+| Case | Width | CI | Run A |
+|---|---|---|---|
+| `locale-fr-clock` | w150 | unsettled ("udi 12 nov" / "jeudi 12 novembre 2026") | match, ink 0.0%, SSIM 1.00 |
+| `locale-fr-clock` | w324, w672 | open, ink 100% (known) | match, ink 0.0%, SSIM 1.00 |
+| `locale-fr-clock` | w498 | match | match, ink 0.0% |
+| `clock-date` | w150 | unsettled ("hursday No" / "Thursday November 12") | match, ink 0.0%, SSIM 1.00 |
+| `clock-date` | w324, w498, w672 | match | match, ink 0.0%, SSIM 1.00 |
+| `history-graph-two` | w498 | open, SSIM 0.31 (known on exp/vitro, pruned on batch 8) | match, SSIM 0.91 |
+| `history-graph-two` | w150, w324, w672 | match | match, SSIM 0.66, 0.78, 0.82 |
+| `history-graph-timeline` | w672 | borderline, SSIM 0.47 | match, SSIM 0.92 |
+| `history-graph-timeline` | w150, w324, w498 | match | match, SSIM 0.60, 0.85, 0.98 |
+
+Every graph card's SSIM, CI's run against runs A and B, the 57 cases both drew (min / median):
+
+| Width | CI 47020654673 | This branch |
+|---|---|---|
+| w150 | 0.52 / 0.65 | 0.58 / 0.66 |
+| w324 | 0.56 / 0.91 | 0.57 / 0.94 |
+| w498 | 0.31 / 0.81 | 0.81 / 0.91 |
+| w672 | 0.47 / 0.82 | 0.77 / 0.95 |
+
+w498 is batch 8's label rule (it has no stretch). w672, w324 and w150 have stretched canvases (958 → 959, 436 → 437,
+175 → 176 px). Two cards fell more than 0.05 from CI's: `s-statistics-graph-max_y_axis-2` at w150 (0.81 → 0.58) and
+`s-history-graph-max_y_axis-2` at w324 (0.66 → 0.57), both on their x axis labels. A control run on the same emulator, with only `HaChart.kt` back at batch 8's,
+drew both of them and the timeline (**verified**):
+
+| Card | Width | Batch 8's labels | This branch |
+|---|---|---|---|
+| `history-graph-timeline` | w672 | borderline, SSIM 0.47 | match, SSIM 0.92 |
+| `history-graph-timeline` | w150, w324, w498 | 0.60, 0.85, 0.98 | 0.60, 0.85, 0.98 |
+| `s-statistics-graph-max_y_axis-2` | w150, w324, w498, w672 | 0.57, 0.95, 0.97, 0.89 | 0.58, 0.95, 0.97, 0.95 |
+| `s-history-graph-max_y_axis-2` | w150, w324, w498, w672 | 0.81, 0.56, 0.92, 0.87 | 0.81, 0.57, 0.92, 0.87 |
+
+So the timeline's 0.47 reproduces here and the label change is what lifts it, and the two low cards are batch 8's
+baseline, not this change, which leaves them equal or a little better (CI's head drew another x label text in Vitro at
+w150, 18 px narrower than HA's, so CI's numbers for them aren't comparable). The ink outside text drops at every
+stretched width (`s-statistics-graph-max_y_axis-2` at w672: 1.8% to 0.1%). What's left on them is their x labels a
+fraction of a row apart (w150: Vitro's 0.62 rows higher), the same with either label code, within the gates.
+
+`--prune-known` on run A dropped `w324/locale-fr-clock` and `w672/locale-fr-clock` (`ink`, #1347). Run B marked nothing
+stale: `history-graph-climate`'s `region` entries (#1306, w324 and w672) read Δ 0.082, inside the gate but not by the clear
+margin (0.077), so they stay. That card matches, so it doesn't hold #1306 open.
+
+### What it rules out, and what's left
+
+- **The held clock was never the problem here.** Both sides read 10:08 on every screenshot; the moving part was the
+  marquee, which counts frames.
+- **Not a glyph snapping rule.** GeckoView's stretched canvas doesn't snap labels to the bitmap's px and then move them:
+  that predicts ±0.5 px on nearly every label. It filters the bitmap.
+- **The bars, grid and lines of a stretched chart** are still drawn straight under the stretch: they passed the shape gate
+  in every run, and resampling them would cost a whole-chart bitmap per chart (about 1.8 MB at w672). Unchanged.
+- **Unconfirmed:** GeckoView's compositor filtering is read from the screenshots (blur where the model says, sharp where
+  it doesn't), not from WebRender's source. A panel's GPU may filter with less precision than the CPU resample here.
+- Another island page's `ha-marquee-text` (a card HA's frontend draws inside Vitro) isn't held: the parity extension's
+  own freeze only cancels animations, as before. No corpus case puts one in an island.
+
+### How to reproduce
+
+```sh
+gh run download 47020654673 -R GlassworksHQ/glassworks -n vitro-parity-5 -D <dir>/vitro-parity-5   # one shard at a time
+python3 -I tools/vitro-parity/debug/slot_ssim.py <dir>/vitro-parity-0/build/vitro-parity-device/b012b 6   # the timeline's worst square
+python3 -I tools/vitro-parity/debug/chart_xlabels.py <dir>/vitro-parity-0/build/vitro-parity-device/b012b 6 80 100   # its x labels, both sides
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh --cases 's-clock-*,clock,clock-date,locale-fr-clock,history-graph-two,history-graph-timeline' --out <dir>
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh --cases-file graphs.txt --out <dir2>   # every history and statistics graph case
+tools/vitro-parity/device.sh --compare-only --prune-known --out <dir>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ClockGeckoLayoutTest*' --tests '*ChartStretchedLabelTest*'
+GW_VITRO_DEVICEPAGE_E2E=1 node --test --test-name-pattern=freeze tools/vitro-parity/test/devicepage.e2e.test.mjs
+```
+
+## Native button-card's height: GeckoView's line and padding (2026-12-02)
+
+### Question
+
+[Batch 8's triage](#whats-left-c) left six native button-card cases failing the device run's size gate
+(`x-census-button-card-blank`, `-icon-name-size`, `-legacy-action-style-list`, `-legacy-style`, `-select-highlight`,
+`-states-size`): Vitro's card was 1.5 to 2.7 CSS px shorter than HA's at every width, and the triage read three causes
+off the dumps: a 20.67 px name, padding rounded down to whole device px, and a total that held one border. What exactly
+does GeckoView make the card, and which of those is real?
+
+### How we got here
+
+The triage's decomposition didn't add up once the dumps were read at every width. It took HA's border as 1 CSS px each
+way, but GeckoView snaps a 1 CSS px border to whole device px: 60 app units over the 40 a device px holds at 1.5x is
+1 device px, which `CardSurface.borderPx` already models and Vitro already drew on both sides. With 1 device px each
+way, HA's four heights for `icon-name-size` (CI run 47030787609, shard 4, batch `b148a`, `web.json`, **verified**) fall
+into place, in device px:
+
+| Width (CSS px) | HA's card | Padding, 2 × 4% in app units | Borders | Icon | What's left: the name's line |
+|---|---|---|---|---|---|
+| 150 | 128.00 | 2 × 9.0 (360 AU) | 2 | 75 | 33.0 |
+| 324 | 148.85 | 2 × 19.425 (777 AU, from 777.6) | 2 | 75 | 33.0 |
+| 497.8 | 169.70 | 2 × 29.85 (1194 AU, from 1194.72) | 2 | 75 | 33.0 |
+| 672 | 190.60 | 2 × 40.3 (1612 AU, from 1612.8) | 2 | 75 | 33.0 |
+
+The line is 33 device px at every width, and the padding is 4% of the width in app units floored to one, unrounded in
+device px. The other five cases fit the same sum (`legacy-style` at 150: 18 + 2 + an 89.2 px icon, 40% of the 148.67 px
+content box inside the borders, + 33 = 142.2). The name's position confirms the line: HA's text box (the 24 px ascent
+and 7 px descent, Roboto's rounded out, 31 px) starts 1 px under the name row's top and ends 1 px over the content's
+bottom, so it's centered in a 33 px line.
+
+33 px is what `CssLineBoxSpan.normalLine` already gives for 16.8 px Roboto at 1.5x (25.2 px: ascent 24 and descent 7
+rounded out, Android's Roboto typo line of 2701/2048 em is 33.2, rounded to 33). Vitro's button-card didn't use it. Its
+`setText` laid `line-height: normal` out as Blink does, ascent and descent each rounded to a CSS px (16 + 4 = 20 CSS
+px, 30 device px), which is what the Chromium references of the host harness show, and what the code's comment said
+it was for. The 20.67 px the triage read was the text box, not the line. So Vitro's card was 3 px short on the line and
+up to 0.6 px short on the padding (40.3 rounded to 40 on each side), and nothing was missing from the borders.
+
+HA's page draws its frontend's own Roboto web font (`static/fonts/roboto/Roboto-Regular.woff2`), whose tables are hhea
+1900/−500/0 and OS/2 typo 1536/−512/102 with no USE_TYPO_METRICS (read with fontTools, 2026-12-02, **read**). Taken at
+its own tables, `normalLine` would make that a 31 px line. GeckoView's 33 is what Android's system Roboto (typo
+2146/−555/0) gives instead. Why GeckoView's line follows the system face's typo metrics rather than the web font's
+isn't read (**untested**); the model matches the measurement, which is what matters here.
+
+### The fix
+
+| Part | Before | After |
+|---|---|---|
+| The name, state, label and custom fields with `line-height: normal` | Blink's line: ascent and descent rounded to CSS px (30 device px for 16.8 px at 1.5x) | GeckoView's line from `CssLineBoxSpan.normalLine` (33), the TextView's 31 px line centered in it with padding |
+| The card's padding | Each side `round(4% × width)` in device px | `ButtonCardView.geckoPaddingPx`: in app units, a percentage floored to one; `snapSides` rounds the top once and gives the bottom what rounding both adds (40.3 + 40.3 is 40 above, 41 below) |
+| Borders | 1 device px each way | Unchanged: already GeckoView's |
+
+The two parts are separate commits on `edu/vitro-b8-button-height`: the padding first, which leaves the host harness
+as it was, then the line, which is what the device needs and what the host's Chromium references disagree with (below).
+
+### Result
+
+Predicted from the CI dumps (Vitro's old height, plus 3 px of line and the padding's new rounding; the device run
+itself is **untested** here, since this machine runs no emulator), in device px:
+
+| Case | HA | Vitro before | Vitro after |
+|---|---|---|---|
+| `icon-name-size` | 128.0, 148.85, 169.7, 190.6 | 125, 145, 167, 187 | 128, 149, 170, 191 |
+| `legacy-style`, `select-highlight` | 142.2, 267.45, 392.58, 518.0 | 139, 264, 390, 514 | 142, 268, 393, 518 |
+| `legacy-action-style-list` | 209.1, 412.65, 615.98, 819.8 | 206, 409, 613, 816 | 209, 413, 616, 820 |
+| `states-size` | 90.5, 111.35, 132.2, 153.1 | 88, 108, 130, 150 | 91, 112, 133, 154 |
+| `card-color-icon`, `card-color-state-no-name` (no name; passing) | 109.2, 234.45, 359.57, 485.0 | 109, 234, 360, 484 | 109, 235, 360, 485 |
+
+Every case is within 0.9 device px (0.6 CSS px) of HA's height, where the six were 2.2 to 4 device px short. What's
+left is `states-size`'s 25 px icon: GeckoView keeps it 37.5 device px tall, and Vitro's grid rows are whole px, so the
+card is 0.5 to 0.9 px taller than HA's. Its ink failures at w150 and w498 (17 to 21%) came from the name sitting 3 px
+high under the icon, which the line fixes. Whether that clears them is the device run's call (**untested**).
+
+The host harness over every button-card case (`GW_VITRO_ISLAND_E2E=1`, S1, 2026-12-02, **verified**):
+
+| Case | Before (f02e12a9b) | The padding alone | The padding and the line |
+|---|---|---|---|
+| `button-card-blank` | match, Δ0.08 (139.3 / 139.3) | match, Δ0.08 (139.3 / 139.3) | regression, Δ2.08 (139.3 / 141.3) |
+| `button-card-card-color-icon` | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) |
+| `button-card-card-color-state-no-name` | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) |
+| `button-card-icon-name-size` | match, Δ0.67 (112 / 111.3) | match, Δ0.67 (112 / 111.3) | match, Δ1.33 (112 / 113.3) |
+| `button-card-js-card-styles` | match, Δ0.00 (56 / 56) | match, Δ0.00 (56 / 56) | match, Δ0.00 (56 / 56) |
+| `button-card-js-custom-field-html` | match, Δ0.00 (20 / 20) | match, Δ0.00 (20 / 20) | match, Δ0.00 (20 / 20) |
+| `button-card-js-icon-styles-tooltip` | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) |
+| `button-card-js-state-cardmod` | match, Δ0.00 (60 / 60) | match, Δ0.00 (60 / 60) | match, Δ0.00 (60 / 60) |
+| `button-card-legacy-action-style-list` | match, Δ0.08 (410.6 / 410.7) | match, Δ0.08 (410.6 / 410.7) | regression, Δ2.08 (410.6 / 412.7) |
+| `button-card-legacy-style` | match, Δ0.52 (261.2 / 260.7) | match, Δ0.52 (261.2 / 260.7) | match, Δ1.48 (261.2 / 262.7) |
+| `button-card-nav-icon-styles` | match, Δ0.67 (50 / 49.3) | match, Δ0.67 (50 / 49.3) | match, Δ0.67 (50 / 49.3) |
+| `button-card-picture-background` | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) |
+| `button-card-picture-background-no-name` | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) |
+| `button-card-select-highlight` | match, Δ0.52 (261.2 / 260.7) | match, Δ0.52 (261.2 / 260.7) | match, Δ1.48 (261.2 / 262.7) |
+| `button-card-states-size` | match, Δ0.33 (87 / 86.7) | match, Δ0.33 (87 / 86.7) | match, Δ1.67 (87 / 88.7) |
+| `button-card-template-header` | match, Δ0.67 (42 / 41.3) | match, Δ0.67 (42 / 41.3) | match, Δ0.67 (42 / 41.3) |
+| `button-card-template-name-state` | match, Δ0.00 (24 / 24) | match, Δ0.67 (24 / 23.3) | match, Δ2.00 (24 / 26) |
+| `button-card-template-name-state-states` | match, Δ0.00 (24 / 24) | match, Δ0.67 (24 / 23.3) | match, Δ2.00 (24 / 26) |
+| `horizontal-stack-button-card-picture-background` | match, Δ0.08 (139.3 / 139.3) | match, Δ0.08 (139.3 / 139.3) | match, Δ0.08 (139.3 / 139.3) |
+| `horizontal-stack-button-card-template-name-state` | match, Δ0.00 (24 / 24) | match, Δ0.67 (24 / 23.3) | match, Δ2.00 (24 / 26) |
+
+Each cell: status, bounds Δ, and HA's and Vitro's card heights, CSS px. In all: 20 match before; 20 with the
+padding alone; 18 and 2 regressions with the line.
+
+The host's references are Chromium, whose `line-height: normal` line for 16.8 px Roboto is 20 CSS px where GeckoView's
+is 22. A card with a name now stands about 1.3 to 2.1 CSS px taller than Chromium's card, and two cases cross the
+host's 2 px bounds gate by 0.08 px: `blank` and `legacy-action-style-list`. That's the same engine difference
+`markdown-basic`'s baseline entry records for its headings, and Vitro follows GeckoView there on purpose. No gate was
+widened and no baseline, open or known entry was added, so the host harness fails on those two cases until someone
+decides how the host should treat GeckoView's line (see What's left).
+
+### What's left
+
+- **The host harness on `x-census-button-card-blank` and `-legacy-action-style-list`**: bounds Δ2.08 and Δ2.08 against
+  the 2.0 gate, both from GeckoView's 22 px name line against Chromium's 20. The three template cases with a 14 px name
+  sit at exactly 2.0 for the same reason (GeckoView's 28 device px line against Chromium's 24). Either a baseline entry
+  for each, as `markdown-basic` has, or a host gate that knows the two engines' `line-height: normal`. Not decided
+  here. Taking the padding commit alone keeps the host green and leaves the device 3 px short.
+- **Wrapped text**: a name with `white-space: normal` gets GeckoView's line only above its first line and below its
+  last; the lines between keep TextView's 31 px. No census case wraps. Likely file: `ButtonCardView.setText`.
+- **Fractional content**: an icon or picture whose size isn't whole device px (25 px at 1.5x) is rounded in the grid,
+  where GeckoView keeps the half px. Likely file: `ButtonCardGrid.kt` (`rowSizes`), the image cell's `naturalHeight`.
+
+### How to reproduce
+
+```sh
+gh run download 47030787609 -R GlassworksHQ/glassworks -n vitro-parity-4 -D <dir>
+# <dir>/build/vitro-parity-device/b148a/web.json: dump.slots (CSS px) and dump.texts; vitro.json: the same in device px
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+  --tests '*VitroParityHarnessTest*' --tests '*HaLayoutAnswersTest*' --tests '*.ButtonCardViewTest' --tests '*.ButtonCardsDeviceTest' \
+  '-PvitroParityCases=x-census-button-card-*,*button-card*'
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| `icon-name-size` at the four widths and 1.5x: HA's height within 0.5 px, a 33 px name line, its baseline where HA's text puts it, a 75 px icon; `states-size` within 1 px | `ButtonCardViewTest.theCardIsAsTallAsGeckoViewMakesIt` |
+| 4% of 672 CSS px is 40.3 device px (1612 AU), of 150 exactly 9; 3 px is 4.5; 40.3 + 40.3 snaps to 40 and 41 | `ButtonCardViewTest.thePaddingIsGeckosAndTheCardRoundsItsEdgesOnce` |
+| The Chromium-measured mdpi geometry, each `line-height: normal` line taken at GeckoView's 22 px (2 px over Chromium's 20) | `ButtonCardViewTest` (six tests' expectations) |
+| HA's button card and Bubble's button, unchanged | `ButtonCardsDeviceTest` |
+
+## A light card in a narrow slot, and Markdown tables at GeckoView's widths (batch 8, 2026-12-02)
+
+### Question
+
+Batch 8's device run (47030787609, shard 7, screen `b151`) left two of the triage's (c) cases: the light cards of
+`x-census-horizontal-stack-lights-icon-name` at w150, and `x-census-markdown-titled-sections-full-width` at every width.
+What does GeckoView do there that Vitro doesn't, following CSS and HA's styles at the pinned frontend (20261125.1)?
+
+### How we got here
+
+Both cases were read from the run's artifacts (`gh run download 47030787609 -n vitro-parity-7`): each screen's
+`web.json` and `vitro.json` dumps say where each side put each text, in CSS px on the web side and device px (1.5x) in
+Vitro's. Nothing here ran on a device or an emulator.
+
+**The light card.** HA's two cards in the 150 px stack are 71 CSS px each (the stack's 8 px gap), so `#info`'s content
+box is 37 px (a 1 px border and 16 px of padding a side). The web dump puts "Sofa" (34.53 px) at 18.23, centered in
+it, and "Dining table" at 95.67: the second card's content edge (79 + 17, snapped), with "Dining" (47.2 px) running
+past the box on its first line. That is CSS's rule for a line that doesn't fit: it's start-aligned, whatever
+`text-align` says (CSS Text 3), and `white-space: normal` never breaks inside the word. Vitro's name was an Android
+TextView, which broke "Din" / "ing" and grew the card a line (Vitro's slot 216 CSS px, HA's 189.98). The dial is
+`#slider { width: 100%; min-width: 100px; max-width: 200px }` in `#controls { display: flex; justify-content: center;
+padding: 16px }` (`hui-light-card.ts` at 20261125.1, **read**): the slider stays 100 px in a 37 px box, and `center`
+lets a flex item overflow both sides evenly, over the padding, up to `ha-card { overflow: hidden }`. Vitro's dial was
+100 px too, centered by its FrameLayout, but the FrameLayout clips to its padding, so only the middle 37 px showed (the
+strip's "clipped dial").
+
+**The Markdown table at 150 px.** The table's columns' min-content is each column's longest word with its padding:
+"Bedroom" (56.88) and the bold "Target" (40.3), 7 px a side, plus three 1 px lines: about 128 px in a 116 px box. The
+web dump keeps "Bedroom" and "Target" on one line each and reads "Targe": the table runs past the content edge and is
+cut there, 16 px before the card's own edge. Two things in HA's frontend explain the cut (**read**): its markdown
+worker wraps every table in a `div` (`markdown-worker.ts`, `renderer.table`: "the property 'overflow' cannot be applied
+to elements of display type 'table'"), and `ha-markdown`'s sheet in the pinned build has `div:has(>table){overflow:auto}`
+(the compiled chunk in `~/.cache/glassworks-perf/hass_frontend-20261125.1`). Vitro's `MdHtml` already wrapped the
+table, but `MdCascade.HA` left that rule out, and `MdTableView` gave a wrapping cell a min-content of 0, so the 116 px
+were shared by max-content and Android broke "Targ et" and "Bedroo m" (the card 42.7 px taller).
+
+**The columns and rows at every width.** At w324 the web dump puts "Room" 36.5 device px and "Target" 143.8 from the
+card's content edge, and its rows 45.1 device px apart (30.07 CSS). That is GeckoView's collapsed table at 1.5x: a
+1 px border is floored to one device px (`NS_ROUND_BORDER_TO_PIXELS`, as `CardSurface.borderPx` has it), each
+`padding-inline: 0.5em` is 10.5 device px, the line box 33.6, so a row is 33.6 + 2 × 5.25 + 1 = 45.1, and the second
+column starts after "Bedroom" (85.3), 21 px of padding and the line. Vitro rounded every part on its own: the line to
+2 px, each padding to 11 (and 5 above and below), each row to 46, each column's text to a whole px. So "Target" sat
+4.2 px late and each row 0.9 px low (Vitro's dump: 148 and 46). The host harness compares with Chromium, which keeps a
+1 px border at 1.5 device px (its rows are 30.4 CSS px), so the host shows the opposite sign; the device run is the
+judge.
+
+### What we did
+
+| Case | Cause | Fix | Test |
+|---|---|---|---|
+| `x-census-horizontal-stack-lights-icon-name` (w150) | `#controls`' padding clipped the 100 px dial | The dial draws over the padding, up to the card's clip (`clipToPadding = false`) | `StateControlCardsTest.aLightCardInANarrowSlotOverflowsItsDialAndKeepsItsNamesWordsWhole` |
+| the same | Android broke a word wider than `#info` | `LightCardView.fitName`: a name with a word wider than the box breaks at spaces as GeckoView does (`GeckoWrap.breakLines`), a line that fits is centered in the box, one that doesn't starts at its start and runs on over the padding; a name whose words all fit keeps Android's centered layout with simple, unhyphenated breaks | the same |
+| `x-census-markdown-titled-sections-full-width` (w150) | A wrapping cell's min-content was 0; the table's `div` didn't clip | `MdTableView` measures each cell's min-content (its widest run between line-break opportunities, with its spans) and max-content unrounded; `div:has(>table) { overflow: auto }` is in `MdCascade.HA`, `overflow: auto` and `scroll` clip as `hidden` does, and an `MdBox` that clips sets its `clipBounds` (which the dump's `SlotClip` reads) | `MarkdownEngineTest.aPipeTableKeepsItsWordsWholeAndItsDivCutsWhatOverflows` |
+| the same (all widths) | Columns and rows built from rounded parts | Columns and rows are placed unrounded and each cell box snaps to the px nearest its exact edges, its padding what lies between; a collapsed line is `CardSurface.borderPx`; a row's height is its cells' exact content (`CssLineBoxSpan.exactHeight`, the cumulative line boxes' unrounded total) | `MarkdownEngineTest.aPipeTablesColumnsAndRowsAreGeckosUnroundedOnes` |
+
+A cell's content box is never narrower than its text's unrounded width rounded up, so Android doesn't wrap a word
+GeckoView keeps on its line (the column's next edge stays where the exact layout puts it). Auto layout now always
+takes Gecko's order (`autoWidthsFromMins`: mins, sized columns, autos up to max-content, the rest by max-content),
+since every column has a known min-content; with room for every max-content, that gives each column its max-content,
+as before.
+
+No gate was widened, and no known, open or baseline entry was added; the case's host baseline entry for its heading
+line heights is unchanged.
+
+### Result
+
+Host harness, every `*light*` and `*markdown*` corpus case (204 cases, 238 frame results), `GW_VITRO_ISLAND_E2E=1`,
+`--no-daemon --max-workers=2`, in WSL Ubuntu 24.04, 2026-12-02 (**verified**): 228 match and 10 known drift both at
+the base (94e0fbde2) and with these changes, the same cases in each. Nothing changed status. Three results moved, all
+closer to HA's references:
+
+| Case | Bounds Δ before | after |
+|---|---:|---:|
+| `markdown-table` (its three frames) | 1.11, 1.11, 0.56 | 0.44, 0.44, 0.06 |
+| `x-census-markdown-titled-sections-full-width` | 6.45 | 3.79 (its baseline entry allows 6.5) |
+
+The titled case's host texts now sit 0.4 CSS px a table row above Chromium's, where they were 0.27 below: the host's
+reference is Chromium, whose 1 px border stays 1.5 device px. The rows match GeckoView's on paper (45.1 device px,
+the web dump at w324). `x-census-horizontal-stack-lights-icon-name` matches on the host before and after. The host
+draws one width, so its w150 failure never showed there.
+
+Unit tests: `MarkdownEngineTest` (47), `MarkdownInPlaceTest`, `MarkdownSvgDrawTest`, `StateControlCardsTest` (18),
+`SlotClipTest`, `GeckoLayoutParityTest`, `TextWidthsParityTest` and `CompatCheckerTest` pass (89 tests, WSL, 2026-12-02).
+
+Nothing here ran on GeckoView (**untested** on a device or emulator): the next device run is the judge for both cases
+at w150 and the table's columns and rows at every width.
+
+### What's left
+
+- **List items in GeckoView are 1 device px taller than their line.** The w324 web dump puts the three list items
+  23.07 CSS px apart (34.6 device px), and each wrapped item's later lines 22.4 apart: only an item's first line is a
+  device px taller. Chromium (the host references) keeps 22.4. Vitro's items are 34 device px apart (Vitro's dump:
+  178, 212, 246), so each is 0.6 device px short of GeckoView's pitch and the third item sits 0.8 CSS px higher, against
+  the first, than GeckoView's. Around the list the gaps differ the other way, so "Heating" ends up 1.3 CSS px high at
+  w324 (the web dump 203.32, Vitro's 202), about where the first item already was (−1.26); that offset is not traced.
+  The first line is the one with the marker, so the likely cause is the marker's font: the earlier "list bullet" dead
+  end found GeckoView's disc too big for Roboto's U+2022, so it comes from another font, whose ascent and descent
+  split a 22.4 px line box differently and widen the line it sits on (**untested**). Not fixed here: it needs that
+  font's metrics from a device, and `markdown-basic`'s list matches on the device as it is. Likely files:
+  `MarkdownRenderer.listItem`, `MdListSymbol`.
+- **A block's height still rounds to whole px between blocks.** Two paragraphs, or a list's items, each round their
+  own line boxes, where GeckoView stacks them unrounded across blocks (inside one block the lines are cumulative since
+  batch 8, and inside a table now too). Each block adds up to half a px.
+- **The headings' `line-height: normal`** stays what the case's host baseline entry records.
+
+### How to reproduce
+
+```sh
+gh run download 47030787609 -R GlassworksHQ/glassworks -n vitro-parity-7 -D <dir>
+# screen b151 holds both cases; web.json and vitro.json's `dump` give each text's box per slot
+gh api 'repos/home-assistant/frontend/contents/src/panels/lovelace/cards/hui-light-card.ts?ref=20261125.1' --jq .content | base64 -d
+gh api 'repos/home-assistant/frontend/contents/src/resources/markdown-worker.ts?ref=20261125.1' --jq .content | base64 -d
+grep -o 'div:has(>table){overflow:auto}' -r ~/.cache/glassworks-perf/hass_frontend-20261125.1 | head -1
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*MarkdownEngineTest*' --tests '*StateControlCardsTest*'
+CASES=$(cd engines/engine-vitro/src/test/parity/corpus && ls *light*.json *markdown*.json | sed 's/\.json$//' | paste -sd,)
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' "-PvitroParityCases=$CASES"
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| A 100 px dial in a 71 px light card is centered past both sides, its padding not clipping it; "Dining table" breaks only at the space, "Dining" starts at the box's start and runs over the padding, a word that fits stays centered, and a name that fits keeps the centered block | `StateControlCardsTest.aLightCardInANarrowSlotOverflowsItsDialAndKeepsItsNamesWordsWhole` (native graphics) |
+| The case's pipe table in a 116 px box keeps every word on one line, runs past the box, and its `div` clips it there (`clipBounds`), "Target" cut at the div's edge | `MarkdownEngineTest.aPipeTableKeepsItsWordsWholeAndItsDivCutsWhatOverflows` (hdpi, native graphics) |
+| With room, "Target" starts 1 + 10.5 + "Bedroom" + 10.5 + 1 + 10.5 px in, the table is its columns' max-content, and the rows sit at 1, 46 and 91 (45.1 px apart), 136 px in all | `MarkdownEngineTest.aPipeTablesColumnsAndRowsAreGeckosUnroundedOnes` (hdpi, native graphics) |
+| Markdown's and the light card's other tests, unchanged | `MarkdownEngineTest`, `StateControlCardsTest` |
+
+## card_mod borders side by side, and text past bold (2026-12-02)
+
+### Question
+
+[Batch 8's device run triage](#batch-8s-device-run-triaged-every-failing-case-and-what-was-quick-to-fix-2026-12-02) left
+three census cases failing at every width: `x-census-entities-named-rows-cardmod`,
+`x-census-vertical-stack-markdown-glance-cardmod` and `x-census-horizontal-stack-of-vertical-stacks`. Their card_mod
+puts a colored stripe down one side of a built-in card (`ha-card { border-left: 4px solid var(--accent-color); }`),
+which Vitro didn't draw, and the stacks' "Humidity" drew 10.3% lighter in Vitro. Can the card surface draw a border
+side by side the way CSS does, and which face does each side draw at the weight "Humidity" computes to?
+
+### How we got here
+
+**Why the stripe was missing.** `CardCompat` keeps a built-in card native whatever its card_mod ("the island can't
+draw built-in cards yet") and only notes `border-left` as something it would have fallen back for, since it isn't in
+`CARD_PROPERTIES`. Below that, `CardSurface` had one border width and `HaCardDrawable` one ring, so the card drew HA's
+1 px border on every side. In HA, `ha-card`'s own `:host` rule sets `border-width: var(--ha-card-border-width, 1px);
+border-style: solid; border-color: var(--ha-card-border-color, var(--divider-color))` (**read**, frontend 20261125.1,
+`ha-card.ts`). card-mod's `ha-card { … }` comes from the card's shadow root, outside `ha-card`'s own, and for the
+shadow host an outer rule beats a `:host` rule (CSS Scoping §3.3). So the left side becomes 4 px of the accent color
+and the other three keep HA's 1 px. At 1.5x that's 6 device px against 1 (GeckoView's floor, `CardSurface.borderPx`),
+so HA's content box starts 5 device px, or 3.33 CSS px, further right and ends where Vitro's does. The host report
+said exactly that: every text in a striped card at dx −3.33, the texts in the glance card below it at about 0
+(**verified**, the baseline sweep below).
+
+**What CSS asks of the sides.** Three rules mattered beyond the widths:
+
+1. A shorthand resets what it doesn't name. `border-left: 4px red` has no style, so it's `none`, and that side has no
+   border at all. A missing width is `medium` (3 px), a missing color `currentcolor`, which on `ha-card` is
+   `--primary-text-color` unless the card_mod sets `color`.
+2. Every border declaration takes part. `border`, `border-width`, `border-style` and `border-color` set all four sides,
+   `border-left` and its longhands one, and for each side and part the cascade's winner counts (`!important` first,
+   then the later one). The old one-border parser only weighed `border` against `border-width` and `border-color`.
+3. The padding box's corners are the outer radius less each adjoining side's width, each axis on its own (CSS
+   Backgrounds 3, §5.2). HA's 12 px corner beside a 4 px left and a 1 px top is 8 px across and 11 px down inside, an
+   ellipse. Where two colors meet, the line between them runs from the border box's corner toward the padding box's
+   (§5.4).
+
+**Where the stripe is drawn, and where it isn't.** The census also has Mushroom cards with the same stripe
+(`x-census-mushroom-entity-cardmod-horizontal-stripe`, `x-census-vertical-stack-markdown-mushroom-cardmod`), whose
+corpus route is `island`. Mushroom's container, like HA's tile, runs `margin: calc(-1 * var(--ha-card-border-width,
+1px))` past each edge whatever the sides' own widths, and Vitro's ports lay their content out from the card's outer
+edge (`contentInsideBorder` false: the tile, toggle group, shortcut and alert cards, Mushroom, Bubble). Adding the side
+properties to `CARD_PROPERTIES` as such would have sent those Mushroom cards native, where Vitro doesn't model that
+margin against a 4 px side. So the side properties are their own set, `CARD_SIDE_BORDER_PROPERTIES`, honored on the
+built-in cards whose content sits inside the border (`VitroSupport.drawsSideBorders`: `CORE_CARD_TYPES` less
+`NO_SIDE_BORDER_TYPES`), as `font-size` is honored only on `FONT_SIZE_TYPES`. On any other card a side border is a
+reason as before: a Mushroom stripe keeps its island and a tile stays native with a note. The surface itself draws the
+sides on every card (a tile's surface shows the stripe too, its content where it was), since that's what the card's
+`ha-card` shows.
+
+**A corner no side owned.** The first drawable cut each side's ring with the trapezoid between the border box's edge
+and the padding box's. A host test on the inner corner caught it: the ring reaches past the padding box's corner where
+the inner radii curve, and that part was in no trapezoid, so it drew as the card's fill. Each side's area now runs
+along its corners' lines on into the box (as far as the largest radius, never past the middle), so the corners' areas
+meet on those lines.
+
+**The weight.** HA's frontend declares Roboto at 100, 300, 400, 500, 700 and 900, each `local("Roboto <Face>")`
+before its own woff2: the 900 rule is `local("Roboto Black"), local("Roboto-Black"),
+url(/static/fonts/roboto/Roboto-Black.woff2)` (**read**, frontend 20261125.1, the `@font-face` rules in
+`frontend_latest/app.b64f3cdeb78eeb1b.js`; `static/fonts/roboto` ships all 12 faces). The card's `font-weight: bold`
+around Markdown's `strong { font-weight: bolder }` is 900 (CSS Fonts 4's relative weights), which Vitro's cascade
+computes too (`MarkdownCss`, the reference's `weight: 900`). CSS matches 900 to the 900 face, Roboto Black, which an
+Android 10 panel has as `/system/fonts/Roboto-Black.ttf` for `local()`, or loads from the woff2. Vitro's
+`VitroFonts.system` put every weight from 550 up into `Typeface.create("sans-serif", BOLD)`, Roboto Bold. The device
+report's weight is `vitro / web − 1` (`DeviceParityReportTest`, the `pv.weight / pw.weight - 1` line), so −10.3%
+means Vitro's ink was the lighter one, as Bold against Black would be (**read**; that this closes the 10.3% is
+**untested** on a device). The same rule gives Roboto Thin under 300, where Vitro drew Light.
+
+### What we changed
+
+| Cause | Fix | Where |
+|---|---|---|
+| card_mod's side borders weren't parsed | Each side's width, style and color as the cascade leaves them, with the shorthands' initial values; null where nothing sets a part, so HA's own rule gives it. Only when a side is set apart (a side property, `border-style`, or a `border-width` or `border-color` of more than one value): a border all round keeps the one-border path | `ThemeResolver.parseBorderSides`, `CardModStyle.borderSides` |
+| One ring all round | `HaCardDrawable.setBorderSides`: the ring between the border box and the padding box, inner radii per axis, each side clipped to its corner lines; one color all round is one ring. Under a gradient, GradientDrawable's fill with its stroke off | `HaCardDrawable.kt` |
+| One inset all round | The content inset by each side's width (`setBorderInsets`, `contentInsets`, `drawnBorderSides`); a side of `none` or `hidden` is 0, a side nothing sets is the theme's, solid. Seamless cards keep their sides, square and unfilled | `CardSurface.kt` |
+| Widths that assumed one border | The glance card's icon snapping, the history and statistics graphs' chart width and button-card's clip read each side | `CoreCards.kt`, `HistoryGraphCards.kt`, `ButtonCardView.kt` |
+| `border-left` was a fallback reason | `CARD_SIDE_BORDER_PROPERTIES` on built-in cards whose content sits inside the border; a dashed or dotted side is still a reason (only solid borders) | `VitroSupport.kt`, `CardCompat.kt` |
+| The site's checker | The same two lists in `vitro-compat.json`, the same rule in `vitroCompat.ts` | `site/` |
+| Weights past 700 drew Roboto Bold | Roboto Black (`sans-serif-black`) past 700, Roboto Thin (`sans-serif-thin`) under 300 | `VitroFonts.system`, `systemFaceWeight` |
+
+No gate was widened, and no known, open or baseline entry was added.
+
+### Result
+
+The host harness with islands (`GW_VITRO_ISLAND_E2E=1`), every `*cardmod*` and `x-census-*` case (166 card-widths on
+the S1 frame; no case name holds `card_mod`), on batch 8's snapshot (`94e0fbde2`) and on this branch, WSL Ubuntu 24.04,
+2026-12-02 (**verified**): 162 match and 4 known drift on both, no status changed. Three cases moved, the three this is
+for:
+
+| Case | Texts' dx (CSS px) | Pixels | Region Δ |
+|---|---|---|---|
+| `x-census-entities-named-rows-cardmod` | −3.33 → 0.00 (the four names) | 2.3% → 0.8% | 0.13 → 0.13 |
+| `x-census-vertical-stack-markdown-glance-cardmod` | −3.33 → 0.00 ("Humidity") | 1.0% → 0.7% | 0.14 → 0.02 |
+| `x-census-horizontal-stack-of-vertical-stacks` | −3.33 → 0.00 ("Humidity", "Boost") | 1.6% → 1.0% | 0.15 → 0.02 |
+
+The Mushroom stripe cases kept their island with the same numbers. The entities card's region Δ is somewhere else in
+the card, unchanged by this. The host harness judges structure only and draws the S1's 960 px frame, so the 150 px
+reflow and the weight are the device run's to confirm.
+
+### What's left
+
+- **A device run.** None was made here (this machine's rule: no emulator). The three cases at all four widths, the
+  weight of "Humidity" and the stripe's pixels are the device run's to confirm (**untested**).
+- **The color line at a rounded corner.** CSS puts the change of color "at an angle proportional to the ratio of the
+  border widths"; Vitro's line runs from the border box's corner through the padding box's, which is that angle at a
+  square corner. GeckoView's own corner at 1.5x isn't compared pixel by pixel (**untested**).
+- **Side borders on cards laid out from the outer edge** (tile, Mushroom, Bubble): still a reason, so still an island
+  for a custom card. Drawing them natively means modeling `margin: calc(-1 * var(--ha-card-border-width))` against
+  sides that differ.
+- **A theme's `card-mod-card`** sets one border only (`ThemeResolver.parseCardMod(vars)`): side borders from a theme
+  aren't parsed.
+- **The island shot's Roboto** (`tools/vitro-parity/lib/panel-fonts.mjs`, `capture.mjs`) adds Light, Regular, Medium
+  and Bold, not Thin or Black, so an island's text at 900 is synthesized bold in the host's island shot. HA's
+  references load HA's own `@font-face` and draw Black, and a panel's island has the system's. No census island draws
+  past 700 that we know of.
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  '-PvitroParityCases=*cardmod*,x-census-*'
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*CompatCheckerTest*' --tests '*CardModAndOverlayTest*' \
+  --tests '*HaCardDrawableTest*' --tests '*RobotoWeightTest*'
+npm ci && (cd site && npx vitest run src/lib/vitroCompat.test.ts)
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| Each side's parts as the cascade leaves them: a shorthand's initial values, longhands against shorthands, `!important`, one to four values, keywords, an invalid declaration dropped | `CardModAndOverlayTest.parsesEachSideOfTheBorderAsTheCascadeLeavesIt` |
+| The content inset by each side, with a card_mod padding inside it; a side of none; sides alike are one border; a template that drops the rule | `CardModAndOverlayTest.aSideBorderInsetsTheContentByItsOwnWidth` |
+| The census's Markdown header: "Humidity" 32 px in from the left, 29 from the right (fails on the old code: 29 and 29) | `CardModAndOverlayTest.aMarkdownCardsTextSitsInsideItsStripe` |
+| An outer-edge card draws its sides with its content at the edge; a seamless card keeps its sides square | `CardModAndOverlayTest.anOuterEdgeCard…`, `aSeamlessCard…` |
+| Each side's width and color in pixels; the inner corner 12 by 17 px (a ring pixel the old trapezoids left as fill); one color is one ring, and a stroke takes the sides' place | `HaCardDrawableTest` (native graphics) |
+| A side border is native on entities, Markdown and glance, a dashed one isn't; a tile notes it, a Mushroom card keeps its island | `CompatCheckerTest.aSideBorderIsNativeOnBuiltInCardsWhoseContentSitsInsideIt`, `vitroCompat.test.ts` |
+| Each CSS weight's Roboto face; 900 is Roboto Black, wider than Bold (fails on the old code: 700) | `RobotoWeightTest` (native graphics) |
+
+## Batch 8's three GeckoView-only island differences: a cell's fraction of a px, and where card-mod puts its element (2026-12-02)
+
+### Question
+
+[Batch 8's triage](#batch-8s-device-run-triaged-every-failing-case-and-what-was-quick-to-fix-2026-12-02) left three island
+cases that differ only on the device run, with GeckoView drawing both sides; the host harness, in Chromium, matched all three:
+`x-census-apexcharts-card-donut-title` at w498 (the island 1.6 device px taller than HA's card),
+`x-census-apexcharts-card-statistics-mean-column` at w498 (other statistics columns than HA's page), and
+`x-census-mini-graph-card-thresholds-extrema-style` (the island 16 px taller at w150 and w498, its graph lower). What
+in the island page, or in its bridge, makes GeckoView draw these cards differently from HA's page?
+
+### How we got here
+
+A device run only shows the two screenshots and the slots, so the first step was to see inside both pages. A temporary
+probe in the run's web extension (`content.js`, injected into HA's page and into every island page, not kept) walked
+each `apexcharts-card` and `mini-graph-card`, through their shadow roots, and wrote every element's box, `clientWidth`,
+font and display to the fake HA (a temporary `POST /api/gwdbg`, through the island proxy for an island page). The
+fake also logged every WebSocket message with its connection (a temporary `log_path` for `fakeha.serve`). Island pages
+don't log to logcat (Vitro's GeckoView runtime has no console output), hence the HTTP route. `gw_devparity_api29`,
+CI's `-skin 1620x8100`, 2026-12-02 (**verified**).
+
+**The statistics request was the same.** The first suspect was the island's `recorder/statistics_during_period`: a
+time zone, a period or the held clock. The fake's log has HA's page and the island asking for exactly the same
+thing, `start_time` `2026-11-11T16:08:00.0xxZ`, `end_time` a day later, `period` `5minute`, the same entity, only the
+held clock's creeping milliseconds apart (**verified**). The fake buckets on whole 5 minutes from the start, so both
+got the same 288 rows. On this run HA's page drew no column and the island one, a thin line at about 13:30 (the
+triage's CI run: one on HA's side, two on the island's). 288 columns across about 430 px are thin, so the first guess
+was that which ones show depends on where each lands on the device grid, and that a chart a fraction of a px wider
+would move them. That pointed at the donut, which was a px off for a reason of its own (below). The guess about the
+columns turned out wrong: see the Result.
+
+**The donut: `clientWidth`.** ApexCharts sizes its SVG from its box's `clientWidth`, less padding (`getDimensions`), and
+a chart with no height of its own is `svgWidth / 1.2` tall (a donut; `svgWidth / 1.61` for an axis chart)
+(**read**, apexcharts-card v2.2.3's bundle, `setSVGDimensions`). `clientWidth` is a whole CSS px. The probe:
+
+| | Card | `#graph`'s box | `clientWidth` | SVG |
+|---|---|---|---|---|
+| HA's page, w498 | 497.8 × 450.93 | 496.47 | 496 | 496 × 411 |
+| Island, w498 | 498 × 451.93 | 496.67, then 497 | 497 | 497 × 412 |
+| HA's page and island, w150 | 150 | 148.67 (the 300 px header outgrows it) | 300 | the same |
+
+HA's sections grid makes a full-width card 497.8 px (36 tracks of 6.05 px, in whole app units:
+[`HaGridLayout.LayoutParams.exactWidthCss`](#history-graphs-a-canvas-a-device-pixel-wider-1306-2026-12-01)), less a
+1-device-px border each side (0.67 CSS px) is 496.47, and `clientWidth` rounds that to 496. The island is 747 device px,
+498 CSS px, so its box is 496.67, which rounds to 497: the chart is 1 px wider and 0.83 px taller (1.2 to 1.6 device px
+once the island rounds its height), and the grid track grows to the SVG (497). Every apexcharts island at w498 is a px
+or so taller for this; at w150 the card's 300 px header sets the width on both sides, which is why those round alike. The
+statistics chart's x axis is the same 1 px wider, which moves each of its thin columns.
+
+Native charts already read the cell's exact width (`HaChart.boxWidthCss`, ECharts' `clientWidth`). An island's page is
+a whole number of device px, so it can't be 497.8 px wide, but the card inside it can.
+
+**mini-graph-card: a `<card-mod>` inside `ha-card`.** The probe's trees agree element for element except one block:
+
+| `.info` (the min/max block) | top | height | `padding-bottom` |
+|---|---|---|---|
+| HA's page | 113.15 | 67.2 | 0 |
+| Island | 113.15 | 83.2 | 16 px |
+
+and the island's `ha-card` has one more child, last: `<card-mod>`. mini-graph-card 0.13.0 pads every block of its card
+16 px at the bottom except the last (`ha-card > div { padding: 0 16px 16px }`, `ha-card > div:last-child {
+padding-bottom: 0 }`, `src/style.js` 14 to 19, **read**). The graph is shown last (`order: 10`) but rendered before
+`.info`, which is the last child in HA's page. In the island, card-mod's element came after it, so `.info` kept its 16 px
+and pushed the graph 16 px down.
+
+Why card-mod put it there: card-mod is one of the run's Lovelace resources, and it adds its element to every card it
+looks at, this one included, though it applies none of the case's legacy top-level `style:` (the island's computed
+background stays the theme's, in a headless Chromium probe of the island page, **verified**). The host harness's islands
+load no card-mod (they apply a plain `card_mod` style themselves, `cardModFallback`), which is why Chromium matched. card-mod 4.2.1 has two ways in (**read**, its bundle): its `ha-card` patch (`firstUpdated`)
+applies a card's `card_mod` with `shadow` false, which puts `<card-mod>` in the ha-card's own children (appended, or
+prepended for a Lit element whose `renderBefore` is null); its `hui-card` patch (`_add_card_mod`) applies it to the card
+element with `shadow` true, into the card's shadow root. The `ha-card` patch returns at once when the card's host sits
+in a `hui-card` (`this.parentNode.host.parentNode.localName === "hui-card"`), as every dashboard card does on HA's page:
+there only the second way runs. HA's tree has `<card-mod>` last in the card's shadow root, beside `ha-card`. The
+island had no `hui-card`, called the patched `firstUpdated` from its `ha-card` stand-in, and skipped its own
+`hui-card`-style hook (`vitroCardModHook`) whenever that had run (#1030's order, which took the `ha-card` patch as
+card-mod's usual way).
+
+### The fixes
+
+| Cause | Fix | Where |
+|---|---|---|
+| The island's card was its view's whole device px, a fraction of a px wider than HA's sections cell | The island finds its grid cell's exact width (`exactWidthCss`, as `HaChart` does) and tells its page how much narrower than the view the card is (`trim`, CSS px, under a device px); the page keeps `#mount` the viewport less the trim, and less any overflow (#1296) | `WebIslandCardView.exactTrimCss`, `trimMessage`, `ISLAND_OVERFLOW_JS` (`vitroTrimGiven`) |
+| card-mod styled the island's card from inside its `ha-card` | The `ha-card` stand-in doesn't call card-mod's patch for the island's own card (`__vitroIslandCard`), as card-mod skips it for a card in a `hui-card`; `vitroCardModHook`, the `hui-card` patch's way, always styles that card once card-mod is defined. A card a custom card makes inside the island keeps the `ha-card` patch, as on HA's page | `WebIslandCardView` (the `ha-card` shim, `vitroCardModHook`) |
+
+Both are general: the trim applies to every island in a sections cell, the card-mod change to every island card whose
+page loads card-mod.
+
+### Result
+
+The 13 apexcharts-card and 7 mini-graph-card island cases, the 37 island cases whose card has a `card_mod` or a
+`style` (the containers, Sections, layout-card and stacks around an island, in the light, dark and glass themes),
+and four plain islands (`x-sections-island-plain-light`, `-dark`, `x-census-button-card-js-card-styles`,
+`x-census-button-card-picture-background`; `s-bubble-card_type-media-player` and `mini-media-player` too): 61 cases,
+52 of them compared at the island widths (w150 and w498), 104 cards. The other 9 send their view to HA's frontend on
+both sides, as before. Drawn twice in one session of `gw_devparity_api29` (CI's `-skin 1620x8100`), first with the
+base's APK (f02e12a9b), then with this change's, 2026-12-02 (**verified**):
+
+| | Base (f02e12a9b) | This change |
+|---|---|---|
+| match | 93 | 98 |
+| borderline | 3 | 0 |
+| differ | 8 | 6 |
+
+| Case | Base | This change |
+|---|---|---|
+| `x-census-apexcharts-card-donut-title` w498 | ink 20.4% | match |
+| `x-census-mini-graph-card-thresholds-extrema-style` w150 | size Δ16.0 px, ink 76.9% | match |
+| `x-census-mini-graph-card-thresholds-extrema-style` w498 | size Δ16.7 px, ink 93.4% | match |
+| `x-census-apexcharts-card-line-title`, `-boolean-5min-delay`, `-color-threshold-header` w498 | borderline, ink 15.5 to 15.9% | match |
+| `x-census-apexcharts-card-statistics-mean-column` w498 | SSIM 0.08 | SSIM 0.07 (below) |
+| `x-census-apexcharts-card-statistics-mean-column` w150 | match | SSIM 0.18 (below) |
+| `x-census-apexcharts-card-day-power-annotated` w150, w498; `-boolean-5min-delay`, `-color-threshold-header` w150 | SSIM 0.09, −0.04 | the same: the card that runs past its fixed grid cell, and its spill onto its neighbors (the triage's first open item) |
+
+No other card changed: every other case matched on both sides, the card_mod islands in every container and theme
+included.
+
+**What still holds `statistics-mean-column`: a column animation that never finishes, on both sides.** With the card
+the cell's width, the island matched HA's page in every box and text, and the case still differs at w498 (SSIM 0.07),
+and now at w150 too (0.18, where the base had matched). A second probe read ApexCharts' own state from the card's
+`_apexChart` on both pages (**verified**, 2026-12-02, at 8 s and 20 s after each page loaded):
+
+- The data and the axis are the same: 288 statistics values, none null (594, 611, 566 W…), `minXDiff` 119,96x ms
+  (the line series' first point, at the window's start, to its first 5-minute point), `minX` and `maxX` the held
+  instant less a day and the instant, the creeping ms apart, `gridWidth` 427.9 px (w498) and 231.9 (w150) on both
+  sides.
+- Almost every column is undrawn: its path's `d` is a bare `M 0 221.47` (w498) or `M 0 75.74` (w150), with its geometry
+  only in `pathFrom`. HA's page at w150 had drawn one column (index 5); the island, none; both at w498, none. Nothing
+  changed between 8 s and 20 s.
+
+ApexCharts grows each column in from `pathFrom` to its path with SVG.js (800 ms, `animateGradually` 150 ms more per
+column, about 43 s for 288), timed by `performance.now()`, which the run's held clock leaves running (**read**,
+apexcharts-card v2.2.3's bundle: `animatePathsGradually`, SVG.js's `Timeline` time source). It stalls on both pages,
+so which handful of columns a capture shows is whatever the animation reached, and the island isn't fed anything
+different: its request, data, x range and now its width are HA's page's. The run's `freeze` (HA's page, at capture) and
+the island pages' 100 ms loop finish only Web Animations (`getAnimations()`), which SVG.js's aren't. Why SVG.js's
+timeline stops is **not read**: the held `Date` (ApexCharts' own code, or apexcharts-card redrawing the chart), or
+GeckoView's frames for these pages, are the next things to look at. Until then the case's drawing is the animation's,
+not the island's.
+
+### What it rules out
+
+- The island's statistics request and time zone: the request is HA's page's, to the held clock's creep of a few ms
+  (**verified**, the fake's WebSocket log), and so are the 288 values and the chart's x range (**verified**, the probe).
+- The island's fonts, line heights and devicePixelRatio for these cards: the probe's trees match in every other box,
+  dpr 1.5 on both sides (**verified**).
+
+### How to reproduce
+
+```sh
+# The probe: the patch of this section's temporary hooks (content.js, fakeha.py, fake.mjs, fakehome.py) isn't kept; its
+# idea is a walk of the card's shadow roots posting each element's getBoundingClientRect and clientWidth to the fake.
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+./gradlew --no-daemon --max-workers=2 :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=arm64-v8a
+node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \
+  --out <out> --cases-file <cases>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<out>
+```
+
+As before on this Mac, `device.mjs`'s framework restart was `setprop ctl.restart zygote` for the runs (a local edit to
+`lib/emulator.mjs`, reverted after).
+
+### Tests
+
+| What | Where |
+|---|---|
+| An island in a 36-track section at 1.5x tells its page 0.2 px, once, and again to a page that connects later; none at 150 px | `IslandOverflowTest.aCardInASectionsCellIsTheCellsExactWidthInItsPage` |
+| An island outside a grid cell trims nothing | `IslandOverflowTest.anIslandOutsideAGridCellIsItsOwnWidth` |
+| The page keeps its card the viewport less the trim and any overflow, and ignores a trim of a device px or more | `island-hass.test.mjs` (through `IslandHassContractTest`) |
+| card-mod's element in the card's shadow root, not its ha-card, for a Mushroom card alone and in a stack, and mini-graph-card's last block with no bottom padding under a legacy `style` | `tools/vitro-parity/test/island-cardmod.e2e.test.mjs`, `island-cases/mini-graph-card-mod-style.json` |
+
+## An island's card past the bottom of its grid slot (batch 8, `day-power-annotated`, 2026-12-02)
+
+### Question
+
+Batch 8's triage left one island difference that also spoiled the cards around it:
+`x-census-apexcharts-card-day-power-annotated` has `grid_options.rows: 8`, a 504 CSS px slot, and holds a 430 px chart
+(`apex_config.chart.height`), its header and its legend. On HA's page the card runs past its slot: legend and fill are
+drawn over the next row, under the three w150 cards there, whose rounded corners show the apexcharts fill. Vitro's
+island stopped at the slot, so the legend was cut, the next row's corners showed the page, and CI's run 47030787609
+failed the card at w150 and w498 and, through it, `weather-forecast`, `all-series-columns` and `boolean-5min-delay` at
+w150. The island already reached past its card's end for #1296 (the section "An island's card past its edge" above),
+but not below. What does it take to reach below, and does it hold for every island?
+
+### How we got here
+
+**HA's side, measured.** On this branch's run of CI's screen (`b139b`: the same six cases, the same slots, below), the
+w498 card's fill runs 60 device px (40 CSS px) past its slot's bottom, read in the 24 px gap between the w150 cards at
+x = 190 CSS px, and the w150 card's 162 device px (108 CSS px) into an empty row (**verified**, `web.png`, 2026-12-02).
+CI's own Vitro screenshot stops 3 device px past the slot (its border).
+
+**Where the cut could be.** Across, three things clipped in layers (#1296): the island view, the browser's view and the
+page. Below there is a fourth difference: a slot of a fixed height measures the island exactly
+(`HaGridLayout.onMeasure`, `EXACTLY`), so the island can't simply be taller without pushing the next row, which HA
+doesn't do. The island has to keep the slot's height and let its page view run past its bottom, as it lets it run past
+its end. A `FrameLayout` lays a child out at its own `LayoutParams` height whatever the parent's, so a page view taller
+than its island is laid out from the island's top and draws past it while the island has `clipChildren` off.
+
+The options weighed:
+
+| Option | Verdict |
+|---|---|
+| Grow the island to the card's height | Pushes the next row. HA's grid doesn't: the slot is `rows` rows tall, whatever the card |
+| Measure below every island (`#mount.scrollHeight − clientHeight` everywhere) | An `auto` slot (masonry, a section's `auto` rows) is the card's height already, so the only thing past it is out of flow (an absolutely placed popup, a hidden menu). Reporting those would grow surfaces for nothing. Rejected |
+| Measure only a slot of a fixed height, grow the page view by it, keep the island's height | Done |
+
+**First device run: the panel's half worked, the page's didn't draw.** With the report and the taller view in, the run
+of 27 cases still drew the card cut at its slot (w498 SSIM −0.04, as on CI). A temporary log on the device (removed)
+showed the whole chain doing its part: the page reported `overflowBottom` 39 at w498 and 107 at w150, the island
+widened nothing and grew its page view from 756 to 815 and 917 device px, no ancestor between it and the scroller
+clipped (`HaGridLayout`s with `clipChildren` and `clipToPadding` off, no layer), and the island's own clip was off.
+The screenshot is `UiAutomation.takeScreenshot()`, which composites SurfaceViews, so the harness wasn't cutting it
+either. That left the page.
+
+**The page clipped it.** The island page sets `html, body { overflow: hidden }` (no scrollbars, no scrolling), which
+makes `body` a box that clips at its own size. Across, `body` is the viewport's width, so widening the view widened
+`body` and #1296 never saw the clip. Down, `body` is as tall as its content, `#mount`, which the grid holds at 504 px:
+a viewport of 543 px still had a `body` of 504 that cut the card there. `scrollHeight` saw past it, since `#mount`
+itself doesn't clip, which is why the report was right and the drawing wasn't (**read**: CSS Overflow 3, a block's
+height and `overflow: hidden` on `body` when the root's own `overflow` isn't `visible`; **verified** by the next run).
+In a fixed slot `html` is now the viewport's height and `body` at least that. Nothing in a fixed slot can be sized by
+`body`'s height: `#mount` is a height in px.
+
+### The fix
+
+| What | Where | What it does |
+|---|---|---|
+| The page reports how far its card runs below a fixed slot | `ISLAND_OVERFLOW_JS`: `vitroOverflowBottom(mount, fixed)`; `reportSize` (`overflowBottom`, compared with the last); `vitroSlotFixed`, from the page's first slot and every `grid` message | `#mount.scrollHeight − clientHeight`, rounded up, only while the grid gives `#mount` a height. No pin: `#mount` keeps the slot's px height in a taller viewport, so the card lays out the same |
+| It measures again after the card draws late | `settleCard`'s rechecks (500, 1,500 and 4,000 ms) run a size report, which reads the cover too | A chart's legend drawn after the chart rendered runs past the slot without resizing `#mount`, so the resize observer never fires |
+| `body` fills the viewport in a fixed slot | `html.vitro-slot-fixed { height: 100% }`, `html.vitro-slot-fixed body { min-height: 100% }`; the class on `<html>` from the first slot, toggled by the `grid` message | `body` no longer clips the card at `#mount`'s height |
+| The island's page view reaches below it | `WebIslandCardView`: `overflowBottomCss`, `overflowBottomPx`, `pageParams(…, bottomPx)`, `pageHeight`, `roomBelow`, `applyOverflow` | The view is the slot's height plus the reach, laid out from the island's top; the island keeps the slot's height, so the next row stays where it is and draws over the spill, as in HA. No further than the bottom of what the view scrolls (the `ScrollView`'s content), so it doesn't change as the view scrolls. While it reaches below or past the end, the island spills (`spillContent`); with neither, it clips again. The page isn't told: its card's height doesn't follow the view |
+| A new build keeps it, and the island's height stays the slot's | `Island.overflowBottomCss`; `handOff` hands on `pageHeight`, not the view's height | A theme change's new build of the card adopts the page with its reach |
+
+No gate was widened, and no known, open or baseline entry was added.
+
+### Result
+
+On this Mac's `gw_devparity_api29`, booted with CI's `-skin 1620x8100` (CSS 1080 × 5400 at 1.5), 2026-12-02,
+**verified**. CI's screen first: the six cases of `b139b`, which the planner packs into the same slots as CI's run.
+
+| Case | CI (47030787609) | First run here, before the `body` fix (27 cases, packed otherwise) | With it (`b139b`) |
+|---|---|---|---|
+| `x-census-apexcharts-card-day-power-annotated` w498 | SSIM −0.04, region Δ0.12 | SSIM −0.04, region Δ0.12 | match, SSIM 0.74, region Δ0.02 |
+| `x-census-apexcharts-card-day-power-annotated` w150 | SSIM 0.31 | match, SSIM 0.55 | match, SSIM 0.99 |
+| `weather-forecast` w150 (under the w498 card) | shape 0.09 | (other screen) | match, SSIM 0.86 |
+| `x-census-apexcharts-card-all-series-columns` w150 (under it) | fails | (other screen) | match, SSIM 0.89 |
+| `x-census-apexcharts-card-boolean-5min-delay` w150 (under it) | fails | (other screen) | match, SSIM 0.99 |
+| `weather-forecast` w324, w498, w672; the other four cases at both widths | | | as before: `boolean-5min-delay` and `color-threshold-header` w498 borderline (ink 15.9%, as the triage found); `donut-title` w498 ink 20.4% (its 1.6 px, below) |
+
+On that screen HA's w498 card runs 40 CSS px past its slot and Vitro's island 41.3; the w150 card 108 and 109.3
+(device px read in `web.png` and `vitro.png`, the gap at x = 190 and the empty row under the w150 card).
+
+Then every island overflow case, the other twelve apexcharts islands and the island regression set (27 cases, 58
+cards: `clock-date`, `clock-weather-card`, `d-bubble-sections`, `island-cardmod-translucent-gradient`,
+`weather-forecast`, the 13 `x-census-apexcharts-card-*`, `x-census-bubble-separator-name`,
+`x-census-mini-graph-card-thresholds-extrema-style`, `x-grid-island-plain-dark` and the six `x-sections-island-*`),
+before the `body` fix and with it, packed the same way both times:
+
+| Case | Before | With it |
+|---|---|---|
+| `x-census-apexcharts-card-day-power-annotated` w498 | regression, SSIM −0.04 | match, SSIM 0.74 |
+| `x-census-apexcharts-card-day-power-annotated` w150 | match, SSIM 0.55 | match, SSIM 0.99 |
+| `x-census-bubble-separator-name` w498 (in the row under the w498 card on this packing) | regression, ink 100%, SSIM 0.06 | match, ink 11.1%, SSIM 0.89 |
+| `clock-weather-card` w150, w498 (#1296, across) | match, SSIM 0.98, 0.72 | match, SSIM 0.99, 0.72 |
+| `x-census-apexcharts-card-statistics-mean-column` w150, w498 | regression, SSIM 0.12, 0.08 | regression SSIM 0.08, borderline SSIM 0.45 (its statistics request, the triage's; not this) |
+| The other 51 cards | 44 match, 3 borderline (apexcharts w498 ink 15.5 to 16%), `donut-title` w498 regression (ink 20.4%), `mini-graph-card-thresholds-extrema-style` w150 and w498 regression (its island 16 px taller), `clock-date` w150 unsettled | the same verdicts; ink within 0.2 points and SSIM within 0.02 of the first run |
+
+Every `x-sections-island-*` case and every other island matched as before, so `body` filling the viewport in a fixed
+slot changed nothing for a card that fits it. The report's stale checks (`weather-forecast` w498 and four
+`x-sections-island-*` w150 entries) are the same in both runs and left for `--prune-known` on CI's run.
+
+### What's left, and what a device would confirm
+
+- **Two islands over each other.** A spill that reaches an island in the next row lies under that island's page, a
+  second SurfaceView: which surface shows is the windows' z-order, not HA's paint order. None in the corpus.
+- **The spill over a native card that draws in its own layer**, and an island near the view's bottom on a panel. The
+  emulator draws both like any card; a panel's GPU hasn't run it.
+- **`donut-title` w498** (ink 20.4%) is the 1 to 1.6 device px every apexcharts island at w498 is taller than HA's card,
+  untouched here.
+- A right-to-left page's overflow and a card sized in `vw` units, as #1296 left them.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+./gradlew --no-daemon --max-workers=2 :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=arm64-v8a
+printf '%s\n' weather-forecast x-census-apexcharts-card-all-series-columns x-census-apexcharts-card-boolean-5min-delay \
+  x-census-apexcharts-card-color-threshold-header x-census-apexcharts-card-day-power-annotated x-census-apexcharts-card-donut-title > <cases>
+node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --out <out> --cases-file <cases>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<out>
+```
+
+As in the earlier runs here, `lib/emulator.mjs`'s framework restart was replaced by `setprop ctl.restart zygote` for
+the runs (a local edit, reverted after).
+
+### Tests
+
+Run with `./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests …` on this Mac, 2026-12-02
+(**verified**):
+
+| Test | Checks |
+|---|---|
+| `IslandOverflowTest` (6 new) | a page 73.6 px past a 504 px slot grows its view to 578 from the island's top, the island stays 504, the next row stays at 504, the island spills and the page isn't told; a new slot height keeps the reach; 0 clips again. The reach ends with what the view scrolls (40 under the last row, 120 once the content grows, the same when scrolled). Both reaches at once, and the end going alone keeps the spill. A new build keeps the reach and hands on 504, not 578. A resize that says nothing of the bottom keeps the island's height. A fixed slot's page has `vitro-slot-fixed` and its rules; an `auto` slot, a masonry card and a full-screen island don't |
+| `island-hass.test.mjs` (3 new, run by `IslandHassContractTest` on a grid page it now writes too) | 73.6 px past a fixed slot reports 74 with no pin and no width; the same again reports nothing; 0 reports 0; an `auto` slot reports none, a fixed one again reports; a page outside a grid never reports below; a card that grows after it settled is measured on the rechecks (48 of 48 pass) |
+| `VitroEngineTest` (2 updated) | the resize report carries `overflowBottom` and compares it |
+| `IslandSpillTest` | passes unchanged |
+
+`VitroEngineTest.aFullViewportIslandFillsTheScreen` fails on this branch's base too: the inline page holds `100vh` in
+the viewport-length rewrite b0661b76a added, which the test says it mustn't. This change adds no `vh` or `vw`.
+
+## An island composited only down to a line counts as undrawn (#1442, 2026-12-03)
+
+**The problem.** Batch 8's run on `dd5415faf` failed shard 8 twice, on eight apexcharts island cards of one screen (`b140`, twelve islands): `x-census-apexcharts-card-line-title`, `-offset-states` and `-pie-energy` at w150 and w498, and `-power-kw-chrome` and `-radialbar-voltage-colorized` at w498. The run on `6f69e1e70` failed three others on the same screen at w150. Nothing that draws had changed between those heads: only a unit test and the two judging lists. Vitro's captures showed each card's title and the top of its chart, then pure black down to the card's bottom.
+
+**What it was.** These islands weren't drawn wrong. Their GeckoView surfaces were composited only partway: the island page was done, and its surface had reached the screen only down to a line. The run already sets an island aside as undrawn when its whole inside is one flat fill (`DeviceParityRun`'s `flat`), but a partly composited island isn't flat, so it counted as drawn, was captured, and was judged a regression. The same screen draws all 40 of its cards matching on the local emulator (verified 2026-12-03).
+
+**The rule.** `IslandComposite` (in `src/deviceParity`, shared by the run and the report) asks whether an island's inside ends in a band of exact opaque `#000000` reaching its bottom edge, every third px across, at least the island's 8 dp inset tall. HA never draws that black: its dark card is `#1c1c1c` and its page `#18181b`. Two places use it:
+- The island wait counts such an island as not drawn and keeps waiting for it. Unlike a flat island whose page is done, it is never taken for a card that draws nothing.
+- After the capture, the island goes into `undrawnIslands`, and the report calls the card unsettled ("its island never drew"). That happens unless HA's card shows the same black band, in which case the island drew what HA draws and the card is judged.
+
+**Evidence** (verified 2026-12-03 with a Python copy of the rule over the shards' own `vitro.png` captures):
+- On `dd5415faf`'s shard 8, it flags exactly the eight failing cards, plus one the flat test already caught.
+- On `6f69e1e70`'s shard 8, it flags exactly that run's three failing cards, plus two already caught.
+- On every other screen with islands it flags nothing: 84 of them, across all twelve shards of `152e83266` and shards 5–7 of `6f69e1e70`.
+
+Why GeckoView leaves some surfaces partly composited on CI's busy emulator is still open (#1442).

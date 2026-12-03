@@ -31,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 /**
  * The month card's geometry as GeckoView lays HA's page out at 1.5x, from the device run's web probe (2026-12-02,
@@ -65,7 +66,7 @@ class CalendarGeckoGeometryTest {
     }
 
     /** The corpus's `calendar.family` events around 2026-11-12 10:08 in Chicago, the card [cssWidth] wide in its 564 px slot ([height]). */
-    private fun card(cssWidth: Int, title: String? = null, height: Int = 564): CalendarCardView {
+    private fun card(cssWidth: Int, title: String? = null, height: Int = 564, dark: Boolean = true): CalendarCardView {
         val now = java.time.ZonedDateTime.of(2026, 11, 12, 10, 8, 0, 0, java.time.ZoneId.of("America/Chicago")).toInstant().toEpochMilli()
         val events = JSONArray("""[
           {"summary": "Recycling pickup", "start": "2026-11-12", "end": "2026-11-13"},
@@ -82,7 +83,7 @@ class CalendarGeckoGeometryTest {
         store.putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", events)); {} },
@@ -223,6 +224,51 @@ class CalendarGeckoGeometryTest {
         check(box.parent === g)
         assertEquals(256.575f, at(c, box).second.toFloat(), 0.5f)
         assertTrue("Nov 4 at ${nov4.top}..${nov4.bottom} in the weeks' box", nov4.bottom <= nov4.height / 2)
+    }
+
+    @Test
+    fun theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs() {
+        // HA's `.ha-fc-table-header` paints `--table-header-background-color` (5% white in dark) over the card: luma 39
+        // to 40 in the row against the card's 28, and its bottom line (the 12% divider) 62 over the fill where a week's is
+        // 52 over the card (device run 2026-12-02, `s-calendar-title-living-room` at 498 px). Vitro's row was 28.
+        val c = card(498, "Living Room")
+        val g = grid(c)
+        val bmp = android.graphics.Bitmap.createBitmap(c.width, c.height, android.graphics.Bitmap.Config.ARGB_8888)
+        c.draw(android.graphics.Canvas(bmp))
+        val (gx, gy) = at(c, g)
+        fun luma(x: Int, y: Int) = bmp.getPixel(gx + x, gy + y).let { (android.graphics.Color.red(it) * 299 + android.graphics.Color.green(it) * 587 + android.graphics.Color.blue(it) * 114) / 1000f }
+        // The row's line ends at its exact bottom (24.515 device px into the grid). The device draws it on one row; this
+        // canvas spreads a line at a fractional y over the two rows it crosses, so the line is checked by its ink: one
+        // line of the 12% divider is 22.6 over the fill (39.6 to 62.2) and 24 over the card (28 to 52).
+        val headerBottom = (field(g, "shift") as Float + 1f + (field(g, "headerCss") as Float) * 1.5f).roundToInt()
+        // 10 px into the first day, left of its centered name, from under the box's border to the line's rows.
+        for (y in 1 until headerBottom - 2) assertEquals("the row at $y", 39.6f, luma(10, y), 1f)
+        assertEquals("the row's line, over the fill", 22.6f, (headerBottom - 2 until headerBottom).sumOf { (luma(10, it) - 39.6f).toDouble() }.toFloat(), 2f)
+        for (y in headerBottom until headerBottom + 3) assertEquals("under the row at $y", 28f, luma(10, y), 0.5f)
+        // The line between the first two days, on the row's third row (over the names' glyphs) and under the row.
+        val line = (8 until g.width / 4).filter { luma(it, 3) > 41f }
+        check(line.isNotEmpty() && line.last() - line.first() < 2) { "the day line at $line" }
+        assertEquals("the day line in the row", 22.6f, line.sumOf { (luma(it, 3) - 39.6f).toDouble() }.toFloat(), 2f)
+        assertEquals("the day line under it", 24f, line.sumOf { (luma(it, headerBottom + 2) - 28f).toDouble() }.toFloat(), 2f)
+    }
+
+    @Test
+    fun theLightWeekdayRowIsOpaqueF5F5F5WithRoundedTopCorners() {
+        // In the light theme `--input-fill-color` is #f5f5f5, opaque, over the card's white: the row is that color itself,
+        // not a blend. Its top corners follow the box's inner radius (4 CSS px less the 1 px border: 5 device px).
+        val c = card(498, "Living Room", dark = false)
+        val g = grid(c)
+        val bmp = android.graphics.Bitmap.createBitmap(c.width, c.height, android.graphics.Bitmap.Config.ARGB_8888)
+        c.draw(android.graphics.Canvas(bmp))
+        val (gx, gy) = at(c, g)
+        fun px(x: Int, y: Int) = bmp.getPixel(gx + x, gy + y)
+        val headerBottom = (field(g, "shift") as Float + 1f + (field(g, "headerCss") as Float) * 1.5f).roundToInt()
+        for (y in 1 until headerBottom - 2) assertEquals("the row at $y", 0xFFF5F5F5.toInt(), px(10, y))
+        for (y in headerBottom until headerBottom + 3) assertEquals("under the row at $y", 0xFFFFFFFF.toInt(), px(10, y))
+        // The top-left corner: the first pixel inside the border is the card's white where a square fill would be #f5f5f5,
+        // and the row's first line is filled from the end of the radius on.
+        assertEquals("the rounded corner's first pixel", 0xFFFFFFFF.toInt(), px(1, 1))
+        assertEquals("the row's first line past the radius", 0xFFF5F5F5.toInt(), px(6, 1))
     }
 
     @Test

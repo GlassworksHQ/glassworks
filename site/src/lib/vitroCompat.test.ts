@@ -43,6 +43,8 @@ describe("the published compatibility manifest", () => {
     expect(published.fontSizeTypes).toEqual(kotlinSet("FONT_SIZE_TYPES"));
     expect(published.cardProperties).toEqual(kotlinSet("CARD_PROPERTIES"));
     expect(published.cardFontProperties).toEqual(kotlinSet("CARD_FONT_PROPERTIES"));
+    expect(published.cardSideBorderProperties).toEqual(kotlinSet("CARD_SIDE_BORDER_PROPERTIES"));
+    expect(published.noSideBorderTypes).toEqual(kotlinSet("NO_SIDE_BORDER_TYPES"));
     expect(published.stackProperties).toEqual(kotlinSet("STACK_PROPERTIES"));
     expect(published.cardVariables).toEqual(kotlinSet("CARD_VARIABLES"));
     expect(published.cascadeProperties).toEqual(kotlinSet("CASCADE_PROPERTIES"));
@@ -713,6 +715,17 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     // A pinned card needs a width above zero, as the engine reads it.
     island(mushroom("ha-card { position: fixed; top: 0; left: 0; width: 0px }"), "a pinned width of zero");
     native(mushroom("ha-card { position: fixed; top: 0; left: 0; width: 120px }"));
+  });
+
+  it("draws a side border on built-in cards whose content sits inside it, as the engine does", () => {
+    const stripe = "ha-card { border-left: 4px solid var(--accent-color); }";
+    expect(native({ type: "entities", entities: ["light.a"], card_mod: { style: stripe } })).toEqual([]);
+    expect(native({ type: "markdown", content: "**Humidity**", card_mod: { style: stripe } })).toEqual([]);
+    expect(native({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-top-width: 2px; border-style: solid none; }" } })).toEqual([]);
+    noted({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-left: 4px dashed red }" } }, "only solid borders");
+    // Laid out from the card's outer edge: the tile notes it, a Mushroom card keeps its island.
+    noted(style(stripe), "`border-left: 4px solid");
+    island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: stripe } }, "`border-left: 4px solid");
   });
 
   it("keeps a built-in card native for its card_mod and notes what it would have fallen back for", () => {

@@ -94,6 +94,9 @@ tasks.withType<Test>().configureEach {
     inputs.dir("src/test/ha-frontend").withPropertyName("vitroHaTypes").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(rootProject.file("tools/vitro-parity/cards.json"), rootProject.file("tools/vitro-parity/lib/browser.mjs"))
         .withPropertyName("vitroIslandE2eTools").withPathSensitivity(PathSensitivity.RELATIVE)
+    // The REST history URLs the harness and the capture both read alike (ParityHarnessSelfTest, lib.test.mjs).
+    inputs.file(rootProject.file("tools/vitro-parity/test/rest-history-urls.json")).withPropertyName("vitroRestHistoryUrls")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // The Playwright pin the end to end drives Chromium with (npm ci builds node_modules from these).
     inputs.files(rootProject.file("tools/vitro-parity/package.json"), rootProject.file("tools/vitro-parity/package-lock.json"))
         .withPropertyName("vitroIslandE2ePackages").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -110,6 +113,8 @@ tasks.withType<Test>().configureEach {
         "vitroParityCases" to "vitro.parity.cases",
         // Cases a run leaves out (globs): CI's app-tests leaves the generated ones to vitro-parity-generated.
         "vitroParitySkip" to "vitro.parity.skip",
+        // Shard i of n of the selected cases (i/n, by a hash of the case id): CI's vitro-parity-generated job's matrix.
+        "vitroParityShard" to "vitro.parity.shard",
         // Draw `islands: true` cases' islands on a desk (ParityIslands), as GW_VITRO_ISLAND_E2E=1 does on CI.
         "vitroParityIslands" to "vitro.parity.islands",
         "vitroParityFrames" to "vitro.parity.frames",
@@ -138,9 +143,9 @@ tasks.withType<Test>().configureEach {
     for ((prop, sys) in options) {
         (project.findProperty(prop) as String?)?.let {
             systemProperty(sys, it)
-            // A run with options (another corpus, collect mode) is never UP-TO-DATE. A selection of cases isn't such
-            // an option: its value is an input already, so a run with the same selection may come from the cache.
-            if (prop != "vitroParitySkip" && prop != "vitroParityCases") outputs.upToDateWhen { false }
+            // A run with options (another corpus, collect mode) is never UP-TO-DATE. A selection of cases (and a shard of
+            // it) isn't such an option: its value is an input already, so a run with the same selection may come from the cache.
+            if (prop !in setOf("vitroParitySkip", "vitroParityCases", "vitroParityShard")) outputs.upToDateWhen { false }
         }
     }
     // The local-dashboard check (CompatCheckerLocalDashboardsTest) reads VITRO_PARITY_DIR's *-new.json files: the

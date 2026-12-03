@@ -612,7 +612,7 @@ class VitroView(
     fun fallbackReason(view: ViewConfig): String? =
         view.webFallbackReason ?: (if (gaveUpViews.isEmpty()) null else gaveUpViews[viewKey(view)])
             ?: (if (IslandFrontend.isEmpty && gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { learnedReason(it, resourcesList) })
-            ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.all().values, store::get)
+            ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
             ?: WebFallback.haIframeReason(view, haOrigin())
             ?: scriptVerdict(view).let { v -> IslandBudget.reason(v.islands, islandBudget) ?: v.bubble }
 

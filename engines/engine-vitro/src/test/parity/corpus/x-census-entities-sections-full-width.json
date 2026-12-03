@@ -1,0 +1,92 @@
+{
+ "title": "Census shape: a titled entities card of named toggles, header toggle off, a full-width row in a section (12 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "input_boolean.house_vacation_mode": "off",
+  "input_boolean.house_night_mode": "off",
+  "input_boolean.house_guest_mode": "on"
+ },
+ "card": {
+  "type": "entities",
+  "title": "Away",
+  "show_header_toggle": false,
+  "entities": [
+   {
+    "entity": "input_boolean.house_vacation_mode",
+    "name": "Vacation mode while everyone is away"
+   },
+   {
+    "entity": "input_boolean.house_night_mode",
+    "name": "Night mode"
+   },
+   {
+    "entity": "input_boolean.house_guest_mode",
+    "name": "Guests staying"
+   }
+  ],
+  "grid_options": {
+   "columns": "full",
+   "rows": "auto"
+  }
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.house_vacation_mode": {
+    "state": "off",
+    "last_changed": "-3d",
+    "attributes": {
+     "icon": "mdi:airplane",
+     "friendly_name": "House Vacation Mode"
+    }
+   },
+   "input_boolean.house_night_mode": {
+    "state": "off",
+    "last_changed": "-9h",
+    "attributes": {
+     "icon": "mdi:weather-night",
+     "friendly_name": "House Night Mode"
+    }
+   },
+   "input_boolean.house_guest_mode": {
+    "state": "on",
+    "last_changed": "-2h",
+    "attributes": {
+     "icon": "mdi:account-multiple",
+     "friendly_name": "House Guest Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.house_vacation_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Vacation Mode",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_night_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Night Mode",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Guest Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

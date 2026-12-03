@@ -6,6 +6,7 @@
 //   vitro-test-own-card     draws ha-vitro-test-gauge, an ha- name it defines itself
 //   vitro-test-lazy-card    draws ha-vitro-test-lazy, which it defines a second after its first render
 //   vitro-test-option-card  draws ha-big-number only with `show_number: true`
+//   vitro-test-tooltip-card draws a name with Web Awesome's wa-tooltip beside it, as button-card draws its `tooltip`
 class VitroTestBase extends HTMLElement {
   setConfig(c) { this._config = c; }
   set hass(h) { this._hass = h; this._render(); }
@@ -37,4 +38,8 @@ customElements.define('vitro-test-lazy-card', class extends VitroTestBase {
 });
 customElements.define('vitro-test-option-card', class extends VitroTestBase {
   _body() { return this._config.show_number ? '<ha-big-number></ha-big-number>' : ''; }
+});
+customElements.define('vitro-test-tooltip-card', class extends VitroTestBase {
+  // The tooltip on a row of its own: undefined, its text makes the row a line tall.
+  _body() { return '<div id="name">Away</div><div><wa-tooltip id="tooltip" for="name">Arm the house</wa-tooltip></div>'; }
 });

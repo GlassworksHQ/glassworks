@@ -161,6 +161,24 @@ class MoreInfoActivityTest {
         assertEquals("light.desk", logbook().message().getJSONArray("entity_ids").getString(0))
     }
 
+    @Test
+    fun theRowsAreWrittenAgainOnceTheDomainsStateWordsArrive() {
+        // The sheet follows an entity no card does: its domain's words come with that subscription, after the stream's
+        // first rows. HA's "Away" replaces the raw state once they're in (device parity run, activity-device-tracker).
+        val id = "device_tracker.robin_phone"
+        val s = store(EntityState(id, "home", mapOf("friendly_name" to "Robin's Phone", "source_type" to "gps")))
+        val sheet = open(s, id)
+        logbook().onEvent(message(row(id, "not_home", 600.0)), true)
+        idle()
+        assertFalse(texts(sheet.activityView()).toString(), "Away" in texts(sheet.activityView()))
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+            .put("component.device_tracker.entity_component._.state.not_home", "Away")
+            .put("component.device_tracker.entity_component._.state.home", "Home")), true, listOf("device_tracker"))
+        s.renotifyAll()
+        idle()
+        assertTrue(texts(sheet.activityView()).toString(), "Away" in texts(sheet.activityView()))
+    }
+
     // ---- The subscription ----
 
     @Test
@@ -326,7 +344,8 @@ class MoreInfoActivityTest {
             .put(JSONObject().put("ei", DOOR))))
         val s = store(door())
         val sheet = open(s, DOOR)
-        assertEquals(listOf("person.robin"), watched)
+        // The persons, and the sheet's own entity (followed whether or not a card does).
+        assertEquals(listOf("person.robin", DOOR), watched)
         logbook().onEvent(message(row(DOOR, "on", 60.0, "context_user_id" to "u1", "context_event_type" to "call_service",
             "context_domain" to "cover", "context_service" to "open_cover")), true)
         idle()
@@ -339,7 +358,7 @@ class MoreInfoActivityTest {
         // HA's registry again (its display data re-sent): a person followed already isn't asked for twice.
         s.renotifyAll()
         idle()
-        assertEquals(listOf("person.robin"), watched)
+        assertEquals(listOf("person.robin", DOOR), watched)
     }
 
     @Test

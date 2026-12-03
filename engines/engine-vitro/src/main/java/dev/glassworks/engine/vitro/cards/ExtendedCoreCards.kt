@@ -48,6 +48,8 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -302,11 +304,19 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
  * `tap_action` (toggle by default) and `hold_action` (more-info); the name has none.
  */
 class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    // Both lines sit on HA's 1.6 line height (26.9 px). HA's name is a plain text node: a long one wraps.
+    // Both lines sit on HA's 1.6 line height (26.9 px). HA's name is a plain text node in a centered block: a long one
+    // wraps where CSS breaks a line, between words only ([fitName]).
     private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
+        breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+        hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
     }
+    private val labels: LinearLayout
+
+    /** The name as set (with its line boxes), and the lines [fitName] last made of it for a box of [nameBox] px. */
+    private var nameText: CharSequence = ""
+    private var nameBox = -1
     private val brightnessView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
@@ -321,14 +331,19 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         // #controls: 16 px around the slider, which sizes itself to the width left ([BrightnessDialView.onMeasure]).
+        // `#controls` is a centered flex row and `#slider` keeps its `min-width: 100px`: in a card too narrow for it the
+        // dial overflows both sides evenly, over the padding, and only `ha-card { overflow: hidden }` cuts it.
         col.addView(FrameLayout(ctx.context).apply {
             setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
+            clipToPadding = false
             addView(dial, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // #info: margin-top -56 px, 16 px padding, the brightness then the name.
-        val labels = LinearLayout(ctx.context).apply {
+        // #info: margin-top -56 px, 16 px padding, the brightness then the name. A word of the name wider than the
+        // block runs on over the padding, to the card's edge.
+        labels = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            clipToPadding = false
             setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
             addView(brightnessView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -395,10 +410,12 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
     private fun render(s: EntityState?) {
         val name = config.name(s) ?: s?.displayName ?: config.entity.orEmpty()
-        if (nameView.text.toString() != name) {
+        if (nameText.toString() != name) {
             nameView.text = name
             // Every line of a wrapped name on HA's 1.6 line height.
             lineBox(ctx, nameView, 16.8f, 1.6f)
+            nameText = nameView.text
+            nameBox = -1
         }
         // `name: ""`: #info holds the brightness alone, no line for the name.
         val nameShown = if (name.isEmpty()) GONE else VISIBLE
@@ -420,6 +437,69 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val dims = s != null && lightSupportsBrightness(s)
         dial.update(on, if (on && pct != null) BrightnessDialView.fractionOf(pct) else 0f, MdiIcons.resolveIconName(config.icon, s), lightButtonColor(s), dims, enabled = !unavailable)
         describeDial(s)
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            fitName(w - paddingLeft - paddingRight - labels.paddingLeft - labels.paddingRight)
+        }
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * Lays the name out in `#info`'s content box, [box] px wide, as CSS does: `white-space: normal` breaks a line
+     * between words only, so a word wider than the box stays whole, and `text-align: center` centers only the lines
+     * that fit; a line that overflows is start-aligned (CSS Text 3, `text-align`) and runs on to the card's edge
+     * (`ha-card { overflow: hidden }`), where Android would break it inside the word ("Din" / "ing" in a 71 px card).
+     * The lines break where GeckoView breaks them ([GeckoWrap.breakLines]). A name whose words all fit keeps Android's
+     * own centered layout, which breaks it at the same spaces.
+     */
+    private fun fitName(box: Int) {
+        if (box == nameBox) return
+        nameBox = box
+        val lp = nameView.layoutParams as? LinearLayout.LayoutParams ?: return
+        val whole = nameText
+        val paint = nameView.paint
+        // The widest word: the name's own lines only add breaks where the words already break.
+        val longest = PlantReadingsRow.minContent(nameView)
+        if (box <= 0 || whole.isEmpty() || longest <= box) {
+            if (nameView.text !== whole) nameView.text = whole
+            nameView.contentDescription = null
+            nameView.gravity = Gravity.CENTER
+            if (lp.width != MATCH_PARENT || lp.gravity != -1) { lp.width = MATCH_PARENT; lp.gravity = -1; nameView.layoutParams = lp }
+            return
+        }
+        val density = resources.displayMetrics.density
+        val text = GeckoWrap.collapse(whole, preLine = false)
+        val au = GeckoTextCut.appUnitsPerDevPx(density)
+        val adv = GeckoTextCut.advances(text, paint, au)
+        val lines = GeckoWrap.breakLines(text, adv, GeckoTextCut.toAppUnits(box.toFloat(), au), preLine = false, nowrap = false)
+        val built = android.text.SpannableStringBuilder()
+        var widest = box.toFloat()
+        for ((i, line) in lines.withIndex()) {
+            if (i > 0) built.append('\n')
+            val start = built.length
+            built.append(text, line.start, line.end)
+            val w = android.text.Layout.getDesiredWidth(built, start, built.length, paint)
+            val fitsAu = (line.start until line.end).sumOf { adv[it].toLong() } <= GeckoTextCut.toAppUnits(box.toFloat(), au)
+            if (fitsAu) {
+                // Centered in the content box: the view is wider than it, so the line's own start margin centers it.
+                // Exclusive at both ends, so the "\n" and the lines appended after it don't join it and add it to theirs.
+                val margin = ((box - w) / 2f).roundToInt().coerceAtLeast(0)
+                if (margin > 0) built.setSpan(android.text.style.LeadingMarginSpan.Standard(margin), start, built.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } else {
+                widest = kotlin.math.max(widest, w)
+            }
+        }
+        // The line boxes the name was given, over every line.
+        for (span in GeckoWrap.wholeSpans(whole)) built.setSpan(span, 0, built.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        nameView.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        nameView.text = built
+        nameView.contentDescription = whole.toString()
+        // As wide as its widest line (one px over, so Android never wraps it again), from the content box's start.
+        val width = kotlin.math.ceil(widest).toInt() + 1
+        if (lp.width != width || lp.gravity != Gravity.START) { lp.width = width; lp.gravity = Gravity.START; nameView.layoutParams = lp }
     }
 
     /** What TalkBack reads for the dial: the brightness an edit under way shows (a drag, a held key), else HA's. */

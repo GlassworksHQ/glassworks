@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.Log
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.platform.Platform
 import dev.glassworks.web.HaPageData
@@ -471,6 +472,10 @@ object WebFonts {
         if (tf == null || tf === Typeface.DEFAULT) {
             file.delete()
             return null
+        }
+        // Its lines laid out as GeckoView lays them out with its own metrics (CssLineBoxSpan.registerWebFace).
+        runCatching { Sfnt.metrics(file.readBytes()) }.getOrNull()?.let { m ->
+            CssLineBoxSpan.registerWebFace(m.unitsPerEm, m.hheaAscent, m.hheaDescent, m.typoAscent, m.typoDescent, m.typoLineGap, m.useTypo)
         }
         return tf
     }

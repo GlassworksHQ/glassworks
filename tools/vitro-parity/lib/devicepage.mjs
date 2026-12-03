@@ -3,7 +3,7 @@
 // the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
 // text gate can take [pageProbe] as it is).
 //
-// Touches: HA's page only, and only when asked: `freeze` finishes its animations, `align` moves each card's cell by
+// Touches: HA's page only, and only when asked: `freeze` finishes its animations and stops HA's marquees, `align` moves each card's cell by
 // under a device pixel (an inline `position: relative` offset). To read a cut it adds one hidden span to the body, which
 // measures the "…" and goes before the probe returns. Nothing outside the page. Runs inside HA's page (its source is
 // sent as a string): it must stay self-contained, no imports and nothing from this module's scope. [topLevelViewCards]
@@ -18,6 +18,10 @@
  * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
  * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
  * pixel, and `alignedCards` counts the cards that sit offset for it.
+ *
+ * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
+ * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
+ * bottom-sheet), and only the texts inside it count; the cards under its scrim aren't slots. No slot until it's open.
  */
 export async function pageProbe(opts, topLevelViewCards) {
   if (opts && opts.freeze) {
@@ -32,6 +36,25 @@ export async function pageProbe(opts, topLevelViewCards) {
           const t = a.effect && a.effect.getComputedTiming();
           if (t && t.iterations === Infinity) a.cancel(); else a.finish();
         } catch (e) { /* not ours to stop */ }
+      }
+    }
+    // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
+    // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
+    // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
+    // `locale-fr-clock` unsettled at w150). It stops where HA's `_setupAnimation` starts it, at 0, with its frame and its
+    // pause cancelled and nothing left to schedule the next one; Vitro's `DateLine` holds the same place (HoldsStill).
+    for (const root of roots) {
+      for (const m of root.querySelectorAll('ha-marquee-text')) {
+        try {
+          if (m._animationFrame) cancelAnimationFrame(m._animationFrame);
+          if (m._pauseTimeout) clearTimeout(m._pauseTimeout);
+          m._animationFrame = undefined;
+          m._pauseTimeout = undefined;
+          m._position = 0;
+          m._direction = 'left';
+          const span = m.shadowRoot && m.shadowRoot.querySelector('.marquee-text');
+          if (span) span.style.transform = 'translateX(0px)';
+        } catch (e) { /* not HA's marquee */ }
       }
     }
   }
@@ -128,7 +151,13 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Each slot's cell (a section's grid cell, or a view's top-level card), for the texts it holds ([ownerSlot]).
   const owners = new Map();
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
-  sections.forEach((sec, si) => {
+  const dialogMode = !!(opts && opts.moreInfo);
+  if (dialogMode && opts.dialog) {
+    const r = opts.dialog.el.getBoundingClientRect();
+    owners.set(opts.dialog.el, 0);
+    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, section: -1 });
+  }
+  if (!dialogMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
       if (cell.classList.contains('hidden')) continue;
@@ -148,7 +177,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
   });
-  if (!sections.length && topLevelViewCards) {
+  if (!dialogMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
@@ -249,7 +278,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // past its card, so the middle of its whole range can lie outside it.
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
     const owned = ownerSlot(box);
-    const slot = owned >= 0 ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    // A dialog's texts are the ones inside it: a card's text under its scrim isn't the dialog's wherever it lies.
+    const slot = owned >= 0 || dialogMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
@@ -602,6 +632,46 @@ export async function pageProbe(opts, topLevelViewCards) {
 }
 
 /**
+ * HA's More Info dialog for `opts.moreInfo` (an entity id) on the page: `{el, mode}`, the dialog's surface (the `<dialog>`
+ * inside its `wa-dialog`, a centred dialog, or its `wa-drawer`, a bottom sheet, whichever `ha-adaptive-dialog` chose
+ * for the window, as capture.mjs's DIALOG_JS reads it) once its content (`ha-more-info-info`) is in, else null. While
+ * none is open, it opens one as a card's tap does (`hass-more-info` on `home-assistant`), once, and again after 5 s
+ * if it still isn't there. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function moreInfoDialog(opts) {
+  const find = (root, name) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const surface = () => {
+    const mi = find(document, 'ha-more-info-dialog');
+    if (!mi || !mi.shadowRoot || !find(mi.shadowRoot, 'ha-more-info-info')) return null;
+    for (const host of ['wa-dialog', 'wa-drawer']) {
+      const w = find(mi.shadowRoot, host);
+      const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
+      if (!d) continue;
+      const r = d.getBoundingClientRect();
+      if (r.width >= 1 && r.height >= 1) return { el: d, mode: host === 'wa-drawer' ? 'bottom-sheet' : 'dialog' };
+    }
+    return null;
+  };
+  const open = surface();
+  if (open || !opts || !opts.moreInfo) return open;
+  const asked = window.__gwMoreInfo;
+  if (!asked || asked.id !== opts.moreInfo || Date.now() - asked.at > 5000) {
+    const ha = document.querySelector('home-assistant');
+    if (ha) {
+      ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
+      window.__gwMoreInfo = { id: opts.moreInfo, at: Date.now() };
+    }
+  }
+  return null;
+}
+
+/**
  * HA's masonry columns, laid out with every card's settled size. `hui-masonry-view` puts each card in the first column
  * under 5 rows, else the shortest (the first of a tie), by its `getCardSize()`, asked each time it builds its columns.
  * The answer can depend on when it's asked: HA takes 1 for one that takes over 500 ms (`compute-card-size.ts`:
@@ -827,7 +897,8 @@ export async function graphSettle(opts) {
 }
 
 /**
- * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. HA's masonry
+ * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
+ * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
  * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
  * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`.
@@ -836,7 +907,7 @@ export function probeSource(topLevelViewCards) {
   return `async (opts) => {
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
-    const r = await (${pageProbe})(opts, ${topLevelViewCards});
+    const r = await (${pageProbe})(opts && opts.moreInfo ? { ...opts, dialog: (${moreInfoDialog})(opts) } : opts, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
       // in the same frame.

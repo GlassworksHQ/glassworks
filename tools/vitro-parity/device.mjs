@@ -298,7 +298,9 @@ async function main() {
       const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       // A transition screen's parts push the changes of their own cases only.
       const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
-      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}) };
+      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}),
+        // The key holds the stylesheets, so every part keeps the screen's (a More Info screen has one case, never split).
+        ...(b.resources ? { resources: b.resources } : {}) };
     });
     for (const p of parts) views.set(p.id, p);
     await postHome();
@@ -347,8 +349,11 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/probe/request') {
         const b = JSON.parse(await body(req) || '{}');
         const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-        // The capture's probes (freeze) also put every card at a whole device pixel (align, lib/devicepage.mjs).
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze })})` };
+        // The capture's probes (freeze) also put every card at a whole device pixel (align, lib/devicepage.mjs). On a More
+        // Info screen, once its cards have drawn, the test asks for the entity's dialog (`moreInfo`): the probe opens HA's
+        // More Info for it and reads the dialog as the screen's one slot.
+        const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze, ...(moreInfo ? { moreInfo } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -405,6 +410,9 @@ async function main() {
           // The instant both sides' clocks are held at on this screen (epoch ms), or 0 (heldNow): Vitro's VitroClock, set
           // by DeviceParityRun; the pages' Date from the fake (POST /begin).
           now: heldNow(current) || 0,
+          // A More Info screen: the entity whose More Info the test opens on each side once the cards have drawn, and
+          // whose dialog is then the screen's one slot (lib/batches.mjs).
+          ...(current.more_info ? { moreInfo: current.more_info } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
         });
@@ -414,7 +422,9 @@ async function main() {
         stage = b.engine;
         islandStates = new Map();
         const batch = views.get(b.batch);
-        await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture });
+        // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
+        // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
+        await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture, resources: batch.resources || [] });
         // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
         // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
         // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).
@@ -519,6 +529,9 @@ async function main() {
           }
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
             id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
+            // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
+            ...(batch.more_info ? { more_info: batch.more_info } : {}),
+            ...(batch.resources ? { resources: batch.resources } : {}),
           }, null, 1));
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
           if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));

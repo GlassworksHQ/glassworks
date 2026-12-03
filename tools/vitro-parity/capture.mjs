@@ -43,7 +43,7 @@ import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
 import { parseArgs, pick } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
-import { applyEntityEvent, unmetExpectations } from './lib/states.mjs';
+import { applyEntityEvent, followsAllEntities, snapshotStates, unmetExpectations } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, referencedAreas } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
@@ -172,12 +172,24 @@ function loadCases() {
 
 /**
  * The harness dashboard: one sections view per card case, one section holding the one card; a view case
- * (`view_config`: a whole view, for the view layouts) is its own view as written.
+ * (`view_config`: a whole view, for the view layouts) is its own view as written. The cases' custom:button-card
+ * templates (`button_card_templates`) sit at the top of the dashboard, where button-card reads them; a template name two
+ * cases define differently fails, since one dashboard can hold only one.
  */
 function harnessConfig(cases) {
+  const templates = {};
+  for (const c of cases.filter((x) => (x.card || x.view_config) && x.button_card_templates)) {
+    for (const [name, t] of Object.entries(c.button_card_templates)) {
+      if (name in templates && JSON.stringify(templates[name]) !== JSON.stringify(t)) {
+        fail(`${c.id}: button-card template ${name} is defined differently by another case; give it a name of its own`);
+      }
+      templates[name] = t;
+    }
+  }
   return {
     title: HARNESS_META.title,
     [MARKER_KEY]: MARKER_VALUE,
+    ...(Object.keys(templates).length ? { button_card_templates: templates } : {}),
     views: cases.filter((c) => c.card || c.view_config).map((c) => {
       if (c.view_config) return { ...c.view_config, title: c.id, path: c.id };
       const span = c.span || 1;
@@ -563,6 +575,9 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   // Every page starts as a fresh browser's: HA's frontend keeps the last language it applied in localStorage
   // (`selectedLanguage`), and a case with no language of its own must not inherit the one before it.
   await ctx.addInitScript(() => { try { localStorage.removeItem('selectedLanguage'); } catch {} });
+  // apexcharts-card keeps each series' history in IndexedDB and, on the next load, only asks for what came after it:
+  // the cases of one page would share it. Dropped before each load's scripts run (the card's open waits for it).
+  await ctx.addInitScript(() => { try { indexedDB.deleteDatabase('apexchart-card'); } catch {} });
   // Before anything else in the page (see robotoFaces and interFace). A face added from bytes is ready without a
   // request, and wins over a system font of the same name.
   await ctx.addInitScript((faces) => {
@@ -642,11 +657,6 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   const states = recordStates(page, graphs);
   const images = recordImages(page);
   return { ctx, page, states, images, graphs };
-}
-
-/** A deep copy of the states of [ids] (sorted), as the page holds them right now. */
-function snapshotStates(states, ids) {
-  return JSON.parse(JSON.stringify(Object.fromEntries([...ids].sort().filter((id) => states[id]).map((id) => [id, states[id]]))));
 }
 
 /** The element HA renders a card type as: hui-tile-card, or the custom element's own name. */
@@ -1080,6 +1090,8 @@ async function capture() {
             }, resources.map((r) => new URL(r.url, creds.origin).toString()));
           }
           const config = c.card ?? c.view_config ?? JSON.parse(readFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), 'utf8'));
+          // A config with auto-entities keeps every state the page held, in its order (followsAllEntities).
+          const allStates = followsAllEntities(config);
           const outDir = join(refs, frame.id);
           mkdirSync(outDir, { recursive: true });
           let info, stable, clip, slots, png, texts, templates, ids, drawnStates, drawn, display, drawnGraphs, loadedAtShot, mode;
@@ -1099,7 +1111,8 @@ async function capture() {
             if (c.transition && fakeMode && !statesBefore) {
               const before = referencedEntities(config, states);
               for (const id of Object.keys(c.transition.states)) before.add(id);
-              statesBefore = snapshotStates(states, before);
+              if (allStates) for (const id of Object.keys(states)) before.add(id);
+              statesBefore = snapshotStates(states, before, allStates);
               if (c.card && info.slots.length) clipBefore = clipFor(info.slots[0], info);
               await fakePost('/vitro-parity/transition', { states: c.transition.states });
               await page.waitForTimeout(300);
@@ -1166,11 +1179,14 @@ async function capture() {
               clip = { x: 0, y: 0, width: info.docW, height: info.docH };
             }
             ids = referencedEntities(config, states);
+            // A card that filters every state (auto-entities) drew from all the page held: Vitro gets them all, in the
+            // page's order.
+            if (allStates) for (const id of Object.keys(states)) ids.add(id);
             if (c.more_info) ids.add(c.more_info);
             // The entities a case expects a state of are part of its snapshot even when HA has no state for them yet:
             // one that appears during the capture then starts it over, like any other change.
             for (const id of Object.keys(c.expect || {})) ids.add(id);
-            drawnStates = snapshotStates(states, ids);
+            drawnStates = snapshotStates(states, ids, allStates);
             // The history and statistics the graphs drew, as of the screenshot (an answer after it would be data HA
             // never showed: the same check as the states).
             drawnGraphs = snapshotCalls(graphs.calls).filter((call) => keepCall(call, fakeMode, config, c.more_info));
@@ -1198,7 +1214,7 @@ async function capture() {
             // statistic card's display precision, getNumberFormatOptions(undefined, hass.entities[id])).
             display = await displayFor(statesBefore ? new Set([...ids, ...Object.keys(statesBefore)]) : ids, drawnStates, referencedAreas(config));
             // One instant for the PNG, its states and its images: anything that moved meanwhile starts it over.
-            const sameStates = JSON.stringify(snapshotStates(states, ids)) === JSON.stringify(drawnStates);
+            const sameStates = JSON.stringify(snapshotStates(states, ids, allStates)) === JSON.stringify(drawnStates);
             const sameImages = JSON.stringify(await page.evaluate(DRAWN_IMAGES_JS, slots)) === JSON.stringify(drawn);
             const sameGraphs = JSON.stringify(graphs.calls.filter((call) => keepCall(call, fakeMode, config, c.more_info))) === JSON.stringify(drawnGraphs);
             // Only the drawn images' bodies: another card loading a picture meanwhile changes nothing here.

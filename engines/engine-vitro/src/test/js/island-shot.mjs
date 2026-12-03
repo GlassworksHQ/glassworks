@@ -3,7 +3,7 @@
 // saved as a PNG with a transparent background, to be laid over Vitro's render where the island sits.
 //
 //   node island-shot.mjs <job.json>      job: {"islands": [{"name", "url", "width", "density", "dark", "png", "now"?}],
-//                                              "roboto"?: <HA's static/fonts/roboto folder>}
+//                                              "roboto"?: <HA's static/fonts/roboto folder>, "timeZone"?: <IANA zone>}
 //
 // Waits until the card has drawn, the page has settled it (and sent its sizes, which the panel resizes the island's
 // slot by) and it stopped changing (two equal shots in a row), then shoots the page as tall as its content. Every wait
@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
 const { launch } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'browser.mjs')).href);
+const { islandFontFaces } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'panel-fonts.mjs')).href);
 const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const WAIT_MS = Number(process.env.ISLAND_SHOT_WAIT_MS || 15000);
 // The longest the frontend watch takes to report an HA element the card draws with that stays undefined, from when the
@@ -34,11 +35,9 @@ const BLANK_AFTER_SETTLE_MS = 1500;
 const TIMING_FILE = process.env.ISLAND_SHOT_TIMING || '';
 
 // HA's Roboto, which capture.mjs adds to HA's page and an island page draws in by default (Android's system sans on a
-// panel): faces added from bytes, ready before anything draws, as capture.mjs adds them.
-const ROBOTO_FACES = [['Light', '300'], ['Regular', '400'], ['Medium', '500'], ['Bold', '700']];
-const fonts = job.roboto
-  ? ROBOTO_FACES.map(([name, weight]) => ({ family: 'Roboto', weight, data: readFileSync(join(job.roboto, `Roboto-${name}.woff2`)).toString('base64') }))
-  : [];
+// panel), also under the families Android aliases to it (Arial, Helvetica, …: lib/panel-fonts.mjs), as a panel resolves
+// them: faces added from bytes, ready before anything draws, as capture.mjs adds them.
+const fonts = islandFontFaces(job.roboto);
 
 const browser = await launch();
 let failed = 0;
@@ -49,6 +48,10 @@ try {
       deviceScaleFactor: s.density,
       colorScheme: s.dark ? 'dark' : 'light',
       reducedMotion: 'reduce',
+      // The panel's zone, which the harness gives Vitro (HA's, as capture.mjs gives HA's page): a card's local times
+      // (apexcharts-card's `span: {start: day}`, mini-graph-card's `group_by: date`) start where HA's did, not at the
+      // host's midnight.
+      ...(job.timeZone ? { timezoneId: job.timeZone } : {}),
     });
     // Loopback only, as the header says: a card that asks a CDN for anything gets nothing, here as on CI.
     await ctx.route((url) => !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), (route) => route.abort());

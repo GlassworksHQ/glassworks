@@ -66,6 +66,14 @@
    },
    "lc": 1794488160,
    "lu": 1794488160
+  },
+  "switch.switch_on": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Patio Heater"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
   }
  },
  "templates": {},
@@ -88,6 +96,13 @@
     "di": "device-2",
     "en": "Reading",
     "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "device-3",
+    "en": "Heater",
+    "np": "device"
    }
   ],
   "devices": [
@@ -98,11 +113,16 @@
    {
     "id": "device-2",
     "name": "Reading Lamp"
+   },
+   {
+    "id": "device-3",
+    "name": "Patio"
    }
   ],
   "requested": {
    "domains": [
-    "light"
+    "light",
+    "switch"
    ],
    "platforms": [
     "zha"
@@ -123,6 +143,14 @@
          "off": "mdi:star-off"
         }
        }
+      }
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
       }
      }
     }
@@ -175,7 +203,9 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"

@@ -288,6 +288,15 @@ private val VERBATIM_DOMAINS = setOf("select", "input_select", "text", "input_te
 
 class EntityStore {
     private val states = ConcurrentHashMap<String, EntityState>()
+
+    /**
+     * When each entity arrived, for [ordered]: HA's frontend keeps `hass.states` in the order its subscription added
+     * them (an entity removed and added again goes last), and auto-entities lists its matches in that order. Written
+     * with [states] under [orderLock], so [ordered] never reads one without the other.
+     */
+    private val arrival = HashMap<String, Long>()
+    private var arrivals = 0L
+    private val orderLock = Any()
     private val listeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
     private val anyListeners = CopyOnWriteArrayList<(Set<String>) -> Unit>()
 
@@ -314,6 +323,35 @@ class EntityStore {
     operator fun get(entityId: String): EntityState? = states[entityId]
     fun size(): Int = states.size
     fun all(): Map<String, EntityState> = states
+
+    /**
+     * Every entity in the order HA's frontend holds them in `hass.states`: the order they arrived in, renumbered by
+     * each every-entity snapshot ([applyCompressedEvent]). Any thread: each entity's number is copied under
+     * [orderLock] and the copy sorted, so the socket thread writing meanwhile can't change a key under the sort.
+     */
+    fun ordered(): List<EntityState> {
+        val keyed = synchronized(orderLock) { states.values.map { it to (arrival[it.entityId] ?: Long.MAX_VALUE) } }
+        return keyed.sortedWith(compareBy({ it.second }, { it.first.entityId })).map { it.first }
+    }
+
+    /** Stores [entity] as [id]'s state, noting when an entity new to the store arrived ([ordered]). */
+    private fun put(id: String, entity: EntityState): EntityState? = synchronized(orderLock) {
+        val prev = states.put(id, entity)
+        if (prev == null) arrival[id] = ++arrivals
+        prev
+    }
+
+    /** Forgets [id]'s state, and when it arrived: back again, it goes last. */
+    private fun remove(id: String): EntityState? = synchronized(orderLock) { states.remove(id)?.also { arrival.remove(id) } }
+
+    /**
+     * Numbers [ids] afresh, in their order, after every entity numbered before ([ordered]). HA's frontend takes its
+     * whole `hass.states` from a new every-entity subscription's first snapshot, so its order is that snapshot's,
+     * whatever order narrower subscriptions brought the entities in before.
+     */
+    private fun renumber(ids: Iterator<String>) = synchronized(orderLock) {
+        for (id in ids) if (states.containsKey(id)) arrival[id] = ++arrivals
+    }
 
     /** How many listeners follow [entityId] now ([subscribe]). Tests. */
     internal fun listenerCount(entityId: String): Int = listeners[entityId]?.size ?: 0
@@ -434,7 +472,7 @@ class EntityStore {
                 // A snapshot (every resubscribe starts with one) repeats entities that haven't changed: only a
                 // different one counts, so the cards already showing it don't render again. The new instance is kept
                 // either way: it is what HA reported, so an optimistic write it matches is confirmed, not rolled back.
-                val prev = states.put(id, entity)
+                val prev = put(id, entity)
                 if (prev != entity) changed += id
             }
             if (snapshotScope != null) {
@@ -442,8 +480,12 @@ class EntityStore {
                 // and next() (#1132).
                 val scope = if (snapshotScope.isEmpty()) ArrayList(states.keys) else snapshotScope
                 for (id in scope) {
-                    if (!added.has(id) && states.remove(id) != null) changed += id
+                    if (!added.has(id) && remove(id) != null) changed += id
                 }
+                // Every entity: the store holds this snapshot alone now, and in its order, as HA's frontend does after
+                // it (the first subscription, a view that follows every entity after one that followed a few, a
+                // reconnect). A place an entity took through a narrower subscription isn't kept.
+                if (snapshotScope.isEmpty()) renumber(added.keys())
             }
         }
 
@@ -479,7 +521,7 @@ class EntityStore {
                     }
                 }
 
-                states[id] = EntityState(id, state, attrs, lc, lu)
+                put(id, EntityState(id, state, attrs, lc, lu))
                 changed += id
                 if (tap != null && tapped != null) {
                     val ctx = diff.optJSONObject("+")?.opt("c") as? String
@@ -492,7 +534,7 @@ class EntityStore {
         ev.optJSONArray("r")?.let { removed ->
             for (i in 0 until removed.length()) {
                 val id = removed.optString(i)
-                if (states.remove(id) != null) changed += id
+                if (remove(id) != null) changed += id
             }
         }
 
@@ -507,12 +549,15 @@ class EntityStore {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("entity_id", "").ifEmpty { continue }
-            states[id] = EntityState(
-                entityId = id,
-                state = o.optString("state", ""),
-                attributes = toMap(o.optJSONObject("attributes")),
-                lastChanged = parseTimestamp(o.opt("last_changed")),
-                lastUpdated = parseTimestamp(o.opt("last_updated")),
+            put(
+                id,
+                EntityState(
+                    entityId = id,
+                    state = o.optString("state", ""),
+                    attributes = toMap(o.optJSONObject("attributes")),
+                    lastChanged = parseTimestamp(o.opt("last_changed")),
+                    lastUpdated = parseTimestamp(o.opt("last_updated")),
+                ),
             )
             changed += id
         }
@@ -529,13 +574,16 @@ class EntityStore {
             if (snapshot.compareAndSet(current, Snapshot(current.owner, null))) break
         }
         val gone = LinkedHashSet(states.keys)
-        states.clear()
+        synchronized(orderLock) {
+            states.clear()
+            arrival.clear()
+        }
         if (gone.isNotEmpty()) dispatch(gone)
     }
 
     /** Local optimistic update (e.g. instant toggle visual feedback before HA replies). */
     fun putLocal(entity: EntityState) {
-        states[entity.entityId] = entity
+        put(entity.entityId, entity)
         dispatch(setOf(entity.entityId))
     }
 

@@ -1,0 +1,73 @@
+{
+ "title": "Census shape: an hour of a sensor next to the same sensor an hour earlier, both states in the header (2 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "graph_span": "1h",
+  "header": {
+   "show": true,
+   "show_states": true
+  },
+  "series": [
+   {
+    "entity": "sensor.sensor_temperature",
+    "name": "Now"
+   },
+   {
+    "entity": "sensor.sensor_temperature",
+    "name": "An hour ago",
+    "offset": "-1h",
+    "show": {
+     "offset_in_name": false
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "22.71",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "2m",
+     "decimals": 2,
+     "phase": 0.9
+    }
+   }
+  }
+ }
+}

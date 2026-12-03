@@ -10,6 +10,9 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -37,6 +40,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  * (552 to 702) on HA's page, and Vitro cut it at the island's edge, since the island's page was a viewport the card's
  * size. The page says how far its card runs past its end (`overflowEnd`, island-hass.test.mjs runs that side), and the
  * island's page view reaches that far past the island, no further than the dashboard's edge, and not at all without it.
+ *
+ * Below too, for a card in a sections grid slot of a fixed height (`grid_options.rows`): HA's grid gives the card that
+ * height and doesn't clip it, so `x-census-apexcharts-card-day-power-annotated` (a 430 px chart, its header and its
+ * legend in a 504 px slot) drew its legend and fill over the next row on HA's page, and Vitro cut it at the island's
+ * bottom. The page says how far (`overflowBottom`), and the island's page view reaches that far below the island, which
+ * keeps the slot's height, over the next row and no further than the bottom of what the view scrolls.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1600dp-mdpi")
@@ -109,6 +118,50 @@ class IslandOverflowTest {
     }
 
     private fun overflows(sent: List<JSONObject>) = sent.filter { it.optString("type") == "overflow" }
+
+    private val slot = IslandGrid(504f, rowSize = 8.0, columns = 12)
+
+    private fun gridIsland(adopted: WebIslandCardView.Island? = null) =
+        WebIslandCardView(context(), LovelaceParser.parseCard(JSONObject(cardJson)), grid = slot, adopted = adopted)
+
+    private lateinit var scroll: ScrollView
+    private lateinit var nextRow: View
+
+    /**
+     * [v] in a 504 px slot that measures it exactly, as a sections grid's fixed rows do, with the next row's card
+     * ([nextRow], [nextHeight] px) under it, in a scrolling view whose content ends with that row.
+     */
+    private fun showInSlot(v: View, nextHeight: Int = 300) {
+        scroll = ScrollView(activity)
+        val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+        }
+        column.addView(v, LinearLayout.LayoutParams(150, 504))
+        nextRow = View(activity)
+        column.addView(nextRow, LinearLayout.LayoutParams(150, nextHeight))
+        scroll.addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(scroll)
+        idle()
+        relayoutScroll()
+    }
+
+    private fun relayoutScroll() {
+        repeat(2) {
+            scroll.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY))
+            scroll.layout(0, 0, 720, 1600)
+            scroll.viewTreeObserver.dispatchOnGlobalLayout()
+            idle()
+        }
+    }
+
+    private fun resizeBelow(island: WebIslandCardView, below: Double, end: Double = 0.0, pinned: Boolean = false) {
+        val msg = JSONObject().put("type", "resize").put("height", 504).put("overflowEnd", end).put("overflowBottom", below)
+        if (pinned) msg.put("overflowPinned", true)
+        island.handleIslandMessage(msg) {}
+        idle()
+        relayoutScroll()
+    }
 
     private fun pageView() = pages.last().view
 
@@ -286,5 +339,213 @@ class IslandOverflowTest {
         assertEquals(167, pageView().width)
         assertFalse(next.clipChildren)
         next.release()
+    }
+
+    private fun trims(sent: List<JSONObject>) = sent.filter { it.optString("type") == "trim" }.map { it.getDouble("trim") }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1600dp-hdpi")
+    fun aCardInASectionsCellIsTheCellsExactWidthInItsPage() {
+        // A full-width card in a 3-column section at 1.5x: GeckoView's 36 tracks of 6.05 px make the card 497.8 px, and
+        // the island is 747 device px, 498. apexcharts-card sizes its chart from a box's clientWidth, so the island's
+        // page keeps its card 0.2 px narrower than its viewport, as HA's page has it (device parity run,
+        // w498/x-census-apexcharts-card-donut-title: HA's card 676.4 device px tall, the island's 678).
+        assertEquals(1.5f, activity.resources.displayMetrics.density, 0f)
+        assertEquals("the message gives the trim in CSS px, to a thousandth", 0.2, WebIslandCardView.trimMessage(0.2f).getDouble("trim"), 0.0)
+        val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12, 12, stretch = true)
+        val island = island()
+        grid.addView(island, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(36))
+        activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(747, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        idle()
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(747, island.width)
+        assertEquals(0.2f, island.trimCss, 1e-6f)
+        // A page that connects hears it before its card is made, in its seed.
+        val sent = connect()
+        assertEquals(listOf(0.2), trims(sent))
+        // The same layout again tells nothing new.
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(listOf(0.2), trims(sent))
+        // A 1-column section's card is 150 px exactly (225 device px): the connected page hears its trim go to none.
+        grid.measure(View.MeasureSpec.makeMeasureSpec(225, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 225, grid.measuredHeight)
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(225, island.width)
+        assertEquals(listOf(0.2, 0.0), trims(sent))
+        // And back to the 3-column section's cell.
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(listOf(0.2, 0.0, 0.2), trims(sent))
+        island.release()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1600dp-hdpi")
+    fun anIslandOutsideAGridCellIsItsOwnWidth() {
+        // A masonry column, a stack: no cell of whole app units to follow.
+        val island = island()
+        show(island)
+        val sent = connect()
+        relayout()
+        assertEquals(0f, island.exactTrimCss(), 0f)
+        assertTrue(trims(sent).isEmpty())
+        island.release()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1600dp-hdpi")
+    fun anIslandBesideAnotherCardInItsCellTakesNoTrim() {
+        // A horizontal stack in a full-width cell: the cell's fraction is the stack's, not one of its cards' to take.
+        val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12, 12, stretch = true)
+        val island = island()
+        val row = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            addView(island, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(View(activity), android.widget.LinearLayout.LayoutParams(0, 10, 1f))
+        }
+        grid.addView(row, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(36))
+        activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(747, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        assertTrue(island.width in 372..374)
+        assertEquals(0f, island.exactTrimCss(), 0f)
+        island.release()
+    }
+    @Test fun aCardThatRunsPastTheBottomOfItsFixedSlotDrawsOverTheNextRowWithoutPushingIt() {
+        val island = gridIsland()
+        showInSlot(island)
+        val sent = connect()
+        sent.clear()
+        assertTrue("the island clips its page until its card runs past", island.clipChildren)
+
+        resizeBelow(island, 73.6)
+        val v = pageView()
+        assertEquals("the page view reaches 74 px below the 504 px slot", 578, v.height)
+        assertEquals("from the island's top", 0, v.top)
+        assertEquals(150, v.width)
+        assertEquals(74, island.overflowBottomPx)
+        assertEquals("the island keeps its slot's height", 504, island.height)
+        assertEquals("the next row isn't pushed", 504, nextRow.top)
+        assertFalse("the island doesn't cut it", island.clipChildren)
+        assertTrue(island.contentSpills)
+        assertEquals(View.LAYER_TYPE_NONE, island.layerType)
+        assertTrue("the page isn't told: its card keeps the slot's height in px", overflows(sent).isEmpty())
+
+        // The same report again changes nothing; a new height of the slot keeps the reach.
+        resizeBelow(island, 73.6)
+        assertEquals(578, v.height)
+        island.handleIslandMessage(JSONObject().put("type", "resize").put("height", 400).put("overflowEnd", 0.0).put("overflowBottom", 73.6)) {}
+        idle()
+        relayoutScroll()
+        assertEquals(474, v.height)
+        resizeBelow(island, 73.6)
+        assertEquals(578, v.height)
+
+        // It fits again: the view is the island's height, and the island clips as before.
+        resizeBelow(island, 0.0)
+        assertEquals(504, v.height)
+        assertEquals(0, island.overflowBottomPx)
+        assertTrue(island.clipChildren)
+        assertFalse(island.contentSpills)
+        assertTrue(overflows(sent).isEmpty())
+        island.release()
+    }
+
+    @Test fun theReachBelowEndsWithWhatTheViewScrolls() {
+        // The slot is the last row: 40 px of content under it, so the view reaches 40, never past the view's end.
+        val island = gridIsland()
+        showInSlot(island, nextHeight = 40)
+        connect()
+        resizeBelow(island, 120.0)
+        assertEquals(40, island.overflowBottomPx)
+        assertEquals(544, pageView().height)
+        // The content grows under it: the next layout lets it reach as far as its card runs.
+        nextRow.layoutParams.height = 300
+        nextRow.requestLayout()
+        relayoutScroll()
+        relayoutScroll()
+        assertEquals(120, island.overflowBottomPx)
+        assertEquals(624, pageView().height)
+        // Scrolled, the reach stays: it's the bottom of what scrolls, not of the screen.
+        scroll.scrollTo(0, 200)
+        relayoutScroll()
+        assertEquals(120, island.overflowBottomPx)
+        island.release()
+    }
+
+    @Test fun bothReachesAtOnceAndEachGoesOnItsOwn() {
+        val island = gridIsland()
+        showInSlot(island)
+        val sent = connect()
+        sent.clear()
+        resizeBelow(island, 30.0, end = 17.0, pinned = true)
+        val v = pageView()
+        assertEquals(167, v.width)
+        assertEquals(534, v.height)
+        assertEquals(17.0, overflows(sent).single().getDouble("end"), 0.0)
+        // The end fits again, the bottom doesn't: the island still spills.
+        resizeBelow(island, 30.0, end = 0.0, pinned = true)
+        assertEquals(150, v.width)
+        assertEquals(534, v.height)
+        assertFalse(island.clipChildren)
+        assertEquals(0.0, overflows(sent).last().getDouble("end"), 0.0)
+        resizeBelow(island, 0.0)
+        assertTrue(island.clipChildren)
+        island.release()
+    }
+
+    @Test fun theNextBuildOfTheCardKeepsTheReachBelowAndTheSlotsHeight() {
+        val old = gridIsland()
+        showInSlot(old)
+        connect()
+        resizeBelow(old, 73.6)
+        assertEquals(578, pageView().height)
+        val handed = old.handOff()!!
+        assertEquals("the island's height is handed on, not the view's", 504, handed.height)
+        val next = gridIsland(adopted = handed)
+        showInSlot(next)
+        assertEquals(74, next.overflowBottomPx)
+        assertEquals(578, pageView().height)
+        assertEquals(504, next.height)
+        assertFalse(next.clipChildren)
+        next.release()
+    }
+
+    @Test fun aPageOutsideAFixedSlotThatSaysNothingOfTheBottomKeepsTheIslandsHeight() {
+        // An older page's resize has no overflowBottom: none.
+        val island = gridIsland()
+        showInSlot(island)
+        connect()
+        island.handleIslandMessage(JSONObject().put("type", "resize").put("height", 504)) {}
+        idle()
+        relayoutScroll()
+        assertEquals(504, pageView().height)
+        assertEquals(0, island.overflowBottomPx)
+        assertTrue(island.clipChildren)
+        island.release()
+    }
+    @Test fun aFixedSlotsPageLetsItsBodyFillTheViewportSoNothingClipsTheCardAtTheSlot() {
+        // html and body are overflow: hidden, and body is #mount's height: in a 504 px slot it cut the card at 504 px
+        // however tall the view was (the device run's first try). In a fixed slot body fills the viewport instead.
+        val fixed = WebIslandCardView.buildIslandHtml(context(), LovelaceParser.parseCard(JSONObject(cardJson)), grid = slot)
+        assertTrue(fixed.contains("<html lang=") && fixed.contains("class=\"vitro-slot-fixed\">"))
+        assertTrue(fixed.contains("html.vitro-slot-fixed { height: 100%; }"))
+        assertTrue(fixed.contains("html.vitro-slot-fixed body { min-height: 100%; }"))
+        assertTrue(fixed.contains("let vitroSlotFixed = true;"))
+        // The grid message keeps the class with the slot: an `auto` slot is the card's height, and body is too.
+        assertTrue(fixed.contains("document.documentElement.classList.toggle('vitro-slot-fixed', vitroSlotFixed);"))
+        // A slot the card's height, a masonry card and a full-screen island don't get it.
+        val auto = WebIslandCardView.buildIslandHtml(context(), LovelaceParser.parseCard(JSONObject(cardJson)), grid = IslandGrid(null))
+        assertFalse(auto.contains("class=\"vitro-slot-fixed\""))
+        assertTrue(auto.contains("let vitroSlotFixed = false;"))
+        assertFalse(WebIslandCardView.buildIslandHtml(context(), LovelaceParser.parseCard(JSONObject(cardJson))).contains("class=\"vitro-slot-fixed\""))
+        assertFalse(WebIslandCardView.buildIslandHtml(context(), LovelaceParser.parseCard(JSONObject(cardJson)), fillViewport = true, grid = slot).contains("class=\"vitro-slot-fixed\""))
     }
 }

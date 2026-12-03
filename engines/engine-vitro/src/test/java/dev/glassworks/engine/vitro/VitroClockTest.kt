@@ -135,4 +135,18 @@ class VitroClockTest {
         assertTrue(card.texts().toString(), "39" in card.texts())
         assertFalse(card.texts().toString(), "37" in card.texts())
     }
+
+    @Test
+    fun aHeldClockStandsOnAWholeSecondOnly() {
+        // A page's clock starts at the held instant and its tick lands a whole second later: a part second would put
+        // the page's seconds and Vitro's out of step.
+        try {
+            VitroClock.hold(at + 250L)
+            org.junit.Assert.fail("a part second was held")
+        } catch (e: IllegalArgumentException) {
+            assertFalse("left as it was", VitroClock.isFrozen)
+        }
+        VitroClock.hold(at)
+        assertEquals(at, VitroClock.instant())
+    }
 }

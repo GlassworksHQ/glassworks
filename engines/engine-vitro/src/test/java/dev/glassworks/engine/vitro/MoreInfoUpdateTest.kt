@@ -8,7 +8,11 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.view.Gravity
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.DialogSurface
+import dev.glassworks.engine.vitro.cards.moreInfoBreadcrumbWeight
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MarkedLite
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -37,6 +41,7 @@ class MoreInfoUpdateTest {
     private val services = ArrayList<Pair<String, JSONObject?>>()
     private val ws = ArrayList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
     private val store = EntityStore()
+    private val watched = ArrayList<String>()
 
     private fun sheet(state: String, features: Int, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
         store.putLocal(EntityState(ID, state, mapOf(
@@ -49,6 +54,8 @@ class MoreInfoUpdateTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> services += "$d.$s" to data },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             callWs = { msg, done -> ws += msg to done },
+            watchEntity = { watched += it },
+            now = { NOW },
         )
         return MoreInfoSheet(ctx) {}.also { it.show(ID) }
     }
@@ -139,6 +146,107 @@ class MoreInfoUpdateTest {
     }
 
     @Test
+    fun theVersionRowsAreGeckosNormalLinesAndTheAgeIsCapitalized() {
+        val s = sheet("on", INSTALL)
+        // state-info's `ha-relative-time capitalize`: "Yesterday", as HA's dialog reads it. selectUnit counts days on the
+        // calendar, so 24 hours before the sheet's fixed clock: the day before in any zone. (30 hours before the wall
+        // clock was "2 days ago" whenever the test ran before 06:00 local, as CI did at 03:51 UTC.)
+        store.putLocal(store[ID]!!.copy(lastChanged = (NOW - 24 * 3_600_000L) / 1000.0))
+        idle()
+        assertTrue(s.shown("Yesterday"))
+        assertFalse(s.shown("yesterday"))
+        // The h3, the version rows and the link sit on `line-height: normal` lines, GeckoView's for the font: taller
+        // than the text's own line (Roboto 14 px at 1.5x: 28 px, not 24), the text centered in each.
+        val rows = all(s).filterIsInstance<TextView>().filter { it.text.toString() in setOf("Installed version", "1.0", "Latest version", "1.1", "Hallway Display") && it.visible() }
+        assertEquals(5, rows.size)
+        for (tv in rows) {
+            val fm = tv.paint.fontMetrics
+            val normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0].toInt()
+            assertEquals(tv.text.toString(), normal, tv.minHeight)
+            assertEquals(tv.text.toString(), Gravity.CENTER_VERTICAL, tv.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+        }
+    }
+
+    @Test
+    fun theSheetFollowsItsEntityForItsStateAndItsDomainsWords() {
+        // HA's frontend holds every state and every domain's state words; Vitro follows the dashboard's entities, so
+        // the sheet follows the one it shows (an update only a markdown card names: "Update available", not "On").
+        sheet("on", INSTALL)
+        assertEquals(listOf(ID), watched)
+    }
+
+    @Test
+    fun aDisabledButtonIsHalfOpaqueAsWebawesomesHost() {
+        // Installing: Skip is disabled, Update shows its spinner (not disabled). webawesome's `:host([disabled])`
+        // draws a disabled ha-button at half opacity, over its disabled colors.
+        val s = sheet("on", INSTALL, "in_progress" to true)
+        assertEquals(0.5f, s.button("Skip").alpha)
+        assertEquals(1f, s.button("Update").alpha)
+    }
+
+    @Test
+    fun theSpinnerAndTheLoadingHighlightAreHasAtRest() {
+        // webawesome's spinner at rest: the dash 0.597 of the circle from 0.04 past 3 o'clock.
+        assertEquals(14.4f, dev.glassworks.engine.vitro.cards.HaSpinner.REST_START_DEG, 0.01f)
+        assertEquals(214.92f, dev.glassworks.engine.vitro.cards.HaSpinner.REST_SWEEP_DEG, 0.01f)
+        // The progress bar's highlight, `oklch(from #37c8fd 85% c h)`: a lighter cyan of the same hue.
+        val hl = dev.glassworks.engine.vitro.theme.HaPalette.withOklchLightness(0x37C8FD, 0.85)
+        assertEquals(0xFF, hl ushr 24)
+        assertTrue("lighter than the indicator", android.graphics.Color.blue(hl) >= 0xFD && android.graphics.Color.green(hl) > 0xC8)
+    }
+
+    @Test
+    fun theBreadcrumbIsAnAdminsButtonAtFourHundredAndAnyoneElsesParagraphAtFiveHundred() {
+        assertEquals(400, moreInfoBreadcrumbWeight(JSONObject().put("is_admin", true)))
+        assertEquals(500, moreInfoBreadcrumbWeight(JSONObject().put("is_admin", false)))
+        assertEquals(500, moreInfoBreadcrumbWeight(JSONObject()))
+        assertEquals(500, moreInfoBreadcrumbWeight(null))
+    }
+
+    @Test
+    fun theBreadcrumbsWeightFollowsTheUserWhoseRecordArrivesAfterTheSheetOpens() {
+        // The engine's haUser is an empty record until `auth/current_user` answers, then an admin's: the sheet opened
+        // before that set 500, and the entity's state doesn't change, so only the user's arrival can set 400.
+        var user = JSONObject()
+        val watchers = ArrayList<() -> Unit>()
+        store.putLocal(EntityState(ID, "on", mapOf("friendly_name" to "Firmware", "installed_version" to "1.0", "latest_version" to "1.1")))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { user },
+            watchToken = { onChange -> watchers += onChange; ({ watchers -= onChange }) },
+            now = { NOW },
+        )
+        val sheet = MoreInfoSheet(ctx) {}.also { it.show(ID) }
+        val weight = MoreInfoSheet::class.java.getDeclaredField("breadcrumbWeight").apply { isAccessible = true }
+        idle()
+        assertEquals(500, weight.getInt(sheet))
+        assertEquals("the sheet follows the user", 1, watchers.size)
+        user = JSONObject().put("is_admin", true)
+        watchers.toList().forEach { it() }
+        idle()
+        assertEquals(400, weight.getInt(sheet))
+        sheet.dismiss()
+        assertTrue("a closed sheet stops following it", watchers.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h720dp")
+    fun aDialogClipsItsStickyFooterToItsRoundCorners() {
+        val s = sheet("on", INSTALL)
+        // The dialog (a wide window): its outline is a round rect, which Android clips children to, so the footer's
+        // square fill doesn't cover the bottom corners. A path outline (corner radii as an array) clips nothing.
+        val panel = all(s).filterIsInstance<DialogSurface>().single()
+        assertTrue(panel.clipToOutline)
+        val outline = android.graphics.Outline()
+        panel.background.setBounds(0, 0, 600, 400)
+        panel.background.getOutline(outline)
+        assertTrue(outline.canClip())
+    }
+
+    @Test
     fun markdownWithoutBreaksJoinsLinesAndKeepsHardBreaks() {
         assertEquals("<p>one\ntwo</p>\n", MarkedLite.toHtml("one\ntwo", breaks = false))
         assertEquals("<p>one<br>two</p>\n", MarkedLite.toHtml("one  \ntwo", breaks = false))
@@ -147,6 +255,8 @@ class MoreInfoUpdateTest {
 
     private companion object {
         const val ID = "update.hallway_display_firmware"
+        /** The sheet's clock: 2026-11-12 12:00 UTC, away from any daylight saving change. */
+        const val NOW = 1_794_484_800_000L
         const val INSTALL = 1
         const val SPECIFIC_VERSION = 2
         const val PROGRESS = 4

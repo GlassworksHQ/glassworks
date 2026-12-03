@@ -1,0 +1,61 @@
+{
+ "title": "card:area: sensor_classes = [\"temperature\"] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "sensor_classes",
+   "arm": "temperature"
+  }
+ ],
+ "expect": {
+  "sensor.sensor_temperature": "21.42"
+ },
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "sensor_classes": [
+   "temperature"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1,
+    "ai": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

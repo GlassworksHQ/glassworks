@@ -758,8 +758,8 @@ class CloseTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def fixture(self, issues, open_json=None):
-        self.fx = Fixture(self.tmp.name, open_json, issues)
+    def fixture(self, issues, open_json=None, device_known=None):
+        self.fx = Fixture(self.tmp.name, open_json, issues, device_known)
         return self.fx
 
     def shards(self, by_shard, n=None, failures=None, name="run", errors=(), partial=None):
@@ -1113,6 +1113,44 @@ class CloseTest(unittest.TestCase):
         write(self.fx.open_json, "{ broken")
         _, md = self.run_(rd, "--apply")
         self.assertIn("open.json can't be read, so no host issue closes.", md)
+
+
+    def held(self, state="OPEN", reason=""):
+        """#1300, the reporter's issue for a transition family with two cases, and #1500, the hand-filed keep-open
+        issue device-known.json moved one of them to (the reference draws it wrong); that one still fails."""
+        key = "device · native · transition:added-to-removed"
+        hand = {"number": 1500, "title": "Vitro parity: cases where the reference draws wrong",
+                "body": "Found by the device parity run: `t-tile-added-to-removed`.", "comments": [],
+                "author": {"login": "someone", "is_bot": False}, "labels": ["area: vitro", "parity-keep-open"]}
+        self.fixture([reporter_issue(1300, key, ["w320/t-tile-added-to-removed", "w320/t-glance-added-to-removed"],
+                                     state=state, reason=reason), hand],
+                     device_known={"w320/t-tile-added-to-removed": {"shape": "#1500"}})
+        return self.shards({0: {"t-tile-added-to-removed": device_card("t-tile-added-to-removed", ssim=-0.1)},
+                            1: {"t-glance-added-to-removed": "match"}})
+
+    def test_a_case_moved_to_a_holding_issue_goes_there_and_lets_its_old_issue_close(self):
+        rd = self.held()
+        _, md = self.run_(rd, "--apply")
+        self.assertIn("#1500 (open.json)", md)  # ahead of #1300's marker for the transition
+        self.assertEqual(self.fx.calls("create"), [])
+        self.assertEqual([c["args"][2] for c in self.fx.calls("comment")], ["1300"])  # only the closing comment
+        self.assertEqual(self.closed(), ["1300"])  # its other case matches; the moved one is #1500's
+
+    def test_a_case_moved_to_a_holding_issue_does_not_reopen_its_old_issue(self):
+        rd = self.held(state="CLOSED", reason="COMPLETED")
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.fx.calls("reopen") + self.fx.calls("create") + self.fx.calls("close"), [])
+        self.assertIn("#1500 (open.json)", md)
+
+    def test_a_link_to_an_issue_without_keep_open_stays_in_its_family(self):
+        # Only a keep-open, hand-filed issue holds a case apart: a plain one doesn't take it from the family's marker.
+        rd = self.held()
+        issues = json.loads(read(os.path.join(self.fx.gh, "issues.json")))
+        issues[1]["labels"] = ["area: vitro"]
+        write(os.path.join(self.fx.gh, "issues.json"), json.dumps(issues))
+        _, md = self.run_(rd, "--apply")
+        self.assertIn("#1300 (marker)", md)
+        self.assertEqual(self.closed(), [])
 
 
 class SplitTest(unittest.TestCase):

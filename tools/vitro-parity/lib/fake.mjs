@@ -35,10 +35,18 @@ srv.serve_forever()`;
   return { origin, post, child };
 }
 
-export async function startFake(root, corpus, { cards, views, fixture, id = 'probe' }) {
+// `templates`: custom:button-card's `button_card_templates`, at the top of the dashboard where button-card reads them
+// (a case's own, or every case's for a page that draws them all). Without them, a button-card that names a template
+// is an error card on HA's page.
+export async function startFake(root, corpus, { cards, views, fixture, id = 'probe', templates }) {
   const { origin, post, child } = await startFakeServer(root);
   const home = JSON.parse(readFileSync(join(corpus, 'home.json'), 'utf8'));
-  const res = await post('/vitro-parity/home', { ...home, fixtures_dir: join(corpus, 'fixtures'), dashboard: { title: id, views: views || [{ title: id, path: id, type: 'masonry', cards }] } });
+  const dashboard = {
+    title: id,
+    ...(templates && Object.keys(templates).length ? { button_card_templates: templates } : {}),
+    views: views || [{ title: id, path: id, type: 'masonry', cards }],
+  };
+  const res = await post('/vitro-parity/home', { ...home, fixtures_dir: join(corpus, 'fixtures'), dashboard });
   await post('/vitro-parity/case', { id, fixture: fixture || {} });
   // stop(): the fake ends now (otherwise it ends with this process), so a caller that goes on, a test, isn't kept alive.
   return { origin, home, now: Math.round(res.now * 1000), path: `/vitro-harness/${id}`, post, stop: () => { try { child.kill(); } catch {} } };

@@ -225,6 +225,7 @@ internal object ButtonCardCompat {
             reasons += "button-card `$where` isn't a list of styles"
             return
         }
+        if (ButtonCardCss.spills(list)) reasons += "button-card `$where` has a value that sets more after its `;`"
         for (d in decls) {
             if (ButtonCardJs.isJs(d.value)) continue
             val problem = ButtonCardCss.problem(part, d) ?: run {

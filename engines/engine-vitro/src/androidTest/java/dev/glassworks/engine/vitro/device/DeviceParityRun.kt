@@ -40,7 +40,9 @@ import java.util.concurrent.atomic.AtomicReference
  * The driver serves the plan on `control` (an instrumentation argument, reached through `adb reverse`): `GET /next`
  * hands out the next batch until `{done: true}`, `POST /begin` asks it to point the fake Home Assistant at the batch's
  * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, `POST /transition`
- * has the fake push a transition screen's change once its cards drew their states before, `POST /png` takes each
+ * has the fake push a transition screen's change once its cards drew their states before, a More Info screen
+ * (`moreInfo`: an entity id) opens that entity's More Info on each side once its cards drew (HA's dialog through the
+ * web probe, Vitro's sheet) and captures the dialog as its one slot, `POST /png` takes each
  * engine's screenshot (raw bytes) and `POST /result` its dump. A batch that crashes this process or times out is
  * the driver's to split and retry, so one card's crash fails that card alone.
  *
@@ -72,8 +74,12 @@ class DeviceParityRun {
         return text
     }
 
-    /** A page host that grants nothing: the run reads the pages through the control server, not their ports. */
-    private class Host : PageHost {
+    /**
+     * The run's page host. It trusts the run's Home Assistant ([haOrigin]) as a panel's host trusts its own, so HA's page
+     * gets the permissions it gets there, autoplay of a muted live camera among them ([RunTrust]); it grants no Android
+     * permission. The run reads the pages through the control server, not their ports.
+     */
+    private class Host(private val haOrigin: String) : PageHost {
         @Volatile var painted = false
         /** The page says it has loaded: Vitro's once its view is built (GeckoView's says only the document has). */
         @Volatile var loaded = false
@@ -84,10 +90,13 @@ class DeviceParityRun {
         override fun redirect(url: String): String? = null
         override fun onContentGone(killed: Boolean) { Log.w(TAG, "content process gone (killed=$killed)") }
         override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
-        override fun trusts(url: String): Boolean = false
+        override fun trusts(url: String): Boolean = RunTrust.trusts(url, haOrigin)
         override fun onConnect(port: PagePort) {}
         override fun onPortMessage(port: PagePort, message: JSONObject) {}
     }
+
+    /** The run's Home Assistant, the fake's origin (the plan's), which every screen's [Host] trusts. */
+    private var haOrigin = ""
 
     @Test
     fun drawBatches() {
@@ -101,6 +110,7 @@ class DeviceParityRun {
         Log.i(TAG, "heap: max ${rt.maxMemory() / 1048576} MB, memoryClass ${am?.memoryClass} MB, largeMemoryClass ${am?.largeMemoryClass} MB")
         val plan = JSONObject(http("GET", "$control/plan"))
         val origin = plan.getString("origin")
+        haOrigin = origin
 
         val settings = EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 0f, remoteDebugging = false, dashboard = "$origin/${plan.getString("dashboard")}")
         val gecko = GeckoEngine(
@@ -108,6 +118,12 @@ class DeviceParityRun {
             extension = GeckoEngine.Extension("resource://android/assets/parity-extension/", "device-parity@glassworks.dev", nativeApp = "glassworks-parity"),
             logTag = TAG,
             generatedBy = "Vitro's device parity run",
+            // HA's charts drawn by GeckoView's software canvas. Its accelerated canvas, which GeckoView grants a canvas
+            // at a time, put a chart's label a device row off where the software one doesn't, on some screens and not
+            // others, and even one chart and not the next on a screen (the statistics graph's "20" at 150 and 324 px,
+            // which Vitro and the software canvas put on one row): HA's side of a card stopped being one picture.
+            // docs/research/vitro-device-parity.md, "Chart labels on GeckoView's accelerated canvas".
+            extraPrefs = GECKO_PREFS,
         )
         val vitro = VitroEngine(
             fallback = gecko,
@@ -161,7 +177,13 @@ class DeviceParityRun {
         // 6335496c3).
         val frozenAt = batch.optLong("now", 0L)
         if (engine == "vitro") if (frozenAt > 0) VitroClock.hold(frozenAt) else VitroClock.reset()
-        val host = Host()
+        // HA's page is a fresh one for each screen, and so is its timeline's map of generic state colors (one graph color
+        // per state value, in the order the page first meets them: timeline-color.ts's module-level stateColorMap). Vitro's
+        // lives as long as this process, across every screen: a button's timestamps took the colors after the ones an
+        // earlier screen's timeline had used (more-info-button, more-info-event). Forgotten per screen, as the host
+        // harness does per case (ParityRender).
+        if (engine == "vitro") dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
+        val host = Host(haOrigin)
         val page: Page = onMain {
             activity.root.removeAllViews()
             activity.nightMode(dark)
@@ -184,16 +206,21 @@ class DeviceParityRun {
             fun pinClock() {
                 runCatching { http("POST", "$control/clock", ByteArray(0)) }
             }
+            // A More Info screen (lib/batches.mjs): the entity whose More Info opens once the cards have drawn. From then
+            // on ([dialogOpen]) each side's dump reads the dialog as the one slot: HA's `ha-more-info-dialog` (the web
+            // probe opens it as a card's tap does) and Vitro's sheet.
+            val moreInfo = batch.optString("moreInfo").takeIf { batch.has("moreInfo") && !batch.isNull("moreInfo") && it.isNotEmpty() }
+            var dialogOpen = false
 
             fun dump(freeze: Boolean): JSONObject? = when (engine) {
-                "web" -> webProbe(control, freeze)?.also { d ->
+                "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null)?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
                 }
                 // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
-                else -> onMain { if (freeze) holdStill(page.view); VitroDump.dump(page.view, density) }
+                else -> onMain { if (freeze) holdStill(page.view); VitroDump.dump(page.view, density, dialog = dialogOpen) }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
             // When the render thread lags (CI's emulator, islands loading), a layout can change and the screen keep
@@ -274,6 +301,21 @@ class DeviceParityRun {
                 val now = SystemClock.elapsedRealtime()
                 val deadline = maxOf(now + ISLAND_MIN_WAIT_MS, minOf(now + ISLAND_WAIT_MS, t0 + timeoutMs - ISLAND_CAPTURE_RESERVE_MS))
                 waitForIslands(control, page, density, deadline)
+            }
+            // A More Info screen, once its cards are in: the entity's More Info opens over them, as a tap on its card opens
+            // it (Vitro's through VitroView, HA's through the web probe's next request), and the screen waits again, now
+            // for the dialog, its one slot, within a budget of its own. Emulator animations are off (lib/emulator.mjs), as
+            // the host harness turns them off while its sheet draws, so the sheet stands where it ends.
+            if (ready && moreInfo != null) {
+                dialogOpen = true
+                if (engine == "vitro") onMain {
+                    val vv = VitroDump.vitroView(page.view)
+                    if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
+                }
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(1, otherSlots = null)
+                // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
+                if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
             // Then until the screen holds still: two screenshots in a row the same (three, a second apart, on the web),
             // and the cards where they were. Each screenshot is taken between two dumps of where the cards are, and counts
@@ -391,7 +433,9 @@ class DeviceParityRun {
             val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
                 val r = slotRects[k]; val inset = (8 * density).toInt()
                 finalDump.optJSONArray("slots")?.optJSONObject(k)?.optBoolean("island") == true &&
-                    flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
+                    (flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset) ||
+                        // Or composited only down to a line, black below it (#1442): the report checks HA's card isn't the same.
+                        partlyComposited(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset))
             }
             older?.recycle()
             if (prev != null && prev !== cap) prev.recycle()
@@ -519,7 +563,10 @@ class DeviceParityRun {
             total = islands.size
             val shot = screenshot()
             fun rect(s: JSONObject) = intArrayOf(s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset)
-            val flats = islands.map { s -> val r = rect(s); flat(shot, r[0], r[1], r[2], r[3]) }
+            // Only partly composited: drawn down to a line, pure black below it to the island's bottom
+            // ([IslandComposite], #1442). Not drawn yet, and never an island that draws nothing: waited for.
+            val partial = islands.map { s -> val r = rect(s); partlyComposited(shot, r[0], r[1], r[2], r[3], inset) }
+            val flats = islands.mapIndexed { k, s -> val r = rect(s); partial[k] || flat(shot, r[0], r[1], r[2], r[3]) }
             drawn = flats.count { !it }
             val crops = islands.map { s -> val r = rect(s); cropHash(shot, r[0], r[1], r[2], r[3]) }
             shot.recycle()
@@ -551,7 +598,7 @@ class DeviceParityRun {
             val pagesIn = done == total || (!reported && now - t0 > ISLAND_UNREPORTED_MS)
             // Drawn, or a page that has been done a while and draws nothing.
             val shown = islands.indices.count { k ->
-                !flats[k] || islands[k].optJSONArray("islandIds")?.optString(0)?.let { id -> doneSince[id]?.let { now - it >= ISLAND_EMPTY_MS } } == true
+                !flats[k] || !partial[k] && islands[k].optJSONArray("islandIds")?.optString(0)?.let { id -> doneSince[id]?.let { now - it >= ISLAND_EMPTY_MS } } == true
             }
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
@@ -614,14 +661,32 @@ class DeviceParityRun {
         return true
     }
 
+    /**
+     * Whether a rect of [b] is only partly composited: its bottom [minRows] rows or more pure black all across
+     * ([IslandComposite]). [minRows] is the island inset, 8 dp.
+     */
+    private fun partlyComposited(b: Bitmap, x: Int, y: Int, w: Int, h: Int, minRows: Int): Boolean {
+        if (w <= 0 || h <= 0) return false
+        val x0 = x.coerceIn(0, b.width - 1); val y0 = y.coerceIn(0, b.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, b.width); val y1 = (y + h).coerceIn(y0 + 1, b.height)
+        val rw = x1 - x0; val rh = y1 - y0
+        val px = IntArray(rw * rh)
+        b.getPixels(px, 0, rw, x0, y0, rw, rh)
+        return IslandComposite.partlyComposited(px, rw, rh, 0, 0, rw, rh, minRows)
+    }
+
     private fun screenshot(): Bitmap {
         val b = instrumentation.uiAutomation.takeScreenshot() ?: throw IllegalStateException("no screenshot")
         return if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false).also { b.recycle() } else b
     }
 
-    /** Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. */
-    private fun webProbe(control: String, freeze: Boolean): JSONObject? {
-        val id = JSONObject(http("POST", "$control/probe/request", JSONObject().put("freeze", freeze).toString().toByteArray())).getString("id")
+    /**
+     * Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. With
+     * [moreInfo], the probe opens that entity's More Info if it isn't open yet and reads its dialog (lib/devicepage.mjs).
+     */
+    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null): JSONObject? {
+        val ask = JSONObject().put("freeze", freeze).apply { if (moreInfo != null) put("moreInfo", moreInfo) }
+        val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val t0 = SystemClock.elapsedRealtime()
         while (SystemClock.elapsedRealtime() - t0 < 10_000) {
             val m = JSONObject(http("GET", "$control/probe/result?id=$id").ifBlank { "{}" })
@@ -636,6 +701,9 @@ class DeviceParityRun {
 
     private companion object {
         const val TAG = "VitroDeviceParity"
+
+        /** HA's page on GeckoView's software 2D canvas (see where the engine is made). */
+        val GECKO_PREFS: Map<String, Any> = mapOf("gfx.canvas.accelerated" to false)
 
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L

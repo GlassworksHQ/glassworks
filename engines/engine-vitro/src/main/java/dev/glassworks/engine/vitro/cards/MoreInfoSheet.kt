@@ -91,6 +91,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
+    /** The breadcrumb's weight now ([setTitle]): 400 as [cssText] makes it. */
+    private var breadcrumbWeight = Inter.REGULAR
+
     private val titleView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -135,6 +138,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
+    private var unwatchUser: (() -> Unit)? = null
     private var updater: ((EntityState?) -> Unit)? = null
     private val releasers = ArrayList<() -> Unit>()
     private var showingHistory = false
@@ -174,8 +179,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
                 setColor(dialogSurface(theme))
-                cornerRadii = if (wide) FloatArray(8) { radius }
-                else floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+                // The dialog's four corners as one radius, not an array: GradientDrawable's outline is then a round rect,
+                // which the panel clips its children to (an array gives a path, which no Android before 13 clips to), so
+                // a sticky footer's square fill doesn't cover the bottom corners (device parity run `more-info-update-*`).
+                if (wide) cornerRadius = radius
+                else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }
             clipToOutline = true
             // ha-bottom-sheet's handle: 40 × 4 px in the divider color, centred on the sheet's top 16 px, over the header.
@@ -245,6 +253,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         historyButton.visibility = if (domain in HISTORY_TOGGLE_DOMAINS && tab) VISIBLE else GONE
         buildBody()
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) updater?.invoke(s) } }
+        // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
+        // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
+        unwatchUser?.invoke()
+        unwatchUser = ctx.watchToken { ctx.main.post { if (!dismissed) applyBreadcrumbWeight() } }
+        // HA's frontend holds every state and every domain's state words; Vitro follows the dashboard's entities. One
+        // outside them (a markdown's tap, a logbook entry, a view of a big dashboard) is followed from now on, which
+        // also loads its domain's words and icons: an update's "Update available", not "On"; a tracker's "Away", not
+        // "Not home" (device parity run, `more-info-update-*`, `more-info-activity-device-tracker`).
+        ctx.watchEntity(entityId)
         ctx.main.removeCallbacks(clockTick)
         ctx.main.postDelayed(clockTick, TIME_REFRESH_MS)
 
@@ -391,6 +408,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         ctx.main.removeCallbacks(clockTick)
         unsub?.invoke()
         unsub = null
+        unwatchUser?.invoke()
+        unwatchUser = null
         releaseBody()
     }
 
@@ -463,6 +482,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (titleView.text?.toString() != main) titleView.text = main
         if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
         breadcrumbView.visibility = if (crumb.isEmpty()) GONE else VISIBLE
+        applyBreadcrumbWeight()
         (titleView.layoutParams as? LayoutParams)?.let { lp ->
             val top = ctx.px(if (crumb.isEmpty()) 22f else 34f)
             if (lp.topMargin != top) {
@@ -476,6 +496,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (full != paneTitle) {
             paneTitle = full
             if (dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) panel.accessibilityPaneTitle = full
+        }
+    }
+
+    /** The breadcrumb's weight for the signed-in user as known now ([moreInfoBreadcrumbWeight]). */
+    private fun applyBreadcrumbWeight() {
+        val crumbWeight = moreInfoBreadcrumbWeight(runCatching { ctx.haUser() }.getOrNull())
+        if (crumbWeight != breadcrumbWeight) {
+            breadcrumbWeight = crumbWeight
+            breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, crumbWeight, 14f)
         }
     }
 
@@ -1582,8 +1611,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // formatEntityName(stateObj, { type: "entity" }): the entity's own name, else its device's.
                 val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
                 name.text = parts.entity ?: parts.device ?: s?.friendlyName ?: id
-                // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then.
-                time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now()) }.orEmpty()
+                // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
+                // is `capitalize`d (state-info.ts): "Yesterday", where a tile's reads "yesterday".
+                time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
                 value.text = s?.let { MoreInfoStateHeader.stateCardDisplay(it, ctx.now()) } ?: HaText.ui("state.default.unknown")
             }
         }
@@ -2069,6 +2099,15 @@ internal class DialogSurface(context: Context, private val wide: Boolean, privat
         }
     }
 }
+
+/**
+ * The weight of More Info's breadcrumb (the area and device over the entity's name) for [user] (`auth/current_user`):
+ * HA's dialog makes an admin's a `<button>` that opens the device, whose UA font resets the weight to 400, and anyone
+ * else's a `<p>`, which inherits the header title's 500 (`.header-title`, ha-dialog-header.ts; ha-more-info-dialog.ts).
+ * Device parity run: the update cases' user isn't an admin, and HA's "Hallway Display" read 19.7 % heavier.
+ */
+internal fun moreInfoBreadcrumbWeight(user: JSONObject?): Int =
+    if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else Inter.MEDIUM
 
 /** An ImageView that keeps a 16:9 frame at whatever width it gets. */
 private class AspectImageView(context: Context) : ImageView(context) {

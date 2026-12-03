@@ -53,8 +53,8 @@ ISLAND_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitr
 NATIVE_OPTIONS = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
 ISLAND = "(island)"  # the card type WebIslandCardView stands for: every case Vitro draws in islands
 # Code that runs only once a tap opens a sheet or a dialog (More Info, the alarm's code dialog, a toast), and Clarity's
-# hooks: the device run never taps, and its More Info cases aren't drawn (batches.mjs, skipReason). A change there
-# reaches the device run only through a card that uses it to draw.
+# hooks: the device run never taps. A change there reaches the device run only through a card that uses it to draw,
+# and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open it (batches.mjs).
 NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",
                VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
                VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt",
@@ -64,6 +64,16 @@ NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",
 
 def never_drawn(path):
     return matches(path, NEVER_DRAWN)
+
+
+# The More Info sheet's code: the device run opens it on a More Info case's screen (batches.mjs, `more_info`).
+MORE_INFO_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",)
+# The "card type" every More Info case draws (its sheet), as ISLAND stands for every island.
+MORE_INFO = "(more info)"
+
+
+def more_info_code(path):
+    return matches(path, MORE_INFO_FILES)
 
 # The full run's shard count, and how many cases one shard draws in a selection: the full run's share (1,405 cases the
 # device draws over 12 shards, about 117 each, 2026-12-01), so a selected shard takes about as long as a full one's.
@@ -457,12 +467,14 @@ def card_types(module_pairs, changed):
     It climbs from each changed declaration to the declarations that name it. A card view the switch builds adds its
     card types, and its use by the switch is how those cards reach it; the climb goes on through its other users (a card
     that builds a tile). A declaration VitroView uses outside the switch, or that nothing names, draws everything:
-    VitroView runs it for every card, or it's an entry point. A More Info declaration (NEVER_DRAWN) runs only once a tap
-    opens a sheet, which the device run never does: the climb stops there."""
+    VitroView runs it for every card, or it's an entry point. A declaration NEVER_DRAWN runs only once a tap opens a sheet
+    or a dialog, which the device run never does: the climb stops there. The More Info sheet's (MORE_INFO_FILES), and
+    what VitroView's sheet members name, reach the More Info cases (MORE_INFO), whose screens open the sheet."""
     view_path = VIEW_FILE
     roots, users, private, package, imports, texts = {}, {}, set(), {}, {}, {}
     code, kind = {}, {}
     outside = set()  # names VitroView's own code uses outside the switch
+    sheet_names = set()  # names VitroView's More Info and sheet members use (the More Info cases open them)
     built_outside = set()  # classes VitroView's own code builds outside the switch
     card_views = set()  # the classes the switch builds
     view_decl = None
@@ -500,6 +512,9 @@ def card_types(module_pairs, changed):
             if x <= a <= y:
                 view_decl = name
                 rest = _code("\n".join(drawing_lines(lines, x, y, (a, b))))
+                kept = set(drawing_lines(lines, x, y, (a, b), index=True))
+                sheet_names |= set(IDENT_RE.findall(_code("\n".join(lines[i] for i in range(x - 1, y)
+                                                                     if i not in kept and not (a - 1 <= i <= b - 1)))))
                 outside |= set(IDENT_RE.findall(rest))
                 built_outside |= set(re.findall(r"\b([A-Z]\w*)\s*\(", rest))
                 vt = view_layout_types(m.files[view_path], drawing_lines(lines, x, y, (a, b), index=True),
@@ -566,18 +581,26 @@ def card_types(module_pairs, changed):
         for u in sorted(who):
             if u[0] == view_path and u[1] == view_decl:
                 if never_drawn(path):
-                    continue  # VitroView opens a sheet with it: never on a device screen
+                    if more_info_code(path):
+                        types.add(MORE_INFO)  # VitroView opens the More Info sheet with it: a More Info case's screen
+                    continue  # otherwise a sheet or dialog: never on a device screen
                 if name == "WebIslandCardView" or (name in card_views and name not in built_outside):
                     continue  # a card view the switch builds: its card types say who draws it
                 if name not in outside:
+                    if name in sheet_names:
+                        types.add(MORE_INFO)  # where the More Info sheet opens: a More Info case's screen
                     continue  # named only in the switch (its arms' types count) or where a sheet opens
                 if layout_views.get(name):
                     types |= layout_views[name]  # drawn as a whole view's layout too: those views' cases
                     continue
                 return None, f"{chain(key)}, which Vitro's view uses outside its card switch"
             if never_drawn(u[0]) and not never_drawn(path):
-                continue  # only a More Info sheet uses it from here
+                if more_info_code(u[0]):
+                    types.add(MORE_INFO)  # the More Info sheet draws it: the More Info cases' screens
+                continue  # only a sheet uses it from here
             if u[0] == ENGINE_FILE and never_drawn(path):
+                if more_info_code(path):
+                    types.add(MORE_INFO)
                 continue  # the engine hands a sheet or Clarity its hooks: nothing drawn
             if u not in parent:
                 parent[u] = key
@@ -669,8 +692,7 @@ def in_islands(case):
 
 def drawn(case):
     """Whether the device run draws [case]: batches.mjs's skipReason, mirrored (test_affected.py checks it)."""
-    return not (case.get("more_info") or case.get("resources") or case.get("route") == "frontend"
-                or case.get("compare") == "route")
+    return not (case.get("route") == "frontend" or case.get("compare") == "route")
 
 
 def cases_for_types(cases, types):
@@ -679,6 +701,8 @@ def cases_for_types(cases, types):
         hit = sorted(types & types_of(c))
         if ISLAND in types and in_islands(c):
             hit = hit + ["an island"]
+        if MORE_INFO in types and c.get("more_info"):
+            hit = hit + ["its More Info sheet"]
         if hit:
             out[cid] = hit
     return out
@@ -807,7 +831,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
             sel.everything(why)
         else:
             names = ", ".join(sorted(f"`{n}`" for _, n in changed)) or "nothing"
-            shown = ", ".join(sorted(t if t != ISLAND else "every island" for t in types)) or "no card type"
+            shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case"}.get(t, t) for t in types)) or "no card type"
             hit = cases_for_types(cases, types)
             sel.reasons.append(f"Vitro's code: {names} reach {shown}: {len(hit)} case(s)")
             for cid, ts in hit.items():
@@ -862,7 +886,7 @@ def plan(sel, cases):
     if not affected and not any(r for r in sel.reasons if "host-only" in r):
         lines += ["**Skipped:** nothing this pull request changes is drawn on the device.", ""]
         if not_drawn:
-            lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a More Info case, a case with its own stylesheets, …): "
+            lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (HA's frontend draws them, …): "
                   + ", ".join(not_drawn[:20]), ""]
         return {"mode": "skip", "cases": [], "shards": [], "count": 0, "affected": 0, "smoke": 0, "affected_cases": [],
                 "summary": lines + reason_lines(sel)}

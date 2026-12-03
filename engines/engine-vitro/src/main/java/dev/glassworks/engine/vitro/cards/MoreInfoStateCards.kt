@@ -101,8 +101,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
             if (!withLabels) return
             name.text = entityName(s)
-            // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then.
-            time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now()) }.orEmpty()
+            // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
+            // is `capitalize`d (state-info.ts): "Yesterday", where a tile's reads "yesterday".
+            time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
         }
     }
 

@@ -324,6 +324,33 @@ class ParityHarnessSelfTest {
         assertTrue(!ParityViews.elided(wide, 0, wide.text.length))
     }
 
+    /**
+     * A one-line TextView that scrolls horizontally (button-card's names, centered) lays its text out on a line a
+     * million px wide and scrolls itself to where its gravity puts it: the text is where the view draws it, its own
+     * scroll taken off, not half that line to the right of its slot (all ten census button-card names went missing so).
+     */
+    @Test
+    fun aCenteredScrollingTextIsWhereItsViewDrawsIt() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val root = android.widget.FrameLayout(activity)
+        val tv = android.widget.TextView(activity).apply {
+            text = "Washer: Washing"
+            textSize = 14f
+            maxLines = 1
+            setHorizontallyScrolling(true)
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }
+        root.addView(tv, android.widget.FrameLayout.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root, android.view.ViewGroup.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val left = tv.layout.getPrimaryHorizontal(0)
+        assertTrue("the view scrolls its wide line back (scrollX ${tv.scrollX})", tv.scrollX > 1000)
+        assertTrue("its own top-left alone puts the text past the slot", ParityViews.offsetIn(root, tv).first + left > 500)
+        val x = ParityViews.contentOrigin(root, tv).first + left
+        val w = tv.paint.measureText(tv.text.toString())
+        assertEquals("centered in its 500 px", (500 - w) / 2, x, 1.5f)
+    }
+
     @Test
     fun aTextDrawnOnACanvasCountsWhenItsViewDescribesIt() {
         // A dial's "Off" lives in its content description: present, with no size or position to compare.
@@ -405,6 +432,21 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun aCasesButtonCardTemplatesSitAtTheTopOfItsDashboard() {
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val card = JSONObject().put("type", "custom:button-card").put("template", "row").put("entity", "sensor.x")
+        val templates = JSONObject().put("row", JSONObject().put("show_icon", false).put("color_type", "card"))
+        val with = ParityCase.parse("t", JSONObject().put("card", card).put("button_card_templates", templates))
+        assertEquals(templates.toString(), with.dashboardJson(root).getJSONObject("button_card_templates").toString())
+        // Vitro merges them when it parses the dashboard: the card is drawn natively. Without them its template is
+        // missing, and it goes to an island, where button-card shows its error as in HA.
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(with, root)!!.first)
+        val without = ParityCase.parse("t", JSONObject().put("card", card))
+        assertFalse(without.dashboardJson(root).has("button_card_templates"))
+        assertEquals(ParityRoute.ISLAND, ParityRoute.of(without, root)!!.first)
+    }
+
+    @Test
     fun theReferencesDisplayDataReachesTheCardsAndIsDroppedAfter() {
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
@@ -482,6 +524,77 @@ class ParityHarnessSelfTest {
             assertEquals(200, get(http, "/static/ok.png"))
             assertEquals(listOf("/static/stale.png"), http.missing.toList())
         }
+    }
+
+    @Test
+    fun aRestHistoryUrlReadsAsTheCaptureReadsHas() {
+        // The same URLs lib.test.mjs holds the capture's restHistoryRequest to: an island's URL is read as HA's was.
+        val vectors = JSONObject(File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/test/rest-history-urls.json").readText()).getJSONArray("cases")
+        assertTrue(vectors.length() > 0)
+        for (i in 0 until vectors.length()) {
+            val v = vectors.getJSONObject(i)
+            val url = v.getString("url")
+            val q = url.indexOf('?')
+            val got = ParityWs.restHistoryRequest(if (q < 0) url else url.substring(0, q), if (q < 0) null else url.substring(q + 1))
+            val want = v.optJSONObject("request")
+            assertEquals(url, want?.let(ParityWs::canonical), got?.let(ParityWs::canonical))
+        }
+    }
+
+    @Test
+    fun anIslandsRestHistoryGetsHasAnswerForTheSameUrlOnly() {
+        fun request(start: String) = JSONObject().put("type", "rest/history/period").put("entity_ids", org.json.JSONArray().put("sensor.power"))
+            .put("start_time", start).put("end_time", "2026-11-12T16:08:00.000Z").put("minimal_response", false).put("no_attributes", false)
+            .put("significant_changes_only", false).put("skip_initial_state", false)
+        val rows = org.json.JSONArray().put(org.json.JSONArray().put(JSONObject().put("entity_id", "sensor.power").put("state", "1.5")
+            .put("last_changed", "2026-11-12T10:08:00.000Z")))
+        val ws = ParityWs(org.json.JSONArray()
+            .put(JSONObject().put("request", request("2026-11-12T10:08:00.000Z")).put("result", rows).put("events", org.json.JSONArray()))
+            .put(JSONObject().put("request", request("2026-11-11T16:08:00.000Z")).put("error", JSONObject().put("code", "http_500")).put("events", org.json.JSONArray())))
+        fun get(http: FixtureHttp, path: String) = (java.net.URL(http.base + path).openConnection() as java.net.HttpURLConnection).run {
+            try { responseCode to (if (responseCode == 200) inputStream.readBytes().toString(Charsets.UTF_8) else "") } finally { disconnect() }
+        }
+        val query = "?filter_entity_id=sensor.power&end_time=2026-11-12T16%3A08%3A00.000Z&significant_changes_only=0"
+        val dir = java.nio.file.Files.createTempDirectory("assets").toFile()
+        FixtureHttp(dir, restHistory = ws::restHistoryHttp).use { http ->
+            // HA's answer to the same URL, whichever way the page encoded its times.
+            val (code, body) = get(http, "/api/history/period/2026-11-12T10:08:00.000Z$query")
+            assertEquals(200, code)
+            assertEquals(ParityWs.canonical(JSONObject().put("r", rows)), ParityWs.canonical(JSONObject().put("r", org.json.JSONArray(body))))
+            assertEquals(200, get(http, "/api/history/period/2026-11-12T10%3A08%3A00.000Z$query").first)
+            // HA's page got an error for this one: so does the island.
+            assertEquals(500, get(http, "/api/history/period/2026-11-11T16:08:00.000Z$query").first)
+            assertEquals(emptyList<String>(), ws.unmatched.toList())
+            assertEquals(emptyList<String>(), http.missing.toList())
+            // Another window than HA's page read: a call HA never made, which fails the case.
+            assertEquals(404, get(http, "/api/history/period/2026-11-12T10:09:00.000Z$query").first)
+            assertEquals(1, ws.unmatched.size)
+            assertTrue(ws.unmatched[0], "10:09:00" in ws.unmatched[0])
+        }
+        // Without a history answer (no ParityWs), the same path is a missing file.
+        FixtureHttp(dir).use { http ->
+            assertEquals(404, get(http, "/api/history/period/2026-11-12T10:08:00.000Z$query").first)
+            assertEquals(listOf("/api/history/period/2026-11-12T10:08:00.000Z"), http.missing.toList())
+        }
+    }
+
+    @Test
+    fun onlyHasOwnPageSubscriptionsPassWithoutARecordedCall() {
+        val ws = ParityWs(null)
+        val events = mutableListOf<JSONObject>()
+        for (event in listOf("service_registered", "service_removed")) {
+            ws.subscribe(JSONObject().put("id", 7).put("type", "subscribe_events").put("event_type", event), { it.run() }, { events += it })
+        }
+        assertEquals(emptyList<String>(), ws.unmatched.toList())
+        assertEquals("accepted with no events", emptyList<JSONObject>(), events)
+        // Any other subscription, and the same event type in another shape, still has to match the reference.
+        ws.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "state_changed"), { it.run() }, { events += it })
+        ws.subscribe(JSONObject().put("type", "subscribe_events"), { it.run() }, { events += it })
+        ws.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "service_registered").put("extra", 1), { it.run() }, { events += it })
+        assertEquals(3, ws.unmatched.size)
+        // A one-shot command never passes as one.
+        ws.call(JSONObject().put("type", "subscribe_events").put("event_type", "service_registered")) { _, _, _ -> }
+        assertEquals(4, ws.unmatched.size)
     }
 
     @Test

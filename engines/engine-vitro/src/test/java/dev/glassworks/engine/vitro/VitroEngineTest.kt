@@ -1198,6 +1198,8 @@ class VitroEngineTest {
         assertTrue(html.contains("const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };"))
         // And how far the card runs past its end (#1296), which the island's view reaches.
         assertTrue(html.contains("msg.overflowEnd = end;"))
+        // And past the bottom of a fixed grid slot, which the island's view reaches below it.
+        assertTrue(html.contains("msg.overflowBottom = bottom;"))
         // The card element, its config, hass.config and the token.
         assertTrue(html.contains("const tag = \"acme-floorplan-card\";"))
         assertTrue(html.contains("const cfg = {"))
@@ -1408,7 +1410,7 @@ class VitroEngineTest {
         // Resizes are debounced, and a 0 px measurement is sent only once the card rendered (island-hass.test.mjs).
         assertTrue(html.contains("timer = setTimeout(reportSize, 50);"))
         assertTrue(html.contains("if (h === 0 && !cardSettled) return;"))
-        assertTrue(html.contains("if (h === lastH && minW === lastMin && end === lastEnd) return;"))
+        assertTrue(html.contains("if (h === lastH && minW === lastMin && end === lastEnd && bottom === lastBottom) return;"))
     }
 
     @Test
@@ -1603,10 +1605,13 @@ class VitroEngineTest {
         for (name in listOf(
             "ha-state-icon", "iron-icon", "ha-icon-button", "paper-icon-button", "ha-slider", "paper-slider",
             "ha-switch", "ha-relative-time", "ha-ripple", "ha-spinner", "ha-formfield", "ha-input", "mwc-menu",
-            "mwc-list-item",
+            "mwc-list-item", "wa-tooltip",
         )) {
             assertTrue("defines $name", html.contains("vitroDefine('$name'"))
         }
+        // wa-tooltip's content stays out of the drawing at rest: a shadow root with no slot.
+        val tooltip = html.substring(html.indexOf("vitroDefine('wa-tooltip'")).substringBefore("\n});")
+        assertTrue(tooltip, tooltip.contains("attachShadow") && !tooltip.contains("<slot"))
         // Defined only when the card bundle didn't bring its own, and before any card bundle loads:
         // mini-media-player extends customElements.get('paper-slider') at import time.
         assertTrue(html.contains("if (!customElements.get(name)) customElements.define(name, cls);"))
@@ -1714,6 +1719,21 @@ class VitroEngineTest {
         val patch = island.patchFor(setOf("light.porch", "light.gone"))!!.getJSONObject("states")
         assertEquals("on", patch.getJSONObject("light.porch").getString("state"))
         assertTrue(patch.isNull("light.gone"))
+    }
+
+    @Test
+    fun anIslandIsSeededInHassStatesOrder() {
+        // auto-entities in an island lists its matches in `Object.keys(hass.states)` order: HA's, not the ids'.
+        val store = storeWith("sensor.studio_power", "light.porch", "light.kitchen")
+        val island = islandWith(store, """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""")
+        val sent = mutableListOf<JSONObject>()
+        island.seedInitialStates { sent += it }
+        val seed = sent.single().getJSONObject("states")
+        assertEquals(listOf("sensor.studio_power", "light.porch", "light.kitchen"), seed.keys().asSequence().toList())
+        assertEquals(
+            listOf("sensor.studio_power", "light.porch", "light.kitchen"),
+            JSONObject(sent.single().toString()).getJSONObject("states").keys().asSequence().toList(),
+        )
     }
 
     @Test

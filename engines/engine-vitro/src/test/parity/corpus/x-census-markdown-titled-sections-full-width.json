@@ -1,0 +1,46 @@
+{
+ "title": "Census shape: a titled markdown card with headings, a list and a table, a full-width row in a section (11 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "title": "House notes",
+  "grid_options": {
+   "columns": "full",
+   "rows": "auto"
+  },
+  "content": "## This week\n\n- Bins out on **Tuesday**\n- Window cleaner on Thursday morning\n- Filter change due\n\n### Heating\n\n| Room | Target |\n|---|---|\n| Lounge | 21 °C |\n| Bedroom | 18 °C |\n\nInside it's {{ states('sensor.sensor_temperature') }} °C."
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

@@ -12,6 +12,8 @@ import vm from 'node:vm';
 const SOURCE = readFileSync(process.env.ISLAND_MODULE, 'utf8');
 // The same page made before the panel had Home Assistant's config (`hass.config` empty).
 const SOURCE_NO_CONFIG = process.env.ISLAND_MODULE_NO_CONFIG ? readFileSync(process.env.ISLAND_MODULE_NO_CONFIG, 'utf8') : null;
+// The same page in a sections grid slot 504 CSS px tall (8 rows), which its card may run past.
+const SOURCE_GRID = process.env.ISLAND_MODULE_GRID ? readFileSync(process.env.ISLAND_MODULE_GRID, 'utf8') : null;
 // The states the panel's bridge sends when it opens (its snapshot), unless a test says otherwise.
 const LAMP = { 'light.lounge': { entity_id: 'light.lounge', state: 'on', attributes: { friendly_name: 'Lounge' } } };
 // The page's own plain script that the module reads durations with (inlined before it, as the page has it).
@@ -40,7 +42,7 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false } = {}) {
   const listeners = {};
   const sockets = [];
   let defined = !defineLater;
@@ -50,7 +52,11 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
   const mount = {
     children: [],
     appendChild(c) { this.children.push(c); c.isConnected = true; if (c.connectedCallback) c.connectedCallback(); },
-    style: {},
+    // The slot's custom properties (vitroSlotVar) as a CSSStyleDeclaration keeps them.
+    style: {
+      setProperty(k, v) { this[k] = String(v); },
+      removeProperty(k) { delete this[k]; },
+    },
     // A full-viewport island holds #mount at 100vh whether the card drew or not. 150 px wide, or [minContent] at
     // `width: min-content`.
     getBoundingClientRect() {
@@ -62,6 +68,9 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     // 150 px of box, its content reaching [overflow()] px past its end (a forecast column wider than the card).
     clientWidth: 150,
     get scrollWidth() { return 150 + overflow(); },
+    // [height] px of box, its content reaching [overflowBelow()] px past its bottom (a chart taller than its grid rows).
+    get clientHeight() { return height; },
+    get scrollHeight() { return height + overflowBelow(); },
   };
   class FakeSocket {
     static OPEN = 1;
@@ -898,6 +907,28 @@ test('a card that runs past its end says how far, and keeps its width until the 
   assert.equal(mount.style.width, '');
 });
 
+test('a card in a sections cell is the cell\'s exact width, less any overflow', async () => {
+  // A 497.8 px cell where the island is 498 (747 device px at 1.5): the panel says the card is 0.2 px narrower than
+  // the viewport, as HA's page lays the cell out; apexcharts-card reads its box's clientWidth.
+  let over = 0;
+  const page = await openPage({ card: plainCard, overflow: () => over });
+  await tick(100);
+  const mount = page.sandbox.document.getElementById('mount');
+  assert.equal(mount.style.width || '', '');
+  page.ws().push({ type: 'trim', trim: 0.2 });
+  assert.equal(mount.style.width, 'calc(100% - 0.2px)');
+  // An overflow adds to it: the card is the viewport less both.
+  page.ws().push({ type: 'overflow', end: 17 });
+  assert.equal(mount.style.width, 'calc(100% - 17.2px)');
+  page.ws().push({ type: 'overflow', end: 0 });
+  assert.equal(mount.style.width, 'calc(100% - 0.2px)');
+  // No trim, or a nonsense one (a device px or more is another layout, not the cell's rounding): the whole viewport.
+  page.ws().push({ type: 'trim', trim: 0 });
+  assert.equal(mount.style.width, '');
+  page.ws().push({ type: 'trim', trim: 3 });
+  assert.equal(mount.style.width, '');
+});
+
 test('a card that fits reports no overflow and never pins its width', async () => {
   const page = await openPage({ card: plainCard });
   await tick(100);
@@ -911,6 +942,67 @@ test('a right-to-left page reports no overflow: it would be on the left, before 
   await tick(100);
   assert.ok(page.sent('resize').length > 0);
   assert.ok(page.sent('resize').every((m) => m.overflowEnd === 0));
+});
+
+test('a card that runs past the bottom of its fixed grid slot says how far, and pins nothing', async () => {
+  // apexcharts-card with grid_options.rows 8: a 430 px chart, its header and its legend in a 504 px slot. HA's grid
+  // gives the card that height and doesn't clip it, so it draws over the next row.
+  assert.ok(SOURCE_GRID, 'IslandHassContractTest writes the grid page');
+  let below = 73.6;
+  const page = await openPage({ card: plainCard, source: SOURCE_GRID, height: 504, overflowBelow: () => below });
+  await tick(100);
+  const mount = page.sandbox.document.getElementById('mount');
+  const first = page.sent('resize').at(-1);
+  assert.equal(first.height, 504, 'the island is the slot\'s height');
+  assert.equal(first.overflowBottom, 74, 'rounded up to a whole CSS px');
+  assert.equal(first.overflowEnd, 0);
+  assert.ok(!first.overflowPinned, 'its height is the slot\'s px: nothing to hold while the view grows');
+  assert.equal(mount.style.width, undefined);
+  // A new state with the same overflow reports nothing new.
+  const update = (state) => page.ws().push({ type: 'patch', states: { 'light.lounge': { entity_id: 'light.lounge', state, attributes: {} } } });
+  const before = page.sent('resize').length;
+  update('off');
+  await tick(100);
+  assert.equal(page.sent('resize').length, before);
+  // It fits again: reported, so the panel's view is the island's height again.
+  below = 0;
+  update('on');
+  await tick(100);
+  assert.equal(page.sent('resize').at(-1).overflowBottom, 0);
+  // A slot the card's height (`auto` rows) can't be run past: the card is its height.
+  below = 40;
+  page.ws().push({ type: 'grid', height: null, rowSize: null, columns: 12 });
+  update('off');
+  await tick(100);
+  assert.equal(mount.style.height, 'auto');
+  assert.ok(page.sent('resize').every((m) => m.overflowBottom !== 40));
+  // Fixed again: it reports.
+  page.ws().push({ type: 'grid', height: 504, rowSize: 8, columns: 12 });
+  update('on');
+  await tick(100);
+  assert.equal(page.sent('resize').at(-1).overflowBottom, 40);
+});
+
+test('a card outside a fixed grid slot never reports an overflow below', async () => {
+  // A masonry card's island is its card's height: whatever lies past its box (an absolutely placed popup) isn't drawn
+  // over the next card.
+  const page = await openPage({ card: plainCard, overflowBelow: () => 60 });
+  await tick(100);
+  assert.ok(page.sent('resize').length > 0);
+  assert.ok(page.sent('resize').every((m) => m.overflowBottom === 0));
+});
+
+test('a card that draws past its slot after it settled is measured again, with no update to say so', async () => {
+  // A chart's legend lands once the chart has rendered, inside #mount's fixed height: the resize observer sees no
+  // change, so the page measures again on the cover's rechecks.
+  assert.ok(SOURCE_GRID);
+  let below = 0;
+  const page = await openPage({ card: plainCard, source: SOURCE_GRID, height: 504, overflowBelow: () => below });
+  await tick(1100);
+  assert.ok(page.sent('resize').every((m) => m.overflowBottom === 0));
+  below = 50;
+  await tick(1000);
+  assert.equal(page.sent('resize').at(-1).overflowBottom, 50);
 });
 
 test('the card\'s min-content goes with its height once a container asks, and #mount keeps its width', async () => {

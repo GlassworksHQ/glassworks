@@ -1,0 +1,145 @@
+{
+ "title": "Census shape: a 12-hour stacked line chart of three power sensors averaged by 2 minutes, their states colored in the header (1 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "chart_type": "line",
+  "graph_span": "12h",
+  "header": {
+   "colorize_states": true,
+   "show": true,
+   "show_states": true,
+   "title": "Stacked"
+  },
+  "stacked": true,
+  "series": [
+   {
+    "entity": "sensor.house_solar_power",
+    "group_by": {
+     "duration": "2m",
+     "func": "avg"
+    },
+    "name": "Solar",
+    "stroke_width": 3
+   },
+   {
+    "entity": "sensor.house_grid_power",
+    "group_by": {
+     "duration": "2m",
+     "func": "avg"
+    },
+    "name": "Grid",
+    "stroke_width": 3
+   },
+   {
+    "entity": "sensor.house_heat_pump_power",
+    "group_by": {
+     "duration": "2m",
+     "func": "avg"
+    },
+    "name": "Heat pump",
+    "stroke_width": 3
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_solar_power": {
+    "state": "3001",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Solar Power"
+    }
+   },
+   "sensor.house_grid_power": {
+    "state": "-1043",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Grid Power"
+    }
+   },
+   "sensor.house_heat_pump_power": {
+    "state": "535",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Heat Pump Power"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_solar_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Solar Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_grid_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Grid Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_heat_pump_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Heat Pump Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_solar_power": {
+    "wave": {
+     "min": 0,
+     "max": 3400,
+     "period": "24h",
+     "step": "2m",
+     "decimals": 0,
+     "phase": 1.1
+    }
+   },
+   "sensor.house_grid_power": {
+    "wave": {
+     "min": -1800,
+     "max": 2600,
+     "period": "24h",
+     "step": "2m",
+     "decimals": 0,
+     "phase": 4.0
+    }
+   },
+   "sensor.house_heat_pump_power": {
+    "wave": {
+     "min": 300,
+     "max": 2100,
+     "period": "24h",
+     "step": "2m",
+     "decimals": 0,
+     "phase": 5.2
+    }
+   }
+  }
+ }
+}

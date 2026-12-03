@@ -1,0 +1,62 @@
+{
+ "_comment": "mini-graph-card with a legacy top-level `style` (card-mod 4.2.1 applies none of it, but still adds its <card-mod> element), alone in an island as a dashboard card, as the device parity run's x-census-mini-graph-card-thresholds-extrema-style draws it: card-mod has to put its element in the card's own shadow root, as its hui-card patch does on HA's page, and leave the card's ha-card children as the card made them (its last block has no bottom padding). A made-up room.",
+ "card": {
+  "type": "custom:mini-graph-card",
+  "style": "ha-card {\n  background-color: rgba(40, 40, 40, 0.5);\n  border-radius: 12px;\n}\n",
+  "hours_to_show": 24,
+  "points_per_hour": 0.5,
+  "animate": true,
+  "hour24": true,
+  "show": {
+   "extrema": true,
+   "name_adaptive_color": true
+  },
+  "color_thresholds": [
+   {
+    "value": 0,
+    "color": "#336699"
+   },
+   {
+    "value": 18,
+    "color": "#999900"
+   },
+   {
+    "value": 27,
+    "color": "#993333"
+   }
+  ],
+  "entities": [
+   "sensor.sensor_temperature"
+  ]
+ },
+ "resources": [
+  "/hacsfiles/lovelace-card-mod/card-mod.js?hacstag=v4.2.1",
+  "/hacsfiles/mini-graph-card/mini-graph-card-bundle.js?hacstag=v0.13.0"
+ ],
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "22.85",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 17.1,
+     "max": 24.8,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 0.7
+    }
+   }
+  }
+ }
+}

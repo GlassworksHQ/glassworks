@@ -1,0 +1,20 @@
+{
+ "title": "Census shape: a button with no entity, its own name and icon, state hidden, 6 by 2 in a section (12 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "button",
+  "name": "Energy",
+  "icon": "mdi:lightning-bolt",
+  "show_state": false,
+  "grid_options": {
+   "columns": 6,
+   "rows": 2
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

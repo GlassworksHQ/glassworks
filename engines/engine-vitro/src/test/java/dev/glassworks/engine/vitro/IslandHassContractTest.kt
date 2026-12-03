@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -39,6 +40,7 @@ class IslandHassContractTest {
     private fun page(
         config: JSONObject = JSONObject().put("version", "2026.11.0").put("components", org.json.JSONArray())
             .put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")),
+        grid: IslandGrid? = null,
     ): String {
         val ctx = VitroCardContext(
             context = RuntimeEnvironment.getApplication(),
@@ -55,7 +57,7 @@ class IslandHassContractTest {
             subscribeTemplate = { _, _ -> {} },
             pageUrl = { "http://homeassistant.local:8123/dashboard-wall/living" },
         )
-        return WebIslandCardView.buildIslandHtml(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-island-card"}""")))
+        return WebIslandCardView.buildIslandHtml(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-island-card"}""")), grid = grid)
     }
 
     /** The page's bridge module: the last module script, the one that makes `hass`. */
@@ -74,15 +76,21 @@ class IslandHassContractTest {
         module.parentFile.mkdirs()
         // The same page made before the panel had HA's config: it waits for the bridge's.
         val noConfig = File(module.parentFile, "island-module-no-config.js")
+        // The same page in a sections grid slot of a fixed height (8 rows: 504 CSS px).
+        val inGrid = File(module.parentFile, "island-module-grid.js")
         run {
             module.writeText(bridgeModule(page()))
             noConfig.writeText(bridgeModule(page(JSONObject())))
+            inGrid.writeText(bridgeModule(page(grid = IslandGrid(504f, rowSize = 8.0, columns = 12))))
             val harness = File(RepoFiles.root, "engines/engine-vitro/src/test/js/island-hass.test.mjs")
             val types = File(RepoFiles.root, "engines/engine-vitro/src/test/ha-frontend/hass-types.ts")
             val (code, out) = IslandNode.run(
                 node, listOf("--test", harness.path),
                 // TZ: the dates the page formats in its time zone are the same on every machine.
-                env = mapOf("ISLAND_MODULE" to module.path, "ISLAND_MODULE_NO_CONFIG" to noConfig.path, "HASS_TYPES" to types.path, "TZ" to "UTC"),
+                env = mapOf(
+                    "ISLAND_MODULE" to module.path, "ISLAND_MODULE_NO_CONFIG" to noConfig.path, "ISLAND_MODULE_GRID" to inGrid.path,
+                    "HASS_TYPES" to types.path, "TZ" to "UTC",
+                ),
                 timeoutSeconds = 120,
             )
             assertEquals(out, 0, code)

@@ -1,0 +1,122 @@
+{
+ "title": "Census shape: a vertical stack of a card_mod markdown header over Mushroom entity and template cards with card_mod stripes (8 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "expect": {
+  "input_boolean.house_guest_mode": "on",
+  "input_number.house_boost_minutes": "20.0"
+ },
+ "route": "island",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "markdown",
+    "content": "**Pond pump**",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\npadding: 4px 8px;\n}\n"
+    }
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "input_boolean.house_guest_mode",
+    "name": "Auto",
+    "icon": "mdi:autorenew",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Run now",
+    "secondary": "{{ states('input_number.house_boost_minutes') | int }} min",
+    "icon": "mdi:play-circle",
+    "icon_color": "yellow",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Water level",
+    "secondary": "{{ states('sensor.house_humidity') }} %",
+    "icon": "mdi:waves",
+    "icon_color": "grey",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.house_guest_mode": {
+    "state": "on",
+    "last_changed": "-2h",
+    "attributes": {
+     "icon": "mdi:account-multiple",
+     "friendly_name": "House Guest Mode"
+    }
+   },
+   "input_number.house_boost_minutes": {
+    "state": "20.0",
+    "last_changed": "-4h",
+    "attributes": {
+     "editable": true,
+     "min": 0.0,
+     "max": 120.0,
+     "step": 5.0,
+     "mode": "box",
+     "unit_of_measurement": "min",
+     "icon": "mdi:timer-outline",
+     "friendly_name": "House Boost Minutes"
+    }
+   },
+   "sensor.house_humidity": {
+    "state": "72",
+    "last_changed": "-3m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "House Humidity"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Guest Mode",
+    "np": "device"
+   },
+   {
+    "ei": "input_number.house_boost_minutes",
+    "pl": "input_number",
+    "di": "dev-house",
+    "en": "Boost Minutes",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_humidity",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Humidity",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

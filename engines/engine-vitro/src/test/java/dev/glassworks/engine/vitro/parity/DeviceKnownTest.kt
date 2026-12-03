@@ -71,6 +71,19 @@ class DeviceKnownTest {
     }
 
     @Test
+    fun aMoreInfoDialogIsKeyedDialogAndTheListTakesIt() {
+        // A More Info case's one comparison is its dialog, at no card width: `dialog/<case>` in reports and in the list.
+        val dialog = Card("mi-a", null, "b000", gates(ink = 0.2), null, emptyList(), dialog = true)
+        assertEquals("dialog/mi-a", dialog.key)
+        assertEquals("view/mi-a", card("mi-a", null, gates()).key)
+        val known = DeviceKnown(file("dialog/mi-a" to mapOf("ink" to "#1012"), "dialog/gone" to mapOf("ink" to "#1")))
+        assertEquals(listOf("device-known.json lists dialog/gone: no case `gone` in the corpus"), known.problems(setOf("mi-a")))
+        assertEquals("open", known.judge(dialog).status)
+        // The same case's cards at a width aren't the dialog's entry.
+        assertEquals("regression", known.judge(card("mi-a", 150, gates(ink = 0.25))).status)
+    }
+
+    @Test
     fun anUpdateKeepsIssuesDropsMatchesAndLeavesNewOnesUnlinked() {
         val f = file("w150/tile-a" to mapOf("ink" to "#1071"), "w498/other" to mapOf("shape" to "#1083"))
         DeviceKnown(f).write(listOf(

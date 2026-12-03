@@ -94,6 +94,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // `vw` and `vh` are the panel's screen, the kiosk's full-screen viewport, in CSS px.
         context.resources.displayMetrics.let { m -> ButtonCardCss.viewport(m.widthPixels / m.density, m.heightPixels / m.density) }
         clipChildren = false
+        // `#container` doesn't clip: a part centered in a row smaller than it (a name in a card whose `height` leaves
+        // no content box) overflows the grid, and only ha-card's `overflow: hidden` cuts it.
+        grid.clipChildren = false
         addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         if (!blank) {
             surface.addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
@@ -362,18 +365,18 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             }
         } ?: run { tv.background = null }
         val pad = sides(decls["padding"]?.let { ButtonCardCss.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
-        // `line-height: normal` as Chrome lays a line out: its ascent and descent each rounded to a CSS px (16.8 px
-        // Roboto is a 20 px line), the baseline at the rounded ascent. Android's line is the unrounded sum.
+        // ha-card's `line-height: normal` as GeckoView, the panels' engine, lays the line out ([CssLineBoxSpan.normalLine]):
+        // 16.8 px Roboto at 1.5x is a 33 device px line (22 CSS px), its 31 px of ascent and descent centered in it, where
+        // Blink's line, which rounds the ascent and descent to CSS px, is 20 CSS px. TextView's own line is the 31.
         var extraTop = 0
         var extraBottom = 0
         if (st.lineHeight == null || st.lineHeight.trim() == "normal") {
             val fm = tv.paint.fontMetrics
-            val asc = Math.round(-fm.ascent / ctx.dp).toFloat()
-            val desc = Math.round(fm.descent / ctx.dp).toFloat()
+            val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize).let { it[0].roundToInt() to it[1] }
             // Against the integer metrics the TextView lays its line out with.
             val fmi = tv.paint.fontMetricsInt
-            extraTop = (asc * ctx.dp).roundToInt() + fmi.ascent
-            extraBottom = ((asc + desc) * ctx.dp).roundToInt() - (fmi.descent - fmi.ascent) - extraTop
+            extraTop = above.roundToInt() + fmi.ascent
+            extraBottom = line - (fmi.descent - fmi.ascent) - extraTop
         }
         tv.setPadding(px(pad[3].px(0f, sp)), px(pad[0].px(0f, sp)) + extraTop, px(pad[1].px(0f, sp)), px(pad[2].px(0f, sp)) + extraBottom)
     }
@@ -661,8 +664,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             sectionMode -> hostH
             else -> null
         }
-        surface.cssPadding(cardPadding.map { px(it.px(wCss)) })
-        val minH = cardMinHeight?.let { px(it.px(0f)) } ?: 0
+        // GeckoView resolves the padding in app units, a percentage of the width floored to one (4% of 672 px is 26.867,
+        // not 26.88), and snaps the card's edges to device px once: the content starts at the top padding rounded, and
+        // the bottom padding takes what rounding both adds (40.3 + 40.3 device px is 40 above and 41 below, not 40 + 40).
+        val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp) }
+        val (top, bottom) = snapSides(pad[0], pad[2])
+        val (left, right) = snapSides(pad[3], pad[1])
+        surface.cssPadding(listOf(top, right, bottom, left))
+        // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
+        // card is that padding and border tall (a 24 px header with button-card's `4% 0` padding is 42 px at 500).
+        val minH = max(cardMinHeight?.let { px(it.px(0f)) } ?: 0, surface.paddingTop + surface.paddingBottom)
         surface.measure(
             MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
             if (definite != null) MeasureSpec.makeMeasureSpec(max(definite, minH), MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
@@ -815,6 +826,24 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun clearDefaultInnerPadding() = Unit
+
+        init {
+            // ha-card's `overflow: hidden` cuts at its padding box, inside the border: what overflows the grid shows in
+            // the card's padding (a name centered on a content box of 0), where a ViewGroup's clipToPadding would cut it.
+            // Nor does the card clip each child to its own bounds: a grid 0 px tall would be skipped whole (quickReject in
+            // software, its RenderNode's clip on the device). [dispatchDraw] cuts at the padding box instead.
+            clipToPadding = false
+            clipChildren = false
+        }
+
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            // Each side's border (left, top, right, bottom).
+            val b = contentInsets
+            val save = canvas.save()
+            canvas.clipRect(b[0], b[1], width - b[2], height - b[3])
+            super.dispatchDraw(canvas)
+            canvas.restoreToCount(save)
+        }
     }
 
     // -------------------------------------------------------------------------------------------------------------
@@ -1124,6 +1153,32 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             is String -> v.isNotEmpty()
             else -> true
         }
+
+        /**
+         * One side of the card's padding, [l], in device px as GeckoView resolves it for a card [wCss] CSS px wide at
+         * [dp]: in app units (60 a CSS px), a percentage of the width floored to one, as Gecko computes a percentage of
+         * its containing block. Unrounded: the card rounds its edges once ([snapSides]).
+         */
+        internal fun geckoPaddingPx(l: ButtonCardCss.Length, wCss: Float, dp: Float): Float {
+            val au = if (l.unit == "%") {
+                kotlin.math.floor(l.value.toDouble() * wCss.toDouble() * APP_UNITS / 100.0 + 1e-6)
+            } else {
+                l.px(wCss).takeIf { it.isFinite() }?.let { Math.round(it * APP_UNITS).toDouble() } ?: 0.0
+            }
+            return (au.coerceAtLeast(0.0) / APP_UNITS * dp).toFloat()
+        }
+
+        /**
+         * The paddings [before] and [after] a box (device px, unrounded) as whole px, its edges snapped once: the content
+         * starts at [before] rounded, and [after] takes what rounding the two together adds.
+         */
+        internal fun snapSides(before: Float, after: Float): Pair<Int, Int> {
+            val first = before.roundToInt()
+            return first to ((before + after).roundToInt() - first)
+        }
+
+        /** Gecko's app units in a CSS px. */
+        private const val APP_UNITS = 60.0
 
         /** A color as CSS writes it, for the card surface's parser. */
         fun cssColor(c: Int): String = "rgba(${Color.red(c)}, ${Color.green(c)}, ${Color.blue(c)}, ${"%.4f".format(Locale.ROOT, Color.alpha(c) / 255f)})"

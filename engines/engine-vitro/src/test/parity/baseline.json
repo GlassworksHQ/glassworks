@@ -128,6 +128,14 @@
   "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
+ "s1/s-layout-layout-card-margin-16px-4px": {
+  "pixel": 0.0136,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/s-layout-layout-margin-0px-4px-0px-4px": {
   "pixel": 0.0158,
   "bounds": 2.7,
@@ -136,8 +144,32 @@
   "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
+ "s1/s-layout-layout-max-cols-1": {
+  "pixel": 0.0131,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-max-width-400": {
+  "pixel": 0.0145,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/s-layout-layout-padding-4px-0px-4px-0px": {
   "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-width-200": {
+  "pixel": 0.0131,
   "bounds": 2.7,
   "font": 0,
   "missingText": 0,
@@ -320,6 +352,14 @@
   "region": 0.12,
   "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
  },
+ "s1/x-census-markdown-titled-sections-full-width": {
+  "pixel": 0.0255,
+  "bounds": 6.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.1,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so the card's h2 and h3 headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in. The device run matches GeckoView line for line; against Chromium the card is 6.5 px taller (2026-12-02, fake HA, #1235)"
+ },
  "s1/x-stack-in-card-island-cardmod-light": {
   "pixel": 0.024,
   "bounds": 2.0,
@@ -468,21 +508,29 @@
   "missingText": 0,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 3.2 px taller (2026-11-30, fake HA, #1235)"
  },
- "tablet/more-info-update-notes": {
+ "tablet/more-info-update-installing": {
   "pixel": 0,
-  "bounds": 17.0,
-  "font": 0.2,
-  "missingText": 0,
-  "region": 0,
-  "reason": "GeckoView's `line-height: normal` (#1235): the update dialog's notes are HA Markdown, whose lines Vitro now sets on Android Roboto's 1.32 em typo line as GeckoView does, against the 1.17 em hhea line of the Chromium reference, so the dialog is taller by the notes' lines. More Info isn't drawn on the device run yet (#1258), so this is from the host only (2026-12-01, fake HA)"
- },
- "tablet/more-info-update-skipped": {
-  "pixel": 0,
-  "bounds": 3.8,
+  "bounds": 7.8,
   "font": 0,
   "missingText": 0,
   "region": 0,
-  "reason": "GeckoView's `line-height: normal` (#1235): the update dialog's notes are HA Markdown, whose lines Vitro now sets on Android Roboto's 1.32 em typo line as GeckoView does, against the 1.17 em hhea line of the Chromium reference, so the dialog is taller by the notes' lines. More Info isn't drawn on the device run yet (#1258), so this is from the host only (2026-12-01, fake HA)"
+  "reason": "GeckoView's `line-height: normal` (#1235): the update dialog's h3 and version rows sit on Android Roboto's 1.32 em typo line, as GeckoView lays them out (37 device px for a 14 px row at 2x, 18.5 CSS px), against the Chromium reference's hhea line, which Blink rounds to 13 + 3 = 16 CSS px. Each row is 2.5 px taller, so the dialog, which only the tablet's wide window shows at its own height, is 7.8 px taller. Without those lines it is 1.3 px (2026-12-03, fake HA)"
+ },
+ "tablet/more-info-update-notes": {
+  "pixel": 0,
+  "bounds": 25.5,
+  "font": 0.2,
+  "missingText": 0,
+  "region": 0,
+  "reason": "GeckoView's `line-height: normal` (#1235): the notes are HA Markdown, and they, the h3, the version rows and the release link sit on Android Roboto's 1.32 em typo line, as GeckoView lays them out (37 device px for a 14 px line at 2x, 18.5 CSS px), against the Chromium reference's hhea line, which Blink rounds to 13 + 3 = 16 CSS px. The dialog, which only the tablet's wide window shows at its own height, is 25.4 px taller: 16.9 from the notes, 8.5 from the h3, the rows and the link (2026-12-03, fake HA)"
+ },
+ "tablet/more-info-update-skipped": {
+  "pixel": 0,
+  "bounds": 10.3,
+  "font": 0,
+  "missingText": 0,
+  "region": 0,
+  "reason": "GeckoView's `line-height: normal` (#1235): the release summary is HA Markdown, and it, the h3 and the version rows sit on Android Roboto's 1.32 em typo line, as GeckoView lays them out (37 device px for a 14 px line at 2x, 18.5 CSS px), against the Chromium reference's hhea line, which Blink rounds to 13 + 3 = 16 CSS px. The dialog, which only the tablet's wide window shows at its own height, is 10.3 px taller: 3.8 from the summary, 6.5 from the h3 and the rows (2026-12-03, fake HA)"
  },
  "tablet/markdown-basic": {
   "pixel": 0.0394,
@@ -498,5 +546,21 @@
   "font": 0.2,
   "missingText": 0,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.8 px taller (2026-11-30, fake HA, #1235)"
+ },
+ "s1/x-census-button-card-legacy-action-style-list": {
+  "pixel": 0.0042,
+  "bounds": 2.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
+ },
+ "s1/x-census-button-card-blank": {
+  "pixel": 0.0021,
+  "bounds": 2.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
  }
 }

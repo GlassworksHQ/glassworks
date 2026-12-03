@@ -9,8 +9,11 @@ HTTP on 127.0.0.1:
                             (the corpus's home.json), the harness dashboard (one view per case) and where the
                             corpus's fixtures/ folder is (served at /local/vitro-harness-fixtures/)
   POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
-  POST /vitro-parity/case   {"id", "fixture"}: the case whose fixture the home serves from now on (its states,
-                            registries, history, statistics, to-do items, logbook, forecast, calendar events)
+  POST /vitro-parity/case   {"id", "fixture", "resources"?}: the case whose fixture the home serves from now on (its
+                            states, registries, history, statistics, to-do items, logbook, forecast, calendar events),
+                            and its own stylesheets (device.mjs: a screen's `resources`, `type: css` files under
+                            /local/vitro-harness-fixtures/), listed after the cards' as Lovelace resources until the
+                            next case; the host capture adds them to its page itself and sends none
   POST /vitro-parity/held   {"now"}: the instant (ms) the device run holds the current screen's clocks at, or null
                             (device.mjs, as each engine's screen begins); GET /api/vitro-parity/held answers it to
                             the parity extension, which holds HA's page's `Date` there before its first script (Vitro
@@ -23,7 +26,10 @@ What it answers, all from that fixture and the pinned data next to this file:
   - render_template, with jinja2 and the HA helpers the corpus uses (states, is_state, state_attr, ...);
   - HA core's entity texts and icons (hacore-<version>.json, from the homeassistant wheel: hacore.py), in the language
     the page asks for, and the signed-in user's frontend profile (frontend/get_user_data, subscribe_user_data);
-  - the community cards as Lovelace resources at /hacsfiles/ (cards.json, pinned by SHA-256: cards.py).
+  - the community cards as Lovelace resources at /hacsfiles/ (cards.json, pinned by SHA-256: cards.py), and the
+    current case's own stylesheets after them;
+  - a camera's one still (its fixture picture) as its snapshot, its MJPEG stream and its HLS stream, so a live camera
+    holds still on both engines (camera_still; the HLS video is committed under fixtures/videos/: still_video.py).
 
 Times in a fixture are relative to the home's fixed "now" (home.json), so a capture never depends on the day it
 runs: a number is seconds from now (`-3600`), a string "@<spec>" (in an attribute or a state) is resolved to an ISO
@@ -59,7 +65,7 @@ CARDS = _cards.load()
 # The home's shared inputs (POST /vitro-parity/home) and the current case (POST /vitro-parity/case).
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
-CASE = {"id": None, "fixture": {}}
+CASE = {"id": None, "fixture": {}, "resources": []}
 # The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
 HELD = {"now": None}
 NOW = HOME["now"]
@@ -159,6 +165,19 @@ def set_home(doc):
 
 def fixture():
     return CASE["fixture"]
+
+
+def case_resources(items):
+    """A case's own stylesheets as HA's `lovelace/resources` lists them (`{id, type, url}`): only `type: css` files
+    under FIXTURE_PREFIX, with no query and no step out of it (lib/fixtures.mjs checks the corpus the same way)."""
+    out = []
+    for i, r in enumerate(items or []):
+        url = r.get("url") if isinstance(r, dict) else None
+        rest = url[len(FIXTURE_PREFIX):] if isinstance(url, str) and url.startswith(FIXTURE_PREFIX) else ""
+        if not isinstance(r, dict) or r.get("type") != "css" or not rest or any(c in url for c in "?#%\\") or any(p in ("", ".", "..") for p in rest.split("/")):
+            raise ValueError(f"a case resource is a type: css file under {FIXTURE_PREFIX}, not {r!r}")
+        out.append({"id": f"vitro-parity-case-{i}", "type": "css", "url": url})
+    return out
 
 
 def set_case(case_id, fx, hub):
@@ -1018,7 +1037,7 @@ HANDLERS = {
     "auth/current_user": _const(user),
     "config/auth/list": _const(users),
     "frontend/get_themes": _const(lambda: HOME["themes"]),
-    "lovelace/resources": _const(lambda: _cards.resources(CARDS)),
+    "lovelace/resources": _const(lambda: _cards.resources(CARDS) + CASE["resources"]),
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
     # The more-info dialog and some cards ask for one entry; the fixture's, or HA's answer for an entity without one.
@@ -1074,17 +1093,23 @@ def _release_notes(m):
 # ---- HTTP: the harness's own routes, fixtures, community cards, REST history
 
 def _rest_history(path, query):
-    """GET /api/history/period/<start>?filter_entity_id=a,b&end_time=..&minimal_response&no_attributes: full state
-    objects for each entity's first row (unless minimal), as HA's REST API answers (mini-graph-card asks this way)."""
+    """GET /api/history/period/<start>?filter_entity_id=a,b&end_time=..&minimal_response&no_attributes
+    &skip_initial_state: full state objects for each entity's first row (unless minimal), as HA's REST API answers
+    (mini-graph-card and apexcharts-card ask this way). With skip_initial_state, the state an entity already had at the
+    start isn't sent, only its changes after it (apexcharts-card asks so when it extends a cached history)."""
     start = urllib_unquote(path[len("/api/history/period/"):]) or None
     ids = [i for i in (query.get("filter_entity_id", [""])[0]).split(",") if i]
     minimal = "minimal_response" in query
     no_attr = "no_attributes" in query
     rows = history(ids, start, query.get("end_time", [None])[0], no_attr, minimal)
+    t0 = round(parse_time(start) if start else NOW - 86400, 6)
     out = []
     for eid in ids:
         lst = []
-        for i, r in enumerate(rows.get(eid, [])):
+        kept = rows.get(eid, [])
+        if "skip_initial_state" in query and kept and kept[0]["lu"] == t0:
+            kept = kept[1:]
+        for i, r in enumerate(kept):
             t = iso(r["lu"])
             if i == 0 or not minimal:
                 lst.append({"entity_id": eid, "state": r["s"], "attributes": r.get("a", {}), "last_changed": t, "last_updated": t})
@@ -1097,6 +1122,88 @@ def _rest_history(path, query):
 def urllib_unquote(s):
     import urllib.parse
     return urllib.parse.unquote(s)
+
+
+def fixture_file(rel):
+    """The file at `rel` under the corpus's fixtures/ folder, or None: one outside it or missing is none."""
+    if not HOME.get("fixtures_dir"):
+        return None
+    base = os.path.realpath(HOME["fixtures_dir"])
+    full = os.path.realpath(os.path.join(base, rel))
+    return full if full.startswith(base + os.sep) and os.path.isfile(full) else None
+
+
+# ---- cameras: one still each, on every path (#1275)
+#
+# A live camera's frame is never the same twice, so the device run could only call its card unsettled. Here a camera
+# shows one still on every path HA's frontend and Vitro take: its snapshot (/api/camera_proxy), its MJPEG stream
+# (/api/camera_proxy_stream: the same bytes, again and again) and its HLS stream (camera/stream: a video of that one
+# picture, every frame the same). Both engines then draw one picture, and the card around it is what's compared. The
+# harness has no WebRTC peer (no WEBRTC_CAMERAS), so a camera that offers it fails its offer on both sides.
+
+# The still a camera without its own fixture picture shows (fixture_images.py draws it).
+CAMERA_STILL = "images/camera.png"
+# The MJPEG stream's pictures a second: the same picture each time, so few are enough to keep a player's stream alive.
+STILL_MJPEG_FPS = 2
+# The still's HLS loop, in seconds, when its video is missing (still_video.LOOP_S; a committed video says its own).
+STILL_LOOP_S = 4
+
+
+def camera_still(cam):
+    """(bytes, content type) of a camera's one still: the case's own picture for it (its entity_picture under
+    fixtures/), else CAMERA_STILL. None without a fixtures folder (Clarity's still then)."""
+    import mimetypes
+    st = (CASE["fixture"].get("states") or {}).get(cam) or {}
+    pic = str((st.get("attributes") or {}).get("entity_picture") or "").split("?")[0]
+    full = (pic.startswith(FIXTURE_PREFIX) and fixture_file(pic[len(FIXTURE_PREFIX):])) or fixture_file(CAMERA_STILL)
+    if not full:
+        return None
+    with open(full, "rb") as f:
+        return f.read(), mimetypes.guess_type(full)[0] or "application/octet-stream"
+
+
+def camera_mjpeg(cam):
+    """fakeha's MJPEG hook: the camera's still as every picture of its stream, byte for byte the snapshot's. None for a
+    camera the case doesn't have, which fakeha answers 404 as HA does (and without a fixtures folder)."""
+    if cam not in (CASE["fixture"].get("states") or {}):
+        return None
+    still = camera_still(cam)
+    return still and (still[1], [still[0]], STILL_MJPEG_FPS)
+
+
+def still_video(data):
+    """(folder, source.json) of the committed HLS loop of one still (its bytes), made by still_video.py under the
+    fixtures' videos/ folder: the one whose source.json names the picture's SHA-256. The fake never encodes, so the
+    device job needs no ffmpeg. Raises camera.Unavailable for a still with no committed video."""
+    import camera
+    key = hashlib.sha256(data).hexdigest()
+    base = HOME.get("fixtures_dir") and os.path.join(HOME["fixtures_dir"], "videos")
+    for name in sorted(os.listdir(base)) if base and os.path.isdir(base) else []:
+        try:
+            with open(os.path.join(base, name, "source.json")) as f:
+                source = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if source.get("sha256") == key:
+            return os.path.join(base, name), source
+    raise camera.Unavailable(f"no committed video of this camera still (sha256 {key[:12]}): add it to still_video.py's "
+                             "STILLS and run it")
+
+
+def camera_video(cam, profile):
+    """fakeha's HLS hook: (segments in the loop, its folder(), its size "WxH" for the master playlist) of the committed
+    video of the camera's still. Without a still (no fixtures folder), camera.py's own stream at the profile's size."""
+    import camera
+    still = camera_still(cam)
+    if not still:
+        return camera.segments(profile), lambda: os.path.join(camera.root(), profile), None
+    try:
+        folder, source = still_video(still[0])
+    except camera.Unavailable as e:
+        def missing(e=e):
+            raise e
+        return STILL_LOOP_S // camera.SEGMENT_S, missing, None
+    return source["loop_s"] // camera.SEGMENT_S, lambda: folder, source["size"]
 
 
 def http_get(path, query):
@@ -1117,16 +1224,14 @@ def http_get(path, query):
         ctype = "application/javascript" if p.endswith(".js") else (mimetypes.guess_type(p)[0] or "application/octet-stream")
         return 200, body, ctype
     if path.startswith("/api/camera_proxy/"):
-        # A camera's still (HA's poster for a live camera) is the case's own picture for it, its entity_picture under
-        # fixtures/: HA's poster and Vitro's still are then one drawn picture. Without one, Clarity's still.
-        st = (CASE["fixture"].get("states") or {}).get(path[len("/api/camera_proxy/"):]) or {}
-        pic = str((st.get("attributes") or {}).get("entity_picture") or "").split("?")[0]
-        if pic.startswith(FIXTURE_PREFIX):
-            path = pic
+        # A camera's snapshot (HA's poster for a live camera, Vitro's still and its snapshot polling): the camera's
+        # one still (camera_still). Without a fixtures folder, Clarity's.
+        still = camera_still(urllib_unquote(path[len("/api/camera_proxy/"):]))
+        if still:
+            return 200, still[0], still[1]
     if path.startswith(FIXTURE_PREFIX) and HOME.get("fixtures_dir"):
-        base = os.path.realpath(HOME["fixtures_dir"])
-        full = os.path.realpath(os.path.join(base, path[len(FIXTURE_PREFIX):]))
-        if not full.startswith(base + os.sep) or not os.path.isfile(full):
+        full = fixture_file(path[len(FIXTURE_PREFIX):])
+        if not full:
             return 404, b"", "text/plain"
         with open(full, "rb") as f:
             return 200, f.read(), mimetypes.guess_type(full)[0] or "application/octet-stream"
@@ -1151,6 +1256,7 @@ def http_post(path, body):
     if path == "/vitro-parity/case":
         doc = json.loads(body)
         HELD["now"] = None
+        CASE["resources"] = case_resources(doc.get("resources"))
         set_case(doc["id"], doc.get("fixture"), _hub())
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
     if path == "/vitro-parity/transition":

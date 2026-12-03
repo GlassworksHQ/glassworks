@@ -129,7 +129,7 @@ class VitroRender(
         val last = (end - 1).coerceAtLeast(start)
         val box = vt.layout?.let { layout ->
             runCatching {
-                val (vx, vy) = ParityViews.offsetIn(root, vt.view)
+                val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
                 val line = layout.getLineForOffset(start)
                 val px = if (layout.getLineForOffset(last) == line) {
                     layout.getPrimaryHorizontal(last) + vt.paint.measureText(vt.text, last, last + 1)
@@ -147,7 +147,7 @@ class VitroRender(
 
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
     fun textMetrics(vt: VitroText, o: Int): Triple<Double, Double, Double> {
-        val (vx, vy) = ParityViews.offsetIn(root, vt.view)
+        val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
         var size = vt.paint.textSize / density
         (vt.text as? Spanned)?.let { sp ->
             for (s in sp.getSpans(o, o + 1, AbsoluteSizeSpan::class.java)) size = if (s is dev.glassworks.engine.vitro.cards.MdSizeSpan) s.px / density else if (s.dip) s.size.toFloat() else s.size / density
@@ -188,6 +188,13 @@ object ParityViews {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
     }
+
+    /**
+     * Where [v] draws its own content's (0, 0) in [root]'s content, px: its top-left ([offsetIn]) less its own scroll. A
+     * one-line TextView that scrolls horizontally lays its text out on a line a million px wide and scrolls itself to
+     * where its gravity puts the text: a centered name sits half that line in, and only the view's scroll brings it back.
+     */
+    fun contentOrigin(root: View, v: View): Pair<Float, Float> = offsetIn(root, v).let { (x, y) -> x - v.scrollX to y - v.scrollY }
 
     /** [v]'s top-left in [root]'s content, px (scrolling undone). */
     fun offsetIn(root: View, v: View): Pair<Float, Float> {
@@ -315,12 +322,30 @@ class FixtureHttp(
     /** Paths HA's page couldn't load (the reference's imagesHaMissing): never served, even if a file is there. */
     private val haMissing: Set<String> = emptySet(),
     private val fixtures: File? = null,
+    /**
+     * HA's REST history (`/api/history/period/…`, raw path and query) as an island's card reads it: the status and
+     * body HA's page got for the same URL ([ParityWs.restHistoryHttp]). Null: such a path is a missing file.
+     */
+    private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
 ) : Closeable {
     val missing = CopyOnWriteArrayList<String>()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
             val path = ex.requestURI.rawPath
+            if (restHistory != null && path.startsWith("/api/history/period")) {
+                val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                if (bytes.isEmpty()) {
+                    ex.sendResponseHeaders(code, -1)
+                    ex.close()
+                } else {
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                    ex.sendResponseHeaders(code, bytes.size.toLong())
+                    ex.responseBody.use { it.write(bytes) }
+                }
+                return@createContext
+            }
             // A pinned community card's script, for a case whose islands are drawn (ParityIslands).
             if (path.startsWith("/hacsfiles/")) {
                 val card = ParityIslands.cardFile(path)
@@ -456,7 +481,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val main = android.os.Handler(Looper.getMainLooper())
         val serviceCalls = CopyOnWriteArrayList<String>()
         val needsFrontend = CopyOnWriteArrayList<String>()
-        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures")).use { http ->
+        // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
+        // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
+        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).use { http ->
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
             // and Vitro's own island server and bridge serve its islands, which Chromium draws (ParityIslands).
             val islands = case.islands
@@ -474,6 +501,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     islandServer = islandServer,
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
+                    // HA's registries, which an island's card reads as `hass.entities` and `hass.devices` (Bubble Card's
+                    // state at the entity's display precision, Mushroom's names): what HA's page had for the case's
+                    // entities (the reference's display block), as VitroEngine feeds them to an island on a panel.
+                    watchRegistries = if (islands) ({ onChange ->
+                        val set = ParityIslands.registries(ref?.display)
+                        main.post { onChange(set) }
+                        ({ })
+                    }) else ({ _ -> ({ }) }),
                     // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
                     haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", "Harness") },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
@@ -502,7 +537,23 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             else -> ws.call(msg) { ok, result, error -> main.post { done(ok, result, error) } }
                         }
                     },
-                    subscribeWs = { msg, onEvent, onError -> ws.subscribe(msg, { main.post(it) }, onEvent, onError) },
+                    // An island page's own `hass.services` listeners (service_registered, service_removed) go to the
+                    // recording like any subscription, which accepts them as HA's page's own (page-subscriptions.json).
+                    // An island card's own `render_template` (a Mushroom title's subtitle): what HA rendered for the
+                    // same template, as Vitro's own cards get it ([subscribeTemplate] below), and asked for in a
+                    // collect run alike. One that reads the card's variables isn't answered from there.
+                    subscribeWs = { msg, onEvent, onError ->
+                        val tpl = if (islands) ParityWs.islandTemplate(msg) else null
+                        when {
+                            tpl != null -> {
+                                if (tpl !in asked) asked += tpl
+                                val r = templates[tpl]
+                                if (r != null) main.post { onEvent(ParityWs.templateEvent(r)) } else if (tpl !in missing) missing += tpl
+                                ({ })
+                            }
+                            else -> ws.subscribe(msg, { main.post(it) }, onEvent, onError)
+                        }
+                    },
                     // HaDashboardClient's held forecast, answered from HA's own `weather/subscribe_forecast`.
                     subscribeForecast = { entityId, type, onForecast ->
                         val msg = JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", entityId).put("forecast_type", type)

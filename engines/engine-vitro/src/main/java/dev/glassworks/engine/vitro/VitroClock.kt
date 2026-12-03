@@ -59,6 +59,7 @@ internal object VitroClock {
      * them are the instant's; a media player's position is where every side's tick draws it.
      */
     fun hold(instant: Long) {
+        require(instant % 1000 == 0L) { "not a whole second: $instant" }
         freeze(instant + HELD_TICK_MS)
         heldInstant = instant
     }

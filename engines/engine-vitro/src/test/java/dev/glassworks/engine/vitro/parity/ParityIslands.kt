@@ -14,6 +14,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.IslandNode
 import dev.glassworks.engine.vitro.RecordingPage
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.HassRegistries
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.testing.RepoFiles
@@ -55,9 +56,14 @@ object ParityIslands {
         File(System.getenv("GW_PERF_CACHE") ?: File(System.getProperty("user.home"), ".cache/glassworks-perf").path, "cards")
     }
 
-    /** Every pinned card as HACS registers it: the panel's Lovelace resources. card-mod isn't a card. */
+    /**
+     * Every pinned card as HACS registers it, card-mod included: the Lovelace resources HA's page had when the
+     * references were captured (the fake HA lists the same, tools/vitro-parity/cards.py `resources`). So a ported card
+     * whose only fallback is its card_mod goes to its island here, as on a panel where card-mod is a resource; on one
+     * without, HA ignores card_mod and the card stays native (`CardVerdict.inIsland`).
+     */
     val resources: List<LovelaceResource> by lazy {
-        pins.filter { it.first != "lovelace-card-mod" }.map { (name, version, main) -> LovelaceResource("/hacsfiles/$name/$main?hacstag=$version", "module") }
+        pins.map { (name, version, main) -> LovelaceResource("/hacsfiles/$name/$main?hacstag=$version", "module") }
     }
 
     /** A pinned card's file under /hacsfiles/<name>/<file>, from the card cache; null for anything else. */
@@ -71,9 +77,25 @@ object ParityIslands {
     fun server(haBase: String) = VitroIslandServer(session = { haBase to TOKEN })
 
     /**
+     * The registries an island page gets as `hass.entities`, `devices`, `areas` and `floors`: what HA's page had for the
+     * case's entities (the reference's display block, [display]), built as HaDashboardClient builds them from HA's
+     * answers ([HassRegistries.build]) and as VitroEngine hands them to an island on a panel. Bubble Card shows a
+     * sensor's state at the registry's display precision ("21.4 °C" for 21.42), and Mushroom names entities from it.
+     */
+    fun registries(display: JSONObject?): JSONObject = HassRegistries.build(
+        mapOf(
+            HassRegistries.Kind.ENTITIES to JSONObject().put("entities", display?.optJSONArray("entities") ?: JSONArray()),
+            HassRegistries.Kind.DEVICES to display?.optJSONArray("devices"),
+            HassRegistries.Kind.AREAS to display?.optJSONArray("areas"),
+            HassRegistries.Kind.FLOORS to display?.optJSONArray("floors"),
+        ),
+    )
+
+    /**
      * HA's own Roboto (the pinned frontend's `static/fonts/roboto`): the font an island page draws in by default,
      * Android's system sans on a panel. Headless Chromium on a desk or CI has none, so island-shot.mjs adds these faces
-     * as capture.mjs adds them to HA's page. From the cache, else fetched and checked by frontend_pin.py (once per
+     * as capture.mjs adds them to HA's page, and also under the families Android aliases to its sans (Arial, Helvetica,
+     * …: tools/vitro-parity/lib/panel-fonts.mjs). From the cache, else fetched and checked by frontend_pin.py (once per
      * cache); null when that fails, and the island draws in Chromium's own sans.
      */
     private val roboto: File? by lazy {
@@ -115,7 +137,10 @@ object ParityIslands {
                     .apply { if (nowMs != null) put("now", nowMs) })
             }
             val job = File(out, "job.json").apply {
-                writeText(JSONObject().put("islands", jobs).apply { roboto?.let { put("roboto", it.path) } }.toString())
+                // The zone Vitro draws in (VitroParityHarnessTest sets HA's as the default): the island pages' too, as
+                // a panel's web view shares its system zone.
+                writeText(JSONObject().put("islands", jobs).put("timeZone", java.util.TimeZone.getDefault().id)
+                    .apply { roboto?.let { put("roboto", it.path) } }.toString())
             }
             var result: Pair<Int, String>? = null
             var failure: Throwable? = null

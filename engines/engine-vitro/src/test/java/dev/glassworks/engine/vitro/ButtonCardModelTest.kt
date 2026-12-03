@@ -111,10 +111,15 @@ class ButtonCardModelTest {
 
     @Test
     fun stylesDropWhatTheBrowserDrops() {
-        val decls = ButtonCardCss.declarations(JSONArray("""[{"padding": "0;"}, {"border": "1px solid red; /*x*/"}, {"color": "red !important"}, {"font-size": 14}, {"color": null}]"""))!!
-        // `padding: 0;` and the border with a `;` are invalid values; the null removes the color; 14 is "14" (invalid
-        // for font-size, but a declaration all the same).
-        assertEquals(listOf("font-size"), decls.map { it.name })
+        val decls = ButtonCardCss.declarations(JSONArray("""[{"padding": "0;"}, {"border": "1px solid red; /*x*/"}, {"color": "red !important"}, {"font-size": 14}, {"color": null}, {"margin": "4px;;"}, {"width": "1px; color: red"}, {"height": "{"}]"""))!!
+        // lit's styleMap writes the first render as the `style` attribute's text (`padding:0;;`), where a value that ends
+        // in `;` is a whole declaration: `padding: 0;` and the border apply (v7.1.1's bundle, read). The null removes the
+        // color; 14 is "14" (invalid for font-size, but a declaration all the same). A value that goes on past its `;`
+        // isn't applied here ([ButtonCardCss.spills] sends it to an island), and a brace is a value the browser rejects.
+        assertEquals(listOf("padding", "border", "font-size", "margin"), decls.map { it.name })
+        assertEquals(listOf("0", "1px solid red", "14", "4px"), decls.map { it.value })
+        assertTrue(ButtonCardCss.spills(JSONArray("""[{"width": "1px; color: red"}]""")))
+        assertFalse(ButtonCardCss.spills(JSONArray("""[{"width": "24px;"}, {"background": "url('a;b')"}, {"color": "[[[ return 'a;b' ]]]"}]""")))
         assertNull(ButtonCardCss.declarations(JSONObject("""{"color": "red"}""")))
         // A comment goes, but a quoted `/*` is text, not a comment (the font names stay whole); a comment after
         // `!important` doesn't hide it.
@@ -177,6 +182,7 @@ class ButtonCardModelTest {
         val action = reasons("""{"type": "custom:button-card", "tap_action": {"action": "fire-dom-event"}}""")
         assertTrue(action, "`tap_action` has an action type" in action && "fire-dom-event" !in action)
         assertTrue("force_eval" in reasons("""{"type": "custom:button-card", "variables": {"v": {"value": 1, "force_eval": true}}}"""))
+        assertTrue("after its `;`" in reasons("""{"type": "custom:button-card", "styles": {"icon": [{"width": "24px; color: red"}]}}"""))
         // A value the browser rejects is dropped natively too, and `variables` without JavaScript reading them is ignored.
         assertEquals(CardRoute.NATIVE, card("""{"type": "custom:button-card", "variables": {"v": "[[[ return 1 ]]]"}, "styles": {"card": [{"padding": "0;"}]}}""").compat.route)
     }

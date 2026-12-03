@@ -32,11 +32,11 @@
  "texts": [
   {
    "slot": 0,
-   "clipped": false,
-   "text": "Kitchen Pendant",
+   "clipped": true,
+   "text": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook",
    "x": 60,
    "y": 20,
-   "w": 96.28,
+   "w": 431.83,
    "h": 15,
    "size": 13,
    "weight": 600,

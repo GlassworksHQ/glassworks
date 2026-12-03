@@ -438,6 +438,38 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun aSideBorderIsNativeOnBuiltInCardsWhoseContentSitsInsideIt() {
+        // The census's stripe: on the entities and Markdown cards Vitro draws each side, so no note is left.
+        val stripe = "ha-card { border-left: 4px solid var(--primary-color); }"
+        for (body in listOf(""""type": "entities", "entities": ["light.a"]""", """"type": "markdown", "content": "x"""", """"type": "glance", "entities": ["light.a"]""")) {
+            val v = assertNative("""{$body, "card_mod": {"style": ${style(stripe)}}}""")
+            assertTrue("no note for a side Vitro draws: ${v.notes}", v.notes.none { "border-left" in it })
+        }
+        assertNative(
+            """{"type": "markdown", "content": "**Humidity**", "card_mod": {"style": ${style(
+                "ha-card { background: var(--secondary-background-color); border-left: 4px solid var(--accent-color); padding: 4px 12px; font-size: 13px; font-weight: bold; margin-bottom: 0; }",
+            )}}}""",
+        ).also { v -> assertTrue("${v.notes}", v.notes.none { "border" in it }) }
+        // Every longhand, and a style of none.
+        val v = assertNative(
+            """{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style(
+                "ha-card { border-top-width: 2px; border-right-color: red; border-bottom-style: none; border-left-style: solid; border-style: solid none; }",
+            )}}}""",
+        )
+        assertTrue("${v.notes}", v.notes.isEmpty())
+        // A dashed side isn't drawn natively, as a dashed border isn't.
+        assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left: 4px dashed red }")}}}""", "only solid borders")
+        assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left-style: dotted }")}}}""", "only solid borders")
+        // A card laid out from its outer edge doesn't draw them: the tile stays native with a note, and a Mushroom
+        // card with a stripe keeps its island (the census's `-horizontal-stripe` cases).
+        assertIsland("""{"type": "tile", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""", "`border-left: 4px solid")
+        assertIsland(
+            """{"type": "custom:mushroom-entity-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""",
+            "`border-left: 4px solid",
+        )
+    }
+
+    @Test
     fun cardOptionsVitroCannotDrawFallBack() {
         assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "climate-preset-modes"}]}""", "`features[0].type: climate-preset-modes`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "custom:slider-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:slider-entity-row`")
@@ -896,13 +928,20 @@ class CompatCheckerTest {
         // Without the resource list (the offline check), every script is assumed there.
         assertEquals(1, CompatChecker.check(view).islands.size)
 
-        // A card_mod-only fallback also needs card-mod.
+        // A card_mod-only fallback also needs card-mod: without it, HA ignores card_mod and draws the card plain.
         val pathOnly = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}""")
         assertTrue(pathOnly.compat.cardModOnly)
         assertTrue(pathOnly.compat.inIsland(res(mushroom, cardMod)))
         assertFalse(pathOnly.compat.inIsland(res(mushroom)))
         assertTrue(CompatChecker.check(LovelaceParser.parseView(0, JSONObject("""{"cards": [${pathOnly.raw}]}""")), res(mushroom))
             .notes.any { "can't load card-mod" in it.second })
+        // A plain style too, though the island page could apply it itself (cardModFallback): HA wouldn't show it, and
+        // an island costs a browser page per card (the census's Mushroom title card restyled inside).
+        assertFalse(styled.compat.inIsland(res(mushroom)))
+        val title = card("""{"type": "custom:mushroom-title-card", "title": "Today", "card_mod": {"style": ${style(".header { padding: 0 !important; } .title { font-size: clamp(30px, 6vw, 44px) !important; }")}}}""")
+        assertTrue(title.compat.cardModOnly)
+        assertFalse(title.compat.inIsland(res(mushroom)))
+        assertTrue(title.compat.inIsland(res(mushroom, cardMod)))
 
         // A custom card with no native renderer goes there regardless, with a note when nothing seems to provide it.
         val acme = card("""{"type": "custom:acme-card"}""")

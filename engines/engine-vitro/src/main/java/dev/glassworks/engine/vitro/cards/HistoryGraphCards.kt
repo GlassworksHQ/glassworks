@@ -1951,7 +1951,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The charts' width (CSS px): the card's less its border, as GeckoView draws it, and the content's 16 px sides. */
     private fun chartWidthCss(): Double =
-        (width.takeIf { it > 0 }?.let { (it - 2 * drawnBorderPx) / ctx.dp.toDouble() - 32.0 }) ?: 466.0
+        (width.takeIf { it > 0 }?.let { (it - drawnBorderAcrossPx) / ctx.dp.toDouble() - 32.0 }) ?: 466.0
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -2257,7 +2257,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
      */
     private fun chartWidthCss(): Float? =
         chart.width.takeIf { it > 0 && chart.visibility != GONE }?.let { it / ctx.dp }
-            ?: width.takeIf { it > 0 }?.let { (it - 2 * drawnBorderPx) / ctx.dp - 32f }
+            ?: width.takeIf { it > 0 }?.let { (it - drawnBorderAcrossPx) / ctx.dp - 32f }
 
     /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
     private fun defaultChartHeight(widthCss: Float): Float = min(max(widthCss / 2f, 200f), 350f)

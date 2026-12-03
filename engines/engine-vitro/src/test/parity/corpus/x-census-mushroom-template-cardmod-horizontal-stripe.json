@@ -1,0 +1,49 @@
+{
+ "title": "Census shape: a horizontal Mushroom template card with a colored icon and template text, card_mod tinting it with a left stripe (16 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "Water the plants",
+  "secondary": "{{ states('sensor.sensor_battery_low') }} % left in the tank",
+  "icon": "mdi:watering-can",
+  "icon_color": "yellow",
+  "layout": "horizontal",
+  "card_mod": {
+   "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_battery_low": {
+    "state": "12",
+    "last_changed": "-2h",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_battery_low",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

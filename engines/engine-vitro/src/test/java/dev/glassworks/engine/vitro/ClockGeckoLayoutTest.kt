@@ -44,11 +44,19 @@ class ClockGeckoLayoutTest {
     // The card writes the time in the device's zone: hold it at UTC, where the run's 10:08 is built.
     private val zone = java.util.TimeZone.getDefault()
 
+    // HaLocale keeps the device's zone once read: cleared with the default, or a zone an earlier test class left there
+    // (CalendarCardTest's Los Angeles, read after its own reset) puts 10:08 UTC at 2:08.
     @Before
-    fun utc() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+    fun utc() {
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+        dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
+    }
 
     @After
-    fun restore() = java.util.TimeZone.setDefault(zone)
+    fun restore() {
+        java.util.TimeZone.setDefault(zone)
+        dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
+    }
 
     private fun clock(card: String, wCss: Int, hCss: Int, rtl: Boolean = false): ClockCardView {
         val ctx = VitroCardContext(
@@ -234,5 +242,65 @@ class ClockGeckoLayoutTest {
         assertEquals(1118f / 2048f * 36f, GeckoMiddleIcon.xHeight(inter(14f)), 0.05f)
         assertEquals(20, Math.round(GeckoMiddleIcon.xHeight(inter(14f))))
         assertEquals(1083.56f / 2048f * 36f, GeckoMiddleIcon.xHeight(inter(24f)), 0.05f)
+    }
+
+    @Test
+    fun aDateWiderThanItsCardScrollsUntilHeldAtItsStartAndShowsOnlyWhatItsBoxCuts() {
+        // clock-date and locale-fr-clock at w150 (#1347): the date is wider than the card, so HA's `ha-marquee-text`
+        // scrolls it, by requestAnimationFrame, which the run's web probe stops at its start (`freeze`). Vitro's line kept
+        // scrolling (CI: HA's "Thursday No…" against Vitro's "…y November"), and the dump read the whole date because the
+        // line cut it inside its own draw, where nothing reading the view's clips could see it.
+        val c = clock(
+            """{"type": "clock", "clock_size": "large", "time_format": "12", "date_format": ["weekday-long", "month-long", "day-numeric"]}""",
+            150, 120,
+        )
+        val date = textView(c, "Thursday November 12")
+        val line = date.parent as View
+        assertTrue("the date is wider than its line: ${date.width} > ${line.width}", date.width > line.width)
+        // A date too long for its box starts at the box's start, and the marquee moves it left from there.
+        assertEquals(0, date.left)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue("it scrolls: ${date.translationX}", date.translationX < -dp)
+        (line as dev.glassworks.engine.vitro.ui.HoldsStill).holdStill()
+        assertEquals("held at its start", 0f, date.translationX, 0f)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("and kept there", 0f, date.translationX, 0f)
+        // `overflow: hidden` as the line's clip bounds, across the whole box, so the dump reads the date where it's cut.
+        val clip = line.clipBounds
+        assertTrue("a clip", clip != null)
+        assertEquals(0, clip!!.left)
+        assertEquals(line.width, clip.right)
+        assertTrue("the line box: ${clip.top}..${clip.bottom} in ${line.height}", clip.top >= 0 && clip.bottom <= line.height + 1 && clip.height() > 0)
+    }
+
+    @Test
+    fun aGlyphThatReachesLeftOfTheDatesStartIsDrawnWhole() {
+        // locale-fr-clock at w324 and w672 (#1347): the hook of "jeudi"'s "j" reaches left of the text's start, under the
+        // baseline. HA's page draws it; Vitro cut the text at its own view's left edge, so those few device px held only
+        // the card's background (CI: web #7c7c7c, Vitro #1c1c1c), outside every text box and so in the ink gate.
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "fr"), notify = false)
+        try {
+            val c = clock(
+                """{"type": "clock", "clock_size": "large", "date_format": ["weekday-long", "day-numeric", "month-long", "year-numeric"]}""",
+                324, 120,
+            )
+            val date = textView(c, "jeudi 12 novembre 2026")
+            val bmp = android.graphics.Bitmap.createBitmap(c.width, c.height, android.graphics.Bitmap.Config.ARGB_8888)
+            c.draw(android.graphics.Canvas(bmp))
+            val left = Math.round(xIn(date, c))
+            val base = Math.round(baselineOf(c, "jeudi 12 novembre 2026"))
+            val bg = bmp.getPixel(left - 6, base - 20)
+            fun lum(p: Int) = (android.graphics.Color.red(p) + android.graphics.Color.green(p) + android.graphics.Color.blue(p)) / 3
+            // The columns left of the view, from the baseline down through the descender.
+            var ink = 0
+            for (x in left - 4 until left) for (y in base until base + 12) if (lum(bmp.getPixel(x, y)) - lum(bg) > 40) ink++
+            val glyph = android.graphics.Rect().also { date.paint.getTextBounds("j", 0, 1, it) }
+            assertTrue("the j reaches left of its origin: ${glyph.left}", glyph.left < 0)
+            assertTrue("the j's hook is drawn left of the text's start ($ink px of ink)", ink > 0)
+            // Still at HA's opacity: `.date { opacity: 0.8 }`, the text's color (#e1e1e1) over the card's background.
+            assertEquals(0.8f, (date.parent as View).alpha * date.alpha, 1e-4f)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
     }
 }

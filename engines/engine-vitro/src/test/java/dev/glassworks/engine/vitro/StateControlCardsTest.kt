@@ -110,6 +110,73 @@ class StateControlCardsTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun aLightCardInANarrowSlotOverflowsItsDialAndKeepsItsNamesWordsWhole() {
+        // x-census-horizontal-stack-lights-icon-name at w150: two light cards in a horizontal stack, each 71 px wide. HA
+        // keeps #slider at its `min-width: 100px` and centers it in #controls' flex row, so the dial runs past both
+        // sides over the padding and `ha-card { overflow: hidden }` cuts it; Vitro cut it at the padding, so only its
+        // middle 37 px showed. #info's text keeps its words whole: "Dining" overflows the 37 px box from its start,
+        // where Android broke it into "Din" / "ing" and the card grew a line.
+        val store = EntityStore()
+        store.putLocal(EntityState("light.desk", "on", dimmable + mapOf("brightness" to 128, "friendly_name" to "Desk")))
+        val ctx = context(store)
+        fun card(name: String, css: Float): Pair<LightCardView, TextView> {
+            val card = LightCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk", "name": "$name"}""")))
+            card.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(css), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            return card to all(card).filterIsInstance<TextView>().single { it.text.toString().replace('\n', ' ') == name }
+        }
+        fun TextView.lines() = (0 until layout.lineCount).map { text.substring(layout.getLineStart(it), layout.getLineEnd(it)).trim() }
+
+        val (narrow, name) = card("Dining table", 71f)
+        val dial = all(narrow).filterIsInstance<BrightnessDialView>().single()
+        val controls = dial.parent as ViewGroup
+        assertEquals(ctx.px(100f), dial.width)
+        assertEquals("centered on the card, past both sides", controls.width / 2f, dial.left + dial.width / 2f, 1f)
+        assertTrue(dial.left < 0)
+        assertFalse("the padding doesn't cut the dial", controls.clipToPadding)
+
+        val info = name.parent as ViewGroup
+        val box = narrow.width - narrow.paddingLeft - narrow.paddingRight - info.paddingLeft - info.paddingRight
+        assertEquals(listOf("Dining", "table"), name.lines())
+        // "Dining" is wider than the box: its line starts at the box's start and runs on over the padding.
+        assertEquals(info.paddingLeft, name.left)
+        assertTrue(name.width > box)
+        assertEquals(0, name.layout.getParagraphLeft(0))
+        assertFalse(info.clipToPadding)
+        assertEquals("Dining table", name.contentDescription)
+
+        // A line that fits is still centered in the box, beside one that doesn't.
+        val (_, mixed) = card("Dining a", 71f)
+        assertEquals(listOf("Dining", "a"), mixed.lines())
+        assertEquals(box / 2f, mixed.left - info.paddingLeft + mixed.layout.getParagraphLeft(1) + mixed.paint.measureText("a") / 2f, 1f)
+
+        // Each line keeps its own start margin: a centered line's doesn't run on over the lines after it, and theirs
+        // don't add up. A fitting line first, an overflowing one, then a fitting one again.
+        fun assertOwnMargins(name: String, card: TextView) {
+            val lines = card.lines()
+            assertTrue("$name: ${lines.size} lines", lines.size >= 3)
+            for ((i, line) in lines.withIndex()) {
+                val w = card.paint.measureText(line)
+                val centered = if (w <= box) Math.round((box - w) / 2f) else 0
+                assertEquals("$name, line $i ($line)", centered.toFloat(), card.layout.getParagraphLeft(i).toFloat(), 1f)
+            }
+        }
+        val (_, around) = card("a Dining a", 71f)
+        assertEquals(listOf("a", "Dining", "a"), around.lines())
+        assertEquals(0, around.layout.getParagraphLeft(1))
+        assertEquals(around.layout.getParagraphLeft(0), around.layout.getParagraphLeft(2))
+        assertOwnMargins("a Dining a", around)
+        assertOwnMargins("Living Room Ceiling", card("Living Room Ceiling", 71f).second)
+
+        // Where every word fits, the name is the centered block it was: one line at 150 px.
+        val (_, wide) = card("Dining table", 150f)
+        assertEquals(listOf("Dining table"), wide.lines())
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, wide.layoutParams.width)
+        assertNull(wide.contentDescription)
+    }
+
+    @Test
     fun theLightDialRunsOneToAHundredOnEveryPath() {
         // HA's ha-control-circular-slider for the light: min 1, max 100. A quarter sweep is 26 %, the start 1 %.
         assertEquals(26, BrightnessDialView.percentAt(0.25f))

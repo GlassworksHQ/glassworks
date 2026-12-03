@@ -67,6 +67,7 @@ class IslandSpillTest {
     private val encodeThreads = java.util.Collections.synchronizedList(ArrayList<Thread>())
     private val defaultEncoder = IslandSpill.encoder
     private val defaultAllocate = IslandSpill.allocate
+    private val defaultLineOf = IslandSpill.lineOf
 
     /** What [VitroFailures] was told, as it was told. */
     private val reported = java.util.Collections.synchronizedList(ArrayList<Throwable>())
@@ -85,6 +86,7 @@ class IslandSpillTest {
         runCatching { islands.stop() }
         IslandSpill.encoder = defaultEncoder
         IslandSpill.allocate = defaultAllocate
+        IslandSpill.lineOf = defaultLineOf
         VitroFailures.listener = null
     }
 
@@ -552,6 +554,68 @@ class IslandSpillTest {
         settle(s.root)
         assertEquals(1, reported.count { it is OutOfMemoryError })
         assertEquals(null, s.island.failure)
+    }
+
+    @Test
+    fun anyThrowableFromTheEncodeIsReportedAndFreesTheEncoder() {
+        // An Error that is neither an Exception nor a full heap (a codec's LinkageError, say): caught on the encoder,
+        // so its thread and the app go on, reported once, and the bitmap isn't held as out for good.
+        val codec = LinkageError("test codec")
+        IslandSpill.lineOf = { _, _, _, _ -> throw codec }
+        val uncaught = java.util.Collections.synchronizedList(ArrayList<Throwable>())
+        IslandSpill.encoder = java.util.concurrent.Executor { r ->
+            Thread { r.run() }.apply { setUncaughtExceptionHandler { _, e -> uncaught += e }; start(); join() }
+        }
+        val s = scene(context()) { it.applyStyleCss("ha-card { background: none; }") }
+        val sent = connect(s.island)
+        settle(s.root)
+        assertEquals("nothing left the encoder's thread", emptyList<Throwable>(), uncaught.toList())
+        assertEquals(listOf<Throwable>(codec), reported.filter { it === codec })
+        assertEquals(null, spillOf(sent))
+        val encoding = IslandSpill::class.java.getDeclaredField("encoding").apply { isAccessible = true }
+        assertEquals("the encoder's bitmap is back", null, encoding.get(s.island.spill))
+    }
+
+    /** A tile 1700 x 1000 px in a section 100 px wide: it spills over the whole of the 1600 x 1000 px island next to it. */
+    private fun bigSpill(): Pair<WebIslandCardView, MutableList<JSONObject>> {
+        val ctx = context()
+        val islandW = 1600
+        val islandH = 1000
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        val spiller = Spiller(ctx).apply { addView(Tile(ctx), FrameLayout.LayoutParams(100 + islandW, islandH)) }
+        val island = WebIslandCardView(ctx, lockCard()).also { it.applyStyleCss("ha-card { background: none; }") }
+        root.addView(spiller, LinearLayout.LayoutParams(100, islandH))
+        root.addView(island, LinearLayout.LayoutParams(islandW, islandH))
+        activity.setContentView(root)
+        val sent = connect(island)
+        settle(root, 100 + islandW, islandH)
+        return island to sent
+    }
+
+    @Test
+    fun theSpillsCapIsTheScreensAndNeverUnderAnS1s() {
+        assertEquals(IslandSpill.MAX_SPILL_PIXELS, IslandSpill.maxSpillPixels(1440, 720))
+        assertEquals("a smaller screen keeps the S1's", IslandSpill.MAX_SPILL_PIXELS, IslandSpill.maxSpillPixels(800, 480))
+        assertEquals(2560L * 1600, IslandSpill.maxSpillPixels(2560, 1600))
+        // On the S1's screen (this class's 1440 x 720 px), a 1600 x 1000 px crop is past the cap: no spill, said once.
+        val (island, sent) = bigSpill()
+        assertEquals(null, spillOf(sent))
+        assertEquals(1, reported.count { it is IllegalStateException && "left out" in it.message.orEmpty() })
+        assertEquals(0, island.spill.allocations)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun aLargerScreenGetsTheSpillOfACropPastAnS1Screen() {
+        // A generic tablet, 2560 x 1600 px: the same 1600 x 1000 px crop fits its screen, so it is drawn.
+        val dm = activity.resources.displayMetrics
+        assertTrue("${dm.widthPixels} x ${dm.heightPixels}", dm.widthPixels.toLong() * dm.heightPixels > 1600L * 1000)
+        val (_, sent) = bigSpill()
+        val spill = spillOf(sent)!!
+        assertEquals(1600, spill.width)
+        assertEquals(1000, spill.height)
+        assertEquals(RED, spill.getPixel(1599, 999))
+        assertEquals(0, reported.size)
     }
 
     @Test

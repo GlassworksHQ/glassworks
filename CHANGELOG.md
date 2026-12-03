@@ -110,13 +110,51 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   the code the app runs at start, in the background and at low priority, so the update itself isn't slower. After
   that, the dashboard comes up sooner on every start: on the panel, a big dashboard drew in about 1.8 s instead of
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
+- **Vitro cuts a scrolling box in a Markdown card at its edge.** With Vitro on, a box in a Markdown card set to
+  `overflow: auto` or `scroll`, such as the one Home Assistant puts around every table, is now cut at its edge, as
+  Home Assistant shows it before you scroll it. Vitro used to draw what didn't fit past the box, so a wide table ran
+  on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Vitro's button-cards are as tall as Home Assistant's.** With Vitro on, a button-card with a name came out two to
+  four pixels shorter than Home Assistant draws it on the panel, with its name sitting a little high. Its name now
+  gets the same line height as on the panel, and its padding comes out the same at every width.
+- **Narrow light cards and Markdown tables keep their words whole in Vitro.** With Vitro on, a light card in a narrow
+  column, such as one of two side by side on a phone-width section, now shows its brightness ring at full size, cut
+  at the card's edges, and keeps each word of its name whole instead of breaking "Dining" in two. A Markdown table too
+  wide for its card keeps each word on one line and is cut at the card's edge, as in Home Assistant, and its columns
+  and rows sit where Home Assistant puts them at every width.
+- **Vitro draws a card_mod stripe down one side of a card, and extra-bold text, as Home Assistant does.** With Vitro
+  on, a built-in card restyled with card_mod's `border-left: 4px solid …` (or any other single side) now shows that
+  colored stripe, with the card's other sides keeping their usual thin border, and its content moves in by the
+  stripe's width. Vitro used to draw the thin border all round, so text in a narrow card could wrap at another
+  letter. Text heavier than bold, such as bold Markdown inside a card_mod `font-weight: bold`, now uses Roboto's
+  black weight as in Home Assistant, rather than regular bold.
+- **A community card taller than its rows in a Sections view draws over the next row in Vitro, as in Home Assistant.**
+  With Vitro on, a community card given fewer rows than it needs, such as a chart with its legend, now shows its bottom
+  over the row under it, without pushing that row down. Before, Vitro cut it at the edge of its rows.
+- **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
+  tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
+  hidden there too, since it only opens when a mouse hovers over the card.
+- **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
+  auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
+  matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller
+  than Home Assistant draws them. A picture entity card with its name and state hidden now has a name for screen
+  readers, its entity, as in Home Assistant.
 - **Cards that Vitro runs in their own browser view now lay out for the whole screen, as in Home Assistant.** With
   Vitro on, a custom card that changes its layout for narrow screens used to see only its own width, so Bubble Card's
   media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
   the same buttons as Home Assistant. A Bubble Card name too long for its card also scrolls from the same place as in
   Home Assistant, so it's cut at the same letter.
+- **Community cards sized by the screen look as they do in Home Assistant.** With Vitro on, a card that Vitro runs in
+  its own browser view and that sizes its text by the screen's width (a card_mod `font-size: 6vw`) now measures the
+  whole screen, as Home Assistant does, rather than only its own card, so a big greeting title is no longer drawn
+  small.
+- **Community cards in their own browser view keep Home Assistant's height when card-mod is installed.** With Vitro
+  on and card-mod added as a dashboard resource, a card that Vitro runs in its own browser view could come out taller
+  than in Home Assistant: mini-graph-card, for one, got extra space under its min and max. card-mod now attaches to
+  those cards as it does on Home Assistant's dashboards, so they're the same height, and their card_mod styles still
+  apply.
 - **Vitro's thermostat and clock line up with Home Assistant's to the pixel.** With Vitro on, the thermometer next
   to a thermostat's current temperature sits where Home Assistant draws it instead of a pixel up and to the left, and
   the dot for the current temperature on the ring sits in the same spot. The ring is Home Assistant's size and sits

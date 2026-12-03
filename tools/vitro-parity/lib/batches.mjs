@@ -22,9 +22,12 @@
 //   - A transition (`t-*`) shares a screen with transitions only, and an entity its change touches with no other case
 //     on it: the screen draws every case's states before, then the fake pushes the changes of them all at once
 //     ([batch.transition]), and each card is captured after its own. A static case would see the change too.
-//   - A whole view (`view_config`), a More Info case, a case with its own stylesheets and one HA's frontend draws
-//     (route frontend) are never packed: a view is its own screen, drawn as written at the canvas's width, and the
-//     others aren't run on the device yet.
+//   - A whole view (`view_config`) and a More Info case (`more_info`) are never packed: a view is its own screen, drawn
+//     as written at the canvas's width, and a More Info case's screen draws its card at every width, then opens the
+//     entity's More Info over it on both sides (HA's `ha-more-info-dialog`, Vitro's sheet), and compares the dialog
+//     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
+//     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
+//     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -76,6 +79,9 @@ export const rowsOf = (c) => widthsOf(c).reduce((n, w) => n + w.span, 0) / GRID.
 /** The width label of a card's key in reports (`w320/tile-light`), or `view` for a whole view drawn on the canvas. */
 export const widthKey = (w) => (w == null ? 'view' : `w${typeof w === 'number' ? w : w.css}`);
 
+/** The key of a More Info case's one comparison in reports (`dialog/more-info-light`): the dialog, at no card width. */
+export const DIALOG_KEY = 'dialog';
+
 /** The theme that pins the Sections grid to [GRID], as theme variables (HA's theme format: no leading `--`). */
 export const GRID_VARS = {
   'ha-view-sections-column-min-width': `${GRID.column}px`,
@@ -119,8 +125,6 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Why [c] isn't drawn on the device (yet), or null when it is. */
 export function skipReason(c) {
-  if (c.more_info) return 'a More Info case: the device run compares cards only';
-  if (c.resources) return 'a case with its own stylesheets: the device run serves no fixture resources';
   if (c.route === 'frontend') return "HA's frontend draws it with Vitro on too: nothing to compare";
   if (c.compare === 'route') return 'compared by route only';
   return null;
@@ -158,13 +162,26 @@ export function holdsClock(c) {
   return c.freeze_clock !== false;
 }
 
+/**
+ * A case's own stylesheets (`resources`: `type: css` files under the corpus's fixtures/ folder, lib/fixtures.mjs), as
+ * the fake HA lists them in `lovelace/resources` for its screen; [] for none.
+ */
+export function caseResources(c) {
+  return (c.resources || []).map((r) => ({ type: r.type, url: r.url }));
+}
+
 /** What must be equal for two cases to share a screen. */
 export function batchKey(c) {
   if (c.view_config) return `view:${c.id}`;
+  // A More Info case's dialog opens over its whole screen: a screen of its own.
+  if (c.more_info) return `more-info:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
+    // A stylesheet reaches every card on its page (a font it declares, a rule it sets): only cases with the same ones
+    // share a screen.
+    ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     // A transition's screen pushes a change after its first draw: a static case must never be on it.
     ...(c.transition ? { transition: true } : {}),
     // A case that keeps the emulator's running clock shares a screen only with others that do (holdsClock).
@@ -284,7 +301,7 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
   for (const c of sorted) {
     const key = batchKey(c);
     const h = heightOf(c) + gap;
-    if (c.view_config) {
+    if (c.view_config || c.more_info) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), transition: c.transition ? { ...c.transition.states } : null });
       continue;
     }
@@ -327,8 +344,17 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
     return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
-      ...(!holdsClock(first) ? { live_clock: true } : {}) };
+      ...(!holdsClock(first) ? { live_clock: true } : {}), ...screenExtras(first) };
   });
+}
+
+/**
+ * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
+ * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
+ * whose dialog the run opens once the cards have drawn).
+ */
+export function screenExtras(c) {
+  return { ...(c.resources?.length ? { resources: caseResources(c) } : {}), ...(c.more_info ? { more_info: c.more_info } : {}) };
 }
 
 function mergeIn(into, fx) {

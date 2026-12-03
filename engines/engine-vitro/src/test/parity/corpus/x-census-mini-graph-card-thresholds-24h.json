@@ -1,0 +1,83 @@
+{
+ "title": "Census shape: mini-graph-card of a day of temperature colored by four thresholds, with a lower bound (9 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mini-graph-card",
+  "name": "Lounge",
+  "hours_to_show": 24,
+  "points_per_hour": 4,
+  "hour24": true,
+  "lower_bound": 15,
+  "entities": [
+   {
+    "entity": "sensor.sensor_temperature",
+    "index": 0
+   }
+  ],
+  "color_thresholds": [
+   {
+    "color": "#990000",
+    "value": 26
+   },
+   {
+    "color": "#996600",
+    "value": 24
+   },
+   {
+    "color": "#009900",
+    "value": 20
+   },
+   {
+    "color": "#006699",
+    "value": 16
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "18.83",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 18.2,
+     "max": 23.6,
+     "period": "24h",
+     "step": "15m",
+     "decimals": 2,
+     "phase": 4.4
+    }
+   }
+  }
+ }
+}

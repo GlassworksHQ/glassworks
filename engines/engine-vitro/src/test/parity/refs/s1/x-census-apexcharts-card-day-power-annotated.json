@@ -1,0 +1,6521 @@
+{
+ "case": "x-census-apexcharts-card-day-power-annotated",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 520
+ },
+ "docSize": {
+  "width": 960,
+  "height": 568
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 504,
+   "type": "apexcharts-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today",
+   "x": 17,
+   "y": 12,
+   "w": 42.56,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2,843.5",
+   "x": 17,
+   "y": 44.59,
+   "w": 84.2,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(240, 180, 40)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 101.2,
+   "y": 54.59,
+   "w": 12.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Solar",
+   "x": 17,
+   "y": 81.91,
+   "w": 25.19,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-838",
+   "x": 161.59,
+   "y": 44.59,
+   "w": 51.25,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(70, 130, 220)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 212.84,
+   "y": 54.59,
+   "w": 12.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Grid",
+   "x": 161.59,
+   "y": 81.91,
+   "w": 20.17,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-862.5",
+   "x": 273.23,
+   "y": 44.59,
+   "w": 72.61,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(60, 170, 110)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 345.84,
+   "y": 54.59,
+   "w": 12.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery",
+   "x": 273.23,
+   "y": 81.91,
+   "w": 35.05,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "514.5",
+   "x": 406.23,
+   "y": 44.59,
+   "w": 64.34,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(200, 80, 160)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 470.58,
+   "y": 54.59,
+   "w": 12.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heat pump",
+   "x": 406.23,
+   "y": 81.91,
+   "w": 54.53,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3048",
+   "x": 49.66,
+   "y": 121.49,
+   "w": 24.48,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2143",
+   "x": 49.66,
+   "y": 190.73,
+   "w": 24.48,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1239",
+   "x": 49.66,
+   "y": 259.97,
+   "w": 24.48,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "334",
+   "x": 55.78,
+   "y": 329.21,
+   "w": 18.36,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-571",
+   "x": 52.11,
+   "y": 398.45,
+   "w": 22.03,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-1475",
+   "x": 46,
+   "y": 467.69,
+   "w": 28.14,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Power (W)",
+   "x": 24.5,
+   "y": 270.54,
+   "w": 13,
+   "h": 53.78,
+   "size": 11,
+   "weight": 900,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12:00 am",
+   "x": 59.12,
+   "y": 487.03,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "04:00 am",
+   "x": 127.07,
+   "y": 487.03,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "08:00 am",
+   "x": 195.01,
+   "y": 487.03,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12:00 pm",
+   "x": 262.96,
+   "y": 487.03,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "04:00 pm",
+   "x": 330.91,
+   "y": 487.03,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "08:00 pm",
+   "x": 398.86,
+   "y": 487.03,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Now",
+   "x": 240.78,
+   "y": 140.33,
+   "w": 13,
+   "h": 22.02,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.house_battery_power": {
+   "s": "838",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "House Battery Power"
+   },
+   "lc": 1794499500,
+   "lu": 1794499500
+  },
+  "sensor.house_grid_power": {
+   "s": "-750",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "House Grid Power"
+   },
+   "lc": 1794499500,
+   "lu": 1794499500
+  },
+  "sensor.house_heat_pump_power": {
+   "s": "464",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "House Heat Pump Power"
+   },
+   "lc": 1794499500,
+   "lu": 1794499500
+  },
+  "sensor.house_solar_power": {
+   "s": "2726",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "House Solar Power"
+   },
+   "lc": 1794499500,
+   "lu": 1794499500
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.house_battery_power",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Battery Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_grid_power",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Grid Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_heat_pump_power",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Heat Pump Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_solar_power",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Solar Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_solar_power"
+    ],
+    "start_time": "2026-11-12T05:50:00.000Z",
+    "end_time": "2026-11-13T06:00:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "311",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T05:50:00+00:00",
+      "last_updated": "2026-11-12T05:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "254",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T05:55:00+00:00",
+      "last_updated": "2026-11-12T05:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "485",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:00:00+00:00",
+      "last_updated": "2026-11-12T06:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "435",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:05:00+00:00",
+      "last_updated": "2026-11-12T06:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "257",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:10:00+00:00",
+      "last_updated": "2026-11-12T06:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "326",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:15:00+00:00",
+      "last_updated": "2026-11-12T06:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "306",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:20:00+00:00",
+      "last_updated": "2026-11-12T06:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "332",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:25:00+00:00",
+      "last_updated": "2026-11-12T06:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "451",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:30:00+00:00",
+      "last_updated": "2026-11-12T06:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "246",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:35:00+00:00",
+      "last_updated": "2026-11-12T06:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "452",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:40:00+00:00",
+      "last_updated": "2026-11-12T06:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "501",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:45:00+00:00",
+      "last_updated": "2026-11-12T06:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "244",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:50:00+00:00",
+      "last_updated": "2026-11-12T06:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "276",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T06:55:00+00:00",
+      "last_updated": "2026-11-12T06:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "502",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:00:00+00:00",
+      "last_updated": "2026-11-12T07:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "191",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:05:00+00:00",
+      "last_updated": "2026-11-12T07:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "304",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:10:00+00:00",
+      "last_updated": "2026-11-12T07:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "420",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:15:00+00:00",
+      "last_updated": "2026-11-12T07:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "163",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:20:00+00:00",
+      "last_updated": "2026-11-12T07:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "531",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:25:00+00:00",
+      "last_updated": "2026-11-12T07:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "158",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:30:00+00:00",
+      "last_updated": "2026-11-12T07:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "209",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:35:00+00:00",
+      "last_updated": "2026-11-12T07:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "429",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:40:00+00:00",
+      "last_updated": "2026-11-12T07:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "466",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:45:00+00:00",
+      "last_updated": "2026-11-12T07:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "519",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:50:00+00:00",
+      "last_updated": "2026-11-12T07:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "384",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T07:55:00+00:00",
+      "last_updated": "2026-11-12T07:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "334",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:00:00+00:00",
+      "last_updated": "2026-11-12T08:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "677",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:05:00+00:00",
+      "last_updated": "2026-11-12T08:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "467",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:10:00+00:00",
+      "last_updated": "2026-11-12T08:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "762",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:15:00+00:00",
+      "last_updated": "2026-11-12T08:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "650",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:20:00+00:00",
+      "last_updated": "2026-11-12T08:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "497",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:25:00+00:00",
+      "last_updated": "2026-11-12T08:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "438",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:30:00+00:00",
+      "last_updated": "2026-11-12T08:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "342",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:35:00+00:00",
+      "last_updated": "2026-11-12T08:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "421",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:40:00+00:00",
+      "last_updated": "2026-11-12T08:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "782",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:45:00+00:00",
+      "last_updated": "2026-11-12T08:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "417",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:50:00+00:00",
+      "last_updated": "2026-11-12T08:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "727",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T08:55:00+00:00",
+      "last_updated": "2026-11-12T08:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "454",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:00:00+00:00",
+      "last_updated": "2026-11-12T09:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "553",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:05:00+00:00",
+      "last_updated": "2026-11-12T09:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "532",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:10:00+00:00",
+      "last_updated": "2026-11-12T09:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "842",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:15:00+00:00",
+      "last_updated": "2026-11-12T09:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "562",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:20:00+00:00",
+      "last_updated": "2026-11-12T09:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "764",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:25:00+00:00",
+      "last_updated": "2026-11-12T09:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "869",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:30:00+00:00",
+      "last_updated": "2026-11-12T09:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "630",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:35:00+00:00",
+      "last_updated": "2026-11-12T09:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "680",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:40:00+00:00",
+      "last_updated": "2026-11-12T09:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1159",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:45:00+00:00",
+      "last_updated": "2026-11-12T09:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "788",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:50:00+00:00",
+      "last_updated": "2026-11-12T09:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "735",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T09:55:00+00:00",
+      "last_updated": "2026-11-12T09:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "912",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:00:00+00:00",
+      "last_updated": "2026-11-12T10:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "898",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:05:00+00:00",
+      "last_updated": "2026-11-12T10:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "939",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:10:00+00:00",
+      "last_updated": "2026-11-12T10:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1107",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:15:00+00:00",
+      "last_updated": "2026-11-12T10:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1149",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:20:00+00:00",
+      "last_updated": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1231",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:25:00+00:00",
+      "last_updated": "2026-11-12T10:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1259",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:30:00+00:00",
+      "last_updated": "2026-11-12T10:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1297",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:35:00+00:00",
+      "last_updated": "2026-11-12T10:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1230",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:40:00+00:00",
+      "last_updated": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1200",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:45:00+00:00",
+      "last_updated": "2026-11-12T10:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1058",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:50:00+00:00",
+      "last_updated": "2026-11-12T10:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1284",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T10:55:00+00:00",
+      "last_updated": "2026-11-12T10:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1438",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:00:00+00:00",
+      "last_updated": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1155",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:05:00+00:00",
+      "last_updated": "2026-11-12T11:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1571",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:10:00+00:00",
+      "last_updated": "2026-11-12T11:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1586",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:15:00+00:00",
+      "last_updated": "2026-11-12T11:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1323",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:20:00+00:00",
+      "last_updated": "2026-11-12T11:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1472",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:25:00+00:00",
+      "last_updated": "2026-11-12T11:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1469",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:30:00+00:00",
+      "last_updated": "2026-11-12T11:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1519",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:35:00+00:00",
+      "last_updated": "2026-11-12T11:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1418",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:40:00+00:00",
+      "last_updated": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1822",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:45:00+00:00",
+      "last_updated": "2026-11-12T11:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1744",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:50:00+00:00",
+      "last_updated": "2026-11-12T11:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1625",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T11:55:00+00:00",
+      "last_updated": "2026-11-12T11:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1827",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:00:00+00:00",
+      "last_updated": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1740",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:05:00+00:00",
+      "last_updated": "2026-11-12T12:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1915",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:10:00+00:00",
+      "last_updated": "2026-11-12T12:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1910",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:15:00+00:00",
+      "last_updated": "2026-11-12T12:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2011",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:20:00+00:00",
+      "last_updated": "2026-11-12T12:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1809",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:25:00+00:00",
+      "last_updated": "2026-11-12T12:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2090",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:30:00+00:00",
+      "last_updated": "2026-11-12T12:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1810",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:35:00+00:00",
+      "last_updated": "2026-11-12T12:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2024",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:40:00+00:00",
+      "last_updated": "2026-11-12T12:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2159",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:45:00+00:00",
+      "last_updated": "2026-11-12T12:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1870",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:50:00+00:00",
+      "last_updated": "2026-11-12T12:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "1826",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T12:55:00+00:00",
+      "last_updated": "2026-11-12T12:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2156",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:00:00+00:00",
+      "last_updated": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2235",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:05:00+00:00",
+      "last_updated": "2026-11-12T13:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2330",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:10:00+00:00",
+      "last_updated": "2026-11-12T13:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2426",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:15:00+00:00",
+      "last_updated": "2026-11-12T13:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2078",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:20:00+00:00",
+      "last_updated": "2026-11-12T13:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2459",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:25:00+00:00",
+      "last_updated": "2026-11-12T13:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2187",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:30:00+00:00",
+      "last_updated": "2026-11-12T13:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2170",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:35:00+00:00",
+      "last_updated": "2026-11-12T13:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2243",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:40:00+00:00",
+      "last_updated": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2199",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:45:00+00:00",
+      "last_updated": "2026-11-12T13:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2184",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:50:00+00:00",
+      "last_updated": "2026-11-12T13:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2279",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T13:55:00+00:00",
+      "last_updated": "2026-11-12T13:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2361",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:00:00+00:00",
+      "last_updated": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2303",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:05:00+00:00",
+      "last_updated": "2026-11-12T14:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2371",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:10:00+00:00",
+      "last_updated": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2539",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:15:00+00:00",
+      "last_updated": "2026-11-12T14:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2351",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:20:00+00:00",
+      "last_updated": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2609",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:25:00+00:00",
+      "last_updated": "2026-11-12T14:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2472",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:30:00+00:00",
+      "last_updated": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2503",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:35:00+00:00",
+      "last_updated": "2026-11-12T14:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2615",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:40:00+00:00",
+      "last_updated": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2744",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:45:00+00:00",
+      "last_updated": "2026-11-12T14:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2566",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:50:00+00:00",
+      "last_updated": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2493",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T14:55:00+00:00",
+      "last_updated": "2026-11-12T14:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2887",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:00:00+00:00",
+      "last_updated": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2805",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:05:00+00:00",
+      "last_updated": "2026-11-12T15:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2534",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:10:00+00:00",
+      "last_updated": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2556",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:15:00+00:00",
+      "last_updated": "2026-11-12T15:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2736",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:20:00+00:00",
+      "last_updated": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2939",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:25:00+00:00",
+      "last_updated": "2026-11-12T15:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2798",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:30:00+00:00",
+      "last_updated": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2656",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:35:00+00:00",
+      "last_updated": "2026-11-12T15:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2947",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:40:00+00:00",
+      "last_updated": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "3148",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:45:00+00:00",
+      "last_updated": "2026-11-12T15:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "3107",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:50:00+00:00",
+      "last_updated": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2973",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T15:55:00+00:00",
+      "last_updated": "2026-11-12T15:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2961",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_solar_power",
+      "state": "2726",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Solar Power"
+      },
+      "last_changed": "2026-11-12T16:05:00+00:00",
+      "last_updated": "2026-11-12T16:05:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_grid_power"
+    ],
+    "start_time": "2026-11-12T05:50:00.000Z",
+    "end_time": "2026-11-13T06:00:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2477",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T05:50:00+00:00",
+      "last_updated": "2026-11-12T05:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1998",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T05:55:00+00:00",
+      "last_updated": "2026-11-12T05:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2404",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:00:00+00:00",
+      "last_updated": "2026-11-12T06:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2245",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:05:00+00:00",
+      "last_updated": "2026-11-12T06:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2056",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:10:00+00:00",
+      "last_updated": "2026-11-12T06:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2378",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:15:00+00:00",
+      "last_updated": "2026-11-12T06:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2370",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:20:00+00:00",
+      "last_updated": "2026-11-12T06:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1954",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:25:00+00:00",
+      "last_updated": "2026-11-12T06:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2452",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:30:00+00:00",
+      "last_updated": "2026-11-12T06:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2579",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:35:00+00:00",
+      "last_updated": "2026-11-12T06:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2436",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:40:00+00:00",
+      "last_updated": "2026-11-12T06:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2558",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:45:00+00:00",
+      "last_updated": "2026-11-12T06:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2296",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:50:00+00:00",
+      "last_updated": "2026-11-12T06:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2402",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T06:55:00+00:00",
+      "last_updated": "2026-11-12T06:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2550",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:00:00+00:00",
+      "last_updated": "2026-11-12T07:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2528",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:05:00+00:00",
+      "last_updated": "2026-11-12T07:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2218",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:10:00+00:00",
+      "last_updated": "2026-11-12T07:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2266",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:15:00+00:00",
+      "last_updated": "2026-11-12T07:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2317",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:20:00+00:00",
+      "last_updated": "2026-11-12T07:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2262",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:25:00+00:00",
+      "last_updated": "2026-11-12T07:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2474",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:30:00+00:00",
+      "last_updated": "2026-11-12T07:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2204",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:35:00+00:00",
+      "last_updated": "2026-11-12T07:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2488",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:40:00+00:00",
+      "last_updated": "2026-11-12T07:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2470",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:45:00+00:00",
+      "last_updated": "2026-11-12T07:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2005",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:50:00+00:00",
+      "last_updated": "2026-11-12T07:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2113",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T07:55:00+00:00",
+      "last_updated": "2026-11-12T07:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2082",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:00:00+00:00",
+      "last_updated": "2026-11-12T08:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2444",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:05:00+00:00",
+      "last_updated": "2026-11-12T08:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2126",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:10:00+00:00",
+      "last_updated": "2026-11-12T08:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2220",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:15:00+00:00",
+      "last_updated": "2026-11-12T08:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2401",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:20:00+00:00",
+      "last_updated": "2026-11-12T08:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2237",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:25:00+00:00",
+      "last_updated": "2026-11-12T08:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1941",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:30:00+00:00",
+      "last_updated": "2026-11-12T08:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2036",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:35:00+00:00",
+      "last_updated": "2026-11-12T08:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1898",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:40:00+00:00",
+      "last_updated": "2026-11-12T08:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2084",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:45:00+00:00",
+      "last_updated": "2026-11-12T08:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2026",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:50:00+00:00",
+      "last_updated": "2026-11-12T08:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2119",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T08:55:00+00:00",
+      "last_updated": "2026-11-12T08:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2257",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:00:00+00:00",
+      "last_updated": "2026-11-12T09:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1652",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:05:00+00:00",
+      "last_updated": "2026-11-12T09:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2222",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:10:00+00:00",
+      "last_updated": "2026-11-12T09:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2072",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:15:00+00:00",
+      "last_updated": "2026-11-12T09:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1579",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:20:00+00:00",
+      "last_updated": "2026-11-12T09:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1970",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:25:00+00:00",
+      "last_updated": "2026-11-12T09:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1982",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:30:00+00:00",
+      "last_updated": "2026-11-12T09:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1891",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:35:00+00:00",
+      "last_updated": "2026-11-12T09:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "2060",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:40:00+00:00",
+      "last_updated": "2026-11-12T09:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1532",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:45:00+00:00",
+      "last_updated": "2026-11-12T09:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1422",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:50:00+00:00",
+      "last_updated": "2026-11-12T09:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1617",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T09:55:00+00:00",
+      "last_updated": "2026-11-12T09:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1967",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:00:00+00:00",
+      "last_updated": "2026-11-12T10:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1630",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:05:00+00:00",
+      "last_updated": "2026-11-12T10:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1350",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:10:00+00:00",
+      "last_updated": "2026-11-12T10:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1905",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:15:00+00:00",
+      "last_updated": "2026-11-12T10:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1526",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:20:00+00:00",
+      "last_updated": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1769",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:25:00+00:00",
+      "last_updated": "2026-11-12T10:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1607",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:30:00+00:00",
+      "last_updated": "2026-11-12T10:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1660",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:35:00+00:00",
+      "last_updated": "2026-11-12T10:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1581",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:40:00+00:00",
+      "last_updated": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1187",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:45:00+00:00",
+      "last_updated": "2026-11-12T10:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1190",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:50:00+00:00",
+      "last_updated": "2026-11-12T10:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1327",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T10:55:00+00:00",
+      "last_updated": "2026-11-12T10:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1412",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:00:00+00:00",
+      "last_updated": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1217",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:05:00+00:00",
+      "last_updated": "2026-11-12T11:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1459",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:10:00+00:00",
+      "last_updated": "2026-11-12T11:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1061",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:15:00+00:00",
+      "last_updated": "2026-11-12T11:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1361",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:20:00+00:00",
+      "last_updated": "2026-11-12T11:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "869",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:25:00+00:00",
+      "last_updated": "2026-11-12T11:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "792",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:30:00+00:00",
+      "last_updated": "2026-11-12T11:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "1297",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:35:00+00:00",
+      "last_updated": "2026-11-12T11:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "984",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:40:00+00:00",
+      "last_updated": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "916",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:45:00+00:00",
+      "last_updated": "2026-11-12T11:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "831",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:50:00+00:00",
+      "last_updated": "2026-11-12T11:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "829",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T11:55:00+00:00",
+      "last_updated": "2026-11-12T11:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "904",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:00:00+00:00",
+      "last_updated": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "781",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:05:00+00:00",
+      "last_updated": "2026-11-12T12:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "727",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:10:00+00:00",
+      "last_updated": "2026-11-12T12:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "597",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:15:00+00:00",
+      "last_updated": "2026-11-12T12:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "700",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:20:00+00:00",
+      "last_updated": "2026-11-12T12:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "842",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:25:00+00:00",
+      "last_updated": "2026-11-12T12:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "527",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:30:00+00:00",
+      "last_updated": "2026-11-12T12:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "536",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:35:00+00:00",
+      "last_updated": "2026-11-12T12:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "677",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:40:00+00:00",
+      "last_updated": "2026-11-12T12:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "459",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:45:00+00:00",
+      "last_updated": "2026-11-12T12:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "717",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:50:00+00:00",
+      "last_updated": "2026-11-12T12:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "392",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T12:55:00+00:00",
+      "last_updated": "2026-11-12T12:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "437",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:00:00+00:00",
+      "last_updated": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "561",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:05:00+00:00",
+      "last_updated": "2026-11-12T13:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "571",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:10:00+00:00",
+      "last_updated": "2026-11-12T13:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "348",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:15:00+00:00",
+      "last_updated": "2026-11-12T13:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "407",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:20:00+00:00",
+      "last_updated": "2026-11-12T13:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-204",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:25:00+00:00",
+      "last_updated": "2026-11-12T13:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-157",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:30:00+00:00",
+      "last_updated": "2026-11-12T13:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "259",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:35:00+00:00",
+      "last_updated": "2026-11-12T13:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "196",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:40:00+00:00",
+      "last_updated": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-104",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:45:00+00:00",
+      "last_updated": "2026-11-12T13:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-132",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:50:00+00:00",
+      "last_updated": "2026-11-12T13:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "49",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T13:55:00+00:00",
+      "last_updated": "2026-11-12T13:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-437",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:00:00+00:00",
+      "last_updated": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-147",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:05:00+00:00",
+      "last_updated": "2026-11-12T14:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "18",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:10:00+00:00",
+      "last_updated": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-508",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:15:00+00:00",
+      "last_updated": "2026-11-12T14:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-555",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:20:00+00:00",
+      "last_updated": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-669",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:25:00+00:00",
+      "last_updated": "2026-11-12T14:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-118",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:30:00+00:00",
+      "last_updated": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-719",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:35:00+00:00",
+      "last_updated": "2026-11-12T14:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-376",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:40:00+00:00",
+      "last_updated": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-182",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:45:00+00:00",
+      "last_updated": "2026-11-12T14:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-441",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:50:00+00:00",
+      "last_updated": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-247",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T14:55:00+00:00",
+      "last_updated": "2026-11-12T14:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-661",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:00:00+00:00",
+      "last_updated": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-573",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:05:00+00:00",
+      "last_updated": "2026-11-12T15:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-497",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:10:00+00:00",
+      "last_updated": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-378",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:15:00+00:00",
+      "last_updated": "2026-11-12T15:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-444",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:20:00+00:00",
+      "last_updated": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-1019",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:25:00+00:00",
+      "last_updated": "2026-11-12T15:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-499",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:30:00+00:00",
+      "last_updated": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-601",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:35:00+00:00",
+      "last_updated": "2026-11-12T15:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-870",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:40:00+00:00",
+      "last_updated": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-729",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:45:00+00:00",
+      "last_updated": "2026-11-12T15:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-657",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:50:00+00:00",
+      "last_updated": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-629",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T15:55:00+00:00",
+      "last_updated": "2026-11-12T15:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-926",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_grid_power",
+      "state": "-750",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Grid Power"
+      },
+      "last_changed": "2026-11-12T16:05:00+00:00",
+      "last_updated": "2026-11-12T16:05:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_battery_power"
+    ],
+    "start_time": "2026-11-12T05:50:00.000Z",
+    "end_time": "2026-11-13T06:00:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-453",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T05:50:00+00:00",
+      "last_updated": "2026-11-12T05:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-541",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T05:55:00+00:00",
+      "last_updated": "2026-11-12T05:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-461",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:00:00+00:00",
+      "last_updated": "2026-11-12T06:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-226",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:05:00+00:00",
+      "last_updated": "2026-11-12T06:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-331",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:10:00+00:00",
+      "last_updated": "2026-11-12T06:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-567",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:15:00+00:00",
+      "last_updated": "2026-11-12T06:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-448",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:20:00+00:00",
+      "last_updated": "2026-11-12T06:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-185",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:25:00+00:00",
+      "last_updated": "2026-11-12T06:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-482",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:30:00+00:00",
+      "last_updated": "2026-11-12T06:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-478",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:35:00+00:00",
+      "last_updated": "2026-11-12T06:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-238",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:40:00+00:00",
+      "last_updated": "2026-11-12T06:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-193",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:45:00+00:00",
+      "last_updated": "2026-11-12T06:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-71",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:50:00+00:00",
+      "last_updated": "2026-11-12T06:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-73",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T06:55:00+00:00",
+      "last_updated": "2026-11-12T06:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-232",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:00:00+00:00",
+      "last_updated": "2026-11-12T07:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-37",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:05:00+00:00",
+      "last_updated": "2026-11-12T07:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "86",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:10:00+00:00",
+      "last_updated": "2026-11-12T07:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "67",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:15:00+00:00",
+      "last_updated": "2026-11-12T07:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "89",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:20:00+00:00",
+      "last_updated": "2026-11-12T07:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "-35",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:25:00+00:00",
+      "last_updated": "2026-11-12T07:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "62",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:30:00+00:00",
+      "last_updated": "2026-11-12T07:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "114",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:35:00+00:00",
+      "last_updated": "2026-11-12T07:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "311",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:40:00+00:00",
+      "last_updated": "2026-11-12T07:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "357",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:45:00+00:00",
+      "last_updated": "2026-11-12T07:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "10",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:50:00+00:00",
+      "last_updated": "2026-11-12T07:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "361",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T07:55:00+00:00",
+      "last_updated": "2026-11-12T07:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "342",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:00:00+00:00",
+      "last_updated": "2026-11-12T08:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "413",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:05:00+00:00",
+      "last_updated": "2026-11-12T08:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "232",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:10:00+00:00",
+      "last_updated": "2026-11-12T08:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "382",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:15:00+00:00",
+      "last_updated": "2026-11-12T08:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "391",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:20:00+00:00",
+      "last_updated": "2026-11-12T08:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "552",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:25:00+00:00",
+      "last_updated": "2026-11-12T08:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "464",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:30:00+00:00",
+      "last_updated": "2026-11-12T08:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "515",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:35:00+00:00",
+      "last_updated": "2026-11-12T08:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "480",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:40:00+00:00",
+      "last_updated": "2026-11-12T08:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "534",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:45:00+00:00",
+      "last_updated": "2026-11-12T08:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "343",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:50:00+00:00",
+      "last_updated": "2026-11-12T08:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "707",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T08:55:00+00:00",
+      "last_updated": "2026-11-12T08:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "654",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:00:00+00:00",
+      "last_updated": "2026-11-12T09:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "341",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:05:00+00:00",
+      "last_updated": "2026-11-12T09:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "546",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:10:00+00:00",
+      "last_updated": "2026-11-12T09:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "802",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:15:00+00:00",
+      "last_updated": "2026-11-12T09:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "645",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:20:00+00:00",
+      "last_updated": "2026-11-12T09:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "830",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:25:00+00:00",
+      "last_updated": "2026-11-12T09:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "726",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:30:00+00:00",
+      "last_updated": "2026-11-12T09:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "611",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:35:00+00:00",
+      "last_updated": "2026-11-12T09:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "531",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:40:00+00:00",
+      "last_updated": "2026-11-12T09:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "772",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:45:00+00:00",
+      "last_updated": "2026-11-12T09:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "618",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:50:00+00:00",
+      "last_updated": "2026-11-12T09:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "958",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T09:55:00+00:00",
+      "last_updated": "2026-11-12T09:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "785",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:00:00+00:00",
+      "last_updated": "2026-11-12T10:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "936",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:05:00+00:00",
+      "last_updated": "2026-11-12T10:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "716",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:10:00+00:00",
+      "last_updated": "2026-11-12T10:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1066",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:15:00+00:00",
+      "last_updated": "2026-11-12T10:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1019",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:20:00+00:00",
+      "last_updated": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "694",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:25:00+00:00",
+      "last_updated": "2026-11-12T10:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "842",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:30:00+00:00",
+      "last_updated": "2026-11-12T10:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1110",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:35:00+00:00",
+      "last_updated": "2026-11-12T10:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "979",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:40:00+00:00",
+      "last_updated": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1136",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:45:00+00:00",
+      "last_updated": "2026-11-12T10:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "805",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:50:00+00:00",
+      "last_updated": "2026-11-12T10:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1243",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T10:55:00+00:00",
+      "last_updated": "2026-11-12T10:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1007",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:00:00+00:00",
+      "last_updated": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "906",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:05:00+00:00",
+      "last_updated": "2026-11-12T11:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1163",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:10:00+00:00",
+      "last_updated": "2026-11-12T11:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "939",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:15:00+00:00",
+      "last_updated": "2026-11-12T11:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1194",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:20:00+00:00",
+      "last_updated": "2026-11-12T11:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1045",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:25:00+00:00",
+      "last_updated": "2026-11-12T11:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1175",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:30:00+00:00",
+      "last_updated": "2026-11-12T11:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1341",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:35:00+00:00",
+      "last_updated": "2026-11-12T11:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1146",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:40:00+00:00",
+      "last_updated": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1149",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:45:00+00:00",
+      "last_updated": "2026-11-12T11:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1184",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:50:00+00:00",
+      "last_updated": "2026-11-12T11:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "985",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T11:55:00+00:00",
+      "last_updated": "2026-11-12T11:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1223",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:00:00+00:00",
+      "last_updated": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1293",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:05:00+00:00",
+      "last_updated": "2026-11-12T12:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1373",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:10:00+00:00",
+      "last_updated": "2026-11-12T12:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1226",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:15:00+00:00",
+      "last_updated": "2026-11-12T12:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1387",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:20:00+00:00",
+      "last_updated": "2026-11-12T12:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1280",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:25:00+00:00",
+      "last_updated": "2026-11-12T12:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1331",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:30:00+00:00",
+      "last_updated": "2026-11-12T12:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1183",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:35:00+00:00",
+      "last_updated": "2026-11-12T12:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1113",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:40:00+00:00",
+      "last_updated": "2026-11-12T12:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1444",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:45:00+00:00",
+      "last_updated": "2026-11-12T12:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1323",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:50:00+00:00",
+      "last_updated": "2026-11-12T12:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1405",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T12:55:00+00:00",
+      "last_updated": "2026-11-12T12:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1374",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:00:00+00:00",
+      "last_updated": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1178",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:05:00+00:00",
+      "last_updated": "2026-11-12T13:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1409",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:10:00+00:00",
+      "last_updated": "2026-11-12T13:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1431",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:15:00+00:00",
+      "last_updated": "2026-11-12T13:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1272",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:25:00+00:00",
+      "last_updated": "2026-11-12T13:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1477",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:30:00+00:00",
+      "last_updated": "2026-11-12T13:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1473",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:35:00+00:00",
+      "last_updated": "2026-11-12T13:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1268",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:40:00+00:00",
+      "last_updated": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1484",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:45:00+00:00",
+      "last_updated": "2026-11-12T13:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1198",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:50:00+00:00",
+      "last_updated": "2026-11-12T13:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1416",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T13:55:00+00:00",
+      "last_updated": "2026-11-12T13:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1163",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:00:00+00:00",
+      "last_updated": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1171",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:05:00+00:00",
+      "last_updated": "2026-11-12T14:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1173",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:10:00+00:00",
+      "last_updated": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1124",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:15:00+00:00",
+      "last_updated": "2026-11-12T14:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1250",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:20:00+00:00",
+      "last_updated": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1091",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:25:00+00:00",
+      "last_updated": "2026-11-12T14:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1429",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:30:00+00:00",
+      "last_updated": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1233",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:35:00+00:00",
+      "last_updated": "2026-11-12T14:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1168",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:40:00+00:00",
+      "last_updated": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1254",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:45:00+00:00",
+      "last_updated": "2026-11-12T14:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1230",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:50:00+00:00",
+      "last_updated": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1223",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T14:55:00+00:00",
+      "last_updated": "2026-11-12T14:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1360",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:00:00+00:00",
+      "last_updated": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1139",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:05:00+00:00",
+      "last_updated": "2026-11-12T15:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "986",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:10:00+00:00",
+      "last_updated": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1075",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:15:00+00:00",
+      "last_updated": "2026-11-12T15:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1201",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:20:00+00:00",
+      "last_updated": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1138",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:25:00+00:00",
+      "last_updated": "2026-11-12T15:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1204",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:30:00+00:00",
+      "last_updated": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "1220",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:35:00+00:00",
+      "last_updated": "2026-11-12T15:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "947",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:40:00+00:00",
+      "last_updated": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "977",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:45:00+00:00",
+      "last_updated": "2026-11-12T15:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "942",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:50:00+00:00",
+      "last_updated": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "826",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T15:55:00+00:00",
+      "last_updated": "2026-11-12T15:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "887",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_battery_power",
+      "state": "838",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Battery Power"
+      },
+      "last_changed": "2026-11-12T16:05:00+00:00",
+      "last_updated": "2026-11-12T16:05:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_heat_pump_power"
+    ],
+    "start_time": "2026-11-12T05:50:00.000Z",
+    "end_time": "2026-11-13T06:00:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1749",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T05:50:00+00:00",
+      "last_updated": "2026-11-12T05:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1695",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T05:55:00+00:00",
+      "last_updated": "2026-11-12T05:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1517",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:00:00+00:00",
+      "last_updated": "2026-11-12T06:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1593",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:05:00+00:00",
+      "last_updated": "2026-11-12T06:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1554",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:10:00+00:00",
+      "last_updated": "2026-11-12T06:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1608",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:15:00+00:00",
+      "last_updated": "2026-11-12T06:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1567",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:20:00+00:00",
+      "last_updated": "2026-11-12T06:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1527",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:25:00+00:00",
+      "last_updated": "2026-11-12T06:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1565",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:30:00+00:00",
+      "last_updated": "2026-11-12T06:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1496",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:35:00+00:00",
+      "last_updated": "2026-11-12T06:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1470",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:40:00+00:00",
+      "last_updated": "2026-11-12T06:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1573",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:45:00+00:00",
+      "last_updated": "2026-11-12T06:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1399",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:50:00+00:00",
+      "last_updated": "2026-11-12T06:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1496",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T06:55:00+00:00",
+      "last_updated": "2026-11-12T06:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1389",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:00:00+00:00",
+      "last_updated": "2026-11-12T07:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1370",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:05:00+00:00",
+      "last_updated": "2026-11-12T07:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1501",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:10:00+00:00",
+      "last_updated": "2026-11-12T07:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1382",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:15:00+00:00",
+      "last_updated": "2026-11-12T07:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1300",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:20:00+00:00",
+      "last_updated": "2026-11-12T07:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1243",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:25:00+00:00",
+      "last_updated": "2026-11-12T07:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1348",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:30:00+00:00",
+      "last_updated": "2026-11-12T07:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1415",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:35:00+00:00",
+      "last_updated": "2026-11-12T07:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1338",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:40:00+00:00",
+      "last_updated": "2026-11-12T07:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1390",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:45:00+00:00",
+      "last_updated": "2026-11-12T07:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1361",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:50:00+00:00",
+      "last_updated": "2026-11-12T07:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1216",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T07:55:00+00:00",
+      "last_updated": "2026-11-12T07:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1153",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:00:00+00:00",
+      "last_updated": "2026-11-12T08:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1168",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:05:00+00:00",
+      "last_updated": "2026-11-12T08:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1236",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:10:00+00:00",
+      "last_updated": "2026-11-12T08:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1325",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:15:00+00:00",
+      "last_updated": "2026-11-12T08:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1063",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:20:00+00:00",
+      "last_updated": "2026-11-12T08:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1290",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:25:00+00:00",
+      "last_updated": "2026-11-12T08:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1267",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:30:00+00:00",
+      "last_updated": "2026-11-12T08:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1176",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:35:00+00:00",
+      "last_updated": "2026-11-12T08:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1189",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:40:00+00:00",
+      "last_updated": "2026-11-12T08:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1006",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:45:00+00:00",
+      "last_updated": "2026-11-12T08:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1183",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:50:00+00:00",
+      "last_updated": "2026-11-12T08:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1018",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T08:55:00+00:00",
+      "last_updated": "2026-11-12T08:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1139",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:00:00+00:00",
+      "last_updated": "2026-11-12T09:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1029",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:05:00+00:00",
+      "last_updated": "2026-11-12T09:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1147",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:10:00+00:00",
+      "last_updated": "2026-11-12T09:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "929",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:15:00+00:00",
+      "last_updated": "2026-11-12T09:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "875",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:20:00+00:00",
+      "last_updated": "2026-11-12T09:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1096",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:25:00+00:00",
+      "last_updated": "2026-11-12T09:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "1067",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:30:00+00:00",
+      "last_updated": "2026-11-12T09:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "881",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:35:00+00:00",
+      "last_updated": "2026-11-12T09:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "983",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:40:00+00:00",
+      "last_updated": "2026-11-12T09:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "824",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:45:00+00:00",
+      "last_updated": "2026-11-12T09:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "968",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:50:00+00:00",
+      "last_updated": "2026-11-12T09:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "760",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T09:55:00+00:00",
+      "last_updated": "2026-11-12T09:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "764",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:00:00+00:00",
+      "last_updated": "2026-11-12T10:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "871",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:05:00+00:00",
+      "last_updated": "2026-11-12T10:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "946",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:10:00+00:00",
+      "last_updated": "2026-11-12T10:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "719",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:15:00+00:00",
+      "last_updated": "2026-11-12T10:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "834",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:20:00+00:00",
+      "last_updated": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "764",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:25:00+00:00",
+      "last_updated": "2026-11-12T10:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "748",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:30:00+00:00",
+      "last_updated": "2026-11-12T10:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "641",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:35:00+00:00",
+      "last_updated": "2026-11-12T10:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "709",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:40:00+00:00",
+      "last_updated": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "713",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:45:00+00:00",
+      "last_updated": "2026-11-12T10:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "793",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:50:00+00:00",
+      "last_updated": "2026-11-12T10:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "654",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:55:00+00:00",
+      "last_updated": "2026-11-12T10:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "658",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:00:00+00:00",
+      "last_updated": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "809",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:05:00+00:00",
+      "last_updated": "2026-11-12T11:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "657",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:10:00+00:00",
+      "last_updated": "2026-11-12T11:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "686",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:15:00+00:00",
+      "last_updated": "2026-11-12T11:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "582",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:20:00+00:00",
+      "last_updated": "2026-11-12T11:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "512",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:25:00+00:00",
+      "last_updated": "2026-11-12T11:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "515",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:30:00+00:00",
+      "last_updated": "2026-11-12T11:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "531",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:35:00+00:00",
+      "last_updated": "2026-11-12T11:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "713",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:40:00+00:00",
+      "last_updated": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "596",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:45:00+00:00",
+      "last_updated": "2026-11-12T11:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "504",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:50:00+00:00",
+      "last_updated": "2026-11-12T11:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "537",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:55:00+00:00",
+      "last_updated": "2026-11-12T11:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "471",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:00:00+00:00",
+      "last_updated": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "521",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:05:00+00:00",
+      "last_updated": "2026-11-12T12:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "509",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:10:00+00:00",
+      "last_updated": "2026-11-12T12:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "661",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:15:00+00:00",
+      "last_updated": "2026-11-12T12:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "417",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:20:00+00:00",
+      "last_updated": "2026-11-12T12:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "403",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:25:00+00:00",
+      "last_updated": "2026-11-12T12:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "397",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:30:00+00:00",
+      "last_updated": "2026-11-12T12:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "419",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:35:00+00:00",
+      "last_updated": "2026-11-12T12:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "446",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:40:00+00:00",
+      "last_updated": "2026-11-12T12:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "454",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:45:00+00:00",
+      "last_updated": "2026-11-12T12:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "458",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:50:00+00:00",
+      "last_updated": "2026-11-12T12:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "578",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:55:00+00:00",
+      "last_updated": "2026-11-12T12:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "513",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:00:00+00:00",
+      "last_updated": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "446",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:05:00+00:00",
+      "last_updated": "2026-11-12T13:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "506",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:10:00+00:00",
+      "last_updated": "2026-11-12T13:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "379",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:15:00+00:00",
+      "last_updated": "2026-11-12T13:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "453",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:20:00+00:00",
+      "last_updated": "2026-11-12T13:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "361",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:25:00+00:00",
+      "last_updated": "2026-11-12T13:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "570",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:30:00+00:00",
+      "last_updated": "2026-11-12T13:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "329",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:35:00+00:00",
+      "last_updated": "2026-11-12T13:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "566",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:40:00+00:00",
+      "last_updated": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "347",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:45:00+00:00",
+      "last_updated": "2026-11-12T13:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "314",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:50:00+00:00",
+      "last_updated": "2026-11-12T13:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "573",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:55:00+00:00",
+      "last_updated": "2026-11-12T13:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "374",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:00:00+00:00",
+      "last_updated": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "509",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:05:00+00:00",
+      "last_updated": "2026-11-12T14:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "402",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:10:00+00:00",
+      "last_updated": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "320",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:15:00+00:00",
+      "last_updated": "2026-11-12T14:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "367",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:20:00+00:00",
+      "last_updated": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "365",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:25:00+00:00",
+      "last_updated": "2026-11-12T14:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "462",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:30:00+00:00",
+      "last_updated": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "417",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:35:00+00:00",
+      "last_updated": "2026-11-12T14:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "346",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:40:00+00:00",
+      "last_updated": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "519",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:45:00+00:00",
+      "last_updated": "2026-11-12T14:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "462",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:50:00+00:00",
+      "last_updated": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "454",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:55:00+00:00",
+      "last_updated": "2026-11-12T14:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "459",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:00:00+00:00",
+      "last_updated": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "381",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:05:00+00:00",
+      "last_updated": "2026-11-12T15:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "566",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:10:00+00:00",
+      "last_updated": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "538",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:15:00+00:00",
+      "last_updated": "2026-11-12T15:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "591",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:20:00+00:00",
+      "last_updated": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "506",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:25:00+00:00",
+      "last_updated": "2026-11-12T15:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "438",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:30:00+00:00",
+      "last_updated": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "500",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:35:00+00:00",
+      "last_updated": "2026-11-12T15:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "555",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:40:00+00:00",
+      "last_updated": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "536",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:45:00+00:00",
+      "last_updated": "2026-11-12T15:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "471",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:50:00+00:00",
+      "last_updated": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "404",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:55:00+00:00",
+      "last_updated": "2026-11-12T15:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "565",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "464",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T16:05:00+00:00",
+      "last_updated": "2026-11-12T16:05:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

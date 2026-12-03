@@ -9,6 +9,7 @@ import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.zip.CRC32
 
 /**
  * The parity harness's inputs (#793): the panels it renders at, the corpus of cases, and the references Home
@@ -47,9 +48,36 @@ object ParityFiles {
 
     /**
      * Whether -PvitroParityCases selects [id]: every case without it, else an entry that names it or a glob that matches
-     * it (`s-tile-*`, a subset of a generated sweep).
+     * it (`s-tile-*`, a subset of a generated sweep). With -PvitroParityShard, only if [id] is in that shard too.
      */
-    fun selects(id: String): Boolean = (onlyCases?.any { matches(it, id) } ?: true) && skipCases.none { matches(it, id) }
+    fun selects(id: String): Boolean =
+        (onlyCases?.any { matches(it, id) } ?: true) && skipCases.none { matches(it, id) } && inShard(id, shard)
+
+    /**
+     * -PvitroParityShard=i/n (0 <= i < n): this run takes shard i of n of the cases it selects. CI's
+     * vitro-parity-generated job runs the generated cases in n shards side by side, one runner each.
+     */
+    val shard: Pair<Int, Int>? get() = System.getProperty("vitro.parity.shard")?.takeIf { it.isNotBlank() }?.let(::parseShard)
+
+    fun parseShard(s: String): Pair<Int, Int> {
+        val parts = s.trim().split('/')
+        val i = parts.getOrNull(0)?.trim()?.toIntOrNull()
+        val n = parts.getOrNull(1)?.trim()?.toIntOrNull()
+        require(parts.size == 2 && i != null && n != null && n >= 1 && i in 0 until n) { "-PvitroParityShard=$s: i/n with 0 <= i < n" }
+        return i to n
+    }
+
+    /**
+     * The shard of n a case falls in: the CRC-32 of its id's UTF-8 bytes, mod n (Python's `zlib.crc32(id.encode()) % n`).
+     * It depends on the id alone, so a new case never moves another to a different shard, and each case is in exactly one.
+     */
+    fun shardOf(id: String, n: Int): Int {
+        require(n >= 1) { "a shard count of $n" }
+        return (CRC32().apply { update(id.toByteArray(Charsets.UTF_8)) }.value % n).toInt()
+    }
+
+    /** Whether [id] is in [shard] (i of n). Without a shard ([shard] null), every case is. */
+    fun inShard(id: String, shard: Pair<Int, Int>?): Boolean = shard == null || shardOf(id, shard.second) == shard.first
 
     /**
      * -PvitroParitySkip=s-*,x-*: cases left out of this run (globs too). CI's app-tests leaves the generated cases to a job
@@ -192,6 +220,14 @@ data class ParityCase(
      * came before it, so capture.mjs ignores the key.
      */
     val before: JSONObject? = null,
+    /**
+     * `button_card_templates`: the dashboard's custom:button-card templates, for a case whose button-card names them
+     * (`template:`). They sit at the top of the dashboard, as in a real one: Vitro merges them when it parses the
+     * dashboard ([dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard]), and HA's button-card reads
+     * them from the dashboard capture.mjs saves, where every case's templates are merged (a name two cases define
+     * differently fails the capture).
+     */
+    val buttonCardTemplates: JSONObject? = null,
 ) {
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
@@ -201,16 +237,18 @@ data class ParityCase(
     /** The Lovelace dashboard Vitro renders: the same one-card view capture.mjs saves to `vitro-harness`. */
     fun dashboardJson(root: File): JSONObject {
         if (dashboard != null) return JSONObject(File(root, "dashboards/$dashboard.json").readText())
+        val out = JSONObject().put("title", "Vitro harness")
+        buttonCardTemplates?.let { out.put("button_card_templates", JSONObject(it.toString())) }
         if (viewConfig != null) {
             val view = JSONObject(viewConfig.toString()).put("title", id).put("path", id)
-            return JSONObject().put("title", "Vitro harness").put("views", JSONArray().put(view))
+            return out.put("views", JSONArray().put(view))
         }
         val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(JSONObject(card!!.toString())))
         if (span > 1) section.put("column_span", span)
         val view = JSONObject().put("title", id).put("path", id).put("type", "sections").put("max_columns", span)
             .put("sections", JSONArray().put(section))
         theme?.let { view.put("theme", it) }
-        return JSONObject().put("title", "Vitro harness").put("views", JSONArray().put(view))
+        return out.put("views", JSONArray().put(view))
     }
 
     companion object {
@@ -249,6 +287,9 @@ data class ParityCase(
                     else -> throw IllegalArgumentException("$id: `compare` is render or route, not $c")
                 },
                 islands = o.optBoolean("islands", false),
+                buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
+                    require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
+                },
                 frames = frames,
                 dark = o.optBoolean("dark", true),
                 theme = o.optString("theme").ifBlank { null },
@@ -436,6 +477,10 @@ class ParityWs(recorded: JSONArray?) {
     fun subscribe(msg: JSONObject, deliver: (Runnable) -> Unit, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit = {}): () -> Unit {
         val hit = find(msg)
         if (hit == null) {
+            // One of the subscriptions HA's page makes itself on every connection ([pageSubscriptions]): HA's page made
+            // it too, before any card drew, and nothing it listens for happens while a page is captured. Accepted, with
+            // no events, as HA would have answered it then.
+            if (canonical(msg) in pageSubscriptions) return {}
             unmatched += canonical(msg)
             return {}
         }
@@ -497,9 +542,96 @@ class ParityWs(recorded: JSONArray?) {
         done(out)
     }
 
+    /**
+     * HA's answer to a REST history URL an island's card fetched itself (apexcharts-card and mini-graph-card send
+     * `GET /api/history/period/<start>?filter_entity_id=…` through `hass.callApi`, and the island server passes it to
+     * the fixture server): what HA's page got for the same URL, as an HTTP status and JSON body. The URL is read as
+     * the capture read HA's ([restHistoryRequest]), so it must match a recorded call field for field, its start and
+     * end times included. A URL HA's page never fetched is listed in [unmatched] and answered 404: the case fails as
+     * a different input, as a WebSocket call that differs does.
+     */
+    fun restHistoryHttp(rawPath: String, rawQuery: String?): Pair<Int, String> {
+        val request = runCatching { restHistoryRequest(rawPath, rawQuery) }.getOrNull()
+        if (request == null) {
+            unmatched += "GET $rawPath${rawQuery?.let { "?$it" }.orEmpty()}"
+            return 400 to ""
+        }
+        val hit = find(request)
+        if (hit == null) {
+            unmatched += canonical(request)
+            return 404 to ""
+        }
+        if (hit.has("result")) return 200 to (hit.opt("result") ?: JSONObject.NULL).toString()
+        // HA's page got an error for it (the capture's `http_<status>`, or `failed` for no answer at all): the same.
+        val code = hit.optJSONObject("error")?.optString("code").orEmpty()
+        return (code.takeIf { it.startsWith("http_") }?.removePrefix("http_")?.toIntOrNull()?.takeIf { it in 400..599 } ?: 502) to ""
+    }
+
     companion object {
+        private val TEMPLATE_KEYS = setOf("id", "type", "template", "variables", "entity_ids", "strict", "timeout", "report_errors")
+
+        /**
+         * The template of an island card's own `render_template` subscription ([msg]), when HA's rendering of the bare
+         * template is its answer: the reference's `templates` hold what HA rendered for it without the card's
+         * variables, so one that names a variable it passes (Mushroom's `config`, `user`, `entity`) isn't. Null otherwise.
+         */
+        fun islandTemplate(msg: JSONObject): String? {
+            if (msg.optString("type") != "render_template" || !msg.keys().asSequence().all { it in TEMPLATE_KEYS }) return null
+            val tpl = msg.opt("template") as? String ?: return null
+            val vars = msg.optJSONObject("variables")?.keys()?.asSequence()?.toList().orEmpty()
+            return tpl.takeIf { vars.none { v -> Regex("\\b" + Regex.escape(v) + "\\b").containsMatchIn(it) } }
+        }
+
+        /** HA's `render_template` event for [result]: what a card reads (`result`), and no listeners to follow. */
+        fun templateEvent(result: String): JSONObject = JSONObject().put("result", result)
+            .put("listeners", JSONObject().put("all", false).put("domains", JSONArray()).put("entities", JSONArray()).put("time", false))
+
         /** [o] without its top-level `id`, as JSON text with keys sorted at every level: equal for equal requests. */
         fun canonical(o: JSONObject): String = text(o, top = true)
+
+        /**
+         * The subscriptions HA's page makes on every connection, whatever cards it shows: `page-subscriptions.json` in
+         * the committed corpus, as canonical requests. The capture records a case's calls from its navigation on, on a
+         * page it keeps across cases, so it can't hold these: HA's page made them once, when it connected. An island
+         * that makes the same subscription (an island's `hass.services` listens for `service_registered` and
+         * `service_removed`, as HA's `subscribeServices` does) makes a call HA's page made.
+         * `test/page-subscriptions.e2e.test.mjs` checks the pinned frontend still sends each of them.
+         */
+        val pageSubscriptions: Set<String> by lazy {
+            val list = JSONObject(File(ParityFiles.committed, "page-subscriptions.json").readText()).getJSONArray("subscriptions")
+            (0 until list.length()).map { canonical(list.getJSONObject(it)) }.toSet()
+        }
+
+        /**
+         * The request a REST history URL stands for (`/api/history/period/<start>?filter_entity_id=a,b&end_time=…`),
+         * exactly as tools/vitro-parity/lib/wsdata.mjs's `restHistoryRequest` records HA's: the path's start time and
+         * the query's values decoded as a browser's URL does, and its flags as HA's history API reads them. Null for
+         * another path. Both are held to `tools/vitro-parity/test/rest-history-urls.json`.
+         */
+        fun restHistoryRequest(rawPath: String, rawQuery: String?): JSONObject? {
+            val prefix = "/api/history/period"
+            if (!rawPath.startsWith(prefix)) return null
+            // decodeURIComponent: `+` stays a plus in a path.
+            fun component(s: String) = java.net.URLDecoder.decode(s.replace("+", "%2B"), Charsets.UTF_8)
+            // URLSearchParams: `&`-separated, split at the first `=`, `+` read as a space.
+            val query = rawQuery.orEmpty().split('&').filter { it.isNotEmpty() }.map { p ->
+                val eq = p.indexOf('=')
+                val (k, v) = if (eq < 0) p to "" else p.substring(0, eq) to p.substring(eq + 1)
+                java.net.URLDecoder.decode(k, Charsets.UTF_8) to java.net.URLDecoder.decode(v, Charsets.UTF_8)
+            }
+            fun get(k: String) = query.firstOrNull { it.first == k }?.second
+            fun has(k: String) = query.any { it.first == k }
+            val start = component(rawPath.removePrefix(prefix).removePrefix("/")).ifEmpty { null }
+            return JSONObject()
+                .put("type", "rest/history/period")
+                .put("entity_ids", JSONArray(get("filter_entity_id").orEmpty().split(',').filter { it.isNotEmpty() }))
+                .put("start_time", start ?: JSONObject.NULL)
+                .put("end_time", get("end_time") ?: JSONObject.NULL)
+                .put("minimal_response", has("minimal_response"))
+                .put("no_attributes", has("no_attributes"))
+                .put("significant_changes_only", if (has("significant_changes_only")) get("significant_changes_only") != "0" else true)
+                .put("skip_initial_state", has("skip_initial_state"))
+        }
 
         private fun text(v: Any?, top: Boolean = false): String = when (v) {
             is JSONObject -> v.keys().asSequence().filter { !(top && it == "id") }.sorted()

@@ -8,6 +8,10 @@
   {
    "field": "graph",
    "arm": "line"
+  },
+  {
+   "field": "limits",
+   "arm": "unset"
   }
  ],
  "card": {

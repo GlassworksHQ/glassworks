@@ -1,14 +1,14 @@
 // The device parity run's emulator setup (lib/emulator.mjs) on a fake emulator: adbd back to root after a reboot,
-// and the app heap when the emulator sets none.
+// the app heap when the emulator sets none, and a display that isn't the canvas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_HEAP_MB, heapOf, prepareEmulator } from '../lib/emulator.mjs';
+import { DEFAULT_HEAP_MB, displayWarning, heapOf, physicalSizeOf, prepareEmulator } from '../lib/emulator.mjs';
 
 /**
  * A fake emulator: adbd starts as the shell user (2000) and becomes root on `adb root`; [rebootOnWait] lists which
  * waitOrReboot calls (1 = the first) end in the fallback reboot, which starts adbd as the shell user again.
  */
-function fakeEmulator({ props = { 'dalvik.vm.heapsize': '512m', 'dalvik.vm.heapgrowthlimit': '192m' }, rebootOnWait = [], root = true } = {}) {
+function fakeEmulator({ props = { 'dalvik.vm.heapsize': '512m', 'dalvik.vm.heapgrowthlimit': '192m' }, rebootOnWait = [], root = true, physical = '720x1600' } = {}) {
   const calls = [];
   const logs = [];
   const warns = [];
@@ -23,6 +23,7 @@ function fakeEmulator({ props = { 'dalvik.vm.heapsize': '512m', 'dalvik.vm.heapg
     shell: async (cmd) => {
       calls.push(`shell ${cmd}`);
       if (cmd === 'id -u') return `${uid}\n`;
+      if (cmd === 'wm size') return `Physical size: ${physical}\nOverride size: 720x1600\n`;
       if (cmd === 'getprop') return Object.entries(props).map(([k, v]) => `[${k}]: [${v}]`).join('\n');
       const m = cmd.match(/^getprop (\S+)$/);
       if (m) return `${props[m[1]] ?? ''}\n`;
@@ -105,4 +106,29 @@ test("Android's error dialogs are hidden after the framework restart and before 
   assert.ok(hide > emu.calls.lastIndexOf('shell start'));
   assert.ok(hide < emu.calls.findIndex((c) => c.startsWith('shell wm size')));
   assert.ok(hide < emu.calls.findIndex((c) => c.startsWith('shell wm density')));
+});
+
+test("`wm size`'s physical size, whether or not an override follows it", () => {
+  assert.equal(physicalSizeOf('Physical size: 1440x3600\nOverride size: 1620x8100\n'), '1440x3600');
+  assert.equal(physicalSizeOf('Physical size: 1620x8100\r\n'), '1620x8100');
+  assert.equal(physicalSizeOf(''), null);
+  assert.equal(physicalSizeOf(undefined), null);
+});
+
+test("a display that isn't the canvas warns, naming CI's -skin; the canvas's own display doesn't", async () => {
+  assert.equal(displayWarning('1620x8100', '1620x8100'), null);
+  assert.equal(displayWarning(null, '1620x8100'), null);
+  assert.match(displayWarning('1440x3600', '1620x8100'), /display is 1440x3600, not the canvas's 1620x8100.*halves.*-skin 1620x8100/);
+
+  // The S1's AVD (1440x3600) under the run's 1620x8100 canvas captured 1620x7200 screens on this Mac (2026-12-02).
+  const s1 = fakeEmulator({ physical: '1440x3600' });
+  await prepareEmulator({ ...s1.env, sizePx: '1620x8100' }, { framework: 'as booted' });
+  assert.equal(s1.warns.length, 1, s1.warns.join('\n'));
+  assert.match(s1.warns[0], /-skin 1620x8100/);
+  // Read after the run sets its size, so the override can't hide the display behind it.
+  assert.ok(s1.calls.lastIndexOf('shell wm size') > s1.calls.indexOf('shell wm size 1620x8100'));
+
+  const ci = fakeEmulator({ physical: '720x1600' });
+  await prepareEmulator(ci.env, { framework: 'as booted' });
+  assert.deepEqual(ci.warns, []);
 });

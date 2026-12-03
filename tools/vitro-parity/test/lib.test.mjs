@@ -1,11 +1,13 @@
 // Tests for the capture tool's pure helpers: node --test tools/vitro-parity/test (touches nothing).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, pick } from '../lib/args.mjs';
 import { assetDestination } from '../lib/assets.mjs';
 import { denyPattern, scrubStates, scrubText } from '../lib/scrub.mjs';
+import { ANDROID_SANS_ALIASES, islandFontFaces } from '../lib/panel-fonts.mjs';
 
 test('parseArgs takes known options with values', () => {
   assert.deepEqual(parseArgs(['capture', '--frames', 's1,tablet', '--root', '/tmp/x']), { cmd: 'capture', frames: 's1,tablet', root: '/tmp/x' });
@@ -374,6 +376,23 @@ test('a denylisted word matches whole, at any edge and with non-ASCII letters', 
   assert.ok(!denyPattern('José').test('Joséka'));
 });
 
+test('a card that filters every state keeps them all, in the page order', async () => {
+  const { followsAllEntities, snapshotStates } = await import('../lib/states.mjs');
+  const glob = { type: 'custom:auto-entities', card: { type: 'entities' }, filter: { include: [{ entity_id: 'sensor.*' }] } };
+  assert.equal(followsAllEntities(glob), true);
+  assert.equal(followsAllEntities({ type: 'vertical-stack', cards: [{ type: 'markdown' }, glob] }), true);
+  assert.equal(followsAllEntities({ type: 'entities', entities: ['sensor.a'] }), false);
+  // The page's own order: the order HA added the entities, which auto-entities lists its matches in.
+  const states = { 'sensor.t': { s: '1', a: {} }, 'sensor.p': { s: '2', a: {} }, 'sensor.b': { s: '3', a: {} } };
+  const ids = new Set(['sensor.b', 'sensor.t', 'sensor.p', 'sensor.none']);
+  assert.deepEqual(Object.keys(snapshotStates(states, ids, true)), ['sensor.t', 'sensor.p', 'sensor.b']);
+  assert.deepEqual(Object.keys(snapshotStates(states, ids)), ['sensor.b', 'sensor.p', 'sensor.t']);
+  // A copy: the page moving on doesn't change it.
+  const snap = snapshotStates(states, ids, true);
+  states['sensor.t'].s = '9';
+  assert.equal(snap['sensor.t'].s, '1');
+});
+
 test('unmetExpectations names the entities not in the state a case expects', async () => {
   const { unmetExpectations } = await import('../lib/states.mjs');
   const states = { 'light.a': { s: 'on', a: {} }, 'light.b': { s: 'off', a: {} } };
@@ -429,6 +448,13 @@ test('restHistoryRequest reads mini-graph-card\'s REST history URL as a recorded
   assert.deepEqual(pendingOneShots(rec.calls), []);
 });
 
+test('restHistoryRequest reads each shared REST history URL as the harness reads an island\'s (rest-history-urls.json)', async () => {
+  const { restHistoryRequest } = await import('../lib/wsdata.mjs');
+  const vectors = JSON.parse(readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), 'rest-history-urls.json'), 'utf8')).cases;
+  assert.ok(vectors.length > 0);
+  for (const { url, request } of vectors) assert.deepEqual(restHistoryRequest('http://127.0.0.1:1' + url), request, url);
+});
+
 test('scrubStates keeps a made-up fixture\'s attributes whole', () => {
   const st = { 'media_player.a': { s: 'playing', a: { media_title: 'Evening Tide', entity_picture: '/local/x.png', user_id: 'u' } } };
   assert.deepEqual(scrubStates(st, null, { keepPictures: true, synthetic: true })['media_player.a'].a, st['media_player.a'].a);
@@ -451,4 +477,21 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall(users, true, { type: 'tile' }, 'binary_sensor.door'), true);
   assert.equal(keepCall(users, false, { type: 'tile' }, 'binary_sensor.door'), false);
   assert.equal(keepCall({ request: { type: 'history/stream' } }, false, { type: 'tile' }), true);
+});
+
+// An island page draws as a panel resolves its families: HA's Roboto under its own name and under each family Android
+// aliases to its sans, so ApexCharts' "Helvetica, Arial, sans-serif" measures Roboto, not the host's DejaVu Sans.
+test('islandFontFaces gives each Roboto weight as Roboto and as each Android sans alias', () => {
+  const read = (path) => Buffer.from(path);
+  const faces = islandFontFaces('/fonts', read);
+  assert.deepEqual(ANDROID_SANS_ALIASES, ['Arial', 'Helvetica', 'Tahoma', 'Verdana']);
+  assert.equal(faces.length, 4 * 5);
+  for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana']) {
+    assert.deepEqual(faces.filter((f) => f.family === family).map((f) => [f.weight, Buffer.from(f.data, 'base64').toString()]), [
+      ['300', '/fonts/Roboto-Light.woff2'], ['400', '/fonts/Roboto-Regular.woff2'],
+      ['500', '/fonts/Roboto-Medium.woff2'], ['700', '/fonts/Roboto-Bold.woff2'],
+    ]);
+  }
+  // No folder (frontend_pin.py failed): no faces, and the island draws in the host's fonts.
+  assert.deepEqual(islandFontFaces(null, read), []);
 });

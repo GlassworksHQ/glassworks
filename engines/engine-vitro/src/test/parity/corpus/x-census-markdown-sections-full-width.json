@@ -1,0 +1,44 @@
+{
+ "title": "Census shape: a markdown card of short paragraphs and a template, a full-width row in a section (3 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "grid_options": {
+   "columns": "full"
+  },
+  "content": "**Now:** solar, the grid meter and the home battery.\n\n**Next:** the car charger and the heat pump.\n\nThe house draws {{ states('sensor.sensor_power') }} W right now."
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_power": {
+    "state": "1234.5",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

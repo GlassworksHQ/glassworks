@@ -19,6 +19,24 @@ export function heapOf(growthLimit, heapSize) {
   return { heap, mb, assumed: false };
 }
 
+/** The display's own size from `wm size` (`Physical size: 1620x8100`, then an `Override size` line once set), or null. */
+export function physicalSizeOf(wmSize) {
+  const m = /Physical size:\s*(\d+)x(\d+)/.exec(wmSize || '');
+  return m ? `${m[1]}x${m[2]}` : null;
+}
+
+/**
+ * The warning for an emulator whose display isn't the canvas ([sizePx], CSS size times density), or null when it is
+ * (or `wm size` printed no physical size). `wm size` lays the page out at the canvas either way, but the app's window
+ * and its screenshots follow the display: an AVD at the S1's 1440x3600 captures 1620x7200, so a screen whose cards
+ * run past 7200 is drawn again in halves where CI's 1620x8100 display draws it whole. The cards are the same; their neighbors and screens aren't, so a local run's list of differences can't be
+ * set against CI's screen by screen (docs/research/vitro-device-parity.md, "Chart labels on GeckoView's accelerated canvas").
+ */
+export function displayWarning(physical, sizePx) {
+  if (!physical || physical === sizePx) return null;
+  return `device parity: the emulator's display is ${physical}, not the canvas's ${sizePx}: its screenshots stop short of the canvas, and screens that run past them are drawn again in halves, unlike CI's. Start it as CI does: emulator -avd <avd> -skin ${sizePx} …`;
+}
+
 /**
  * adbd as root: an emulator boots it as the shell user, and so does every reboot. Fails (through [fail]) on an image
  * whose adbd can't be root (a Play Store image), which can't set the clock.
@@ -97,4 +115,6 @@ export async function prepareEmulator(env, state) {
     'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',
     `wm size ${env.sizePx}`, `wm density ${env.dpi}`, 'input keyevent KEYCODE_WAKEUP', 'wm dismiss-keyguard',
   ]) await shell(cmd).catch((e) => warn(`  ${cmd}: ${e.message}`));
+  const display = displayWarning(physicalSizeOf(await shell('wm size').catch(() => '')), env.sizePx);
+  if (display) warn(display);
 }

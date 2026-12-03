@@ -10,5 +10,8 @@
  "s-button-show_name-false: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
  "s-button-show_name-false more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
  "s-entity-button-show_name-false: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
- "s-entity-button-show_name-false more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063"
+ "s-entity-button-show_name-false more-info light: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ButtonCardView has no name": "#1063",
+ "x-census-button-card-card-color-state-no-name: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ContainedCard/CustomButtonCardView/Surface has no name": "#1063",
+ "x-census-button-card-card-color-state-no-name more-info switch: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ContainedCard/CustomButtonCardView/Surface has no name": "#1063",
+ "x-census-button-card-nav-icon-styles: /VitroView/LinearLayout/FrameLayout/Scroller/HaGridLayout/HaGridLayout/ContainedCard/CustomButtonCardView/Surface has no name": "#1063"
 }

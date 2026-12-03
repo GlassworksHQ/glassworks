@@ -1,0 +1,104 @@
+{
+ "title": "Census shape: mini-graph-card of temperature and humidity on two axes, both labeled, with minimum ranges (8 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mini-graph-card",
+  "name": "Lounge climate",
+  "points_per_hour": 6,
+  "entities": [
+   {
+    "entity": "sensor.sensor_temperature",
+    "name": "Temperature"
+   },
+   {
+    "entity": "sensor.house_humidity",
+    "name": "Humidity",
+    "y_axis": "secondary"
+   }
+  ],
+  "min_bound_range": 5,
+  "min_bound_range_secondary": 2,
+  "show": {
+   "labels": true,
+   "labels_secondary": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.40",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.house_humidity": {
+    "state": "67",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "House Humidity"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.house_humidity",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Humidity",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   },
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 19.9,
+     "max": 22.8,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 3.1
+    }
+   },
+   "sensor.house_humidity": {
+    "wave": {
+     "min": 58,
+     "max": 74,
+     "period": "24h",
+     "step": "20m",
+     "decimals": 0,
+     "phase": 0.4
+    }
+   }
+  }
+ }
+}

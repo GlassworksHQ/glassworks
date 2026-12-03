@@ -643,6 +643,41 @@ test('freeze: endless animations cancelled, the rest finished, and the clock lef
   }
 });
 
+test("freeze: HA's ha-marquee-text, which steps by animation frames, stops at its start", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<masonry-layout><hui-card><ha-marquee-text style="display:block;width:80px;overflow:hidden">jeudi 12 novembre 2026</ha-marquee-text></hui-card></masonry-layout>');
+    // A stand-in with HA's fields and loop (frontend 20261125.1's `_animate`): a step each frame, a pause at either end.
+    await page.evaluate(() => {
+      const m = document.querySelector('ha-marquee-text');
+      m.attachShadow({ mode: 'open' }).innerHTML = '<div class="marquee-container" style="white-space:nowrap;overflow:hidden"><span class="marquee-text" style="display:inline-block"><slot></slot></span></div>';
+      m._textSpan = m.shadowRoot.querySelector('.marquee-text');
+      m._position = 0; m._direction = 'left'; m._maxOffset = 100;
+      m._animate = () => {
+        m._position -= 1;
+        m._textSpan.style.transform = `translateX(${m._position}px)`;
+        m._animationFrame = requestAnimationFrame(m._animate);
+      };
+      m._animate();
+    });
+    await page.waitForFunction(() => document.querySelector('ha-marquee-text')._position < -3);
+    // No CSS animation for `freeze` to find: the old probe left it scrolling.
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true })})`);
+    const at = () => page.evaluate(() => {
+      const m = document.querySelector('ha-marquee-text');
+      return [m._position, m._textSpan.style.transform];
+    });
+    assert.deepEqual(await at(), [0, 'translateX(0px)']);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(await at(), [0, 'translateX(0px)'], 'and it stays there');
+  } finally {
+    await browser.close();
+  }
+});
+
 test("calendars: a month grid's weeks, its \"+N\" links and its scroll, by HA's class names", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -683,6 +718,53 @@ test("calendars: a month grid's weeks, its \"+N\" links and its scroll, by HA's 
     assert.equal(c.scrollers[0].top, 61);
     assert.equal(c.scrollers[0].client, 100);
     assert.ok(Math.abs(c.scrollers[0].height - 181.2) < 1, `${c.scrollers[0].height}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("moreInfo: the probe opens HA's More Info as a card's tap does and reads its dialog as the one slot", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    // A Sections view with one card, and a made-up `home-assistant` that answers `hass-more-info` as HA's does: an
+    // `ha-more-info-dialog` whose shadow tree holds a `wa-dialog` with its `<dialog>`, the content slotted into it.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}</style><home-assistant><hui-sections-view></hui-sections-view></home-assistant>`);
+    await page.evaluate(() => {
+      const view = document.querySelector('hui-sections-view');
+      const sec = document.createElement('hui-grid-section');
+      view.appendChild(sec);
+      sec.attachShadow({ mode: 'open' }).innerHTML = '<div class="container"><div class="card" style="width:300px;height:80px"><hui-card><div>Kitchen Light</div></hui-card></div></div>';
+      document.querySelector('home-assistant').addEventListener('hass-more-info', (e) => {
+        window.asked = (window.asked || 0) + 1;
+        const mi = document.createElement('ha-more-info-dialog');
+        mi.attachShadow({ mode: 'open' }).innerHTML = '<wa-dialog><ha-more-info-info><div>Kitchen Light</div><div>Brightness 80 %</div></ha-more-info-info></wa-dialog>';
+        const wa = mi.shadowRoot.querySelector('wa-dialog');
+        wa.attachShadow({ mode: 'open' }).innerHTML = '<dialog open style="position:fixed;left:110px;top:40px;width:580px;height:300px;margin:0;padding:0;border:0"><slot></slot></dialog>';
+        document.body.appendChild(mi);
+        window.entity = e.detail.entityId;
+      });
+    });
+    const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+    // Without it, the card is the slot.
+    const plain = await probe({});
+    assert.equal(plain.slots.length, 1);
+    assert.equal(plain.slots[0].w, 300);
+    // The first ask opens the dialog, and has no slot yet: HA builds the dialog after the event. The next ask reads it.
+    const asking = await probe({ moreInfo: 'light.kitchen' });
+    assert.equal(await page.evaluate(() => window.entity), 'light.kitchen');
+    assert.equal(asking.slots.length, 0);
+    const first = await probe({ moreInfo: 'light.kitchen' });
+    assert.equal(first.slots.length, 1);
+    assert.deepEqual([first.slots[0].x, first.slots[0].y, first.slots[0].w, first.slots[0].h], [110, 40, 580, 300]);
+    assert.equal(first.slots[0].type, 'ha-more-info-dialog');
+    assert.equal(first.slots[0].mode, 'dialog');
+    // Only the dialog's texts: the card's "Kitchen Light" under it isn't the dialog's.
+    assert.deepEqual(first.texts.map((t) => [t.slot, t.visible]), [[0, 'Kitchen Light'], [0, 'Brightness 80 %']]);
+    // Open: asked again, it isn't opened again.
+    await probe({ moreInfo: 'light.kitchen' });
+    assert.equal(await page.evaluate(() => window.asked), 1);
   } finally {
     await browser.close();
   }

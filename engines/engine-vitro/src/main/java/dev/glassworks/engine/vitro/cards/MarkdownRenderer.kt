@@ -37,6 +37,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
@@ -373,6 +374,12 @@ class CssLineBoxSpan(
     private var laidOut = 0f
     private var laidOutPx = 0
 
+    /**
+     * With [cumulative]: the unrounded height of the lines the last layout pass made, in px (three 22.4 CSS px lines at
+     * 1.5x are 100.8, which the view rounds to 101); null without [cumulative], whose lines are whole px each.
+     */
+    val exactHeight: Float? get() = if (cumulative) laidOut else null
+
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
         var above = strut.above
         var below = strut.below
@@ -433,12 +440,13 @@ class CssLineBoxSpan(
          *
          * Android's Roboto (2.138) has a 1.32 em typo line (2146 + 555 units of 2048), well over its 1.17 em hhea
          * ascent + descent, which is what Blink takes: a 28 px h1 is 37 CSS px in GeckoView, not Blink's 33. Inter,
-         * which Vitro bundles, has typo = hhea and USE_TYPO_METRICS. Another face is taken at its own hhea, as typo.
+         * which Vitro bundles, has typo = hhea and USE_TYPO_METRICS. A web font is taken at its own tables
+         * ([registerWebFace]), any other face at its own hhea, as typo.
          * [ascent] and [descent] are the face's (Android's are its hhea), [sizePx] its size, all in device px.
          * Returns the line's height and how far it reaches above the baseline, in device px.
          */
         fun normalLine(ascent: Float, descent: Float, sizePx: Float): FloatArray {
-            val face = GECKO_FACES.firstOrNull { sizePx > 0f && kotlin.math.abs(ascent / sizePx - it.hheaAscent) < 0.003f }
+            val face = geckoFace(ascent, descent, sizePx)
             // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
             // 64th of a pixel over a whole one is that whole one).
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
@@ -474,15 +482,61 @@ class CssLineBoxSpan(
          * out, or the OS/2 typo ones rounded, for a face that sets USE_TYPO_METRICS ([geckoAbove], [normalLine]).
          */
         fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float): IntArray {
-            val face = GECKO_FACES.firstOrNull { sizePx > 0f && kotlin.math.abs(ascent / sizePx - it.hheaAscent) < 0.003f }
+            val face = geckoFace(ascent, descent, sizePx)
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
             val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
             val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
             return intArrayOf(a, d)
         }
 
-        /** A face's metrics in em (units over unitsPerEm), as GeckoView reads them from its tables. */
-        private class GeckoFace(val hheaAscent: Float, val typoAscent: Float, val typoDescent: Float, val typoLine: Float, val useTypo: Boolean)
+        /**
+         * A face's metrics in em (units over unitsPerEm), as GeckoView reads them from its tables. [hheaDescent] NaN: a
+         * built-in face, told apart by its ascent alone.
+         */
+        private class GeckoFace(
+            val hheaAscent: Float, val typoAscent: Float, val typoDescent: Float, val typoLine: Float, val useTypo: Boolean,
+            val hheaDescent: Float = Float.NaN,
+        )
+
+        /**
+         * The face drawing text whose ascent and descent (device px, as Android's paint reads them) are [ascent] and
+         * [descent] at [sizePx]: a built-in one, else a web font [WebFonts][dev.glassworks.engine.vitro.fonts.WebFonts]
+         * loaded ([registerWebFace]); null for any other, which is taken at its hhea, rounded out.
+         */
+        private fun geckoFace(ascent: Float, descent: Float, sizePx: Float): GeckoFace? {
+            if (sizePx <= 0f) return null
+            val up = ascent / sizePx
+            val down = descent / sizePx
+            GECKO_FACES.firstOrNull { kotlin.math.abs(up - it.hheaAscent) < 0.003f }?.let { return it }
+            // Android may read a USE_TYPO_METRICS face's typo ascent where GeckoView does: either one is the face.
+            return webFaces.firstOrNull {
+                (kotlin.math.abs(up - it.hheaAscent) < 0.003f && kotlin.math.abs(down - it.hheaDescent) < 0.003f) ||
+                    (kotlin.math.abs(up - it.typoAscent) < 0.003f && kotlin.math.abs(down - it.typoDescent) < 0.003f)
+            }
+        }
+
+        /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
+        private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
+
+        /**
+         * A web font's metrics, in its font units over [unitsPerEm] ([dev.glassworks.engine.vitro.fonts.Sfnt.metrics]):
+         * from now on its text is laid out with them as GeckoView lays it out. A USE_TYPO_METRICS face's ascent and
+         * descent are its OS/2 typo ones, rounded to a device px, where another face's are FreeType's hhea ones rounded
+         * out: Comic Neue's 14 px at 1.5x is 19 + 5 px in GeckoView, not 19 + 6 (device parity run `font-markdown`,
+         * whose heading then stood 2 px taller in Vitro).
+         */
+        fun registerWebFace(unitsPerEm: Int, hheaAscent: Int, hheaDescent: Int, typoAscent: Int, typoDescent: Int, typoLineGap: Int, useTypo: Boolean) {
+            if (unitsPerEm <= 0) return
+            val em = unitsPerEm.toFloat()
+            val face = GeckoFace(
+                hheaAscent / em, typoAscent / em, -typoDescent / em, (typoAscent - typoDescent + typoLineGap) / em, useTypo,
+                hheaDescent = -hheaDescent / em,
+            )
+            synchronized(webFaces) {
+                if (webFaces.none { it.hheaAscent == face.hheaAscent && it.hheaDescent == face.hheaDescent && it.typoAscent == face.typoAscent &&
+                        it.typoDescent == face.typoDescent && it.typoLine == face.typoLine && it.useTypo == face.useTypo }) webFaces += face
+            }
+        }
 
         private val GECKO_FACES = listOf(
             // Android 10's /system/fonts/Roboto-*.ttf (2.138): hhea 1900/-500/0, typo 2146/-555/0, no USE_TYPO_METRICS.
@@ -518,10 +572,30 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
     var cssHeight: CssLen? = null
     var cssMaxWidth: CssLen? = null
 
+    /**
+     * `overflow` other than `visible` (`hidden`, `clip`, `auto`, `scroll`): what overflows the box is cut at its edges.
+     * HA's Markdown wraps each table in a `div` that does this (`div:has(>table) { overflow: auto }`), so a table wider
+     * than the card is cut at the card's content edge. The cut is the view's clip bounds, which the dump's walk reads.
+     */
+    var clipsOverflow = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (!v) clipBounds = null else requestLayout()
+        }
+
     init {
         orientation = VERTICAL
         clipChildren = false
         clipToPadding = false
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (clipsOverflow) {
+            val want = android.graphics.Rect(0, 0, r - l, b - t)
+            if (clipBounds != want) clipBounds = want
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -581,11 +655,16 @@ class MdBoxDrawable(
 }
 
 /**
- * An HTML table laid out the way Chromium does it for the tables HA dashboards write: `border-spacing`,
- * `table-layout: fixed` (widths from the first row, percentages of the table's inner width) and auto layout
- * (fixed and percent columns first, the rest shared in proportion to each column's max-content width), rows as
+ * An HTML table laid out the way GeckoView does it for the tables HA dashboards write: `border-spacing`,
+ * `table-layout: fixed` (widths from the first row, percentages of the table's inner width) and auto layout (every
+ * column its min-content, then sized columns, then the rest up to and past max-content: [autoWidthsFromMins]), rows as
  * tall as their tallest cell, `height` spread over the rows, `vertical-align` per cell, collapsed borders, and the
  * table's own background, radius and `overflow: hidden`.
+ *
+ * Columns and rows are placed unrounded, as GeckoView places its boxes, and each cell box snaps to the device px
+ * nearest its exact edges: a cell's 0.5 em padding at 1.5x is 10.5 px, and a row of one 22.4 px line is 45.1 px with its
+ * collapsed border, not 46. A collapsed border is GeckoView's whole device px ([CardSurface.borderPx]: 1 CSS px is 1 px
+ * at 1.5x).
  */
 class MdTableView(
     context: Context,
@@ -598,7 +677,7 @@ class MdTableView(
 
     private val ncol = rows.maxOfOrNull { r -> r.sumOf { it.colspan } } ?: 0
     private var colX = IntArray(0)
-    private var colW = IntArray(0)
+    private var colEnd = IntArray(0)
     private var rowY = IntArray(0)
     private var rowH = IntArray(0)
     private val borderPaint = Paint().apply {
@@ -606,11 +685,17 @@ class MdTableView(
     }
     private val collapseWidth: Int
 
+    /**
+     * Where each cell box goes, as [onMeasure] placed it, in px: left, top, width, height, and the padding left and right
+     * its snapped edges leave.
+     */
+    private val cellBoxes = HashMap<MdBox, IntArray>()
+
     init {
         clipChildren = style.overflowHidden
         rows.forEach { r -> r.forEach { addView(it.view) } }
         collapseWidth = if (style.borderCollapse) {
-            (rows.flatten().maxOfOrNull { c -> c.style.borderWidth.maxOrNull() ?: 0f } ?: 0f).let { (it * dp).roundToInt() }
+            CardSurface.borderPx(rows.flatten().maxOfOrNull { c -> c.style.borderWidth.maxOrNull() ?: 0f } ?: 0f, dp)
         } else 0
         if (style.background != null || style.borderRadius > 0f) {
             background = MdBoxDrawable(style.background, style.borderRadius * dp, FloatArray(4), IntArray(4))
@@ -628,20 +713,120 @@ class MdTableView(
     private val spacingH: Int get() = if (style.borderCollapse) collapseWidth else (style.borderSpacingH * dp).roundToInt()
     private val spacingV: Int get() = if (style.borderCollapse) collapseWidth else (style.borderSpacingV * dp).roundToInt()
 
+    /** A cell's padding in exact px (left, top, right, bottom), with its own borders when the table doesn't collapse them. */
+    private fun padding(cell: Cell): FloatArray {
+        val s = cell.style
+        val own = !style.borderCollapse
+        return FloatArray(4) { i -> (s.padding[(i + 3) % 4] + if (own) s.borderWidth[(i + 3) % 4] else 0f) * dp }
+    }
+
+    /**
+     * A cell's min-content and max-content widths in exact px, its padding included. Its text is measured unrounded,
+     * and broken only where a line may break (a word stays whole), so a column is never narrower than its longest word,
+     * as CSS's auto table layout keeps it; a `white-space: nowrap` cell can't break at all. A cell that holds more than
+     * text (an icon, a block with its own box) takes its measured width for max-content.
+     */
+    private fun intrinsic(cell: Cell): FloatArray {
+        val v = cell.view
+        val pad = padding(cell)
+        val padH = pad[0] + pad[2]
+        val texts = ArrayList<TextView>()
+        collectTexts(v, texts)
+        val onlyText = v.childCount > 0 && (0 until v.childCount).all { v.getChildAt(it) is TextView }
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        v.measure(unspecified, unspecified)
+        val max = if (onlyText) {
+            texts.maxOfOrNull { tv -> android.text.Layout.getDesiredWidth(tv.text, tv.paint) + tv.compoundPaddingLeft + tv.compoundPaddingRight } ?: 0f
+        } else {
+            (v.measuredWidth - v.paddingLeft - v.paddingRight).toFloat()
+        }
+        val min = if (cell.style.noWrap) max else minOf(max, texts.maxOfOrNull { widestWord(it) } ?: 0f)
+        return floatArrayOf(padH + min, padH + max)
+    }
+
+    private fun collectTexts(v: View, out: MutableList<TextView>) {
+        if (v is TextView) {
+            if (v.text.isNotEmpty()) out += v
+            return
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) collectTexts(v.getChildAt(i), out)
+    }
+
+    /** [tv]'s widest run between two line-break opportunities, unrounded, with its spans (a bold `th`), trailing spaces out. */
+    private fun widestWord(tv: TextView): Float {
+        val text = tv.text
+        if (text.isEmpty()) return 0f
+        var widest = 0f
+        var start = 0
+        for (end in lineBreaks(text.toString())) {
+            var e = end
+            while (e > start && text[e - 1].isWhitespace()) e--
+            if (e > start) widest = max(widest, android.text.Layout.getDesiredWidth(text, start, e, tv.paint))
+            start = end
+        }
+        return widest + tv.compoundPaddingLeft + tv.compoundPaddingRight
+    }
+
+    /** The ends of [text]'s runs between line-break opportunities: ICU's line breaker where there is one, as Android breaks. */
+    private fun lineBreaks(text: String): List<Int> {
+        val out = ArrayList<Int>()
+        if (Platform.hasIcuBreakIterator) {
+            val it = android.icu.text.BreakIterator.getLineInstance()
+            it.setText(text)
+            it.first()
+            var end = it.next()
+            while (end != android.icu.text.BreakIterator.DONE) {
+                out += end
+                end = it.next()
+            }
+        } else {
+            val it = java.text.BreakIterator.getLineInstance()
+            it.setText(text)
+            it.first()
+            var end = it.next()
+            while (end != java.text.BreakIterator.DONE) {
+                out += end
+                end = it.next()
+            }
+        }
+        return out
+    }
+
+    /**
+     * The height of [cell]'s content as GeckoView stacks it, unrounded: a text's lines at their exact line boxes
+     * ([CssLineBoxSpan.exactHeight]); anything else at its measured height.
+     */
+    private fun contentHeight(cell: Cell): Float {
+        val v = cell.view
+        if (v.childCount == 0) return (v.measuredHeight - v.paddingTop - v.paddingBottom).toFloat()
+        var h = 0f
+        for (i in 0 until v.childCount) {
+            val c = v.getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as? MarginLayoutParams
+            h += (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+            val exact = (c as? TextView)?.let { tv ->
+                (tv.text as? Spanned)?.getSpans(0, tv.text.length, CssLineBoxSpan::class.java)?.singleOrNull()?.exactHeight
+                    ?.takeIf { it > 0f }?.let { it + tv.compoundPaddingTop + tv.compoundPaddingBottom }
+            }
+            h += exact ?: c.measuredHeight.toFloat()
+        }
+        return h
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(widthMeasureSpec)
         val avail = if (mode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE / 4 else MeasureSpec.getSize(widthMeasureSpec)
-        val sH = spacingH
-        val sV = spacingV
+        val sH = spacingH.toFloat()
+        val sV = spacingV.toFloat()
         val spacing = sH * (ncol + 1)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
 
-        // Each column's max-content width, its min-content width as far as Vitro knows it, and any width its cells
-        // ask for. A `white-space: nowrap` cell can't break, so its min-content is its max-content; a cell that wraps
-        // counts 0, which leaves its column's share as it was.
-        val maxC = IntArray(ncol)
-        val minC = IntArray(ncol)
-        val px = arrayOfNulls<Int>(ncol)
+        // Each column's max-content and min-content width (exact px, the cells' padding in), and any width its cells
+        // ask for.
+        val maxC = FloatArray(ncol)
+        val minC = FloatArray(ncol)
+        val px = arrayOfNulls<Float>(ncol)
         val pct = arrayOfNulls<Float>(ncol)
         val firstRowOnly = style.tableLayoutFixed && style.width != null
         rows.forEachIndexed { ri, r ->
@@ -649,15 +834,15 @@ class MdTableView(
             for (cell in r) {
                 if (cell.colspan == 1 && c < ncol) {
                     if (!firstRowOnly) {
-                        cell.view.measure(unspecified, unspecified)
-                        maxC[c] = max(maxC[c], cell.view.measuredWidth)
-                        if (cell.style.noWrap) minC[c] = max(minC[c], cell.view.measuredWidth)
+                        val sizes = intrinsic(cell)
+                        minC[c] = max(minC[c], sizes[0])
+                        maxC[c] = max(maxC[c], sizes[1])
                     }
                     if (!firstRowOnly || ri == 0) {
                         cell.style.width?.let { w ->
-                            val hPad = cell.view.paddingLeft + cell.view.paddingRight
+                            val pad = padding(cell)
                             if (w.percent) pct[c] = max(pct[c] ?: 0f, w.value)
-                            else px[c] = max(px[c] ?: 0, (w.value * dp).roundToInt() + hPad)
+                            else px[c] = max(px[c] ?: 0f, w.value * dp + pad[0] + pad[2])
                         }
                     }
                 }
@@ -672,100 +857,133 @@ class MdTableView(
             for (cell in r) {
                 if (cell.colspan > 1 && c < ncol) {
                     val last = minOf(ncol, c + cell.colspan)
-                    cell.view.measure(unspecified, unspecified)
-                    val need = cell.view.measuredWidth - sH * (last - c - 1)
-                    val have = (c until last).sumOf { maxC[it] }
-                    if (need > have) {
-                        val extra = need - have
-                        val n = last - c
-                        for (k in c until last) maxC[k] += extra / n + if (k - c < extra % n) 1 else 0
+                    val sizes = intrinsic(cell)
+                    val between = sH * (last - c - 1)
+                    for ((into, need) in listOf(minC to sizes[0] - between, maxC to sizes[1] - between)) {
+                        var have = 0f
+                        for (k in c until last) have += into[k]
+                        if (need > have) for (k in c until last) into[k] += (need - have) / (last - c)
                     }
                 }
                 c += cell.colspan
             }
         }
 
-        var tableW = style.width?.let { w ->
-            if (w.percent && mode == MeasureSpec.UNSPECIFIED) null else (w.resolve(avail / dp) * dp).roundToInt()
-        }?.coerceAtMost(avail) ?: run {
-            val want = maxC.sum() + spacing
-            minOf(avail, want)
-        }
-        val inner = (tableW - spacing).coerceAtLeast(0)
-        val fromMins = !firstRowOnly && minC.any { it > 0 }
+        var tableW: Float = style.width?.let { w ->
+            if (w.percent && mode == MeasureSpec.UNSPECIFIED) null else w.resolve(avail / dp) * dp
+        }?.coerceAtMost(avail.toFloat()) ?: minOf(avail.toFloat(), maxC.sum() + spacing)
+        val inner = (tableW - spacing).coerceAtLeast(0f)
+        val fromMins = !firstRowOnly && minC.any { it > 0f }
         val widths = if (fromMins) autoWidthsFromMins(inner, maxC, minC, px, pct) else sharedWidths(inner, maxC, px, pct, firstRowOnly)
         // A table is as wide as its columns' min-content at least (CSS auto table layout), wider than its container
-        // when they don't fit: HA's page lets it overflow, and the card clips it.
-        if (fromMins) tableW = max(tableW, kotlin.math.ceil(widths.sum() + spacing - 0.01f).toInt())
-        colW = IntArray(ncol)
+        // when they don't fit: HA wraps a Markdown table in a `div` that clips it (`div:has(>table) { overflow: auto }`).
+        if (fromMins) tableW = max(tableW, widths.sum() + spacing)
+        val xs = FloatArray(ncol)
         colX = IntArray(ncol)
-        var x = sH.toFloat()
+        colEnd = IntArray(ncol)
+        var x = sH
         for (c in 0 until ncol) {
+            xs[c] = x
             colX[c] = x.roundToInt()
-            val next = x + widths[c]
-            // Never a pixel under what the column's cells can't break, whichever way its edges round.
-            colW[c] = max(next.roundToInt() - colX[c], minC[c])
-            x = next + sH
+            colEnd[c] = (x + widths[c]).roundToInt()
+            x += widths[c] + sH
         }
 
-        // Row heights: the tallest cell; a table `height` spreads what's left over the rows.
-        rowH = IntArray(rows.size)
-        rows.forEachIndexed { ri, r ->
+        // Each cell's box across: its exact edges snapped to px, its padding what lies between the snapped box and
+        // content edges, and its content never narrower than its text needs on a line (Android wraps a text a hair
+        // wider than its box, where GeckoView keeps it on the line).
+        cellBoxes.clear()
+        rows.forEach { r ->
             var c = 0
-            var h = 0
             for (cell in r) {
-                val w = cellWidth(c, cell.colspan)
-                cell.view.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), unspecified)
-                h = max(h, cell.view.measuredHeight)
-                cell.style.height?.takeIf { !it.percent }?.let { h = max(h, (it.value * dp).roundToInt() + cell.view.paddingTop + cell.view.paddingBottom) }
+                if (c < ncol) {
+                    val last = (c + cell.colspan - 1).coerceAtMost(ncol - 1)
+                    val left = xs[c]
+                    val right = xs[last] + widths[last]
+                    val pad = padding(cell)
+                    val boxLeft = left.roundToInt()
+                    val contentLeft = (left + pad[0]).roundToInt()
+                    val contentRight = max((right - pad[2]).roundToInt(), contentLeft + kotlin.math.ceil(right - pad[2] - left - pad[0] - 0.01f).toInt())
+                    val padRight = right.roundToInt() - (right - pad[2]).roundToInt()
+                    cellBoxes[cell.view] = intArrayOf(boxLeft, 0, contentRight + padRight - boxLeft, 0, contentLeft - boxLeft, padRight)
+                }
                 c += cell.colspan
             }
-            rowH[ri] = h
         }
-        var totalH = if (rows.isEmpty()) 0 else rowH.sum() + sV * (rows.size + 1)
+
+        // Row heights: the tallest cell, unrounded; a table `height` spreads what's left over the rows.
+        val rowExact = FloatArray(rows.size)
+        rows.forEachIndexed { ri, r ->
+            var h = 0f
+            for (cell in r) {
+                val box = cellBoxes[cell.view] ?: continue
+                val pad = padding(cell)
+                setCellPadding(cell.view, box[4], pad[1].roundToInt(), box[5], pad[3].roundToInt())
+                cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), unspecified)
+                h = max(h, pad[1] + contentHeight(cell) + pad[3])
+                cell.style.height?.takeIf { !it.percent }?.let { h = max(h, it.value * dp + pad[1] + pad[3]) }
+            }
+            rowExact[ri] = h
+        }
+        var totalExact = if (rows.isEmpty()) 0f else rowExact.sum() + sV * (rows.size + 1)
         style.height?.takeIf { !it.percent }?.let { hh ->
-            val want = (hh.value * dp).roundToInt()
-            if (rows.isEmpty()) totalH = maxOf(totalH, want)
-            if (want > totalH && rows.isNotEmpty()) {
-                val extra = want - totalH
-                for (ri in rowH.indices) rowH[ri] += extra / rows.size + if (ri < extra % rows.size) 1 else 0
-                totalH = want
+            val want = hh.value * dp
+            if (rows.isEmpty()) totalExact = max(totalExact, want)
+            if (want > totalExact && rows.isNotEmpty()) {
+                val extra = want - totalExact
+                for (ri in rowExact.indices) rowExact[ri] += extra / rows.size
+                totalExact = want
             }
         }
         rowY = IntArray(rows.size)
+        rowH = IntArray(rows.size)
         var y = sV
-        rows.indices.forEach { ri -> rowY[ri] = y; y += rowH[ri] + sV }
         rows.forEachIndexed { ri, r ->
-            var c = 0
+            rowY[ri] = y.roundToInt()
+            val bottom = y + rowExact[ri]
+            rowH[ri] = bottom.roundToInt() - rowY[ri]
             for (cell in r) {
-                cell.view.measure(
-                    MeasureSpec.makeMeasureSpec(cellWidth(c, cell.colspan), MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(rowH[ri], MeasureSpec.EXACTLY),
-                )
-                c += cell.colspan
+                val box = cellBoxes[cell.view] ?: continue
+                val pad = padding(cell)
+                // The padding above and below as the content's exact edges snap; `vertical-align` places it between.
+                setCellPadding(cell.view, box[4], (y + pad[1]).roundToInt() - rowY[ri], box[5], bottom.roundToInt() - (bottom - pad[3]).roundToInt())
+                box[1] = rowY[ri]
+                box[3] = rowH[ri]
+                cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH[ri], MeasureSpec.EXACTLY))
             }
+            y = bottom + sV
         }
-        setMeasuredDimension(tableW, totalH)
+        setMeasuredDimension(kotlin.math.ceil(tableW - 0.01f).toInt(), max(y, totalExact).roundToInt())
+    }
+
+    private fun setCellPadding(v: View, l: Int, t: Int, r: Int, b: Int) {
+        if (v.paddingLeft != l || v.paddingTop != t || v.paddingRight != r || v.paddingBottom != b) v.setPadding(l, t, r, b)
     }
 
     /**
-     * The column widths Vitro gave before it knew any min-content: sized columns (`width` in px or %) take their width,
-     * the auto columns share the rest in proportion to their max-content.
+     * The column widths for `table-layout: fixed` and for a table whose columns' min-content is unknown: sized columns
+     * (`width` in px or %) take their width, the auto columns share the rest in proportion to their max-content.
      */
-    private fun sharedWidths(inner: Int, maxC: IntArray, px: Array<Int?>, pct: Array<Float?>, firstRowOnly: Boolean): FloatArray {
+    private fun sharedWidths(inner: Float, maxC: FloatArray, px: Array<Float?>, pct: Array<Float?>, firstRowOnly: Boolean): FloatArray {
         val widths = FloatArray(ncol)
         var fixedSum = 0f
         val autos = ArrayList<Int>()
         for (c in 0 until ncol) {
-            val w = pct[c]?.let { it * inner / 100f } ?: px[c]?.toFloat()
-            if (w != null) { widths[c] = w; fixedSum += w } else autos += c
+            val w = pct[c]?.let { it * inner / 100f } ?: px[c]
+            if (w != null) {
+                widths[c] = w
+                fixedSum += w
+            } else {
+                autos += c
+            }
         }
         val rest = inner - fixedSum
         if (autos.isNotEmpty()) {
             if (firstRowOnly) {
                 autos.forEach { widths[it] = (rest / autos.size).coerceAtLeast(0f) }
             } else {
-                val sumMax = autos.sumOf { maxC[it] }.toFloat()
+                var sumMax = 0f
+                autos.forEach { sumMax += maxC[it] }
                 autos.forEach { c -> widths[c] = (if (sumMax > 0f) rest * maxC[c] / sumMax else rest / autos.size).coerceAtLeast(0f) }
             }
         } else if (rest > 0.5f && fixedSum > 0f) {
@@ -776,15 +994,14 @@ class MdTableView(
     }
 
     /**
-     * Auto table layout once some column has a min-content Vitro knows (a `white-space: nowrap` cell), in the order
-     * Gecko's `BasicTableLayoutStrategy::DistributeISizeToColumns` hands out the table's width: every column its
-     * min-content first; then the sized columns (`width` in px or %) up to that width; then the auto columns up to
-     * their max-content; what's left to the auto columns in proportion to their max-content (to the sized ones when
-     * there are none). A `width` in px raises a column's preferred width, never its minimum (standards mode), so when
-     * the mins don't fit, a 32 px column whose icon is 20 px gets 20, and the table is the sum of its mins.
+     * Auto table layout, in the order Gecko's `BasicTableLayoutStrategy::DistributeISizeToColumns` hands out the table's
+     * width: every column its min-content first; then the sized columns (`width` in px or %) up to that width; then the
+     * auto columns up to their max-content; what's left to the auto columns in proportion to their max-content (to the
+     * sized ones when there are none). A `width` in px raises a column's preferred width, never its minimum (standards
+     * mode), so when the mins don't fit, a 32 px column whose icon is 20 px gets 20, and the table is the sum of its mins.
      */
-    private fun autoWidthsFromMins(inner: Int, maxC: IntArray, minC: IntArray, px: Array<Int?>, pct: Array<Float?>): FloatArray {
-        val widths = FloatArray(ncol) { minC[it].toFloat() }
+    private fun autoWidthsFromMins(inner: Float, maxC: FloatArray, minC: FloatArray, px: Array<Float?>, pct: Array<Float?>): FloatArray {
+        val widths = minC.copyOf()
         var room = inner - widths.sum()
         if (room <= 0f) return widths
 
@@ -800,35 +1017,24 @@ class MdTableView(
 
         val sized = (0 until ncol).filter { pct[it] != null || px[it] != null }
         val autos = (0 until ncol).filter { pct[it] == null && px[it] == null }
-        grow(sized) { c -> pct[c]?.let { it * inner / 100f } ?: px[c]!!.toFloat() }
-        grow(autos) { c -> maxC[c].toFloat() }
-        if (room > 0f) {
+        grow(sized) { c -> pct[c]?.let { it * inner / 100f } ?: px[c]!! }
+        grow(autos) { c -> maxC[c] }
+        if (room > 1e-3f) {
             val takers = autos.ifEmpty { sized }
-            val sum = takers.sumOf { if (autos.isEmpty()) widths[it].toDouble() else maxC[it].toDouble() }.toFloat()
+            var sum = 0f
+            takers.forEach { sum += if (autos.isEmpty()) widths[it] else maxC[it] }
             takers.forEach { c ->
-                val weight = if (autos.isEmpty()) widths[c] else maxC[c].toFloat()
+                val weight = if (autos.isEmpty()) widths[c] else maxC[c]
                 widths[c] += if (sum > 0f) room * weight / sum else room / takers.size
             }
         }
         return widths
     }
 
-    private fun cellWidth(col: Int, span: Int): Int {
-        if (col >= ncol) return 0
-        val last = (col + span - 1).coerceAtMost(ncol - 1)
-        return colX[last] + colW[last] - colX[col]
-    }
-
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        rows.forEachIndexed { ri, row ->
-            var c = 0
-            for (cell in row) {
-                if (c < ncol) {
-                    val x = colX[c]
-                    cell.view.layout(x, rowY[ri], x + cell.view.measuredWidth, rowY[ri] + cell.view.measuredHeight)
-                }
-                c += cell.colspan
-            }
+        for (row in rows) for (cell in row) {
+            val box = cellBoxes[cell.view] ?: continue
+            cell.view.layout(box[0], box[1], box[0] + cell.view.measuredWidth, box[1] + cell.view.measuredHeight)
         }
     }
 
@@ -838,7 +1044,7 @@ class MdTableView(
         val h = height.toFloat()
         val bw = collapseWidth.toFloat()
         for (c in 0 until ncol) canvas.drawRect(colX[c] - bw, 0f, colX[c].toFloat(), h, borderPaint)
-        if (ncol > 0) canvas.drawRect(colX[ncol - 1] + colW[ncol - 1].toFloat(), 0f, w, h, borderPaint)
+        if (ncol > 0) canvas.drawRect(colEnd[ncol - 1].toFloat(), 0f, w, h, borderPaint)
         for (ri in rowY.indices) canvas.drawRect(0f, rowY[ri] - bw, w, rowY[ri].toFloat(), borderPaint)
         if (rowY.isNotEmpty()) canvas.drawRect(0f, (rowY.last() + rowH.last()).toFloat(), w, h, borderPaint)
     }
@@ -1049,18 +1255,25 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         }
     }
 
-    private fun styleBox(box: MdBox, s: MdStyle) {
+    /**
+     * [box]'s padding, size, background and borders from [s]. A cell of a `border-collapse: collapse` table takes no
+     * borders of its own ([ownBorders] false): the table draws each shared border once, between the cells
+     * ([MdTableView]), as the browser's collapsed model gives every cell half of each border it shares.
+     */
+    private fun styleBox(box: MdBox, s: MdStyle, ownBorders: Boolean = true) {
+        val border = if (ownBorders) s.borderWidth else FloatArray(4)
         box.setPadding(
-            ((s.padding[3] + s.borderWidth[3]) * dp).roundToInt(),
-            ((s.padding[0] + s.borderWidth[0]) * dp).roundToInt(),
-            ((s.padding[1] + s.borderWidth[1]) * dp).roundToInt(),
-            ((s.padding[2] + s.borderWidth[2]) * dp).roundToInt(),
+            ((s.padding[3] + border[3]) * dp).roundToInt(),
+            ((s.padding[0] + border[0]) * dp).roundToInt(),
+            ((s.padding[1] + border[1]) * dp).roundToInt(),
+            ((s.padding[2] + border[2]) * dp).roundToInt(),
         )
         box.cssWidth = s.width
         box.cssHeight = s.height
         box.cssMaxWidth = s.maxWidth
-        if (!s.hidden && (s.background != null || s.borderWidth.any { it > 0f })) {
-            box.background = MdBoxDrawable(s.background, s.borderRadius * dp, FloatArray(4) { s.borderWidth[it] * dp }, s.borderColor)
+        box.clipsOverflow = s.overflowHidden
+        if (!s.hidden && (s.background != null || border.any { it > 0f })) {
+            box.background = MdBoxDrawable(s.background, s.borderRadius * dp, FloatArray(4) { border[it] * dp }, s.borderColor)
         }
         if (s.overflowHidden && s.borderRadius > 0f) {
             val r = s.borderRadius * dp
@@ -1115,7 +1328,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             tr.children.filter { (it.tag == "td" || it.tag == "th") && it.style?.display != "none" }.map { td ->
                 val cs = td.style!!
                 val box = MdBox(ctx.context, dp)
-                styleBox(box, cs)
+                // Collapsed: the table's lines are the cells' borders (HA's pipe tables, `border-collapse: collapse`).
+                styleBox(box, cs, ownBorders = !s.borderCollapse)
                 box.cssWidth = null
                 box.cssHeight = null
                 box.gravity = when (cs.verticalAlign) {
@@ -1203,7 +1417,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
         val tv = textView(block)
         val strut = lineBox(block, 0, 0)
-        sb.setSpan(CssLineBoxSpan(runs, strut), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
+        // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
+        // at 150 px was 2.4 CSS px taller than HA's card).
+        sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         tv.text = sb
         tv.gravity = when (block.textAlign) {
             "center" -> Gravity.CENTER_HORIZONTAL
@@ -1476,6 +1693,13 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
  * cuts it ([GeckoCutText]).
  */
 class CssLineText(context: Context) : GeckoCutText(context) {
+    /**
+     * Whether the text is cut at its own content box across, as a box with `overflow: hidden` cuts it. False where the
+     * cut is a parent's (the clock's date line, `ha-marquee-text`'s container), so a glyph that reaches past the text's
+     * own advances (French "jeudi"'s "j", its hook left of the text's start) draws as GeckoView draws it, up to that cut.
+     */
+    var clipsInline = true
+
     override fun onDraw(canvas: Canvas) {
         val l = layout
         if (l == null || l.lineCount != 1 || compoundDrawables.any { it != null }) {
@@ -1488,7 +1712,7 @@ class CssLineText(context: Context) : GeckoCutText(context) {
         paint.drawableState = drawableState
         canvas.save()
         val big = height.toFloat() + 10_000f
-        canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
+        if (clipsInline) canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
         canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
         l.draw(canvas)
         canvas.restore()
