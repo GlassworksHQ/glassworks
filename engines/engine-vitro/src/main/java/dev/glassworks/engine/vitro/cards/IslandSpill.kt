@@ -50,8 +50,8 @@ import dev.glassworks.engine.vitro.ui.VitroView
  *   open (its rounded corners and anything outside its box). HA paints the island's `ha-card` over the earlier card's
  *   spill, so under an opaque card the spill shows only at those corners; a spill that reaches none of them is never drawn.
  * - One bitmap is painted on the main thread, reused from render to render ([scratch]); it is never one the encoder is
- *   reading. Equal pixels at the same place aren't sent again. A bitmap past [MAX_SPILL_PIXELS], or one the heap can't
- *   give, is no spill, reported once.
+ *   reading. Equal pixels at the same place aren't sent again. A bitmap past [maxSpillPixels] (the screen's pixels, and
+ *   at least an S1's), or one the heap can't give, is no spill, reported once.
  * - The PNG, its base64 and the bridge line are made on a background thread ([encoder]), from a bitmap the main thread
  *   doesn't touch until it is done. The bridge keeps only the newest spill line per page ([VitroIslandServer.Line]).
  * - [check] runs before every frame (the island's pre-draw), reads each card's place, size, alpha, shown and culled state,
@@ -144,6 +144,10 @@ internal class IslandSpill(private val island: WebIslandCardView) {
 
     /** A spill too big to draw was reported. */
     private var tooBigReported = false
+
+    /** The most pixels this island's spill may hold: its screen's ([maxSpillPixels]), read when a render needs it. */
+    private val maxPixels: Long
+        get() = island.resources.displayMetrics.let { maxSpillPixels(it.widthPixels, it.heightPixels) }
 
     /** The page was told it has a spill, which a [render] with nothing to draw takes away. */
     private var pageHasSpill = false
@@ -352,10 +356,10 @@ internal class IslandSpill(private val island: WebIslandCardView) {
             var line: VitroIslandServer.Line? = null
             var error: Throwable? = null
             try {
-                line = WebIslandCardView.spillLine(bitmap, x, y, dp)
-            } catch (e: Exception) {
-                error = e
-            } catch (e: OutOfMemoryError) {
+                line = lineOf(bitmap, x, y, dp)
+            } catch (e: Throwable) {
+                // Any of them (an Error a codec throws, as well as an Exception or a full heap): one that left this thread
+                // would end the encoder's thread and the app, and leave [encoding] set for good.
                 error = e
             }
             main.post { encoded(bitmap, gen, line, error) }
@@ -417,7 +421,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         if (planned == 0) return null
         val cw = crop.width()
         val ch = crop.height()
-        if (cw.toLong() * ch > MAX_SPILL_PIXELS) {
+        if (cw.toLong() * ch > maxPixels) {
             // Past what a spill is worth holding: none, said once.
             if (!tooBigReported) {
                 tooBigReported = true
@@ -719,10 +723,19 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         const val MIN_GAP_MS = 100L
 
         /**
-         * The most pixels a spill's bitmap may hold: a whole S1 screen (1440 x 720), 4 MB. A crop past it (a card spilling
-         * over the open part of an island taller than the screen) is no spill, reported once.
+         * The fewest pixels a spill's bitmap may hold, on any screen: a whole S1 screen (1440 x 720), 4 MB. A crop past
+         * the cap ([maxSpillPixels]) is no spill, reported once.
          */
         const val MAX_SPILL_PIXELS = 1440L * 720
+
+        /**
+         * The most pixels a spill's bitmap may hold on a screen of [widthPx] x [heightPx]: the whole screen, and never
+         * under [MAX_SPILL_PIXELS]. A crop past it (a card spilling over the open part of an island taller than the
+         * screen) is no spill; a larger screen than the S1's still gets the spill of a card as large as itself.
+         */
+        @JvmStatic
+        fun maxSpillPixels(widthPx: Int, heightPx: Int): Long =
+            maxOf(MAX_SPILL_PIXELS, widthPx.coerceAtLeast(0).toLong() * heightPx.coerceAtLeast(0))
 
         /** Rounding slack for a page card's edge in device px: an edge within it of a whole pixel is on that pixel. */
         private const val EDGE = 0.01
@@ -740,6 +753,11 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                 r.run()
             }, "vitro-island-spill").apply { isDaemon = true }
         }
+
+        /** A spill's bridge line, made on [encoder] ([WebIslandCardView.spillLine]); tests make it throw. */
+        @JvmStatic
+        internal var lineOf: (bitmap: Bitmap, x: Int, y: Int, dp: Float) -> VitroIslandServer.Line =
+            { bitmap, x, y, dp -> WebIslandCardView.spillLine(bitmap, x, y, dp) }
 
         /** A spill's bitmap, [w] x [h] px; tests make it fail as a full heap does. */
         @JvmStatic

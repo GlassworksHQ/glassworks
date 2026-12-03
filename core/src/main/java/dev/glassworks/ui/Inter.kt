@@ -53,9 +53,12 @@ object Inter {
 
     /**
      * The font file's bytes, from the copy [typeface] reads (the file isn't read again for them): for a page that loads
-     * Inter itself (Vitro's island pages, `@font-face`). A new array each call, which the caller keeps. Any thread.
+     * Inter itself (Vitro's island pages, `@font-face`). A new array each call, which the caller keeps. Below Android 10
+     * ([Platform.hasFontBuilder] false) no typeface reads the copy, so the file is read for each call instead, and no
+     * buffer of the whole font is kept that nothing else reads. Any thread.
      */
     fun fileBytes(context: Context): ByteArray {
+        if (!Platform.hasFontBuilder) return load(context)
         val src = buffer(context).duplicate()
         src.position(0)
         return ByteArray(src.remaining()).also { src.get(it) }
