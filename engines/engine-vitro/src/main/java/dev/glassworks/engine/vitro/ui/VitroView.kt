@@ -3178,8 +3178,7 @@ class VitroView(
         /**
          * A card that takes long to make, so a chunk starts with it ([runSlice]): a graph, a map, a logbook, a calendar
          * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
-         * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view, and the card
-         * registry's tests ask it directly.
+         * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view.
          */
         internal fun isHeavyCard(card: CardConfig): Boolean =
             CardSpecs[card.type]?.heavy?.invoke(card) ?: card.childCards.any(::isHeavyCard)

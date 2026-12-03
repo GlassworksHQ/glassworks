@@ -430,6 +430,15 @@ python3 -m unittest tools/vitro/test_showcase_ha.py   # the parity showcase serv
 tools/vitro-parity/run.sh                             # the parity harness: Vitro vs Home Assistant, card by card
 ```
 
+### Adding a card
+
+Every card type Vitro knows has one `CardSpec`, declared next to its view: `cards/TileCard.kt` ends with `TileCardSpec`. The spec says what Vitro builds for the type, its masonry size (HA's `getCardSize`), its size in a sections grid (`getGridOptions`), the configs its `setConfig` refuses, whether a pinned card fills its slot's height, whether it starts a build chunk of its own, and any checks of its options beyond `native-options.json`. VitroView, the layouts and the compatibility checker all look the type up in `CardSpecs`, so nothing else needs to learn about a new card. To add one:
+
+1. Write its view in `cards/<Name>Card.kt`, and below it an `internal object <Name>CardSpec : CardSpec(…)`. Leave out what HA's defaults already cover (a masonry size of 1, the full width in a grid). Make it an object rather than a top-level `val`, so looking it up never runs the rest of the file's top-level code.
+2. Add the spec to the list in `cards/CardSpecs.kt`.
+3. Add the type to `VitroSupport`'s `CORE_CARD_TYPES` or `HACS_CARD_TYPES`, which the site publishes, and its options to `native-options.json`. `CardSpecsTest` fails until the specs and those lists agree.
+4. Add parity cases for it to `src/test/parity/corpus`.
+
 ### The parity harness
 
 The harness renders a corpus of cards in Home Assistant's real frontend and in Vitro at each panel's size and density, compares them (pixels, card bounds, text sizes), and writes a side-by-side report to `build/reports/vitro-parity/index.html`. Its committed references let it run in CI with no device and no Home Assistant. Besides the hand-written cases, a state matrix crosses every card Vitro draws natively with the entity states that change its drawing, and whole-dashboard cases check how the cards sit together. A case that drifts further than `src/test/parity/baseline.json` allows fails the build, and a known mismatch someone is fixing sits in `src/test/parity/open.json` until the fix lands. Run `tools/vitro-parity/run.sh --refresh` to capture new references from the harness's own made-up Home Assistant. Details are in [tools/vitro-parity](../../tools/vitro-parity/README.md).
