@@ -545,11 +545,10 @@ versioning from 1.0.0. The S1 frame 1.0.0 and the Mirror frame 1.0.0 come out wi
 carries its frame version in `ro.glassworks.frame.id` and `ro.glassworks.frame.version`, and the app's update check
 compares it with the frame's newest release ([esphome.md](esphome.md#frame-updates)).
 
-| Frame | Tag | Release | Who sets the version on the device |
+| Kind | Tag | Release | Who sets the version on the device |
 |---|---|---|---|
-| Aqara S1 Plus | `frames/aqara-s1-plus/v1.2.3` | The signed frame bundle ([above](#the-s1-frame-bundle)) | The loader in its boot image, at boot |
-| Shelly Wall Display XL | `frames/shelly-wall-display-xl/v1.2.3` | The hybrid-signed frame bundle (`frames/shelly-wall-display-xl/tools/root/frame-bundle.sh`) | The loader in its boot image, at boot |
-| lululemon Mirror | `frames/lululemon-mirror/v1.2.3` | A notice: notes, no files | Kiln, in `build.prop`, when it flashes the Mirror (`MIRROR_FRAME` in `frames/lululemon-mirror/installer/src/image.ts`) |
+| Signed bundle (`bundle: "signed"`) | `frames/<id>/v1.2.3` | Signed frame bundle (`frame-bundle-<id>-<version>.zip`; e.g. S1 [above](#the-s1-frame-bundle), Shelly XL via `frames/shelly-wall-display-xl/tools/root/frame-bundle.sh`) | The loader in the boot image, at boot |
+| Notice (`bundle: "notice"`) | `frames/<id>/v1.2.3` | A notice: notes, no files (e.g. lululemon Mirror) | Kiln, in `build.prop`, when it flashes the device (`MIRROR_FRAME` in `frames/lululemon-mirror/installer/src/image.ts`) |
 
 The tag is `frames/<frame id>/v<version>`, the frame's folder in this repo, like a library's `libs/<name>/v<version>`.
 Nothing else matches it: the S1 app's `v*` and `aqara-s1-plus-v*`, the generic app's `generic-android-*`, Refract's

@@ -9,6 +9,7 @@ import dev.glassworks.shellyxl.ShellyXlApp
 import dev.glassworks.shellyxl.ShellyXlParts
 import dev.glassworks.shellyxl.relay.RelayDefinition
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.update.AppVersion
 import dev.glassworks.update.FrameUpdateModel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -59,28 +60,46 @@ class ShellyXlFrameTest {
         assertEquals(null, ShellyXlApp.RELEASES.tagVersion("v0.2.0"))
     }
 
-    @Test fun frameReleaseInstallsOverTheAirWhenStampedAndOffersFrameBundle() {
+    @Test fun frameReleaseDistinguishesPreVerifierBootImagesFromOtaCapableOnes() {
         val stateDir = File(app.cacheDir, "xl-frame-release-test").apply { mkdirs() }
         val stateFile = File(stateDir, "frame-bundle").apply { writeText("none - 0 -\n") }
-        val map = mutableMapOf(
-            FrameRelease.ID_PROP to ShellyXlFrame.ID,
-            FrameRelease.VERSION_PROP to "0.1.0",
-        )
-        val props = object : XlProps {
-            override fun get(name: String) = map[name].orEmpty()
-            override fun set(name: String, value: String) { map[name] = value }
+        fun frameAt(version: String?): ShellyXlFrame {
+            val map = mutableMapOf<String, String>()
+            if (version != null) {
+                map[FrameRelease.ID_PROP] = ShellyXlFrame.ID
+                map[FrameRelease.VERSION_PROP] = version
+            }
+            val props = object : XlProps {
+                override fun get(name: String) = map[name].orEmpty()
+                override fun set(name: String, value: String) { map[name] = value }
+            }
+            val agent = ShellyXlAgent(props = props, bundleState = stateFile, ownerUid = { 0 })
+            return ShellyXlFrame(app, agent = agent, prop = props::get)
         }
-        val agent = ShellyXlAgent(props = props, bundleState = stateFile, ownerUid = { 0 })
-        val frame = ShellyXlFrame(app, agent = agent, prop = props::get)
 
-        assertEquals(ShellyXlFrame.ID, frame.frameRelease.id)
-        assertEquals("0.1.0", frame.frameRelease.stamp)
-        assertNull(frame.frameRelease.install)
-        assertTrue(FrameUpdateModel.installs(frame.frameRelease, frame.agent))
+        // Boot image 0.2.0+ ships glassworks_verify and glassworks_bundle.keys: OTA enabled.
+        val ota = frameAt("0.2.0")
+        assertEquals(ShellyXlFrame.ID, ota.frameRelease.id)
+        assertEquals("0.2.0", ota.frameRelease.stamp)
+        assertNull(ota.frameRelease.install)
+        assertTrue(FrameUpdateModel.installs(ota.frameRelease, ota.agent))
 
-        val unstamped = ShellyXlFrame(app, agent = agent, prop = { "" })
+        // Older 0.1.0 boot image was stamped by the loader before the verifier/keyring shipped: must ask for Kiln.
+        val preVerifier = frameAt("0.1.0")
+        assertEquals("0.1.0", preVerifier.frameRelease.stamp)
+        assertEquals(ShellyXlFrame.NEEDS_KILN, preVerifier.frameRelease.install)
+        assertFalse(FrameUpdateModel.installs(preVerifier.frameRelease, preVerifier.agent))
+
+        // Unstamped panel: must ask for Kiln.
+        val unstamped = frameAt(null)
         assertNull(unstamped.frameRelease.stamp)
         assertEquals(ShellyXlFrame.NEEDS_KILN, unstamped.frameRelease.install)
         assertFalse(FrameUpdateModel.installs(unstamped.frameRelease, unstamped.agent))
+
+        // Committed boot-image BOOT_FRAME_VERSION matches or exceeds MIN_OTA_FRAME_VERSION.
+        val frameSh = RepoFiles.file("frames/shelly-wall-display-xl/tools/root/glassworks_frame.sh").readText()
+        val bootVer = Regex("""^BOOT_FRAME_VERSION=(.+)$""", RegexOption.MULTILINE).find(frameSh)?.groupValues?.get(1)?.trim()
+        assertTrue("BOOT_FRAME_VERSION ($bootVer) must be >= ${ShellyXlFrame.MIN_OTA_FRAME_VERSION}",
+            AppVersion.parse(bootVer)!! >= ShellyXlFrame.MIN_OTA_FRAME_VERSION)
     }
 }
