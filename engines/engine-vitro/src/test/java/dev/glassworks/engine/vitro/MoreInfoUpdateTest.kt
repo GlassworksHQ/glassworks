@@ -55,6 +55,7 @@ class MoreInfoUpdateTest {
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             callWs = { msg, done -> ws += msg to done },
             watchEntity = { watched += it },
+            now = { NOW },
         )
         return MoreInfoSheet(ctx) {}.also { it.show(ID) }
     }
@@ -147,8 +148,10 @@ class MoreInfoUpdateTest {
     @Test
     fun theVersionRowsAreGeckosNormalLinesAndTheAgeIsCapitalized() {
         val s = sheet("on", INSTALL)
-        // state-info's `ha-relative-time capitalize`: "Yesterday", as HA's dialog reads it.
-        store.putLocal(store[ID]!!.copy(lastChanged = (VitroClock.now() - 30 * 3_600_000L) / 1000.0))
+        // state-info's `ha-relative-time capitalize`: "Yesterday", as HA's dialog reads it. selectUnit counts days on the
+        // calendar, so 24 hours before the sheet's fixed clock: the day before in any zone. (30 hours before the wall
+        // clock was "2 days ago" whenever the test ran before 06:00 local, as CI did at 03:51 UTC.)
+        store.putLocal(store[ID]!!.copy(lastChanged = (NOW - 24 * 3_600_000L) / 1000.0))
         idle()
         assertTrue(s.shown("Yesterday"))
         assertFalse(s.shown("yesterday"))
@@ -223,6 +226,8 @@ class MoreInfoUpdateTest {
 
     private companion object {
         const val ID = "update.hallway_display_firmware"
+        /** The sheet's clock: 2026-11-12 12:00 UTC, away from any daylight saving change. */
+        const val NOW = 1_794_484_800_000L
         const val INSTALL = 1
         const val SPECIFIC_VERSION = 2
         const val PROGRESS = 4

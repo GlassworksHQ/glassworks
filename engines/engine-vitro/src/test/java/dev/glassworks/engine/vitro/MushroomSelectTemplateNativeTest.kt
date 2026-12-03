@@ -129,11 +129,30 @@ class MushroomSelectTemplateNativeTest {
         assertNull("$what goes to HA's frontend", WebFallback.cardReason(c))
     }
 
-    /** The parity corpus: the sweep's case per upstream branch arm, the transitions and the hand-written cases. */
+    /**
+     * The parity corpus's [type] cards that should draw natively: the sweep's case per upstream branch arm, the
+     * transitions and the hand-written cases. A case that declares another `route` (a census case whose card_mod
+     * reaches inside the card, which only an island can style) is left out, but only after checking that it isn't a
+     * sweep case and that the compat rule really sends it where it says: the harness checks that route for every frame.
+     */
     private fun corpusCards(type: String): List<Pair<String, JSONObject>> =
         File("src/test/parity/corpus").listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }.mapNotNull { f ->
-            val card = JSONObject(f.readText()).optJSONObject("card") ?: return@mapNotNull null
-            if (card.optString("type") == type) f.name to card else null
+            val case = JSONObject(f.readText())
+            val card = case.optJSONObject("card") ?: return@mapNotNull null
+            if (card.optString("type") != type) return@mapNotNull null
+            when (val route = case.optString("route", "native")) {
+                "native" -> f.name to card
+                else -> {
+                    assertFalse("${f.name}: a sweep case covers a source branch, so it routes native", f.name.startsWith("s-") || case.has("branches"))
+                    val c = LovelaceParser.parseCard(card)
+                    when (route) {
+                        "island" -> assertTrue("${f.name} says it routes to an island", c.inIsland())
+                        "frontend" -> assertNotNull("${f.name} says it routes to HA's frontend", WebFallback.cardReason(c))
+                        else -> throw AssertionError("${f.name}: unknown route $route")
+                    }
+                    null
+                }
+            }
         }
 
     @Test
