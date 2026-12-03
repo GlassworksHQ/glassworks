@@ -1,0 +1,162 @@
+{
+ "title": "Census shape: a titled two-day history graph of named toggles, a full-width row in a section (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "input_boolean.house_guest_mode": "on",
+  "input_boolean.house_quiet_hours": "on",
+  "input_boolean.house_night_mode": "off"
+ },
+ "card": {
+  "type": "history-graph",
+  "title": "Modes, last two days",
+  "hours_to_show": 48,
+  "grid_options": {
+   "columns": "full",
+   "rows": "auto"
+  },
+  "entities": [
+   {
+    "entity": "input_boolean.house_guest_mode",
+    "name": "Guests"
+   },
+   {
+    "entity": "input_boolean.house_quiet_hours",
+    "name": "Quiet hours"
+   },
+   {
+    "entity": "input_boolean.house_night_mode",
+    "name": "Night"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.house_guest_mode": {
+    "state": "on",
+    "last_changed": -7200,
+    "attributes": {
+     "icon": "mdi:account-multiple",
+     "friendly_name": "House Guest Mode"
+    }
+   },
+   "input_boolean.house_quiet_hours": {
+    "state": "on",
+    "last_changed": -3000,
+    "attributes": {
+     "icon": "mdi:volume-off",
+     "friendly_name": "House Quiet Hours"
+    }
+   },
+   "input_boolean.house_night_mode": {
+    "state": "off",
+    "last_changed": -32400,
+    "attributes": {
+     "icon": "mdi:weather-night",
+     "friendly_name": "House Night Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Guest Mode",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_quiet_hours",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Quiet Hours",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_night_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Night Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "input_boolean.house_guest_mode": {
+    "steps": [
+     [
+      "-48h",
+      "off"
+     ],
+     [
+      "-30h",
+      "on"
+     ],
+     [
+      "-26h",
+      "off"
+     ],
+     [
+      "-2h",
+      "on"
+     ]
+    ]
+   },
+   "input_boolean.house_quiet_hours": {
+    "steps": [
+     [
+      "-48h",
+      "on"
+     ],
+     [
+      "-41h",
+      "off"
+     ],
+     [
+      "-27h",
+      "on"
+     ],
+     [
+      "-17h",
+      "off"
+     ],
+     [
+      "-50m",
+      "on"
+     ]
+    ]
+   },
+   "input_boolean.house_night_mode": {
+    "steps": [
+     [
+      "-48h",
+      "off"
+     ],
+     [
+      "-34h",
+      "on"
+     ],
+     [
+      "-25h",
+      "off"
+     ],
+     [
+      "-15h",
+      "on"
+     ],
+     [
+      "-9h",
+      "off"
+     ]
+    ]
+   }
+  }
+ }
+}

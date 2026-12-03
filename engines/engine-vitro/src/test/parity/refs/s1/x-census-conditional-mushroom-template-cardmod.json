@@ -1,0 +1,118 @@
+{
+ "case": "x-census-conditional-mushroom-template-cardmod",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 74
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 58,
+   "type": "hui-conditional-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Guests are staying",
+   "x": 57,
+   "y": 13.61,
+   "w": 120.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "The alarm stays off at night",
+   "x": 57,
+   "y": 33,
+   "w": 161.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_boolean.house_guest_mode": {
+   "s": "on",
+   "a": {
+    "icon": "mdi:account-multiple",
+    "friendly_name": "House Guest Mode"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "device-1",
+    "en": "Guest Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "input_boolean"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "input_boolean": {
+     "_": {
+      "default": "mdi:check-circle-outline",
+      "state": {
+       "off": "mdi:close-circle-outline"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_boolean.entity_component._.state.off": "Off",
+    "component.input_boolean.entity_component._.state.on": "On",
+    "component.input_boolean.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.true": "Yes"
+   },
+   "entity": {}
+  }
+ }
+}

@@ -1,0 +1,72 @@
+{
+ "title": "Census shape: an entities card whose rows show when they last changed, in state colors, header toggle off (9 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "binary_sensor.binary_sensor_door_open": "on",
+  "switch.switch_on": "on"
+ },
+ "card": {
+  "type": "entities",
+  "show_header_toggle": false,
+  "entities": [
+   {
+    "entity": "binary_sensor.binary_sensor_door_open",
+    "secondary_info": "last-changed",
+    "state_color": true
+   },
+   {
+    "entity": "switch.switch_on",
+    "secondary_info": "last-changed",
+    "state_color": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.binary_sensor_door_open": {
+    "state": "on",
+    "last_changed": "-4m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.binary_sensor_door_open",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-back",
+    "name": "Back"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

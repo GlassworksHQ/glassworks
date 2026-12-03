@@ -1,0 +1,42 @@
+{
+ "title": "Census shape: a tile with its own name and icon (13 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "switch.switch_on": "on"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "switch.switch_on",
+  "name": "Sofa lamp",
+  "icon": "mdi:sofa-outline"
+ },
+ "fixture": {
+  "states": {
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

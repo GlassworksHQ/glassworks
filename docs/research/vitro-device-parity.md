@@ -6696,3 +6696,124 @@ ends on today's week can still show it. `--prune-known` dropped the checks this 
 - How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
   3 of 5 runs, "Inter at 15 px and the calendar's scroll").
 - One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
+
+## Cases from the census sample's common shapes (2026-12-02)
+
+### Question
+
+The branch sweep (`s-*`) sets one config field at a time. Real dashboards set several at once, nest cards and theme
+them, and that's where earlier misses hid: a Mushroom template card with no icon, an island in a stack-in-card that
+ignored card_mod. Which option combinations do real dashboards use most on the cards Vitro draws, and does the corpus
+have them?
+
+### How we got here
+
+The island census's community sample (`tools/vitro-census/sample-manifest.json`) is the only record of real configs
+the project keeps, so the shapes come from it. A shape is a card's type and the set of keys it sets, with a nested
+object's own keys (`severity{green,red,yellow}`), a row list's key sets (`entities=[{entity,name}]`), `card_mod` as
+one key, and for a container the set of its cards' shapes, so the nesting depth is part of it. Tap, hold and
+double-tap actions and `view_layout` are left out: they don't change the drawing, and the sweep skips them too.
+
+The first ranking took "native" from `CensusLocalTest`, the census's verdict, and drafted 40 cases. The routes dump
+then sent 12 of them to HA's frontend: a gauge's `unit`, a sensor card's `line_color`, `vertical-stack-in-card`,
+`input_datetime` and `input_text` rows, an auto-entities `area` rule, a camera tile. `CensusLocalTest` only asks
+whether a card goes to an island. It never sees the view-level fallback (`webFallbackReason`) that `ParityRoute`
+checks first, so it counts 2,334 configs as native where the strict rule draws 1,557. The ranking was redone with
+the strict rule itself: each config was written as a temporary case into a throwaway detached worktree, routed by
+`ParityRoutesDumpTest`, and the worktree was removed (**verified**, 2026-12-02).
+
+### What we did
+
+| Step | Configs | Shapes |
+|---|---|---|
+| The pinned sample as fetched (92 files; `Shah-Home/automation` is gone, as in [the census note](vitro-island-census.md)), census.py's walk, folders with 5 or more cards | 3,772 | |
+| Routed natively by the strict rule (1,431 go to an island, 784 to HA's frontend) | 1,557 | |
+| Drawable by the harness: core cards and the community cards `cards.json` pins (custom:button-card, the largest left out, isn't pinned) | 1,340 | |
+| Standalone: not the inner card of auto-entities or entity-filter | 1,290 | 340 |
+| Already in the corpus (any card at any depth of any case, before this change) | 466 | 57 |
+
+From the shapes left, the cases take every shape with 6 or more configs, the 5-config shapes seen in 2 or more
+dashboards, and the most common grid shape (4 configs) so a grid is among the nestings. Left out: `vertical-stack` with
+no cards (12 configs: an empty `cards` or an `!include`) and entities cards with no `entities` (11 and 4), which HA
+shows as config errors; `picture-entity` with `camera_view: live` (6 in 2 dashboards), whose video the harness can
+only mask by hand; and the five 5-config shapes from a single dashboard. No `vertical-stack-in-card` config in the
+sample routes natively ("Vitro keeps the inner cards' borders and gaps"), so none of the 38 has one.
+
+Each shape is rebuilt in `combos.py` (`x-census-<shape>`, on the S1) with the matrix's made-up entities, a few
+made-up helpers on a "House" device and a camera showing the fixture picture. Names, texts and card_mod sheets are
+new; nothing from the sample is in the repo but these counts.
+
+| Shape | Configs | Dashboards | Case (`x-census-…`) |
+|---|---|---|---|
+| tile: color, icon, name | 26 | 1 | `tile-color-icon-name` |
+| entities: entity rows, header toggle off | 21 | 3 | `entities-rows-no-header-toggle` |
+| entity-button: icon, name | 18 | 3 | `entity-button-icon-name` |
+| vertical-stack: card_mod markdown over a card_mod glance | 16 | 1 | `vertical-stack-markdown-glance-cardmod` |
+| picture-entity: camera, no name, no state | 15 | 1 | `picture-entity-camera-bare` |
+| tile: icon, name | 13 | 2 | `tile-icon-name` |
+| entities: entity ids, title, header toggle off | 13 | 6 | `entities-ids-titled-no-header-toggle` |
+| picture-entity: camera, no state | 13 | 1 | `picture-entity-camera-no-state` |
+| glance: rows with icon and name, title, no state | 13 | 2 | `glance-icons-titled-no-state` |
+| entities: named rows, title, `grid_options` full width | 12 | 1 | `entities-sections-full-width` |
+| button: no entity, icon, name, no state, `grid_options` 6×2 | 12 | 1 | `button-no-entity-grid` |
+| light: icon, name | 12 | 2 | `light-icon-name` |
+| glance: card_mod, columns, named rows, no icons | 11 | 1 | `glance-cardmod-columns-no-icons` |
+| markdown: title, `grid_options` full width | 11 | 1 | `markdown-titled-sections-full-width` |
+| entities: named rows, header toggle off | 10 | 5 | `entities-named-rows-no-header-toggle` |
+| entities: entity rows, title | 10 | 4 | `entities-rows-titled` |
+| glance: rows with icon and name, title | 10 | 1 | `glance-icons-titled` |
+| entities: rows with last-changed and state color | 9 | 1 | `entities-last-changed-state-color` |
+| picture-entity: camera, name, no state | 9 | 1 | `picture-entity-camera-named-no-state` |
+| picture-entity: entity alone | 9 | 3 | `picture-entity-camera` |
+| entities: entity rows, title, header toggle off | 8 | 3 | `entities-rows-titled-no-header-toggle` |
+| tile: visibility | 8 | 1 | `tile-visibility` |
+| entities: named rows, card_mod | 8 | 1 | `entities-named-rows-cardmod` |
+| Mushroom template: vertical, fill_container, icon color | 8 | 1 | `mushroom-template-vertical-fill` |
+| entities: named rows, title, header toggle off | 7 | 5 | `entities-named-rows-titled-no-header-toggle` |
+| history-graph: named, 48 h, title, `grid_options` full width | 6 | 1 | `history-graph-timeline-48h-sections-full-width` |
+| Bubble Card button: switch, state, attribute, empty `button_action` | 6 | 1 | `bubble-button-switch-attribute` |
+| horizontal-stack of vertical-stacks (card_mod markdown and glance) | 6 | 1 | `horizontal-stack-of-vertical-stacks` |
+| entities: rows with icon and name, title, header toggle off | 6 | 2 | `entities-icon-name-rows-titled-no-header-toggle` |
+| Mushroom template: card_mod and color templates, vertical, features_position | 6 | 1 | `mushroom-template-cardmod-color-vertical` |
+| history-graph: named, hours_to_show, title | 5 | 3 | `history-graph-named-titled-24h` |
+| sensor: graph, detail, hours_to_show, name | 5 | 2 | `sensor-graph-detail-24h` |
+| heading: heading_style, icon | 5 | 2 | `heading-title-icon` |
+| auto-entities: an `include` filter into a titled entities card | 5 | 2 | `auto-entities-glob-titled` |
+| horizontal-stack of light cards with icon and name | 5 | 2 | `horizontal-stack-lights-icon-name` |
+| horizontal-stack of light cards | 5 | 2 | `horizontal-stack-lights` |
+| conditional: a card_mod Mushroom template card | 5 | 2 | `conditional-mushroom-template-cardmod` |
+| grid: tiles with color, icon, name | 4 | 1 | `grid-tiles-color-icon-name` |
+
+### Result
+
+All 38 route natively (`ParityRoutesDumpTest`), and the capture drew every one on the fake HA. On the host
+(`vitro-parity-generated`'s task with `-PvitroParityCases` set to the 38, `GW_VITRO_ISLAND_E2E=1`, 2026-12-02,
+**verified**), 36 match HA and 3 checks fail:
+
+| Case | What fails |
+|---|---|
+| `x-census-auto-entities-glob-titled` | Vitro draws the title and no rows (82 px tall, HA 219): the `entity_id: "sensor.*"` pattern matches nothing in Vitro, though the strict rule claims the card |
+| `x-census-markdown-titled-sections-full-width` | Vitro's card is 14.5 px taller than HA's (headings, a list and a table under a title) |
+| `x-census-picture-entity-camera-bare` (a11y) | With `show_name: false` the picture card has no accessible name, on the card and in its More Info view |
+
+None is in `open.json`, `baseline.json` or `a11y-open.json` yet, and no gate was changed. They're for the batch that
+triages them. With the 38 cases the corpus has 97 of the 340 native shapes, covering 857 configs (466 before). The top
+of what's left is the shapes set aside above.
+
+### How to reproduce
+
+`tools/vitro-census/shapes.py` does the grouping and the scratch-worktree routing (it refuses to write into the
+checkout it runs from):
+
+```sh
+python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
+git worktree add --detach /tmp/census-scratch HEAD
+python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch
+(cd /tmp/census-scratch && ./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*'     '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=$HOME/census-sample/shape-routes.json)
+git worktree remove --force /tmp/census-scratch
+python3 tools/vitro-census/shapes.py rank ~/census-sample --skip x-census-   # the ranking before these cases
+python3 tools/vitro-parity/combos.py --list | grep x-census          # the 38 cases
+./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityCases='x-census-*' -PvitroParityRoutes=/tmp/routes.json
+tools/vitro-parity/run.sh --refresh --cases 'x-census-*'
+GW_VITRO_ISLAND_E2E=1 ./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*' -PvitroParityCases='x-census-*'
+```

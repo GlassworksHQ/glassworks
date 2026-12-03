@@ -38,6 +38,19 @@ class CombosTest(unittest.TestCase):
         self.assertEqual(miss["card"]["cards"][0]["card_mod"], C.CARD_MOD)
         self.assertFalse(cases["x-stack-in-card-island-cardmod-light"]["dark"])
 
+    def test_the_census_shapes_are_on_the_s1_and_nest_cards(self):
+        cases = C.census_cases()
+        self.assertTrue(25 <= len(cases) <= 40, len(cases))
+        for cid, case in cases.items():
+            self.assertEqual(case["frames"], ["s1"], cid)
+            self.assertEqual(case["generated"], C.MARK, cid)
+        # The nestings real dashboards use most among the cards Vitro draws: stacks, a grid, a conditional card.
+        self.assertLessEqual({"vertical-stack", "horizontal-stack", "grid", "conditional"}, {c["card"]["type"] for c in cases.values()})
+        # Rebuilt with the fixture's made-up entities: every image is the fixtures' own.
+        text = json.dumps(cases)
+        self.assertNotIn("http", text)
+        self.assertNotIn("/api/", text)
+
     def test_the_dashboards_run_on_every_frame(self):
         for cid, case in C.dashboard_cases().items():
             self.assertNotIn("frames", case, cid)

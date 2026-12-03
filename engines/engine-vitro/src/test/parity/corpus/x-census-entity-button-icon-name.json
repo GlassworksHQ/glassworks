@@ -1,0 +1,46 @@
+{
+ "title": "Census shape: the legacy entity-button for a script, with its own name and icon (18 cards in 3 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "script.house_good_night": "off"
+ },
+ "card": {
+  "type": "entity-button",
+  "name": "Good Night",
+  "icon": "mdi:weather-night",
+  "entity": "script.house_good_night"
+ },
+ "fixture": {
+  "states": {
+   "script.house_good_night": {
+    "state": "off",
+    "last_changed": "-1d",
+    "attributes": {
+     "last_triggered": "@-1d",
+     "mode": "single",
+     "current": 0,
+     "icon": "mdi:weather-night",
+     "friendly_name": "House Good Night"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "script.house_good_night",
+    "pl": "script",
+    "di": "dev-house",
+    "en": "Good Night",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

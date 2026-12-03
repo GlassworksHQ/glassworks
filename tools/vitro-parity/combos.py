@@ -21,11 +21,15 @@ it stayed a note.
 - `r-<name>`: whole dashboards shaped like real tablet and wall-panel homes (a media cluster in stack-in-card, rooms of
   Mushroom template cards, chips, a to-do list, camera tiles with features, a subview), with made-up entities. On every
   frame. They're for structure, not content.
+- `x-census-<shape>`: the most common card shapes (the keys a config sets, its rows' keys, the cards it nests) among the
+  island census's community sample that Vitro draws natively and the corpus had no case for, rebuilt with made-up
+  entities (tools/vitro-census/shapes.py ranks them). On the S1.
 """
 import argparse
 import copy
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -200,9 +204,277 @@ def dashboard_cases():
     return out
 
 
+# ---- the census's most common card shapes
+
+# Why: real dashboards combine options, nest cards and theme them in ways one option at a time doesn't reach (a Mushroom
+# template card with no icon, an island in a stack-in-card that ignored card_mod). These are the most common card
+# shapes in the island census's community sample (tools/vitro-census) that Vitro draws natively and the corpus had no
+# case for, rebuilt with the matrix's made-up entities: how they were picked, and the counts, are in
+# docs/research/vitro-device-parity.md#cases-from-the-census-samples-common-shapes-2026-12-02.
+
+# Made-up helpers and a camera for the shapes whose rows are helpers or a camera. Each helper sits on one made-up
+# device, as the matrix's entities do (`np: device`): (state, attributes, last_changed, name).
+HELPER_DEVICE = "House"
+HELPERS = {
+    "input_boolean.house_guest_mode": ("on", {"icon": "mdi:account-multiple"}, "-2h", "Guest Mode"),
+    "input_boolean.house_quiet_hours": ("on", {"icon": "mdi:volume-off"}, "-50m", "Quiet Hours"),
+    "input_boolean.house_vacation_mode": ("off", {"icon": "mdi:airplane"}, "-3d", "Vacation Mode"),
+    "input_boolean.house_night_mode": ("off", {"icon": "mdi:weather-night"}, "-9h", "Night Mode"),
+    "input_number.house_target_humidity": ("45.0", {"initial": None, "editable": True, "min": 30.0, "max": 70.0, "step": 1.0,
+                                                    "mode": "slider", "unit_of_measurement": "%", "icon": "mdi:water-percent"}, "-1d", "Target Humidity"),
+    "input_number.house_boost_minutes": ("20.0", {"initial": None, "editable": True, "min": 0.0, "max": 120.0, "step": 5.0,
+                                                  "mode": "box", "unit_of_measurement": "min", "icon": "mdi:timer-outline"}, "-4h", "Boost Minutes"),
+    "script.house_good_night": ("off", {"last_triggered": "@-1d", "mode": "single", "current": 0, "icon": "mdi:weather-night"}, "-1d", "Good Night"),
+    "sensor.house_humidity": ("72", {"state_class": "measurement", "unit_of_measurement": "%", "device_class": "humidity"}, "-3m", "Humidity"),
+}
+CAMERA = "camera.porch"
+CAMERA_STATE = {"state": "idle", "last_changed": "-6h", "attributes": {
+    "friendly_name": "Porch Camera", "supported_features": 0, "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}
+
+
+def _census_fixture(pairs, helpers=(), camera=False):
+    """The matrix's entities for [pairs], with the named helpers (on the made-up House device) and the camera."""
+    _, fx = matrix.fixture(pairs)
+    for eid in helpers:
+        state, attrs, changed, name = HELPERS[eid]
+        domain = eid.split(".")[0]
+        fx.setdefault("states", {})[eid] = {"state": state, "last_changed": changed, "attributes": dict(
+            {k: v for k, v in attrs.items() if v is not None}, friendly_name=f"{HELPER_DEVICE} {name}")}
+        fx.setdefault("entities", []).append({"ei": eid, "pl": domain if domain.startswith("input_") or domain == "script" else "demo",
+                                              "di": "dev-house", "en": name, "np": "device"})
+        if not any(d["id"] == "dev-house" for d in fx.get("devices", [])):
+            fx.setdefault("devices", []).append({"id": "dev-house", "name": HELPER_DEVICE})
+    if camera:
+        fx.setdefault("states", {})[CAMERA] = copy.deepcopy(CAMERA_STATE)
+    return fx
+
+
+L_DIM, L_COLOR, L_OFF, L_CT = E("light", "on-dimmed"), E("light", "on-color"), E("light", "off"), E("light", "on-ct")
+S_ON, S_OFF, S_OUTLET = E("switch", "on"), E("switch", "off"), E("switch", "outlet-on")
+TEMP, POWER, BATTERY, NO_UNIT = E("sensor", "temperature"), E("sensor", "power"), E("sensor", "battery-low"), E("sensor", "no-unit")
+CLIMATE = E("climate", "heat")
+MOTION, DOOR_OPEN, DOOR_SHUT = E("binary_sensor", "motion"), E("binary_sensor", "door-open"), E("binary_sensor", "door-closed")
+GUEST, QUIET, VACATION, NIGHT = (f"input_boolean.house_{x}" for x in ("guest_mode", "quiet_hours", "vacation_mode", "night_mode"))
+HUMIDITY_TARGET, BOOST = "input_number.house_target_humidity", "input_number.house_boost_minutes"
+HUMIDITY = "sensor.house_humidity"
+
+# Rebuilt card_mod sheets, in the forms the sample's shapes use: a stripe on ha-card, a header strip, a card stripped of
+# its border and shadow, an alert tint, and a sheet with a template in it.
+MOD_STRIPE = {"style": "ha-card { border-left: 4px solid var(--primary-color); }\n"}
+MOD_HEADER = {"style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n"
+                       "  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"}
+MOD_FLUSH = {"style": "ha-card { margin-top: 0; }\n"}
+MOD_BARE = {"style": "ha-card {\n  box-shadow: none;\n  border: none;\n}\n"}
+MOD_ALERT = {"style": "ha-card {\n  background: rgba(219, 68, 55, 0.15);\n  border: 2px solid #db4437;\n}\n"}
+MOD_TEMPLATE = {"style": "ha-card {\n  {% set t = states('" + TEMP + "') | float(0) %}\n"
+                         "  {% if t < 18 %}background: rgba(33, 150, 243, 0.15);{% elif t > 24 %}background: rgba(255, 152, 0, 0.15);"
+                         "{% endif %}\n}\n"}
+
+
+def _named(*rows):
+    return [{"entity": e, "name": n} for e, n in rows]
+
+
+def _glance_block(heading, target, current):
+    """A card_mod header (markdown) over a two-column glance with card_mod, in a vertical stack."""
+    return {"type": "vertical-stack", "cards": [
+        {"type": "markdown", "content": f"**{heading}**", "card_mod": copy.deepcopy(MOD_HEADER)},
+        {"type": "glance", "show_name": True, "show_state": True, "columns": 2,
+         "entities": _named((target, "Target"), (current, "Now")), "card_mod": copy.deepcopy(MOD_FLUSH)}]}
+
+
+def _timeline(fx, eid, *steps):
+    """Step history [(offset, state)] (oldest first) for one of [fx]'s entities, its state set to the last step as
+    `fakehome.py sync` writes it (seconds from now)."""
+    fx.setdefault("history", {})[eid] = {"steps": [list(x) for x in steps]}
+    fx["states"][eid]["state"] = steps[-1][1]
+    fx["states"][eid]["last_changed"] = _seconds(steps[-1][0])
+    return fx
+
+
+def _seconds(spec):
+    """'-2h30m' in seconds, as the fake HA reads a fixture's times."""
+    sign, rest = (-1, spec[1:]) if spec.startswith("-") else (1, spec.lstrip("+"))
+    units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    return sign * sum(int(n) * units[u] for n, u in re.findall(r"(\d+)([smhd])", rest))
+
+
+def _hand(case_id, **card):
+    """A hand-written case's card (with [card]'s options over it) and its fixture: the graph cards' history."""
+    base, fx, _ = sweep.hand(case_id)
+    return dict(base, **card), copy.deepcopy(fx)
+
+
+# (case id, the sample's configs with this shape that Vitro draws natively, the dashboards they come from, what the
+# shape is, card, fixture). Every shape with 6 or more such configs, the 5-config shapes from 2 or more dashboards, and
+# the most common grid shape (4) so a grid is among the nestings.
+def census_shapes():
+    return [
+        ("tile-color-icon-name", 26, 1, "a tile with its own name, icon and color",
+         {"type": "tile", "entity": CLIMATE, "name": "Heating", "icon": "mdi:thermostat", "color": "cyan"},
+         _census_fixture([("climate", "heat")])),
+        ("entities-rows-no-header-toggle", 21, 3, "an entities card of entity rows, header toggle off, no title",
+         {"type": "entities", "show_header_toggle": False, "entities": [{"entity": TEMP}, {"entity": POWER}]},
+         _census_fixture([("sensor", "temperature"), ("sensor", "power")])),
+        ("entity-button-icon-name", 18, 3, "the legacy entity-button for a script, with its own name and icon",
+         {"type": "entity-button", "name": "Good Night", "icon": "mdi:weather-night", "entity": "script.house_good_night"},
+         _census_fixture([], ["script.house_good_night"])),
+        ("vertical-stack-markdown-glance-cardmod", 16, 1, "a vertical stack of a card_mod header (markdown) over a two-column glance with card_mod",
+         _glance_block("Humidity", HUMIDITY_TARGET, HUMIDITY),
+         _census_fixture([], [HUMIDITY_TARGET, HUMIDITY])),
+        ("picture-entity-camera-bare", 15, 1, "a camera's picture-entity with its name and state hidden",
+         {"type": "picture-entity", "show_state": False, "show_name": False, "entity": CAMERA, "camera_image": CAMERA},
+         _census_fixture([], camera=True)),
+        ("tile-icon-name", 13, 2, "a tile with its own name and icon",
+         {"type": "tile", "entity": S_ON, "name": "Sofa lamp", "icon": "mdi:sofa-outline"},
+         _census_fixture([("switch", "on")])),
+        ("entities-ids-titled-no-header-toggle", 13, 6, "an entities card of entity ids with a title, header toggle off",
+         {"type": "entities", "title": "Lights", "show_header_toggle": False, "entities": [L_DIM, L_OFF, S_ON]},
+         _census_fixture([("light", "on-dimmed"), ("light", "off"), ("switch", "on")])),
+        ("picture-entity-camera-no-state", 13, 1, "a camera's picture-entity with its state hidden",
+         {"type": "picture-entity", "show_state": False, "entity": CAMERA, "camera_image": CAMERA},
+         _census_fixture([], camera=True)),
+        ("glance-icons-titled-no-state", 13, 2, "a titled glance of switches with their own names and icons, states hidden",
+         {"type": "glance", "title": "Patio", "show_state": False, "entities": [
+             {"entity": S_ON, "name": "Heater", "icon": "mdi:radiator"}, {"entity": S_OFF, "name": "Fountain", "icon": "mdi:fountain"},
+             {"entity": S_OUTLET, "name": "String lights", "icon": "mdi:string-lights"}]},
+         _census_fixture([("switch", "on"), ("switch", "off"), ("switch", "outlet-on")])),
+        ("entities-sections-full-width", 12, 1, "a titled entities card of named toggles, header toggle off, a full-width row in a section",
+         {"type": "entities", "title": "Away", "show_header_toggle": False,
+          "entities": _named((VACATION, "Vacation mode while everyone is away"), (NIGHT, "Night mode"), (GUEST, "Guests staying")),
+          "grid_options": {"columns": "full", "rows": "auto"}},
+         _census_fixture([], [VACATION, NIGHT, GUEST])),
+        ("button-no-entity-grid", 12, 1, "a button with no entity, its own name and icon, state hidden, 6 by 2 in a section",
+         {"type": "button", "name": "Energy", "icon": "mdi:lightning-bolt", "show_state": False, "grid_options": {"columns": 6, "rows": 2}},
+         {"states": {}}),
+        ("light-icon-name", 12, 2, "the light card with its own name and icon",
+         {"type": "light", "name": "Sofa", "icon": "mdi:sofa", "entity": L_DIM},
+         _census_fixture([("light", "on-dimmed")])),
+        ("glance-cardmod-columns-no-icons", 11, 1, "a four-column glance of named sensors without icons, card_mod taking its border and shadow",
+         {"type": "glance", "card_mod": copy.deepcopy(MOD_BARE), "columns": 4, "show_icon": False,
+          "entities": _named((TEMP, "Inside"), (HUMIDITY, "Humidity"), (POWER, "Load"), (BATTERY, "Remote"))},
+         _census_fixture([("sensor", "temperature"), ("sensor", "power"), ("sensor", "battery-low")], [HUMIDITY])),
+        ("markdown-titled-sections-full-width", 11, 1, "a titled markdown card with headings, a list and a table, a full-width row in a section",
+         {"type": "markdown", "title": "House notes", "grid_options": {"columns": "full", "rows": "auto"}, "content":
+             "## This week\n\n- Bins out on **Tuesday**\n- Window cleaner on Thursday morning\n- Filter change due\n\n"
+             "### Heating\n\n| Room | Target |\n|---|---|\n| Lounge | 21 °C |\n| Bedroom | 18 °C |\n\n"
+             "Inside it's {{ states('" + TEMP + "') }} °C."},
+         _census_fixture([("sensor", "temperature")])),
+        ("entities-named-rows-no-header-toggle", 10, 5, "an entities card of named sensor rows, header toggle off, no title",
+         {"type": "entities", "show_header_toggle": False, "entities": _named((TEMP, "Inside"), (HUMIDITY, "Humidity"), (POWER, "Load"), (BATTERY, "Remote"))},
+         _census_fixture([("sensor", "temperature"), ("sensor", "power"), ("sensor", "battery-low")], [HUMIDITY])),
+        ("entities-rows-titled", 10, 4, "a titled entities card of sensor rows",
+         {"type": "entities", "title": "Energy and climate", "entities": [{"entity": e} for e in (TEMP, POWER, BATTERY, NO_UNIT)]},
+         _census_fixture([("sensor", "temperature"), ("sensor", "power"), ("sensor", "battery-low"), ("sensor", "no-unit")])),
+        ("glance-icons-titled", 10, 1, "a titled glance of binary sensors and a sensor with their own names and icons",
+         {"type": "glance", "title": "Downstairs", "entities": [
+             {"entity": MOTION, "icon": "mdi:run-fast", "name": "Motion"}, {"entity": DOOR_SHUT, "icon": "mdi:door-closed", "name": "Back"},
+             {"entity": DOOR_OPEN, "icon": "mdi:door-open", "name": "Garage"}, {"entity": TEMP, "icon": "mdi:thermometer", "name": "Temperature"}]},
+         _census_fixture([("binary_sensor", "motion"), ("binary_sensor", "door-closed"), ("binary_sensor", "door-open"), ("sensor", "temperature")])),
+        ("entities-last-changed-state-color", 9, 1, "an entities card whose rows show when they last changed, in state colors, header toggle off",
+         {"type": "entities", "show_header_toggle": False, "entities": [
+             {"entity": DOOR_OPEN, "secondary_info": "last-changed", "state_color": True}, {"entity": S_ON, "secondary_info": "last-changed", "state_color": True}]},
+         _census_fixture([("binary_sensor", "door-open"), ("switch", "on")])),
+        ("picture-entity-camera-named-no-state", 9, 1, "a camera's picture-entity with its own name, state hidden",
+         {"type": "picture-entity", "name": "Porch", "show_state": False, "entity": CAMERA, "camera_image": CAMERA},
+         _census_fixture([], camera=True)),
+        ("picture-entity-camera", 9, 3, "a camera's picture-entity with nothing else set",
+         {"type": "picture-entity", "entity": CAMERA},
+         _census_fixture([], camera=True)),
+        ("entities-rows-titled-no-header-toggle", 8, 3, "a titled entities card of toggle rows, header toggle off",
+         {"type": "entities", "title": "Modes", "show_header_toggle": False, "entities": [{"entity": e} for e in (GUEST, QUIET, VACATION, NIGHT)]},
+         _census_fixture([], [GUEST, QUIET, VACATION, NIGHT])),
+        ("tile-visibility", 8, 1, "a light tile with two visibility conditions that both hold",
+         {"type": "tile", "entity": L_DIM, "visibility": [
+             {"condition": "state", "entity": GUEST, "state": "on"}, {"condition": "state", "entity": L_DIM, "state_not": "unavailable"}]},
+         _census_fixture([("light", "on-dimmed")], [GUEST])),
+        ("entities-named-rows-cardmod", 8, 1, "an entities card of named helper rows (toggles, a slider, a box) with a card_mod stripe",
+         {"type": "entities", "entities": _named((GUEST, "Guests"), (HUMIDITY_TARGET, "Target humidity"), (QUIET, "Quiet"), (BOOST, "Boost for")),
+          "card_mod": copy.deepcopy(MOD_STRIPE)},
+         _census_fixture([], [GUEST, HUMIDITY_TARGET, QUIET, BOOST])),
+        ("mushroom-template-vertical-fill", 8, 1, "a vertical Mushroom template card that fills its slot, with a colored icon and template text",
+         {"type": "custom:mushroom-template-card", "primary": "{{ states('" + E("weather", "sunny") + "') | title }}",
+          "secondary": "{{ state_attr('" + E("weather", "sunny") + "', 'temperature') }} °C outside", "icon": "mdi:weather-partly-cloudy",
+          "icon_color": "blue", "layout": "vertical", "fill_container": True},
+         _census_fixture([("weather", "sunny")])),
+        ("entities-named-rows-titled-no-header-toggle", 7, 5, "a titled entities card of named switch rows, header toggle off",
+         {"type": "entities", "title": "Outlets", "show_header_toggle": False, "entities": _named((S_ON, "Heater"), (S_OFF, "Fountain"), (S_OUTLET, "Lights"))},
+         _census_fixture([("switch", "on"), ("switch", "off"), ("switch", "outlet-on")])),
+        ("history-graph-timeline-48h-sections-full-width", 6, 1, "a titled two-day history graph of named toggles, a full-width row in a section",
+         {"type": "history-graph", "title": "Modes, last two days", "hours_to_show": 48, "grid_options": {"columns": "full", "rows": "auto"},
+          "entities": _named((GUEST, "Guests"), (QUIET, "Quiet hours"), (NIGHT, "Night"))},
+         _timeline(_timeline(_timeline(_census_fixture([], [GUEST, QUIET, NIGHT]),
+                                       GUEST, ("-48h", "off"), ("-30h", "on"), ("-26h", "off"), ("-2h", "on")),
+                             QUIET, ("-48h", "on"), ("-41h", "off"), ("-27h", "on"), ("-17h", "off"), ("-50m", "on")),
+                   NIGHT, ("-48h", "off"), ("-34h", "on"), ("-25h", "off"), ("-15h", "on"), ("-9h", "off"))),
+        ("bubble-button-switch-attribute", 6, 1, "a Bubble Card switch button showing its state and an attribute, with an empty button_action",
+         {"type": "custom:bubble-card", "card_type": "button", "button_type": "switch", "entity": S_ON, "name": "Patio heater",
+          "show_state": True, "show_attribute": True, "attribute": "friendly_name", "button_action": {}},
+         _census_fixture([("switch", "on")])),
+        ("horizontal-stack-of-vertical-stacks", 6, 1, "a horizontal stack of two vertical stacks, each a card_mod header over a card_mod glance",
+         {"type": "horizontal-stack", "cards": [_glance_block("Humidity", HUMIDITY_TARGET, HUMIDITY), _glance_block("Boost", BOOST, POWER)]},
+         _census_fixture([("sensor", "power")], [HUMIDITY_TARGET, HUMIDITY, BOOST])),
+        ("entities-icon-name-rows-titled-no-header-toggle", 6, 2, "a titled entities card of switches with their own names and icons, header toggle off",
+         {"type": "entities", "title": "Network", "show_header_toggle": False, "entities": [
+             {"entity": S_ON, "name": "Access point", "icon": "mdi:access-point"}, {"entity": S_OFF, "name": "Guest network", "icon": "mdi:wifi"},
+             {"entity": S_OUTLET, "name": "Switch", "icon": "mdi:ethernet"}]},
+         _census_fixture([("switch", "on"), ("switch", "off"), ("switch", "outlet-on")])),
+        ("mushroom-template-cardmod-color-vertical", 6, 1, "a vertical Mushroom template card whose color and card_mod sheet are templates, features at the bottom",
+         {"type": "custom:mushroom-template-card", "primary": "Lounge", "vertical": True, "icon": "mdi:thermometer",
+          "secondary": "{{ states('" + TEMP + "') }} °C", "features_position": "bottom",
+          "color": "{% set t = states('" + TEMP + "') | float(0) %}{% if t < 18 %}blue{% elif t > 24 %}orange{% else %}green{% endif %}",
+          "card_mod": copy.deepcopy(MOD_TEMPLATE)},
+         _census_fixture([("sensor", "temperature")])),
+        ("history-graph-named-titled-24h", 5, 3, "a titled one-day history graph of two named sensors",
+         *_hand("history-graph-two", title="Pressure today", hours_to_show=24)),
+        ("sensor-graph-detail-24h", 5, 2, "a sensor card's line graph with its own name, the finer detail and one day shown",
+         *_hand("sensor-graph", name="Barometer", graph="line", detail=2, hours_to_show=24)),
+        ("heading-title-icon", 5, 2, "a heading in the title style with an icon",
+         {"type": "heading", "heading": "Around the house", "heading_style": "title", "icon": "mdi:compass-outline"},
+         {"states": {}}),
+        ("auto-entities-glob-titled", 5, 2, "auto-entities by an entity id pattern into a titled entities card, header toggle off",
+         {"type": "custom:auto-entities", "card": {"type": "entities", "title": "Sensors", "show_header_toggle": False},
+          "filter": {"include": [{"entity_id": "sensor.*"}]}},
+         _census_fixture([("sensor", "temperature"), ("sensor", "power"), ("sensor", "battery-low")])),
+        ("horizontal-stack-lights-icon-name", 5, 2, "a horizontal stack of two light cards, each with its own name and icon",
+         {"type": "horizontal-stack", "cards": [{"type": "light", "name": "Sofa", "icon": "mdi:sofa", "entity": L_DIM},
+                                                {"type": "light", "name": "Dining table", "icon": "mdi:silverware-fork-knife", "entity": L_CT}]},
+         _census_fixture([("light", "on-dimmed"), ("light", "on-ct")])),
+        ("horizontal-stack-lights", 5, 2, "a horizontal stack of two light cards with nothing else set",
+         {"type": "horizontal-stack", "cards": [{"type": "light", "entity": L_COLOR}, {"type": "light", "entity": L_OFF}]},
+         _census_fixture([("light", "on-color"), ("light", "off")])),
+        ("conditional-mushroom-template-cardmod", 5, 2, "a conditional card on a toggle holding a Mushroom template card with a card_mod alert tint",
+         {"type": "conditional", "conditions": [{"condition": "state", "entity": GUEST, "state": "on"}], "card": {
+             "type": "custom:mushroom-template-card", "primary": "Guests are staying", "secondary": "The alarm stays off at night",
+             "icon": "mdi:shield-off", "icon_color": "red", "card_mod": copy.deepcopy(MOD_ALERT)}},
+         _census_fixture([], [GUEST])),
+        ("grid-tiles-color-icon-name", 4, 1, "a two-column grid of sensor tiles, each with its own name, icon and color",
+         {"type": "grid", "columns": 2, "square": False, "cards": [
+             {"type": "tile", "entity": TEMP, "name": "Lounge", "icon": "mdi:thermometer", "color": "orange"},
+             {"type": "tile", "entity": HUMIDITY, "name": "Humidity", "icon": "mdi:water-percent", "color": "cyan"},
+             {"type": "tile", "entity": POWER, "name": "Workshop", "icon": "mdi:flash", "color": "amber"},
+             {"type": "tile", "entity": BATTERY, "name": "Plant sensor", "icon": "mdi:sprout", "color": "light-green"}]},
+         _census_fixture([("sensor", "temperature"), ("sensor", "power"), ("sensor", "battery-low")], [HUMIDITY])),
+    ]
+
+
+def census_cases():
+    out = {}
+    for slug, n, dash, what, card, fx in census_shapes():
+        # A refresh writes no reference while a stateful entity is in another state (sensors and the camera aside).
+        expect = {e: s["state"] for e, s in fx.get("states", {}).items()
+                  if not e.startswith(("sensor.", "camera.")) and not str(s["state"]).startswith("@")}
+        out[f"x-census-{slug}"] = {
+            "title": f"Census shape: {what} ({n} cards in {dash} dashboard{'s' if dash > 1 else ''} of the community sample)",
+            "generated": MARK, "frames": ["s1"], **({"expect": expect} if expect else {}), "card": card, "fixture": fx,
+        }
+    return out
+
+
 def all_cases():
     out = combo_cases()
     out.update(dashboard_cases())
+    out.update(census_cases())
     return out
 
 
